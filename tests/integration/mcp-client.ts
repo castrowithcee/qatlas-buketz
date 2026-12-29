@@ -50,10 +50,11 @@ export function rpc(
   method: string,
   params: Record<string, unknown> = {},
   version = MODERN,
+  via = send,
 ): Promise<Answer> {
   const isModern = version === MODERN;
   const isNote = method.startsWith("notifications/");
-  return send(
+  return via(
     {
       "MCP-Protocol-Version": version,
       ...(isModern && { "Mcp-Method": method }),

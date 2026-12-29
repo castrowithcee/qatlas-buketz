@@ -23,6 +23,9 @@ describe("a token", () => {
       chat.listChatConversations(agent, ws, page),
       chat.getChatThread(agent, ws, id, id),
       chat.listChatReactions(agent, ws, id, id, page),
+      chat.listChatBacklinks(agent, "task", id, page),
+      chat.listChatBacklinks(agent, "page", id, page),
+      chat.readChatLinkTargets(agent, ws, [{ kind: "task", id }]),
       chat.getPlaceChat(agent, { kind: "project", id }),
     ]) {
       expect(await answer).toBeNull();
@@ -46,6 +49,7 @@ describe("a token", () => {
       chat.writeChatReply(agent, ws, id, id, { id, body: "x" }),
       chat.readChatThread(agent, ws, id, id, 1),
       chat.setChatReaction(agent, ws, id, id, { emoji: "👍", reacted: true }),
+      chat.createTaskFromChatMessage(agent, ws, id, id, id),
       chat.hideChatChannel(agent, ws, id, true),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),
       chat.openChatConversation(agent, ws, id),

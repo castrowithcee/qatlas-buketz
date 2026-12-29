@@ -58,6 +58,10 @@ describe("classifyPath", () => {
       "/icon/512",
       "/icon/maskable",
       "/favicon.ico",
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-protected-resource/mcp",
+      "/.well-known/oauth-authorization-server",
+      "/.well-known/oauth-authorization-server/mcp",
     ]) {
       expect(classifyPath(path), path).toBe("public");
     }
@@ -129,6 +133,11 @@ describe("classifyPath", () => {
     expect(classifyPath("/icon/1")).toBe("page");
     expect(classifyPath("/icon/192/x")).toBe("page");
     expect(classifyPath("/manifest.webmanifest/x")).toBe("page");
+    expect(classifyPath("/verbinden")).toBe("page");
+    expect(classifyPath("/.well-known/oauth-protected-resource/x")).toBe(
+      "page",
+    );
+    expect(classifyPath("/.well-known/openid-configuration")).toBe("page");
   });
 });
 

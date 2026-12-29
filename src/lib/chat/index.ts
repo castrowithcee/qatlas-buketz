@@ -7,9 +7,12 @@
  * database decides all of this once more, see app.readable_chat_channels, app.writable_chat_channels
  * and app.manages_chat_channel.
  */
+export * from "./backlinks";
 export * from "./channels";
 export * from "./direct";
+export * from "./link-targets";
 export * from "./members";
+export * from "./message-task";
 export * from "./messages";
 export * from "./places";
 export * from "./purge";
@@ -20,6 +23,7 @@ export * from "./trash";
 export type {
   ChatChannel,
   ChatCursor,
+  ChatLink,
   ChatMessage,
   ChatPerson,
   ChatReactionSummary,

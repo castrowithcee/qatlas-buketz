@@ -1,11 +1,14 @@
 import type { ApiErrorBody } from "@/lib/api/errors";
 import { IDEMPOTENCY_HEADER } from "@/lib/api/idempotency";
+import { actFor } from "@/lib/api/in-process";
+import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { OPERATIONS, type Operation, type OperationName } from "./operations";
 
 /**
- * How a tool reaches the API: through the whole route of an endpoint, with the token of the call. So rights,
- * restrictions of the token, limits, log and stored answers are those of the API and are decided there alone.
+ * How a tool reaches the API: through the whole route of an endpoint, with the token of the call or for the
+ * assistant that made it. So rights, restrictions of the token, limits, log and stored answers are those of the API
+ * and are decided there alone. The access of an assistant goes no further: the API would not take it.
  */
 
 type QueryValue = string | number | boolean | string[] | undefined;
@@ -55,11 +58,13 @@ export function createApi(
   {
     onCall,
     idempotencyKey,
+    assistant,
   }: {
     /** Before each call of the API, which the API counts. */
     onCall: () => void;
     /** Of a tool that changes something. Without it nothing but GET is called. */
     idempotencyKey?: string;
+    assistant?: Actor;
   },
 ): Api {
   async function send(
@@ -81,19 +86,21 @@ export function createApi(
     }
     const route = await load();
     onCall();
-    const response = await route(
-      new Request(url, {
-        method,
-        headers: {
-          Authorization: headers.get("authorization")!,
-          ...(method !== "GET" && { [IDEMPOTENCY_HEADER]: idempotencyKey! }),
-          ...(body && { "Content-Type": "application/json" }),
-        },
-        body: body && JSON.stringify(body),
-        signal,
-      }),
-      { params: Promise.resolve(params) },
-    );
+    const inner = new Request(url, {
+      method,
+      headers: {
+        // Without a credential, so that the API treats it like a call with a token: no session, and no
+        // account management.
+        Authorization: assistant ? "Bearer" : headers.get("authorization")!,
+        ...(method !== "GET" && { [IDEMPOTENCY_HEADER]: idempotencyKey! }),
+        ...(body && { "Content-Type": "application/json" }),
+      },
+      body: body && JSON.stringify(body),
+      signal,
+    });
+    const response = await route(assistant ? actFor(inner, assistant) : inner, {
+      params: Promise.resolve(params),
+    });
     if (response.ok) return response;
     const { error } = (await response.json()) as ApiErrorBody;
     throw new ApiRefusal(response.status, error);

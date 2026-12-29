@@ -52,8 +52,6 @@ export type PeopleScope =
   | { kind: "handover"; workspaceId: string }
   /** Whom a channel can take in. */
   | { kind: "chat_channel"; workspaceId: string; channelId: string }
-  /** Who is in a channel that the actor may read, to mention them there. */
-  | { kind: "chat_member"; workspaceId: string; channelId: string }
   /** To whom the actor can write a direct message. The last ones are those it has written with. */
   | { kind: "chat_direct"; workspaceId: string }
   /** Whose personal area the actor may ask to inspect, without those who left the workspace. */

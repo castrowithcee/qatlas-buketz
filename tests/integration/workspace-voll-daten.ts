@@ -56,6 +56,8 @@ INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, c
   ('${id("reply")}', '${id("channel")}', '${id("message")}', 1, 2, '${owner}', 'Hallo zurück');
 INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${id("message")}', '${owner}', '${id("channel")}');
 INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${id("reply")}', '👍', '${member}', '${id("channel")}');
+INSERT INTO app.chat_message_link (message_id, kind, target_id, channel_id, place, by_short_id) VALUES ('${id("reply")}', 'page', '${id("page")}', '${id("channel")}', 1, false);
+INSERT INTO app.chat_message_mention (message_id, user_id, channel_id) VALUES ('${id("reply")}', '${member}', '${id("channel")}');
 UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');
 INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${id("conversation")}', '${ws}', 'direct');
 INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id) VALUES

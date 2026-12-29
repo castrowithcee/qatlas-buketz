@@ -252,7 +252,7 @@ export const mentionableListQuerySchema = listQuery(
 ).extend({
   name: peopleSearch(" or in the name of a group"),
 });
-const mentionableListSchema = z.object({
+export const mentionableListSchema = z.object({
   data: z.array(z.object(personShape).partial()),
   nextCursor,
 });

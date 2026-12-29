@@ -15,7 +15,7 @@ import {
 
 /**
  * Threads as the actor has read them. It takes part in one (chat_thread_member) once it has written
- * the message that it hangs on or a reply. That counts only as long as it is in the channel, and
+ * the message that it hangs on or a reply, or was mentioned in one of them. That counts only as long as it is in the channel, and
  * what is unread there says nothing about the channel itself. The replies are in messages.ts.
  */
 
@@ -56,8 +56,9 @@ const UNREAD = `(t.last_position - p.read_position
                AND x.created_by = p.user_id))::float8`;
 const STATE_COLUMNS = `p.read_position::float8 AS "readPosition", t.last_position::float8 AS "lastPosition",
        ${UNREAD} AS unread`;
-const CHANNEL_JSON = `json_build_object('id', c.id, 'name', ${CHANNEL_NAME}, 'kind', c.kind, 'archived', ${ARCHIVED})`;
-const MESSAGE_JSON = (id: string) =>
+/** That of the channel c, with its PLACE_TABLES. */
+export const CHANNEL_JSON = `json_build_object('id', c.id, 'name', ${CHANNEL_NAME}, 'kind', c.kind, 'archived', ${ARCHIVED})`;
+export const MESSAGE_JSON = (id: string) =>
   `(SELECT row_to_json(j) FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m WHERE m.id = ${id}) j)`;
 
 /** The time of the last reply in microseconds and the id of the last thread of a page. */

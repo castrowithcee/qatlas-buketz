@@ -150,6 +150,20 @@ AS $$
            WHERE m.channel_id = channel AND m.shown) r
 $$;
 
+-- As before, and the two of a direct conversation, also for a guest.
+CREATE OR REPLACE FUNCTION app.mentionable_in_chat(channel uuid) RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT u.id
+    FROM app.chat_channel c
+   CROSS JOIN LATERAL unnest(app.chat_channel_readers(c.id)) r (id)
+    JOIN app.auth_user u ON u.id = r.id AND u.locked_at IS NULL
+   WHERE c.id = channel AND c.id IN (SELECT app.readable_chat_channels())
+     AND (c.place_id IS NOT NULL OR c.kind = 'direct' OR app.is_full_member(c.workspace_id, app.acting_account())
+       OR EXISTS (SELECT 1 FROM app.chat_channel_member m WHERE m.channel_id = c.id AND m.user_id = u.id))
+$$;
+
 ALTER TABLE app.chat_direct_member ENABLE ROW LEVEL SECURITY;
 -- Only the own row: how far the other one has read and what it hides is nobody's business.
 CREATE POLICY chat_direct_member_select ON app.chat_direct_member FOR SELECT

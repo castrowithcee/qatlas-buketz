@@ -126,6 +126,122 @@ DELETE FROM app.workspace WHERE id = '${ws}';
 DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 });
 
+describe("links, mentions and tasks over the API", () => {
+  const project = randomUUID();
+  const title = `Prüfen ${run}`;
+  // Not below a workspace.
+  const messagesOf = (id: string, who: Credential) =>
+    call("GET", `/../../tasks/${id}/chat-messages`, who);
+
+  beforeAll(() =>
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws}', 'Projekt');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${project}', '${ws}', 'project', '${ids.ben}', id FROM app.role WHERE key = 'project_editor' AND workspace_id IS NULL;`),
+  );
+
+  it("make one task of a message and name it to each as they may see it", async () => {
+    const at = await channel("open", "ben", "guest");
+    const id = randomUUID();
+    await expectStatus(
+      write(
+        at,
+        "anna",
+        `${title}, [@ben](buketz:account/${ids.ben})\n\nMit [x](/workspaces/${ws}/projekte/${project}/aufgaben/${project})`,
+        id,
+      ),
+      201,
+    );
+    const path = `${at}/messages/${id}/task`;
+    await expectStatus(
+      call("POST", path, as("anna"), { projectId: project }),
+      400,
+      "invalid_request",
+    );
+    const key = { "Idempotency-Key": randomUUID() };
+    const make = (headers?: Record<string, string>) =>
+      call("POST", path, as("ben"), { projectId: project }, headers);
+    const made = await expectStatus(make(key), 201);
+    expect(made.body).toEqual({
+      id: expect.any(String),
+      projectId: project,
+      message: expect.objectContaining({
+        id,
+        version: 1,
+        editedAt: null,
+        mentions: [{ id: ids.ben, name: "ben" }],
+        links: [
+          { kind: "task", id: project, madeHere: false },
+          { kind: "task", id: made.body.id, madeHere: true },
+        ],
+      }),
+    });
+    expect((await expectStatus(make(key), 201)).body).toEqual(made.body);
+    const again = await expectStatus(make(), 409, "task_exists");
+    expect(again.body.error.tasks).toEqual([
+      { id: made.body.id, isInTrash: false },
+    ]);
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.idempotency_key WHERE account_id IN (${list(Object.values(ids))}) AND response_body LIKE '%${title}%'`,
+      ),
+    ).toBe("0");
+
+    const targets = `/chat-links?targets=task:${made.body.id},task:${project}`;
+    const seen = await expectStatus(call("GET", targets, as("ben")), 200);
+    expect(seen.body.data).toEqual([
+      expect.objectContaining({
+        access: true,
+        title: `${title}, @ben`,
+        shortId: expect.stringMatching(/^[A-Z0-9]+-1$/),
+        status: expect.objectContaining({ mark: "open" }),
+      }),
+      { kind: "task", id: project, access: false },
+    ]);
+    const hidden = await expectStatus(call("GET", targets, as("anna")), 200);
+    expect(hidden.body.data).toEqual([
+      { kind: "task", id: made.body.id, access: false },
+      { kind: "task", id: project, access: false },
+    ]);
+    for (const wrong of ["", "task:x", `project:${project}`]) {
+      await expectStatus(
+        call("GET", `/chat-links?targets=${wrong}`, as("ben")),
+        400,
+        "invalid_request",
+      );
+    }
+    await expectStatus(
+      call("GET", targets, bearer("ben")),
+      403,
+      "token_not_allowed",
+    );
+
+    const named = await expectStatus(messagesOf(made.body.id, as("ben")), 200);
+    expect(named.body).toMatchObject({
+      data: [{ id, channel: { name: "Runde" }, message: { id } }],
+      nextCursor: null,
+    });
+    await expectStatus(messagesOf(made.body.id, as("anna")), 404);
+    await expectStatus(
+      messagesOf(made.body.id, bearer("ben")),
+      403,
+      "token_not_allowed",
+    );
+  });
+
+  it("finds whom to mention without an address", async () => {
+    const at = await channel("private", "ben");
+    const { body } = await expectStatus(
+      call("GET", `${at}/mentionable?name=B`, as("anna")),
+      200,
+    );
+    expect(body).toEqual({
+      data: [{ id: ids.ben, name: "ben" }],
+      nextCursor: null,
+    });
+  });
+});
+
 describe("threads and reactions over the API", () => {
   it("replies beside the channel, and tells both how much is new", async () => {
     const at = await channel("open", "ben");
@@ -347,6 +463,8 @@ describe("messages over the API", () => {
       revision: 1,
       thread: null,
       reactions: [],
+      links: [],
+      mentions: [],
     });
     const since = (after: string, n: Name) =>
       expectStatus(
@@ -542,6 +660,8 @@ describe("messages over the API", () => {
       ["PUT", `/messages/${id}/thread/read`, { position: 1 }],
       ["GET", `/messages/${id}/reactions`],
       ["PUT", `/messages/${id}/reactions`, { emoji: "👍", reacted: true }],
+      ["POST", `/messages/${id}/task`, { projectId: randomUUID() }],
+      ["GET", "/mentionable"],
     ] as [string, string, object?][]) {
       const headers = method === "DELETE" ? { "If-Match": "1" } : undefined;
       const real = await expectStatus(

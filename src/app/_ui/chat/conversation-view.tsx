@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -7,10 +8,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   chatMessagePath,
   chatThreadPath,
   SIGN_IN_PATH,
+  taskPath,
 } from "@/lib/auth/routes";
 import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
 import { Button } from "../button";
@@ -20,29 +24,32 @@ import { EmptyState } from "../empty-state";
 import type { Connection } from "../follow-changes";
 import { Notice } from "../form";
 import { Icon } from "../icons";
+import { isPlainClick } from "../item-view";
 import { OwnTexts } from "../own-text";
-import { MEMBERS_PER_PAGE, type ChatChannel, type ChatMessage } from "./api";
+import type { ChatChannel, ChatMessage } from "./api";
 import {
   messageCount,
   problemText,
   repliesText,
   replyCount,
+  taskProblem,
 } from "./chat-text";
 import { Composer } from "./composer";
 import type { Conversation, ConversationState } from "./conversation";
 import { EditMessage } from "./edit-message";
 import { EmojiPicker } from "./emoji-picker";
+import { isFocusLost } from "./find-popover";
 import { createLogView } from "./log-view";
 import {
   Divider,
   MessageItem,
   type MessageActions,
   type MessageAction,
-  type Names,
 } from "./message-item";
 import { MessageLog } from "./message-log";
 import { dayOf, rowsOf } from "./message-rows";
-import { mentionedIn, toShown } from "./message-text";
+import { previewText, toShown } from "./message-text";
+import { ProjectPicker } from "./project-picker";
 import { NO_WISHES, withWishes } from "./reactions";
 import { createStore } from "./store";
 import { NO_THREADS } from "./thread-list";
@@ -68,7 +75,12 @@ const RETRY_MS = 5_000;
 const MAX_SAID = 3;
 const SAID_MS = 5_000;
 
-type Said = { tone: "info" | "error"; text: string };
+type Said = {
+  tone: "info" | "error";
+  text: string;
+  /** Leads to what it is about. */
+  way?: { href: string; label: string };
+};
 export type ChatAccount = { id: string; name: string };
 
 /** Opens a channel or thread for as long as this is shown. Null on the server and at first. */
@@ -111,35 +123,6 @@ export function useToday() {
   return today;
 }
 
-/** The names of the accounts that are mentioned, as far as they are in the channel. */
-function useNames(
-  chat: WorkspaceChat,
-  channelId: string,
-  root: ChatMessage | null,
-  messages: ChatMessage[],
-): Names {
-  const [names, setNames] = useState<Names>({});
-  const asked = useRef(new Set<string>());
-  useEffect(() => {
-    const texts = [root, ...messages].map((message) => message?.body ?? "");
-    const fresh = mentionedIn(texts).filter((id) => !asked.current.has(id));
-    for (let at = 0; at < fresh.length; at += MEMBERS_PER_PAGE) {
-      const ids = fresh.slice(at, at + MEMBERS_PER_PAGE);
-      for (const id of ids) asked.current.add(id);
-      chat.members(channelId, { ids }).then(
-        ({ data }) =>
-          setNames((known) => ({
-            ...known,
-            ...Object.fromEntries(data.map(({ id, name }) => [id, name])),
-          })),
-        // Until the channel is opened again they stay plain text.
-        () => {},
-      );
-    }
-  }, [chat, channelId, root, messages]);
-  return names;
-}
-
 /** What others write from now on, in words for a screen reader. */
 function useNews(conversation: Conversation | null, accountId: string) {
   const [news, setNews] = useState("");
@@ -163,7 +146,7 @@ function useNews(conversation: Conversation | null, accountId: string) {
           : fresh
               .map(
                 ({ author, body }) =>
-                  `${author.account?.name ?? "Jemand"}: ${toShown(body!).text}`,
+                  `${author.account?.name ?? "Jemand"}: ${previewText(body!, window.location.origin)}`,
               )
               .join("\n"),
       );
@@ -210,7 +193,10 @@ export function ConversationView({
   /** Opens the thread of a message. A thread has none. */
   onThread?: (threadId: string) => void;
 }) {
-  const { id: channelId } = channel;
+  const { id: channelId, canWrite, guests, place } = channel;
+  /** Where a task from a message goes without a choice. */
+  const ownProject = place?.kind === "project" ? place : null;
+  const isMaking = useRef(false);
   const { status, root, messages, atEnd, newFrom } = state;
   const isReady = status === "ready";
   const today = useToday();
@@ -223,8 +209,9 @@ export function ConversationView({
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
-  /** The message that all emojis are open for, and what they stand beside. */
+  /** The message that something is chosen for, and what the choice stands beside. */
   const [choosing, setChoosing] = useState<{
+    what: "emoji" | "project";
     message: ChatMessage;
     beside: Element;
     at: DOMRect;
@@ -236,12 +223,12 @@ export function ConversationView({
     () => NO_WISHES,
   );
   const news = useNews(conversation, account.id);
-  const names = useNames(chat, channelId, root, messages);
   const { byId: unreadIn } = useSyncExternalStore(
     chat.threads.subscribe,
     chat.threads.snapshot,
     () => NO_THREADS,
   );
+  const router = useRouter();
   const area = useRef<HTMLElement>(null);
   useHold(area);
 
@@ -253,7 +240,8 @@ export function ConversationView({
   const keys = useMemo(() => rows.map(({ key }) => key), [rows]);
 
   useEffect(() => {
-    if (said?.tone !== "info") return;
+    // What leads somewhere stays until it is closed or something else is said.
+    if (said?.tone !== "info" || said.way) return;
     const timer = setTimeout(() => setSaid(null), SAID_MS);
     return () => clearTimeout(timer);
   }, [said]);
@@ -336,6 +324,30 @@ export function ConversationView({
   const log = () =>
     area.current!.querySelector<HTMLElement>("[data-chat-log]")!;
 
+  const makeTask = useCallback(
+    async (message: ChatMessage, project: { id: string; name: string }) => {
+      if (isMaking.current) return;
+      isMaking.current = true;
+      setSaid(null);
+      try {
+        const { id } = await chat.makeTask(channelId, message.id, project.id);
+        setSaid({
+          tone: "info",
+          text: `Aufgabe in „${project.name}“ angelegt.`,
+          way: {
+            href: taskPath(workspaceId, project.id, id),
+            label: "Aufgabe öffnen",
+          },
+        });
+      } catch (error) {
+        setSaid({ tone: "error", text: taskProblem(error) });
+      } finally {
+        isMaking.current = false;
+      }
+    },
+    [chat, workspaceId, channelId],
+  );
+
   const actions = useMemo<MessageActions>(() => {
     const copy = async (copied: Promise<Said>) => setSaid(await copied);
     const pick: Record<MessageAction, (message: ChatMessage) => void> = {
@@ -353,6 +365,18 @@ export function ConversationView({
       edit: ({ id }) => setEditing(id),
       delete: setDeleting,
     };
+    const choose = (
+      what: "emoji" | "project",
+      message: ChatMessage,
+      beside: Element,
+    ) =>
+      setChoosing({
+        what,
+        message,
+        beside,
+        at: beside.getBoundingClientRect(),
+        origin: document.activeElement,
+      });
     return {
       async react(message, emoji, reacted) {
         setSaid(null);
@@ -370,19 +394,27 @@ export function ConversationView({
               : "Die Nachricht ist gelöscht oder der Channel archiviert.";
         setSaid({ tone: "error", text: `Reaktion nicht gespeichert. ${why}` });
       },
-      choose: (message, beside) =>
-        setChoosing({
-          message,
-          beside,
-          at: beside.getBoundingClientRect(),
-          origin: document.activeElement,
-        }),
+      choose: (message, beside) => choose("emoji", message, beside),
+      task(message, beside, made) {
+        if (made) router.push(made);
+        else if (ownProject) void makeTask(message, ownProject);
+        else choose("project", message, beside);
+      },
       reactors: ({ id }, emoji) => chat.api.reactors(channelId, id, emoji),
       pick: (action, message) => pick[action](message),
       resend: conversation.resend,
       discard: conversation.discard,
     };
-  }, [chat, conversation, workspaceId, channelId, onThread]);
+  }, [
+    chat,
+    conversation,
+    router,
+    workspaceId,
+    channelId,
+    ownProject,
+    makeTask,
+    onThread,
+  ]);
 
   async function toEnd() {
     log().focus({ preventScroll: true });
@@ -414,7 +446,20 @@ export function ConversationView({
     });
   }
 
-  const { canWrite, guests, place } = channel;
+  /** Once a choice is closed, the focus is where it was before, unless something else took it. */
+  function endChoosing() {
+    setChoosing(null);
+    if (!isFocusLost()) return;
+    const origin = choosing?.origin;
+    if (origin?.isConnected && origin !== document.body) {
+      (origin as HTMLElement).focus({ preventScroll: true });
+    } else log().focus({ preventScroll: true });
+  }
+  const besideChoice = () =>
+    choosing!.beside.isConnected
+      ? choosing!.beside.getBoundingClientRect()
+      : choosing!.at;
+
   const me = useMemo(
     () => ({ id: account.id, name: account.name }),
     [account.id, account.name],
@@ -437,6 +482,15 @@ export function ConversationView({
           ? "Antworten"
           : `${channel.person ? "Unterhaltung mit" : "Channel"} ${channel.name}`
       }
+      // A link in the text of a message that leads to something here, as any other in the app.
+      onClick={(event) => {
+        const link = (event.target as Element).closest(
+          "[data-markdown] a[href]:not([target])",
+        );
+        if (!link || !isPlainClick(event)) return;
+        event.preventDefault();
+        router.push(link.getAttribute("href")!);
+      }}
       className={`flex min-h-0 min-w-0 flex-1 flex-col ${isCovered ? "invisible" : ""}`}
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -477,12 +531,15 @@ export function ConversationView({
                   canDelete={canWrite && (isOwn || channel.canManage)}
                   canReply={canWrite && threadId === null}
                   canReact={canWrite}
+                  canMakeTask={canWrite}
                   newReplies={threadId ? null : (unreadIn.get(key) ?? 0)}
-                  names={names}
+                  workspaceId={workspaceId}
+                  links={chat.links}
                   actions={actions}
                   editor={
                     message && key === editing ? (
                       <EditMessage
+                        workspaceId={workspaceId}
                         chat={chat}
                         channelId={channelId}
                         message={message}
@@ -531,7 +588,27 @@ export function ConversationView({
           </Notice>
         )}
         {problem && <Notice tone="error">{problem}</Notice>}
-        {said && <Notice tone={said.tone}>{said.text}</Notice>}
+        {said &&
+          (said.way ? (
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <Notice tone={said.tone}>
+                  {said.text}{" "}
+                  <Link href={said.way.href} className="underline">
+                    {said.way.label}
+                  </Link>
+                </Notice>
+              </div>
+              <Button
+                look="quiet"
+                icon="close"
+                label="Hinweis schließen"
+                onClick={() => setSaid(null)}
+              />
+            </div>
+          ) : (
+            <Notice tone={said.tone}>{said.text}</Notice>
+          ))}
       </div>
       {canWrite && guests && (
         <p className="text-muted mx-3 mb-1.5 flex items-start gap-2 text-sm md:mx-[1.375rem]">
@@ -542,11 +619,13 @@ export function ConversationView({
       )}
       {canWrite ? (
         <Composer
+          workspaceId={workspaceId}
           chat={chat}
           channel={channel}
           threadId={threadId}
           takesFocus={takesFocus}
           onSend={(body) => {
+            setSaid(null);
             view.go("end");
             conversation.send(body);
           }}
@@ -554,7 +633,7 @@ export function ConversationView({
       ) : (
         <ClosedChannel chat={chat} channel={channel} threadId={threadId} />
       )}
-      {choosing && chosenFor && (
+      {choosing?.what === "emoji" && chosenFor && (
         <EmojiPicker
           chosen={
             new Set(
@@ -563,11 +642,7 @@ export function ConversationView({
                 .map(({ emoji }) => emoji),
             )
           }
-          anchor={() =>
-            choosing.beside.isConnected
-              ? choosing.beside.getBoundingClientRect()
-              : choosing.at
-          }
+          anchor={besideChoice}
           onPick={(emoji) =>
             actions.react(
               chosenFor,
@@ -577,18 +652,15 @@ export function ConversationView({
               ),
             )
           }
-          onClose={() => {
-            setChoosing(null);
-            const { activeElement, body } = document;
-            const isLost =
-              activeElement === body ||
-              activeElement?.closest('[role="dialog"]');
-            if (!isLost) return;
-            const { origin } = choosing;
-            if (origin?.isConnected) {
-              (origin as HTMLElement).focus({ preventScroll: true });
-            } else log().focus({ preventScroll: true });
-          }}
+          onClose={endChoosing}
+        />
+      )}
+      {choosing?.what === "project" && (
+        <ProjectPicker
+          chat={chat}
+          anchor={besideChoice}
+          onPick={(project) => void makeTask(choosing.message, project)}
+          onClose={endChoosing}
         />
       )}
       {deleting && (

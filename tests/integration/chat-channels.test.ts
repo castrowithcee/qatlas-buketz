@@ -1101,13 +1101,13 @@ describe("a deleted workspace", () => {
 });
 
 describe("the members of a channel", () => {
-  it("are searched by name and group, and read by their ids", async () => {
+  it("are searched by name and group", async () => {
     const { id } = await filled("admin", "private", ["anna", "ben", "guest"]);
     const group = randomUUID();
     admin(`INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', 'Einkauf');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES
   ('${group}', '${ws.own}', '${ids.ben}', false), ('${group}', '${ws.own}', '${ids.cara}', false);`);
-    const read = async (who: Actor, input: { text?: string; ids?: string[] }) =>
+    const read = async (who: Actor, input: { text?: string }) =>
       (
         await listChatChannelMembers(who, ws.own, id, {
           ...input,
@@ -1124,12 +1124,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VAL
           "guest",
         ]);
         expect(await read(as(n), { text: "AN" }), n).toEqual(["anna"]);
-        // Not in the channel, so not even by the id.
         expect(await read(as(n), { text: "cara" }), n).toEqual([]);
-        expect(
-          await read(as(n), { ids: [ids.cara, ids.guest, "x"] }),
-          n,
-        ).toEqual(["guest"]);
       }
       expect(await read(as("admin"), { text: "einkauf" })).toEqual(["ben"]);
       // Does not see the group.
@@ -1143,11 +1138,11 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VAL
 
   it("are offered to mention to whoever reads the channel, and nobody else", async () => {
     const { id } = await filled("anna", "private", ["ben", "guest"]);
-    const mention = async (who: Actor, text = "", workspaceId = ws.own) =>
+    const mention = async (who: Actor, text = "") =>
       (
         await findPeople(
           who,
-          { kind: "chat_member", workspaceId, channelId: id },
+          { kind: "mentionable", at: { kind: "chat_channel", id } },
           { text, limit: 10 },
         )
       )?.items.map(({ name, email }) => [name, email]);
@@ -1170,6 +1165,5 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VAL
     ]) {
       expect(await mention(who)).toBeUndefined();
     }
-    expect(await mention(as("anna"), "", ws.other)).toBeUndefined();
   });
 });

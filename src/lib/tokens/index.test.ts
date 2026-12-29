@@ -181,6 +181,8 @@ describe("createApiToken", () => {
       // Without an agent, the database gives it one of its own.
       null,
       ...WRITES,
+      // Not the connection of an assistant.
+      null,
       ninetyDays,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
@@ -210,6 +212,7 @@ describe("createApiToken", () => {
       null,
       null,
       ...READS,
+      null,
       ninetyDays,
     ]);
 

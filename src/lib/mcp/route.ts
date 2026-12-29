@@ -1,5 +1,9 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { authenticateRequest, authenticationError } from "@/lib/api/auth";
+import {
+  authenticateRequest,
+  authenticationError,
+  type ApiAuth,
+} from "@/lib/api/auth";
 import { logApiError, routePattern } from "@/lib/api/error-log";
 import {
   API_BASE_HEADERS,
@@ -9,18 +13,21 @@ import {
   type ApiErrorInit,
 } from "@/lib/api/errors";
 import { countRequests } from "@/lib/api/limits";
+import { authenticateAssistant } from "@/lib/assistants/access";
+import { challenge } from "@/lib/assistants/metadata";
+import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { withApiPool } from "@/lib/db";
 import { errorFields, type LogFields } from "@/lib/log";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
-import { hasBearerCredential } from "@/lib/tokens";
+import { bearerCredential, hasBearerCredential } from "@/lib/tokens";
 import { mcpServerFor } from "./server";
 
 /**
  * The MCP endpoint: Streamable HTTP without sessions, for the current protocol version and older ones. It lets in
- * whoever has a token and leaves everything else to the API that its tools call. Whatever calls no API counts here,
- * so that no request goes without a limit and none counts twice.
+ * whoever has an API token or is a connected assistant and leaves everything else to the API that its tools call.
+ * Whatever calls no API counts here, so that no request goes without a limit and none counts twice.
  */
 
 /** Room for the longest page as JSON, where every character may be escaped. */
@@ -79,12 +86,20 @@ function messagesIn(body: Buffer): { count: number; toolCalls: number } {
   };
 }
 
+/** Null without a valid Bearer credential. A session is no way in, not even beside one. */
+async function authenticate(
+  headers: Headers,
+): Promise<{ auth: ApiAuth; assistant?: Actor } | null> {
+  if (!hasBearerCredential(headers)) return null;
+  const token = await authenticateRequest(headers);
+  if (token) return { auth: token };
+  const found = await authenticateAssistant(bearerCredential(headers));
+  return found && { auth: { via: "token", ...found }, assistant: found.actor };
+}
+
 async function serve(request: Request): Promise<Response> {
-  // A session is no way in, not even beside a token.
-  const auth = hasBearerCredential(request.headers)
-    ? await authenticateRequest(request.headers)
-    : null;
-  if (!auth) {
+  const caller = await authenticate(request.headers);
+  if (!caller) {
     const refusal = await countAddress(request.headers);
     throw refusal
       ? errors.rateLimited(
@@ -94,6 +109,7 @@ async function serve(request: Request): Promise<Response> {
         )
       : await authenticationError(request.headers);
   }
+  const { auth, assistant } = caller;
   const body = await readBody(request, MAX_BODY_BYTES);
   if (!body) {
     await countRequests(auth, 1);
@@ -109,7 +125,7 @@ async function serve(request: Request): Promise<Response> {
   const { url, method, headers, signal } = request;
   const hasBody = method !== "GET" && method !== "HEAD";
   const response = await createMcpHandler(
-    () => mcpServerFor(request, () => apiCalls++),
+    () => mcpServerFor(request, () => apiCalls++, assistant),
     // Nothing here changes while a connection is open.
     { maxSubscriptions: 0 },
   ).fetch(
@@ -154,6 +170,13 @@ export async function answerMcp(request: Request): Promise<Response> {
       code = init.code;
       response = refuse(init);
     }
+  }
+  // Where an assistant starts to sign in.
+  if (response.status === 401) {
+    response.headers.set(
+      "WWW-Authenticate",
+      challenge(hasBearerCredential(request.headers)),
+    );
   }
   for (const [name, value] of Object.entries(API_BASE_HEADERS)) {
     response.headers.set(name, value);

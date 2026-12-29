@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { Actor } from "@/lib/auth/actor";
 import { appVersion } from "@/lib/health/version";
 import { errorFields, log } from "@/lib/log";
 import { toAnswer, toFailure, toRefusal, type ToolAnswer } from "./answer";
@@ -52,6 +53,7 @@ export async function runTool(
   { offset, idempotencyKey, ...input }: Input,
   request: Request,
   onCall: () => void,
+  assistant?: Actor,
 ): Promise<ToolAnswer> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<ToolAnswer>((resolve) => {
@@ -67,7 +69,7 @@ export async function runTool(
   });
   const answer = async () => {
     try {
-      const api = createApi(request, { onCall, idempotencyKey });
+      const api = createApi(request, { onCall, idempotencyKey, assistant });
       return toAnswer(await run(api, input), offset);
     } catch (error) {
       if (error instanceof ApiRefusal) return toRefusal(error);
@@ -84,8 +86,12 @@ export async function runTool(
   }
 }
 
-/** A server for one HTTP request, whose token the tools act with. */
-export function mcpServerFor(request: Request, onCall: () => void): McpServer {
+/** A server for one HTTP request. The tools act with its token, or for the assistant that was let in. */
+export function mcpServerFor(
+  request: Request,
+  onCall: () => void,
+  assistant?: Actor,
+): McpServer {
   const server = new McpServer(
     { name: "buketz", title: "Buketz", version: appVersion() },
     {
@@ -102,7 +108,7 @@ export function mcpServerFor(request: Request, onCall: () => void): McpServer {
         inputSchema: inputOf(tool),
         annotations: annotationsOf(tool),
       },
-      (input) => runTool(tool, input, request, onCall),
+      (input) => runTool(tool, input, request, onCall, assistant),
     );
   }
   return server;

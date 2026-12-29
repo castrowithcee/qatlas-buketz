@@ -101,7 +101,10 @@ async function placesAt(client: Client, at: PeopleAt): Promise<Place[]> {
 }
 
 /** The places whose people the database takes for mentionable at the object, see app.mentionable_accounts. */
-const MENTION_PLACES: Record<MentionPlace["kind"], string> = {
+const MENTION_PLACES: Record<
+  Exclude<MentionPlace["kind"], "chat_channel">,
+  string
+> = {
   task: `SELECT tp.project_id AS id FROM task_project tp JOIN task t ON t.id = tp.task_id
           WHERE tp.task_id = $1 AND tp.grants AND t.deleted_at IS NULL`,
   page: "SELECT place_id AS id FROM page WHERE id = $1",
@@ -200,7 +203,7 @@ async function newcomers(
 
 const workspaceOf = async (
   client: Client,
-  table: "place" | "account_group" | "base_app",
+  table: "place" | "account_group" | "base_app" | "chat_channel",
   id: string,
 ) =>
   (
@@ -247,6 +250,13 @@ export async function resolveScope(
       const { kind: object, id } = scope.at;
       if (!UUID.test(id) || !(await seesObject(client, object, id))) {
         return null;
+      }
+      if (object === "chat_channel") {
+        return {
+          workspaceIds: [(await workspaceOf(client, "chat_channel", id))!],
+          accounts: `SELECT app.mentionable_in_chat(${arg(id)}::uuid) AS id`,
+          email: "none",
+        };
       }
       const at = await select<{ id: string }>(client, MENTION_PLACES[object], [
         id,
@@ -458,17 +468,6 @@ export async function resolveScope(
         workspaceIds: [workspaceId],
         accounts: `(${everybody(workspaceId, arg)}) EXCEPT
                    (SELECT user_id FROM chat_channel_member WHERE channel_id = ${arg(channelId)}::uuid)`,
-        email: "none",
-      };
-    }
-    case "chat_member": {
-      const { workspaceId, channelId } = scope;
-      if (!isPerson || !(await selectChannel(client, workspaceId, channelId))) {
-        return null;
-      }
-      return {
-        workspaceIds: [workspaceId],
-        accounts: `SELECT user_id AS id FROM chat_channel_member WHERE channel_id = ${arg(channelId)}::uuid`,
         email: "none",
       };
     }

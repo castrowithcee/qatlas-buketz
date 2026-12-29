@@ -15,6 +15,7 @@ import {
   inviteToChatChannel,
   joinChatChannel,
   leaveChatChannel,
+  listChatBacklinks,
   listChatChannelMembers,
   listChatChannels,
   listChatConversations,
@@ -37,8 +38,10 @@ import {
   writeChatMessage,
   writeChatReply,
 } from "@/lib/chat";
+import { taskPath } from "@/lib/auth/routes";
 import { withActingAccount } from "@/lib/db";
 import { listChanges } from "@/lib/sync";
+import { createTask } from "@/lib/tasks";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { databaseSession, isWaiting, psql, psqlSession } from "./stack";
 
@@ -685,6 +688,36 @@ describe("a direct conversation", () => {
   });
 });
 
+describe("a task that is named in a direct conversation", () => {
+  it("tells of it only to the two", async () => {
+    const [erika, otto] = [someone(), someone("Otto")];
+    const place = project(erika, otto, ids.cara);
+    const { id } = await opened(erika, otto);
+    const result = await createTask(as("owner"), place, { title: "Umzug" });
+    if (result.status !== "created") throw new Error(result.status);
+    const task = result.task.id;
+    const { id: message } = await written(
+      erika,
+      id,
+      `[Umzug](${taskPath(ws.own, place, task)})`,
+    );
+    const named = async (who: Actor) =>
+      (await listChatBacklinks(who, "task", task, { limit: 10, after: null }))!
+        .items;
+    for (const [who, name] of [
+      [erika, "Otto"],
+      [otto, "Erika"],
+    ] as const) {
+      expect(await named(by(who))).toMatchObject([
+        { id: message, channel: { id, kind: "direct", name } },
+      ]);
+    }
+    for (const n of ["owner", "cara"] as const) {
+      expect(await named(as(n)), n).toEqual([]);
+    }
+  });
+});
+
 describe("the list of conversations", () => {
   it("has those with messages, the latest first and page by page", async () => {
     const erika = someone();
@@ -787,6 +820,12 @@ describe("a guest", () => {
     expect(await open(by(guest), other)).toEqual(NOT_FOUND);
     const { id } = await begun(guest, colleague);
     expect(await channelOf(colleague, id)).toMatchObject({ canWrite: true });
+    expect(
+      acting(
+        by(guest),
+        `SELECT string_agg(p.id::text, ' ' ORDER BY p.id) FROM app.mentionable_in_chat('${id}') p (id);`,
+      ).split(" "),
+    ).toEqual([guest, colleague].sort());
 
     const from = position();
     admin(
