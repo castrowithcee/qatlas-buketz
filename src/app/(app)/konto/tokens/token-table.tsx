@@ -7,9 +7,10 @@ import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
+import { Sheet } from "@/app/_ui/sheet";
 import { revokeTokenAction, type RevokeTokenState } from "./actions";
 import { AgentMenu, type AgentRow } from "./agent-forms";
-import type { Offered } from "./token-forms";
+import { EditTokenForm, type Offered, type TokenSettings } from "./token-forms";
 
 export type TokenRow = {
   id: string;
@@ -25,6 +26,7 @@ export type TokenRow = {
   used: string;
   /** When, null for one that works. */
   revoked: string | null;
+  settings: TokenSettings;
 };
 
 export function TokenTable({
@@ -39,7 +41,10 @@ export function TokenTable({
   // Above the list: the row moves with its action.
   const [notice, setNotice] = useState<RevokeTokenState>(null);
   const [asked, setAsked] = useState<TokenRow | null>(null);
+  const [editedId, setEditedId] = useState<string | null>(null);
   const active = tokens.filter(({ revoked }) => !revoked);
+  // Its form follows the list, and goes when the token is revoked meanwhile.
+  const edited = active.find(({ id }) => id === editedId);
   const revoked = tokens.filter(({ revoked }) => revoked);
 
   function revoke({ id }: TokenRow) {
@@ -67,8 +72,18 @@ export function TokenTable({
             <Menu
               look="quiet"
               label={`Aktionen für Token ${token.name}`}
-              items={[{ id: "revoke", label: "Widerrufen…", danger: true }]}
-              onSelect={() => setAsked(token)}
+              items={[
+                ...(offered ? [{ id: "edit", label: "Bearbeiten…" }] : []),
+                {
+                  ...{ id: "revoke", label: "Widerrufen…", danger: true },
+                  separated: !!offered,
+                },
+              ]}
+              onSelect={(id) => {
+                if (id === "revoke") return setAsked(token);
+                setNotice(null);
+                setEditedId(token.id);
+              }}
             />
           </span>
         )
@@ -130,6 +145,28 @@ export function TokenTable({
             {revoked.map(row)}
           </SettingsList>
         </>
+      )}
+      {edited && offered && (
+        <Sheet
+          title={`Token „${edited.name}“ bearbeiten`}
+          footer={null}
+          onClose={() => setEditedId(null)}
+        >
+          <EditTokenForm
+            token={edited.settings}
+            workspaces={offered.workspaces}
+            most={offered.most}
+            onDone={() => setEditedId(null)}
+            onSaved={() => {
+              setEditedId(null);
+              setNotice({
+                tone: "info",
+                message:
+                  "Das Token ist geändert. Das gilt ab seinem nächsten Aufruf.",
+              });
+            }}
+          />
+        </Sheet>
       )}
       {asked && (
         <ConfirmSheet

@@ -300,8 +300,21 @@ describe("toLogRow", () => {
     expect(
       told("tokens", "token", { title: "Nachtlauf", after: scope }),
     ).toEqual([
-      "hat das Token „Nachtlauf“ angelegt",
+      "hat dem Token „Nachtlauf“ Zugriff gegeben",
       "Recht: Nur lesen\nUmfang: Keine Berechtigung",
+    ]);
+    expect(
+      told("tokens", "token", { title: "Nachtlauf", before: scope }),
+    ).toEqual(["hat dem Token „Nachtlauf“ den Zugriff entzogen", "Nichts"]);
+    expect(
+      told("tokens", "token", {
+        title: "Nachtlauf",
+        before: scope,
+        after: { readOnly: false, places: null },
+      }),
+    ).toEqual([
+      "hat das Token „Nachtlauf“ geändert",
+      "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace",
     ]);
     expect(
       told("tokens", "token", {
