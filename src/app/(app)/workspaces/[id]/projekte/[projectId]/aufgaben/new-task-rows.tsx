@@ -23,26 +23,34 @@ export function NewTaskRows({
   /** Ids of tasks that stand beside these rows, where the provider does not know them. */
   shown?: string[];
 }) {
-  const { workspaceId, projectId, inGroup } = useNewTasks();
+  const { workspaceId, projectId, inGroup, colorOf } = useNewTasks();
   const { created, entries } = inGroup(group, atStart);
   return (
     <>
       {created
         .filter(({ id }) => !shown.includes(id))
-        .map(({ id, title }) => (
+        .map(({ id, title, color }) => (
           <li key={id} className={`${ROW} hover:bg-raise`}>
             <Link
               href={taskPath(workspaceId, projectId, id)}
               className="flex min-h-full min-w-0 flex-1 items-center gap-2.5 self-stretch"
             >
-              <StatusSign mark="open" className="size-[1.125rem]" />
+              <StatusSign
+                mark="open"
+                color={color}
+                className="size-[1.125rem]"
+              />
               <span className="min-w-0 wrap-anywhere">{title}</span>
             </Link>
           </li>
         ))}
       {entries.map((entry) => (
         <li key={entry.id} className={ROW}>
-          <StatusSign mark="open" className="size-[1.125rem]" />
+          <StatusSign
+            mark="open"
+            color={colorOf(entry.target)}
+            className="size-[1.125rem]"
+          />
           <NewTaskField entry={entry} />
         </li>
       ))}

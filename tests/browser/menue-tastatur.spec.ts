@@ -36,7 +36,7 @@ test("operates the menu of a task by keyboard", async ({ page, member }) => {
   await page.keyboard.press("ArrowDown");
   await expect(entry("In Arbeit")).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(entry("Erledigt")).toBeFocused();
+  await expect(entry("In Prüfung")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(entry("In Arbeit")).toBeFocused();
   await page.keyboard.press("Escape");

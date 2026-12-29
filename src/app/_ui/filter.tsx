@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { Button } from "./button";
+import type { StatusLook } from "./status";
 import { controlClass } from "./choice";
 import type { SignKind } from "./symbol";
 
 export type FilterGroup = {
   id: string;
   name: string;
-  options: { id: string; name: string }[];
+  /** `status`: of a status, which shows as its label. */
+  options: { id: string; name: string; status?: StatusLook }[];
   /** What the options are, if they have a symbol. */
   kind?: SignKind;
   /** Only one value applies. */

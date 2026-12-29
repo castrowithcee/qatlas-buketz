@@ -19,6 +19,7 @@ export function TaskGroup({
   target,
   heading,
   sign,
+  label,
   project,
   byStatus,
   isSection = false,
@@ -34,6 +35,8 @@ export function TaskGroup({
   heading: boolean;
   /** Before the name in the heading. */
   sign?: ReactNode;
+  /** In place of the name in the heading. */
+  label?: ReactNode;
   /** The project the group stands for. */
   project?: string;
   byStatus: boolean;
@@ -46,7 +49,12 @@ export function TaskGroup({
 }) {
   const title = (
     <h3 className="flex min-h-9 min-w-0 items-center gap-2 font-semibold">
-      <GroupTitle sign={sign} name={group.name} count={group.count} />
+      <GroupTitle
+        sign={sign}
+        name={group.name}
+        label={label}
+        count={group.count}
+      />
     </h3>
   );
   const content = (

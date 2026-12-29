@@ -22,14 +22,13 @@ export function StatusCheck({
   title: string;
   statuses: Pick<
     CatalogEntry,
-    "id" | "active" | "category" | "isDefaultDone"
+    "id" | "active" | "category" | "isDefaultDone" | "color"
   >[];
 }) {
   const fill = useFillSheet();
   const status = useTaskValue(task, control, false, fill.open);
-  const done =
-    statuses.find(({ id }) => id === status.value.status?.[0])?.category ===
-    "done";
+  const current = statuses.find(({ id }) => id === status.value.status?.[0]);
+  const done = current?.category === "done";
   const next = statuses.find((entry) =>
     done ? entry.active && entry.category === "open" : entry.isDefaultDone,
   );
@@ -41,6 +40,7 @@ export function StatusCheck({
         <input type="hidden" name="status" value={next.id} />
         <CheckButton
           checked={done}
+          color={current?.color}
           aria-label={`Erledigt: ${title}`}
           onClick={(event) => {
             event.preventDefault();

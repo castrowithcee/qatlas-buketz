@@ -27,6 +27,7 @@ import {
   type DisplayOptions,
   type GroupEntry,
 } from "@/app/_ui/display-options";
+import { statusLook } from "@/app/_ui/status";
 import type { FilterGroup } from "@/app/_ui/filter";
 import type { CatalogEntry } from "@/lib/catalogs";
 import type { Color } from "@/lib/catalogs/rules";
@@ -183,7 +184,14 @@ export const defaultColumns = (source: ViewSource): string[] => [
 
 export function filterGroups(source: ViewSource): FilterGroup[] {
   return [
-    { id: "status", name: "Status", options: namedEntries(source.statuses) },
+    {
+      id: "status",
+      name: "Status",
+      options: namedEntries(source.statuses).map((choice) => ({
+        ...choice,
+        status: statusLook(source.statuses, choice.id),
+      })),
+    },
     {
       id: "zeige",
       name: "Einblenden",

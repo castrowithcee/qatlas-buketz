@@ -111,7 +111,7 @@ vi.mock("@/lib/catalogs", async () => ({
     page({
       ...entry,
       ...(catalog === "statuses"
-        ? { category: "open", isDefaultDone: false }
+        ? { category: "open", isDefaultDone: false, color: "gray" }
         : /labels|project-/.test(catalog)
           ? { color: "red" }
           : {}),

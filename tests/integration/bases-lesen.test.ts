@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { encodeCursor } from "@/lib/api/query";
+import { expandEntries } from "../expand-entries";
 import type { Actor } from "@/lib/auth/actor";
 import {
   changeBase,
@@ -1396,7 +1397,9 @@ describe("over the API", () => {
       status: response.status,
       body:
         query.format === "toon" && response.ok
-          ? decode(text)
+          ? path === "entries"
+            ? expandEntries(decode(text))
+            : decode(text)
           : JSON.parse(text),
     };
   };

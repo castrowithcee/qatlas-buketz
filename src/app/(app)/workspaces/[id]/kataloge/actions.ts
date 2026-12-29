@@ -72,7 +72,12 @@ export async function createCatalogEntryAction(form: FormData): Outcome {
   const name = field(form, "name");
   const input: NewCatalogEntry =
     catalog === "statuses"
-      ? { catalog, name, category: choice(form, "category", STATUS_CATEGORIES) }
+      ? {
+          catalog,
+          name,
+          category: choice(form, "category", STATUS_CATEGORIES),
+          color: form.has("color") ? choice(form, "color", COLORS) : undefined,
+        }
       : hasColor(catalog)
         ? { catalog, name, color: choice(form, "color", COLORS) }
         : { catalog, name };

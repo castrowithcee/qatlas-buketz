@@ -3,7 +3,8 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/app/_ui/icons";
-import type { StatusMark } from "@/app/_ui/status";
+import { statusInk, type StatusMark } from "@/app/_ui/status";
+import type { Color } from "@/lib/catalogs/rules";
 import { barOf } from "@/lib/tasks/schedule";
 import { useMovedDates, useSchedule } from "../aufgaben/schedule-context";
 import { shortDate } from "../aufgaben/values";
@@ -37,6 +38,7 @@ export function Bar({
   isMilestone = false,
   mark,
   color,
+  statusColor,
   share,
   isLate,
   href,
@@ -55,6 +57,8 @@ export function Bar({
   mark: StatusMark;
   /** Any CSS color. */
   color?: string;
+  /** Of the status; tells the color where `color` is none. */
+  statusColor?: Color;
   /** How much of it is done, from 0 to 1. */
   share?: number;
   isLate: boolean;
@@ -113,6 +117,8 @@ export function Bar({
               ? undefined
               : ({
                   width: days(length),
+                  ...(statusColor &&
+                    !isLate && { "--tone": statusInk(statusColor) }),
                   ...(color && { "--tone": color }),
                 } as CSSProperties)
           }

@@ -444,6 +444,7 @@ describe("the API tokens", () => {
       () =>
         callByName("createTokenAction", "/konto/tokens", creates.cookie, [
           ["name", "Agent"],
+          ["scope", "all"],
         ]),
       ", revoke_tokens = true",
     );
