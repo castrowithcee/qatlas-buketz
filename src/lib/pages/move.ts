@@ -55,7 +55,7 @@ import { lockTreeOf, mayAddBelow, recordPage, refuseLeaving } from "./write";
 
 /**
  * Moving a page, inside its place or with everything below it to another place of the workspace.
- * Neither adds a version: title, type and content stay. Both name the version they are based on and
+ * Neither adds a version: title, labels and content stay. Both name the version they are based on and
  * say where the page shall be, so an outdated picture of the tree ends there or in a refusal.
  */
 

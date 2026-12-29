@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { duplicateBoard, prepareDuplicate } from "@/lib/boards";
 import { BoardStateError } from "@/lib/boards/format";
+import { selectActive } from "@/lib/catalogs";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import {
   beginUpload,
@@ -22,7 +23,6 @@ import {
   COPY_MAX_FILES,
   createPage,
   getPage,
-  getPageCreation,
   prepareNewBlocks,
 } from "@/lib/pages";
 import { ConversionError, openPage, type Target } from "@/lib/pages/collab";
@@ -343,11 +343,22 @@ export function copyInspectedPage(
     const object = { kind: "page" as const, id: pageId };
     const { entryId, value } = await copying.read(object, async (client) => {
       const stored = await selectRevision(client, pageId);
-      const fields = ["title", "type", "hasChildren", "symbol"] as const;
+      const fields = ["title", "labels", "hasChildren", "symbol"] as const;
       const page = await getPage(actor, pageId, fields);
-      return stored && page && { stored, page };
+      const found = await selectOwnInspection(client, inspectionId);
+      if (!stored || !page || !found) return null;
+      const named = page.labels!;
+      // Inactive ones are not for a new page.
+      const active = await selectActive(
+        client,
+        "labels",
+        found.workspaceId,
+        named,
+      );
+      const labels = named.filter((id) => active.has(id));
+      return { stored, page, labels };
     });
-    const { title, type, hasChildren, ...rest } = value.page;
+    const { title, hasChildren, ...rest } = value.page;
     const { source } = value.stored;
     const opened = source && (await openPage(source));
     if (!opened?.ok) throw new Refused("unreadable");
@@ -370,14 +381,11 @@ export function copyInspectedPage(
       throw new Refused(code === "page_too_large" ? "too_large" : "unreadable");
     }
     const { content } = prepared;
-    const types = (await getPageCreation(actor, target))?.types ?? [];
     const stored = await copying.store(sources, files);
     const id = await copying.write(entryId, stored, async () => {
       const created = await createPage(actor, target, {
         title: title!,
-        type: types.some(({ id }) => id === type)
-          ? type!
-          : (types[0]?.id ?? ""),
+        labels: value.labels,
         content,
       });
       if (created.status === "created") return created.page.id;

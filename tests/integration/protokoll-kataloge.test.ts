@@ -72,7 +72,8 @@ describe("a catalog", () => {
     ],
     ["task-types", "task_type", {}, {}],
     ["labels", "label", { color: "red" }, {}],
-    ["page-types", "page_type", {}, {}],
+    // Deprecated: what is told is the label that it is.
+    ["page-types", "label", {}, { color: "gray" }],
     ["project-statuses", "project_status", { color: "red" }, {}],
   ] as const)(
     "of %s tells of an entry created, changed and deactivated",

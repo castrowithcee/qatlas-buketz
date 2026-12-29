@@ -6,6 +6,7 @@ import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { changeCatalogEntry } from "@/lib/catalogs";
+import { changePageType } from "@/lib/pages/page-types";
 import { requestedCatalog, throwRefusal } from "../shared";
 
 export const dynamic = "force-dynamic";
@@ -23,13 +24,12 @@ export const PATCH = apiRoute(
       catalogContracts[catalog].change,
       request,
     );
-    const result = await changeCatalogEntry(
-      auth.actor,
-      workspaceId,
-      catalog,
-      entryId,
-      { ...change, version: requestedVersion(request, version) },
-    );
+    const based = { ...change, version: requestedVersion(request, version) };
+    const at = [auth.actor, workspaceId] as const;
+    const result =
+      catalog === "page-types"
+        ? await changePageType(...at, entryId, based)
+        : await changeCatalogEntry(...at, catalog, entryId, based);
     switch (result.status) {
       case "changed":
         return Response.json(result.entry);

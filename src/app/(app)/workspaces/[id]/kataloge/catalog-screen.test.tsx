@@ -205,7 +205,6 @@ describe("CatalogScreen", () => {
         ["Felder", "/workspaces/w/felder"],
         ["Status und Typen", "/workspaces/w/kataloge/status"],
         ["Etiketten", "/workspaces/w/kataloge/etiketten"],
-        ["Seitentypen", "/workspaces/w/kataloge/seitentypen"],
         ["Synonyme", "/workspaces/w/kataloge/synonyme"],
       ]);
       expect(tabs[2]!.getAttribute("aria-current")).toBe("page");
@@ -240,7 +239,6 @@ describe("ToArea", () => {
     ["", "status"],
     ["#task-types", "status#task-types"],
     ["#labels", "etiketten"],
-    ["#page-types", "seitentypen"],
     ["#synonyme", "synonyme"],
   ])("replaces the address with the anchor %s", (hash, target) => {
     window.location.hash = hash;

@@ -46,11 +46,12 @@ export const POST = apiRoute(
       restorePageVersion(auth.actor, pageId, restoration),
     );
     if (result.status !== "restored") return throwRefusal(result);
-    const { revision, version, title, type } = result.page;
+    const { revision, version, title, labels, type } = result.page;
     return Response.json({
       revision,
       version,
       title,
+      labels,
       type,
       blocks: restoration.change.changes.map(({ id, type, change }) => ({
         id,

@@ -422,7 +422,7 @@ describe("what a share opens", () => {
     await share(page, "guest", { key: "project_commenter" });
     const retitle = `UPDATE app.page SET title = 'Neu', version = version + 1 WHERE id = '${page.id}' RETURNING title;`;
     const entry = (n: Name) =>
-      `INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, created_by) SELECT id, workspace_id, app.next_page_version(id), 'Neu', type_id, '${ids[n]}' FROM app.page WHERE id = '${page.id}';`;
+      `INSERT INTO app.page_version (page_id, workspace_id, number, title, created_by) SELECT id, workspace_id, app.next_page_version(id), 'Neu', '${ids[n]}' FROM app.page WHERE id = '${page.id}';`;
     const change = (n: Name) =>
       `INSERT INTO app.page_change (page_id, workspace_id, revision, yjs_update, blocks, created_by) VALUES ('${page.id}', '${ws.own}', 99, '\\x0000', '{}', '${ids[n]}');`;
     const save = `SELECT 'saved' FROM app.save_page_version('${page.id}', NULL, NULL, 'requested', 'Stand');`;

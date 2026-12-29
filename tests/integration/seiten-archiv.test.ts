@@ -30,7 +30,7 @@ const tokens = byName(() => ({ id: randomUUID(), ...createApiTokenValue() }));
 
 const ws = { own: randomUUID(), other: randomUUID() };
 const teamspace = { open: randomUUID(), hidden: randomUUID() };
-const type = randomUUID();
+const label = randomUUID();
 const page = {} as Record<
   "root" | "child" | "grandchild" | "second" | "hidden" | "trashed",
   string
@@ -89,7 +89,7 @@ const addPage = async (
       "POST",
       `/api/v1/teamspaces/${place}/pages`,
       "owner",
-      JSON.stringify({ title, type, content, parentId }),
+      JSON.stringify({ title, labels: [label], content, parentId }),
       { "Content-Type": "application/json" },
     )
   ).id;
@@ -136,7 +136,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(teamspace.open, "reader", "project_viewer"),
     at(teamspace.open, "loser", "project_viewer"),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);`);
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${label}', '${ws.own}', 'Plan', 2, 'gray');`);
 
   file.plan = await addFile(teamspace.open, "Plan.txt", "eins");
   file.blocked = await addFile(teamspace.open, "Gesperrt.txt", EICAR);
@@ -215,6 +215,7 @@ describe("the archive of a teamspace", () => {
     expect(byTitle("Wurzel")).toMatchObject({
       origin: page.root,
       type: "Plan",
+      labels: ["Plan"],
     });
 
     const plan = manifest.files.find((it) => it.origin === file.plan)!;

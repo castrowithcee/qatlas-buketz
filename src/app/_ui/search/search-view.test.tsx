@@ -87,6 +87,7 @@ const groups = searchGroups({
     { id: "a", name: "Anna" },
     { id: "b", name: "Bert" },
   ],
+  labels: [{ id: "l", name: "Shop", active: true, workspaceId: "w" }],
 });
 const nothing: SearchState = {
   text: "",

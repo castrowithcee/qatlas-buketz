@@ -61,11 +61,10 @@ INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}'
       (
         days,
         index,
-      ) => `WITH added AS (INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
-  SELECT workspace_id, '${projects[at]}', ${index + 1}, 'page ${days}${pages.indexOf(days) < index ? " below" : ""}', id, ${ago(days)}
-    FROM app.page_type WHERE workspace_id = '${ws[at]}' LIMIT 1 RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;`,
+      ) => `WITH added AS (INSERT INTO app.page (workspace_id, place_id, position, title, deleted_at)
+  VALUES ('${ws[at]}', '${projects[at]}', ${index + 1}, 'page ${days}${pages.indexOf(days) < index ? " below" : ""}', ${ago(days)}) RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;`,
     ),
     `UPDATE app.task c SET deleted_with = r.id FROM app.task r
   WHERE c.workspace_id = '${ws[at]}' AND r.workspace_id = c.workspace_id AND c.title = r.title || ' below';

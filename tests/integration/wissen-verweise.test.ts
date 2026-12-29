@@ -21,7 +21,6 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const open = randomUUID();
 const closed = randomUUID(); // only the manager sees it
 const foreign = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const origin = new URL(baseUrl).origin;
 
@@ -72,7 +71,6 @@ const page = async (title: string, project = open, content = "") =>
   ok(
     await send("POST", `/api/v1/projects/${project}/pages`, {
       title,
-      type,
       content,
     }),
     201,
@@ -174,7 +172,6 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     at(open, "viewer", "project_viewer"),
     at(foreign, "outsider", "project_manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws.own}', 'Plan', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'verweise ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 `,

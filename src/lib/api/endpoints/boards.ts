@@ -348,6 +348,7 @@ export const boardsEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: BOARD,
+    right: "delete",
     summary: "Move a board to the trash",
     description: `${EDIT} Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash of the place shows it.`,
     params: boardParamsSchema,

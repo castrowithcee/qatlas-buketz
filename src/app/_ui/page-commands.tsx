@@ -34,7 +34,6 @@ import {
   PlaceSheet,
   RenameSheet,
   TeamSheet,
-  TypeSheet,
 } from "./page-sheets";
 import {
   reloadPlace,
@@ -42,6 +41,7 @@ import {
   shownPage,
   usePageTrees,
 } from "./page-tree-store";
+import { askForProperty } from "./property-ask";
 import { PublicMark, usePublicMarks } from "./public-mark";
 import { ShareSheet } from "./share-sheet";
 import { RowPulled } from "./swipe-row";
@@ -55,7 +55,6 @@ type Parent = { id: string; title: string };
 
 const SHEETS = {
   rename: RenameSheet,
-  type: TypeSheet,
   parent: ParentSheet,
   place: PlaceSheet,
   team: TeamSheet,
@@ -568,7 +567,7 @@ function exportItems(
 }
 
 /** What a locked page does not allow. */
-const CHANGES = new Set(["rename", SYMBOL.id, "type"]);
+const CHANGES = new Set(["rename", SYMBOL.id]);
 /** What takes a page to another place. */
 const LEAVING = new Set(["place", "team"]);
 
@@ -583,6 +582,7 @@ export function PageMenu({
   parents,
   history,
   canLink = false,
+  canAddProperty = false,
   info,
 }: {
   place: PagePlace;
@@ -602,6 +602,8 @@ export function PageMenu({
   history?: string;
   /** Whether the page shown beside it can be linked by hand. */
   canLink?: boolean;
+  /** Whether PageProperties of the page stand beside it and can be changed. */
+  canAddProperty?: boolean;
   /** What is told about the page, at the end. */
   info?: ReactNode;
 }) {
@@ -649,12 +651,6 @@ export function PageMenu({
         label: "Unterseite anlegen",
         icon: "plus" as const,
         run: () => addBelow(page),
-      },
-      {
-        id: "type",
-        label: "Typ ändern",
-        icon: "file" as const,
-        run: () => open("type", page, parent),
       },
       {
         id: "up",
@@ -764,6 +760,16 @@ export function PageMenu({
             label: "Verknüpfen",
             icon: "link" as const,
             run: askToLink,
+          },
+        ]
+      : []),
+    ...(canAddProperty
+      ? [
+          {
+            id: "property",
+            label: "Eigenschaft hinzufügen",
+            icon: "tag" as const,
+            run: askForProperty,
           },
         ]
       : []),

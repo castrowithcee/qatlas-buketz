@@ -37,7 +37,7 @@ it("warns in the preview of an import below a public page", async () => {
         actor: {} as never,
         job,
         at: { path: "/x", place: { kind: "teamspace", id: "t" } } as never,
-        pageTypes: [],
+        labels: [],
         canOverwrite: false,
         isArchived: false,
         filter: "alle",

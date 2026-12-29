@@ -535,13 +535,12 @@ INSERT INTO app.symbol_image (id, symbol_id, content_type, size, sha256, content
     admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${other}', '${ws.own}', 'Weg');
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT p.id, '${ws.own}', '${other}', p.position, 'Seite', t.id
-      FROM (VALUES ('${page}'::uuid, 1), ('${wiki}'::uuid, 2)) p (id, position),
-           (SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1) t
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    SELECT p.id, '${ws.own}', '${other}', p.position, 'Seite'
+      FROM (VALUES ('${page}'::uuid, 1), ('${wiki}'::uuid, 2)) p (id, position)
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;
 ${symbol("page_id", page)}
 ${symbol("page_id", wiki)}

@@ -46,7 +46,6 @@ const tokenName = `Nachtlauf ${run}`;
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects = { main: randomUUID(), second: randomUUID() };
 const foreignProject = randomUUID();
-const type = randomUUID();
 const group = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const wsList = `'${ws.own}', '${ws.other}'`;
@@ -239,7 +238,6 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   VALUES ('${projects.main}', '${ws.own}', 'project', '${group}', ${role("project_editor")});
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
   VALUES ('${group}', '${ws.own}', '${ids.grouped}');
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.agent}', '${tokenName}', '${token.hash}', 'x');`,
   );
   expect(out).not.toContain("ERROR");
@@ -439,7 +437,7 @@ describe("who may open a description", () => {
     const page = await api<{ id: string }>(
       "POST",
       `/projects/${projects.main}/pages`,
-      { title: "Seite", type, content: "Inhalt der Seite" },
+      { title: "Seite", content: "Inhalt der Seite" },
     );
     const headers = { Origin: origin, Cookie: cookieOf("anna") };
     for (const client of [

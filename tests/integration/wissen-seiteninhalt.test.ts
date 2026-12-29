@@ -32,7 +32,6 @@ const project = randomUUID();
 const teamspace = randomUUID();
 const hidden = randomUUID();
 const foreign = randomUUID();
-const type = randomUUID();
 /** What a page can point to in the hidden project, and an image in the project itself. */
 const target = {
   page: randomUUID(),
@@ -108,7 +107,7 @@ async function refusal(response: Response, status: number, code: string) {
 }
 const create = async (content: string, who?: Who) =>
   ok<Page & Written>(
-    await send("POST", pagesUrl, { title: "Seite", type, content }, who),
+    await send("POST", pagesUrl, { title: "Seite", content }, who),
     201,
   );
 /** Writes on the base of a revision. */
@@ -158,10 +157,10 @@ beforeAll(() => {
   ) =>
     `('${place}', '${workspace}', '${kind}', '${ids[n]}', ${role(`project_${key}`)})`;
   const page = (id: string, place: string, title: string, content: string) =>
-    `INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
-  VALUES ('${id}', '${ws.own}', '${place}', 1, '${title}', '${type}', '${ids.anna}');
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-  VALUES ('${id}', '${ws.own}', 1, '${title}', '${type}', '${content}', '${ids.anna}');`;
+    `INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+  VALUES ('${id}', '${ws.own}', '${place}', 1, '${title}', '${ids.anna}');
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by)
+  VALUES ('${id}', '${ws.own}', 1, '${title}', '${content}', '${ids.anna}');`;
   const file = (id: string, place: string, name: string) =>
     `INSERT INTO app.file (id, workspace_id, project_id, name) VALUES ('${id}', '${ws.own}', '${place}', '${name}');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
@@ -191,7 +190,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(project, "project", "leaver", "editor"),
     at(foreign, "project", "outsider", "manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'inhalt ${run}', '${tokens[n].hash}', 'x')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
@@ -364,7 +362,7 @@ describe("reading and writing", () => {
       const content = `:ref[x]{page="${id}"}`;
       const refused = [
         await put(page.id, 1, content, "ben"),
-        await send("POST", pagesUrl, { title: "X", type, content }, "ben"),
+        await send("POST", pagesUrl, { title: "X", content }, "ben"),
       ];
       for (const response of refused) {
         const error = await refusal(response, 400, "invalid_request");

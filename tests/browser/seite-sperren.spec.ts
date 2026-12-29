@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import {
   controlService,
   expect,
@@ -25,16 +25,12 @@ const headers = () => ({ Origin: baseUrl, "Idempotency-Key": randomUUID() });
 /** Adds a page to the project of the member. */
 async function addPage(
   page: Page,
-  { project, workspace }: Member,
+  { project }: Member,
   content = "# Regeln\n\nEin Anfang.",
 ) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
   const response = await page.request.post(
     `/api/v1/projects/${project.id}/pages`,
-    { headers: headers(), data: { title: "Verbindlich", type, content } },
+    { headers: headers(), data: { title: "Verbindlich", content } },
   );
   expect(response.status(), await response.text()).toBe(201);
   const { id } = (await response.json()) as { id: string };
@@ -116,7 +112,11 @@ test("locks a page in every open window at once, and lets it be written again", 
   await menu.click();
   const item = (name: string) => page.getByRole("menuitem", { name });
   await expect(item("Umhängen")).toBeVisible();
-  for (const change of ["Umbenennen", "Typ ändern", "Symbol ändern"]) {
+  for (const change of [
+    "Umbenennen",
+    "Symbol ändern",
+    "Eigenschaft hinzufügen",
+  ]) {
     await expect(item(change)).toHaveCount(0);
   }
   await page.keyboard.press("Escape");

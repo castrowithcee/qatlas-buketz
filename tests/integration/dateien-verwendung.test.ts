@@ -21,7 +21,6 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const open = randomUUID();
 const closed = randomUUID(); // only the manager sees it
 const foreign = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
 
@@ -74,7 +73,6 @@ const page = async (title: string, project = open, content = "") =>
   ok(
     await send("POST", `/api/v1/projects/${project}/pages`, {
       title,
-      type,
       content,
     }),
     201,
@@ -136,7 +134,6 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     at(open, "editor", "project_editor"),
     at(foreign, "outsider", "project_manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws.own}', 'Plan', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'verwendung ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 `,
@@ -286,11 +283,11 @@ INSERT INTO app.job (type) VALUES ('files.usage_backfill')`);
       "postgres",
       `BEGIN;
 WITH added AS (
-  INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
-    SELECT '${ws.own}', '${open}', 1000 + n, 'many', '${type}' FROM generate_series(1, ${count}) n
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (workspace_id, place_id, position, title)
+    SELECT '${ws.own}', '${open}', 1000 + n, 'many' FROM generate_series(1, ${count}) n
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id)
   SELECT p.id, p.workspace_id, b, '${used}' FROM app.page p, unnest(ARRAY['a', 'b']) b

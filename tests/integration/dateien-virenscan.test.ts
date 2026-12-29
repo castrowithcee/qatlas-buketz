@@ -694,10 +694,6 @@ describe("after an outage of the scanner", () => {
 // Last, because the others count what is in the project.
 describe("on a page", () => {
   it("tells the scan state on a page only to who sees the file", async () => {
-    const kind = psql(
-      "postgres",
-      `SELECT id FROM app.page_type WHERE workspace_id = '${workspace}' AND active LIMIT 1`,
-    );
     compose(["stop", "-t", "0", "clamav"]);
     try {
       const file = await upload("Anlage.txt", "noch ungeprueft");
@@ -708,7 +704,6 @@ describe("on a page", () => {
           `/api/v1/projects/${project}/pages`,
           JSON.stringify({
             title: "Anlagen",
-            type: kind,
             content: `::file[x]{file="${file.id}"}`,
           }),
           { "Content-Type": "application/json" },

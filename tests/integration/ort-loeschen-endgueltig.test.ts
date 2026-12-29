@@ -142,9 +142,6 @@ const discard = async (path: string) =>
 const newPage = (kind: Kind, id: string, title: string, more: object = {}) =>
   post<Item>(`${pathOf(kind, id)}/pages`, {
     title,
-    type: sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-    ),
     ...more,
   });
 /** A table of a base with the path to it and its first field. */

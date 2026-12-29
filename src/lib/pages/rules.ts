@@ -69,7 +69,7 @@ export const SAVE_REASONS = [
   "before_conversion",
 ] as const;
 export type SaveReason = (typeof SAVE_REASONS)[number];
-/** `change`: title, type or text were changed while the page had its content as Markdown. */
+/** `change`: title, labels or text were changed while the page had its content as Markdown. */
 export const VERSION_REASONS = ["change", ...SAVE_REASONS] as const;
 
 /** What can be different about a block that two versions of a page have. */

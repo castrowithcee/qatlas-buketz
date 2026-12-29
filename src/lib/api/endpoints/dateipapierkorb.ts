@@ -138,6 +138,7 @@ export const dateipapierkorbEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: DELETE,
+    right: "delete",
     summary: "Move files to the trash",
     description: `${EDIT} ${ARCHIVED_BASE} Until restorableUntil they can be restored with all versions, meanwhile only the trash of the place shows them. Attachments and pages that show them stay as they are, but show nothing of them. Counts one change for each file.`,
     body: fileDeletionSchema,

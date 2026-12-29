@@ -202,7 +202,7 @@ export async function createPageFromFileAction(
       case "archived":
         return no("Dieser Ort ist archiviert und nimmt keine Seiten auf.");
       case "invalid":
-        return no("Hier gibt es keinen aktiven Seitentyp.");
+        return no("Die Seite ließ sich nicht anlegen.");
       default:
         return no(NOT_A_PAGE[result.status]);
     }

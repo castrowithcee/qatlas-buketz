@@ -8,6 +8,7 @@ import {
   type AuditFilter,
 } from "@/lib/audit";
 import {
+  changeApiToken,
   createApiToken,
   revokeApiToken,
   type CreateApiTokenInput,
@@ -125,6 +126,12 @@ const NOTHING = { own: [], other: [] };
 const titles = (told: Told[]) => told.map((it) => it.title);
 const lines = (told: Told[]) => new Set(told.map((it) => it.line)).size;
 const WHOLE = { readOnly: false, places: null };
+const everywhere = {
+  projects: "manage",
+  knowledge: "manage",
+  bases: "manage",
+} as const;
+const all = { delete: true, export: true, import: true };
 const single = (...places: string[]) => ({
   readOnly: false,
   places: [...places].sort(),
@@ -294,6 +301,41 @@ describe("a new token", () => {
       expect((await read("admin", ws.own, filter)).has(id)).toBe(isFound);
       expect((await read("owner", ws.own, filter)).has(id)).toBe(true);
     }
+  });
+
+  it("tells the levels and the rights that it lacks, when made, changed and revoked", async () => {
+    const levels = { projects: "read", knowledge: "none", bases: "edit" };
+    const rights = { delete: true, export: false, import: false };
+    let id = "";
+    const made = await toldBy(async () => {
+      id = await create("member", "Stufen", {
+        ...{ readOnly: undefined, levels: levels as never, rights },
+        workspaceIds: [ws.own],
+      });
+    });
+    const narrow = { ...WHOLE, levels, withheld: ["export", "import"] };
+    expect(made.own.map((it) => it.after)).toEqual([narrow]);
+    expect((await read("owner")).get(id)!.after).toEqual(narrow);
+    const changed = await toldBy(async () =>
+      expect(
+        await changeApiToken(as("member"), id, {
+          ...{ name: "Stufen", version: 1, allWorkspaces: false },
+          ...{ workspaceIds: [ws.own], projectIds: [], teamspaceIds: [] },
+          ...{ baseIds: [], levels: everywhere, rights: all },
+          confirmed: [
+            "level:projects:manage",
+            "level:knowledge:manage",
+            "level:bases:manage",
+            "right:export",
+            "right:import",
+          ],
+        }),
+      ).toMatchObject({ status: "changed" }),
+    );
+    expect(changed.own).toMatchObject([{ before: narrow }]);
+    expect(changed.own[0]!.after).toEqual(WHOLE);
+    const ended = await toldBy(() => revoke("member", id));
+    expect(ended.own).toMatchObject([{ before: WHOLE, after: null }]);
   });
 
   it("only for a personal area leaves no trace", async () => {

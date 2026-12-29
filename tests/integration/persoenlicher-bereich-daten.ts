@@ -120,11 +120,9 @@ export async function throughTrash<T>(
 export const status = async (response: Promise<Response>) =>
   (await response).status;
 
-let pageType = "";
 let position = 100;
 export const newPage = (title: string, content = "") => ({
   title,
-  type: pageType,
   content,
 });
 /** Pages that no job touches, by place, with their only version. */
@@ -133,11 +131,11 @@ export const pageRows = (
   pages: { id: string; place: string; title: string }[],
 ) => `BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id) VALUES
-    ${pages.map(({ id, place, title }) => `('${id}', '${workspace}', '${place}', ${position++}, '${title}', '${pageType}')`).join(",")}
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title) VALUES
+    ${pages.map(({ id, place, title }) => `('${id}', '${workspace}', '${place}', ${position++}, '${title}')`).join(",")}
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;`;
 
 export function setUp(): void {
@@ -173,9 +171,6 @@ INSERT INTO app.file (id, workspace_id, teamspace_id, name) VALUES ('${file}', '
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   VALUES ('${file}', '${ws.own}', 1, 'Team.txt', 'application/octet-stream', 0, repeat('0', 64), '${createStorageKey()}');
 COMMIT;`);
-  pageType = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
-  );
   admin(pageRows(ws.own, [{ id: page, place: teamspace, title: "Teamseite" }]));
 }
 

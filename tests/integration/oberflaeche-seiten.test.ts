@@ -29,7 +29,7 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const teamspace = randomUUID();
 const project = randomUUID();
 const archived = randomUUID();
-const type = { unused: randomUUID(), plan: randomUUID() };
+const label = { unused: randomUUID(), plan: randomUUID() };
 const pages = {
   top: randomUUID(), // in the teamspace, with one subpage
   below: randomUUID(),
@@ -129,11 +129,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     member(project, "project", "reader", "project_viewer"),
     member(archived, "project", "editor", "project_editor"),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
-  ('${type.unused}', '${ws.own}', 'Alt', 0.5, false), ('${type.plan}', '${ws.own}', 'Plan', 2, true);
+INSERT INTO app.label (id, workspace_id, name, position, active, color) VALUES
+  ('${label.unused}', '${ws.own}', 'Alt', 0.5, false, 'gray'), ('${label.plan}', '${ws.own}', 'Plan', 2, true, 'gray');
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
-    SELECT v.id, '${ws.own}'::uuid, v.place, v.parent, v.position, v.title, '${type.plan}'::uuid
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title)
+    SELECT v.id, '${ws.own}'::uuid, v.place, v.parent, v.position, v.title
       FROM (VALUES
         ${[
           page(pages.top, teamspace, null, "Oben"),
@@ -143,11 +143,14 @@ WITH added AS (
         ].join(",\n        ")}
       ) v (id, place, parent, position, title)
     UNION ALL
-    SELECT gen_random_uuid(), '${ws.own}'::uuid, '${project}'::uuid, NULL::uuid, n + 1, 'Nummer ' || n, '${type.plan}'::uuid
+    SELECT gen_random_uuid(), '${ws.own}'::uuid, '${project}'::uuid, NULL::uuid, n + 1, 'Nummer ' || n
       FROM generate_series(1, ${MANY}) n
-  RETURNING id, title)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, '${ws.own}', 1, title, '${type.plan}', '' FROM added;
+  RETURNING id, title),
+labeled AS (
+  INSERT INTO app.page_label (page_id, label_id, workspace_id)
+    SELECT id, '${label.plan}', '${ws.own}' FROM added)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content)
+  SELECT id, '${ws.own}', 1, title, ARRAY['${label.plan}'::uuid], '' FROM added;
 UPDATE app.project SET archived_at = now() WHERE id = '${archived}';`,
   );
   expect(out).not.toContain("ERROR");
@@ -209,13 +212,16 @@ describe("the page tree", () => {
     expect(main(await html(inTeamspace(pages.top)))).not.toMatch(beside);
   });
 
-  it("shows a page with its way to the place, and its type in the menu", async () => {
+  it("shows a page with its way to the place, with its labels below the title", async () => {
     const shown = main(await html(inTeamspace(pages.below)));
     const way = shown.match(/<nav aria-label="Pfad"[\s\S]*?<\/nav>/)![0];
     expect(links(way)).toEqual([teamspacePath, inTeamspace(pages.top)]);
     expect(shown).toMatch(new RegExp(`<h1[^>]*>Darunter ${run}</h1>`));
-    // The menu gets what it tells as data.
-    expect(await html(inTeamspace(pages.below))).toContain("Typ: ");
+    expect(shown).toContain('data-property="Etiketten"');
+    expect(shown).toContain('title="Etiketten ändern"');
+    const read = main(await html(inTeamspace(pages.below), "reader"));
+    expect(read).toContain("Seiten mit „Plan“ suchen");
+    expect(read).not.toContain("Etiketten ändern");
     const other = main(await html(inProject(pages.inProject)));
     expect(links(other)).toContain(`${projectPath()}/dokumentation`);
   });
@@ -241,11 +247,14 @@ describe("the content of a page", () => {
     const out = psqlSession(
       "postgres",
       `WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
-  VALUES ('${id}', '${ws.own}', '${teamspace}', 9, 'Inhalt ${run}', '${type.plan}', '${ids.editor}')
-  RETURNING id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
-  SELECT id, '${ws.own}', 1, 'Inhalt ${run}', '${type.plan}', '${markdown}', '${ids.editor}', '2026-03-05 12:30Z'
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+  VALUES ('${id}', '${ws.own}', '${teamspace}', 9, 'Inhalt ${run}', '${ids.editor}')
+  RETURNING id),
+labeled AS (
+  INSERT INTO app.page_label (page_id, label_id, workspace_id)
+    SELECT id, '${label.plan}', '${ws.own}' FROM added)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content, created_by, created_at)
+  SELECT id, '${ws.own}', 1, 'Inhalt ${run}', ARRAY['${label.plan}'::uuid], '${markdown}', '${ids.editor}', '2026-03-05 12:30Z'
     FROM added;`,
     );
     expect(out).not.toContain("ERROR");
@@ -306,22 +315,21 @@ describe("a new page", () => {
   const stored = (id: string) =>
     psql(
       "postgres",
-      `SELECT p.place_id || ' ' || coalesce(p.parent_id::text, '-') || ' ' || p.title || ' ' || t.name
-         FROM app.page p JOIN app.page_type t ON t.id = p.type_id WHERE p.id = '${id}'`,
+      `SELECT p.place_id || ' ' || coalesce(p.parent_id::text, '-') || ' ' || p.title
+         FROM app.page p WHERE p.id = '${id}'`,
     );
 
   it("goes to the end of a teamspace, a project or below a page, without a title", async () => {
-    // The type is the first active one, "Notiz".
     const top = await create(inHandbook);
     expect(top.answer).toContain(`"href":"${inTeamspace(top.id)}"`);
-    expect(stored(top.id)).toBe(`${teamspace} - Ohne Titel Notiz`);
+    expect(stored(top.id)).toBe(`${teamspace} - Ohne Titel`);
     expect(main(await html(teamspacePath))).toContain("Ohne Titel");
 
     const below = await create(inHandbook, top.id);
-    expect(stored(below.id)).toBe(`${teamspace} ${top.id} Ohne Titel Notiz`);
+    expect(stored(below.id)).toBe(`${teamspace} ${top.id} Ohne Titel`);
     const own = await create(inPlan);
     expect(own.answer).toContain(`"href":"${inProject(own.id)}"`);
-    expect(stored(own.id)).toBe(`${project} - Ohne Titel Notiz`);
+    expect(stored(own.id)).toBe(`${project} - Ohne Titel`);
 
     // Under that name it is found.
     const found = await get("/api/v1/search?q=Ohne%20Titel", "editor");
@@ -396,14 +404,17 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ('${goal}', '${ws.own}', 'project', '${ids.plain}', ${role("project_viewer")}),
   ('${looked}', '${ws.own}', 'project', '${ids.editor}', ${role("project_viewer")});
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
-  VALUES ('${a}', '${ws.own}', '${room}', NULL, 1, 'A', '${type.unused}'),
-         ('${a1}', '${ws.own}', '${room}', '${a}', 1, 'A1', '${type.unused}'),
-         ('${b}', '${ws.own}', '${room}', NULL, 2, 'B', '${type.unused}'),
-         ('${c}', '${ws.own}', '${room}', NULL, 3, 'C', '${type.unused}')
-  RETURNING id, title)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, '${ws.own}', 1, title, '${type.unused}', '' FROM added;`,
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title)
+  VALUES ('${a}', '${ws.own}', '${room}', NULL, 1, 'A'),
+         ('${a1}', '${ws.own}', '${room}', '${a}', 1, 'A1'),
+         ('${b}', '${ws.own}', '${room}', NULL, 2, 'B'),
+         ('${c}', '${ws.own}', '${room}', NULL, 3, 'C')
+  RETURNING id, title),
+labeled AS (
+  INSERT INTO app.page_label (page_id, label_id, workspace_id)
+    SELECT id, '${label.unused}', '${ws.own}' FROM added)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content)
+  SELECT id, '${ws.own}', 1, title, ARRAY['${label.unused}'::uuid], '' FROM added;`,
     );
     expect(out).not.toContain("ERROR");
     fields = formOf(await html(roomPath), "data-page-commands");
@@ -473,27 +484,38 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
     expect(tree()).toBe(now);
   });
 
-  it("changes title and type on top of the version that was seen", async () => {
-    // The type is not in use any more, but the page may keep it.
-    const offered = await ask("types", b);
-    expect(offered).toContain(`"id":"${type.unused}"`);
-    expect(offered).toContain(`"id":"${type.plan}"`);
+  it("changes the title on top of the version that was seen", async () => {
     expect(await ask("rename", b, { title: " Neu  B " })).toContain(DONE);
 
-    const late = await ask("retype", b, { type: type.plan });
+    const late = await ask("rename", b, { title: "Spät" });
     expect(late).toContain("Sie heißt jetzt „Neu B“");
     expect(late).toContain('"version":2');
     const again = { version: "2" };
     expect(await ask("rename", b, { title: " ", ...again })).toContain(
       "Der Titel fehlt",
     );
-    expect(await ask("retype", b, { type: "x", ...again })).toContain(
-      "Diesen Seitentyp gibt es hier nicht mehr.",
-    );
-    expect(await ask("retype", b, { type: type.plan, ...again })).toContain(
-      DONE,
-    );
     expect(main(await html(`${roomPath}/seiten/${b}`))).toContain("Neu B</h1>");
+  });
+
+  it("gives a page exactly the chosen labels, unless somebody else set others", async () => {
+    const { unused, plan } = label;
+    const set = (labels: string[], base: string[], who: Name = "editor") =>
+      callWithValues(
+        "savePageLabelsAction",
+        `${roomPath}/seiten/${b}`,
+        cookies[who],
+        [{ place: { kind: "teamspace", id: room }, pageId: b, labels, base }],
+      );
+    // One that is not in use any more can stay.
+    expect(await set([unused, plan], [unused])).toContain('"status":"saved"');
+    const late = await set([], [unused]);
+    expect(late).toContain("Jemand hat inzwischen andere Etiketten gesetzt.");
+    expect(late).toContain('"current"');
+    expect(await set([plan], [unused, plan])).toContain('"status":"saved"');
+    expect(await set([unused], [plan])).toContain("nicht mehr aktiv");
+    expect(await set([], [plan], "reader")).toContain("nur noch lesen");
+    expect(await set([], [plan], "outsider")).toContain("gibt es nicht mehr");
+    expect(main(await html(`${roomPath}/seiten/${b}`))).toContain("Plan");
   });
 
   it("refuses readers, others and ids that do not belong together", async () => {

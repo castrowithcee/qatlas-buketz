@@ -105,12 +105,11 @@ const groupIn = (at: string, id: string, key: string, responsible = false) =>
   SELECT id, workspace_id, kind, '${id}', ${role(key)}, ${responsible} FROM app.place WHERE id = '${at}';`;
 export const newPage = (id: string, at: string, title: string) => `BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${id}', '${ws.own}', '${at}', 1 + (SELECT count(*) FROM app.page), '${title}', id
-      FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    VALUES ('${id}', '${ws.own}', '${at}', 1 + (SELECT count(*) FROM app.page), '${title}')
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;`;
 export const share = (
   id: string,
