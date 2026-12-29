@@ -27,6 +27,7 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/workspaces/w/chat",
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 const current = vi.hoisted(() => ({ chat: null as unknown }));
 vi.mock("./workspace-chat", async (original) => ({

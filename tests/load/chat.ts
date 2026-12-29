@@ -31,6 +31,9 @@ const BURST = env("MEASURE_BURST", 100);
 const RATE = env("MEASURE_RATE", 10);
 /** Channels of the typical account and of the one that has read nothing, the general one included. */
 const TYPICAL = Math.min(50, CHANNELS - 1);
+/** So many of the last messages of the largest channel have a thread, the last one a long one. */
+const THREADS = Math.min(1000, Math.floor(MESSAGES * 0.1));
+const LONG_THREAD = 1000;
 /** The largest channel holds this share of all messages. */
 const BIG_SHARE = 0.32;
 const READ_LIMIT_MS = 200;
@@ -122,6 +125,28 @@ function data(): string[] {
     `UPDATE app.chat_head h SET last_position = t.n, last_seq = t.n FROM total t WHERE h.channel_id = t.channel_id`,
     `UPDATE app.chat_channel_member m SET read_position = ${readSoFar("m.user_id")}
        FROM total t WHERE m.channel_id = t.channel_id`,
+    // The first three accounts take part in every thread, and everybody of them has read half of it.
+    `CREATE TEMP TABLE thread AS
+       SELECT m.id, m.created_by, CASE WHEN h.last_position = m.position THEN ${LONG_THREAD} ELSE 5 END AS n,
+              sum(CASE WHEN h.last_position = m.position THEN ${LONG_THREAD} ELSE 5 END) OVER (ORDER BY m.position) AS upto
+         FROM app.chat_message m JOIN app.chat_head h ON h.channel_id = m.channel_id
+        WHERE m.channel_id = '${BIG}' AND m.position > h.last_position - ${THREADS}`,
+    `INSERT INTO app.chat_thread (id, channel_id, last_position, replies, last_reply_at)
+       SELECT id, '${BIG}', n, n, now() - (random() * interval '30 days') FROM thread`,
+    `INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, created_by, body)
+       SELECT ${id("t.id::text || ':' || k")}, '${BIG}', t.id, k, h.last_seq + t.upto - t.n + k,
+              ${person(`(5 + (k * 7) % ${MEMBERS - 4})`)}, 'Antwort ' || k
+         FROM thread t JOIN app.chat_head h ON h.channel_id = '${BIG}' CROSS JOIN generate_series(1, t.n) k`,
+    `UPDATE app.chat_head h SET last_seq = h.last_seq + (SELECT sum(n) FROM thread) WHERE h.channel_id = '${BIG}'`,
+    `INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id, read_position)
+       SELECT t.id, a, '${BIG}', t.n / 2
+         FROM thread t CROSS JOIN unnest(ARRAY['${ALL.accountId}', '${TYPICAL_ACCOUNT.accountId}', '${BEHIND.accountId}']::uuid[]) a`,
+    // Three emojis of ten people each at the last messages.
+    `INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id)
+       SELECT m.id, e, ${person("n")}, m.channel_id
+         FROM app.chat_message m JOIN app.chat_head h ON h.channel_id = m.channel_id
+        CROSS JOIN unnest(ARRAY['👍', '🎉', '👀']) e CROSS JOIN generate_series(1, ${Math.min(10, MEMBERS)}) n
+        WHERE m.channel_id = '${BIG}' AND m.position > h.last_position - 100`,
     "SET session_replication_role = origin",
     "VACUUM ANALYZE",
   ];
@@ -146,8 +171,10 @@ async function fill(admin: Client): Promise<void> {
     broken: number;
   }>(
     `SELECT sum(h.last_position)::float8 AS messages, count(*)::integer AS channels,
-            count(*) FILTER (WHERE h.last_seq <> h.last_position OR h.last_position <>
-              (SELECT count(*) FROM app.chat_message m WHERE m.channel_id = h.channel_id))::integer AS broken
+            count(*) FILTER (WHERE
+              h.last_seq <> (SELECT max(m.seq) FROM app.chat_message m WHERE m.channel_id = h.channel_id) OR
+              h.last_position <>
+                (SELECT count(m.position) FROM app.chat_message m WHERE m.channel_id = h.channel_id))::integer AS broken
        FROM app.chat_head h`,
   );
   const { messages, channels, broken } = check.rows[0]!;
@@ -189,13 +216,8 @@ type Case = [name: string, run: () => Promise<string>, limit?: number];
 
 async function cases(): Promise<Case[]> {
   const big = found(await chat.getChatChannel(ALL, WORKSPACE, BIG));
-  const head = found(
-    await chat.listChatMessages(ALL, WORKSPACE, BIG, {
-      limit: 1,
-      before: null,
-    }),
-  ).seq;
-  const deep = Math.floor(head * 0.05) + 1;
+  const deep = Math.floor(big.lastPosition * 0.05) + 1;
+  const long = await longThread();
 
   const channels = async (actor: Actor, pages: number) => {
     let after: chat.ChatCursor | null = null;
@@ -266,6 +288,32 @@ async function cases(): Promise<Case[]> {
       },
     ],
     [
+      `${who}: last 50 replies of a thread with ${LONG_THREAD}`,
+      async () => {
+        const page = found(
+          await chat.listChatReplies(actor, WORKSPACE, BIG, long, {
+            limit: 50,
+            before: null,
+          }),
+        );
+        return `${page.items.length} replies`;
+      },
+      READ_LIMIT_MS,
+    ],
+    [
+      `${who}: threads with unread, first 50`,
+      async () => {
+        const page = found(
+          await chat.listChatThreads(actor, WORKSPACE, {
+            limit: 50,
+            after: null,
+          }),
+        );
+        return `${page.items.length} threads, ${page.unread} unread`;
+      },
+      READ_LIMIT_MS,
+    ],
+    [
       `${who}: channel list with unread, first 100`,
       () => channels(actor, 1),
       READ_LIMIT_MS,
@@ -289,12 +337,35 @@ async function cases(): Promise<Case[]> {
   const small = found(await chat.getChatChannel(ALL, WORKSPACE, SMALL));
   const general = await generalChannel();
 
+  let reacted = false;
   let position =
     found(await chat.getChatChannel(BEHIND, WORKSPACE, BIG)).readPosition ?? 0;
   return [
     ...reads,
     [`write in a channel of ${small.memberCount} members`, write(SMALL)],
     [`write in a channel of ${general.memberCount} members`, write(general.id)],
+    [
+      "reply in a thread",
+      async () =>
+        ok(
+          await chat.writeChatReply(ALL, WORKSPACE, BIG, long, {
+            id: randomUUID(),
+            body: "Measured reply",
+          }),
+          "created",
+        ).status,
+    ],
+    [
+      "react to a message",
+      async () => {
+        reacted = !reacted;
+        const result = await chat.setChatReaction(ALL, WORKSPACE, BIG, long, {
+          emoji: "🚀",
+          reacted,
+        });
+        return ok(result, "changed").status;
+      },
+    ],
     [
       "set the read state",
       async () => {
@@ -309,6 +380,21 @@ async function cases(): Promise<Case[]> {
       },
     ],
   ];
+}
+
+/** The message whose thread is the long one, whatever was measured since. */
+async function longThread(): Promise<string> {
+  for (let before: number | null = null; ;) {
+    const page: chat.ChatMessagePage = found(
+      await chat.listChatMessages(ALL, WORKSPACE, BIG, { limit: 100, before }),
+    );
+    const message = page.items.find(
+      ({ thread }) => (thread?.replies ?? 0) >= LONG_THREAD,
+    );
+    if (message) return message.id;
+    before = page.next;
+    if (before === null) throw new Error("No long thread");
+  }
 }
 
 async function generalChannel(): Promise<chat.ChatChannel> {

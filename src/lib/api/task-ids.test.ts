@@ -50,8 +50,8 @@ const NO_TASK = [
   /^after (?!.*\/tasks\/)/,
   // A task is never named by it: entries of bases, files, groups, pages, places.
   /^id .*\/(entries|files|pages|bases|teamspaces|base-handovers|project-handovers|handovers)\b/,
-  // That of the new project or message itself.
-  /^id .*\/(projects|messages)$/,
+  // That of the new project, message or reply itself.
+  /^id .*\/(projects|messages|replies)$/,
   // The pages above.
   /^parent .*\/pages$/,
   // Tasks are not linked with tasks by hand.

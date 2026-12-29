@@ -647,6 +647,7 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
         "/api/health",
         "/api/auth/get-session",
         "/api/v1/me",
+        "/mcp",
         `/api/v1/pages/${page.home}`,
         `/api/v1/files/${file}/content`,
         "/sw.js",

@@ -5,7 +5,7 @@ import type { useMessageText } from "./message-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
 /** With a finger there is no other key for a new line. */
-const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
+export const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 const SUGGESTIONS = 8;
 const loose = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

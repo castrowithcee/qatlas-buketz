@@ -220,6 +220,8 @@ const PUBLIC_PAGES = new Set([
  * src/lib/api/route.ts), so the proxy does not look for a session there.
  */
 export const API_V1_PREFIX = "/api/v1/";
+/** For assistants. It lets in a token alone, and what its tools do goes through the API. */
+export const MCP_PATH = "/mcp";
 
 /** The current version of a file, as a download. */
 export function fileContentPath(fileId: string): string {
@@ -472,7 +474,11 @@ export function classifyPath(pathname: string): PathKind {
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
   }
-  if (pathname === "/api/v1" || pathname.startsWith(API_V1_PREFIX)) {
+  if (
+    pathname === "/api/v1" ||
+    pathname.startsWith(API_V1_PREFIX) ||
+    pathname === MCP_PATH
+  ) {
     return "api-v1";
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) return "api";
@@ -855,16 +861,28 @@ export const chatPath = (workspaceId: string) =>
 /** No channel has this as its id. */
 export const chatBrowsePath = (workspaceId: string) =>
   `${chatPath(workspaceId)}/durchsuchen`;
+/** The same is true of this one. */
+export const chatThreadsPath = (workspaceId: string) =>
+  `${chatPath(workspaceId)}/threads`;
 export const chatChannelPath = (workspaceId: string, channelId: string) =>
   `${chatPath(workspaceId)}/${channelId}`;
-/** The message of a channel that is to be shown. */
+/** The message of a channel, or the reply in its thread, that is to be shown. */
 export const CHAT_MESSAGE_PARAM = "nachricht";
+/** The thread that is open, by the message that it hangs on. */
+export const CHAT_THREAD_PARAM = "thread";
 export const chatMessagePath = (
   workspaceId: string,
   channelId: string,
   messageId: string,
 ) =>
   `${chatChannelPath(workspaceId, channelId)}?${CHAT_MESSAGE_PARAM}=${messageId}`;
+export const chatThreadPath = (
+  workspaceId: string,
+  channelId: string,
+  threadId: string,
+  replyId?: string,
+) =>
+  `${chatChannelPath(workspaceId, channelId)}?${CHAT_THREAD_PARAM}=${threadId}${replyId ? `&${CHAT_MESSAGE_PARAM}=${replyId}` : ""}`;
 
 /** A board as an SVG image. The address changes with the board, so that no old picture stays. */
 export function boardPicturePath(boardId: string, state: string): string {
