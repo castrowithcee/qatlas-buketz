@@ -75,6 +75,7 @@ export async function createTokenAction(
 ): Promise<CreateTokenState> {
   const result = await createApiToken(await headers(), {
     name: String(form.get("name") ?? ""),
+    agentId: String(form.get("agentId") ?? ""),
     readOnly: form.has("readOnly"),
     workspaceIds: form.getAll("workspace").map(String),
     projectIds: form.getAll("project").map(String),

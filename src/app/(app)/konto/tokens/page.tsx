@@ -4,13 +4,14 @@ import { getTimeZone } from "@/lib/accounts/time-zone";
 import { requireSession } from "@/lib/auth/page";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import type { TokenLimits } from "@/lib/rate-limit/values";
+import { listAgents } from "@/lib/agents";
 import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
 import { AppPage } from "@/app/_ui/app-page";
 import { Notice } from "@/app/_ui/form";
-import { NewTokenButton } from "./token-forms";
+import { NewAgentButton } from "./agent-forms";
 import { TokenTable } from "./token-table";
 
-export const metadata: Metadata = { title: "API-Tokens – Buketz" };
+export const metadata: Metadata = { title: "Agents und Tokens – Buketz" };
 
 const GONE = "nicht mehr erreichbar";
 
@@ -59,7 +60,8 @@ function limitsText(limits: TokenLimits): string | null {
 export default async function TokensPage() {
   const session = await requireSession();
   const requestHeaders = await headers();
-  const [result, options, most, timeZone] = await Promise.all([
+  const [agents, result, options, most, timeZone] = await Promise.all([
+    listAgents(requestHeaders),
     listApiTokens(requestHeaders),
     listScopeOptions(requestHeaders),
     getInstanceSetting("api.limits"),
@@ -71,32 +73,36 @@ export default async function TokensPage() {
     timeZone,
   });
   return (
-    <AppPage
-      title="API-Tokens"
-      action={
-        options.status === "ok" && (
-          <NewTokenButton
-            accountName={session.user.name}
-            workspaces={options.workspaces}
-            most={most}
-          />
-        )
-      }
-    >
+    <AppPage title="Agents und Tokens" action={<NewAgentButton />}>
       <p className="text-muted text-sm">
-        Zugang zur API für Agenten und Integrationen, höchstens mit deinen
-        eigenen Rechten.
+        Ein Agent arbeitet in deinem Namen über die API, höchstens mit deinen
+        eigenen Rechten. Seine Tokens gehören zu ihm.
       </p>
       {options.status !== "ok" && (
         <Notice tone="error">
           Deine Workspaces konnten nicht geladen werden.
         </Notice>
       )}
-      {result.status === "ok" ? (
+      {agents.status === "ok" && result.status === "ok" ? (
         <TokenTable
+          agents={agents.agents.map(({ id, name, description }) => ({
+            id,
+            name,
+            description,
+          }))}
+          offered={
+            options.status === "ok"
+              ? {
+                  accountName: session.user.name,
+                  workspaces: options.workspaces,
+                  most,
+                }
+              : null
+          }
           tokens={result.tokens.map((token) => ({
             id: token.id,
             name: token.name,
+            agent: token.agent,
             prefix: `${token.prefix}…`,
             scope: `${token.readOnly ? "Nur lesen" : "Lesen und schreiben"}: ${scopeText(token.scope, token.excludesPersonal)}`,
             limits: limitsText(token.limits),
@@ -106,7 +112,9 @@ export default async function TokensPage() {
           }))}
         />
       ) : (
-        <Notice tone="error">Die Tokens konnten nicht geladen werden.</Notice>
+        <Notice tone="error">
+          Die Agents und Tokens konnten nicht geladen werden.
+        </Notice>
       )}
     </AppPage>
   );
