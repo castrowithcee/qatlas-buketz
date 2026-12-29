@@ -3,17 +3,19 @@
 import { useState } from "react";
 import type { ChatChannel } from "./api";
 import { ChannelView } from "./channel-view";
-import { useKeyboardRoom } from "./chat-frame";
+import { MaxFileBytes, useKeyboardRoom } from "./chat-frame";
 import type { ChatAccount } from "./conversation-view";
 
 /** The channel of a project or teamspace as one of the areas of the place. */
 export function PlaceChatView({
   workspaceId,
   account,
+  maxFileBytes,
   channel,
 }: {
   workspaceId: string;
   account: ChatAccount;
+  maxFileBytes: number;
   /** Null while the place has none that is switched on. */
   channel: ChatChannel | null;
 }) {
@@ -28,7 +30,11 @@ export function PlaceChatView({
       </p>
     );
   }
-  return <Filled workspaceId={workspaceId} account={account} channel={kept} />;
+  return (
+    <MaxFileBytes value={maxFileBytes}>
+      <Filled workspaceId={workspaceId} account={account} channel={kept} />
+    </MaxFileBytes>
+  );
 }
 
 function Filled({

@@ -8,6 +8,10 @@ import { getInstanceSetting } from "@/lib/instance-settings";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { listAgents } from "@/lib/agents";
 import { listConnections } from "@/lib/assistants";
+import { PROVIDERS } from "@/lib/assistants/catalog";
+import { assistantServer } from "@/lib/assistants/provider";
+import { reachOf } from "@/lib/assistants/reachable";
+import { listBlockedAssistants } from "@/lib/assistants/settings";
 import { todayIn } from "@/lib/tasks/calendar-days";
 import {
   listApiTokens,
@@ -20,6 +24,7 @@ import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
 import { loadInstructions } from "@/app/_ui/instructions/load";
 import { NewAgentButton } from "./agent-forms";
+import { AssistantCards } from "./assistant-cards";
 import { ConnectAssistant } from "./connect-assistant";
 import { StartSentence } from "./start-sentence";
 import { TokenTable } from "./token-table";
@@ -68,7 +73,7 @@ export default async function TokensPage() {
   const requestHeaders = await headers();
   const lastWorkspaceId =
     (await cookies()).get(WORKSPACE_COOKIE)?.value ?? null;
-  const [agents, result, connected, options, most, timeZone] =
+  const [agents, result, connected, options, most, timeZone, kept] =
     await Promise.all([
       listAgents(requestHeaders),
       listApiTokens(requestHeaders),
@@ -76,6 +81,7 @@ export default async function TokensPage() {
       listScopeOptions(requestHeaders),
       getInstanceSetting("api.limits"),
       getTimeZone({ accountId: session.user.id }),
+      listBlockedAssistants(requestHeaders),
     ]);
   const actor = await getSessionActor(requestHeaders);
   const instructions = new Map(
@@ -126,6 +132,18 @@ export default async function TokensPage() {
       isOver: token.expiresAt <= now,
     },
   });
+  const { publicUrl } = readAuthEnv();
+  // Null where nobody can sign in, then a token is the only way.
+  const server = assistantServer(publicUrl);
+  const reach = server && (await reachOf(publicUrl));
+  const blocked = kept.status === "ok" ? kept.blocked : {};
+  /** Those that keep the provider of this key out. */
+  const keeping = (key: string | undefined) =>
+    Object.keys(blocked).filter((id) => key && blocked[id]!.includes(key));
+  const offeredIds =
+    options.status === "ok" ? options.workspaces.map(({ id }) => id) : [];
+  // The workspace somebody comes from, else the first.
+  const here = offeredIds.find((id) => id === lastWorkspaceId) ?? offeredIds[0];
   return (
     <AppPage title="Agents und Tokens" action={<NewAgentButton />}>
       <p className="text-muted text-sm">
@@ -133,6 +151,31 @@ export default async function TokensPage() {
         eigenen Rechten. Seine Tokens gehören zu ihm. Die Liste gehört zu deinem
         Konto, nicht zu einem Workspace.
       </p>
+      {server && reach && connected.status === "ok" && (
+        <AssistantCards
+          address={server.resource}
+          reach={reach}
+          providers={PROVIDERS.map(({ key }) => {
+            const own = connected.connections.filter(
+              (one) => !one.revokedAt && one.assistant?.key === key,
+            );
+            const used = own
+              .flatMap((one) => (one.lastUsedAt ? [+one.lastUsedAt] : []))
+              .sort((a, b) => b - a)[0];
+            const closed = keeping(key);
+            return {
+              key,
+              connectionIds: own.map(({ id }) => id),
+              used: used === undefined ? "nie" : date.format(used),
+              blockedHere: !!here && closed.includes(here),
+              // Without any workspace there is none that keeps it out.
+              offered:
+                offeredIds.length === 0 ||
+                offeredIds.some((id) => !closed.includes(id)),
+            };
+          })}
+        />
+      )}
       {options.status !== "ok" && (
         <Notice tone="error">
           Deine Workspaces konnten nicht geladen werden.
@@ -163,6 +206,7 @@ export default async function TokensPage() {
           connections={connected.connections.map((connection) => ({
             ...rowOf(connection),
             name: connection.assistant?.name ?? "Unbekannter Assistent",
+            blocked: keeping(connection.assistant?.key),
             settings: {
               ...settingsOf(connection),
               name: connection.assistant?.name ?? "Unbekannter Assistent",
@@ -182,7 +226,7 @@ export default async function TokensPage() {
         </Notice>
       )}
       <StartSentence origin={readAuthEnv().publicUrl.origin} />
-      <ConnectAssistant origin={readAuthEnv().publicUrl.origin} />
+      {!server && <ConnectAssistant origin={publicUrl.origin} />}
     </AppPage>
   );
 }

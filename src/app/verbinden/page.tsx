@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { readConnectionRequest } from "@/lib/assistants";
+import { listBlockedAssistants } from "@/lib/assistants/settings";
 import { getSessionFor } from "@/lib/auth/access";
 import {
   API_TOKENS_PATH,
@@ -65,9 +66,15 @@ export default async function ConnectPage() {
   if (options.status !== "ok") {
     return <Refused message={REFUSALS[options.status]} />;
   }
+  const kept = await listBlockedAssistants(requestHeaders);
+  if (kept.status !== "ok") return <Refused message={REFUSALS[kept.status]} />;
   const { workspaces } = options;
   const last = (await cookies()).get(WORKSPACE_COOKIE)?.value;
-  const { name, provider } = asked.request.assistant;
+  const { name, provider, key } = asked.request.assistant;
+  const blocked = workspaces
+    .filter(({ id }) => kept.blocked[id]?.includes(key))
+    .map(({ id }) => id);
+  const open = workspaces.filter(({ id }) => !blocked.includes(id));
   const account = session.user.name;
   const shownAs = actorLabel({
     type: "agent",
@@ -85,7 +92,8 @@ export default async function ConnectPage() {
         query={query}
         assistant={name}
         workspaces={workspaces}
-        preset={(workspaces.find(({ id }) => id === last) ?? workspaces[0])?.id}
+        blocked={blocked}
+        preset={(open.find(({ id }) => id === last) ?? open[0])?.id}
       >
         <p className="bg-raise text-muted rounded-box p-3 text-sm wrap-anywhere">
           Was {name} liest, geht an {provider}. In Buketz erscheint er als{" "}

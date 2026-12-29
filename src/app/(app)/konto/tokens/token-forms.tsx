@@ -222,7 +222,10 @@ export function EditTokenForm({
   onDone,
   onSaved,
   isConnection = false,
+  blocked,
 }: Pick<Offered, "workspaces" | "most" | "today"> & {
+  /** As TokenFields. */
+  blocked?: string[];
   /** The settings of a connection, whose name is that of the assistant. */
   isConnection?: boolean;
   token: TokenSettings;
@@ -265,6 +268,7 @@ export function EditTokenForm({
           stored={token.limits}
           readOnlyFromBefore={isReadOnlyFromBefore(token)}
           isConnection={isConnection}
+          blocked={blocked}
           refusal={state && !state.gains ? state : null}
           expiry={
             !isConnection && (

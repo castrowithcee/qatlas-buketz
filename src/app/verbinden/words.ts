@@ -50,6 +50,8 @@ export const REFUSALS: Record<
     "Die Auswahl enthält einen Workspace, zu dem du nicht mehr gehörst. Lade die Seite neu.",
   empty_scope: "Wähle mindestens einen Workspace.",
   mixed_scope: FAILED,
+  blocked_assistant:
+    "Ein gewählter Workspace erlaubt diesen Assistenten nicht. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens und Verbindungen. Widerrufe oder trenne zuerst eines unter Agents und Tokens.",
   failed: FAILED,

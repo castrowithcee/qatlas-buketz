@@ -254,7 +254,7 @@ describe("the way to a connection", () => {
     expect(await app.readConnectionRequest(signedIn, request)).toEqual({
       status: "ok",
       request: {
-        assistant: { name: "Claude", provider: "Anthropic" },
+        assistant: { key: "claude", name: "Claude", provider: "Anthropic" },
         redirectUri: claude.redirectUri,
       },
     });

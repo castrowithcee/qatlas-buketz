@@ -1,5 +1,5 @@
 import type { AuditContent, AuditPlace } from "@/lib/audit";
-import { assistantOf } from "@/lib/assistants/catalog";
+import { assistantOf, PROVIDERS } from "@/lib/assistants/catalog";
 import type { BaseProtection } from "@/lib/bases/rules";
 import type { StatusCategory } from "@/lib/catalogs/rules";
 import { SYMBOL_COLORS } from "@/lib/symbols/rules";
@@ -180,6 +180,13 @@ const WORDS: Record<string, [string, Format]> = {
   publicShares: ["Öffentliche Freigaben", onOff],
   publicApps: ["Öffentliche Apps", onOff],
   boardGuests: ["Gäste auf Boards", onOff],
+  blockedAssistants: [
+    "Abgeschaltete Assistenten",
+    listOf(
+      (key) =>
+        PROVIDERS.find((provider) => provider.key === key)?.name ?? String(key),
+    ),
+  ],
   botProtection: ["Schutz vor Bots", from(APP_BOT_PROTECTION_NAMES)],
   alwaysAtSignIn: [
     "Prüfung bei der Anmeldung",

@@ -126,8 +126,29 @@ function OpenBlockMenu({ editor }: { editor: Editor }) {
 
 /** Height of the first line, which the handle stands beside. */
 const LINE = 28;
-/** Beside a block that starts closer to the edge of its callout, the handle would cover the icon. */
-const ICON_ROOM = 80;
+const HANDLE_WIDTH = 32;
+
+/** Where the handle ends beside a block: further out where it would cover the icon of a callout around it. */
+function besideIcons(block: HTMLElement, top: number): number {
+  let { left } = block.getBoundingClientRect();
+  let callout = block.closest("aside");
+  for (; callout; callout = callout.parentElement!.closest("aside")) {
+    const icon = callout.querySelector(':scope > [data-part="icon"]');
+    // Without a tone it is hidden, and has no size.
+    const box = icon?.getBoundingClientRect();
+    if (
+      box?.width &&
+      left > box.left &&
+      left - HANDLE_WIDTH < box.right &&
+      top < box.bottom &&
+      top + LINE > box.top
+    ) {
+      left = callout.getBoundingClientRect().left;
+    }
+  }
+  return left;
+}
+
 /** Where the selected blocks would land when they are dropped here. */
 function locateDrop(
   view: EditorView,
@@ -195,20 +216,14 @@ export function BlockHandle({
         const rect = dom.getBoundingClientRect();
         // The bullet of an item stands outside of it.
         const own = isItem(nodesOf(blocks!)[0]!) ? dom.parentElement! : dom;
-        let { left } = own.getBoundingClientRect();
-        const callout = own
-          .closest("aside[data-tone]")
-          ?.getBoundingClientRect();
-        if (callout && left - callout.left < ICON_ROOM) left = callout.left;
+        // Beside a table stands the handle of its first row.
+        const top =
+          rect.top - (nodesOf(blocks!)[0]!.type.name === "table" ? LINE : 0);
         const origin = host.getBoundingClientRect();
         hovered.current = { x: Math.max(x, rect.left + 2), y };
         setPlace({
-          left: left - origin.left,
-          // Beside a table stands the handle of its first row.
-          top:
-            rect.top -
-            origin.top -
-            (nodesOf(blocks!)[0]!.type.name === "table" ? LINE : 0),
+          left: besideIcons(own, top) - origin.left,
+          top: top - origin.top,
         });
       });
     };
