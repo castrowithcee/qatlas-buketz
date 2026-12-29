@@ -164,7 +164,9 @@ export function MentionTextarea({
   onText,
   search,
   mentionStyle = "link",
+  writeMention,
   isGrowing = false,
+  onKeyDown,
   ref,
   ...textarea
 }: {
@@ -172,6 +174,8 @@ export function MentionTextarea({
   onText: (value: string) => void;
   search?: SearchPeople;
   mentionStyle?: MentionStyle;
+  /** In place of `mentionStyle`, what to write for whoever was chosen. */
+  writeMention?: (person: Person) => string;
   /** As high as its text, where the style sheet alone cannot do it. */
   isGrowing?: boolean;
   ref?: RefObject<HTMLTextAreaElement | null>;
@@ -189,7 +193,9 @@ export function MentionTextarea({
   }, [field, isGrowing, value]);
   const people = usePeople(query, search, (person) => {
     const { start, text } = query!;
-    const write = mentionStyle === "link" ? mentionMarkdown : mentionDirective;
+    const write =
+      writeMention ??
+      (mentionStyle === "link" ? mentionMarkdown : mentionDirective);
     const mention = `${write(person)} `;
     const rest = value.slice(start + 1 + text.length);
     // At once, so that the cursor can be set behind the mention.
@@ -223,7 +229,10 @@ export function MentionTextarea({
         }}
         onSelect={(event) => follow(event.currentTarget)}
         onBlur={() => setQuery(null)}
-        onKeyDown={people.onKeyDown}
+        onKeyDown={(event) => {
+          people.onKeyDown(event);
+          if (!event.defaultPrevented) onKeyDown?.(event);
+        }}
       />
       {people.list}
     </>

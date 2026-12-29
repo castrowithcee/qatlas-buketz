@@ -83,6 +83,8 @@ export function PhoneBar({ modes, ...props }: Props & { modes: Modes | null }) {
   );
 }
 
+const isOnTop = ({ section }: NavEntry) => section === "top";
+
 function MoreSheet({
   workspaces,
   deleted,
@@ -137,7 +139,7 @@ function MoreSheet({
   );
   return (
     <Sheet title="Mehr" onClose={onClose} footer={null}>
-      <div>{rest.filter((item) => item.count).map(entry)}</div>
+      <div>{rest.filter(isOnTop).map(entry)}</div>
       <section>
         <h3 className={SHEET_HEADING}>Workspace</h3>
         {!selected && (
@@ -162,9 +164,7 @@ function MoreSheet({
         {account.admin && link(ADMIN_PATH, "Workspace anlegen")}
         <DeletedWorkspaceList workspaces={deleted} onRestored={onClose} />
       </section>
-      {rest.some((item) => !item.count) && (
-        <div>{rest.filter((item) => !item.count).map(entry)}</div>
-      )}
+      <div>{rest.filter((item) => !isOnTop(item)).map(entry)}</div>
       {selected && (
         <div>
           {readable.map((area) =>

@@ -221,12 +221,17 @@ test.describe("on a phone", () => {
     member.deletePage("Verlegt");
     // By its link: WebKit drops a load that a script starts while the page still refreshes.
     const bar = page.getByRole("list", { name: "Menüleiste" });
-    await bar.getByRole("link", { name: "Suchen", exact: true }).tap();
+    const more = bar.getByRole("button", { name: /^Mehr/ });
+    await hydrated(more);
+    await more.tap();
+    await page
+      .getByRole("dialog", { name: "Mehr" })
+      .getByRole("link", { name: "Suchen", exact: true })
+      .tap();
     await expect(page).toHaveURL(/\/suche$/);
     await expect(field(page)).toBeVisible();
     await expectToFit(page);
 
-    const more = bar.getByRole("button", { name: /^Mehr/ });
     await hydrated(more);
     await more.tap();
     await page

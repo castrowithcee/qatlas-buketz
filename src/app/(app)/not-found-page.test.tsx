@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { draftOf } from "@/app/_ui/chat/kept-text";
 import { QUIET_MS } from "@/app/_ui/follow-changes";
 import { readChanges, writeChange } from "@/app/_ui/local-changes";
 import { handOver } from "@/app/_ui/own-text";
@@ -97,6 +98,20 @@ describe("NotFoundPage", () => {
     expect(fetched).toHaveBeenCalledWith("/api/v1/bases/b?fields=id");
     expect(offered()).toEqual(["Eins"]);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("offers what was not sent in a lost channel, and nothing of another one", async () => {
+    draftOf("a", "one").write("Eins");
+    draftOf("a", "two").write("Zwei");
+    await open("/workspaces/w/chat/one", 404);
+    expect(heading()).toBe("Nicht mehr verfügbar");
+    expect(offered()).toEqual(["Eins"]);
+    expect(draftOf("a", "two").read()).toBe("Zwei");
+    cleanup();
+    // A foreign one looks like one that never was.
+    await open("/workspaces/w/chat/three", 404);
+    expect(heading()).toBe("Nicht gefunden");
+    expect(offered()).toEqual([]);
   });
 
   it("offers what a lost page handed over, once", async () => {

@@ -1,0 +1,60 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { EmptyState } from "../empty-state";
+import { useMedia } from "../use-media";
+import type { ChatChannel } from "./api";
+import { NO_CHANNELS } from "./channel-list";
+import {
+  ChannelView,
+  CHAT_CONTENT,
+  ChatHead,
+  type ChatAccount,
+} from "./channel-view";
+import { chatOf } from "./workspace-chat";
+
+/** The chat without a channel in the address: beside the list the first one, a phone has the list alone. */
+export function ChatStart({
+  workspaceId,
+  account,
+}: {
+  workspaceId: string;
+  account: ChatAccount;
+}) {
+  const { channels: list } = chatOf(workspaceId, account.id);
+  const { status, channels } = useSyncExternalStore(
+    list.subscribe,
+    list.snapshot,
+    () => NO_CHANNELS,
+  );
+  const isWide = useMedia("(width >= 48rem)");
+  // It stays the same, whatever becomes of the list.
+  const [chosen, setChosen] = useState<ChatChannel | null>(null);
+  const open = channels.filter(({ archived }) => !archived);
+  const first = open.find(({ general }) => general) ?? open[0];
+  if (!chosen && first) setChosen(first);
+
+  if (isWide && chosen) {
+    return (
+      <ChannelView
+        key={chosen.id}
+        workspaceId={workspaceId}
+        account={account}
+        channel={chosen}
+        onLeave={() => setChosen(null)}
+      />
+    );
+  }
+  return (
+    <>
+      <ChatHead title="Chat" />
+      {status === "ready" && open.length === 0 && (
+        <div className={`${CHAT_CONTENT} overflow-y-auto p-4 md:p-6`}>
+          <EmptyState title="Noch keine Channels">
+            Sobald dich jemand in einen Channel einlädt, steht er hier.
+          </EmptyState>
+        </div>
+      )}
+    </>
+  );
+}
