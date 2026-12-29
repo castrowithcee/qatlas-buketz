@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ColorPicker } from "./color-picker";
 
+// Loaded ahead, so that waiting for the picker does not time out on a busy machine.
+beforeAll(async () => {
+  await import("./color-picker-parts");
+});
 afterEach(cleanup);
 
 const onChange = vi.fn();

@@ -24,8 +24,21 @@ export type Content = {
 /** A place of its own does not change what is in it. */
 const NOWHERE = { x: 0, y: 0, w: 1, h: 1 };
 
+/** Without what only changes how it looks or who sees it. */
+function partsOf(block: AppBlock | OpenAppBlock) {
+  const { background, fill, textColor, color, visibleTo, ...rest } =
+    block as Extract<AppBlock, { type: "button" }>;
+  const look = {
+    ...{ background: background ?? false },
+    ...(fill && { fill }),
+    ...(textColor && { textColor }),
+    ...(color && { color }),
+  };
+  return { rest, look, visibleTo };
+}
+
 const bindingOf = (block: AppBlock) =>
-  JSON.stringify({ ...block, ...NOWHERE, background: null, visibleTo: null });
+  JSON.stringify({ ...partsOf(block).rest, ...NOWHERE });
 
 function contentOf(
   block: AppBlock,
@@ -37,7 +50,6 @@ function contentOf(
   const binding = bindingOf(block);
   // What is about to be saved is not drawn as what it was before.
   const isStored = stored !== undefined && bindingOf(stored) === binding;
-  const { background = false } = block;
   const own =
     block.type === "text"
       ? block.text.trim() === ""
@@ -46,7 +58,14 @@ function contentOf(
       : isStored
         ? drawn
         : undefined;
-  const shown = own ? { ...own, ...NOWHERE, background } : null;
+  // What is drawn has the look that is stored, the block the one that is chosen.
+  const shown = own
+    ? ({
+        ...partsOf(own).rest,
+        ...NOWHERE,
+        ...partsOf(block).look,
+      } as OpenAppBlock)
+    : null;
   return {
     name: blockName(block, options),
     icon: kindOf(block, options)?.icon ?? "shapes",

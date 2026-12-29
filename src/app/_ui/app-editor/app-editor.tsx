@@ -12,7 +12,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { AppEditor as Opened } from "@/lib/apps";
-import type { AppBlock, AppDocument, AppPage, Rect } from "@/lib/apps/format";
+import {
+  recentColors,
+  type AppBlock,
+  type AppDocument,
+  type AppPage,
+  type Rect,
+} from "@/lib/apps/format";
 import {
   baseAppDraftPath,
   baseAppEditorPath,
@@ -658,6 +664,7 @@ export function AppEditor({
               <BlockSettings
                 {...{ page, options, isReadOnly }}
                 ownFields={ownFields(history.document)}
+                recent={recentColors(history.document)}
                 problems={problemsAt(state.problem, page.id, selected.id)}
                 block={selected}
                 onChange={(work, gesture) => change(work, selected.id, gesture)}
