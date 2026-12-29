@@ -85,6 +85,7 @@ export async function LinkSection({
       kind: entry.kind,
       id: entry.id,
       title: entry.title || "Ohne Namen",
+      shortId: entry.shortId,
       symbol: entry.symbol,
       href,
       manual: entry.manual,

@@ -6,15 +6,19 @@ import {
   LinksSetting,
   SelectSetting,
   SettingRow,
+  SwitchSetting,
   TextSetting,
 } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import {
   listProjectLeadCandidates,
+  PROJECT_CODE_MAX_LENGTH,
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
 } from "@/lib/projects";
+import { targetsInTexts } from "@/lib/pages/content-titles";
+import { readProjectTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../aufgaben/markdown";
 import { requireProject } from "../project";
 import { DescriptionSetting } from "./description-setting";
@@ -32,6 +36,13 @@ export default async function ProjectSettingsPage({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
+  const written = targetsInTexts([project.description]).filter(
+    ({ kind }) => kind === "short_id",
+  );
+  const shortIds =
+    written.length > 0
+      ? await readProjectTargetTitles(actor, projectId, written)
+      : [];
   const progress = (
     <SettingRow label="Fortschritt">
       {project.progress.done} von {project.progress.total} Aufgaben erledigt
@@ -48,7 +59,9 @@ export default async function ProjectSettingsPage({
         <SettingRow label="Name">{project.name}</SettingRow>
         <SettingRow label="Beschreibung">
           {project.description ? (
-            <SafeMarkdown>{project.description}</SafeMarkdown>
+            <SafeMarkdown shortIds={shortIds}>
+              {project.description}
+            </SafeMarkdown>
           ) : (
             "Keine"
           )}
@@ -79,6 +92,7 @@ export default async function ProjectSettingsPage({
           maxLength={PROJECT_NAME_MAX_LENGTH}
         />
         <DescriptionSetting
+          shortIds={shortIds}
           {...place}
           value={project.description}
           maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
@@ -111,6 +125,7 @@ export default async function ProjectSettingsPage({
           label="Beginn"
           type="date"
           value={project.startDate ?? ""}
+          to={project.targetDate ?? undefined}
         />
         <TextSetting
           {...place}
@@ -118,11 +133,35 @@ export default async function ProjectSettingsPage({
           label="Zieltermin"
           type="date"
           value={project.targetDate ?? ""}
+          from={project.startDate ?? undefined}
         />
         <SettingRow label="Symbol und Farbe">
           <SymbolSetting kind="project" id={projectId} name={project.name} />
         </SettingRow>
         {progress}
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className={heading}>Nummern der Aufgaben</h2>
+        <TextSetting
+          {...place}
+          setting="code"
+          label="Kürzel"
+          value={project.code}
+          required
+          maxLength={PROJECT_CODE_MAX_LENGTH}
+          capitals
+        />
+        <SwitchSetting
+          {...place}
+          setting="hidesShortIds"
+          label="Nummern zeigen"
+          value={String(project.hidesShortIds)}
+          inverted
+        />
+        <p className="text-muted text-[0.8125rem]">
+          Jede Aufgabe behält ihre Nummer, auch in einem anderen Projekt. Ein
+          altes Kürzel führt weiter zum Ziel.
+        </p>
       </section>
       <section className="flex flex-col gap-2.5">
         <h2 className={heading}>Links</h2>

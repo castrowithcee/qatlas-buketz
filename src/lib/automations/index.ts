@@ -5,6 +5,7 @@ import { changingBase, type Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import { instant, micros, personSql } from "@/lib/tasks/sql";
 import type {
   BaseAutomationAction,
@@ -96,7 +97,12 @@ export type AutomationRun = Run & {
   /** Why it failed, was canceled or had nothing to do. */
   reason: AutomationRunReason | null;
   /** What set the rule off, null once the actor does not see it. */
-  object: { type: "task"; id: string; title: string } | null;
+  object: {
+    type: "task";
+    id: string;
+    shortId: string;
+    title: string;
+  } | null;
 };
 export type BaseAutomationRun = Run & {
   /** Who pressed the button, null for other triggers. */
@@ -161,7 +167,7 @@ const PROJECT: Kind<Automation, AutomationTrigger, AutomationAction> = {
   jsonb_build_object('type', a.trigger_type)
     || CASE WHEN a.trigger_field IS NULL THEN '{}' ELSE jsonb_build_object('field', a.trigger_field) END
     || ${TRIGGER_VALUE_SQL} AS trigger`,
-  object: `(SELECT json_build_object('type', r.object_type, 'id', t.id, 'title', t.title)
+  object: `(SELECT json_build_object('type', r.object_type, 'id', t.id, 'shortId', ${shortIdSql("t.id")}, 'title', t.title)
      FROM task t WHERE t.id = r.object_id AND r.object_type = 'task')`,
   checkTrigger,
   checkAction,

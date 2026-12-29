@@ -11,11 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import { Avatar } from "@/app/_ui/actor";
-import { COPY, copyLink } from "@/app/_ui/copy-link";
+import { COPY, copyLink, copyText } from "@/app/_ui/copy-link";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { useShownShortId } from "@/app/_ui/short-id";
 import { Status } from "@/app/_ui/status";
 import { offerUndo } from "@/app/_ui/undo";
 import { useWatch, withWatch, type Tell } from "@/app/_ui/watch";
@@ -47,6 +48,7 @@ import {
 /** A task of a view as far as its menu needs it. */
 export type MenuTask = {
   id: string;
+  shortId: string;
   title: string;
   version: number;
   status: string;
@@ -55,6 +57,8 @@ export type MenuTask = {
   /** The one it is opened and changed in. */
   projectId: string;
 };
+
+const COPY_ID = "copy-id";
 
 /** What a sheet is needed for. */
 type Asked = "subtask" | "deadline" | "delete";
@@ -422,6 +426,7 @@ export function TaskItemMenu({
   const projectMove = useProjectMove();
   const schedule = useSchedule();
   const [level, setLevel] = useState<Level | null>(null);
+  const shortId = useShownShortId(task.shortId);
 
   const places: MenuItem[] = move
     ? moves.map(({ id, label, disabled }) => ({ id, label, disabled }))
@@ -510,6 +515,15 @@ export function TaskItemMenu({
                   icon: "tasks",
                 },
                 COPY,
+                ...(shortId
+                  ? [
+                      {
+                        id: COPY_ID,
+                        label: `${shortId} kopieren`,
+                        icon: "link" as const,
+                      },
+                    ]
+                  : []),
                 {
                   id: "delete",
                   label: "Löschen",
@@ -535,7 +549,11 @@ export function TaskItemMenu({
       schedule!.link?.(task.id, id, !waitsFor.includes(id));
     } else if (id === "deadline" && schedule) schedule.ask(task.id);
     else if (id === COPY.id) copy(task);
-    else ask(id as Asked, task);
+    else if (id === COPY_ID) {
+      void copyText(shortId!, `${shortId} kopiert`).then((result) =>
+        tell(result.tone, result.text),
+      );
+    } else ask(id as Asked, task);
   }
 
   return (

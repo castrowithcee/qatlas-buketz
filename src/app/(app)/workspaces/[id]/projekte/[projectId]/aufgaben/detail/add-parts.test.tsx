@@ -66,6 +66,7 @@ const task = (mayEdit: boolean, filled = false) => (
           ? [
               {
                 id: "b",
+                shortId: "HAU-2",
                 title: "Keller",
                 statusCategory: "open",
                 href: "/k",
@@ -169,6 +170,10 @@ describe("the sections of a task", () => {
       "Weitere Projekte",
     ]);
     expect(entries()).toEqual([]);
-    expect(container.querySelector("form, input, button")).toBeNull();
+    expect(
+      container.querySelector(
+        "form, input, button:not([title='Nummer kopieren'])",
+      ),
+    ).toBeNull();
   });
 });

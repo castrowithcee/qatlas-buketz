@@ -112,6 +112,41 @@ describe("reading a page", () => {
     expect(render("html", titles)).toContain('<a href="/t/1">Angebot</a>');
   });
 
+  it("links short ids only in HTML for the interface and never on a public page", () => {
+    const { page, shortIds, targets, ...rest } = openPage(
+      store([
+        { type: "paragraph", content: [{ type: "text", text: "Zu WEB-12" }] },
+      ]),
+    ) as Extract<ReturnType<typeof openPage>, { ok: true }>;
+    expect(rest.ok).toBe(true);
+    expect(targets).toEqual([]);
+    expect(shortIds).toEqual([{ kind: "short_id", id: "WEB-12" }]);
+    const show = (more: Partial<RenderInput>) => {
+      const output = renderPage({
+        page,
+        as: "html",
+        titles: [
+          { kind: "short_id", id: "WEB-12", title: "Bauen", href: "/t/1" },
+        ],
+        ...more,
+      });
+      if (!output.ok) throw new Error(output.error.code);
+      return decode(output.text);
+    };
+    expect(show({ embedded: true })).toBe(
+      '<p>Zu <a href="/t/1" title="Bauen" data-kind="task">WEB-12</a></p>',
+    );
+    expect(show({ embedded: true, titles: [] })).toBe("<p>Zu WEB-12</p>");
+    expect(show({})).toBe("<p>Zu WEB-12</p>");
+    expect(show({ as: "markdown" })).toBe("Zu WEB-12\n");
+    const publishedFor = {
+      instance: "https://buketz.example",
+      notReleased: [],
+      bases: [],
+    };
+    expect(show({ embedded: true, publishedFor })).toBe("<p>Zu WEB-12</p>");
+  });
+
   it("shows a page that is not valid in HTML, but not in Markdown", () => {
     const { ok, page } = openPage(
       store([{ type: "heading", attrs: { id: "aaaaaaaaaaaa" } }]),

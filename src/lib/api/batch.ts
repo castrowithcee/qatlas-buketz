@@ -66,16 +66,19 @@ async function beginOperation(
   ) {
     throw new Error("The route cannot be part of a batch");
   }
-  return begin({
-    request: new Request(new URL(path, request.url), {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body ?? {}),
-    }),
-    auth,
-    params: found.params,
-    charge,
-  });
+  return begin(
+    {
+      request: new Request(new URL(path, request.url), {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body ?? {}),
+      }),
+      auth,
+      params: found.params,
+      charge,
+    },
+    found.endpoint,
+  );
 }
 
 async function toResult(response: Response): Promise<Result> {

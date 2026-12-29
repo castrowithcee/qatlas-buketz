@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { enterDate } from "./enter-date";
 import {
   expect,
   goTo,
@@ -310,8 +311,8 @@ test.describe("on a wide screen", () => {
     await expect(
       sheet.getByText(/immer mit gleichem Abstand verschieben/),
     ).toBeVisible();
-    await sheet.getByLabel("Beginn: Datum").fill("2031-03-04");
-    await sheet.getByLabel("Deadline: Datum").fill("2031-03-09");
+    await enterDate(sheet.getByLabel("Beginn: Datum"), "2031-03-04");
+    await enterDate(sheet.getByLabel("Deadline: Datum"), "2031-03-09");
     await sheet.getByRole("button", { name: "Speichern" }).click();
     await expect(sheet).toHaveCount(0);
     await expect(barOf(page, first)).toHaveAccessibleName(
@@ -406,7 +407,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Heute", exact: true }).click();
     await page.getByRole("button", { name: `Termin setzen: ${open}` }).click();
     const sheet = page.getByRole("dialog", { name: `Termin von „${open}“` });
-    await sheet.getByLabel("Deadline: Datum").fill("2031-03-14");
+    await enterDate(sheet.getByLabel("Deadline: Datum"), "2031-03-14");
     await sheet.getByRole("button", { name: "Speichern" }).click();
     await expect(sheet).toHaveCount(0);
     await expect(barOf(page, open)).toHaveAccessibleName(

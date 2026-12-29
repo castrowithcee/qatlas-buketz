@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { flushSync } from "react-dom";
+import { isUnreadable } from "@/app/_ui/carrier";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import type { Fill } from "../actions";
@@ -84,7 +85,11 @@ export function useInPlace(
 
   /** False when the browser cannot read what is entered: the input then stays as it is. */
   function store(form: HTMLFormElement, always: boolean) {
-    if (control.required && !value.value[control.name]?.[0]?.trim()) {
+    const isEmpty = !value.value[control.name]?.[0]?.trim();
+    const hasUnread = [...form.elements].some(
+      (one) => one instanceof HTMLInputElement && isUnreadable(one),
+    );
+    if (control.required && isEmpty && !hasUnread) {
       takeBack();
       return true;
     }

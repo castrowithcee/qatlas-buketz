@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import { monthDays } from "@/lib/tasks/calendar-days";
 import type { ListTask } from "../aufgaben/list-data";
@@ -396,7 +397,7 @@ describe("the menu of a day", () => {
       );
     });
     const sheet = screen.getByRole("dialog", { name: "Neue Aufgabe" });
-    const deadline = within(sheet).getByLabelText<HTMLInputElement>("Deadline");
+    const deadline = dateInputOf(within(sheet).getByLabelText("Deadline"));
     expect(deadline.value).toBe(DAY);
     expect(deadline.closest("details")!.open).toBe(true);
     // Once: a second one would win over what is entered.

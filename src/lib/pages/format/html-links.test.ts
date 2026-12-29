@@ -101,3 +101,89 @@ describe("cards of objects of the instance", () => {
     expect(root.innerHTML).not.toContain(id);
   });
 });
+
+describe("a short id in the text", () => {
+  const p = (...content: object[]) => ({ type: "paragraph", content });
+  const text = (value: string, ...marks: object[]) => ({
+    type: "text",
+    text: value,
+    marks,
+  });
+  const task = {
+    title: '<b>"Planen"</b>',
+    href: "/workspaces/x/projekte/y/aufgaben/z",
+    status: "Offen",
+    statusColor: "green",
+    statusMark: "done",
+  };
+  const shortIds = (it: string) => (it === "WEB-12" ? task : undefined);
+
+  it("is a link with the title of the task and the sign of its status", () => {
+    const root = render([p(text("Siehe WEB-12, nicht WEB-13."))], { shortIds });
+    expect(root.textContent).toBe("Siehe WEB-12, nicht WEB-13.");
+    const links = root.querySelectorAll("a");
+    expect(links).toHaveLength(1);
+    const [link] = links;
+    expect(link!.textContent).toBe("WEB-12");
+    expect(
+      Object.fromEntries(
+        [...link!.attributes].map(({ name, value }) => [name, value]),
+      ),
+    ).toEqual({
+      href: task.href,
+      title: '<b>"Planen"</b> · Offen',
+      "data-kind": "task",
+      "data-status": "green",
+      "data-mark": "done",
+    });
+    expect(root.querySelector("b")).toBeNull();
+  });
+
+  it("keeps the look of its text and stands in tables and titles", () => {
+    const root = render(
+      [
+        p(text("WEB-12", { type: "bold" })),
+        { type: "heading", attrs: { level: 1 }, content: [text("WEB-12")] },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [{ type: "tableCell", content: [text("WEB-12")] }],
+            },
+          ],
+        },
+      ],
+      { shortIds },
+    );
+    for (const place of ["strong", "h1", "td"]) {
+      expect(root.querySelector(`${place} a`)?.textContent, place).toBe(
+        "WEB-12",
+      );
+    }
+  });
+
+  it("stays text in code and links, without a task and in a comparison", () => {
+    const codes = [
+      p(text("WEB-12", { type: "code" })),
+      { type: "codeBlock", content: [text("WEB-12")] },
+    ];
+    const linked = p(
+      text("WEB-12", { type: "link", attrs: { href: "https://a.example" } }),
+    );
+    expect(render(codes, { shortIds }).querySelector("a")).toBeNull();
+    expect(
+      render([linked], { shortIds }).querySelector("a")!.getAttribute("href"),
+    ).toBe("https://a.example");
+    const plain = [p(text("WEB-12"))];
+    for (const options of [
+      {},
+      { shortIds: () => undefined },
+      { shortIds: () => ({ ...task, href: undefined }) },
+      { shortIds: () => ({ ...task, href: "javascript:alert(1)" }) },
+      { shortIds, changes: new Map() },
+    ]) {
+      expect(render(plain, options).innerHTML).toBe("<p>WEB-12</p>");
+    }
+  });
+});

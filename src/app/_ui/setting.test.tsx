@@ -212,3 +212,40 @@ describe("the links", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 });
+
+describe("a date", () => {
+  it("is saved once it is left, and stays as it was for what is none", async () => {
+    vi.stubGlobal("CSS", { escape: (text: string) => text });
+    HTMLElement.prototype.showPopover ??= () => {};
+    render(
+      <>
+        <TextSetting
+          {...place}
+          setting="startDate"
+          label="Beginn"
+          type="date"
+          value="2027-02-24"
+          to="2027-03-24"
+        />
+        <button>Weiter</button>
+      </>,
+    );
+    const enter = async (text: string) => {
+      const field = screen.getByRole("combobox", { name: "Beginn" });
+      fireEvent.click(field);
+      fireEvent.change(screen.getByLabelText("Datum eintippen"), {
+        target: { value: text },
+      });
+      await act(async () => screen.getByText("Weiter").focus());
+    };
+    await enter("31.2.");
+    expect(saving).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("alert")[1]!.textContent).toContain(
+      "nicht gespeichert",
+    );
+    await enter("1.3.2027");
+    expect(sent()).toMatchObject({ value: "2027-03-01", base: "2027-02-24" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

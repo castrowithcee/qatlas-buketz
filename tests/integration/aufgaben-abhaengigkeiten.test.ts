@@ -85,6 +85,7 @@ const read = async (task: Task, who: Name = "both") =>
   ok(await request("GET", `/api/v1/tasks/${task.id}?fields=${FIELDS}`, who));
 const seen = ({ id, title }: Task, statusCategory = "open") => ({
   id,
+  shortId: expect.any(String),
   title,
   statusCategory,
 });

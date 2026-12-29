@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Actor } from "@/app/_ui/actor";
 import { Notice, SubmitButton } from "@/app/_ui/form";
 import { OlderButton } from "@/app/_ui/older-button";
+import { ShortId } from "@/app/_ui/short-id";
 import { useOlder } from "@/app/_ui/use-older";
 import type { TrashPage } from "./trash-data";
 
@@ -82,6 +83,7 @@ export function TrashList({
             return (
               <li key={item.id} className="flex flex-col gap-2 p-3 text-sm">
                 <span className="font-semibold wrap-anywhere">
+                  <ShortId copy id={item.shortId} className="me-1.5" />
                   {item.title}
                 </span>
                 {item.deletedWith && (

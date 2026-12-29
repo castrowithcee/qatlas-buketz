@@ -15,7 +15,8 @@ import { Button } from "../button";
 import { Segmented } from "../choice";
 import { ConfirmSheet } from "../confirm-sheet";
 import { copyLink } from "../copy-link";
-import { Field, Notice } from "../form";
+import { DateField } from "../date-field";
+import { Notice } from "../form";
 import {
   changeGuestLinkAction,
   createGuestLinkAction,
@@ -89,10 +90,9 @@ function LinkForm({
       />
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-40">
-          <Field
+          <DateField
             label="Gilt bis einschließlich"
             name="until"
-            type="date"
             required
             defaultValue={
               link && !link.isExpired

@@ -245,6 +245,7 @@ describe("GET /api/v1/search", () => {
         "person",
         "place",
         "section",
+        "shortId",
         "symbol",
         "title",
         "titleMatches",

@@ -31,12 +31,15 @@ import { KIND_NAMES, RESTRICTED_NOTE, showsBoards } from "./link-targets";
 import { RemoveAction } from "./row-actions";
 import { Disclosure, sectionClass, sectionHeading } from "./section";
 import { Status, type StatusLook } from "./status";
+import { ShortId } from "./short-id";
 import { Sign, type ObjectSymbol } from "./symbol";
 
 export type LinkItem = {
   kind: LinkKind;
   id: string;
   title: string;
+  /** Of a task alone. */
+  shortId?: string | null;
   symbol?: ObjectSymbol | null;
   href: string | null;
   manual: boolean;
@@ -240,6 +243,7 @@ export function LinkList({
             <li key={hit.id} className="flex flex-wrap items-center gap-2">
               <LinkSign {...hit} />
               <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
+                <ShortId id={hit.shortId} />
                 {hit.title}
                 <span className="text-muted block text-[0.8125rem]">
                   {KIND_NAMES[hit.kind]} in {hit.place}
@@ -309,6 +313,7 @@ export function LinkList({
                   >
                     <LinkSign {...item} />
                     <span className="min-w-0 flex-1 basis-24 wrap-anywhere">
+                      <ShortId copy id={item.shortId} className="me-1.5" />
                       {item.href ? (
                         <Link
                           href={item.href}

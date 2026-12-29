@@ -224,3 +224,70 @@ describe("chips", () => {
     expect(show(null)).not.toContain("symbol");
   });
 });
+
+describe("a short id", () => {
+  const href = "/workspaces/w/projekte/p/aufgaben/t";
+  const show = (text: string, shown = true) =>
+    renderToStaticMarkup(
+      <SafeMarkdown
+        titles={[
+          ...(shown
+            ? [
+                {
+                  kind: "short_id" as const,
+                  id: "WEB-12",
+                  title: "<i>Bauen</i>",
+                  href,
+                  status: "Offen",
+                  statusColor: "blue" as const,
+                  statusMark: "open" as const,
+                },
+              ]
+            : []),
+          { kind: "task", id: "a", title: "Nach WEB-12", href: "/a" },
+        ]}
+      >
+        {text}
+      </SafeMarkdown>,
+    );
+  const link = `<a href="${href}" title="&lt;i&gt;Bauen&lt;/i&gt; · Offen" data-kind="task" data-status="blue" data-mark="open" class="underline">WEB-12</a>`;
+
+  it("is a link to the task, whatever it stands in", () => {
+    expect(show("Siehe WEB-12, WEB-13.")).toContain(
+      `<p>Siehe ${link}, WEB-13.</p>`,
+    );
+    expect(show("**WEB-12** _und_ siehe:WEB-12")).toContain(
+      `<p><strong>${link}</strong> <em>und</em> siehe:${link}</p>`,
+    );
+    expect(
+      show("# WEB-12\n\n- WEB-12\n\n| WEB-12 |\n| --- |\n| :u[WEB-12] |").split(
+        link,
+      ),
+    ).toHaveLength(5);
+  });
+
+  it("stays text in code, links, references, addresses and longer words", () => {
+    for (const text of [
+      "`WEB-12`",
+      "```\nWEB-12\n```",
+      "[WEB-12](https://a.example)",
+      "https://a.example/WEB-12",
+      ["WEB-12", "a.example"].join("@"),
+      ':ref[x]{task="a"}',
+      "X-**WEB-12**",
+      "WEB-12`a`",
+      "WEB-12a",
+      "2024-12-01",
+    ]) {
+      expect(show(text), text).not.toContain(href);
+    }
+  });
+
+  it("is the text it was for who does not see the task", () => {
+    expect(show("Siehe WEB-12.", false)).toContain("<p>Siehe WEB-12.</p>");
+  });
+
+  it("does not fail for deeply nested marks", () => {
+    expect(show(`${"*a ".repeat(3000)}WEB-12`)).toContain("WEB-12");
+  });
+});

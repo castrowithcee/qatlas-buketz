@@ -1,6 +1,7 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
+import { ShortId } from "../short-id";
 import {
   useCallback,
   useEffect,
@@ -175,7 +176,10 @@ export function ReferenceMenu({
                 className="aria-selected:bg-active min-h-target rounded-control aria-selected:outline-accent flex cursor-pointer flex-col justify-center px-3 py-1 text-sm wrap-anywhere -outline-offset-2 aria-selected:outline-2"
               >
                 {hit.kind === "task" ? (
-                  hit.title
+                  <span>
+                    <ShortId id={hit.shortId} />
+                    {hit.title}
+                  </span>
                 ) : (
                   <Named
                     kind={hit.kind}

@@ -39,7 +39,9 @@ export function linkEntries(state: EditorState, found: FoundLink): LinkEntry[] {
     new URL(found.href).origin !== location.origin;
   return [
     ...FORMS.filter(
-      ([form]) => form !== "card" || state.schema.nodes.bookmark,
+      ([form]) =>
+        found.form !== "shortId" &&
+        (form !== "card" || state.schema.nodes.bookmark),
     ).map(([form, label]) => ({
       id: `link-${form}`,
       label,

@@ -1,6 +1,8 @@
 import { controlClass, Select } from "@/app/_ui/choice";
+import { DateField } from "@/app/_ui/date-field";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field } from "@/app/_ui/form";
+import { TimeField } from "@/app/_ui/time-field";
 import { valueOptions } from "@/app/_ui/value-options";
 import { labelOf, type Control, type Values } from "./values";
 
@@ -51,18 +53,21 @@ export function ControlInput({
           {label}
         </legend>
         <div className="flex flex-wrap gap-2">
-          <input
-            type="date"
-            aria-label={`${label}: Datum`}
-            className={`${controlClass} flex-1 basis-32`}
-            {...bound(`${name}.date`)}
-          />
-          <input
-            type="time"
-            aria-label={`${label}: Uhrzeit, leer für ganztägig`}
-            className={`${controlClass} flex-1 basis-32`}
-            {...bound(`${name}.time`)}
-          />
+          <div className="min-w-0 flex-1 basis-32">
+            <DateField
+              label={`${label}: Datum`}
+              hideLabel
+              {...bound(`${name}.date`)}
+            />
+          </div>
+          <div className="min-w-0 flex-1 basis-32">
+            <TimeField
+              label={`${label}: Uhrzeit, leer für ganztägig`}
+              hideLabel
+              placeholder="Ganztägig"
+              {...bound(`${name}.time`)}
+            />
+          </div>
         </div>
         <input
           aria-label={`${label}: Zeitzone der Uhrzeit`}

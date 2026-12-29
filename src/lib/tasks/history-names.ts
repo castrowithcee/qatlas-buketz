@@ -2,10 +2,13 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { FieldType } from "@/lib/fields/value";
 import { listHistory, type ListHistoryResult } from "./history";
+import { selectShortIds } from "./short-id";
 
 /** What the ids in the entries of a page stand for, as far as the actor may know it. */
 export type HistoryNames = {
   names: Record<string, string>;
+  /** Of the tasks among them. */
+  shortIds: Record<string, string>;
   /** By the id of the custom field. */
   fieldTypes: Record<string, FieldType>;
 };
@@ -52,6 +55,7 @@ export async function listNamedHistory(
       names[id] = name;
       if (type) fieldTypes[id] = type;
     }
-    return { ...page, names, fieldTypes };
+    const shortIds = Object.fromEntries(await selectShortIds(client, ids));
+    return { ...page, names, shortIds, fieldTypes };
   });
 }

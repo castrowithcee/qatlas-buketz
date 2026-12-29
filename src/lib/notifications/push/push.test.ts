@@ -43,6 +43,7 @@ const item: Notification = {
   personalId: null,
   taskId: "t",
   taskTitle: "Dach",
+  taskShortId: "WEB-1",
   pageId: null,
   pageTitle: null,
   baseEntryId: null,
@@ -179,6 +180,7 @@ describe("the message", () => {
         projectId: null,
         taskId: null,
         taskTitle: null,
+        taskShortId: null,
         baseEntryId: "e",
         baseEntryName: "x".repeat(500),
         baseTableId: "t",
@@ -324,7 +326,12 @@ describe("the worker", () => {
       ...item,
       actor: { type: "agent", tokenName: title, account: { name: title } },
       deadlines: (["tomorrow", "hour", "overdue"] as const).flatMap((kind) =>
-        Array.from({ length: 30 }, () => ({ taskId: "t", title, kind })),
+        Array.from({ length: 30 }, () => ({
+          taskId: "t",
+          shortId: "WEB-1",
+          title,
+          kind,
+        })),
       ),
     });
     await deliverPush(job, false);

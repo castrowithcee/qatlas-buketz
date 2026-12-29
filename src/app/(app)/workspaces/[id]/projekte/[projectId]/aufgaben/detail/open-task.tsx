@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { ShortIdProject } from "@/app/_ui/short-id";
 import { getTrashedTask } from "@/lib/tasks";
 import { requireProject } from "../../project";
 import { loadTaskForm } from "../data";
@@ -18,45 +19,50 @@ export async function OpenTask({
   taskId: string;
   focus?: CommentFocus;
 }) {
-  const { actor } = await requireProject(id, projectId);
+  const { actor, project } = await requireProject(id, projectId);
   const data = await loadTaskForm(actor, id, projectId, taskId);
   const task = data?.task;
   const place = { accountId: actor.accountId, projectId, taskId };
   if (!task) {
     // Null without project.edit, and for a task that never was in this project.
     const trashed = await getTrashedTask(actor, projectId, taskId);
+    // Around both, so that the open task keeps its state when it is deleted.
     return (
-      <TaskStand
-        {...place}
-        found={false}
-        controls={[]}
-        trash={trashed && { version: trashed.version }}
-      >
-        <NoTask />
-      </TaskStand>
+      <ShortIdProject hidden={project.hidesShortIds}>
+        <TaskStand
+          {...place}
+          found={false}
+          controls={[]}
+          trash={trashed && { version: trashed.version }}
+        >
+          <NoTask />
+        </TaskStand>
+      </ShortIdProject>
     );
   }
   const { canEdit, controls, values, statuses } = data;
   return (
-    <TaskStand
-      {...place}
-      found
-      canEdit={canEdit}
-      controls={controls}
-      trash={null}
-    >
-      <TaskDetail
-        actor={actor}
-        workspaceId={id}
-        projectId={projectId}
-        task={task}
+    <ShortIdProject hidden={project.hidesShortIds}>
+      <TaskStand
+        {...place}
+        found
         canEdit={canEdit}
         controls={controls}
-        values={values}
-        statuses={statuses}
-        focus={focus}
-      />
-    </TaskStand>
+        trash={null}
+      >
+        <TaskDetail
+          actor={actor}
+          workspaceId={id}
+          projectId={projectId}
+          task={task}
+          canEdit={canEdit}
+          controls={controls}
+          values={values}
+          statuses={statuses}
+          focus={focus}
+        />
+      </TaskStand>
+    </ShortIdProject>
   );
 }
 
