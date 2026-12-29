@@ -105,10 +105,13 @@ export function AgentMenu({
   tokenIds = [],
   offered,
   onNotice,
+  isConnected = false,
 }: {
   agent: AgentRow;
   /** Of its tokens that deleting it revokes. */
   tokenIds?: string[];
+  /** With a live connection of an assistant, which needs no token. */
+  isConnected?: boolean;
   /** Null when no token can be created for want of the choices. */
   offered: Offered | null;
   /** The row of a deleted agent is gone, its message stands above the list. */
@@ -135,7 +138,9 @@ export function AgentMenu({
           ...(agent.instructions
             ? [{ id: "instructions", label: "Anweisungen…" }]
             : []),
-          ...(offered ? [{ id: "token", label: "Token anlegen…" }] : []),
+          ...(offered && !isConnected
+            ? [{ id: "token", label: "Token anlegen…" }]
+            : []),
           { id: "delete", label: "Löschen…", separated: true, danger: true },
         ]}
         onSelect={(id) => setOpen(id as NonNullable<typeof open>)}
@@ -178,9 +183,12 @@ export function AgentMenu({
           onClose={close}
           onConfirm={remove}
         >
-          Alle Tokens von „{agent.name}“ werden widerrufen. Wer eines nutzt,
-          verliert sofort den Zugang zur API. Vergangene Einträge behalten
-          seinen Namen. Das lässt sich nicht rückgängig machen.
+          {isConnected
+            ? `Die Verbindung von „${agent.name}“ wird getrennt und alle Tokens werden widerrufen. `
+            : `Alle Tokens von „${agent.name}“ werden widerrufen. `}
+          Wer eines nutzt, verliert sofort den Zugang zur API. Vergangene
+          Einträge behalten seinen Namen. Das lässt sich nicht rückgängig
+          machen.
           <SetUpNotice tokenIds={tokenIds} />
         </ConfirmSheet>
       )}

@@ -327,6 +327,35 @@ describe("toLogRow", () => {
       "hat mit einem neuen Passwort das Token „Nachtlauf“ beendet",
       "Grund: Neues Passwort",
     ]);
+    const claude = {
+      ...{ readOnly: false, places: null },
+      assistant: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+    };
+    const ofClaude = (before: object | null, after: object | null) =>
+      told("tokens", "token", { title: "Claude", before, after } as never);
+    expect(ofClaude(null, claude)).toEqual([
+      "hat den Assistenten „Claude“ mit dem Workspace verbunden",
+      "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nAssistent: Claude",
+    ]);
+    expect(ofClaude(claude, { ...claude, readOnly: true })[0]).toBe(
+      "hat den Assistenten „Claude“ geändert",
+    );
+    const ended = "vom Workspace getrennt";
+    for (const [after, how, why] of [
+      [null, "", "Nichts"],
+      [
+        { cause: "password" },
+        "mit einem neuen Passwort ",
+        "Grund: Neues Passwort",
+      ],
+      [{ cause: "unused" }, "", "Grund: 90 Tage nicht benutzt"],
+      [{ cause: "reused" }, "", "Grund: Zugang ein zweites Mal verwendet"],
+    ] as const) {
+      expect(ofClaude(claude, after)).toEqual([
+        `hat ${how}den Assistenten „Claude“ ${ended}`,
+        why,
+      ]);
+    }
     const narrowed = {
       readOnly: false,
       places: null,

@@ -4,7 +4,10 @@
 -- Both keep the token. A webhook tells no more than the token could read, and a rule touches no task that the token
 -- does not reach. For that its restriction counts on, whether it is still valid or not.
 
-ALTER TABLE app.api_token ADD COLUMN can_automate boolean NOT NULL DEFAULT false;
+-- A connection of an assistant reaches none of them.
+ALTER TABLE app.api_token
+  ADD COLUMN can_automate boolean NOT NULL DEFAULT false,
+  ADD CONSTRAINT api_token_connection_automate_check CHECK (client_id IS NULL OR NOT can_automate);
 GRANT UPDATE (can_automate) ON app.api_token TO buketz_app;
 
 DROP FUNCTION app.find_api_token(text);
@@ -52,6 +55,7 @@ CREATE OR REPLACE FUNCTION app.audit_token_state(t app.api_token, places uuid[])
   LANGUAGE sql STABLE
 AS $$
   SELECT jsonb_build_object('readOnly', t.read_only, 'places', to_jsonb(places))
+    || CASE WHEN t.client_id IS NULL THEN '{}' ELSE jsonb_build_object('assistant', t.client_id) END
     || CASE WHEN t.projects_level = 'manage' AND t.knowledge_level = 'manage' AND t.bases_level = 'manage' THEN '{}'
             ELSE jsonb_build_object('levels', jsonb_build_object(
               'projects', t.projects_level, 'knowledge', t.knowledge_level, 'bases', t.bases_level)) END

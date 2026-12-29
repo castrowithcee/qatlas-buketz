@@ -108,7 +108,7 @@ export const errorSchema = z.object({
       .optional()
       .meta({
         description:
-          "The first of the tasks that keep files where they are, only with code file_attached.",
+          "With code file_attached the first of the tasks that keep files where they are. With code task_exists the one that was made from the message, left out when the account does not see it. Only with these codes.",
       }),
     refused: z
       .array(

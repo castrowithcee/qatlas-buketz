@@ -11,6 +11,7 @@ import {
   TOKEN_AREAS,
   TOKEN_LEVELS,
   TOKEN_RIGHT_SWITCHES,
+  CONNECTION_RIGHTS,
   TOKEN_RIGHTS,
   type TokenArea,
 } from "@/lib/tokens/levels";
@@ -64,10 +65,11 @@ export function TokenFields({
   stored,
   readOnlyFromBefore = false,
   refusal,
+  isConnection = false,
   expiry,
 }: {
-  /** The choice of how long it works. */
-  expiry: ReactNode;
+  /** The choice of how long it works. A connection has none. */
+  expiry?: ReactNode;
   shown: TokenValues;
   workspaces: ScopeOption[];
   held?: Held[];
@@ -77,6 +79,8 @@ export function TokenFields({
   stored?: TokenLimits;
   /** The present state of the token, which can be kept but not chosen anew. */
   readOnlyFromBefore?: boolean;
+  /** Of an assistant: it has no name and no limits of its own to choose. */
+  isConnection?: boolean;
   /** invalid: names of the limits the message is about, or "scope", "levels" or "expiry". */
   refusal: { message: string; invalid?: string[] } | null;
 }) {
@@ -91,17 +95,20 @@ export function TokenFields({
     ? { "aria-invalid": true, "aria-describedby": "token-scope-error" }
     : {};
   const levelsRefused = refusal?.invalid?.includes("levels");
+  const thing = isConnection ? "die Verbindung" : "das Token";
   return (
     <>
-      <Field
-        label="Wo läuft er?"
-        name="name"
-        defaultValue={shown.name![0]}
-        placeholder="Zum Beispiel Laptop"
-        autoComplete="off"
-        maxLength={TOKEN_NAME_MAX_LENGTH}
-        required
-      />
+      {!isConnection && (
+        <Field
+          label="Wo läuft er?"
+          name="name"
+          defaultValue={shown.name![0]}
+          placeholder="Zum Beispiel Laptop"
+          autoComplete="off"
+          maxLength={TOKEN_NAME_MAX_LENGTH}
+          required
+        />
+      )}
       {expiry}
       <fieldset className="group/access border-line rounded-box flex min-w-0 flex-col gap-3 border p-3">
         <legend className="px-1 text-sm">Rechte</legend>
@@ -147,7 +154,7 @@ export function TokenFields({
             </div>
           )}
           <div className="flex flex-col">
-            {TOKEN_RIGHTS.map((right) => (
+            {(isConnection ? CONNECTION_RIGHTS : TOKEN_RIGHTS).map((right) => (
               <Fragment key={right}>
                 <Check
                   {...chosen(`right.${right}`, "1")}
@@ -210,9 +217,8 @@ export function TokenFields({
           <div className="flex flex-col gap-1 group-has-[input[value=all]:checked]/scope:hidden">
             <p className="text-muted text-sm">
               Wählst du einzelne Projekte, Teamspaces, Bases oder persönliche
-              Bereiche, erreicht das Token in deren Workspace nur diese. Zu
-              einem ganzen Workspace gehört auch dein persönlicher Bereich
-              darin.
+              Bereiche, erreicht {thing} in deren Workspace nur diese. Zu einem
+              ganzen Workspace gehört auch dein persönlicher Bereich darin.
             </p>
             {workspaces.map((workspace) => (
               <div key={workspace.id} className="flex flex-col">
@@ -310,33 +316,35 @@ export function TokenFields({
           </div>
         )}
       </fieldset>
-      <Disclosure
-        summary="Grenzen enger setzen (optional)"
-        summaryClass="flex text-sm"
-        reveal={LIMIT_FIELDS.some(([name]) => shown[name]!.length > 0)}
-      >
-        <p id="token-limits-hint" className="text-muted text-sm">
-          Ohne Angabe gelten die Grenzen dieser Instanz.
-        </p>
-        {LIMIT_FIELDS.map(([name, label]) => (
-          <Field
-            key={name}
-            label={`${label} (höchstens ${most[name]})`}
-            name={name}
-            type="number"
-            min={1}
-            // One from the time when the instance allowed more may stay.
-            max={Math.max(most[name], stored?.[name] ?? 0)}
-            defaultValue={shown[name]![0]}
-            aria-invalid={refusal?.invalid?.includes(name) || undefined}
-            aria-describedby={
-              refusal?.invalid?.includes(name)
-                ? "token-error token-limits-hint"
-                : "token-limits-hint"
-            }
-          />
-        ))}
-      </Disclosure>
+      {!isConnection && (
+        <Disclosure
+          summary="Grenzen enger setzen (optional)"
+          summaryClass="flex text-sm"
+          reveal={LIMIT_FIELDS.some(([name]) => shown[name]!.length > 0)}
+        >
+          <p id="token-limits-hint" className="text-muted text-sm">
+            Ohne Angabe gelten die Grenzen dieser Instanz.
+          </p>
+          {LIMIT_FIELDS.map(([name, label]) => (
+            <Field
+              key={name}
+              label={`${label} (höchstens ${most[name]})`}
+              name={name}
+              type="number"
+              min={1}
+              // One from the time when the instance allowed more may stay.
+              max={Math.max(most[name], stored?.[name] ?? 0)}
+              defaultValue={shown[name]![0]}
+              aria-invalid={refusal?.invalid?.includes(name) || undefined}
+              aria-describedby={
+                refusal?.invalid?.includes(name)
+                  ? "token-error token-limits-hint"
+                  : "token-limits-hint"
+              }
+            />
+          ))}
+        </Disclosure>
+      )}
       {refusal &&
         !scopeRefused &&
         !levelsRefused &&

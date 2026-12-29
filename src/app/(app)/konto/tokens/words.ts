@@ -62,7 +62,7 @@ function placeText(gain: Extract<TokenGain, { kind: "place" }>): string {
 }
 
 /** What a changed token may do in addition. */
-export function gainText(gain: TokenGain): string {
+export function gainText(gain: TokenGain, thing = "das Token"): string {
   switch (gain.kind) {
     case "write":
       return "Schreiben, bisher nur lesen";
@@ -73,7 +73,7 @@ export function gainText(gain: TokenGain): string {
         ? `${TOKEN_RIGHT_SWITCHES.automate} einrichten, ändern und löschen. Sie laufen weiter, wenn das Token widerrufen wird oder abläuft.`
         : TOKEN_RIGHT_SWITCHES[gain.right];
     case "personal":
-      return "Persönliche Bereiche, auch spätere, samt ihren Projekten und Bases, soweit das Token für sie gilt";
+      return `Persönliche Bereiche, auch spätere, samt ihren Projekten und Bases, soweit ${thing} für sie gilt`;
     case "all":
       return `Alle Workspaces, auch künftige, ${gain.personal ? "samt persönlichen Bereichen" : "ohne persönliche Bereiche"}`;
     case "workspace":

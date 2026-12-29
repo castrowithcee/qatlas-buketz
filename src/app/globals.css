@@ -621,6 +621,8 @@ body {
         span[data-kind="project"],
         span[data-kind="teamspace"],
         span[data-kind="file"],
+        span[data-kind="base"],
+        span[data-kind="board"],
         span[data-kind="mention"],
         a[data-kind="task"],
         a[data-kind="web"]
@@ -644,6 +646,12 @@ body {
     }
     & span[data-kind="file"]::before {
       content: "⎙ " / "";
+    }
+    & span[data-kind="base"]::before {
+      content: "▦ " / "";
+    }
+    & span[data-kind="board"]::before {
+      content: "◨ " / "";
     }
     & span[data-kind="mention"] {
       font-weight: 600;

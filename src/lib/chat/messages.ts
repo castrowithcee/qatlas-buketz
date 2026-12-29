@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { isComment } from "@/lib/tasks/rules";
+import { readChatText, storeChatLinks } from "./links";
 import {
   CHANNEL_TABLES,
   holdChannel,
@@ -369,6 +370,8 @@ async function write(
   }
   if (!isComment(body)) return { status: "invalid_body" };
   return withActingAccount<WriteChatReplyResult>(actor, async (client) => {
+    // Before the channel is held, as nobody else writes there meanwhile.
+    const named = await readChatText(client, workspaceId, body);
     const state = await holdChannel(client, workspaceId, channelId);
     if (state === "not_found") return { status: state };
     if (threadId !== null) {
@@ -391,6 +394,9 @@ async function write(
       [id, threadId ?? channelId, body],
     );
     if (!rows[0]!.written) return { status: "id_taken" };
+    if (named.links.length + named.mentions.length > 0) {
+      await storeChatLinks(client, id, named);
+    }
     const message = (await selectMessage(client, channelId, id))!;
     return { status: "created", message };
   });
@@ -447,6 +453,8 @@ async function amendMessage(
   return withActingAccount<
     { status: "amended"; message: ChatMessage } | ChatMessageRefusal
   >(actor, async (client) => {
+    const named =
+      body === null ? null : await readChatText(client, workspaceId, body);
     const state = await holdChannel(client, workspaceId, channelId);
     const message =
       state === "not_found"
@@ -469,6 +477,7 @@ async function amendMessage(
       messageId,
       body,
     ]);
+    if (named) await storeChatLinks(client, messageId, named);
     return {
       status: "amended",
       message: (await selectMessage(client, channelId, messageId))!,

@@ -22,6 +22,10 @@ export type TokenLevels = Record<TokenArea, TokenLevel>;
 /** Apply to all areas, each only as far as its level and the account go. */
 export const TOKEN_RIGHTS = ["delete", "export", "import", "automate"] as const;
 export type TokenRight = (typeof TOKEN_RIGHTS)[number];
+/** Those that a connection of an assistant can have: it reaches no webhooks and rules. */
+export const CONNECTION_RIGHTS = TOKEN_RIGHTS.filter(
+  (right) => right !== "automate",
+);
 export type TokenRightsHeld = Record<TokenRight, boolean>;
 /** app.require_token_delete raises it, whichever way something goes to the trash. */
 export const DELETE_RIGHT_STATE = "BZ003";
