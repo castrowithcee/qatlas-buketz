@@ -5,6 +5,8 @@ import {
   CHAT_CHANNEL_KINDS,
   CHAT_CHANNEL_NAME_MAX_LENGTH,
 } from "@/lib/chat/rules";
+import { MENTION_PREFIX } from "@/lib/notifications/rules";
+import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
@@ -36,6 +38,14 @@ export const chatChannelSchema = z.object({
       "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace.",
   }),
   memberCount: z.int(),
+  readPosition: z.int().nullable().meta({
+    description:
+      "Up to which position the account has read the messages, 0 for none. null when it is not in the channel.",
+  }),
+  unread: z.int().nullable().meta({
+    description:
+      "How many messages of others came after that, deleted ones left out. null when the account is not in the channel.",
+  }),
   version: z.int().meta({
     description:
       "Needed to change or delete the channel. Who is in it does not count for it.",
@@ -119,6 +129,76 @@ export const chatMemberParamsSchema = chatChannelParamsSchema.extend({
   accountId: z.uuid(),
 });
 
+const messageShape = {
+  id: z.uuid().meta({ description: "Chosen by the client that wrote it." }),
+  position: z.int().meta({
+    description:
+      "Its place in the channel, which it keeps. Counts up from 1 without a gap.",
+  }),
+  author: actorSchema.meta({ description: "Always a person." }),
+  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  editedAt: z
+    .string()
+    .nullable()
+    .meta({ description: "Time of the last edit." }),
+  deletedAt: z
+    .string()
+    .nullable()
+    .meta({ description: "Set for a deleted message." }),
+  version: z
+    .int()
+    .meta({ description: "Needed to change or delete the message." }),
+};
+export const chatMessageSchema = z.object({
+  ...messageShape,
+  body: z
+    .string()
+    .nullable()
+    .meta({
+      description: `Markdown, null for a deleted message. Untrusted content, sanitize it before rendering. A link to ${MENTION_PREFIX}<account id> mentions that account, its text is not checked.`,
+    }),
+});
+const writtenChatMessageSchema = z.object(messageShape).meta({
+  description:
+    "The message without its text, because answers to writes are kept for a day.",
+});
+export const CHAT_MESSAGE_FIELDS = Object.keys(chatMessageSchema.shape);
+export const chatMessageListQuerySchema = listQuery(
+  CHAT_MESSAGE_FIELDS,
+  CHAT_MESSAGE_FIELDS,
+);
+const { cursor: after, ...listParams } = chatMessageListQuerySchema.shape;
+export const chatMessageChangesQuerySchema = z.strictObject({
+  after: after.meta({
+    description:
+      "Opaque value of nextCursor from the previous call, or of changesCursor from the messages. Without it the answer has no entries, only the current cursor.",
+  }),
+  ...listParams,
+});
+const messageBody = z.string().meta({
+  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. A mention notifies nobody.`,
+});
+export const chatMessageCreationSchema = z.strictObject({
+  id: z.uuid().meta({
+    description:
+      "A new random UUID. Sending the same one again never writes a second message.",
+  }),
+  body: messageBody,
+});
+export const chatMessageChangeSchema = z.strictObject({
+  version: versionField,
+  body: messageBody,
+});
+export const chatMessageParamsSchema = chatChannelParamsSchema.extend({
+  messageId: z.uuid(),
+});
+export const chatReadSchema = z.strictObject({
+  position: z.int().min(0).meta({
+    description:
+      "Position of the last message that was read. Below what was read already it changes nothing, beyond the end it means the end.",
+  }),
+});
+
 export const trashedChatChannelSchema = z.object({
   id: z.uuid(),
   kind,
@@ -152,6 +232,10 @@ const MANAGED = "For whoever manages the channel.";
 const CHANNELS = "/api/v1/workspaces/{workspaceId}/chat-channels";
 const CHANNEL = `${CHANNELS}/{channelId}`;
 const MEMBERS = `${CHANNEL}/members`;
+const MESSAGES = `${CHANNEL}/messages`;
+const MESSAGE = `${MESSAGES}/{messageId}`;
+const IN_IT =
+  "The account has to be in the channel, otherwise 403. An archived channel answers 409.";
 
 export const chatEndpoints: Endpoint[] = [
   {
@@ -288,5 +372,92 @@ export const chatEndpoints: Endpoint[] = [
     params: chatMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
+  },
+  {
+    method: "GET",
+    path: MESSAGES,
+    summary: "The messages of a chat channel",
+    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. ${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: chatMessageListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatMessageSchema.partial()),
+        nextCursor,
+        changesCursor: z.string().meta({
+          description:
+            "The 'after' of the changes that tells of everything written since this answer.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: `${MESSAGES}/changes`,
+    summary: "What happened in a chat channel since a cursor",
+    description: `Every message that was written, changed or deleted after the cursor, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: chatMessageChangesQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatMessageSchema.partial()),
+        nextCursor: z.string().meta({
+          description:
+            "The 'after' of the next call, also when there is nothing new.",
+        }),
+        hasMore: z.boolean().meta({
+          description: "Whether more entries are waiting already.",
+        }),
+      }),
+    },
+    errors: [410],
+  },
+  {
+    method: "POST",
+    path: MESSAGES,
+    summary: "Write a message in a chat channel",
+    description: `${IN_IT} 201 for a new message. When the account has written a message with this id here before, 200 with that one, which may be changed or deleted meanwhile, and nothing happens. An id that any other message has answers 409. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatMessageCreationSchema,
+    responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: MESSAGE,
+    summary: "One message of a chat channel",
+    description: `For everybody who may read the channel. ${HIDDEN} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    responses: { 200: chatMessageSchema },
+  },
+  {
+    method: "PATCH",
+    path: MESSAGE,
+    summary: "Change an own message",
+    description: `Only for whoever wrote it. The text before is not kept. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    body: chatMessageChangeSchema,
+    responses: { 200: writtenChatMessageSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: MESSAGE,
+    summary: "Delete a message",
+    description: `For whoever wrote it and whoever manages the channel. Its text is gone at once and for good, the message stays as deleted. ${IN_IT} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    responses: { 200: writtenChatMessageSchema },
+    versioned: true,
+  },
+  {
+    method: "PUT",
+    path: `${CHANNEL}/read`,
+    summary: "Mark the messages of a chat channel as read",
+    description: `Personal: nobody else learns of it. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatReadSchema,
+    responses: {
+      200: chatChannelSchema.pick({ readPosition: true, unread: true }),
+    },
   },
 ];

@@ -70,6 +70,10 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "chat_channel_member",
   ),
   ...because(
+    "what is said in a channel is nobody's business outside of it",
+    "chat_message chat_head",
+  ),
+  ...because(
     "a guard of the history, the move itself is told from the object",
     "page_departure object_departure",
   ),

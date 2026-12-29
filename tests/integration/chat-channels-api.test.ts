@@ -132,6 +132,8 @@ describe("channels over the API", () => {
       joined: true,
       canManage: true,
       memberCount: 1,
+      readPosition: 0,
+      unread: 0,
       version: 1,
     });
     const channel = `${CHANNELS}/${first.body.id}`;

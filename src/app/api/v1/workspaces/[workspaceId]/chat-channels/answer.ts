@@ -2,14 +2,20 @@ import { errors } from "@/lib/api/errors";
 import type {
   ChangeChatChannelResult,
   ChangeChatManagerResult,
+  ChangeChatMessageResult,
   ChatChannel,
+  ChatMessage,
   CreateChatChannelResult,
   DeleteChatChannelResult,
+  DeleteChatMessageResult,
   EndChatMembershipResult,
   InviteToChatChannelResult,
   JoinChatChannelResult,
+  ReadChatChannelResult,
   RestoreChatChannelResult,
+  WriteChatMessageResult,
 } from "@/lib/chat";
+import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 
 export const toAnswer = ({
   id,
@@ -21,6 +27,8 @@ export const toAnswer = ({
   joined,
   canManage,
   memberCount,
+  readPosition,
+  unread,
   version,
 }: ChatChannel) => ({
   id,
@@ -32,7 +40,36 @@ export const toAnswer = ({
   joined,
   canManage,
   memberCount,
+  readPosition,
+  unread,
   version,
+});
+
+/**
+ * The answer to a write, without the text: it is kept under the Idempotency-Key for a day, and a
+ * deleted text must be gone at once. The number in the sequence never goes out: it would tell how
+ * often something was changed.
+ */
+export const toWriteAnswer = ({
+  id,
+  position,
+  author,
+  createdAt,
+  editedAt,
+  deletedAt,
+  version,
+}: ChatMessage) => ({
+  id,
+  position,
+  author,
+  createdAt,
+  editedAt,
+  deletedAt,
+  version,
+});
+export const toMessageAnswer = (message: ChatMessage) => ({
+  ...toWriteAnswer(message),
+  body: message.body,
 });
 
 type Refusal = Exclude<
@@ -43,7 +80,11 @@ type Refusal = Exclude<
   | JoinChatChannelResult
   | EndChatMembershipResult
   | InviteToChatChannelResult
-  | ChangeChatManagerResult,
+  | ChangeChatManagerResult
+  | WriteChatMessageResult
+  | ChangeChatMessageResult
+  | DeleteChatMessageResult
+  | ReadChatChannelResult,
   {
     status:
       | "created"
@@ -52,7 +93,9 @@ type Refusal = Exclude<
       | "restored"
       | "joined"
       | "ended"
-      | "invited";
+      | "invited"
+      | "existing"
+      | "read";
   }
 >;
 
@@ -76,6 +119,28 @@ export function throwChatRefusal(result: Refusal): never {
       throw errors.invalidRequest(
         "The description is too long or holds characters that cannot be stored.",
         "description",
+      );
+    case "invalid_body":
+      throw errors.invalidRequest(
+        `The message is empty, longer than ${COMMENT_MAX_LENGTH} characters or holds characters that cannot be stored.`,
+        "body",
+      );
+    case "not_joined":
+      throw errors.forbidden(
+        "The account is not in the channel.",
+        "Join the channel first.",
+      );
+    case "id_taken":
+      throw errors.conflict(
+        "The id is taken.",
+        "id",
+        "Send the message with a new random id.",
+      );
+    case "already_deleted":
+      throw errors.conflict(
+        "The message is deleted.",
+        undefined,
+        "Write a new message instead.",
       );
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);

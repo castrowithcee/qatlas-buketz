@@ -69,6 +69,12 @@ INSERT INTO app.deleted_workspace (workspace_id) VALUES ('${deleted}');`);
   expect(found(used)).toBe("allgemein open true 1 keeper,member,owner");
   expect(found(deleted)).toBe("allgemein open true 1 owner");
   expect(found(empty)).toBe("allgemein open true 1 nobody");
+  // The messages, whose migration comes later, begin in every channel with the first one.
+  expect(
+    asSuperuser(`SELECT count(*), count(h.channel_id), sum(h.last_position + h.last_seq)
+  FROM app.chat_channel c LEFT JOIN app.chat_head h ON h.channel_id = c.id AND h.workspace_id = c.workspace_id;
+SELECT count(*) FROM app.chat_channel_member WHERE read_position <> 0;`),
+  ).toBe("3|3|0\n0");
   // Nobody hears of it.
   expect(
     asSuperuser("SELECT COALESCE(sum(last_seq), 0) FROM app.change_head;"),

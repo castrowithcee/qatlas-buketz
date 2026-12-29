@@ -3,6 +3,7 @@ import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { chatCursor } from "@/app/api/v1/workspaces/[workspaceId]/chat-channels/cursor";
 import { changeCursorAt } from "./change-cursor";
 import { idOf } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -578,7 +579,9 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     );
     psqlSession(
       "postgres",
-      `INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());`,
+      `INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());
+INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES (gen_random_uuid(), '${channel}', 1, 1, '${ids.u}', 'A, B');
+UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${channel}';`,
     );
     const auditLine = psql(
       "postgres",
@@ -665,6 +668,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
           ),
       );
     const start = changeCursorAt(data[0]!.id, 0);
+    const chatStart = chatCursor("changes", channel, 0);
     expect(lists).toContain("/api/v1/workspaces");
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
@@ -700,7 +704,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
-          ? `${list}&after=${start}`
+          ? `${list}&after=${path.endsWith("/messages/changes") ? chatStart : start}`
           : path.endsWith("/conversion")
             ? `${list}&type=number`
             : path.endsWith("/files/search")
@@ -718,7 +722,9 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
         expect(decode(await byFormat.text())).toEqual(
           path.endsWith("/changes")
             ? { ...json, nextCursor: expect.any(String) }
-            : json,
+            : path.endsWith("/messages")
+              ? { ...json, changesCursor: expect.any(String) }
+              : json,
         );
       }
     }

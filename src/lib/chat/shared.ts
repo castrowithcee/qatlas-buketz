@@ -3,12 +3,17 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { recordChange } from "@/lib/sync";
+import { personSql } from "@/lib/tasks/sql";
 import type { ChatChannelKind } from "./rules";
 
 /** What the files of this module share. */
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** SQL for the EntryActor of an account. Nobody but a person does anything here. */
+export const personActor = (account: string) =>
+  `json_build_object('type', 'account', 'tokenName', NULL, 'account', ${personSql(account)})`;
 
 export type ChatChannel = {
   id: string;
@@ -25,16 +30,31 @@ export type ChatChannel = {
   /** Whether the actor manages it. */
   canManage: boolean;
   memberCount: number;
+  /** The place of the last message that the actor has read, null when it is not in the channel. */
+  readPosition: number | null;
+  /** Messages of others after it that are not deleted, null when the actor is not in the channel. */
+  unread: number | null;
   version: number;
 };
+
+// From the numbers of the head, so that only what does not count is looked at, not every message.
+const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
+         (h.last_position - o.read_position
+           - (SELECT count(*) FROM chat_message x
+               WHERE x.channel_id = c.id AND x.position > o.read_position AND x.deleted_at IS NOT NULL)
+           - (SELECT count(*) FROM chat_message x
+               WHERE x.channel_id = c.id AND x.position > o.read_position AND x.deleted_at IS NULL
+                 AND x.created_by = o.user_id))::float8 END`;
 
 /** Columns of the channel c, for the actor whose own membership in it is o. */
 export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c.is_general AS general, c.name,
        c.description, c.archived_at IS NOT NULL AS archived, o.user_id IS NOT NULL AS joined,
        COALESCE(o.manages, false)
          OR (c.kind = 'open' AND (SELECT app.has_workspace_permission($1, 'workspace_settings.manage'))) AS "canManage",
-       (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) AS "memberCount", c.version`;
+       (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) AS "memberCount",
+       o.read_position::float8 AS "readPosition", ${UNREAD} AS unread, c.version`;
 export const CHANNEL_TABLES = `chat_channel c
+       JOIN chat_head h ON h.channel_id = c.id
        LEFT JOIN chat_channel_member o ON o.channel_id = c.id AND o.user_id = app.acting_account()`;
 
 /** The channel, when it is one of the workspace that the acting account may read. */

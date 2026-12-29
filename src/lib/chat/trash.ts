@@ -5,13 +5,13 @@ import type { VersionConflict } from "@/lib/db/version";
 import {
   instant,
   micros,
-  personSql,
   restorableUntil,
   type EntryActor,
 } from "@/lib/tasks/sql";
 import type { ChatChannelKind } from "./rules";
 import {
   lockChannel,
+  personActor,
   recordChannel,
   selectChannel,
   UUID,
@@ -54,8 +54,7 @@ export type TrashedChatChannel = {
   version: number;
 };
 const COLUMNS = `c.id, c.kind, c.name, ${instant("c.deleted_at")} AS "deletedAt",
-  json_build_object('type', 'account', 'tokenName', NULL,
-                    'account', ${personSql("c.deleted_by")}) AS "deletedBy",
+  ${personActor("c.deleted_by")} AS "deletedBy",
   ${restorableUntil("c.workspace_id", "c.deleted_at")} AS "restorableUntil", c.version`;
 
 /** The time of the deletion in microseconds and the id of the last channel of a page. */
