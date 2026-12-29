@@ -121,6 +121,8 @@ function OpenBlockMenu({ editor }: { editor: Editor }) {
 
 /** Height of the first line, which the handle stands beside. */
 const LINE = 28;
+/** Beside a block that starts closer to the edge of its callout, the handle would cover the icon. */
+const ICON_ROOM = 80;
 /** Where the selected blocks would land when they are dropped here. */
 function locateDrop(
   view: EditorView,
@@ -186,13 +188,13 @@ export function BlockHandle({
         const dom = blocks && view.nodeDOM(blocks.start);
         if (!(dom instanceof HTMLElement)) return setPlace(null);
         const rect = dom.getBoundingClientRect();
-        // The bullet of an item stands outside of it, and the icon of a callout beside its content.
-        const outside = isItem(nodesOf(blocks!)[0]!)
-          ? dom.parentElement
-          : blocks!.parent.type.name === "callout"
-            ? dom.closest("aside")
-            : null;
-        const { left } = (outside ?? dom).getBoundingClientRect();
+        // The bullet of an item stands outside of it.
+        const own = isItem(nodesOf(blocks!)[0]!) ? dom.parentElement! : dom;
+        let { left } = own.getBoundingClientRect();
+        const callout = own
+          .closest("aside[data-tone]")
+          ?.getBoundingClientRect();
+        if (callout && left - callout.left < ICON_ROOM) left = callout.left;
         const origin = host.getBoundingClientRect();
         hovered.current = { x: Math.max(x, rect.left + 2), y };
         setPlace({
