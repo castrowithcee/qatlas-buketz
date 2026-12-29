@@ -458,7 +458,7 @@ describe("without the right to have one", () => {
       expect(
         await ok(call(n, "GET", `/next-task?project=${project}`)),
         n,
-      ).toEqual({ task: null });
+      ).toEqual({ task: null, instructions: [] });
     }
     expect(
       await addProjectMember(actor("member"), project, {

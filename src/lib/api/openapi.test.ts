@@ -63,6 +63,12 @@ describe("OpenAPI document", () => {
     }
   });
 
+  it("says which answers are only sent when they changed", () => {
+    const { parameters, responses } = doc.paths["/api/v1/me/instructions"]!.get;
+    expect(parameters!.map(({ name }) => name)).toContain("If-None-Match");
+    expect(responses).toHaveProperty("304");
+  });
+
   it("derives the list parameters from the validation schema", () => {
     const parameters = doc.paths["/api/v1/workspaces"]!.get.parameters!;
     expect(parameters.map((p) => [p.name, p.required])).toEqual([

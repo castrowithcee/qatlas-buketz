@@ -18,6 +18,7 @@ import {
   workspaceExportPath,
   workspaceFieldsPath,
   workspaceGroupsPath,
+  workspaceInstructionsPath,
   workspaceLogPath,
   workspaceMembersPath,
   workspaceAccessPath,
@@ -147,6 +148,11 @@ export function workspaceGroups({
       href: workspaceFieldsPath(id),
       alsoAt: workspaceCatalogsPath(id),
       icon: "columns",
+    }),
+    readable(canManageSettings, {
+      title: "Anweisungen",
+      href: workspaceInstructionsPath(id),
+      icon: "comment",
     }),
     ...managed(canManageSettings, {
       title: "Schutz vor Bots",

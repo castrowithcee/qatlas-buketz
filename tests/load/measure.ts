@@ -540,7 +540,7 @@ function cases(
     priority: ["urgent"],
   };
   const next = (filter: Parameters<typeof getNextTask>[1]) => (actor: Actor) =>
-    getNextTask(actor, filter).then((task) => task?.title ?? "none");
+    getNextTask(actor, filter).then(({ task }) => task?.title ?? "none");
   const changes = (after: number) => async (actor: Actor) => {
     const page = await listChanges(actor, workspace, { after, limit: 100 });
     return page.status === "ok" ? page.items.length : page.status;
