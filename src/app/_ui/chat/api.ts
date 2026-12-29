@@ -2,6 +2,7 @@ import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type {
   ChatChannel as Channel,
   ChatMessage as Message,
+  TrashedChatChannel,
 } from "@/lib/chat";
 
 /**
@@ -28,6 +29,7 @@ export type ChatMember = {
   manages: boolean;
 };
 export type ChatCandidate = Omit<ChatMember, "manages">;
+export type { TrashedChatChannel };
 
 export class ChatError extends Error {
   constructor(
@@ -52,6 +54,7 @@ const ANSWER_TIMEOUT_MS = 20_000;
 const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
 const MEMBERS_PER_PAGE = 100;
+const TRASHED_PER_PAGE = 50;
 const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "id",
   "name",
@@ -150,6 +153,20 @@ export function chatApi(workspaceId: string) {
       }),
     leave: (channelId: string) =>
       send<null>("POST", `${channels}/${channelId}/leave`),
+    /** The deleted ones that the account may bring back, the last deleted one first. */
+    trashed(cursor: string | null) {
+      const query = new URLSearchParams({
+        limit: String(TRASHED_PER_PAGE),
+        ...(cursor && { cursor }),
+      });
+      return ask<{ data: TrashedChatChannel[]; nextCursor: string | null }>(
+        `${API_V1_PREFIX}workspaces/${workspaceId}/trash/chat-channels?${query}`,
+      );
+    },
+    restore: (channelId: string, version: number) =>
+      send<ChatChannel>("POST", `${channels}/${channelId}/restore`, {
+        version,
+      }),
     invite: (channelId: string, accountId: string) =>
       send<null>("POST", `${channels}/${channelId}/members`, { accountId }),
     setManages: (channelId: string, accountId: string, manages: boolean) =>

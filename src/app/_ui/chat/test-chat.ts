@@ -187,6 +187,10 @@ export function fakeChat(filled = 0) {
         return null;
       }),
     ),
+    trashed: vi.fn<ChatApi["trashed"]>(() =>
+      answer("trashed", () => ({ data: [], nextCursor: null })),
+    ),
+    restore: vi.fn<ChatApi["restore"]>(() => answer("restore", channel)),
     invite: vi.fn<ChatApi["invite"]>(() => answer("invite", () => null)),
     setManages: vi.fn<ChatApi["setManages"]>(() =>
       answer("setManages", () => null),

@@ -137,7 +137,8 @@ export function ChannelMenu({
           onConfirm={() => void remove()}
         >
           „{channel.name}“ verschwindet sofort für alle, mit allen Nachrichten.
-          Zurückholen lässt er sich in der Oberfläche noch nicht.
+          {isMember &&
+            " Zurückholen kannst du ihn unter „Channels durchsuchen“ bei „Gelöschte“."}
         </ConfirmSheet>
       )}
       {open === "leave" && (
@@ -152,7 +153,11 @@ export function ChannelMenu({
             : "Du kannst jederzeit wieder beitreten."}
           {kind === "private" &&
             channel.memberCount === 1 &&
-            " Du bist die letzte Person darin, deshalb kommt der Channel in den Papierkorb."}
+            ` Du bist die letzte Person darin, deshalb kommt der Channel in den Papierkorb.${
+              isMember
+                ? " Du findest ihn unter „Channels durchsuchen“ bei „Gelöschte“."
+                : ""
+            }`}
         </ConfirmSheet>
       )}
     </>

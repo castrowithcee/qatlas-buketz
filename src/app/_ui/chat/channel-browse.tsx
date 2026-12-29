@@ -13,6 +13,7 @@ import { findOptions } from "../option";
 import type { ChatChannel } from "./api";
 import { isMember, NO_CHANNELS } from "./channel-list";
 import { CHAT_CONTENT, ChatHead } from "./channel-view";
+import { ChannelTrash } from "./channel-trash";
 import { asChatError, channelProblem, memberCountText } from "./chat-text";
 import { chatOf, type WorkspaceChat } from "./workspace-chat";
 
@@ -21,7 +22,7 @@ const STEP = 50;
 
 const byName = new Intl.Collator("de", { numeric: true });
 
-/** The open channels of the workspace, and the archived ones to bring back. Not for guests. */
+/** The open channels of the workspace, and the archived and deleted ones. Not for guests. */
 export function ChannelBrowse({
   workspaceId,
   accountId,
@@ -35,7 +36,7 @@ export function ChannelBrowse({
     chat.channels.snapshot,
     () => NO_CHANNELS,
   );
-  const [filter, setFilter] = useState<"open" | "archived">("open");
+  const [filter, setFilter] = useState<"open" | "archived" | "deleted">("open");
   return (
     <>
       <ChatHead
@@ -54,15 +55,20 @@ export function ChannelBrowse({
               options={[
                 { id: "open", label: "Offene" },
                 { id: "archived", label: "Archivierte" },
+                { id: "deleted", label: "Gelöschte" },
               ]}
               onChange={setFilter}
             />
-            <Channels
-              key={filter}
-              chat={chat}
-              workspaceId={workspaceId}
-              archived={filter === "archived"}
-            />
+            {filter === "deleted" ? (
+              <ChannelTrash chat={chat} />
+            ) : (
+              <Channels
+                key={filter}
+                chat={chat}
+                workspaceId={workspaceId}
+                archived={filter === "archived"}
+              />
+            )}
           </>
         ) : (
           list.status === "ready" && (

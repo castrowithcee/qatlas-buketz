@@ -179,6 +179,42 @@ describe("browsing the channels", () => {
     expect(screen.getByText("Du bist dabei")).toBeTruthy();
   });
 
+  it("lists the deleted ones page by page and brings one back", async () => {
+    const server = fakeChat();
+    const gone = (i: number) => ({
+      id: `k${i}`,
+      kind: "private" as const,
+      name: `weg-${i}`,
+      deletedAt: "2026-01-02T10:00:00Z",
+      deletedBy: {
+        type: "account" as const,
+        tokenName: null,
+        account: { id: "anna", name: "Anna Muster" },
+      },
+      restorableUntil: i === 1 ? "2026-02-01T10:00:00Z" : null,
+      version: 3,
+    });
+    server.api.trashed.mockImplementation((async (cursor: string | null) => ({
+      data: [gone(cursor ? 2 : 1)],
+      nextCursor: cursor ? null : "next",
+    })) as never);
+    await browse(server);
+    fireEvent.click(screen.getByRole("radio", { name: "Gelöschte" }));
+    await wait();
+    expect(screen.getByRole("listitem").textContent).toMatch(
+      /Gelöscht am 02\.01\.26.*von Anna Muster.*Zurückholbar bis 01\.02\.26/,
+    );
+    await click("button", "Mehr anzeigen");
+    expect(server.api.trashed).toHaveBeenLastCalledWith("next");
+    expect(screen.getAllByRole("listitem")[1]!.textContent).toContain(
+      "ohne Frist",
+    );
+    await click("button", "weg-1 zurückholen");
+    expect(server.api.restore).toHaveBeenCalledWith("k1", 3);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("„weg-1“ ist zurück.")).toBeTruthy();
+  });
+
   it("shows a guest nothing", async () => {
     const server = fakeChat();
     await browse(server, { guest: true });
@@ -220,6 +256,7 @@ describe("the menu of a channel", () => {
       archived: true,
     });
     await click("menuitem", "Löschen");
+    expect(dialog().textContent).toContain("bei „Gelöschte“");
     await click("button", "Löschen");
     expect(server.api.trash).toHaveBeenCalledWith("c", 2);
     expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat");
@@ -253,6 +290,7 @@ describe("the menu of a channel", () => {
     await click("menuitem", "Verlassen");
     expect(dialog().textContent).toContain("Ohne Einladung");
     expect(dialog().textContent).toContain("Papierkorb");
+    expect(dialog().textContent).toContain("bei „Gelöschte“");
     await click("button", "Verlassen");
     expect(server.api.leave).toHaveBeenCalledWith("c");
     expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat");
