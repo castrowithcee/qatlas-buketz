@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { enterDate } from "./enter-date";
+import { typeDate } from "./enter-date";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 // A month far ahead, so that nothing depends on the clock: "heute" is never in it.
@@ -120,7 +120,7 @@ test.describe("on a wide screen", () => {
     await expect(entry).toBeFocused();
     await page.keyboard.press("Enter");
     const sheet = page.getByRole("dialog", { name: `Termin von „${title}“` });
-    await enterDate(sheet.getByLabel("Deadline: Datum"), "2031-03-20");
+    await typeDate(sheet.getByLabel("Deadline: Datum"), "20.3.2031");
     await sheet.getByRole("button", { name: "Speichern" }).press("Enter");
     await expect(sheet).toHaveCount(0);
     await expect(inside(dayOf(page, "2031-03-20"), title)).toBeVisible();

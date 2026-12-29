@@ -27,3 +27,15 @@ export async function enterDate(field: Locator, text: string) {
   await input.press("Enter");
   await expect(calendar).toBeHidden();
 }
+
+/** The same with nothing but a keyboard. The first key opens the calendar. */
+export async function typeDate(field: Locator, text: string) {
+  const control = triggerOf(field);
+  await expect(control).toHaveAttribute("aria-expanded", "false");
+  await control.focus();
+  const { keyboard } = control.page();
+  await keyboard.type(text);
+  await keyboard.press("Enter");
+  await expect(control).toHaveAttribute("aria-expanded", "false");
+  await expect(control).toBeFocused();
+}
