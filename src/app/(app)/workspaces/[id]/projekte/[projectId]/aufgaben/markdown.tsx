@@ -79,7 +79,8 @@ function render(
           return (
             <a
               href={href}
-              title={title}
+              data-tip={title}
+              aria-description={title}
               data-kind={own["data-kind"] as string | undefined}
               data-status={own["data-status"] as string | undefined}
               data-mark={own["data-mark"] as string | undefined}
@@ -187,7 +188,8 @@ function ForeignLink({
   return (
     <a
       href={href}
-      title={title}
+      data-tip={title}
+      aria-description={title}
       data-kind={kind}
       rel="noopener noreferrer nofollow"
       target="_blank"

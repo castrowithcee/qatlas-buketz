@@ -51,7 +51,8 @@ export function Button({
     <button
       type="button"
       aria-label={label}
-      title={label}
+      // A caller's own title, still left in some files, would show beside it.
+      data-tip={button.title ? undefined : label}
       className={`${buttonClass(look, square ? "square" : compact ? "compact" : "text")} ${className}`}
       {...button}
     >

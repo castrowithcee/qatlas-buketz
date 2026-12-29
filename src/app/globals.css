@@ -290,6 +290,30 @@ body {
   }
 }
 
+/* The explanation of src/app/_ui/tooltips.tsx. */
+@layer components {
+  .tip {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: max-content;
+    max-width: min(16.25rem, calc(100vw - 1rem));
+    overflow: hidden;
+    /* Seen only with forced colors. */
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: var(--fg);
+    color: var(--bg);
+    padding: 0.3125rem 0.5625rem;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    box-shadow: var(--shadow);
+  }
+}
+
 /* The content of a page, HTML of src/lib/pages/format/html.ts. */
 @layer components {
   .page-content {

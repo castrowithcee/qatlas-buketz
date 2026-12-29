@@ -210,7 +210,7 @@ test("follows what is changed elsewhere", async ({ page, member }) => {
   await expect(button(other, /^Ohne Angabe/)).toHaveCount(0);
 
   await page.bringToFront();
-  await page.getByTitle("Eintrag anlegen").click();
+  await page.locator('[data-tip="Eintrag anlegen"]').click();
   const form = dialog(page, "Neuer Eintrag");
   await form.getByRole("textbox").first().fill("Wein 13");
   await form.getByRole("button", { name: "Anlegen" }).click();

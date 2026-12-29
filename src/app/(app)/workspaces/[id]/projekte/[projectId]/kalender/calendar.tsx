@@ -410,7 +410,7 @@ function PageLink({
       scroll={false}
       prefetch={false}
       aria-label={label}
-      title={label}
+      data-tip={label}
       className={buttonClass("quiet", "square")}
     >
       <Icon name="chevron" className={`size-4 ${turn}`} />

@@ -143,3 +143,21 @@ describe("the forms of a link", () => {
     expect(ids).toEqual(["link-chip", "link-link", "link-open", "link-reload"]);
   });
 });
+
+it("explains a link with a title by data-tip, and copies it as title", () => {
+  const editor = openEditor([
+    block(
+      "paragraph",
+      "a",
+      {},
+      text("Wort", { type: "link", attrs: { href: WEB, title: "Name" } }),
+    ),
+  ]);
+  const shown = editor.view.dom.querySelector("a")!;
+  expect(shown.dataset.tip).toBe("Name");
+  expect(shown.getAttribute("aria-description")).toBe("Name");
+  expect(shown.hasAttribute("title")).toBe(false);
+  editor.editor.commands.selectAll();
+  expect(editor.copy().html).toContain('title="Name"');
+  expect(editor.outline()).toBe('p("Wort"~link)');
+});

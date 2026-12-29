@@ -211,13 +211,16 @@ export function Chart({
       <div className="flex flex-wrap items-center justify-end gap-2 px-4 pb-2 md:px-6">
         <div className="mr-auto flex flex-wrap items-center gap-2 text-[0.8125rem]">
           {conflicts > 0 && (
-            <p
-              title="So oft beginnt eine Aufgabe, bevor eine andere endet, auf die sie wartet."
-              className="text-negative flex items-center gap-1.5 font-[550]"
-            >
-              <Icon name="warning" className="size-3.5" />
-              {conflicts === 1 ? "1 Konflikt" : `${conflicts} Konflikte`}
-            </p>
+            <>
+              <p className="text-negative flex items-center gap-1.5 font-[550]">
+                <Icon name="warning" className="size-3.5" />
+                {conflicts === 1 ? "1 Konflikt" : `${conflicts} Konflikte`}
+              </p>
+              <p className="text-muted">
+                So oft beginnt eine Aufgabe, bevor eine andere endet, auf die
+                sie wartet.
+              </p>
+            </>
           )}
           {canEdit && Object.keys(bars).length > 0 && (
             <p className="text-muted max-md:hidden pointer-coarse:hidden">

@@ -346,7 +346,7 @@ it("goes through the grid of colours with the arrows", () => {
   });
   fireEvent.click(screen.getByRole("menuitem", { name: "Andere Farbe" }));
   expect(
-    screen.getAllByRole("menuitemradio").filter((it) => it.title),
+    screen.getAllByRole("menuitemradio").filter((it) => it.dataset.tip),
   ).toHaveLength(20);
   const go = (key: string) => {
     fireEvent.keyDown(document.activeElement!, { key });

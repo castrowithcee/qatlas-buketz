@@ -243,6 +243,7 @@ const atomView =
           fileUrl: titles.fileUrl,
           previews: previews?.card,
           pictures: titles.picture,
+          inInterface: true,
         },
       );
       showLive();

@@ -108,7 +108,7 @@ test("creates the examples, one of which takes effect", async ({
   await page.getByRole("menuitem", { name: "Status", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "In Arbeit" }).click();
   await expect(
-    page.getByRole("main").getByTitle("Status: In Arbeit"),
+    page.getByRole("main").locator('[data-tip="Status: In Arbeit"]'),
   ).toBeVisible();
 
   await goTo(page, rulesPath(member));

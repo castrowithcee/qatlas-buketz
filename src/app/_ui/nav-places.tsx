@@ -72,7 +72,7 @@ export function ProjectLinks({
               <Link
                 href={href}
                 aria-current={currentPlace(pathname, href)}
-                title={label}
+                data-tip={label}
                 className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm aria-[current]:font-semibold"
               >
                 <Sign kind="project" id={project.id} />
@@ -301,7 +301,7 @@ export function BaseLinks({
                             href={to}
                             draggable={false}
                             aria-current={currentPlace(pathname, to)}
-                            title={table.name}
+                            data-tip={table.name}
                             className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center px-2 py-1 text-sm aria-[current]:font-semibold"
                           >
                             <span className="min-w-0 truncate">

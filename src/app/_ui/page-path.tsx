@@ -37,7 +37,7 @@ function Step({
       <Link
         href={href}
         prefetch={prefetch}
-        title={name}
+        data-tip={name}
         {...(zone && dropZone(zone))}
         className="hover:text-fg min-h-target inline-flex max-w-44 min-w-0 items-center gap-1.5"
       >

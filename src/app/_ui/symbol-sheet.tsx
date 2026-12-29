@@ -210,7 +210,7 @@ export function IconPanel({
               {found.map(([name]) => (
                 <label
                   key={name}
-                  title={LABELS.get(name)}
+                  data-tip={LABELS.get(name)}
                   className="text-muted hover:bg-hover hover:text-fg has-checked:bg-accent-soft has-checked:text-accent has-checked:ring-accent relative flex h-11 items-center justify-center rounded-lg has-checked:ring-2 has-checked:ring-inset"
                 >
                   <input
@@ -269,7 +269,7 @@ function ColorPanel({
         {SYMBOL_COLORS.map((offered, at) => (
           <label
             key={offered}
-            title={COLOR_NAMES[at]}
+            data-tip={COLOR_NAMES[at]}
             className="has-checked:outline-fg border-control relative flex min-h-9 items-center justify-center rounded-lg border has-checked:outline-2 has-checked:outline-offset-2 pointer-coarse:min-h-11"
             style={{ background: offered }}
           >

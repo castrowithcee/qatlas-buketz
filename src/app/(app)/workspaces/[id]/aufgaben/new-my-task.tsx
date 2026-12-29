@@ -26,7 +26,8 @@ export function NewMyTask(props: Props) {
         icon="plus"
         compact
         aria-haspopup="dialog"
-        title="Aufgabe anlegen"
+        data-tip="Aufgabe anlegen"
+        aria-description="Aufgabe anlegen"
         onClick={() => setOpen(true)}
       >
         Aufgabe

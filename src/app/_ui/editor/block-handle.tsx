@@ -252,7 +252,8 @@ export function BlockHandle({
           // The keyboard has its own way to the menu.
           tabIndex={-1}
           aria-label="Baustein verschieben oder ändern"
-          title="Ziehen zum Verschieben, Klicken für das Menü"
+          data-tip="Ziehen zum Verschieben, Klicken für das Menü"
+          aria-description="Ziehen zum Verschieben, Klicken für das Menü"
           onPointerDown={press}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setTool(view, "block")}
