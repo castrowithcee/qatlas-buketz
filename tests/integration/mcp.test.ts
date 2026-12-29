@@ -11,7 +11,6 @@ import {
   place,
   post,
   setUp,
-  sql,
   tearDown,
   ws,
   type Name,
@@ -96,11 +95,8 @@ beforeAll(async () => {
   await post(`/tasks/${task.forged.id}/comments`, { body: FORGED });
   await post(`/tasks/${task.long.id}/comments`, { body: "Letztes Wort" });
 
-  const type = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-  );
   const newPage = (id: string, title: string, content: string) =>
-    post<Item>(`/projects/${id}/pages`, { title, type, content });
+    post<Item>(`/projects/${id}/pages`, { title, content });
   page.short = await newPage(
     project.open,
     "Notiz",

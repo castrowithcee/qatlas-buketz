@@ -21,6 +21,12 @@ import {
 // The tools of the MCP endpoint that change something: what each token may, that a repetition changes once, that
 // nothing that others wrote gets lost and who the history names.
 
+type Spec = {
+  of: Name;
+  readOnly?: true;
+  isNarrow?: true;
+  isCommenter?: true;
+};
 const specs = {
   writer: { of: "member" },
   reader: { of: "member", readOnly: true },
@@ -28,7 +34,9 @@ const specs = {
   viewer: { of: "plain" },
   // The manager sees everything, this token the open project alone.
   narrow: { of: "manager", isNarrow: true },
-} satisfies Record<string, { of: Name; readOnly?: true; isNarrow?: true }>;
+  // Comments in projects and sees no base, whatever the account may do.
+  commenter: { of: "member", isCommenter: true },
+} satisfies Record<string, Spec>;
 type Token = keyof typeof specs;
 const tokens = Object.fromEntries(
   Object.keys(specs).map((name) => [name, createApiTokenValue()]),
@@ -45,7 +53,6 @@ const stock = {} as Record<
   string
 >;
 const entry = {} as Record<"open" | "secret", Item>;
-let pageType = "";
 let teamspace = "";
 
 /** A change with a new key, or with the given one. */
@@ -100,7 +107,6 @@ function inputs(target: Target): [name: string, input: object][] {
       {
         place: { kind: "project", id: projectId },
         title: "Neu",
-        type: pageType,
       },
     ],
     [
@@ -138,15 +144,12 @@ beforeAll(async () => {
   await post(`/tasks/${task.claimed.id}/claim`, {}, "memberAgent");
   await post(`/tasks/${task.hidden.id}/claim`, {}, "managerAgent");
 
-  pageType = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-  );
   for (const [key, id] of [
     ["open", project.open],
     ["secret", project.secret],
   ] as const) {
     page[key] = await post<Item>(`/projects/${id}/pages`, {
-      ...{ title: "Notiz", type: pageType, content: "Vorab." },
+      ...{ title: "Notiz", content: "Vorab." },
     });
   }
 
@@ -169,16 +172,11 @@ beforeAll(async () => {
   Object.assign(stock, { secretTable: secret.id, secretName: secret.name });
   Object.assign(entry, { open: open.entry, secret: secret.entry });
 
-  admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids) VALUES
-  ${(
-    Object.entries(specs) as [
-      Token,
-      { of: Name; readOnly?: true; isNarrow?: true },
-    ][]
-  )
+  admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, projects_level, knowledge_level, bases_level) VALUES
+  ${(Object.entries(specs) as [Token, Spec][])
     .map(
-      ([name, { of, readOnly, isNarrow }]) =>
-        `('${ids[of]}', 'mcp ${name}', '${tokens[name].hash}', '${tokens[name].displayPrefix}', ${readOnly ?? false}, ${isNarrow ? `'{}', ARRAY['${project.open}']::uuid[]` : "NULL, NULL"})`,
+      ([name, { of, readOnly, isNarrow, isCommenter }]) =>
+        `('${ids[of]}', 'mcp ${name}', '${tokens[name].hash}', '${tokens[name].displayPrefix}', ${readOnly ?? false}, ${isNarrow ? `'{}', ARRAY['${project.open}']::uuid[]` : "NULL, NULL"}, ${isCommenter ? "'comment', 'none', 'none'" : "'manage', 'manage', 'manage'"})`,
     )
     .join(",")};`);
 });
@@ -203,6 +201,25 @@ describe("who may change", () => {
     expect(
       (await change("viewer", "claim_task", { projects: [project.open] })).text,
     ).toContain("There is no task to work on.");
+  });
+
+  it("is limited by the level of the token in each area", async () => {
+    for (const [name, input] of inputs("open")) {
+      const { text, isError } = await change("commenter", name, input);
+      if (name === "comment_task") {
+        expect(isError, text).toBe(false);
+        continue;
+      }
+      expect(isError, name).toBe(true);
+      expect(text, name).toMatch(
+        name.endsWith("base_entry")
+          ? /^Error not_found\./
+          : /^Error forbidden\./,
+      );
+    }
+    expect(
+      (await tool("commenter", "describe_base", { base: stock.base })).text,
+    ).toMatch(/^Error not_found\./);
   });
 
   it("learns nothing of what is hidden", async () => {
@@ -310,7 +327,7 @@ describe("a change", () => {
   it("of a page happens once and keeps what others wrote", async () => {
     const made = await twice("create_page", {
       place: { kind: "project", id: project.open },
-      ...{ title: "Protokoll", type: pageType },
+      title: "Protokoll",
       content: "# Eins\n\nErster Satz.\n\n# Zwei\n\nZweiter Satz.",
     });
     const id = String(made.page!.id);
@@ -357,7 +374,7 @@ describe("a change", () => {
     expect(JSON.stringify(versions)).toContain("mcp writer");
     const inTeamspace = await changed("writer", "create_page", {
       place: { kind: "teamspace", id: teamspace },
-      ...{ title: "Runde", type: pageType },
+      title: "Runde",
     });
     expect(inTeamspace.page!.id).toEqual(expect.any(String));
   });
@@ -418,7 +435,7 @@ describe("a change", () => {
     });
     const written = await changed("writer", "create_page", {
       place: { kind: "project", id: project.flow },
-      ...{ title: "Befund", type: pageType },
+      title: "Befund",
     });
     await changed("writer", "update_page", {
       ...{ page: written.page!.id, revision: written.page!.revision },

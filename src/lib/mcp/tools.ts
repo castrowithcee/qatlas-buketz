@@ -173,7 +173,6 @@ const CATALOGS = {
   taskStatuses: "statuses",
   taskTypes: "task-types",
   labels: "labels",
-  pageTypes: "page-types",
 };
 type Field = Named & { type: string };
 const hasOptions = ({ type }: Field) => type.endsWith("_select");
@@ -201,7 +200,7 @@ const describeWorkspace = defineTool({
   title: "Describe a workspace",
   effect: "read",
   description:
-    "Names what tasks and pages of a workspace refer to by id alone: the statuses, types and labels of tasks, the page types and the custom fields of tasks with their options. Call it to read the ids in a task, or to filter by status or label in search. Inactive ones only stand in older content.",
+    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content.",
   input: z.strictObject({ workspace: id("Id of the workspace.") }),
   run: async (api, { workspace }) => {
     const params = { workspaceId: workspace };
@@ -254,7 +253,7 @@ const search = defineTool({
     ),
     pages: idList("Only these pages and those below them."),
     statuses: idList("Only tasks with one of these statuses."),
-    labels: idList("Only tasks with one of these labels."),
+    labels: idList("Only tasks and pages with one of these labels."),
     changedFrom: day("Only what changed on this day (UTC) or later."),
     changedUntil: day("Only what changed on this day (UTC) or earlier."),
     titleOnly: z.boolean().optional().meta({
@@ -499,7 +498,7 @@ const readPage = defineTool({
       params,
       query: {
         fields:
-          "title,type,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn",
+          "title,labels,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn",
       },
     });
     // Of the content itself: a later one would let a change drop what was written in between.

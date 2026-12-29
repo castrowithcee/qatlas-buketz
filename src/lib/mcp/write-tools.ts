@@ -270,7 +270,9 @@ const createPage = defineTool({
       })
       .meta({ description: "Where it goes, see list_places." }),
     title: title.meta({ description: "One line." }),
-    type: id("Id of a page type, see describe_workspace (pageTypes)."),
+    labels: z.array(z.uuid()).max(100).optional().meta({
+      description: "Ids of labels, see describe_workspace.",
+    }),
     content: z.string().optional().meta({
       description: "Markdown without the title. Default: empty.",
     }),
