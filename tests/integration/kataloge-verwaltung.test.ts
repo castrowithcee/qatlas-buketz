@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { actionId, invokeForm } from "./forms";
@@ -204,6 +205,7 @@ describe("a new workspace", () => {
     expect(await read("statuses")).toEqual([
       "Offen:true:open",
       "In Arbeit:true:open",
+      "In Prüfung:true:open",
       "Erledigt:true:done",
       "Verworfen:true:discarded",
     ]);
@@ -223,6 +225,68 @@ describe("a new workspace", () => {
         .filter((s) => s.isDefaultDone)
         .map((s) => s.name),
     ).toEqual(["Erledigt"]);
+    expect((await list("statuses")).map((s) => s.color)).toEqual([
+      "gray",
+      "blue",
+      "orange",
+      "green",
+      "gray",
+    ]);
+  });
+});
+
+describe("the color of a status", () => {
+  it("is taken over from the sign when the column comes", () => {
+    const own = `FROM app.task_status WHERE workspace_id = '${ws.other}'`;
+    const migration = readFileSync(
+      "db/migrations/V202612290504__task_status_color.sql",
+      "utf8",
+    );
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+INSERT INTO app.task_status (workspace_id, name, position, category, active) VALUES
+  ('${ws.other}', 'Ruht', 1.5, 'open', false), ('${ws.other}', 'Abnahme', 3.5, 'open', true);
+DROP TRIGGER task_status_color ON app.task_status;
+DROP FUNCTION app.default_status_color();
+DROP TRIGGER task_status_audit_changed ON app.task_status;
+ALTER TABLE app.task_status DROP COLUMN color;
+CREATE TRIGGER task_status_audit_changed AFTER UPDATE OF name ON app.task_status
+  FOR EACH ROW EXECUTE FUNCTION app.audit_catalog('name');
+${migration}
+SELECT string_agg(name || ':' || color || ':' || version, ',' ORDER BY position) ${own};
+ROLLBACK;`,
+    );
+    expect(out).toBe(
+      "Offen:gray:1,Ruht:blue:1,In Arbeit:blue:1,In Prüfung:blue:1,Abnahme:orange:1,Erledigt:green:1,Verworfen:gray:1",
+    );
+  });
+
+  it("is picked where none is given, also past the API, and can be changed", async () => {
+    // As the version of the app before the column does.
+    const insert = psql(
+      "postgres",
+      `BEGIN;
+INSERT INTO app.task_status (workspace_id, name, position, category) VALUES
+  ('${ws.other}', 'Alt', 9, 'open') RETURNING color;
+ROLLBACK;`,
+    );
+    expect(insert).toBe("orange");
+    const done = await add("statuses", "Ohne Farbe", { category: "done" });
+    expect(done.color).toBe("green");
+    const picked = await add("statuses", "Mit Farbe", {
+      category: "discarded",
+      color: "pink",
+    });
+    expect(picked.color).toBe("pink");
+    expect((await changed("statuses", picked, { color: "teal" })).color).toBe(
+      "teal",
+    );
+    await refusal(
+      await change("statuses", done, { color: "brown" }),
+      400,
+      "invalid_request",
+    );
   });
 });
 
@@ -254,7 +318,7 @@ describe("access", () => {
       ["outsider", 404, "not_found"],
     ] as const) {
       const url = `${path("statuses")}/${status.id}`;
-      const body = { version: 1, name: "Hacked" };
+      const body = { version: 1, name: "Hacked", color: "red" };
       await refusal(
         await send("PATCH", url, body, tokens[n].token),
         code,

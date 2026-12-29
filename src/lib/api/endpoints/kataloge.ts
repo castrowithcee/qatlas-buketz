@@ -60,15 +60,23 @@ export const catalogContracts = {
     one: "status",
     entry: entrySchema.extend({
       category: categoryField,
+      color: colorField,
       isDefaultDone: z.boolean().meta({
         description:
           "The one status of the workspace that the checkbox of a task sets.",
       }),
     }),
-    fields: [...ENTRY_FIELDS, "category", "isDefaultDone"],
-    coreFields: [...ENTRY_CORE_FIELDS, "category"],
-    creation: creationSchema.extend({ category: categoryField }),
+    fields: [...ENTRY_FIELDS, "category", "isDefaultDone", "color"],
+    coreFields: [...ENTRY_CORE_FIELDS, "category", "color"],
+    creation: creationSchema.extend({
+      category: categoryField,
+      color: colorField.optional().meta({
+        description:
+          "A named color, its look depends on the theme. Without it one is picked: green for done, gray for discarded, and for open gray, blue or orange by how many active open statuses there are already.",
+      }),
+    }),
     change: changeSchema({
+      color: colorField.optional(),
       isDefaultDone: z.literal(true).optional().meta({
         description:
           "Makes this active status of the category done the one the checkbox sets, instead of the previous one.",
