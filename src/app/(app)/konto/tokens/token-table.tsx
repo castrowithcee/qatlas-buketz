@@ -8,6 +8,7 @@ import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { Sheet } from "@/app/_ui/sheet";
+import { apiTokenAnchor } from "@/lib/auth/routes";
 import { revokeTokenAction, type RevokeTokenState } from "./actions";
 import { AgentMenu, type AgentRow } from "./agent-forms";
 import { EditTokenForm, type Offered, type TokenSettings } from "./token-forms";
@@ -56,6 +57,7 @@ export function TokenTable({
   const row = (token: TokenRow) => (
     <SettingsRow
       key={token.id}
+      id={apiTokenAnchor(token.id)}
       icon={
         token.revoked ? (
           <Avatar name={token.agent.name} agent />
