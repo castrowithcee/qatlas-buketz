@@ -61,6 +61,7 @@ const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
 const MEMBERS_PER_PAGE = 100;
 const TRASHED_PER_PAGE = 50;
+const REACTIONS_PER_PAGE = 100;
 export const THREADS_PER_PAGE = 25;
 /** So many of the threads with the latest replies are counted here, others by the server. */
 const THREAD_STATES = 100;
@@ -300,6 +301,40 @@ export function chatApi(workspaceId: string) {
         undefined,
         { headers: { "If-Match": String(version) } },
       ),
+    /** Sets the reaction of the account to a message or takes it back. */
+    react: (
+      channelId: string,
+      messageId: string,
+      emoji: string,
+      reacted: boolean,
+    ) =>
+      send<WrittenMessage>(
+        "PUT",
+        `${messages(channelId)}/${messageId}/reactions`,
+        { emoji, reacted },
+      ),
+    /** Everybody who reacted with an emoji, the first one first. */
+    async reactors(
+      channelId: string,
+      messageId: string,
+      emoji: string,
+    ): Promise<ChatPerson[]> {
+      const all: ChatPerson[] = [];
+      let cursor: string | null = null;
+      do {
+        const query = new URLSearchParams({
+          emoji,
+          limit: String(REACTIONS_PER_PAGE),
+          fields: "id,name",
+          ...(cursor && { cursor }),
+        });
+        const page: { data: ChatPerson[]; nextCursor: string | null } =
+          await ask(`${messages(channelId)}/${messageId}/reactions?${query}`);
+        all.push(...page.data);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return all;
+    },
     /** Goes through also when the tab is closed meanwhile. */
     read: (channelId: string, position: number) =>
       send<ReadState>(

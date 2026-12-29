@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -444,13 +445,66 @@ describe("what can be done with a message", () => {
     const server = fakeChat(1);
     server.write(ME, "Meine");
     await open(server);
-    const all = ["Im Thread antworten", "Link kopieren", "Text kopieren"];
+    const all = [
+      "Im Thread antworten",
+      "Alle Emojis",
+      "Link kopieren",
+      "Text kopieren",
+    ];
     expect(menuOf("m1")).toEqual(all);
     expect(menuOf("m2")).toEqual([...all, "Bearbeiten", "Löschen"]);
     cleanup();
     server.become({ canManage: true });
     await open(server);
     expect(menuOf("m1")).toEqual([...all, "Löschen"]);
+  });
+
+  it("takes a reaction at once, and back with a hint when it fails", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    const release = server.hold("react");
+    server.fail("react", 0);
+    fireEvent.click(
+      within(row("m1")).getByRole("button", {
+        name: "Mit 👍 reagieren",
+        hidden: true,
+      }),
+    );
+    const shown = () => row("m1").querySelector("[data-reaction]");
+    expect(shown()!.getAttribute("aria-pressed")).toBe("true");
+    release();
+    await wait();
+    expect(shown()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Reaktion nicht gespeichert. Keine Verbindung.",
+    );
+  });
+
+  it("offers every emoji with a search", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    fireEvent.click(
+      within(row("m1")).getByRole("button", {
+        name: "Alle Emojis",
+        hidden: true,
+      }),
+    );
+    // Loaded only now, which takes real time.
+    vi.useRealTimers();
+    const picker = () => screen.getByRole("dialog", { hidden: true });
+    const search = within(picker()).getByRole("searchbox", { hidden: true });
+    await waitFor(() =>
+      expect(picker().querySelector("[data-emoji]")).toBeTruthy(),
+    );
+    fireEvent.change(search, { target: { value: "Daumen hoch" } });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    const first = document.activeElement as HTMLElement;
+    expect(first.getAttribute("aria-label")).toBe("Daumen hoch");
+    fireEvent.click(first);
+    await waitFor(() =>
+      expect(server.get("m1").reactions).toMatchObject([{ emoji: "👍" }]),
+    );
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
   });
 
   it("copies the address of the message", async () => {

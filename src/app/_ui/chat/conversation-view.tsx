@@ -12,6 +12,7 @@ import {
   chatThreadPath,
   SIGN_IN_PATH,
 } from "@/lib/auth/routes";
+import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
 import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
@@ -31,6 +32,7 @@ import {
 import { Composer } from "./composer";
 import type { Conversation, ConversationState } from "./conversation";
 import { EditMessage } from "./edit-message";
+import { EmojiPicker } from "./emoji-picker";
 import { createLogView } from "./log-view";
 import {
   Divider,
@@ -42,6 +44,7 @@ import {
 import { MessageLog } from "./message-log";
 import { dayOf, rowsOf } from "./message-rows";
 import { toShown } from "./message-text";
+import { NO_WISHES, withWishes } from "./reactions";
 import { createStore } from "./store";
 import { NO_THREADS } from "./thread-list";
 import { useHold } from "./use-hold";
@@ -217,6 +220,18 @@ export function ConversationView({
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  /** The message that all emojis are open for, and what they stand beside. */
+  const [choosing, setChoosing] = useState<{
+    message: ChatMessage;
+    beside: Element;
+    at: DOMRect;
+    origin: Element | null;
+  } | null>(null);
+  const wishes = useSyncExternalStore(
+    chat.wishes.subscribe,
+    chat.wishes.snapshot,
+    () => NO_WISHES,
+  );
   const news = useNews(conversation, account.id);
   const names = useNames(
     chat,
@@ -340,11 +355,35 @@ export function ConversationView({
       delete: setDeleting,
     };
     return {
+      async react(message, emoji, reacted) {
+        setSaid(null);
+        const error = await chat.react(channelId, message.id, emoji, reacted);
+        if (!error) return;
+        const isFull =
+          reacted &&
+          message.reactions.length >= CHAT_REACTIONS_MAX &&
+          message.reactions.every((one) => one.emoji !== emoji);
+        const why =
+          error.status !== 409
+            ? problemText(error)
+            : isFull
+              ? `Mehr als ${CHAT_REACTIONS_MAX} verschiedene Emojis nimmt eine Nachricht nicht an.`
+              : "Die Nachricht ist gelöscht oder der Channel archiviert.";
+        setSaid({ tone: "error", text: `Reaktion nicht gespeichert. ${why}` });
+      },
+      choose: (message, beside) =>
+        setChoosing({
+          message,
+          beside,
+          at: beside.getBoundingClientRect(),
+          origin: document.activeElement,
+        }),
+      reactors: ({ id }, emoji) => chat.api.reactors(channelId, id, emoji),
       pick: (action, message) => pick[action](message),
       resend: conversation.resend,
       discard: conversation.discard,
     };
-  }, [conversation, workspaceId, channelId, onThread]);
+  }, [chat, conversation, workspaceId, channelId, onThread]);
 
   async function toEnd() {
     log().focus({ preventScroll: true });
@@ -377,6 +416,17 @@ export function ConversationView({
   }
 
   const canWrite = channel.joined && !channel.archived;
+  const me = useMemo(
+    () => ({ id: account.id, name: account.name }),
+    [account.id, account.name],
+  );
+  const shownOf = (message: ChatMessage) => withWishes(message, wishes, me);
+  const chosenFor =
+    choosing &&
+    shownOf(
+      [root, ...messages].find((one) => one?.id === choosing.message.id) ??
+        choosing.message,
+    );
   const newCount = threadId ? replyCount(unread) : messageCount(unread);
   const older = <Older state={state} onLoad={conversation.loadOlder} />;
   const isEmpty = isReady && rows.length === 0 && !state.hasOlder;
@@ -405,7 +455,7 @@ export function ConversationView({
                 ? "Antworten im Thread"
                 : `Nachrichten in ${channel.name}`
             }
-            kept={[editing]}
+            kept={[editing, choosing?.message.id ?? null]}
             isFromTop={threadId !== null}
             top={threadId === null && older}
           >
@@ -416,12 +466,14 @@ export function ConversationView({
               const item = (
                 <MessageItem
                   {...row}
+                  message={message && shownOf(message)}
                   myName={account.name}
                   myId={account.id}
                   isLit={key === lit}
                   canEdit={canWrite && isOwn}
                   canDelete={canWrite && (isOwn || channel.canManage)}
                   canReply={canWrite && threadId === null}
+                  canReact={canWrite}
                   newReplies={threadId ? null : (unreadIn.get(key) ?? 0)}
                   names={names}
                   actions={actions}
@@ -491,6 +543,43 @@ export function ConversationView({
         />
       ) : (
         <ClosedChannel chat={chat} channel={channel} threadId={threadId} />
+      )}
+      {choosing && chosenFor && (
+        <EmojiPicker
+          chosen={
+            new Set(
+              chosenFor.reactions
+                .filter(({ reacted }) => reacted)
+                .map(({ emoji }) => emoji),
+            )
+          }
+          anchor={() =>
+            choosing.beside.isConnected
+              ? choosing.beside.getBoundingClientRect()
+              : choosing.at
+          }
+          onPick={(emoji) =>
+            actions.react(
+              chosenFor,
+              emoji,
+              !chosenFor.reactions.some(
+                (one) => one.emoji === emoji && one.reacted,
+              ),
+            )
+          }
+          onClose={() => {
+            setChoosing(null);
+            const { activeElement, body } = document;
+            const isLost =
+              activeElement === body ||
+              activeElement?.closest('[role="dialog"]');
+            if (!isLost) return;
+            const { origin } = choosing;
+            if (origin?.isConnected) {
+              (origin as HTMLElement).focus({ preventScroll: true });
+            } else log().focus({ preventScroll: true });
+          }}
+        />
       )}
       {deleting && (
         <ConfirmSheet

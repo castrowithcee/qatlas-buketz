@@ -37,7 +37,9 @@ export function useHold(area: RefObject<HTMLElement | null>) {
     const onTouchEnd = (event: TouchEvent) => {
       const button =
         isHeld &&
-        row?.querySelector<HTMLElement>("[data-row-menu] [aria-haspopup]");
+        row?.querySelector<HTMLElement>(
+          '[data-row-menu] [aria-haspopup="menu"]',
+        );
       if (isHeld && event.cancelable) event.preventDefault();
       end();
       if (button) setTimeout(() => button.click());

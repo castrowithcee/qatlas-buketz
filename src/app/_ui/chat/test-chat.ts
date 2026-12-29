@@ -181,6 +181,37 @@ export function fakeChat(filled = 0) {
     return shown(message);
   }
 
+  /** By message and emoji, those who reacted. */
+  const reacting = new Map<string, Set<string>>();
+  function react(who: string, id: string, emoji: string, reacted: boolean) {
+    const message = find(id);
+    const key = `${id} ${emoji}`;
+    const people = reacting.get(key) ?? new Set<string>();
+    reacting.set(key, people);
+    if (people.has(who) === reacted) return shown(message);
+    if (reacted) people.add(who);
+    else people.delete(who);
+    const emojis = [...reacting.keys()].filter((one) =>
+      one.startsWith(`${id} `),
+    );
+    message.reactions = emojis.flatMap((one) => {
+      const all = [...reacting.get(one)!];
+      return all.length === 0
+        ? []
+        : [
+            {
+              emoji: one.slice(id.length + 1),
+              count: all.length,
+              reacted: all.includes(ME),
+              people: all.slice(0, 5).map((who) => ({ id: who, name: who })),
+            },
+          ];
+    });
+    message.revision += 1;
+    message.seq = ++seq;
+    return shown(message);
+  }
+
   /** Answers as of the moment the request arrives, whenever the answer does. */
   const answer = async <T>(name: string, make: () => T): Promise<T> => {
     const fault = faults.get(name);
@@ -314,6 +345,18 @@ export function fakeChat(filled = 0) {
         return written(amend(id, null));
       }),
     ),
+    react: vi.fn(
+      (_channel: string, id: string, emoji: string, reacted: boolean) =>
+        answer("react", () => written(react(ME, id, emoji, reacted))),
+    ),
+    reactors: vi.fn((_channel: string, id: string, emoji: string) =>
+      answer("reactors", () =>
+        [...(reacting.get(`${id} ${emoji}`) ?? [])].map((who) => ({
+          id: who,
+          name: who,
+        })),
+      ),
+    ),
     read: vi.fn((_id: string, position: number) =>
       answer("read", () => {
         readPosition = Math.max(readPosition, position);
@@ -357,6 +400,7 @@ export function fakeChat(filled = 0) {
     write,
     reply,
     amend,
+    react,
     threadState,
     get: (id: string) => shown(find(id)),
     state,

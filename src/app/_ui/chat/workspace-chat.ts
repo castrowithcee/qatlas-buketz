@@ -15,6 +15,7 @@ import {
 } from "./conversation";
 import { draftOf, takeChatTexts, type Draft } from "./kept-text";
 import { createOutbox, type Outbox } from "./outbox";
+import { createReactions, type Wishes } from "./reactions";
 import { createReads } from "./reads";
 import { createStore, type Store } from "./store";
 import { createThreadList, type ThreadListState } from "./thread-list";
@@ -44,6 +45,10 @@ export type WorkspaceChat = {
   members: ChatApi["members"];
   /** For what is not kept here: pages of channels and what manages one. */
   api: ChatApi;
+  /** Reactions that are on their way. */
+  wishes: Store<Wishes>;
+  /** Sets a reaction. Null unless it failed. */
+  react: ReturnType<typeof createReactions>["set"];
   /** Takes a channel into the list that was made or changed here. */
   show: (channel: ChatChannel) => void;
   /** Takes a channel out that was deleted or left here. */
@@ -124,6 +129,11 @@ export function createChat(
   };
   const placeKey = (channelId: string, threadId: string | null) =>
     threadId === null ? channelId : `${channelId} ${threadId}`;
+  const reactions = createReactions(api, (channelId, message) => {
+    const taken: Promise<void>[] = [];
+    each(channelId, (one) => void taken.push(one.written(message)));
+    return Promise.all(taken);
+  });
 
   function outboxOf(channelId: string, threadId: string | null): Outbox {
     const key = placeKey(channelId, threadId);
@@ -269,6 +279,11 @@ export function createChat(
     },
     members: api.members,
     api,
+    wishes: {
+      subscribe: reactions.subscribe,
+      snapshot: reactions.snapshot,
+    },
+    react: reactions.set,
     show: list.add,
     drop: list.drop,
     watchChanges(listener) {

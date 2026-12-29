@@ -10,6 +10,7 @@ import { Menu, type MenuItem } from "../menu";
 import type { ChatMessage, ChatPerson } from "./api";
 import { problemText, repliesText } from "./chat-text";
 import type { MessageRow } from "./message-rows";
+import { ReactionBar } from "./reaction-bar";
 import { timeOf } from "./message-rows";
 
 export type Names = Record<string, string>;
@@ -17,6 +18,11 @@ export type MessageActions = {
   pick: (action: MessageAction, message: ChatMessage) => void;
   resend: (id: string) => void;
   discard: (id: string) => void;
+  react: (message: ChatMessage, emoji: string, reacted: boolean) => void;
+  /** Opens all emojis beside an element. */
+  choose: (message: ChatMessage, beside: Element) => void;
+  /** Everybody who reacted with an emoji. */
+  reactors: (message: ChatMessage, emoji: string) => Promise<ChatPerson[]>;
 };
 export type MessageAction = "reply" | "copy" | "copy-text" | "edit" | "delete";
 
@@ -61,6 +67,10 @@ function Text({
 }
 
 const REPLY = "Im Thread antworten";
+const ALL_EMOJIS = "Alle Emojis";
+/** So often used that they are at hand. */
+const QUICK = ["👍", "✅"];
+const reactLabel = (emoji: string) => `Mit ${emoji} reagieren`;
 
 /** Who took part in the thread of a message and how many replies it has. It opens the thread. */
 function ThreadButton({
@@ -114,6 +124,7 @@ export const MessageItem = memo(function MessageItem({
   canEdit,
   canDelete,
   canReply,
+  canReact,
   newReplies,
   names,
   actions,
@@ -128,6 +139,7 @@ export const MessageItem = memo(function MessageItem({
   canDelete: boolean;
   /** In a thread, which a reply does not have. */
   canReply: boolean;
+  canReact: boolean;
   /** How many replies in its thread are new for the account. Null does not show that it has one. */
   newReplies: number | null;
   /** Of the accounts that are mentioned. */
@@ -148,9 +160,29 @@ export const MessageItem = memo(function MessageItem({
   const edited = message?.editedAt && !isDeleted && (
     <span className="text-muted text-xs">bearbeitet</span>
   );
+  const hasReacted = (emoji: string) =>
+    message!.reactions.some((one) => one.emoji === emoji && one.reacted);
+  const mayReact = canReact && message !== null && !isDeleted;
+  const choose = () =>
+    actions.choose(
+      message!,
+      article.current!.querySelector("[data-row-menu]")!,
+    );
   const items: MenuItem[] = [
     ...(canReply
       ? [{ id: "reply", label: REPLY, icon: "comment" } as const]
+      : []),
+    ...(mayReact
+      ? [
+          ...QUICK.map((emoji) => ({
+            id: emoji,
+            label: reactLabel(emoji),
+            sign: <span aria-hidden="true">{emoji}</span>,
+            checked: hasReacted(emoji),
+            toggle: true,
+          })),
+          { id: "emoji", label: ALL_EMOJIS, icon: "smile" } as const,
+        ]
       : []),
     COPY,
     { id: "copy-text", label: "Text kopieren", icon: "copy" },
@@ -245,6 +277,16 @@ export const MessageItem = memo(function MessageItem({
               </span>
             </div>
           )}
+          {message && message.reactions.length > 0 && (
+            <ReactionBar
+              reactions={message.reactions}
+              canReact={mayReact}
+              onReact={(emoji, reacted) =>
+                actions.react(message, emoji, reacted)
+              }
+              loadPeople={(emoji) => actions.reactors(message, emoji)}
+            />
+          )}
           {message?.thread && newReplies !== null && (
             <ThreadButton
               thread={message.thread}
@@ -258,6 +300,32 @@ export const MessageItem = memo(function MessageItem({
             data-row-menu
             className="border-line bg-surface rounded-control absolute -top-2 right-1 flex border opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-focus-within/message:pointer-events-auto pointer-coarse:has-aria-expanded:pointer-events-auto"
           >
+            {mayReact && (
+              // A finger has the menu for them.
+              <span className="flex pointer-coarse:hidden">
+                {QUICK.map((emoji) => (
+                  <Button
+                    key={emoji}
+                    look="quiet"
+                    aria-label={reactLabel(emoji)}
+                    title={reactLabel(emoji)}
+                    aria-pressed={hasReacted(emoji)}
+                    className="aria-pressed:bg-accent-soft size-[32px] min-h-0! min-w-0! p-0!"
+                    onClick={() =>
+                      actions.react(message, emoji, !hasReacted(emoji))
+                    }
+                  >
+                    {emoji}
+                  </Button>
+                ))}
+                <Button
+                  look="quiet"
+                  icon="smile"
+                  label={ALL_EMOJIS}
+                  onClick={choose}
+                />
+              </span>
+            )}
             {canReply && (
               // A finger has the menu for it.
               <Button
@@ -272,7 +340,12 @@ export const MessageItem = memo(function MessageItem({
               label={`Nachricht von ${name}, ${time}`}
               look="quiet"
               items={items}
-              onSelect={(id) => actions.pick(id as MessageAction, message)}
+              onSelect={(id) => {
+                if (id === "emoji") choose();
+                else if (QUICK.includes(id)) {
+                  actions.react(message, id, !hasReacted(id));
+                } else actions.pick(id as MessageAction, message);
+              }}
             />
           </div>
         )}

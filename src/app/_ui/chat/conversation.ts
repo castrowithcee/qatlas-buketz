@@ -5,6 +5,7 @@ import {
   type ChatMessage,
   type ChatSaid,
   type ChatThread,
+  type WrittenMessage,
 } from "./api";
 import { createLoop } from "./loop";
 import {
@@ -92,6 +93,8 @@ export type ConversationInput = {
   said: (said: ChatSaid) => void;
   /** An own message is there. */
   sent: (message: ChatMessage | null) => void;
+  /** A message as a reaction has left it, without its text. */
+  written: (message: WrittenMessage) => Promise<void>;
   /** The same as said, of the message that a thread hangs on. */
   root: (message: ChatMessage) => void;
 };
@@ -437,6 +440,21 @@ export function createConversation({
       onClose();
     },
     missed: () => loop.request(),
+    async written(message) {
+      const known =
+        message.id === threadId
+          ? root
+          : held.messages.find(({ id }) => id === message.id);
+      if (!known) return;
+      // Its text may have changed as well, and then only the server has the right one.
+      const whole =
+        known.version === message.version
+          ? { ...message, body: known.body }
+          : await api.message(channelId, message.id).catch(() => null);
+      if (!whole) return;
+      take([whole]);
+      publish();
+    },
     root(message) {
       take([message]);
       publish();
