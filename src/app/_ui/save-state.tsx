@@ -1,41 +1,127 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Button } from "./button";
 import { Notice } from "./form";
 import { Icon } from "./icons";
+import { useAllSaved } from "./use-save";
 
 /** local: kept on this device; saving: on its way; confirmed: the server has it; failed: not accepted or no answer. */
 export type SaveState = "local" | "saving" | "confirmed" | "failed";
 
-const LOOK = {
-  local: { icon: "save", text: "Lokal gespeichert", tone: "text-muted" },
-  saving: { icon: "save", text: "Wird gespeichert", tone: "text-muted" },
-  confirmed: {
-    icon: "check",
-    text: "Vom Server bestätigt",
-    tone: "text-positive",
-  },
-  failed: {
-    icon: "warning",
-    text: "Speichern fehlgeschlagen",
-    tone: "text-negative",
-  },
+/** Only a save that takes longer than this is worth a word. */
+export const SLOW_AFTER_MS = 3_000;
+export const RESTORED_MS = 3_000;
+export const RESTORED_TEXT = "Wieder verbunden, alles ist gespeichert.";
+
+const FAILED = {
+  icon: "warning",
+  text: "Speichern fehlgeschlagen",
+  tone: "text-negative",
+} as const;
+const RESTORED = {
+  icon: "check",
+  text: RESTORED_TEXT,
+  tone: "text-positive",
+} as const;
+const CUT_OFF = {
+  icon: "warning",
+  text: "Keine Verbindung, noch nicht gespeichert",
+  tone: "text-negative",
+} as const;
+// `local` is not necessarily kept on the device, so neither text may say so.
+const SLOW = {
+  local: { icon: "save", text: "Noch nicht gespeichert", tone: "text-muted" },
+  saving: { icon: "save", text: "Wird noch gespeichert", tone: "text-muted" },
 } as const;
 
-/** The state alone, for a place that is one of many and must not announce each change. */
+function followConnection(listener: () => void) {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+}
+
+/**
+ * Whether to say that all is well again: for a moment, after trouble that could be seen, and only
+ * once nothing is left unconfirmed.
+ */
+export function useRestored(trouble: boolean, isSaved: boolean) {
+  const [had, setHad] = useState(false);
+  const allSaved = useAllSaved();
+  if (trouble && !had) setHad(true);
+  const restored = had && !trouble && isSaved && allSaved;
+  useEffect(() => {
+    if (!restored) return;
+    const timer = setTimeout(() => setHad(false), RESTORED_MS);
+    return () => clearTimeout(timer);
+  }, [restored]);
+  return { had, restored };
+}
+
+/** Counts from the first unconfirmed change, however often it changes meanwhile. */
+function useSlow(isPending: boolean) {
+  const [slow, setSlow] = useState(false);
+  if (slow && !isPending) setSlow(false);
+  useEffect(() => {
+    if (!isPending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [isPending]);
+  return slow;
+}
+
+/**
+ * The state alone, for a place that is one of many and must not announce each change. It shows
+ * nothing while all goes well; `data-save` always tells the state.
+ */
 export function SaveLook({
   state,
   compact = false,
+  isOffline,
 }: {
   state: SaveState;
   /** A phone shows the sign alone, with "always" every screen does. */
   compact?: boolean | "always";
+  /** Given where a notice beside it tells about the connection. */
+  isOffline?: boolean;
 }) {
-  const look = LOOK[state];
+  const online = useSyncExternalStore(
+    followConnection,
+    () => navigator.onLine,
+    () => true,
+  );
+  const pending = state === "local" || state === "saving";
+  const cut = isOffline ?? (!online && pending);
+  const slow = useSlow(pending);
+  const { had, restored } = useRestored(
+    state === "failed" || cut,
+    state === "confirmed",
+  );
+  const look = restored
+    ? RESTORED
+    : state === "failed"
+      ? FAILED
+      : !pending || isOffline
+        ? null
+        : cut
+          ? CUT_OFF
+          : slow || had
+            ? SLOW[state]
+            : null;
+  if (!look) return <span data-save={state} hidden />;
   const always = compact === "always";
   return (
     <span
+      data-save={state}
       title={always ? look.text : undefined}
       className={`inline-flex items-center gap-1 text-sm ${look.tone}`}
     >
@@ -44,7 +130,7 @@ export function SaveLook({
         className={
           always
             ? "sr-only noscript:not-sr-only"
-            : compact
+            : compact && !restored
               ? "max-md:sr-only"
               : ""
         }
@@ -59,13 +145,21 @@ export function SaveLook({
 export function SaveMark({
   state,
   compact,
+  isOffline,
 }: {
   state?: SaveState;
-  compact?: "always";
+  compact?: boolean | "always";
+  isOffline?: boolean;
 }) {
   return (
-    <span role="status" className="inline-flex text-sm">
-      {state && <SaveLook state={state} compact={compact} />}
+    // With nothing to show it takes no room, not even a gap, and stays a live region.
+    <span
+      role="status"
+      className="inline-flex text-sm empty:absolute has-[>[hidden]]:absolute"
+    >
+      {state && (
+        <SaveLook state={state} compact={compact} isOffline={isOffline} />
+      )}
     </span>
   );
 }

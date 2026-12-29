@@ -22,6 +22,7 @@ import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import type { Control } from "../values";
 import { Description } from "./description-editor";
 import { ItemDeleted } from "@/app/_ui/item-deleted";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -149,9 +150,7 @@ describe("Description", () => {
     expect(screen.queryByText("Text vom Server")).toBeNull();
     write("Mein ");
     await soon(() => expect(stored()).toContain("Mein Anfang"));
-    await soon(() =>
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
-    );
+    await soon(() => expect(saveMark("confirmed")).toBeTruthy());
     expect(server.save).not.toHaveBeenCalled();
   });
 
@@ -250,9 +249,7 @@ describe("Description", () => {
     service.isStoring = true;
     rerender(show("deleted"));
     await soon(() => expect(stored()).toContain("Mein Anfang"));
-    await soon(() =>
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
-    );
+    await soon(() => expect(saveMark("confirmed")).toBeTruthy());
     expect(field().getAttribute("contenteditable")).toBe("true");
   });
 

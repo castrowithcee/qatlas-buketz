@@ -4,31 +4,8 @@ import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { gapReasons } from "../apps/gap-notes";
 import { Button } from "../button";
 import { Notice } from "../form";
-import { Icon } from "../icons";
 import { blockName } from "./kinds";
 import type { DraftState, Problem } from "./session";
-
-export function SaveStatus({
-  isSaved,
-  problem,
-  conflict,
-}: Pick<DraftState, "isSaved" | "problem" | "conflict">) {
-  const isStuck = !isSaved && (problem !== null || conflict !== null);
-  return (
-    // What is wrong is announced below, and every single save would only disturb.
-    <span
-      data-save-state={isSaved ? "saved" : isStuck ? "unsaved" : "saving"}
-      className={`flex items-center gap-1.5 text-sm ${isStuck ? "text-negative font-semibold" : "text-muted"}`}
-    >
-      <Icon name={isSaved ? "check" : isStuck ? "warning" : "save"} />
-      {isSaved
-        ? "Gespeichert"
-        : isStuck
-          ? "Nicht gespeichert"
-          : "Wird gespeichert"}
-    </span>
-  );
-}
 
 /** Where in the document something leads nowhere, in words. */
 export function gapTexts(
