@@ -269,6 +269,19 @@ const taskShape = {
     description: "Entries of the catalog labels of the workspace.",
   }),
   assignee: z.uuid().nullable().meta({ description: "Account id." }),
+  agent: z
+    .object({
+      id: z.uuid(),
+      name: z.string(),
+      account: z
+        .object({ id: z.uuid(), name: z.string() })
+        .meta({ description: "Whose agent it is." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "The agent that is to do the task, null for none. Says nothing about who is working on it, that is claim. It is null again once the agent or its account may no longer edit the task.",
+    }),
   planned: plannedField,
   deadline: deadlineField,
   customFields: customFieldsSchema,
@@ -376,6 +389,10 @@ const taskFilterShape = {
   assignee: anyOf(
     orNone,
     "Only tasks assigned to this account, none for those assigned to nobody.",
+  ),
+  agent: anyOf(
+    z.union([z.literal("me"), orNone]),
+    "Only tasks for this agent: me for that of the token, none for those without one. A session has no agent, so me finds nothing.",
   ),
   priority: anyOf(
     z.enum(PRIORITIES),
@@ -531,6 +548,14 @@ const contentShape = {
     description:
       "Account of a member who may edit tasks in a project of the task, null for nobody.",
   }),
+  agent: z
+    .union([z.literal("me"), z.uuid()])
+    .nullable()
+    .optional()
+    .meta({
+      description:
+        "The agent that is to do the task, null for none. Only an own one that may edit in a project of the task with one of its tokens, or that has no valid token yet. An agent enters itself alone, as me or with its id, where there is none, and removes only itself. Only a person in a session replaces or removes another one.",
+    }),
   planned: plannedField.optional(),
   deadline: deadlineField.optional(),
   customFields: customFieldsChangeSchema,
