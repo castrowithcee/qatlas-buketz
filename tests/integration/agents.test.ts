@@ -411,13 +411,25 @@ describe("what an agent did", () => {
     await add(second, "Muttern");
     made.claimed = (await newTask(second, "Übernommen")).id;
     await ok(call(second, "POST", `/tasks/${made.claimed}/claim`, {}), 201);
-    const version = await ok<Doc>(
-      call("member", "POST", `/pages/${made.page}/versions`, { name: "Beide" }),
-      201,
+
+    // A version that both tokens had a part in names the agent once.
+    const latest = `(SELECT max(number) FROM app.page_version_actor WHERE page_id = '${made.page}')`;
+    sql(`INSERT INTO app.page_version_actor (page_id, workspace_id, number, position, account_id, token_id, token_name)
+SELECT page_id, workspace_id, number, position + 1, account_id, '${first.id}', token_name
+  FROM app.page_version_actor WHERE page_id = '${made.page}' AND number = ${latest}`);
+    const { data: versions } = await ok<
+      Listed<{ number: number; actors: Acted[] }>
+    >(
+      call(
+        "colleague",
+        "GET",
+        `/pages/${made.page}/versions?fields=number,actors`,
+      ),
     );
-    expect(version).toMatchObject({
-      actors: [{ type: "agent", tokenName: "Martina" }],
-    });
+    const both = Number(sql(latest.slice(1, -1)));
+    expect(versions.find((it) => it.number === both)!.actors).toMatchObject([
+      { type: "agent", tokenName: "Martina" },
+    ]);
 
     expect(await shown()).toEqual(everywhere("Martina"));
   });
