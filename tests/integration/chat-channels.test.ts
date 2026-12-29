@@ -7,6 +7,7 @@ import {
   createChatChannel,
   deleteChatChannel,
   getChatChannel,
+  findChatChannelCandidates,
   inviteToChatChannel,
   joinChatChannel,
   leaveChatChannel,
@@ -467,6 +468,29 @@ DELETE FROM app.chat_channel_member WHERE channel_id = '${id}';`,
       await removeFromChatChannel(as("ben"), ws.own, id, ids.owner),
     ).toEqual({ status: "ended" });
     expect(await getChatChannel(as("owner"), ws.own, id)).toBeNull();
+  });
+
+  it("does not offer a locked account to invite", async () => {
+    const { id } = await create("anna", "private");
+    const found = async () => {
+      const result = await findChatChannelCandidates(as("anna"), ws.own, id, {
+        search: "cara",
+        limit: 10,
+      });
+      if (result.status !== "ok") throw new Error(result.status);
+      return result.candidates.map(({ name }) => name);
+    };
+    const lock = (at: string) =>
+      admin(
+        `UPDATE app.auth_user SET locked_at = ${at} WHERE id = '${ids.cara}';`,
+      );
+    expect(await found()).toEqual(["cara"]);
+    lock("now()");
+    try {
+      expect(await found()).toEqual([]);
+    } finally {
+      lock("NULL");
+    }
   });
 
   it("keeps a manager who can sign in", async () => {
