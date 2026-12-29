@@ -13,7 +13,7 @@ import {
 import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
-import { controlClass, Select, SwitchMark } from "./choice";
+import { controlClass, quietTextClass, Select, SwitchMark } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { DateField } from "./date-field";
 import { HiddenInputs } from "./field-admin";
@@ -142,6 +142,7 @@ export function TextSetting({
   required = false,
   maxLength,
   capitals = false,
+  placeholder,
   preview,
   from,
   to,
@@ -156,6 +157,7 @@ export function TextSetting({
   lines?: number;
   required?: boolean;
   maxLength?: number;
+  placeholder?: string;
   /** For a short code: entered in capitals. */
   capitals?: boolean;
   preview?: (value: string) => ReactNode;
@@ -197,6 +199,7 @@ export function TextSetting({
     value: setting.value,
     required,
     maxLength,
+    placeholder,
     autoComplete: "off",
     "aria-invalid": isInvalid || undefined,
     className: capitals ? `${controlClass} max-w-30 uppercase` : controlClass,
@@ -229,7 +232,7 @@ export function TextSetting({
             period={() => ({ from, to })}
           />
         ) : lines > 1 ? (
-          <textarea rows={lines} {...control} />
+          <textarea rows={lines} {...control} className={quietTextClass} />
         ) : (
           <input {...control} />
         )}

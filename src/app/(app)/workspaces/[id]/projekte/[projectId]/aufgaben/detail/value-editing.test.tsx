@@ -498,6 +498,7 @@ describe("a value that is entered", () => {
     render(list(taskWith({ "field.2": ["Alt"] }), [note]));
     fireEvent.click(line("field.2"));
     const area = field("field.2");
+    expect(area.className).toContain("quiet-text");
     enterText(area, "Neu");
     // Not prevented, so the browser starts a new line.
     expect(fireEvent.keyDown(area, { key: "Enter" })).toBe(true);

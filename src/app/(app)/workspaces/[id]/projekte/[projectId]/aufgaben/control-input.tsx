@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { DateField } from "@/app/_ui/date-field";
 import { FieldInput } from "@/app/_ui/field-input";
@@ -24,12 +25,14 @@ export function ControlInput({
   control,
   values,
   hideLabel,
+  textLook,
   onChange,
 }: {
   control: Control;
   values: Values;
   /** For an input whose name already stands beside it. */
   hideLabel?: boolean;
+  textLook?: ComponentProps<typeof FieldInput>["textLook"];
   /** The texts of the input with the name. With it, the inputs are controlled by `values`. */
   onChange?: (name: string, texts: string[]) => void;
 }) {
@@ -128,6 +131,7 @@ export function ControlInput({
       empty="Leer"
       rows={name === "description" ? 8 : 2}
       maxLength={maxLength}
+      textLook={textLook}
       onChange={onChange && ((texts) => onChange(name, texts))}
     />
   );
