@@ -538,7 +538,7 @@ describe("a direct conversation", () => {
       sql(`SELECT (SELECT count(*) FROM app.audit_item WHERE object_id IN ('${id}', '${message}')),
   (SELECT count(*) FROM app.audit_entry a WHERE a.workspace_id = '${ws.own}' AND to_jsonb(a)::text LIKE '%${id}%'),
   (SELECT count(*) FROM app.search_entry WHERE object_id IN ('${id}', '${message}')),
-  (SELECT count(*) FROM app.notification n WHERE to_jsonb(n)::text LIKE '%${id}%' AND n.account_id NOT IN ('${ids.anna}', '${ids.ben}')),
+  (SELECT count(*) FROM app.notification n WHERE to_jsonb(n)::text LIKE '%${id}%' AND n.account_id NOT IN ('${erika}', '${otto}')),
   (SELECT count(*) FROM app.job j WHERE to_jsonb(j)::text LIKE '%${id}%')`),
     ).toBe("0|0|0|0|0");
   });

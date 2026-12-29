@@ -520,9 +520,6 @@ describe("a mention", () => {
 
   it("is told of an open channel that somebody is not in, but never to an agent", async () => {
     const id = await filled("open", []);
-    admin(
-      `INSERT INTO app.chat_channel_member (channel_id, workspace_id, user_id, invited) VALUES ('${id}', '${ws}', '${virtual}', true);`,
-    );
     await written(
       "anna",
       id,
@@ -632,6 +629,8 @@ INSERT INTO app.chat_channel (id, workspace_id, kind, place_id, name) VALUES ('$
   it("is chosen by everybody for themselves, and a conversation has no mentions only", async () => {
     const id = await filled("private", ["ben"]);
     const direct = await conversation("anna", "ben");
+    // Only then does the other one know of it.
+    await written("anna", direct);
     expect(await level("ben", id, "all")).toEqual({ status: "set" });
     expect(await getChatChannel(as("anna"), ws, id)).toMatchObject({
       notify: "mentions",
@@ -792,7 +791,7 @@ INSERT INTO app.notification_quiet_hours VALUES ('${ids.cara}', true, '{1}', '10
     const [place, note] = [randomUUID(), randomUUID()];
     admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${place}', '${ws}', 'Haus');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${place}', '${ws}', 'project', '${ids.ben}', ${role("project_viewer")});
-INSERT INTO app.notification (id, account_id, event, events, project_id, actor_id) VALUES ('${note}', '${ids.ben}', 'mention', '{mention}', '${place}', '${ids.anna}');`);
+INSERT INTO app.notification (id, account_id, event, events, project_id, actor_id) VALUES ('${note}', '${ids.ben}', 'automation', '{automation}', '${place}', '${ids.anna}');`);
     const job = `type = 'notifications.push' AND payload ->> 'notificationId' = '${note}'`;
     const postponed = await waitFor(
       async () =>
