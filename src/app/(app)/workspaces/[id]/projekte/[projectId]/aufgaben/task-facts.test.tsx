@@ -39,8 +39,8 @@ const titles = (card: boolean) =>
   [
     ...render(
       <TaskFacts task={task} source={source} card={card} />,
-    ).container.querySelectorAll("[title]"),
-  ].map((node) => node.getAttribute("title"));
+    ).container.querySelectorAll("[data-tip]"),
+  ].map((node) => node.getAttribute("data-tip"));
 
 describe("the short form of a task", () => {
   it("gives every sign of a card its full meaning", () => {

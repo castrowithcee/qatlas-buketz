@@ -199,7 +199,7 @@ export function SignInSettings({
                 key={name}
                 type="button"
                 aria-label={SCENE_NAMES[name]}
-                title={SCENE_NAMES[name]}
+                data-tip={SCENE_NAMES[name]}
                 aria-pressed={
                   background.kind === "scene" && background.name === name
                 }
@@ -212,7 +212,7 @@ export function SignInSettings({
             <button
               type="button"
               aria-label="Nur Farbe"
-              title="Nur Farbe"
+              data-tip="Nur Farbe"
               aria-pressed={background.kind === "color"}
               onClick={() => setBackground({ kind: "color" })}
               className={`bg-ground ${TILE}`}

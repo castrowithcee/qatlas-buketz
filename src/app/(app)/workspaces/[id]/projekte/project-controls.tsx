@@ -51,7 +51,8 @@ export function NewProjectButton({
         look="primary"
         icon="plus"
         compact
-        title="Projekt anlegen"
+        data-tip="Projekt anlegen"
+        aria-description="Projekt anlegen"
         onClick={startAdding}
       >
         Projekt

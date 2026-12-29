@@ -25,14 +25,17 @@ export function PublicMark({ onOpen }: { onOpen?: () => void }) {
     <button
       type="button"
       aria-label="Öffentlich lesbar, Freigabe öffnen"
-      title="Öffentlich lesbar"
+      data-tip="Öffentlich lesbar"
       onClick={onOpen}
       className="rounded-control text-muted hover:bg-hover hover:text-fg inline-flex size-[26px] shrink-0 items-center justify-center pointer-coarse:size-[44px]"
     >
       <Icon name="globe" className="size-4" />
     </button>
   ) : (
-    <span title="Öffentlich lesbar" className="text-muted inline-flex shrink-0">
+    <span
+      data-tip="Öffentlich lesbar"
+      className="text-muted inline-flex shrink-0"
+    >
       <Icon name="globe" className="size-3.5" />
       <span className="sr-only">Öffentlich lesbar</span>
     </span>

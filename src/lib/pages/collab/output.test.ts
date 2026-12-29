@@ -134,7 +134,7 @@ describe("reading a page", () => {
       return decode(output.text);
     };
     expect(show({ embedded: true })).toBe(
-      '<p>Zu <a href="/t/1" title="Bauen" data-kind="task">WEB-12</a></p>',
+      '<p>Zu <a href="/t/1" data-kind="task" data-tip="Bauen" aria-description="Bauen">WEB-12</a></p>',
     );
     expect(show({ embedded: true, titles: [] })).toBe("<p>Zu WEB-12</p>");
     expect(show({})).toBe("<p>Zu WEB-12</p>");

@@ -237,7 +237,7 @@ export const BoardLane = memo(function BoardLane({
       }
       above={
         summary && (
-          <p title={summary} className="text-muted truncate px-2 text-xs">
+          <p data-tip={summary} className="text-muted truncate px-2 text-xs">
             {summary}
           </p>
         )

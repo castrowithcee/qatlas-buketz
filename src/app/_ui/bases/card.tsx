@@ -61,7 +61,7 @@ function Fact({
       {text && (
         <>
           {color && <ColorDot color={color} />}
-          <span title={title} className="min-w-0 truncate">
+          <span data-tip={title} className="min-w-0 truncate">
             {/* "Ja" alone tells nothing. */}
             <span className={as?.type === "checkbox" ? "" : "sr-only"}>
               {field.name}:{" "}
@@ -92,7 +92,7 @@ export function CardText({
   return (
     <span className="flex w-full min-w-0 flex-col px-3 py-2.5">
       <span
-        title={name}
+        data-tip={name}
         className={`text-fg flex items-center gap-1.5 leading-5 font-[550] ${nameClass}`}
       >
         <span className="min-w-0 truncate">{name}</span>

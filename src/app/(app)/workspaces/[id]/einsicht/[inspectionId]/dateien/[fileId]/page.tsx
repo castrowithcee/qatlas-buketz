@@ -41,7 +41,7 @@ export default async function InspectedFilePage({
             <a
               href={contentPath}
               download
-              title="Herunterladen"
+              data-tip="Herunterladen"
               className={buttonClass("secondary", "compact")}
             >
               <Icon name="download" />

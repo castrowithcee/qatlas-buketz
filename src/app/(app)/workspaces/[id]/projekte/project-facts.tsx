@@ -113,7 +113,10 @@ export function CardFacts({ project }: Pick<Props, "project">) {
           </span>
         )}
         {lead && (
-          <span title={`Leitung: ${lead.name}`} className="ml-auto inline-flex">
+          <span
+            data-tip={`Leitung: ${lead.name}`}
+            className="ml-auto inline-flex"
+          >
             <Avatar name={lead.name} id={lead.id} />
             <span className="sr-only">Leitung: {lead.name}</span>
           </span>
@@ -144,7 +147,7 @@ export function ProjectCell({
       return project.responsibleGroup?.name ?? <Empty />;
     case "beteiligt":
       return project.members?.length ? (
-        <span title={names(project.members)} className="line-clamp-2">
+        <span data-tip={names(project.members)} className="line-clamp-2">
           {names(project.members)}
         </span>
       ) : (

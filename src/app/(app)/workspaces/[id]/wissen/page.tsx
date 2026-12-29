@@ -60,7 +60,8 @@ export default async function TeamspacesPage({
   const addLink = (label: string, shape?: "compact") => (
     <Link
       href={newTeamspacePath(id)}
-      title="Teamspace anlegen"
+      data-tip="Teamspace anlegen"
+      aria-description="Teamspace anlegen"
       className={buttonClass("primary", shape)}
     >
       <Icon name="plus" />

@@ -259,7 +259,7 @@ export function NotificationRow({
       <button
         type="button"
         aria-label={read}
-        title={read}
+        data-tip={read}
         onClick={() => void toggle()}
         className="hover:bg-active rounded-control relative z-1 col-start-3 row-start-2 flex size-7 items-center justify-center justify-self-end md:col-start-4 md:row-start-1 pointer-coarse:size-11"
       >

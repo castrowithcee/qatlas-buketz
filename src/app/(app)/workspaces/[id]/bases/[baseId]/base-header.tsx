@@ -76,7 +76,8 @@ export function BaseHeader({
               look="primary"
               icon="plus"
               compact
-              title={`${action.label} anlegen`}
+              data-tip={`${action.label} anlegen`}
+              aria-description={`${action.label} anlegen`}
               onClick={action.run}
             >
               {action.label}
