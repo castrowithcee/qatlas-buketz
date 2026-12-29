@@ -140,7 +140,7 @@ test("switches off and on, edits and deletes with the keyboard", async ({
 }) => {
   makeManager(member);
   sql(
-    `INSERT INTO app.automation (workspace_id, place_id, account_id, trigger_type, action, paused_at, pause_reason) VALUES ('${member.workspace.id}', '${member.project.id}', '${colleague.userId}', 'task.created', '{"type":"notify","accountId":null}', now(), 'manual');`,
+    `INSERT INTO app.automation (workspace_id, place_id, account_id, token_name, trigger_type, action, paused_at, pause_reason) VALUES ('${member.workspace.id}', '${member.project.id}', '${colleague.userId}', 'Nachtlauf', 'task.created', '{"type":"notify","accountId":null}', now(), 'manual');`,
   );
   await member.signIn();
   await page.goto(rulesPath(member));
@@ -150,6 +150,9 @@ test("switches off and on, edits and deletes with the keyboard", async ({
   // Switched on, it acts for this account instead of the one of the colleague.
   await expect(rows(page).first()).toContainText(
     `handelt für ${colleague.name}`,
+  );
+  await expect(rows(page).first()).toContainText(
+    `Eingerichtet von Agent ‚Nachtlauf‘ für ${colleague.name}`,
   );
   const said = (text: string) =>
     expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();

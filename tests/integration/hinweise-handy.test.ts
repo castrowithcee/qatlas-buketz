@@ -324,6 +324,7 @@ describe("the settings", () => {
   const BOTH = [
     ...["mention", "assignment", "deadline_near", "automation"],
     "token_expiry",
+    "page_review",
   ];
   const defaults = NOTIFICATION_EVENTS.map((event) => ({
     event,

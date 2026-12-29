@@ -5,7 +5,7 @@ import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import { DELIVERY_JOB, enqueue } from "@/lib/jobs";
-import { clientHasPlacePermission } from "@/lib/permissions";
+import { clientHasPlacePermission, clientMayAutomate } from "@/lib/permissions";
 import { blockList, isAllowedAddress, literalAddress } from "./address";
 import type { BaseWebhookMessage, WebhookMessage } from "./payload";
 import {
@@ -30,13 +30,13 @@ export type { BaseWebhookMessage, WebhookMessage } from "./payload";
 export * from "./rules";
 
 /**
- * Outgoing webhooks of a project or a base. Everything here needs project.manage and a person: a token never
- * gets this far, so that an agent cannot open a way out of the place. Nobody else sees that there
+ * Outgoing webhooks of a project or a base. Everything here needs project.manage, and a token the right to automate
+ * as well, because a webhook is a way out of the place that outlives the token. Nobody else sees that there
  * are webhooks, which is why they are not in the sequence of changes either.
  *
  * A webhook runs for the account that created it or changed it last, and only sends what that one
- * may read. The events arise in the database (app.raise_task_events, app.raise_entry_events), the worker
- * sends them.
+ * may read, with a token within its restriction (app.token_spans). The events arise in the database
+ * (app.raise_task_events, app.raise_entry_events), the worker sends them.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +50,8 @@ type Hook = {
   pausedAt: string | null;
   /** The account it runs for. */
   account: { id: string; name: string };
+  /** Of the agent whose token created it or changed it last, null when the account did so in person. */
+  tokenName: string | null;
   createdAt: string;
   version: number;
 };
@@ -112,6 +114,7 @@ const webhookColumns = ({
 }: Pick<Kind<OneOf>, "columns">) => `w.id, ${columns}, w.url, w.events,
   w.paused_at IS NULL AS active, w.pause_reason AS "pauseReason", ${instant("w.paused_at")} AS "pausedAt",
   (SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = w.account_id) AS account,
+  w.token_name AS "tokenName",
   ${instant("w.created_at")} AS "createdAt", w.version`;
 
 const DELIVERY_COLUMNS = `d.id, d.event, d.status, d.attempts, d.response_status AS "responseStatus",
@@ -129,14 +132,13 @@ export type InvalidWebhook = {
 /** Why the actor may not manage the webhooks of the place, null when it may. */
 async function refusal(
   client: PoolClient,
-  actor: Actor,
   { place }: Pick<Kind<OneOf>, "place">,
   placeId: string,
 ): Promise<WebhookRefusal | null> {
   const may = (permission: "project.view" | "project.manage") =>
     clientHasPlacePermission(client, place, placeId, permission);
   if (!(await may("project.view"))) return { status: "not_found" };
-  return actor.tokenId === undefined && (await may("project.manage"))
+  return (await may("project.manage")) && (await clientMayAutomate(client))
     ? null
     : { status: "forbidden" };
 }
@@ -239,7 +241,7 @@ function list<W extends OneOf>(
   },
 ): Promise<ListWebhooksResult<W>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId);
+    const refused = await refusal(client, kind, placeId);
     if (refused) return refused;
     const key = "(extract(epoch FROM w.created_at) * 1000000)::bigint";
     // One extra row tells whether another page follows.
@@ -294,7 +296,7 @@ async function create<W extends OneOf>(
   // Not inside the transaction: it takes a connection of its own.
   const allowed = await getInstanceSetting("webhooks.allowed_networks");
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId);
+    const refused = await refusal(client, kind, placeId);
     if (refused) return refused;
     const address = checkUrl(input.url, allowed);
     if ("status" in address) return address;
@@ -343,7 +345,7 @@ export type ChangeWebhookResult<W extends OneOf = Webhook> =
 /**
  * Changes what is given: address, events, tables, or active to pause and to resume. From then on the
  * webhook runs for the acting account. What still waits is dropped with a pause, and when another
- * account takes over, because it was chosen by what the former one may read.
+ * account or a token takes over, because it was chosen by what the former one may read.
  */
 async function change<W extends OneOf>(
   kind: Kind<W>,
@@ -354,7 +356,7 @@ async function change<W extends OneOf>(
 ): Promise<ChangeWebhookResult<W>> {
   const allowed = await getInstanceSetting("webhooks.allowed_networks");
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId);
+    const refused = await refusal(client, kind, placeId);
     if (refused) return refused;
     if (!(await selectWebhook(client, kind, placeId, webhookId))) {
       return { status: "not_found" as const };
@@ -383,12 +385,17 @@ async function change<W extends OneOf>(
         : await checkTables(client, placeId, change.tableIds, current ?? []);
     if ("status" in tables) return tables;
     const active = change.active ?? before.active;
-    await client.query(
+    const tokenBefore = await client.query<{ token: string | null }>(
+      "SELECT token_id AS token FROM webhook WHERE id = $1",
+      [webhookId],
+    );
+    const written = await client.query<{ token: string | null }>(
       `UPDATE webhook
           SET account_id = $2, url = $3, events = $4, table_ids = $6, failures = 0, retry_at = NULL,
               paused_at = CASE WHEN NOT $5 THEN COALESCE(paused_at, now()) END,
               pause_reason = CASE WHEN NOT $5 THEN COALESCE(pause_reason, 'manual') END
-        WHERE id = $1`,
+        WHERE id = $1
+       RETURNING token_id AS token`,
       [
         webhookId,
         actor.accountId,
@@ -398,7 +405,12 @@ async function change<W extends OneOf>(
         tables.tableIds,
       ],
     );
-    if (!active || before.account.id !== actor.accountId) {
+    const { token } = written.rows[0]!;
+    if (
+      !active ||
+      before.account.id !== actor.accountId ||
+      (token !== null && token !== tokenBefore.rows[0]!.token)
+    ) {
       await client.query(
         `UPDATE webhook_delivery SET status = 'canceled', payload = NULL
           WHERE webhook_id = $1 AND status = 'pending'`,
@@ -425,7 +437,7 @@ function remove(
   version: number,
 ): Promise<RemoveWebhookResult> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId);
+    const refused = await refusal(client, kind, placeId);
     if (refused) return refused;
     if (!(await selectWebhook(client, kind, placeId, webhookId))) {
       return { status: "not_found" as const };
@@ -460,7 +472,7 @@ function test<W extends OneOf>(
   webhookId: string,
 ): Promise<TestWebhookResult<W["events"][number]>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId);
+    const refused = await refusal(client, kind, placeId);
     if (refused) return refused;
     if (!(await selectWebhook(client, kind, placeId, webhookId))) {
       return { status: "not_found" as const };
@@ -468,14 +480,20 @@ function test<W extends OneOf>(
     const { rows } = await client.query<{
       place: { id: string; name: string };
       account: { id: string; name: string };
+      tokenName: string | null;
     }>(
       `SELECT json_build_object('id', p.id, 'name', p.name) AS place,
-              (SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = $2) AS account
+              (SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = $2) AS account,
+              (SELECT t.name FROM api_token t WHERE t.id = app.acting_token()) AS "tokenName"
          FROM ${kind.place} p WHERE p.id = $1`,
       [placeId, actor.accountId],
     );
-    const { place, account } = rows[0]!;
-    const by = { type: "account", tokenName: null, account } as const;
+    const { place, account, tokenName } = rows[0]!;
+    const by = {
+      type: tokenName === null ? "account" : "agent",
+      tokenName,
+      account,
+    } as const;
     const head = {
       version: WEBHOOK_PAYLOAD_VERSION,
       id: randomUUID(),
@@ -517,7 +535,7 @@ function listDeliveries<W extends OneOf>(
   input: { limit: number; after: DeliveryCursor | null },
 ): Promise<ListDeliveriesResult<W["events"][number]>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId);
+    const refused = await refusal(client, kind, placeId);
     if (refused) return refused;
     if (!(await selectWebhook(client, kind, placeId, webhookId))) {
       return { status: "not_found" as const };

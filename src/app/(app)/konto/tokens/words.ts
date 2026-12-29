@@ -69,7 +69,9 @@ export function gainText(gain: TokenGain, thing = "das Token"): string {
     case "level":
       return `${AREAS[gain.area]}: ${LEVELS[gain.to]}, bisher ${LEVELS[gain.from]}`;
     case "right":
-      return TOKEN_RIGHT_SWITCHES[gain.right];
+      return gain.right === "automate"
+        ? `${TOKEN_RIGHT_SWITCHES.automate} einrichten, ändern und löschen. Sie laufen weiter, wenn das Token widerrufen wird oder abläuft.`
+        : TOKEN_RIGHT_SWITCHES[gain.right];
     case "personal":
       return `Persönliche Bereiche, auch spätere, samt ihren Projekten und Bases, soweit ${thing} für sie gilt`;
     case "all":

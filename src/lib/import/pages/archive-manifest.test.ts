@@ -53,6 +53,10 @@ describe("the manifest of an archive of pages", () => {
       { ...page(1), symbol: symbol(1) },
       { ...page(2), symbol: { ...symbol(2), color: null, image: null } },
       { ...page(3), symbol: null },
+      { ...page(4), review: { days: 30, dueOn: "2027-01-05" } },
+      // A period of a later version.
+      { ...page(5), review: { days: 365, dueOn: "2027-01-05" } },
+      { ...page(6), review: null },
     ];
     expect(read(manifest({ pages }))).toMatchObject({
       status: "ok",
@@ -161,6 +165,12 @@ describe("the manifest of an archive of pages", () => {
     [
       "a color that is none",
       { pages: [{ ...page(1), symbol: { ...symbol(1), color: "red" } }] },
+    ],
+    [
+      "a day that is none",
+      {
+        pages: [{ ...page(1), review: { days: null, dueOn: "2027-02-30" } }],
+      },
     ],
     ["a name with a path", { files: [{ ...file(1), name: "../a" }] }],
     [

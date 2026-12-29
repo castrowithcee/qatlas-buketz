@@ -296,6 +296,13 @@ const exportedPageSchema = pageSchema
     }),
     ...placeShape,
     symbol: symbolField,
+    review: z
+      .object({ days: z.int().nullable(), dueOn: z.iso.date() })
+      .optional()
+      .meta({
+        description:
+          "When the page is to be checked again, without who is responsible. days: the period that begins anew with each check, null for a day that somebody named. Missing while nobody is to check it.",
+      }),
     links: z.array(linkSchema.omit({ title: true, shortId: true })).meta({
       description:
         "What the page is linked with, in both directions, as far as the account sees the other end. Those of the text follow a change of it after a few seconds.",
