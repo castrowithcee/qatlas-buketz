@@ -747,6 +747,43 @@ describe("the list of channels", () => {
   });
 });
 
+describe("the channel of a place", () => {
+  const place = { id: "p", kind: "project" as const, name: "Relaunch" };
+  const ofPlace = (more: Partial<ChatChannel> = {}) => {
+    const server = fakeChat(1);
+    server.become({ kind: "place", place, memberCount: null, ...more });
+    return server;
+  };
+
+  it("leads to the place, says that guests read along and can be hidden", async () => {
+    const server = ofPlace({ guests: true });
+    await open(server);
+    expect(
+      screen.getByRole("link", { name: "Zum Projekt" }).getAttribute("href"),
+    ).toBe("/workspaces/w/projekte/p");
+    expect(screen.getByText(/auch Gäste des Projekts mit/)).toBeTruthy();
+    expect(
+      screen.queryByRole("menuitem", { name: "Mitglieder", hidden: true }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Ausblenden", hidden: true }),
+    );
+    await wait(300);
+    expect(server.api.hide).toHaveBeenCalledWith(CHANNEL, true);
+    expect(
+      screen.getByRole("menuitem", { name: "Einblenden", hidden: true }),
+    ).toBeTruthy();
+  });
+
+  it("gives whoever may only read the reason in place of the field", async () => {
+    await open(ofPlace({ canWrite: false, guests: false }));
+    expect(screen.queryByRole("textbox", { name: /^Nachricht an/ })).toBeNull();
+    expect(screen.getByText(/Recht zu kommentieren/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Beitreten" })).toBeNull();
+    expect(screen.queryByText(/Gäste/)).toBeNull();
+  });
+});
+
 describe("a thread beside its channel", () => {
   const T = "00000000-0000-4000-8000-00000000000a";
   const U = "00000000-0000-4000-8000-00000000000b";

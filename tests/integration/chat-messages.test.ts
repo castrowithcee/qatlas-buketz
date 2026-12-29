@@ -763,7 +763,15 @@ describe("what is unread", () => {
     });
     expect(
       await listChatReadStates(as("ben"), ws.own, [id, randomUUID()]),
-    ).toEqual([{ channelId: id, readPosition: 4, lastPosition: 5, unread: 1 }]);
+    ).toEqual([
+      {
+        channelId: id,
+        readPosition: 4,
+        lastPosition: 5,
+        unread: 1,
+        hidden: false,
+      },
+    ]);
     // Nobody else learns of it, and nobody sets it for somebody else.
     expect(
       acting(

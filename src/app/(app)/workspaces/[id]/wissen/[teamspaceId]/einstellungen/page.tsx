@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
+import { PlaceChatSetting } from "@/app/_ui/chat/place-chat-setting";
 import { DeleteSetting } from "@/app/_ui/delete-place";
 import { TeamspaceShareButton } from "@/app/_ui/public-share-section";
 import { SettingRow, TextSetting } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { readAuthEnv } from "@/lib/auth/config";
+import { getPlaceChat } from "@/lib/chat";
 import { hasPlacePermission } from "@/lib/permissions";
 import { getPublication } from "@/lib/shares";
 import {
@@ -49,10 +51,10 @@ export default async function TeamspaceSettingsPage({
     place: { kind: "teamspace" as const, id: teamspaceId },
     version,
   };
-  const publication = await getPublication(actor, {
-    kind: "teamspace",
-    id: teamspaceId,
-  });
+  const [publication, chat] = await Promise.all([
+    getPublication(actor, { kind: "teamspace", id: teamspaceId }),
+    getPlaceChat(actor, place.place),
+  ]);
   const share = publication.status === "ok" ? publication.share : null;
   const isOff =
     publication.status === "ok" && publication.refused === "switched_off";
@@ -98,6 +100,15 @@ export default async function TeamspaceSettingsPage({
         </p>
         <TeamspaceShareButton teamspace={{ id: teamspaceId, name }} />
       </section>
+      {chat?.canSwitch && (
+        <PlaceChatSetting
+          workspaceId={id}
+          place={place.place}
+          archived={archived}
+          on={chat.channel !== null}
+          wasOn={chat.switchedOff !== null}
+        />
+      )}
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Teamspace auflösen</h2>
         <ArchiveSetting
