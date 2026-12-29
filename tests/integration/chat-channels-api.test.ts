@@ -294,6 +294,11 @@ describe("channels over the API", () => {
     );
     await expectStatus(call("GET", `${candidates}a`, as("guest")), 403);
     await expectStatus(call("GET", candidates, as("anna")), 400);
+    // Otherwise the guest has a channel in the tests that follow.
+    await expectStatus(
+      call("DELETE", `${channel}/members/${ids.guest}`, as("anna")),
+      204,
+    );
   });
 
   it("takes no token, whatever its account may do", async () => {

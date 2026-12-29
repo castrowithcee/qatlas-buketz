@@ -690,7 +690,8 @@ describe("reading on", () => {
     expect(await listChatHeads(as("ben"), ws.own)).toContainEqual({
       channelId: id,
       seq: 6,
-      readPosition: 0,
+      // Not in it.
+      readPosition: null,
     });
   });
 
