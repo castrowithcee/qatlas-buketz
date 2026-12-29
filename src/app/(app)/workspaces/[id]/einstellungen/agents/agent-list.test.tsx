@@ -46,8 +46,7 @@ it("says what an agent reaches, what its token misses and that nobody is respons
   render(
     <WorkspaceAgentList
       workspaceId="w"
-      accountId="me"
-      people={[{ id: "me", name: "Ich" }]}
+      account={{ id: "me", name: "Ich" }}
       agents={[agent]}
       most={{ requests: 10, changes: 10, concurrent: 10 }}
       today="2027-02-03"

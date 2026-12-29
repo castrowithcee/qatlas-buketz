@@ -11,7 +11,7 @@ import type { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropUnsent } from "@/app/_ui/use-save";
 import { findMentions } from "@/lib/notifications/mentions";
-import { mentionableAction } from "@/app/_ui/editor/actions";
+import { findPeopleAction } from "@/app/_ui/people-actions";
 import { addCommentAction, changeCommentAction } from "../comment-actions";
 import { commentItem, type CommentItem } from "@/app/_ui/comments/comment-data";
 import { CommentList } from "./comment-list";
@@ -31,7 +31,9 @@ vi.mock("../comment-actions", () => ({
 }));
 vi.mock("@/app/_ui/editor/actions", () => ({
   loadTaskTitlesAction: vi.fn(async () => []),
-  mentionableAction: vi.fn(async () => []),
+}));
+vi.mock("@/app/_ui/people-actions", () => ({
+  findPeopleAction: vi.fn(async () => ({ items: [], next: null })),
 }));
 vi.mock("../../einstellungen/papierkorb/actions", () => ({
   restoreTaskAction: vi.fn(),
@@ -71,8 +73,11 @@ const show = (canComment: boolean, shown = item) =>
       draft="d0"
     />,
   );
+/** The editor has the same name once it is loaded. */
 const field = () =>
-  screen.getByLabelText<HTMLTextAreaElement>(/Neuer Kommentar/);
+  screen.getByLabelText<HTMLTextAreaElement>(/Neuer Kommentar/, {
+    selector: "textarea",
+  });
 
 describe("CommentList", () => {
   it("names token and account, cleans the Markdown and offers a reader no input", () => {
@@ -240,7 +245,10 @@ describe("CommentList with the editor", () => {
   });
 
   it("offers people after @ in the editor and writes the mention", async () => {
-    vi.mocked(mentionableAction).mockResolvedValue([anna]);
+    vi.mocked(findPeopleAction).mockResolvedValue({
+      items: [{ ...anna, email: null, groups: [], external: false }],
+      next: null,
+    });
     const outer = vi.fn();
     render(
       <div onKeyDown={outer}>

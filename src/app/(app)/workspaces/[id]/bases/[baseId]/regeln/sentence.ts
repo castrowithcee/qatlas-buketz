@@ -9,6 +9,7 @@ import type {
 } from "@/lib/automations/base-rules";
 import type { AutomationRunStatus } from "@/lib/automations/rules";
 import type { BaseFieldType, FieldType, FieldValue } from "@/lib/fields/value";
+import type { PeopleScope } from "@/lib/people/rules";
 
 /** The parts of a rule of a base in words. Without server code. */
 
@@ -19,6 +20,8 @@ export type RuleField = {
   /** What its values are, of a formula its results. Null: a rule can only tell that it changed. */
   type: BaseFieldType | null;
   options: Named[];
+  /** From whom a person is chosen. The options are then only those whose names are known. */
+  people?: PeopleScope;
   /** Has a state without a value. */
   canEmpty: boolean;
   watched: boolean;
@@ -37,6 +40,7 @@ export type RuleTable = { id: string; name: string; fields: RuleField[] };
 export type RuleContext = {
   tables: RuleTable[];
   projects: Named[];
+  /** Whom the rules name, as far as they see the base. */
   people: Named[];
   webhooks: Named[];
 };

@@ -7,7 +7,7 @@ import { Select } from "@/app/_ui/choice";
 import { DateField } from "@/app/_ui/date-field";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
-import { personOptions, valueOptions } from "@/app/_ui/value-options";
+import { valueOptions } from "@/app/_ui/value-options";
 import { quickAddAction } from "./actions";
 import type { Presets } from "./presets";
 import type { Choice, QuickAddOptions } from "./values";
@@ -56,7 +56,7 @@ export function QuickAdd({
     "section",
     "priority",
     "deadline.date",
-    ...(options.assignees.length > 0 ? ["assignee"] : []),
+    ...(options.assignees ? ["assignee"] : []),
     ...options.required.map(({ name }) => name),
   ];
   return (
@@ -100,7 +100,8 @@ export function QuickAdd({
                 : value(control.name)
             }
             options={control.choices}
-            people={control.choices}
+            people={[...(control.choices ?? []), ...(options.people ?? [])]}
+            scope={control.people}
             empty="Bitte wählen"
             required
           />
@@ -123,11 +124,11 @@ export function QuickAdd({
                 defaultValue={value("section")}
               />
             )}
-            {options.assignees.length > 0 && (
+            {options.assignees && (
               <Select
                 label="Zuständig"
                 name="assignee"
-                options={personOptions(options.assignees)}
+                people={{ scope: options.assignees, known: options.people }}
                 empty="Niemand"
                 defaultValue={value("assignee")}
               />

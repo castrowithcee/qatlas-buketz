@@ -19,14 +19,7 @@ export function TaskMenus({
     <TaskMenusProvider
       workspaceId={place.workspaceId}
       statuses={statusChoices(source)}
-      people={Object.fromEntries(
-        Object.entries(place.projects).map(([id, { members }]) => [
-          id,
-          members
-            .filter(({ assignable }) => assignable)
-            .map(({ id, name }) => ({ id, name })),
-        ]),
-      )}
+      people={source.people}
     >
       {children}
     </TaskMenusProvider>

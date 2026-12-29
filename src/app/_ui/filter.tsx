@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "./button";
 import { controlClass } from "./choice";
 import { DateField } from "./date-field";
+import type { PeopleChoice } from "./people-search";
 import type { SignKind } from "./symbol";
 import type { ValueChoice } from "./value-options";
 
@@ -11,8 +12,8 @@ export type FilterGroup = {
   id: string;
   name: string;
   options: ValueChoice[];
-  /** The options are accounts, apart from those for oneself and nobody. */
-  isPeople?: boolean;
+  /** The options are the accounts whose names are known, apart from those for oneself and nobody. All others are searched. */
+  people?: Omit<PeopleChoice, "known">;
   /** What the options are, if they have a symbol. */
   kind?: SignKind;
   /** Only one value applies. */

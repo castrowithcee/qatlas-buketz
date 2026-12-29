@@ -10,7 +10,6 @@ import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
   NOTIFICATION_EVENTS,
-  PERSON_NAME_MAX_LENGTH,
   PUSH_DEVICE_NAME_MAX_LENGTH,
   WATCH_STATES,
   WORKSPACE_EVENTS,
@@ -22,6 +21,7 @@ import { actorSchema, shortIdField, taskParamsSchema } from "./aufgaben";
 import { baseEntryParamsSchema } from "./base-entries";
 import { pageParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
+import { peopleSearch } from "./people-search";
 
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
@@ -263,10 +263,7 @@ export const mentionableListQuerySchema = listQuery(
   PERSON_FIELDS,
   PERSON_FIELDS,
 ).extend({
-  name: z.string().max(PERSON_NAME_MAX_LENGTH).optional().meta({
-    description:
-      "Only people whose name contains this text, in upper or lower case.",
-  }),
+  name: peopleSearch(" or in the name of a group"),
 });
 export const mentionableListSchema = z.object({
   data: z.array(z.object(personShape).partial()),

@@ -31,7 +31,7 @@ import type { TokenExpiry } from "@/lib/tokens/expiry";
 import { listAuditContents, listAuditLines } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { TokenLevel } from "@/lib/tokens/levels";
-import { addGroupMember, listGroupMemberCandidates } from "@/lib/groups";
+import { addGroupMember } from "@/lib/groups";
 import { getInstructions, saveInstructions } from "@/lib/instructions";
 import { listNotifications } from "@/lib/notifications";
 import {
@@ -39,8 +39,13 @@ import {
   changePlaceMemberRole,
   removePlaceMember,
 } from "@/lib/places";
-import { changeProject, getProjectChoices } from "@/lib/projects";
-import { getSearchChoices } from "@/lib/search/choices";
+import {
+  checkPeople,
+  findPeople,
+  findWorkspacePeople,
+  type PeopleScope,
+} from "@/lib/people";
+import { changeProject } from "@/lib/projects";
 import {
   changeTask,
   createTask,
@@ -996,10 +1001,6 @@ describe("an agent of the workspace where it shows", () => {
   it("is offered and counted with no people, and marked among them", async () => {
     const agent = await newAgent();
     await give(agent, "project_editor");
-    const people = (await getSearchChoices(actor("member"))).people;
-    expect(people.map(({ id }) => id)).not.toContain(agent.account);
-    const choices = await getProjectChoices(actor("member"), ws.own);
-    expect(choices!.people.map(({ id }) => id)).not.toContain(agent.account);
     // The chat of a place says when guests read along. The only guest here has no place.
     expect(
       acting(
@@ -1011,14 +1012,46 @@ describe("an agent of the workspace where it shows", () => {
     sql(
       `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${group}')`,
     );
-    const candidates = await listGroupMemberCandidates(
-      actor("owner"),
-      ws.own,
-      group,
-    );
-    expect(candidates!.map(({ userId }) => userId)).not.toContain(
-      agent.account,
-    );
+    // Whatever offers, filters by or finds people.
+    const scopes: PeopleScope[] = [
+      { kind: "viewers", at: { placeIds: [team.project] } },
+      { kind: "assignees", at: { placeIds: [team.project] } },
+      { kind: "project_lead", projectId: team.project },
+      { kind: "project_filter", workspaceId: ws.own },
+      { kind: "search_filter" },
+      { kind: "place_access", placeId: team.teamspace },
+      { kind: "group_member", groupId: group },
+      { kind: "agent_responsible", workspaceId: ws.own },
+      { kind: "handover", workspaceId: ws.own },
+      { kind: "inspection", workspaceId: ws.own },
+    ];
+    for (const scope of scopes) {
+      const found = await findPeople(actor("owner"), scope, {
+        limit: 100,
+        byName: true,
+      });
+      expect(found?.items.map(({ id }) => id) ?? [], scope.kind).not.toContain(
+        agent.account,
+      );
+      expect(
+        await checkPeople(actor("owner"), scope, [agent.account]),
+        scope.kind,
+      ).toEqual([]);
+    }
+    const responsible = {
+      kind: "agent_responsible",
+      workspaceId: ws.own,
+    } as const;
+    expect(
+      (await checkPeople(actor("owner"), responsible, [ids.colleague])).length,
+    ).toBe(1);
+    expect(
+      await findPeople(actor("member"), responsible, { limit: 5 }),
+    ).toBeNull();
+    const known = await findWorkspacePeople(actor("owner"), ws.own, {
+      limit: 100,
+    });
+    expect(known!.items.map(({ id }) => id)).not.toContain(agent.account);
     const access = await listAccessPeople(actor("owner"), ws.own, {
       limit: 100,
       after: null,

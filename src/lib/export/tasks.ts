@@ -5,8 +5,8 @@ import type { CsvDelimiter } from "@/lib/import";
 import { hasProjectPermission } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import {
-  getTaskView,
   listOutsidePeople,
+  listProjectPeople,
   listTasksPage,
   type ListField,
   type TaskCursor,
@@ -83,9 +83,9 @@ export async function exportTasks(
     return null;
   }
   const workspace = await getWorkspaceCatalogs(actor, project.workspaceId);
-  const view = await getTaskView(actor, projectId, null);
+  const people = await listProjectPeople(actor, projectId);
   const outside = await listOutsidePeople(actor, projectId);
-  if (!workspace || !view || !outside) return null;
+  if (!workspace || !people || !outside) return null;
   const bound = await getProjectFields(actor, projectId, "task");
   const fields = bound.map(({ fieldId, name, type }) => ({
     id: fieldId,
@@ -96,7 +96,7 @@ export async function exportTasks(
     status: byId(workspace.catalogs.statuses),
     type: byId(workspace.catalogs["task-types"]),
     label: byId(workspace.catalogs.labels),
-    person: byId([...view.people, ...outside]),
+    person: byId([...people, ...outside]),
     option: byId(bound.flatMap(({ options }) => options)),
   };
 

@@ -19,6 +19,7 @@ import {
   type PagesMoveRefusal,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
+import { checkPeople } from "@/lib/people";
 import { hasWorkspacePermission } from "@/lib/permissions";
 import {
   findHandoverCandidate,
@@ -33,6 +34,7 @@ import type { PlaceReader } from "@/lib/places/target";
 import type { EndingShares } from "@/lib/shares";
 import type { PublicChange } from "@/lib/shares/public-moving";
 import { COPY_ONLY } from "./copy-instead";
+import { readHolder } from "./holder-choice";
 import { shownFiles, type ShownFiles } from "./moving-files";
 import { PAGES_RESTRICTED, PAGES_STAY } from "./page-locked";
 
@@ -284,17 +286,35 @@ export async function handoverSetupAction(
 export async function findManagerAction(
   workspaceId: string,
   kind: HandoverKind,
-  email: string,
+  /** Who was chosen, see HolderChoice, or an address. */
+  who: string,
 ): Promise<{ candidate: HandoverCandidate } | { error: string }> {
   const actor = await actorOf();
   if (!actor) return { error: SIGNED_OUT };
+  const chosen = readHolder(String(who));
+  const scope = { kind: "handover" as const, workspaceId: String(workspaceId) };
+  // Only whom a search finds: otherwise an id would tell a name.
+  const [person] =
+    chosen.kind === "user" ? await checkPeople(actor, scope, [chosen.id]) : [];
+  if (chosen.kind !== "typed" && !person) {
+    return { error: PLACE_REFUSALS.unknown_manager };
+  }
   const result = await findHandoverCandidate(
     actor,
-    String(workspaceId),
-    String(email),
+    scope.workspaceId,
+    person ? { accountId: person.id } : String(who),
     kindOf(kind),
   );
-  if (result.status === "ok") return { candidate: result.candidate };
+  if (result.status === "ok") {
+    const { candidate } = result;
+    return {
+      candidate: {
+        ...candidate,
+        email: candidate.email ?? person?.email ?? null,
+      },
+    };
+  }
+  if (person) return { error: PLACE_REFUSALS.unknown_manager };
   return {
     error:
       result.status === "not_workspace_member"

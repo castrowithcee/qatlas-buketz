@@ -7,8 +7,8 @@ import {
   getBaseTable,
   listBaseFieldOptions,
   listBaseFields,
-  listBaseMembers,
   listLackingBaseFields,
+  nameBasePeople,
   type BaseField,
 } from "@/lib/bases";
 import { FIRST_FIELD_TYPES } from "@/lib/bases/fields";
@@ -17,6 +17,7 @@ import { getFormulaFields } from "@/lib/bases/formula-editing";
 import { hasOptions } from "@/lib/fields/value";
 import { FormulaSchema } from "@/lib/formulas";
 import { loadRules } from "../../../regeln/rule-data";
+import { defaultPeople } from "../data";
 import { linkText, lookupText } from "./field-text";
 import type { People, ShownField } from "./types";
 
@@ -84,7 +85,7 @@ export async function loadShownFields(
   actor: Actor,
   baseId: string,
   tableId: string,
-  /** The options and whom a default can name are only for who may change them. */
+  /** The options and whom the defaults name are only for who may change them. */
   manages: boolean,
 ): Promise<{ fields: ShownField[]; people: People } | null> {
   const page = await listBaseFields(actor, baseId, tableId, {
@@ -92,8 +93,9 @@ export async function loadShownFields(
     after: null,
   });
   if (!page) return null;
-  // Only whom the base already shows can be chosen as a default here.
-  const members = manages ? await listBaseMembers(actor, baseId) : null;
+  const people = manages
+    ? await nameBasePeople(actor, baseId, [], defaultPeople(page.items))
+    : [];
   const lacking = await listLackingBaseFields(actor, baseId, tableId);
   const reached = page.items.some(({ formula }) => formula?.text)
     ? await getFormulaFields(actor, baseId, tableId)
@@ -140,11 +142,5 @@ export async function loadShownFields(
           : [],
     })),
   );
-  return {
-    fields,
-    people:
-      members?.status === "ok"
-        ? members.members.map(({ userId, name }) => ({ id: userId, name }))
-        : [],
-  };
+  return { fields, people: people.map(({ id, name }) => ({ id, name })) };
 }

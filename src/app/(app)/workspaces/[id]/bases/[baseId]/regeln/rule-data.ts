@@ -7,9 +7,10 @@ import {
   type BaseAutomation,
   type BaseAutomationRun,
 } from "@/lib/automations";
-import { listBasePeople, type BaseTable } from "@/lib/bases";
+import { nameBasePeople, type BaseTable } from "@/lib/bases";
 import { comparedAs, isMoment } from "@/lib/bases/entry";
 import { hasOptions, holdsNoValue, isComputed } from "@/lib/fields/value";
+import type { PeopleScope } from "@/lib/people/rules";
 import { hasProjectPermission } from "@/lib/permissions";
 import { listProjects } from "@/lib/projects";
 import { listBaseWebhooks } from "@/lib/webhooks";
@@ -75,7 +76,19 @@ export async function loadRules(
   const [fields, projects, accounts, webhooks] = await Promise.all([
     Promise.all(tables.map(({ id }) => loadFields(actor, baseId, id))),
     listProjects(actor, workspaceId),
-    listBasePeople(actor, baseId, []),
+    nameBasePeople(
+      actor,
+      baseId,
+      [],
+      // Of all values only the ids of accounts find somebody.
+      result.items
+        .flatMap(({ trigger, action }) => [
+          "value" in trigger ? trigger.value : null,
+          action.type === "set_field" ? action.value : null,
+          "accountId" in action ? action.accountId : null,
+        ])
+        .filter((value) => typeof value === "string"),
+    ),
     listBaseWebhooks(actor, baseId),
   ]);
   if (webhooks.status !== "ok") return webhooks.status;
@@ -87,18 +100,25 @@ export async function loadRules(
     ),
   );
   const named = ({ id, name }: { id: string; name: string }) => ({ id, name });
+  const people = accounts.map(named);
   // A person field offers who sees the base, as everywhere in it.
-  const people = accounts.filter(({ member }) => member).map(named);
+  const peopleScope: PeopleScope = {
+    kind: "viewers",
+    at: { placeIds: [baseId] },
+  };
   const choices: RuleChoices = {
     tables: tables.map((table, at) => ({
       ...named(table),
       fields: (fields[at] ?? []).map((field) => {
         const read = ruleField(field);
-        return field.type === "person" ? { ...read, options: people } : read;
+        return field.type === "person"
+          ? { ...read, options: people, people: peopleScope }
+          : read;
       }),
     })),
     projects: projects.filter((_, at) => editable[at]).map(named),
     people,
+    peopleScope,
     webhooks: webhooks.items.map(({ id, url }) => ({ id, name: url })),
     taken: Object.fromEntries(
       result.items.flatMap(({ id, trigger }) =>

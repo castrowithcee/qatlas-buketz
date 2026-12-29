@@ -2,7 +2,7 @@
 
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { loadMyTasks, placeOwnTasks } from "../../../aufgaben/data";
-import { loadViewSource } from "../aufgaben/list-data";
+import { loadViewSource, withPeopleOf } from "../aufgaben/list-data";
 import { projectIdOf } from "../aufgaben/place";
 import { statusOf } from "../aufgaben/task-facts";
 import { sessionActor } from "../aufgaben/task-request";
@@ -40,11 +40,13 @@ export async function dayTasksAction(
     source = (await loadViewSource(who, workspaceId, projectId))?.source;
   }
   if (!source) return null;
+  const params = new URLSearchParams(String(query));
+  source = await withPeopleOf(who, source, [params]);
   const found = await loadDay(
     who,
     projectId === null ? { workspaceId } : { projectId },
     source,
-    readView(new URLSearchParams(String(query)), source),
+    readView(params, source),
     day,
     await getTimeZone(who),
     Number.isSafeInteger(first) && first > 0 ? first : 0,

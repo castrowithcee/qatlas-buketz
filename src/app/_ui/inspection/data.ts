@@ -3,8 +3,8 @@ import type { Actor } from "@/lib/auth/actor";
 import {
   getInspectionSettings,
   inspectionDenied,
+  listFormerMembersToInspect,
   listInspections,
-  listMembersToInspect,
 } from "@/lib/inspection";
 import { barOf, type InspectionBar } from "@/lib/inspection/text";
 import { todayIn } from "@/lib/tasks/calendar-days";
@@ -15,27 +15,21 @@ export const dayText = (at: string, timeZone: string) =>
   );
 
 /**
- * Whom the actor can look into, those who have left marked by the day, which also tells several deleted
- * accounts apart. `former`: their marked names by id.
+ * Who has left and whose area the actor can still look into, marked by the day, which also tells several deleted accounts
+ * apart. `names`: their marked names by id.
  */
-export async function loadMembersToInspect(
+export async function loadFormerMembers(
   actor: Actor,
   workspaceId: string,
   timeZone: string,
 ) {
-  const members = (await listMembersToInspect(actor, workspaceId)).map(
-    (member) =>
-      member.leftAt
-        ? {
-            ...member,
-            name: `${member.name} (ausgeschieden am ${dayText(member.leftAt, timeZone)})`,
-          }
-        : member,
+  const former = (await listFormerMembersToInspect(actor, workspaceId)).map(
+    (member) => ({
+      ...member,
+      name: `${member.name} (ausgeschieden am ${dayText(member.leftAt, timeZone)})`,
+    }),
   );
-  const former = new Map(
-    members.flatMap(({ id, name, leftAt }) => (leftAt ? [[id, name]] : [])),
-  );
-  return { members, former };
+  return { former, names: new Map(former.map(({ id, name }) => [id, name])) };
 }
 
 /** What the form needs that opens an area. */
@@ -59,13 +53,13 @@ export async function loadInspections(actor: Actor, workspaceId: string) {
     getTimeZone(actor),
   ]);
   const { accountId } = actor;
-  const { members, former } = await loadMembersToInspect(
+  const { former, names } = await loadFormerMembers(
     actor,
     workspaceId,
     timeZone,
   );
   const bars: InspectionBar[] = inspections.map((one) => {
-    const name = one.member && former.get(one.member.id);
+    const name = one.member && names.get(one.member.id);
     return barOf(name ? { ...one, member: { ...one.member!, name } } : one, {
       accountId,
       timeZone,
@@ -85,5 +79,5 @@ export async function loadInspections(actor: Actor, workspaceId: string) {
           ),
         }
       : null;
-  return { denied, settings, timeZone, bars, opening, members };
+  return { denied, settings, timeZone, bars, opening, former };
 }

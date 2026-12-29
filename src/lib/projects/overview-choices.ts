@@ -1,14 +1,12 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { FieldOption, FieldType } from "@/lib/fields";
-import { IS_TEAM_PROJECT, type ProjectLead } from "./index";
+import { IS_TEAM_PROJECT } from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What the projects of the team that the actor sees can be filtered and grouped by, besides their status. */
 export type ProjectChoices = {
-  /** Members, own or through a group, leads and whom a field of a project names, by name. */
-  people: ProjectLead[];
   /** The responsible groups, by name. */
   groups: { id: string; name: string }[];
   /** The custom fields of the projects themselves, not of their tasks. */
@@ -21,6 +19,24 @@ export type ProjectChoices = {
     options: FieldOption[];
   }[];
 };
+
+/**
+ * SQL that selects "id", the accounts that the projects of the team in the workspace name as people: members, own or
+ * through a group, leads and those in a field of a project.
+ */
+export const projectPeopleSql = (workspaceId: string) =>
+  `WITH own AS MATERIALIZED (SELECT id, lead_id FROM project
+                              WHERE workspace_id = ${workspaceId} AND ${IS_TEAM_PROJECT})
+   SELECT m.user_id AS id FROM own JOIN place_member m ON m.place_id = own.id
+   UNION
+   SELECT gm.user_id FROM own
+     JOIN place_group pg ON pg.place_id = own.id
+     JOIN account_group_member gm ON gm.group_id = pg.group_id
+   UNION
+   SELECT lead_id FROM own WHERE lead_id IS NOT NULL
+   UNION
+   SELECT v.account_id FROM own JOIN field_value v ON v.project_id = own.id
+    WHERE v.account_id IS NOT NULL`;
 
 /**
  * Read as sets over all projects of the workspace; row level security decides which those are. Null
@@ -37,27 +53,6 @@ export function getProjectChoices(
       [workspaceId],
     );
     if (!member.rows[0]!.allowed) return null;
-    const people = await client.query<ProjectLead>(
-      `WITH own AS MATERIALIZED (SELECT id, lead_id FROM project
-                                WHERE workspace_id = $1 AND ${IS_TEAM_PROJECT})
-       SELECT u.id, u.name
-         FROM auth_user u
-        WHERE u.id IN (
-              SELECT m.user_id FROM own JOIN place_member m ON m.place_id = own.id
-              UNION
-              SELECT gm.user_id FROM own
-                JOIN place_group pg ON pg.place_id = own.id
-                JOIN account_group_member gm ON gm.group_id = pg.group_id
-              UNION
-              SELECT lead_id FROM own WHERE lead_id IS NOT NULL
-              UNION
-              SELECT v.account_id FROM own
-                JOIN field_value v ON v.project_id = own.id
-               WHERE v.account_id IS NOT NULL)
-          AND NOT u.is_agent
-        ORDER BY lower(u.name), u.id`,
-      [workspaceId],
-    );
     const groups = await client.query<{ id: string; name: string }>(
       `SELECT g.id, g.name
          FROM account_group g
@@ -82,6 +77,6 @@ export function getProjectChoices(
         ORDER BY lower(f.name), f.id`,
       [workspaceId],
     );
-    return { people: people.rows, groups: groups.rows, fields: fields.rows };
+    return { groups: groups.rows, fields: fields.rows };
   });
 }

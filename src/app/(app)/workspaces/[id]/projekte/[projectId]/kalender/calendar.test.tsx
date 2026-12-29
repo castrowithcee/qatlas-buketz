@@ -152,11 +152,7 @@ const view = (
         options={{ ...DEFAULT_VIEW, presentation: "calendar", view: "v" }}
         more={more}
         canEdit={canEdit}
-        quickAdd={
-          canEdit && !mine
-            ? { required: [], assignees: [], priorities: [] }
-            : null
-        }
+        quickAdd={canEdit && !mine ? { required: [], priorities: [] } : null}
         addTo={mine ? [{ id: "p", name: "Projekt" }] : []}
       />
       <UndoHost />
@@ -387,7 +383,7 @@ describe("the menu of a day", () => {
   it("asks for the project over several of them, the day is filled in", async () => {
     actions.myTaskFormAction.mockResolvedValue({
       status: "ok",
-      options: { required: [], assignees: [], priorities: [] },
+      options: { required: [], priorities: [] },
       sections: [],
     });
     render(view(month({}), { mine: true }));

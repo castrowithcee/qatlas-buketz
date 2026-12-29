@@ -26,6 +26,7 @@ import {
 } from "./access-actions";
 import { AppAccessSheet } from "./access-sheet";
 import { selectOf } from "@/app/_ui/select-test";
+import { finderOf, pickPerson, WithPeople } from "../people-test";
 
 vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
@@ -88,7 +89,7 @@ const listOf = (
   isPublished: true,
   isArchived: false,
   takesGroups: true,
-  groups: ["Vertrieb"],
+  groups: [{ id: "sales", name: "Vertrieb" }],
   canInvite: true,
   opening: { isPublic: false, refused: null, limits: null, editLinks: null },
   bots: {
@@ -109,11 +110,13 @@ async function show(list: AppAccessList | null) {
     list ? answer(list) : answer(null, "Weg.", "error"),
   );
   render(
-    <AppAccessSheet
-      baseId="b"
-      app={{ id: "app", name: "Bestand" }}
-      onClose={() => {}}
-    />,
+    <WithPeople find={finderOf([{ id: "a", name: "Anna" }])}>
+      <AppAccessSheet
+        baseId="b"
+        app={{ id: "app", name: "Bestand" }}
+        onClose={() => {}}
+      />
+    </WithPeople>,
   );
   await settle();
 }
@@ -121,7 +124,7 @@ const target = { baseId: "b", appId: "app", limit: 100 };
 const rows = () =>
   within(screen.getByRole("list", { name: "Zugang" })).getAllByRole("listitem");
 const who = () =>
-  screen.getByRole<HTMLInputElement>("combobox", { name: /E-/ });
+  screen.getByRole("combobox", { name: /^Person( oder Gruppe)?$/ });
 const levelOf = (name: string) =>
   selectOf(
     screen.getByRole("combobox", {
@@ -167,9 +170,9 @@ it("names people, groups and invitations with what they may", async () => {
   });
 });
 
-it("gives access and keeps what was entered when that is refused", async () => {
+it("gives access and keeps who was chosen when that is refused", async () => {
   await show(listOf([]));
-  fireEvent.change(who(), { target: { value: "anna@example.test" } });
+  await pickPerson(who(), "Anna");
   fireEvent.change(selectOf(screen.getByRole("combobox", { name: "Zugang" })), {
     target: { value: "edit" },
   });
@@ -182,17 +185,17 @@ it("gives access and keeps what was entered when that is refused", async () => {
   );
   await submit();
   expect(screen.getByRole("alert").textContent).toBe("Nein.");
-  expect(who().value).toBe("anna@example.test");
+  expect(selectOf(who()).value).toBe("a");
   vi.mocked(giveAppAccessAction).mockResolvedValueOnce(
     answer(listOf([anna]), "Anna hat jetzt Zugang."),
   );
   await submit();
   expect(giveAppAccessAction).toHaveBeenLastCalledWith({
     ...target,
-    who: "anna@example.test",
+    who: "a",
     level: "edit",
   });
-  expect(who().value).toBe("");
+  expect(selectOf(who()).value).toBe("");
   expect(rows()).toHaveLength(2);
 });
 
@@ -246,7 +249,7 @@ it("says that access waits for the app to be published", async () => {
 
 it("neither offers nor names groups over a personal base", async () => {
   await show(listOf([anna], { takesGroups: false, groups: [] }));
-  expect(who().placeholder).toBe("E-Mail-Adresse");
+  expect(who().textContent).toBe("Person suchen");
   fireEvent.click(
     screen.getByRole("button", { name: "Anna den Zugriff entziehen" }),
   );

@@ -35,6 +35,7 @@ import type {
   ProjectOrder,
   ProjectSort,
 } from "@/lib/projects/overview-rules";
+import type { PeopleScope } from "@/lib/people/rules";
 import { PROJECT_VIEW_PRESENTATIONS } from "@/lib/views/rules";
 
 /**
@@ -48,7 +49,10 @@ export type ProjectSource = {
   me: string;
   /** The project statuses, not those of tasks. */
   statuses: CatalogEntry[];
+  /** Those whose names are known: whom the filters choose by, and whom the shown projects name. */
   people: Choice[];
+  /** By whom the projects can be filtered. */
+  peopleScope: PeopleScope;
   /** The groups responsible for a project. */
   groups: Choice[];
   /** The custom fields of the projects. */
@@ -107,6 +111,7 @@ const ARCHIVED_ONLY = "nur-archivierte";
 
 function filterGroups(source: ProjectSource): FilterGroup[] {
   const { statuses, people, groups, fields } = source;
+  const from = { scope: source.peopleScope };
   return [
     {
       ...builtIn(["status"])[0]!,
@@ -117,9 +122,14 @@ function filterGroups(source: ProjectSource): FilterGroup[] {
     },
     {
       ...builtIn(["leitung"])[0]!,
+      people: from,
       options: [ME_CHOICE, { id: NOBODY, name: "Ohne Leitung" }, ...people],
     },
-    { ...builtIn(["beteiligt"])[0]!, options: [ME_CHOICE, ...people] },
+    {
+      ...builtIn(["beteiligt"])[0]!,
+      people: from,
+      options: [ME_CHOICE, ...people],
+    },
     {
       ...builtIn(["verantwortlich"])[0]!,
       options: [...groups, { id: NO_VALUE, name: "Ohne Gruppe" }],
@@ -142,7 +152,7 @@ function filterGroups(source: ProjectSource): FilterGroup[] {
         { id: ARCHIVED_ONLY, name: "Nur archivierte" },
       ],
     },
-    ...fields.map((field) => fieldFilterGroup(people, field)),
+    ...fields.map((field) => fieldFilterGroup(people, field, from)),
   ];
 }
 

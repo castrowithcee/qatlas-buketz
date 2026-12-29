@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { conditionText, filterText, type ConditionField } from "./conditions";
 import type { DisplayChoices, DisplayOptions } from "./display-options";
 import { ViewBar } from "./view-bar";
 import { FilterChips, ViewMenus } from "./view-menus";
+import { finderOf, WithPeople } from "./people-test";
 import { selectOf } from "@/app/_ui/select-test";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -90,7 +92,13 @@ const read = (address: string): DisplayOptions => {
 };
 
 /** The bar as a page has it, whose address holds what was chosen last. */
-function Host({ start = NONE }: { start?: DisplayOptions }) {
+function Host({
+  start = NONE,
+  more = [],
+}: {
+  start?: DisplayOptions;
+  more?: ConditionField[];
+}) {
   const [options, setOptions] = useState(start);
   router.replace.mockImplementation((address: string) =>
     setOptions(read(address)),
@@ -99,7 +107,7 @@ function Host({ start = NONE }: { start?: DisplayOptions }) {
     <ViewBar
       path=""
       act={vi.fn()}
-      choices={choices}
+      choices={{ ...choices, conditions: [...fields, ...more] }}
       query={(all) => `?${encodeURIComponent(JSON.stringify(all))}`}
       options={options}
       items={[]}
@@ -175,6 +183,57 @@ describe("a condition", () => {
     expect(set().conditions).toEqual([]);
     // The focus has somewhere to be.
     expect(document.activeElement!.textContent).toBe("Filter");
+  });
+
+  it("finds people by typing, and names them before the page does", async () => {
+    const who: ConditionField = {
+      ...field(
+        "wer",
+        "choice",
+        ["eq", "ne"],
+        [
+          { value: "ich", name: "Ich" },
+          { value: "a", name: "Anna" },
+        ],
+      ),
+      people: { scope: { kind: "search_filter" } },
+    };
+    const people = [
+      { id: "a", name: "Anna" },
+      { id: "z", name: "Zoe Lang" },
+    ];
+    render(
+      <WithPeople find={finderOf(people)}>
+        <Host more={[who]} />
+      </WithPeople>,
+    );
+    const popover = screen
+      .getAllByLabelText("Filter")
+      .find((element) => element.hasAttribute("popover"))!;
+    fireEvent(
+      popover,
+      Object.assign(new Event("toggle"), { newState: "open" }),
+    );
+    choose("Filter", "Wer");
+    const search = () =>
+      screen.getByRole("searchbox", { name: "Filter: Wer durchsuchen" });
+    const values = () =>
+      menu("Filter: Wer")
+        .getAllByRole("menuitemcheckbox", { hidden: true })
+        .map((item) => item.textContent);
+    await waitFor(() =>
+      expect(values()).toEqual(["Ich", "AAnna", "ZLZoe Lang"]),
+    );
+    fireEvent.change(search(), { target: { value: "zo" } });
+    // Enter waits for the answer, and takes the person and not a comparison.
+    fireEvent.keyDown(search(), { key: "Enter" });
+    await waitFor(() =>
+      expect(set().conditions).toEqual([when("wer", "eq", "z")]),
+    );
+    expect(values()).toEqual(["ZLZoe Lang"]);
+    expect(
+      screen.getByRole("button", { name: "Filter Wer: Zoe Lang entfernen" }),
+    ).toBeTruthy();
   });
 
   it("reads as words", () => {

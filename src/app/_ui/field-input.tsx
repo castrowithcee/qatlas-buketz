@@ -1,6 +1,7 @@
 import type { FieldValue } from "@/lib/fields";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { Check, controlClass, Select } from "./choice";
+import type { PeopleScope } from "@/lib/people/rules";
 import { DateField } from "./date-field";
 import { personOptions, valueOptions, type ValueChoice } from "./value-options";
 
@@ -20,6 +21,7 @@ export function FieldInput({
   value = null,
   options = [],
   people = [],
+  scope,
   required,
   errorId,
   empty = EMPTY,
@@ -36,8 +38,10 @@ export function FieldInput({
   value?: FieldValue;
   /** Single and multiple choice. Inactive ones are only offered while chosen. */
   options?: FieldChoice[];
-  /** Person. */
+  /** Person: all to choose from, or with `scope` those whose names are known, at least the chosen one. */
   people?: { id: string; name: string }[];
+  /** From whom somebody chooses, searched on the server. */
+  scope?: PeopleScope;
   required?: boolean;
   /** Of the element that says why the value is not taken. */
   errorId?: string;
@@ -110,9 +114,14 @@ export function FieldInput({
         {...invalid}
         {...bound}
         empty={empty}
+        people={
+          type === "person" && scope ? { scope, known: people } : undefined
+        }
         options={
           type === "person"
-            ? personOptions(people)
+            ? scope
+              ? []
+              : personOptions(people)
             : type === "single_select"
               ? valueOptions(offered, options)
               : [

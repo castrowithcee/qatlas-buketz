@@ -8,11 +8,14 @@ import {
   listPlaceGroups,
 } from "@/lib/groups";
 import type { Permission } from "@/lib/permissions";
-import { addPersonalMember, listPersonalMembers } from "@/lib/personal/members";
+import {
+  addPersonalMember,
+  listPersonalMembersPage,
+} from "@/lib/personal/members";
 import {
   addProjectMember,
   changeProjectMemberRole,
-  listProjectMembers,
+  listProjectMembersPage,
 } from "@/lib/projects/members";
 import {
   changeRole,
@@ -837,8 +840,11 @@ describe("where a role is offered and shown", () => {
     const place = project("Auswahl");
     const { id } = await own("place", COMMENT);
     const offers = (roles: { id: string }[]) => roles.some((r) => r.id === id);
-    const members = await listProjectMembers(actor("lead"), place);
-    expect(members.status === "ok" && offers(members.roles)).toBe(true);
+    const members = await listProjectMembersPage(actor("lead"), place, {
+      limit: 100,
+      after: null,
+    });
+    expect(offers(members!.roles)).toBe(true);
     const groups = await listPlaceGroups("project", actor("lead"), place);
     expect(groups.status === "ok" && offers(groups.roles)).toBe(true);
     // Who creates a place gives one there as well.
@@ -870,10 +876,16 @@ describe("where a role is offered and shown", () => {
       `SELECT id FROM app.personal WHERE workspace_id = '${ws.own}' AND owner_id = '${ids.anna}'`,
     );
     for (const list of [
-      await listProjectMembers(actor("anna"), mine),
-      await listPersonalMembers(actor("anna"), area),
+      await listProjectMembersPage(actor("anna"), mine, {
+        limit: 100,
+        after: null,
+      }),
+      await listPersonalMembersPage(actor("anna"), area, {
+        limit: 100,
+        after: null,
+      }),
     ]) {
-      expect(list.status === "ok" && list.roles.map((r) => r.id)).toEqual([
+      expect(list!.roles.map((r) => r.id)).toEqual([
         predefined("project_viewer"),
         predefined("project_commenter"),
         predefined("project_editor"),
@@ -931,11 +943,11 @@ ${join(place, "anna", `'${seen.id}'`)}`);
     expect(page).toMatchObject({ denied: "forbidden", grantable: [] });
     expect(page.items.every((it) => it.usage === null)).toBe(true);
     // The names of the members stay complete.
-    const members = await listProjectMembers(actor("guest"), place);
-    expect(
-      members.status === "ok" &&
-        members.members.map((m) => [m.name, m.roleName]),
-    ).toEqual([
+    const members = await listProjectMembersPage(actor("guest"), place, {
+      limit: 100,
+      after: null,
+    });
+    expect(members!.items.map((m) => [m.name, m.roleName])).toEqual([
       ["anna", seen.name],
       [
         "guest",

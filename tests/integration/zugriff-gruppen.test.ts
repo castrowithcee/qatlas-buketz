@@ -30,11 +30,11 @@ import {
   addProjectMember,
   changeProjectMemberRole,
   getProject,
-  listProjectMembers,
+  listProjectMembersPage,
   removeProjectMember,
 } from "@/lib/projects";
 import { listChanges } from "@/lib/sync";
-import { getTaskView } from "@/lib/tasks/view";
+import { listProjectPeople } from "@/lib/tasks/view";
 import { listTeamspaceMembersPage } from "@/lib/teamspaces";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { removeMember } from "@/lib/workspaces/members";
@@ -319,6 +319,7 @@ describe("managing groups", () => {
         lead: false,
       })),
       next: { name: "ben", id: ids.ben },
+      total: 3,
     });
     expect(
       await listGroupMembers(actor("admin"), ws.own, id, {
@@ -465,8 +466,7 @@ describe("a role of a group in a place", () => {
       (await call("POST", `/tasks/${claimed}/claim`, "anna", {})).status,
     ).toBe(201);
     expect(isClaimed(claimed)).toBe(true);
-    const view = await getTaskView(actor("lead"), place, claimed);
-    expect(view!.people).toContainEqual({
+    expect(await listProjectPeople(actor("lead"), place)).toContainEqual({
       id: ids.anna,
       name: "anna",
       assignable: true,
@@ -508,8 +508,13 @@ describe("a role of a group in a place", () => {
       }),
     ).toEqual({ status: "added" });
     expect(may(actor("ben"), place, "edit")).toBe(true);
-    expect(await listProjectMembers(actor("lead"), place)).toMatchObject({
-      members: [
+    expect(
+      await listProjectMembersPage(actor("lead"), place, {
+        limit: 100,
+        after: null,
+      }),
+    ).toMatchObject({
+      items: [
         {
           userId: ids.ben,
           roleId: roles.editor,
@@ -1090,7 +1095,10 @@ describe("who sees groups", () => {
     for (const n of ["admin", "owner", "lead"] as const) {
       expect(await seen(actor(n)), n).toEqual(all);
       expect(
-        (await listGroupMembers(actor(n), ws.own, hidden))!.items,
+        (await listGroupMembers(actor(n), ws.own, hidden, {
+          limit: 100,
+          after: null,
+        }))!.items,
         n,
       ).toHaveLength(1);
     }
@@ -1101,13 +1109,22 @@ describe("who sees groups", () => {
     expect(await getGroup(actor("anna"), ws.own, hidden)).toBeNull();
     // Addresses are for those who manage the groups.
     expect(
-      (await listGroupMembers(actor("anna"), ws.own, visible))!.items,
+      (await listGroupMembers(actor("anna"), ws.own, visible, {
+        limit: 100,
+        after: null,
+      }))!.items,
     ).toMatchObject([{ email: null }, { email: null }]);
     // A guest finds none, not even one who manages a place, and so cannot name one either.
     for (const n of ["stranger", "guest"] as const) {
       expect(await seen(actor(n)), n).toEqual([]);
       expect(await getGroup(actor(n), ws.own, visible), n).toBeNull();
-      expect(await listGroupMembers(actor(n), ws.own, visible), n).toBeNull();
+      expect(
+        await listGroupMembers(actor(n), ws.own, visible, {
+          limit: 100,
+          after: null,
+        }),
+        n,
+      ).toBeNull();
     }
     expect(
       await listGroupCandidates("project", actor("guest"), second),

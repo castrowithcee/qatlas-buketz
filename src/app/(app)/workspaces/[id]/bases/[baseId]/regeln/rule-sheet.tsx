@@ -77,6 +77,7 @@ function FieldCondition({
           empty={PICK}
           options={field.options}
           people={field.options}
+          scope={field.people}
           value={
             field.type === "multi_select"
               ? value
@@ -294,6 +295,7 @@ export function RuleSheet({
               empty={target.canEmpty ? "Kein Wert (leeren)" : PICK}
               options={target.options}
               people={target.options}
+              scope={target.people}
               value={
                 target.type === "multi_select" ? texts : (texts[0] ?? null)
               }
@@ -339,18 +341,20 @@ export function RuleSheet({
         <Select
           label="Person"
           empty={draft.recipient ? undefined : PICK}
-          options={[
-            ...offeredFields(choices, tableId, "person").map((field) => ({
-              id: `field:${field.id}`,
-              name: `Person aus „${field.name}“`,
-            })),
-            ...choices.people.map(({ id, name }) => ({
-              id: `account:${id}`,
-              name,
-            })),
-          ]}
-          value={draft.recipient}
-          onChange={({ target }) => set({ recipient: target.value })}
+          options={offeredFields(choices, tableId, "person").map((field) => ({
+            id: `field:${field.id}`,
+            name: `Person aus „${field.name}“`,
+          }))}
+          people={{ scope: choices.peopleScope, known: choices.people }}
+          value={draft.recipient.replace(/^account:/, "")}
+          onChange={({ target: { value } }) =>
+            set({
+              recipient:
+                value === "" || value.startsWith("field:")
+                  ? value
+                  : `account:${value}`,
+            })
+          }
         />
       )}
       {draft.then === "call_webhook" &&

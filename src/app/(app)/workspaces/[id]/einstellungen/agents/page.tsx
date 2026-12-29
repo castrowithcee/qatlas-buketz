@@ -10,7 +10,6 @@ import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import { todayIn } from "@/lib/tasks/calendar-days";
-import { listMembers } from "@/lib/workspaces/members";
 import { Avatar } from "@/app/_ui/actor";
 import { AppPage } from "@/app/_ui/app-page";
 import { loadInstructions } from "@/app/_ui/instructions/load";
@@ -37,8 +36,7 @@ export default async function WorkspaceAgentsPage({
 
   const actor = await getSessionActor(requestHeaders);
   if (!actor) notFound();
-  const [members, others, most, timeZone] = await Promise.all([
-    listMembers(requestHeaders, id),
+  const [others, most, timeZone] = await Promise.all([
     listMemberAgents(requestHeaders, id),
     getInstanceSetting("api.limits"),
     getTimeZone(actor),
@@ -113,11 +111,7 @@ export default async function WorkspaceAgentsPage({
   );
   const shared = {
     workspaceId: id,
-    accountId: session.user.id,
-    people:
-      members.status === "ok"
-        ? members.members.map(({ userId, name }) => ({ id: userId, name }))
-        : [],
+    account: { id: session.user.id, name: session.user.name },
   };
   return (
     <AppPage title="Agents" action={<NewWorkspaceAgentButton {...shared} />}>

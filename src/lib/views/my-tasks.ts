@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { loadMyTasks } from "@/app/(app)/workspaces/[id]/aufgaben/data";
+import { withPeopleOf } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/list-data";
 import { viewQuery } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
@@ -259,7 +260,10 @@ export async function resolveMyView(
   );
   const loaded = view && (await loadMyTasks(actor, workspaceId));
   if (!view || !loaded) return null;
-  const { options, ignored } = resolveOptions(view.options, loaded.source);
+  const { options, ignored } = resolveOptions(
+    view.options,
+    await withPeopleOf(actor, loaded.source, [view.options.filters]),
+  );
   const query = viewQuery({ ...options, presentation: view.presentation });
   return { view, options, query, ignored };
 }
@@ -285,7 +289,10 @@ async function checkOptions(
   if (!parsed.success) return { status: "invalid_options", ignored: [] };
   const loaded = await loadMyTasks(actor, workspaceId);
   if (!loaded) return { status: "not_found" };
-  const { ignored } = resolveOptions(parsed.data, loaded.source);
+  const { ignored } = resolveOptions(
+    parsed.data,
+    await withPeopleOf(actor, loaded.source, [parsed.data.filters]),
+  );
   return ignored.length > 0
     ? { status: "invalid_options", ignored }
     : { status: "ok", options: parsed.data };

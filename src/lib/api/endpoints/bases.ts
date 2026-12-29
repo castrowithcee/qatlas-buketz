@@ -42,6 +42,7 @@ import {
   responsibleGroupSchema,
   workspaceParamsSchema,
 } from "./zugriff";
+import { placeMemberSearch } from "./people-search";
 
 export { baseParamsSchema };
 
@@ -182,7 +183,7 @@ export const BASE_MEMBER_CORE_FIELDS = ["id", "name", "role"] as const;
 export const baseMemberListQuerySchema = listQuery(
   Object.keys(baseMemberSchema.shape),
   BASE_MEMBER_CORE_FIELDS,
-);
+).extend({ q: placeMemberSearch });
 export const baseMemberParamsSchema = baseParamsSchema.extend({
   accountId: z.uuid(),
 });

@@ -5,7 +5,7 @@ import type { Actor } from "@/lib/auth/actor";
 import {
   getInspectedArea,
   listInspectionLog,
-  listMembersToInspect,
+  listFormerMembersToInspect,
   startInspection,
   withInspection,
 } from "@/lib/inspection";
@@ -501,12 +501,14 @@ describe("an inspection", () => {
   it("reads the area until the deletion begins, and the member hears nothing meanwhile", async () => {
     const gone = await person();
     await remove(gone);
-    expect(await listMembersToInspect(owner, ws.own)).toContainEqual({
+    expect(await listFormerMembersToInspect(owner, ws.own)).toContainEqual({
       id: gone.id,
       name: gone.name,
       leftAt: expect.any(String),
     });
-    expect(await listMembersToInspect(actor("admin"), ws.own)).toEqual([]);
+    expect(await listFormerMembersToInspect(actor("admin"), ws.own)).toEqual(
+      [],
+    );
     const id = await inspect(owner, gone.id);
     expect(await getInspectedArea(owner, id)).toMatchObject({
       id: gone.area,

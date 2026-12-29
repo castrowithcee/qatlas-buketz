@@ -42,6 +42,7 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "@/lib/tasks/rules";
+import type { PeopleScope } from "@/lib/people/rules";
 import { PRESENTATIONS } from "@/lib/views/rules";
 import {
   PRIORITY_LABELS,
@@ -63,7 +64,12 @@ export type ViewSource = {
   types: CatalogEntry[];
   labels: CatalogEntry[];
   sections: Choice[];
+  /** Those whose names are known: whom the filters choose by, whom the shown tasks name, and `outside`. */
   people: Choice[];
+  /** By whom the tasks can be filtered. */
+  peopleScope: PeopleScope;
+  /** By whom they can be filtered as well, although a search does not find them. */
+  outside?: Choice[];
   /** The agents to filter and group by. Without any there is no agent here. */
   agents?: AgentEntry[];
   /**
@@ -197,6 +203,7 @@ export const defaultColumns = (source: ViewSource): string[] => [
 ];
 
 export function filterGroups(source: ViewSource): FilterGroup[] {
+  const people = { scope: source.peopleScope, outside: source.outside };
   return [
     {
       id: "status",
@@ -233,7 +240,7 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
           {
             id: "zustaendig",
             name: "Zuständig",
-            isPeople: true,
+            people,
             options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
           },
         ]),
@@ -294,7 +301,9 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
       single: true,
       options: YES_NO,
     },
-    ...source.fields.map((field) => fieldFilterGroup(source.people, field)),
+    ...source.fields.map((field) =>
+      fieldFilterGroup(source.people, field, people),
+    ),
   ];
 }
 
