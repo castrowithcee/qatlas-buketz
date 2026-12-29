@@ -132,11 +132,14 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
           UNION SELECT place, 1 + (place * 7 + 150) % 300 FROM generate_series(1, 2000) place
           UNION SELECT place, 301 FROM unnest(ARRAY[1, 500, 1000, 1500, 2000]) place) m, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'project_editor';
-INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
-  (pg_temp.id('token', 1), pg_temp.id('account', 1), 'whole workspace', 'load-1', 'x',
-   ARRAY[pg_temp.id('workspace', 1)], '{}'),
-  (pg_temp.id('token', 2), pg_temp.id('account', 202), 'whole workspace', 'load-2', 'x',
-   ARRAY[pg_temp.id('workspace', 1)], '{}');
+INSERT INTO app.agent (id, user_id, name) VALUES
+  (pg_temp.id('agent', 1), pg_temp.id('account', 1), 'whole workspace'),
+  (pg_temp.id('agent', 2), pg_temp.id('account', 202), 'whole workspace');
+INSERT INTO app.api_token (id, agent_id, user_id, name, label, token_hash, prefix, workspace_ids, project_ids) VALUES
+  (pg_temp.id('token', 1), pg_temp.id('agent', 1), pg_temp.id('account', 1), 'whole workspace', 'whole workspace',
+   'load-1', 'x', ARRAY[pg_temp.id('workspace', 1)], '{}'),
+  (pg_temp.id('token', 2), pg_temp.id('agent', 2), pg_temp.id('account', 202), 'whole workspace', 'whole workspace',
+   'load-2', 'x', ARRAY[pg_temp.id('workspace', 1)], '{}');
 
 INSERT INTO app.task_status (id, workspace_id, name, position, category)
   SELECT pg_temp.id('status', n), pg_temp.id('workspace', 1), 'Status ' || n, n,

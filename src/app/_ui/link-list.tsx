@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LinkKind } from "@/lib/links/address";
 import {
   Hidden,
@@ -12,6 +12,7 @@ import { BoardCard } from "./boards/board-card";
 import { Button, buttonClass } from "./button";
 import { controlClass } from "./choice";
 import { Notice } from "./form";
+import { Menu } from "./menu";
 import { Icon } from "./icons";
 import {
   changeLinkAction,
@@ -19,6 +20,7 @@ import {
   type LinkAnswer,
   type TargetsAnswer,
 } from "./link-actions";
+import { LINK_ASKED } from "./link-ask";
 import { KIND_NAMES, RESTRICTED_NOTE, showsBoards } from "./link-targets";
 import { Disclosure, sectionClass, sectionHeading } from "./section";
 import { Status, type StatusLook } from "./status";
@@ -75,6 +77,7 @@ export function LinkList({
   hidden,
   more,
   addKinds,
+  quiet = false,
 }: {
   from: { kind: LinkKind; id: string };
   title: string;
@@ -83,6 +86,11 @@ export function LinkList({
   more: boolean;
   /** Empty for who may only read, and where nothing can be linked by hand. */
   addKinds: LinkKind[];
+  /**
+   * Stands at the end of a page, under a line: absent while empty, until the menu asks; a link is
+   * taken off on hover, on a phone in the menu of its row.
+   */
+  quiet?: boolean;
 }) {
   const search = useSend<TargetsAnswer>(searchTargetsAction, lostSearch);
   const change = useSend<LinkAnswer>(changeLinkAction, lost);
@@ -97,6 +105,26 @@ export function LinkList({
     (hit) => !linked.has(`${hit.kind} ${hit.id}`),
   );
   const fields = { fromKind: from.kind, fromId: from.id };
+  const [isAsked, setAsked] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!quiet) return;
+    const ask = () => {
+      setAsked(true);
+      // Once the section is there, and the menu has given the focus back.
+      setTimeout(() => {
+        const details = section.current?.querySelector("details");
+        if (!details) return;
+        details.open = true;
+        details.querySelector("input[type=search]")!.scrollIntoView({
+          block: "center",
+        });
+        details.querySelector<HTMLInputElement>("input[type=search]")!.focus();
+      });
+    };
+    window.addEventListener(LINK_ASKED, ask);
+    return () => window.removeEventListener(LINK_ASKED, ask);
+  }, [quiet]);
 
   const changeForm = (
     intent: "add" | "remove",
@@ -138,13 +166,45 @@ export function LinkList({
         ))}
     </span>
   );
-  const removeForm = (item: LinkItem) =>
-    item.manual &&
-    addKinds.length > 0 &&
-    changeForm("remove", item, `Verknüpfung mit „${item.title}“ lösen`);
+  const removeForm = (item: LinkItem) => {
+    if (!item.manual || addKinds.length === 0) return false;
+    const label = `Verknüpfung mit „${item.title}“ lösen`;
+    if (!quiet) return changeForm("remove", item, label);
+    return (
+      <>
+        <span className="max-md:hidden pointer-fine:opacity-0 pointer-fine:group-hover/link:opacity-100 pointer-fine:focus-within:opacity-100">
+          {changeForm("remove", item, label)}
+        </span>
+        <span className="md:hidden">
+          <Menu
+            label={`Aktionen für die Verknüpfung mit „${item.title}“`}
+            look="quiet"
+            icon="actions"
+            items={[
+              { id: "remove", label: "Verknüpfung lösen", icon: "close" },
+            ]}
+            onSelect={() =>
+              section
+                .current!.querySelector<HTMLFormElement>(
+                  `[data-control="remove-link-${item.id}"]`,
+                )!
+                .requestSubmit()
+            }
+          />
+        </span>
+      </>
+    );
+  };
 
+  if (quiet && !isAsked && items.length === 0 && hidden === 0) return null;
   return (
-    <section className={sectionClass} data-links={from.kind}>
+    <section
+      ref={section}
+      className={
+        quiet ? `${sectionClass} border-line mt-8! border-t pt-3` : sectionClass
+      }
+      data-links={from.kind}
+    >
       <h3 className={sectionHeading}>{title}</h3>
       {GROUPS.map(([kind, name]) => {
         const group = items.filter((it) => it.kind === kind);
@@ -158,7 +218,7 @@ export function LinkList({
             <ul className="flex flex-col">
               {group.map((item) =>
                 item.board && item.href && showsBoards(from.kind) ? (
-                  <li key={item.id} className="py-1">
+                  <li key={item.id} className="group/link py-1">
                     <BoardCard
                       id={item.id}
                       name={item.title}
@@ -174,7 +234,7 @@ export function LinkList({
                 ) : (
                   <li
                     key={item.id}
-                    className="flex flex-wrap items-center gap-2"
+                    className="group/link flex flex-wrap items-center gap-2"
                   >
                     <LinkSign {...item} />
                     <span className="min-w-0 flex-1 basis-40 wrap-anywhere">

@@ -213,7 +213,7 @@ export const INSTANCE_GROUPS: readonly (readonly SettingsEntry[])[] = [
 const ACCOUNT: SettingsEntry[] = [
   { title: "Profil", href: ACCOUNT_PATH, icon: "account" },
   { title: "Sicherheit", href: ACCOUNT_SECURITY_PATH, icon: "shield" },
-  { title: "API-Tokens", href: API_TOKENS_PATH, icon: "agent" },
+  { title: "Agents und Tokens", href: API_TOKENS_PATH, icon: "agent" },
   { title: "Darstellung", href: APPEARANCE_PATH, icon: "palette" },
 ];
 

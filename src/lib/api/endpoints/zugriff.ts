@@ -99,6 +99,23 @@ export const meSchema = accountSchema.extend({
     })
     .nullable()
     .meta({ description: "The calling token, null for a session." }),
+  agent: z
+    .object({
+      id: z.uuid(),
+      name: z.string().meta({
+        description:
+          "What the agent did is shown under this name, as tokenName elsewhere.",
+      }),
+      description: z.string().meta({
+        description:
+          "What it is for, in the words of the account. May be empty.",
+      }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "The agent that the calling token belongs to, null for a session. It stays the same when its token is replaced.",
+    }),
 });
 
 export const WORKSPACE_FIELDS = [
@@ -811,7 +828,7 @@ const workspaceUsageSchema = z.object({
               "Percent of the changes that agents made, in steps of ten. null unless three people stand behind those of agents and three behind the others.",
           }),
           agents: inFives(
-            "Valid accesses of agents at the time of the calculation.",
+            "Agents with a valid access at the time of the calculation.",
           ),
         })
         .meta({

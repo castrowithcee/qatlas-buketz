@@ -217,6 +217,19 @@ export function reloadPlace(placeId: string) {
   reloadShown(({ id }) => id === placeId);
 }
 
+/** Shows a title in all trees before the server has it; the next load brings the stored one. */
+export function previewTitle(pageId: string, title: string) {
+  const levels = new Map(trees.levels);
+  for (const [id, level] of levels) {
+    if (!level.items.some((page) => page.id === pageId)) continue;
+    const items = level.items.map((page) =>
+      page.id === pageId ? { ...page, title } : page,
+    );
+    levels.set(id, { ...level, items });
+  }
+  set({ levels });
+}
+
 /** A page as the trees show it, and the id of the level it is in. */
 export function shownPage(placeId: string, pageId: string) {
   for (const [level, { shown, place }] of loadings) {

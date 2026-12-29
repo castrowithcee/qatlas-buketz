@@ -10,6 +10,7 @@ import { psql, psqlSession } from "./stack";
 export const IN_NO_WORKSPACE: Record<string, string> = {
   account_open_as: "a choice of the account",
   account_time_zone: "a choice of the account",
+  agent: "of the account",
   api_token:
     "of the account; its limits are changed, see app.purge_workspace_tokens",
   audit_relinked: "empty again at the end of every transaction",

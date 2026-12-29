@@ -13,10 +13,10 @@ import { resolveScope, type ScopeOption } from "./scope";
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
- * API tokens of an account. Creating, listing and revoking them is account management: only a
- * signed-in human may do it, never a token, so an agent cannot widen its own access. Every
- * operation here takes the request headers and accepts a session cookie only. A Bearer header
- * is rejected even when a cookie comes along.
+ * API tokens of an account, each of one of its agents (src/lib/agents). Creating, listing and
+ * revoking them is account management: only a signed-in human may do it, never a token, so an agent
+ * cannot widen its own access. Every operation here takes the request headers and accepts a session
+ * cookie only. A Bearer header is rejected even when a cookie comes along.
  */
 
 export type { ScopeOption } from "./scope";
@@ -48,7 +48,10 @@ type ScopedPlace = {
 
 export type ApiTokenSummary = {
   id: string;
+  /** Tells the tokens of an agent apart. Whoever acts with it is shown by the name of the agent. */
   name: string;
+  /** Of a deleted one too, then the token is revoked. */
+  agent: { id: string; name: string };
   readOnly: boolean;
   /** Null: everything the account reaches. */
   scope: TokenScope | null;
@@ -83,19 +86,24 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "exclud
     'personal', ${scopedPlaces("personal", "pl.kind = 'personal'", "app.personal_name(p.id)")}
   ) END AS scope`;
 
-const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
+const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
+  json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
   t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt",
   json_build_object('requests', t.request_limit, 'changes', t.change_limit,
                     'concurrent', t.concurrency_limit) AS limits, ${SCOPE_COLUMNS}`;
 
-type Denied = "unauthenticated" | "token_not_allowed";
+export type Denied = "unauthenticated" | "token_not_allowed";
+
+export const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Whether the request presents a Bearer credential (RFC 6750 scheme, case-insensitive). */
 export function hasBearerCredential(headers: Headers): boolean {
   return /^\s*bearer(\s|$)/i.test(headers.get("authorization") ?? "");
 }
 
-async function humanAccount(
+/** Who manages the agents and tokens of the account: the person in a session, never a token. */
+export async function humanAccount(
   headers: Headers,
 ): Promise<
   { ok: true; actor: Actor; session: Session } | { ok: false; reason: Denied }
@@ -107,6 +115,15 @@ async function humanAccount(
   if (!session) return { ok: false, reason: "unauthenticated" };
   return { ok: true, actor: accountActor(session.user.id), session };
 }
+
+/**
+ * One change of the agents and tokens of the account at a time. A new password that revokes all tokens takes the same
+ * lock (app.follow_password).
+ */
+export const lockAccountTokens = (client: PoolClient, accountId: string) =>
+  client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+    `api_token:${accountId}`,
+  ]);
 
 const offeredPlaces = (kind: TeamPlaceKind, more = "") => `(
               SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
@@ -157,6 +174,8 @@ export async function listScopeOptions(
 
 export type CreateApiTokenInput = {
   name: string;
+  /** Of the account. Without one the token gets an agent of its own with its name, numbered when that is taken. */
+  agentId?: string;
   readOnly: boolean;
   /** Without any of these the token is not restricted to some. */
   workspaceIds: string[];
@@ -179,7 +198,12 @@ export type CreateApiTokenResult =
   /** Names those that are wrong. */
   | { status: "invalid_limits"; limits: string[] }
   | {
-      status: Denied | "invalid_name" | "invalid_scope" | "limit_reached";
+      status:
+        | Denied
+        | "invalid_name"
+        | "invalid_scope"
+        | "limit_reached"
+        | "agent_not_found";
     };
 
 /**
@@ -194,6 +218,10 @@ export async function createApiToken(
   if (!who.ok) return { status: who.reason };
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
+  const { agentId } = input;
+  if (agentId !== undefined && !UUID.test(agentId)) {
+    return { status: "agent_not_found" };
+  }
   const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
   if (!limits.success) {
     return {
@@ -204,18 +232,24 @@ export async function createApiToken(
 
   const value = createApiTokenValue();
   return withActingAccount(who.actor, async (client) => {
-    // Serialized per account, so that two parallel creations cannot both pass the limit. A new password
-    // that revokes all tokens takes the same lock (app.follow_password).
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-      `api_token:${who.actor.accountId}`,
-    ]);
-    // It may have ended the session while this waited.
+    // Two parallel creations cannot both pass the limit.
+    await lockAccountTokens(client, who.actor.accountId);
+    // A new password may have ended the session while this waited.
     const session = await client.query(
       "SELECT 1 FROM auth_session WHERE id = $1",
       [who.session.session.id],
     );
     if (session.rows.length === 0) {
       return { status: "unauthenticated" as const };
+    }
+    if (agentId !== undefined) {
+      const agent = await client.query(
+        "SELECT 1 FROM agent WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL",
+        [agentId, who.actor.accountId],
+      );
+      if (agent.rows.length === 0) {
+        return { status: "agent_not_found" as const };
+      }
     }
     const active = await client.query<{ count: string }>(
       "SELECT count(*) FROM api_token WHERE user_id = $1 AND revoked_at IS NULL",
@@ -238,10 +272,11 @@ export async function createApiToken(
       return { status: "invalid_scope" as const };
     }
     const inserted = await client.query<ApiTokenSummary>(
+      // app.give_token_agent makes the name the label and puts that of the agent in its place.
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
-          excludes_personal, request_limit, change_limit, concurrency_limit)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11)
+          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,
@@ -255,6 +290,7 @@ export async function createApiToken(
         limits.data.requests,
         limits.data.changes,
         limits.data.concurrent,
+        agentId ?? null,
       ],
     );
     return {
@@ -290,8 +326,6 @@ export type RevokeApiTokenResult = {
   status: "revoked" | "already_revoked" | "not_found" | Denied;
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Revokes one of the signed-in account's tokens; it stops working with the next request. */
 export async function revokeApiToken(
   headers: Headers,
@@ -323,19 +357,22 @@ export async function revokeApiToken(
 export type ActingToken = {
   id: string;
   name: string;
+  agent: { id: string; name: string; description: string };
   readOnly: boolean;
   scope: TokenScope | null;
   excludesPersonal: boolean;
 };
 
-/** The token the actor came in with, with its restriction; null for a session. */
+/** The token the actor came in with, with its agent and restriction; null for a session. */
 export async function getActingToken(
   actor: Actor,
 ): Promise<ActingToken | null> {
   if (actor.tokenId === undefined) return null;
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ActingToken>(
-      `SELECT t.id, t.name, ${SCOPE_COLUMNS} FROM api_token t WHERE t.id = $1`,
+      `SELECT t.id, t.label AS name, ${SCOPE_COLUMNS},
+              json_build_object('id', a.id, 'name', a.name, 'description', a.description) AS agent
+         FROM api_token t JOIN agent a ON a.id = t.agent_id WHERE t.id = $1`,
       [actor.tokenId],
     );
     return result.rows[0] ?? null;

@@ -194,7 +194,7 @@ describe("settingsFrame", () => {
     expect(titles("/konto", list)).toEqual([
       "Profil",
       "Sicherheit",
-      "API-Tokens",
+      "Agents und Tokens",
       "Darstellung",
     ]);
     // The setup of the second factor keeps its address and belongs to the security area.

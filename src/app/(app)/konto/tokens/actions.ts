@@ -48,6 +48,7 @@ const CREATE_MESSAGES: Record<
     "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
     "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace, eine Base oder einen persönlichen Bereich, zu denen du nicht mehr gehörst. Lade die Seite neu.",
+  agent_not_found: "Den Agent gibt es nicht mehr. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
 };
@@ -72,8 +73,10 @@ export async function createTokenAction(
   _previous: CreateTokenState,
   form: FormData,
 ): Promise<CreateTokenState> {
+  const agentId = form.get("agentId");
   const result = await createApiToken(await headers(), {
     name: String(form.get("name") ?? ""),
+    agentId: agentId === null ? undefined : String(agentId),
     readOnly: form.has("readOnly"),
     workspaceIds: form.getAll("workspace").map(String),
     projectIds: form.getAll("project").map(String),

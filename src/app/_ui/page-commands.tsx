@@ -18,8 +18,10 @@ import type { PageProtection } from "@/lib/pages/rules";
 import { publicThrough } from "@/lib/shares/public-tree";
 import { CONTENT_ID } from "./content-id";
 import { download } from "./download";
+import { rememberOpened } from "./history/history-link";
 import { dropZone, type Drop, type DropZone } from "./drag";
 import { Notice } from "./form";
+import { askToLink } from "./link-ask";
 import { useLockWindow } from "./lock";
 import { Menu } from "./menu";
 import { useOwnPlaces } from "./own-places";
@@ -556,6 +558,9 @@ export function PageMenu({
   page,
   steps,
   parents,
+  history,
+  canLink = false,
+  info,
 }: {
   place: PagePlace;
   page: CommandPage & {
@@ -570,7 +575,14 @@ export function PageMenu({
   steps: PageSteps | null;
   /** The pages it lies under, the top one first. */
   parents: Parent[];
+  /** Address of the history, beside the title of the page only. */
+  history?: string;
+  /** Whether the page shown beside it can be linked by hand. */
+  canLink?: boolean;
+  /** What is told about the page, at the end. */
+  info?: ReactNode;
 }) {
+  const router = useRouter();
   const commands = useContext(Context);
   const share = useContext(ShareContext);
   const openLock = useLockWindow();
@@ -707,13 +719,51 @@ export function PageMenu({
       : mayChange &&
         !(protection === "locked" && CHANGES.has(id)) &&
         (mayLeave || !LEAVING.has(id));
-  const items =
+  const viewItems = [
+    ...(history
+      ? [
+          {
+            id: "history",
+            label: "Verlauf",
+            icon: "history" as const,
+            separated: true,
+            run: () => {
+              rememberOpened(history);
+              router.push(history);
+            },
+          },
+        ]
+      : []),
+    ...(canLink
+      ? [
+          {
+            id: "link",
+            label: "Verknüpfen",
+            icon: "link" as const,
+            run: askToLink,
+          },
+        ]
+      : []),
+  ];
+  const infoItems = info
+    ? [
+        {
+          id: "info",
+          label: info,
+          info: true,
+          separated: true,
+          run: () => {},
+        },
+      ]
+    : [];
+  const actions =
     commands && steps
       ? [
           ...editItems(commands, steps).filter(({ id }) => isOffered(id)),
           ...lockItems,
           ...shareItems,
           ...exportItems(page, place),
+          ...viewItems,
           ...(mayChange
             ? [
                 {
@@ -727,7 +777,8 @@ export function PageMenu({
               ]
             : []),
         ]
-      : [...shareItems, ...exportItems(page, place)];
+      : [...shareItems, ...exportItems(page, place), ...viewItems];
+  const items = [...actions, ...infoItems];
   if (items.length === 0) return null;
   return (
     <span className="contents" onClickCapture={() => setUsed(true)}>
