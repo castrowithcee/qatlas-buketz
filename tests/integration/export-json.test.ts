@@ -251,6 +251,7 @@ describe("the content", () => {
           fieldId: field.who,
           target: "task",
           required: true,
+          alwaysShown: false,
           defaultValue: { id: ids.member, name: "Name member" },
         },
         {
@@ -258,6 +259,7 @@ describe("the content", () => {
           fieldId: field.choice,
           target: "project",
           required: false,
+          alwaysShown: false,
           defaultValue: null,
         },
       ],

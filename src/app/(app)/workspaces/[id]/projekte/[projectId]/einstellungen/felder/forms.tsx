@@ -122,6 +122,7 @@ export function BindingForm({
   version,
   name,
   required,
+  alwaysShown,
   defaultValue,
   type,
   options,
@@ -132,6 +133,8 @@ export function BindingForm({
   version: number;
   name: string;
   required: boolean;
+  /** Undefined for a field of the project itself, which has no tasks to show it at. */
+  alwaysShown?: boolean;
   defaultValue: FieldValue;
 }) {
   const [state, action, pending] = useActionState(changeBindingAction, null);
@@ -142,6 +145,8 @@ export function BindingForm({
     value: defaultValue,
     baseRequired: required,
     required,
+    baseAlwaysShown: alwaysShown ?? false,
+    alwaysShown: alwaysShown ?? false,
     options,
     people,
   };
@@ -150,17 +155,21 @@ export function BindingForm({
     answer: state,
     // Only what was changed: the rest follows the current state.
     unsaved:
-      entered?.value || entered?.required !== undefined
+      entered?.value ||
+      entered?.required !== undefined ||
+      entered?.alwaysShown !== undefined
         ? {
             ...latest,
             value: entered.value
               ? enteredValue(type, entered.value)
               : defaultValue,
             required: entered.required ?? required,
+            alwaysShown: entered.alwaysShown ?? alwaysShown ?? false,
           }
         : null,
     fields: (next) => ({
       required: next.required ? ["on"] : [],
+      alwaysShown: next.alwaysShown ? ["on"] : [],
       value: texts(next.value),
     }),
   });
@@ -174,6 +183,9 @@ export function BindingForm({
           version: String(shown.version),
           base: JSON.stringify(shown.base),
           baseRequired: String(shown.baseRequired),
+          ...(alwaysShown !== undefined && {
+            baseAlwaysShown: String(shown.baseAlwaysShown),
+          }),
         }}
       />
       <Check
@@ -183,6 +195,15 @@ export function BindingForm({
       >
         Pflichtfeld
       </Check>
+      {alwaysShown !== undefined && (
+        <Check
+          key={`shown-${state?.attempt ?? 0}`}
+          name="alwaysShown"
+          defaultChecked={shown.alwaysShown}
+        >
+          Auch leer an Aufgaben zeigen
+        </Check>
+      )}
       <ValueInput
         label="Standardwert"
         value={shown.value}

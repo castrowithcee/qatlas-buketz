@@ -1,18 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Menu } from "@/app/_ui/menu";
 import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
+import { FieldMenu, type FieldTargetProject } from "./field-menu";
 import { LostInput } from "./lost-input";
 import { ValueForm } from "./value-form";
 import type { StatusEntry } from "./value-text";
 
 /**
- * The values of a task, each saved on its own. Empty ones are offered below "Angabe". A field
+ * The values of a task, each saved on its own. Empty ones are offered below "Angabe", own fields
+ * below "Feld". A field
  * that others archive or take out of the project stays in its place while something entered in it is
  * not saved.
  */
@@ -22,6 +24,7 @@ export function ValueList({
   statuses,
   timeZones,
   late,
+  adding = [],
 }: {
   task: EditedTask;
   /** The archived ones only show such an input. */
@@ -29,6 +32,8 @@ export function ValueList({
   statuses: StatusEntry[];
   timeZones: string[];
   late?: string;
+  /** The projects whose fields the actor manages. */
+  adding?: FieldTargetProject[];
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [latest, setLatest] = useState(controls);
@@ -55,8 +60,30 @@ export function ValueList({
   );
   const collapsed = open.filter(
     (control) =>
-      !control.missing && !seen.includes(control.name) && !isUnsent(control),
+      !control.missing &&
+      !control.alwaysShown &&
+      !seen.includes(control.name) &&
+      !isUnsent(control),
   );
+  const builtIn = collapsed.filter((control) => !control.field);
+  // A field that was just added comes with the answer of the server, and opens then.
+  const [added, setAdded] = useState<string>();
+  const arrived = open.some(({ name }) => name === added) ? added : undefined;
+  if (arrived && !seen.includes(arrived)) setSeen([...seen, arrived]);
+  function openControl(name: string) {
+    list.current
+      ?.querySelector<HTMLElement>(`[data-control="${name}"] button`)
+      ?.click();
+  }
+  useEffect(() => {
+    // Not inside the effect: the input renders at once, which React refuses there.
+    if (arrived) queueMicrotask(() => openControl(arrived));
+  }, [arrived]);
+  function fill(name: string) {
+    // At once, so that it can open while the tap is handled.
+    flushSync(() => setSeen([...seen, name]));
+    openControl(name);
+  }
   const lostField = (input: Unsent) => (
     <LostInput
       key={input.name}
@@ -89,26 +116,28 @@ export function ValueList({
       {lost
         .filter(({ name }) => !known.some((entry) => entry.name === name))
         .map(lostField)}
-      {collapsed.length > 0 && (
+      {builtIn.length > 0 && (
         <div className="noscript:hidden">
           <Menu
             label="Angabe hinzufügen"
             look="quiet"
             icon="plus"
             className="-ml-3"
-            items={collapsed.map(({ name, label }) => ({ id: name, label }))}
-            onSelect={(name) => {
-              // At once, so that it can open while the tap is handled.
-              flushSync(() => setSeen([...seen, name]));
-              list.current
-                ?.querySelector<HTMLElement>(`[data-control="${name}"] button`)
-                ?.click();
-            }}
+            items={builtIn.map(({ name, label }) => ({ id: name, label }))}
+            onSelect={fill}
           >
             Angabe
           </Menu>
         </div>
       )}
+      <FieldMenu
+        taskId={task.taskId}
+        projectId={task.projectId}
+        empty={collapsed.filter((control) => control.field)}
+        projects={adding}
+        onFill={fill}
+        onAdded={setAdded}
+      />
     </div>
   );
 }

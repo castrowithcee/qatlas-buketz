@@ -164,8 +164,18 @@ const isOpen = (name: string) =>
 const enterText = (input: HTMLElement, value: string) =>
   fireEvent.change(input, { target: { value } });
 const menu = (name: string) => screen.getByRole("menu", { name, hidden: true });
-const addValue = (item: string) =>
-  fireEvent.click(within(menu("Angabe hinzufügen")).getByText(item));
+/** Picks an empty own field below "Feld". */
+async function addField(name: string) {
+  fireEvent.click(button("Feld")!);
+  // Its code is loaded the first time.
+  await screen.findByRole(
+    "listbox",
+    { name: "Feld hinzufügen", hidden: true },
+    { timeout: 30_000 },
+  );
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("option", { name, hidden: true }));
+}
 /** Opens the list of a chosen value; its code is loaded the first time. */
 async function open(name: string) {
   fireEvent.click(line(name));
@@ -634,18 +644,25 @@ describe("an empty value", () => {
   const isCollapsed = (name: string) =>
     formOf(name).className.includes("hidden");
 
-  it("is offered below the others, and opens once it is added", () => {
+  it("is offered below the others, and opens once it is added", async () => {
     render(list());
     expect(isCollapsed("status")).toBe(false);
     expect(isCollapsed("priority")).toBe(true);
     expect(isCollapsed("field.1")).toBe(true);
-    addValue("Aufwand");
+    expect(menu("Angabe hinzufügen").textContent).toBe("Priorität");
+    await addField("Aufwand");
     expect(isCollapsed("field.1")).toBe(false);
     expect(document.activeElement).toBe(field("field.1"));
-    expect(menu("Angabe hinzufügen").textContent).toBe("Priorität");
+    expect(button("Feld")).toBeNull();
     fireEvent.keyDown(field("field.1"), { key: "Escape" });
     expect(isCollapsed("field.1")).toBe(false);
     expect(line("field.1").textContent).toBe("Aufwand Leer");
+  });
+
+  it("shows without being added when a manager wants it to", () => {
+    render(list(taskWith(), [{ ...effort, alwaysShown: true }]));
+    expect(isCollapsed("field.1")).toBe(false);
+    expect(button("Feld")).toBeNull();
   });
 
   it("is shown with its duty while the task needs it", () => {

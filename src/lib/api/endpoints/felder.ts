@@ -160,6 +160,7 @@ export const PROJECT_FIELD_FIELDS = [
   "archived",
   "target",
   "required",
+  "alwaysShown",
   "defaultValue",
   "version",
 ] as const;
@@ -189,6 +190,10 @@ export const projectFieldSchema = z.object({
     description:
       "For target task: a task of the project cannot be done while the field is empty. Tasks that are done already stay done.",
   }),
+  alwaysShown: z.boolean().meta({
+    description:
+      "For target task: the field is shown at a task also while it is empty. An empty field is otherwise only shown while it is required.",
+  }),
   defaultValue: valueField.meta({
     description: `${defaultDescription} Skipped when it is no longer valid, for example because its option is inactive.`,
   }),
@@ -204,6 +209,7 @@ export const projectFieldCreationSchema = z.strictObject({
   }),
   target: z.enum(["task", "project"]).default("task"),
   required: z.boolean().default(false),
+  alwaysShown: z.boolean().default(false),
   defaultValue: valueField
     .default(null)
     .meta({ description: defaultDescription }),
@@ -215,6 +221,7 @@ export const projectFieldChangeSchema = z
   .strictObject({
     version: versionField,
     required: z.boolean().optional(),
+    alwaysShown: z.boolean().optional(),
     defaultValue: valueField
       .optional()
       .meta({ description: defaultDescription }),
@@ -471,7 +478,7 @@ export const felderEndpoints: Endpoint[] = [
     path: `${PROJECT_FIELDS}/{projectFieldId}`,
     summary: "Change how a project uses a custom field",
     description:
-      "Required, default value and order. Needs the permission to manage the project. Returns the changed binding with its new version.",
+      "Required, shown while empty, default value and order. Needs the permission to manage the project. Returns the changed binding with its new version.",
     params: projectFieldParamsSchema,
     body: projectFieldChangeSchema,
     responses: { 200: projectFieldSchema },

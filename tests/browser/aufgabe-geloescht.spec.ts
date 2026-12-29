@@ -83,6 +83,14 @@ for (const { as, width } of [
   });
 }
 
+/** Picks an empty own field of the task below "Feld". */
+async function addOwnField(sheet: Locator, name: string) {
+  const add = sheet.getByRole("button", { name: "Feld", exact: true });
+  await hydrated(add);
+  await add.click();
+  await sheet.getByRole("option", { name, exact: true }).click();
+}
+
 test("keeps what is written in a field that somebody archives", async ({
   page,
   member,
@@ -93,10 +101,7 @@ test("keeps what is written in a field that somebody archives", async ({
   member.addField("Notiz");
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const add = sheet.getByRole("button", { name: "Angabe", exact: true });
-  await hydrated(add);
-  await add.click();
-  await sheet.getByRole("menuitem", { name: "Notiz" }).click();
+  await addOwnField(sheet, "Notiz");
   await keptText(sheet, "Notiz").fill(DRAFT);
 
   member.archiveField("Notiz");
@@ -121,8 +126,7 @@ for (const width of [375, 1280]) {
     await member.signIn();
     const sheet = await openSheet(page, member.project.path, title);
     await draftComment(sheet);
-    await sheet.getByRole("button", { name: "Angabe", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Notiz" }).click();
+    await addOwnField(sheet, "Notiz");
     await keptText(sheet, "Notiz").fill(DRAFT);
 
     member.mayEdit(false);
