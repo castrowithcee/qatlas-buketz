@@ -18,6 +18,7 @@ import {
   chartQuery,
 } from "@/lib/bases/view-options";
 import type { Endpoint } from "../contract";
+import { messageOf } from "../input-message";
 import {
   cursorParam,
   formatParam,
@@ -92,12 +93,12 @@ export const entryFilter = jsonParam.transform(
       typeof filter === "object" &&
       filter !== null &&
       ("match" in filter || "conditions" in filter);
-    const checked = nested
-      ? baseFilterSchema.safeParse(filter)
-      : conditionMap.safeParse(filter);
+    const schema = nested ? baseFilterSchema : conditionMap;
+    const checked = schema.safeParse(filter, { reportInput: true });
     if (checked.success) return checked.data;
-    for (const { message, path } of checked.error.issues) {
-      ctx.addIssue({ code: "custom", message, path });
+    for (const issue of checked.error.issues) {
+      const message = messageOf(schema, issue);
+      ctx.addIssue({ code: "custom", message, path: issue.path });
     }
     return z.NEVER;
   },
