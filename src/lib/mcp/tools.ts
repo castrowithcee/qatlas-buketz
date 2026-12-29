@@ -335,6 +335,7 @@ export const SHOWN_TASK_FIELDS = [
   "type",
   "labels",
   "assignee",
+  "agent",
   "planned",
   "deadline",
   "milestone",
@@ -360,7 +361,11 @@ export const SHOWN_TASK_FIELDS = [
 ];
 const COMMENTS = 10;
 
-type Account = { tokenName: string | null; account: Named | null };
+type Account = {
+  tokenName: string | null;
+  account: Named | null;
+  workspaceAgent?: true;
+};
 type Comment = {
   id: string;
   author:
@@ -371,6 +376,8 @@ type Comment = {
 };
 const nameOf = (author: Comment["author"]) => {
   if (author.type === "import") return `${author.name} (imported)`;
+  if (author.workspaceAgent)
+    return `${author.tokenName} (agent of the workspace)`;
   const account = author.account?.name ?? "";
   return author.type === "agent"
     ? `${author.tokenName} (agent of ${account})`
@@ -423,7 +430,7 @@ const getNextTask = defineTool({
   effect: "read",
   description: `Shows the task that is most urgent to work on, without comments. It looks for an open task that nothing blocks, that nobody has claimed and that you may edit: the highest priority first, then the earliest deadline. It changes nothing, so somebody else can get the same one. Use it when your user asks what to do next or wants you to work through tasks. ${EMPTY_LEFT_OUT}`,
   input: z.strictObject(taskFilters),
-  run: async (api, { projects, types, labels, assignees }) => {
+  run: async (api, { projects, types, labels, assignees, agents }) => {
     const { task, instructions } = await api.read<{
       task: Row | null;
       instructions: Row[];
@@ -433,6 +440,7 @@ const getNextTask = defineTool({
         type: types,
         label: labels,
         assignee: assignees,
+        agent: agents,
         fields: SHOWN_TASK_FIELDS,
       },
     });

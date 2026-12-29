@@ -33,7 +33,13 @@ import { projectSchema, workspaceParamsSchema } from "./zugriff";
 
 /** The format of the export of a workspace. src/lib/export/workspace-lists.ts writes its lists. */
 
-const personSchema = z.object({ id: z.uuid(), name: z.string() });
+const personSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  workspaceAgent: z.literal(true).optional().meta({
+    description: "It is no person but an agent of the workspace.",
+  }),
+});
 const valueWithPerson = z.union([valueField, personSchema]);
 const hiddenCount = z.int().min(0);
 
@@ -390,6 +396,30 @@ const exportedFileSchema = fileSchema
       }),
   });
 
+const exportedAgentSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string(),
+  responsible: personSchema.nullable().meta({
+    description: "The member who is responsible for it, null without one.",
+  }),
+  places: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        kind: z.enum(["project", "teamspace", "base"]),
+        role: z.string().meta({ description: "Name of its role there." }),
+      }),
+    )
+    .meta({
+      description: "Its roles in the places that the account sees.",
+    }),
+  offeredProjects: z.array(z.uuid()).meta({
+    description:
+      "Of those, the projects in which everybody who edits a task can choose it.",
+  }),
+});
+
 export const workspaceExportSchema = z.object({
   format: z.literal(WORKSPACE_EXPORT_FORMAT),
   formatVersion: z.literal(WORKSPACE_EXPORT_FORMAT_VERSION).meta({
@@ -407,6 +437,10 @@ export const workspaceExportSchema = z.object({
   }),
   exportedBy: personSchema.meta({
     description: "The account whose rights decided about the content.",
+  }),
+  agents: z.array(exportedAgentSchema).meta({
+    description:
+      "The agents that belong to the workspace itself, without their tokens: those with a role in a place that the account sees, and all of them for whoever manages the members.",
   }),
   notIncluded: z
     .object({

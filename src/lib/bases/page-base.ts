@@ -139,7 +139,7 @@ async function selectReaders(client: PoolClient, placeId: string) {
        JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id AND wm.user_id = held.user_id
        JOIN auth_user u ON u.id = held.user_id
        JOIN role r ON r.id = held.role_id
-      WHERE pl.id = $1 AND u.id <> app.acting_account()
+      WHERE pl.id = $1 AND u.id <> app.acting_account() AND NOT u.is_agent
       ORDER BY lower(u.name), u.id`,
     [placeId],
   );

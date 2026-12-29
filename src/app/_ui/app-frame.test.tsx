@@ -297,7 +297,14 @@ describe("AppFrame", () => {
       });
       show("/workspaces/w/kataloge/status", { list });
       const all = [
-        ...["Übersicht", "Mitglieder", "Gruppen", "Rollen", "Zugriffe"],
+        ...[
+          "Übersicht",
+          "Mitglieder",
+          "Gruppen",
+          "Rollen",
+          "Zugriffe",
+          "Agents",
+        ],
         ...["Öffentliche Freigaben", "Persönliche Bereiche", "Allgemein"],
         ...["Felder und Kataloge", "Anweisungen"],
         ...["Schutz vor Bots", "Export"],

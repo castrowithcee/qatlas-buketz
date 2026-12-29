@@ -232,7 +232,12 @@ SELECT concat_ws(' ', (SELECT count(*) > 0 FROM app.workspace), (SELECT count(*)
   const ONLY_REVOKED: Record<string, string> = {
     api_token_keep_restriction: "an expired token can still be changed",
     "api_token_update on api_token": "an expired token can still be changed",
+    "api_token_agent_update on api_token":
+      "an expired token can still be changed",
     check_agent_end: "a later end must not bring back one of a deleted agent",
+    delete_workspace_agent:
+      "revokes expired ones too, so that they never come back",
+    fit_agent_tokens: "an expired token goes on by the same rule once extended",
     follow_password: "revokes expired ones too, so that they never come back",
     hand_over_bases: "an expired token reads on from there once it is extended",
     hand_over_projects_outside_agents:

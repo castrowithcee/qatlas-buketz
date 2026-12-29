@@ -448,7 +448,11 @@ export function openPageSession({
         if (message.type === "protection") protection = message.protection;
       }),
     );
-    provider.on("close", () => others.forgetNames());
+    provider.on("close", () => {
+      others.forgetNames();
+      others.setConnected(false);
+    });
+    provider.on("synced", () => others.setConnected(true));
     provider.on("authenticated", () => others.announce());
     provider.on(
       "close",

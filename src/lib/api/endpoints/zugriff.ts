@@ -146,6 +146,10 @@ export const meSchema = accountSchema.extend({
         description:
           "What it is for, in the words of the account. May be empty.",
       }),
+      workspace: z.literal(true).optional().meta({
+        description:
+          "An agent of the workspace, which belongs to no person. email of the account is empty then.",
+      }),
     })
     .nullable()
     .meta({

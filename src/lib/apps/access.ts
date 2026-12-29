@@ -320,7 +320,7 @@ export function giveAppAccess(
     if ("accountId" in guest) {
       const { rows } = UUID.test(guest.accountId)
         ? await client.query(
-            "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+            "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)",
             [workspaceId, guest.accountId],
           )
         : { rows: [] };

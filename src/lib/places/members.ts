@@ -20,6 +20,9 @@ import {
  * enforces it with a composite foreign key). Changes serialize per place; the database keeps the
  * last manager of a place, under the same lock.
  *
+ * An agent of the workspace (src/lib/agents) gets a role like everybody else, by the account it acts as, but never
+ * through a token and never in a personal area.
+ *
  * The lists also name who has a role only through a group (src/lib/groups). Every change here
  * concerns the membership of its own alone.
  *
@@ -47,7 +50,7 @@ export type PlaceMemberGroup = {
 export type PlaceMember = {
   userId: string;
   name: string;
-  /** Null unless a signed-in person who is no guest manages the place: addresses are not shown to every member. */
+  /** Null unless a signed-in person who is no guest manages the place: addresses are not shown to every member. An agent has none. */
   email: string | null;
   /** The strongest role, own or through a group: the one that counts. */
   roleId: string;
@@ -61,6 +64,8 @@ export type PlaceMember = {
   groups: PlaceMemberGroup[];
   /** Guest of the workspace. Display only, no permission depends on it. */
   external: boolean;
+  /** No person, but an agent of the workspace. */
+  agent: boolean;
 };
 
 /**
@@ -77,7 +82,7 @@ const ROLES_SQL = `SELECT ${OFFERED_ROLE_COLUMNS}
     ORDER BY ${OFFERED_ROLE_ORDER}`;
 
 const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "roleName",
-              pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external,
+              pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external, u.is_agent AS agent,
               (SELECT COALESCE(json_agg(json_build_object(
                         'id', g.id, 'name', g.name, 'roleId', r.id, 'roleName', r.name,
                         'leads', gm.lead AND pg.responsible)
@@ -89,7 +94,7 @@ const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "r
                 WHERE pg.place_id = $1 AND gm.user_id = u.id) AS groups`;
 
 /** What is searched besides the name; $2 tells whether the address is shown. */
-const MEMBER_BESIDE = `concat_ws(' ', ${groupNamesSql("u.id", "pl.workspace_id")}, CASE WHEN $2::boolean THEN u.email END)`;
+const MEMBER_BESIDE = `concat_ws(' ', ${groupNamesSql("u.id", "pl.workspace_id")}, CASE WHEN $2::boolean AND NOT u.is_agent THEN u.email END)`;
 
 const MEMBERS_SQL = `FROM place pl
          JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
@@ -162,7 +167,7 @@ export function listPlaceMembersPage(
     // One extra row tells whether another page follows.
     const { rows } = await client.query<PlaceMember & { sortName: string }>(
       `SELECT ${MEMBER_COLUMNS}, lower(u.name) AS "sortName",
-              CASE WHEN $2::boolean THEN u.email END AS email
+              CASE WHEN $2::boolean AND NOT u.is_agent THEN u.email END AS email
          ${MEMBERS_SQL}
           AND ${foundSql("$6")}
           AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
@@ -399,12 +404,19 @@ export function addPlaceMember(
       [input.roleId, placeId],
     );
     if (role.rowCount === 0) return { status: "invalid_role" as const };
-    const member = await client.query(
-      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
-      [workspaceId, input.userId],
+    const member = await client.query<{ agent: boolean; private: boolean }>(
+      `SELECT app.is_agent_account(wm.user_id) AS agent, pl.kind = 'personal' OR pl.area_id IS NOT NULL AS private
+         FROM workspace_member wm JOIN place pl ON pl.id = $3
+        WHERE wm.workspace_id = $1 AND wm.user_id = $2`,
+      [workspaceId, input.userId, placeId],
     );
-    if (member.rowCount === 0)
-      return { status: "not_workspace_member" as const };
+    if (!member.rows[0]) return { status: "not_workspace_member" as const };
+    if (member.rows[0].agent) {
+      if (member.rows[0].private) {
+        return { status: "not_workspace_member" as const };
+      }
+      if (actor.tokenId !== undefined) return { status: "forbidden" as const };
+    }
     const owner = await client.query(
       "SELECT 1 WHERE app.area_owner($1) = $2::uuid",
       [placeId, input.userId],
@@ -488,11 +500,14 @@ async function changeMember(
         return { status: "invalid_role" as const };
       }
     }
-    const member = await client.query(
-      "SELECT 1 FROM place_member WHERE place_id = $1 AND user_id = $2",
+    const member = await client.query<{ agent: boolean }>(
+      "SELECT app.is_agent_account(user_id) AS agent FROM place_member WHERE place_id = $1 AND user_id = $2",
       [placeId, userId],
     );
-    if (member.rowCount === 0) return { status: "unknown_member" as const };
+    if (!member.rows[0]) return { status: "unknown_member" as const };
+    if (member.rows[0].agent && actor.tokenId !== undefined) {
+      return { status: "forbidden" as const };
+    }
     if (roleId === null) {
       await client.query(
         "DELETE FROM place_member WHERE place_id = $1 AND user_id = $2",

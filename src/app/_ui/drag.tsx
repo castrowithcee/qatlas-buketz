@@ -96,7 +96,7 @@ const WOBBLE = 10;
 /** How long a drag rests on something folded before it opens. */
 const UNFOLD_MS = 700;
 
-/** A line between two entries, or with a height the outline of a whole list. */
+/** A line between two entries, or with a height the outline of a whole list. Without a width that is an upright line. */
 export type Mark = {
   left: number;
   top: number;
@@ -380,7 +380,9 @@ export function useDrag<T>(
         if (onCard) swallowClick();
         if (element) element.style.opacity = "0.5";
         // Snapping would undo every small step.
-        area.current!.style.scrollSnapType = "none";
+        if (getComputedStyle(area.current!).scrollSnapType !== "none") {
+          area.current!.style.scrollSnapType = "none";
+        }
         frame = requestAnimationFrame(scroll);
       }
       update();
@@ -422,16 +424,20 @@ export function useDrag<T>(
 export function DropMark({ mark }: { mark: Mark | null }) {
   if (!mark) return null;
   const { label, ...box } = mark;
+  const line = "bg-accent rounded-full";
+  const isUpright = box.height !== undefined && box.width === 0;
   return (
     <div
       aria-hidden="true"
       data-drag-line
       className={`pointer-events-none fixed z-20 ${
         box.height === undefined
-          ? "bg-accent h-1 -translate-y-1/2 rounded-full"
-          : "border-accent rounded-box border-4"
+          ? `${line} h-1 -translate-y-1/2`
+          : isUpright
+            ? `${line} -translate-x-1/2`
+            : "border-accent rounded-box border-4"
       }`}
-      style={box}
+      style={isUpright ? { ...box, width: 4 } : box}
     >
       {label && (
         // Above the pointer, which may be a finger, unless that is out of sight.

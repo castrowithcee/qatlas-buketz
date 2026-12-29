@@ -18,7 +18,10 @@ export type InstructionsDenied = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Members read those of a workspace or project, those of an agent only its account in person and the agent itself. */
+/**
+ * Members read those of a workspace or project. Those of an agent its account in person and the agent itself, and those
+ * of an agent of the workspace whoever manages it, too, with a confirmed second factor.
+ */
 export async function mayRead(
   client: PoolClient,
   actor: Actor,
@@ -31,8 +34,9 @@ export async function mayRead(
   const { rows } = await client.query<{ allowed: boolean }>(
     kind === "workspace"
       ? "SELECT app.is_workspace_member($1) AS allowed"
-      : // The policies show a token no agent but its own.
-        `SELECT EXISTS (SELECT 1 FROM agent WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL) AS allowed`,
+      : // The policies show a token no agent but its own, and only a person those it manages.
+        `SELECT EXISTS (SELECT 1 FROM agent WHERE id = $1 AND deleted_at IS NULL
+                           AND (user_id = $2 OR user_id IN (SELECT app.managed_agent_accounts()))) AS allowed`,
     kind === "workspace" ? [id] : [id, actor.accountId],
   );
   return rows[0]!.allowed;

@@ -273,12 +273,18 @@ export function styleOf(
 }
 
 export const setCallout =
-  (attrs: { kind?: string; icon?: string | null }, find: FindBlocks): Change =>
+  (
+    attrs: { kind?: string; icon?: string | null; color?: string | null },
+    find: FindBlocks,
+  ): Change =>
   (tr) => {
     const blocks = find(tr);
     const node = blocks && nodesOf(blocks)[0];
     if (node?.type.name !== "callout") return false;
-    for (const [name, value] of Object.entries(attrs)) {
+    // Another kind comes with its own colour.
+    const isOtherKind = attrs.kind && attrs.kind !== node.attrs.kind;
+    const next = isOtherKind ? { color: null, ...attrs } : attrs;
+    for (const [name, value] of Object.entries(next)) {
       tr.setNodeAttribute(blocks!.start, name, value);
     }
     return true;

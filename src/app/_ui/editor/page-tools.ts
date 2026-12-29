@@ -17,6 +17,7 @@ import { alignText, canHaveMarks, toggleMark } from "./marks";
 import { SeenPart } from "./seen-part";
 import { slashPlugin } from "./slash-state";
 import { clearCells, goToCell } from "./table-commands";
+import { growthPlugin } from "./table-growth";
 import { setTool, toolPlugin } from "./tool-state";
 import { SafeUndo } from "./undo";
 
@@ -92,6 +93,7 @@ export const pageTools = (
       ...(options.files ? [filesPlugin(options.files)] : []),
       clipboardPlugin(options),
       foldsPlugin(),
+      growthPlugin(),
     ],
   }),
 ];

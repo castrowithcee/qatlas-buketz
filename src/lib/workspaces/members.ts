@@ -24,6 +24,8 @@ import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
  * administration page and shows addresses of all members. Mutations check the permission again
  * inside their transaction, where row level security enforces it a third time.
  *
+ * Agents of the workspace (src/lib/agents) are no members, although the database gives each a membership.
+ *
  * Nobody gives a role with permissions they do not hold, and only an owner (places.manage) changes
  * or removes an owner or replaces their invitation. The database refuses both as well.
  */
@@ -642,7 +644,8 @@ async function changeMember(
                 app.role_has_permission(role_id, 'places.manage')
                   AND app.role_has_permission($3, 'places.manage') IS NOT TRUE
                   AND NOT app.workspace_has_other_owner(workspace_id, user_id) AS "lastOwner"
-           FROM workspace_member WHERE workspace_id = $1 AND user_id = $2`,
+           FROM workspace_member
+          WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)`,
         [workspaceId, userId, roleId],
       );
       const member = found.rows[0];
