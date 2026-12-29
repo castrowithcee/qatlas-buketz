@@ -1,6 +1,7 @@
 import {
   ChatError,
   isStatus,
+  wholeMessage,
   type ChatApi,
   type ChatMessage,
   type ChatSaid,
@@ -323,7 +324,7 @@ export function createConversation({
   };
 
   async function amend(
-    { id, version }: ChatMessage,
+    { id, version, files }: ChatMessage,
     body: string | null,
   ): Promise<AmendResult> {
     try {
@@ -331,7 +332,7 @@ export function createConversation({
         body === null
           ? await api.remove(channelId, id, version)
           : await api.change(channelId, id, { version, body });
-      take([{ ...written, body }]);
+      take([wholeMessage(written, body, files)]);
       publish();
       return { status: "done" };
     } catch (error) {
@@ -449,7 +450,7 @@ export function createConversation({
       // Its text may have changed as well, and then only the server has the right one.
       const whole =
         known.version === message.version
-          ? { ...message, body: known.body }
+          ? wholeMessage(message, known.body, known.files)
           : await api.message(channelId, message.id).catch(() => null);
       if (!whole) return;
       take([whole]);

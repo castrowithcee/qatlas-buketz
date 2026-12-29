@@ -2,6 +2,7 @@ import {
   ChatError,
   isMomentary,
   newId,
+  wholeMessage,
   type ChatApi,
   type ChatMessage,
 } from "./api";
@@ -92,7 +93,7 @@ export function createOutbox({
   /** The message as the channel has it now. It was there before when an earlier answer got lost. */
   async function send({ id, body }: OutgoingMessage) {
     const written = await api.write(channelId, { id, body }, threadId);
-    if (written.version === 1) return { ...written, body };
+    if (written.version === 1) return wholeMessage(written, body, []);
     return api.message(channelId, id).catch(() => null);
   }
 

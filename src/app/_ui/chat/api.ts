@@ -20,8 +20,23 @@ import type { ShownHit } from "../search/hit";
 
 export type ChatChannel = Omit<Channel, "workspaceId">;
 export type ChatMessage = Omit<Message, "seq">;
-/** What a write answers: the text is only with whoever sent it. */
-export type WrittenMessage = Omit<ChatMessage, "body">;
+/** What a write answers: the text and the names of files are only with whoever sent them. */
+export type WrittenMessage = Omit<ChatMessage, "body" | "files"> & {
+  files: Omit<ChatMessage["files"][number], "name">[];
+};
+/** With the text and the names that the message had before, whose files never change. */
+export const wholeMessage = (
+  written: WrittenMessage,
+  body: string | null,
+  before: ChatMessage["files"],
+): ChatMessage => ({
+  ...written,
+  body,
+  files: written.files.flatMap((file) => {
+    const known = before.find(({ id }) => id === file.id);
+    return known ? [{ ...file, name: known.name }] : [];
+  }),
+});
 export type ReadState = {
   readPosition: number;
   lastPosition: number;

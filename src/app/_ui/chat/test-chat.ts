@@ -180,7 +180,7 @@ export function fakeChat(filled = 0) {
       deletedAt: null,
       version: 1,
       ...{ threadId, revision: 1, thread: null, reactions: [] },
-      ...{ links: linksIn(body), mentions: [] },
+      ...{ links: linksIn(body), mentions: [], files: [] },
     };
     stored.push(message);
     return shown(message);
