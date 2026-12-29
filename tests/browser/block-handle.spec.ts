@@ -59,8 +59,17 @@ for (const width of [1280, 390]) {
     await gapBeside(page, "Ebene eins");
 
     // On the way to the handle it stays beside the same block.
-    for (const name of ["Tief innen", "Weiter unten", "Ebene eins", "Links"]) {
-      const { line, box } = await gapBeside(page, name);
+    for (const name of [
+      ...["Tief innen", "Weiter unten", "Ebene eins", "Links"],
+      ...["Zelle", "Mehr"],
+    ]) {
+      // Away from the text, so that no handle of another block is left.
+      await page.mouse.move(2, 2);
+      await expect(handle(page)).toHaveCount(0);
+      await text(page, name).hover();
+      await expect(handle(page)).toBeVisible();
+      const line = (await text(page, name).boundingBox())!;
+      const box = (await handle(page).boundingBox())!;
       const y = line.y + line.height / 2;
       for (let x = line.x; x > box.x + box.width; x -= 8) {
         await page.mouse.move(x, y);

@@ -137,7 +137,7 @@ function besideIcons(block: HTMLElement, top: number): number {
     // Without a tone it is hidden, and has no size.
     const box = icon?.getBoundingClientRect();
     if (
-      box &&
+      box?.width &&
       left > box.left &&
       left - HANDLE_WIDTH < box.right &&
       top < box.bottom &&
