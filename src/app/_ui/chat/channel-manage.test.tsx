@@ -95,7 +95,7 @@ async function open(server: Server, options?: { guest?: boolean }) {
     <WithPeople
       find={finderOf([{ id: "gast", name: "Gabi Gast", external: true }])}
     >
-      <ChatFrame workspaceId="w" accountId={ME}>
+      <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
         <ChannelView
           workspaceId="w"
           account={{ id: ME, name: "Mira" }}

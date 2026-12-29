@@ -10,7 +10,7 @@ const message = (
   ...{ id: `m${position}`, position, body: "Text", version: 1 },
   ...{ createdAt, editedAt: null, deletedAt: null },
   ...{ threadId: null, revision: 1, thread: null, reactions: [] },
-  ...{ links: [], mentions: [] },
+  ...{ links: [], mentions: [], files: [] },
   author: {
     type: "account",
     tokenName: null,

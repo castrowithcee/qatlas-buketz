@@ -117,7 +117,7 @@ export async function createTaskFromChatMessage(
             client,
             actor,
             { workspaceId: channel.workspaceId, projectIds: [project] },
-            taskFromText(message.body, path),
+            taskFromText(message.body, path, message.files[0]?.name),
           );
           if (made.status === "invalid") return made;
           if (made.status !== "created") throw new Error(made.status);

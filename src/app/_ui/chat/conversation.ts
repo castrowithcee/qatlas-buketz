@@ -1,6 +1,7 @@
 import {
   ChatError,
   isStatus,
+  wholeMessage,
   type ChatApi,
   type ChatMessage,
   type ChatSaid,
@@ -68,9 +69,10 @@ export type Conversation = Store<ConversationState> & {
   lookAt: (position: number) => void;
   /** Only when the messages up to the position are in sight, in a window that has the focus. */
   seen: (position: number) => void;
-  send: (body: string) => void;
+  send: Outbox["add"];
   resend: (id?: string) => void;
   discard: (id: string) => void;
+  dropFile: Outbox["dropFile"];
   /** Gives a message another text, based on the version the person saw. */
   change: (message: ChatMessage, body: string) => Promise<AmendResult>;
   remove: (message: ChatMessage) => Promise<AmendResult>;
@@ -323,7 +325,7 @@ export function createConversation({
   };
 
   async function amend(
-    { id, version }: ChatMessage,
+    { id, version, files }: ChatMessage,
     body: string | null,
   ): Promise<AmendResult> {
     try {
@@ -331,7 +333,7 @@ export function createConversation({
         body === null
           ? await api.remove(channelId, id, version)
           : await api.change(channelId, id, { version, body });
-      take([{ ...written, body }]);
+      take([wholeMessage(written, body, files)]);
       publish();
       return { status: "done" };
     } catch (error) {
@@ -424,12 +426,13 @@ export function createConversation({
       look = position;
     },
     seen: (position) => seen(Math.min(position, last)),
-    send(body) {
-      outbox.add(body);
+    send(body, files) {
+      outbox.add(body, files);
       void toEnd();
     },
     resend: outbox.resend,
     discard: outbox.discard,
+    dropFile: outbox.dropFile,
     change: amend,
     remove: (message) => amend(message, null),
     close() {
@@ -449,7 +452,7 @@ export function createConversation({
       // Its text may have changed as well, and then only the server has the right one.
       const whole =
         known.version === message.version
-          ? { ...message, body: known.body }
+          ? wholeMessage(message, known.body, known.files)
           : await api.message(channelId, message.id).catch(() => null);
       if (!whole) return;
       take([whole]);
