@@ -309,7 +309,7 @@ export function LinkList({
                     className="group/row flex flex-wrap items-center gap-2"
                   >
                     <LinkSign {...item} />
-                    <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
+                    <span className="min-w-0 flex-1 basis-24 wrap-anywhere">
                       {item.href ? (
                         <Link
                           href={item.href}
