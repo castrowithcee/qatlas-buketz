@@ -70,6 +70,7 @@ export type TaskLink = {
   /** Whether the actor may edit the task. */
   editable: boolean;
   version: number;
+  status: string;
 };
 
 /** Where the actor can open each of the tasks it sees, and which of them it may edit. */
@@ -83,7 +84,7 @@ export function getTaskLinks(
   return withActingAccount(actor, async (client) => {
     const result = await client.query<TaskLink>(
       `SELECT t.id, app.has_task_permission(t.id, 'project.edit') AS editable,
-              t.version,
+              t.version, t.status_id AS status,
               (SELECT tp.project_id FROM task_project tp
                 WHERE tp.task_id = t.id
                   AND app.has_project_permission(tp.project_id, 'project.view')

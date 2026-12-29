@@ -2,7 +2,7 @@ import Link from "next/link";
 import { buttonClass } from "@/app/_ui/button";
 import { NO_GROUP } from "@/app/_ui/display-options";
 import { GroupTitle } from "@/app/_ui/group-title";
-import { signOf } from "../aufgaben/group-sign";
+import { labelOf, signOf } from "../aufgaben/group-sign";
 import { NewTaskLink, NewTaskProvider } from "../aufgaben/new-task";
 import { newTaskPlaces } from "../aufgaben/new-task-places";
 import { NewTaskRows } from "../aufgaben/new-task-rows";
@@ -93,6 +93,7 @@ export function Gantt({
                 <span className={`${WIDE} flex items-center gap-2 py-1`}>
                   <GroupTitle
                     sign={signOf(source, options.group, group)}
+                    label={labelOf(source, options.group, group)}
                     name={group.name}
                     count={group.count}
                   />

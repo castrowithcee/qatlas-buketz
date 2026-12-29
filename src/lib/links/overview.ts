@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { boardPicturePath } from "@/lib/auth/routes";
-import type { StatusCategory } from "@/lib/catalogs";
+import type { Color, StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import type { PagePlace } from "@/lib/pages";
 import { selectSymbolsOf } from "@/lib/symbols/read";
@@ -16,6 +16,7 @@ export type TaskStatus = {
   id: string;
   name: string;
   category: StatusCategory;
+  color: Color;
 };
 
 /** Where a text names one of the two: the page or description, and the heading above the mention. */
@@ -116,7 +117,7 @@ export function getLinkOverview(
     const tasks = await client.query<
       TaskStatus & { taskId: string; projectId: string | null }
     >(
-      `SELECT t.id AS "taskId", s.id, s.name, s.category,
+      `SELECT t.id AS "taskId", s.id, s.name, s.category, s.color,
               (SELECT tp.project_id FROM task_project tp JOIN project p ON p.id = tp.project_id
                 WHERE tp.task_id = t.id ORDER BY lower(p.name), p.id LIMIT 1) AS "projectId"
          FROM task t JOIN task_status s ON s.id = t.status_id WHERE t.id = ANY ($1::uuid[])`,
@@ -135,7 +136,7 @@ export function getLinkOverview(
         ? []
         : (
             await client.query<LinkOverview["statuses"][number]>(
-              `SELECT id, name, category, active FROM task_status
+              `SELECT id, name, category, color, active FROM task_status
                 WHERE workspace_id = (SELECT workspace_id FROM task WHERE id = $1)
                 ORDER BY position, id`,
               [tasks.rows[0]!.taskId],
@@ -170,7 +171,12 @@ export function getLinkOverview(
           table: table ? { id: table.id, baseId: table.baseId } : null,
           projectId: task?.projectId ?? null,
           status: task
-            ? { id: task.id, name: task.name, category: task.category }
+            ? {
+                id: task.id,
+                name: task.name,
+                category: task.category,
+                color: task.color,
+              }
             : null,
         };
         entries.set(key, entry);
