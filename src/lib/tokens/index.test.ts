@@ -183,6 +183,7 @@ describe("createApiToken", () => {
       ...WRITES,
       // Not the connection of an assistant.
       null,
+      null,
       ninetyDays,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
@@ -212,6 +213,7 @@ describe("createApiToken", () => {
       null,
       null,
       ...READS,
+      null,
       null,
       ninetyDays,
     ]);

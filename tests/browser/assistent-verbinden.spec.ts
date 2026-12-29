@@ -149,6 +149,31 @@ for (const width of [320, 1280]) {
     expect(places.text).toContain(member.workspace.name);
 
     await page.goto("/konto/tokens");
+    await noOverflow(page);
+    // The stack runs on 127.0.0.1, where no assistant in the cloud gets to.
+    for (const name of ["Claude", "ChatGPT"]) {
+      const open = page.getByRole("button", { name: `Mit ${name} verbinden` });
+      await hydrated(open);
+      await open.click();
+      const dialog = page.getByRole("dialog", {
+        name: `Mit ${name} verbinden`,
+      });
+      await expect(dialog).toContainText(
+        `${name} kann diese Instanz nicht erreichen.`,
+      );
+      await expect(dialog.getByRole("link")).toHaveCount(0);
+      if (name === "Claude") {
+        await expect(dialog).toContainText(
+          `claude mcp add --transport http buketz ${baseUrl}/mcp`,
+        );
+      }
+      await noOverflow(page);
+      await dialog
+        .getByRole("button", { name: "Schließen", exact: true })
+        .last()
+        .click();
+      await expect(dialog).toBeHidden();
+    }
     const agent = page.getByRole("list", { name: "Agent Claude Code" });
     await expect(agent).toContainText(member.workspace.name);
     await noOverflow(page);
