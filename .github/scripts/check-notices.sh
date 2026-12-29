@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks the license notices inside both built images of the running compose stack.
+# Checks the license notices inside both built images of the running compose stack, and that the
+# migrations do not run as root.
 # Every listing is checked inside the container, so a failing one fails the step.
 set -euo pipefail
 
@@ -65,6 +66,7 @@ JS
 docker compose run --rm --no-deps -T --entrypoint bash migrate -s <<'SH'
 set -euo pipefail
 fail() { echo "::error::migration image: $1"; exit 1; }
+[ "$(id -u)" != 0 ] || fail "runs as root"
 notices=/flyway/THIRD-PARTY-NOTICES
 [ -s "$notices" ] || fail "no THIRD-PARTY-NOTICES"
 grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" /flyway/LICENSE || fail "LICENSE is not the AGPL"

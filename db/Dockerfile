@@ -51,8 +51,8 @@ RUN node /notices/third-party-notices.mjs migrate /flyway /notices/apk-installed
 FROM system
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=notices /notices/THIRD-PARTY-NOTICES /flyway/
-COPY LICENSE /flyway/
-COPY db/migrations /flyway/sql
+COPY --chown=1000:1000 LICENSE /flyway/
+COPY --chown=1000:1000 db/migrations /flyway/sql
 
 # Commands of the services "backup" and "restore".
 COPY db/backup.sh db/restore.sh db/files.sh /usr/local/bin/
@@ -63,5 +63,8 @@ RUN mkdir -p /data/files && chown 1000:1000 /data/files
 # Release version, part of the backup name and compared on restore; a build without the argument reports "dev".
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# The services "backup" and "restore" run as root, see compose.yaml.
+RUN adduser -D -u 1000 flyway
+USER flyway
 ENTRYPOINT ["flyway"]
 CMD ["-?"]
