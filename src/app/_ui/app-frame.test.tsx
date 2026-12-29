@@ -480,11 +480,14 @@ describe("AppFrame", () => {
         : path.includes("/chat-threads")
           ? // Replies in threads count as well.
             Response.json({ data: [], nextCursor: null, unread: 2 })
-          : answers(path),
+          : path.includes("/chat-conversations")
+            ? // And conversations with one person.
+              Response.json({ data: [], nextCursor: null, unread: 4 })
+            : answers(path),
     );
     const nav = show("/workspaces/w/projekte");
     expect(
-      await nav.findByRole("link", { name: "Chat , 5 ungelesen" }),
+      await nav.findByRole("link", { name: "Chat , 9 ungelesen" }),
     ).toBeTruthy();
     expect(FakeSource.all).toHaveLength(1);
     act(() =>
@@ -499,10 +502,10 @@ describe("AppFrame", () => {
         },
       }),
     );
-    expect(nav.getByRole("link", { name: "Chat , 6 ungelesen" })).toBeTruthy();
+    expect(nav.getByRole("link", { name: "Chat , 10 ungelesen" })).toBeTruthy();
     expect(
       bar()
-        .getByRole("link", { name: "Chat , 6 ungelesen" })
+        .getByRole("link", { name: "Chat , 10 ungelesen" })
         .getAttribute("href"),
     ).toBe("/workspaces/w/chat");
   });
