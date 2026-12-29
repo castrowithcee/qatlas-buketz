@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, openBeside, sql, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 const paste = (target: Locator, text: string) =>
   target.evaluate((element, value) => {

@@ -805,7 +805,7 @@ ${definition}`;
 
 describe("the page of a task", () => {
   const LIST = `/workspaces/${ws.own}/projekte/${projects.a}`;
-  const SAVED = "Vom Server bestätigt";
+  const SAVED = 'data-save="confirmed"';
   const html = async (response: Response) => {
     const text = await response.text();
     expect(response.status).toBe(200);

@@ -9,6 +9,7 @@ import {
   sql,
   test as base,
 } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 // The headless shell of Chromium knows no notifications, its full build does.
 const test = base.extend<object, { channel: string | undefined }>({
@@ -88,7 +89,7 @@ test("keeps what is chosen for each event", async ({ page, member }) => {
   await expect(choice).toHaveAttribute("aria-checked", "true");
   await choice.click();
   await expect(choice).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+  await expect(saveMark(page)).toBeAttached();
   const again = await openBeside(page, SETTINGS);
   await expect(again.getByRole("switch", { name })).toHaveAttribute(
     "aria-checked",

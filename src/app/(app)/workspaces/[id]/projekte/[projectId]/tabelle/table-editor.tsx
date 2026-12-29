@@ -12,7 +12,12 @@ import {
 import { flushSync } from "react-dom";
 import { Button } from "@/app/_ui/button";
 import { rowLook } from "@/app/_ui/data-table";
-import { SaveBar, SaveLook } from "@/app/_ui/save-state";
+import {
+  SaveBar,
+  SaveLook,
+  RESTORED_TEXT,
+  useRestored,
+} from "@/app/_ui/save-state";
 import { useSaved } from "@/app/_ui/use-save";
 import type { Fill } from "../aufgaben/actions";
 import { saveKey, type EditedTask } from "../aufgaben/detail/edited-task";
@@ -238,7 +243,7 @@ export function TableEditor({
           onClose={closeFill}
           onDone={(notice) => {
             setCompleted(
-              `„Status“ von „${filling.fill.title}“: Vom Server bestätigt. ${notice ?? ""}`,
+              notice ? `„Status“ von „${filling.fill.title}“: ${notice}` : "",
             );
             closeFill();
           }}
@@ -268,6 +273,13 @@ function Unsaved({
 }) {
   const value = useTaskValue(task, control, true, onIncomplete);
   const name = `„${control.label}“ von „${title}“`;
+  const { restored } = useRestored(
+    value.state === "failed",
+    value.state === "confirmed",
+  );
+  const told = [restored && RESTORED_TEXT, value.notice]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
       <p
@@ -278,8 +290,7 @@ function Unsaved({
             : "sr-only"
         }
       >
-        {value.state === "confirmed" &&
-          `${name}: Vom Server bestätigt. ${value.notice ?? ""}`}
+        {value.state === "confirmed" && told && `${name}: ${told}`}
       </p>
       {value.unsent && !value.sending && !isOpen && (
         <form
