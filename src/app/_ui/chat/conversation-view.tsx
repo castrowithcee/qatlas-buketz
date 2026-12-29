@@ -532,7 +532,7 @@ export function ConversationView({
       </div>
       {canWrite && guests && (
         <p className="text-muted mx-3 mb-1.5 flex items-start gap-2 text-sm md:mx-[1.375rem]">
-          <Icon name="users" className="mt-0.5 shrink-0" />
+          <Icon name="users" className="mt-0.5 size-4 shrink-0" />
           Hier lesen auch Gäste{" "}
           {place?.kind === "project" ? "des Projekts" : "des Teamspace"} mit.
         </p>
