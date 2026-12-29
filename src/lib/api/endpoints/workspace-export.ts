@@ -108,6 +108,7 @@ const taskIds = z.array(z.uuid());
 const exportedTaskSchema = taskSchema
   .pick({
     id: true,
+    shortId: true,
     title: true,
     status: true,
     type: true,
@@ -171,7 +172,7 @@ const exportedTaskSchema = taskSchema
       description:
         "The attached files by id, in the order they were attached, as far as the account sees their project. Nothing tells of others.",
     }),
-    links: z.array(linkSchema.omit({ title: true })).meta({
+    links: z.array(linkSchema.omit({ title: true, shortId: true })).meta({
       description:
         "What the task is linked with, in both directions, as far as the account sees the other end.",
     }),
@@ -286,7 +287,7 @@ const exportedPageSchema = pageSchema
     }),
     ...placeShape,
     symbol: symbolField,
-    links: z.array(linkSchema.omit({ title: true })).meta({
+    links: z.array(linkSchema.omit({ title: true, shortId: true })).meta({
       description:
         "What the page is linked with, in both directions, as far as the account sees the other end. Those of the text follow a change of it after a few seconds.",
     }),

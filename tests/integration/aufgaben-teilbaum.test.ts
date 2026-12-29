@@ -246,8 +246,18 @@ describe("adding to a project", () => {
     expect(shared).toMatchObject({ id: top.id, version: top.version + 1 });
     expect(shared.subtree).toEqual({
       affected: [
-        { id: middle.id, title: "Mitte", statusCategory: "open" },
-        { id: bottom.id, title: "unten", statusCategory: "open" },
+        {
+          id: middle.id,
+          shortId: expect.any(String),
+          title: "Mitte",
+          statusCategory: "open",
+        },
+        {
+          id: bottom.id,
+          shortId: expect.any(String),
+          title: "unten",
+          statusCategory: "open",
+        },
       ],
       hidden: 0,
     });

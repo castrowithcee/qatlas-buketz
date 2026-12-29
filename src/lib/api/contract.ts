@@ -162,6 +162,21 @@ export const errorSchema = z.object({
       description:
         "What the document of an app binds to that is not there or does not fit, only with code invalid_bindings.",
     }),
+    matches: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          shortId: z.string(),
+          title: z.string(),
+          project: z.object({ id: z.uuid(), name: z.string() }),
+          workspace: z.object({ id: z.uuid(), name: z.string() }),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          "The tasks that a short id fits, as far as the account sees them, only with code ambiguous_short_id. shortId is what the task is called now, project the one whose number was sent.",
+      }),
     entry: z
       .object({
         id: z.uuid(),

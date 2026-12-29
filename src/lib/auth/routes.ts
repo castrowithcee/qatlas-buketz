@@ -125,6 +125,12 @@ export const isTurnstileKeysPath = (pathname: string) =>
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
+
+/** The project that a page belongs to, undefined for a page outside of projects. */
+export const projectOfPath = (pathname: string): string | undefined =>
+  /^\/workspaces\/[^/]+\/projekte\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/|$)/i.exec(
+    pathname,
+  )?.[1];
 export function projectDocumentationPath(
   workspaceId: string,
   projectId: string,

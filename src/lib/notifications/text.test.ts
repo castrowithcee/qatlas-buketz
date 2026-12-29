@@ -21,6 +21,7 @@ const item = (
   personalId: null,
   taskId: null,
   taskTitle: null,
+  taskShortId: null,
   pageId: null,
   pageTitle: null,
   baseEntryId: null,

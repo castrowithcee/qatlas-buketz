@@ -9,6 +9,7 @@ import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
+import { withLinkedTasks } from "../task-ids";
 import { baseFieldTableParamsSchema } from "./base-fields";
 import { fileSchema } from "./dateien";
 import { mentionFormat } from "./mention-format";
@@ -35,9 +36,9 @@ const newDescription = {
       "The revision of the description that the new one was made from, needed for that and nothing else. 0 for an entry that never had one.",
   }),
 };
-const newValues = z.record(z.uuid(), valueField);
+const newValues = withLinkedTasks(z.record(z.uuid(), valueField));
 const changedValues = newValues.optional().meta({
-  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. In a field that takes one link a new one replaces it. The list of a field of type file is set in the same way, with at most ${MAX_ENTRY_FILES} files from any place of the workspace that the account sees. It gives nobody access to a file, and a file that leaves the list stays where it is.`,
+  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. A task can be named by its short id such as WEB-12 as well. In a field that takes one link a new one replaces it. The list of a field of type file is set in the same way, with at most ${MAX_ENTRY_FILES} files from any place of the workspace that the account sees. It gives nobody access to a file, and a file that leaves the list stays where it is.`,
 });
 
 /** What a list of files lacks, for the entry and for its attachments. */
@@ -83,7 +84,15 @@ export const baseEntrySchema = z.object({
       z.uuid(),
       z.object({
         targets: z
-          .array(z.object({ id: z.uuid(), name: z.string().nullable() }))
+          .array(
+            z.object({
+              id: z.uuid(),
+              name: z.string().nullable(),
+              shortId: z.string().optional().meta({
+                description: "Only of a task: its short id, such as WEB-12.",
+              }),
+            }),
+          )
           .meta({
             description: `The first ${MAX_NAMED_LINKS} of those in values, with the name of the entry or project or the title of the task or page.`,
           }),

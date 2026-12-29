@@ -9,6 +9,7 @@ afterEach(cleanup);
 const hit = (more: Partial<ShownHit> = {}): ShownHit => ({
   kind: "task",
   id: "id",
+  shortId: null,
   title: "Weinliste",
   titleMatches: [],
   symbol: null,

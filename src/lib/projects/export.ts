@@ -11,6 +11,8 @@ import type { ProjectSharing } from "./sharing";
 export type ExportedProject = Omit<ProjectDetails, "leadId"> & {
   id: string;
   name: string;
+  code: string;
+  hidesShortIds: boolean;
   archived: boolean;
   lead: { id: string; name: string } | null;
   responsibleGroup: ResponsibleGroup | null;
@@ -36,7 +38,7 @@ export function listProjectsForExport(
   return withActingAccount(actor, async (client) => {
     // One extra row tells whether another page follows.
     const { rows } = await client.query<ExportedProject>(
-      `SELECT p.id, p.name, p.archived_at IS NOT NULL AS archived,
+      `SELECT p.id, p.name, p.code, p.hides_short_ids AS "hidesShortIds", p.archived_at IS NOT NULL AS archived,
               p.status_id AS "statusId",
               (SELECT json_build_object('id', u.id, 'name', u.name)
                  FROM auth_user u WHERE u.id = p.lead_id) AS lead,

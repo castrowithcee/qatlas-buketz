@@ -67,7 +67,7 @@ export type ExportedPage = {
   title: string;
   type: string;
   protection: PageProtection;
-  links: Omit<Link, "title">[];
+  links: Omit<Link, "title" | "shortId">[];
   /** Number of further ones. */
   hiddenLinks: number;
   createdOn: string;

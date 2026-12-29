@@ -7,6 +7,8 @@ const hits = (page: Page) =>
   page.getByRole("list", { name: "Treffer" }).locator("[data-hit]");
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Alles durchsuchen" });
+/** What a hit of a task has before its title. */
+const SHORT_ID = /^[A-Z0-9]{2,6}-\d+ /;
 const taskSheet = (page: Page) =>
   page.getByRole("dialog", { name: "Aufgabe", exact: true });
 
@@ -38,7 +40,8 @@ test("finds and opens a task with Strg+K alone", async ({ page, member }) => {
   await expect(options).toHaveCount(2);
   await page.keyboard.press("ArrowDown");
   await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
-  const title = (await options.nth(1).locator("[data-hit]").textContent())!;
+  const hit = (await options.nth(1).locator("[data-hit]").textContent())!;
+  const title = hit.replace(SHORT_ID, "");
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/aufgaben\//);
@@ -135,9 +138,9 @@ test("shows the hits of the last input when an earlier answer comes late", async
   await onPage.asked;
   await field(page).fill("Beta");
   await expect(page).toHaveURL(/\?q=Beta$/);
-  await expect(hits(page)).toHaveText(["Aufgabe: Beta"]);
+  await expect(hits(page)).toHaveText([/^Aufgabe: \S+-\d+ Beta$/]);
   await onPage.release();
-  await expect(hits(page)).toHaveText(["Aufgabe: Beta"]);
+  await expect(hits(page)).toHaveText([/^Aufgabe: \S+-\d+ Beta$/]);
   await expect(page).toHaveURL(/\?q=Beta$/);
   await expect(field(page)).toHaveValue("Beta");
 
@@ -149,9 +152,9 @@ test("shows the hits of the last input when an earlier answer comes late", async
   await quick.asked;
   await input.fill("Beta");
   const options = dialog.getByRole("option").locator("[data-hit]");
-  await expect(options).toHaveText(["Beta"]);
+  await expect(options).toHaveText([/^\S+-\d+ Beta$/]);
   await quick.release();
-  await expect(options).toHaveText(["Beta"]);
+  await expect(options).toHaveText([/^\S+-\d+ Beta$/]);
 });
 
 test("restores a deleted task where it was", async ({ page, member }) => {

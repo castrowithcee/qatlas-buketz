@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const hit = (id: string, title = id): ShownHit => ({
   kind: "task",
   id,
+  shortId: null,
   title,
   titleMatches: [],
   symbol: null,
@@ -118,6 +119,18 @@ describe("QuickSearch", () => {
     expect(options().map(({ textContent }) => textContent)).toEqual([
       "WeinlisteRelaunch",
     ]);
+  });
+
+  it("tells the project it was opened in, where a number alone opens a task", async () => {
+    render(
+      <QuickSearch projectId="p" withWorkspace={false} onClose={vi.fn()} />,
+    );
+    await wait(0);
+    await type("12");
+    expect(asked[1]!.url.searchParams.get("project")).toBe("p");
+    await asked[1]!.answer(found([hit("1", "Zwölfte"), hit("2", "12 Stühle")]));
+    key("Enter");
+    expect(followed).toEqual(["/workspaces/w/projekte/p/aufgaben/1"]);
   });
 
   it("shows what changed last, and titles with HTML as text", async () => {

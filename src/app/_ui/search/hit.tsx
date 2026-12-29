@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
+import { ShortId } from "../short-id";
 import {
   baseAppEntryPath,
   baseEntryPath,
@@ -111,7 +112,13 @@ export function HitTitle({ hit }: { hit: ShownHit }) {
   const title = (
     <Marked text={hit.title || "Ohne Namen"} matches={hit.titleMatches} />
   );
-  return hit.kind === "comment" ? <>Kommentar zu „{title}“</> : title;
+  const named = (
+    <>
+      <ShortId id={hit.shortId} />
+      {title}
+    </>
+  );
+  return hit.kind === "comment" ? <>Kommentar zu „{named}“</> : named;
 }
 
 export function HitIcon({ hit }: { hit: ShownHit }) {

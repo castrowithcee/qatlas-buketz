@@ -17,6 +17,12 @@ import { symbolImagePath, type PageSymbol } from "../../symbols/rules";
 import { isBlockId } from "./ids";
 import { MAX_DEPTH } from "./limits";
 import { isObject, MARKS, NODES } from "./schema";
+import {
+  cutAtShortIds,
+  runsOf,
+  shortIdLink,
+  type ShortIdTask,
+} from "./short-ids";
 import { CALLOUT_LABELS, PALETTE, type ReferenceKind } from "./types";
 import { isAllowedUrl } from "./url";
 import { describeUnknown, textInside } from "./write";
@@ -41,6 +47,8 @@ export interface HtmlOptions {
   statusLooks?: (
     id: string,
   ) => { statusColor?: string; statusMark?: string } | undefined;
+  /** The task that a short id in the text leads to for the reader. Without it, or a task, the text stays as it is. */
+  shortIds?: (shortId: string) => ShortIdTask | undefined;
   /** Name of the project or teamspace of a target the reader may see, for its card. */
   places?: (kind: TitleKind, id: string) => string | undefined;
   /** The symbol of a target the reader may see. An icon needs `withSymbols` of the interface. */
@@ -173,6 +181,8 @@ const SCHEMA: Schema = {
       "ariaLabel",
       "title",
       "dataKind",
+      "dataStatus",
+      "dataMark",
       "dataPart",
       ["rel", "noopener", "noreferrer"],
       ["target", "_blank"],
@@ -615,16 +625,44 @@ function withMarks(inner: ElementContent, value: unknown): ElementContent {
   return result;
 }
 
+/** The nodes with their text cut at the short ids that lead to a task, and the links in place of these. */
+function withShortIds(values: unknown[], { shortIds, changes }: HtmlOptions) {
+  const links = new Map<unknown, Element>();
+  // A comparison cuts the text by its words.
+  if (!shortIds || changes) return { nodes: values, links };
+  const cuts = cutAtShortIds(runsOf(values), (id) => shortIdLink(shortIds(id)));
+  const nodes = values.flatMap((node, index) => {
+    const pieces = cuts.get(index);
+    if (!pieces) return [node];
+    return pieces.map(({ text: value, link: attrs }) => {
+      const piece = { ...(node as Node), text: value };
+      if (attrs) {
+        const element = link(attrs.href, [text(value)], attrs.title);
+        Object.assign(element.properties, {
+          dataKind: attrs["data-kind"],
+          dataStatus: attrs["data-status"],
+          dataMark: attrs["data-mark"],
+        });
+        links.set(piece, element);
+      }
+      return piece;
+    });
+  });
+  return { nodes, links };
+}
+
 /** Flat: nothing among text holds further nodes. */
 function inline(values: unknown[], options: HtmlOptions): ElementContent[] {
   const result: ElementContent[] = [];
-  for (const node of values) {
+  const { nodes, links } = withShortIds(values, options);
+  for (const node of nodes) {
     if (typeof node === "string") result.push(text(node));
     if (!isObject(node)) continue;
     const type = typeOf(node);
     let own: ElementContent;
     if (type === "text") {
-      own = text(typeof node.text === "string" ? node.text : "");
+      own =
+        links.get(node) ?? text(typeof node.text === "string" ? node.text : "");
     } else if (type === "hardBreak") {
       own = el("br");
     } else if (type === "reference") {

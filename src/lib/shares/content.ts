@@ -30,11 +30,11 @@ type Named = { titles: SharedTitle[]; states: FileState[] };
  */
 export async function selectSharedTitles(
   client: PoolClient,
-  page: { id: string; placeId: string },
+  page: { id: string; placeId: string; workspaceId?: string },
   targets: Target[],
 ): Promise<Named> {
   const titles: SharedTitle[] = (
-    await selectTitles(client, page.placeId, targets)
+    await selectTitles(client, page.placeId, targets, page.workspaceId)
   ).filter(({ title }) => title !== null);
   const idsOf = (kind: Target["kind"], of: Target[]) =>
     of.filter((it) => it.kind === kind && UUID.test(it.id)).map(({ id }) => id);
@@ -93,8 +93,7 @@ async function readNamed(
       selectSharedPlace(client, pageId),
     );
     if (!page) return nothing;
-    const { placeId } = page;
-    return selectSharedTitles(client, { id: pageId, placeId }, targets);
+    return selectSharedTitles(client, { ...page, id: pageId }, targets);
   });
 }
 
@@ -145,15 +144,14 @@ export async function readSharedPageContent(
   if (!stored) return null;
   const opened = stored.source && (await openPage(stored.source));
   if (!opened?.ok) throw new Error("The stored page cannot be read");
-  const { page, targets, links } = opened;
+  const { page, targets, links, shortIds } = opened;
   const { titles, states, previews } = await withActingAccount(
     actor,
     async (client) => ({
-      ...(await selectSharedTitles(
-        client,
-        { id: pageId, placeId: stored.placeId },
-        targets,
-      )),
+      ...(await selectSharedTitles(client, { ...stored, id: pageId }, [
+        ...targets,
+        ...(format === "html" && embedded ? shortIds : []),
+      ])),
       previews:
         format === "html"
           ? await selectPreviewCards(client, stored.workspaceId, links)

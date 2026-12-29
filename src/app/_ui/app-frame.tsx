@@ -6,6 +6,7 @@ import {
   ADMIN_OVERVIEW_PATH,
   HOME_PATH,
   isInspectionPath,
+  projectOfPath,
 } from "@/lib/auth/routes";
 import type { ShownSymbols } from "@/lib/symbols/rules";
 import type { NavAccount } from "./account-menu";
@@ -399,6 +400,7 @@ export function AppFrame({
           </div>
           {quickSearch.Dialog && (
             <quickSearch.Dialog
+              projectId={projectOfPath(pathname)}
               withWorkspace={workspaces.length > 1}
               onClose={quickSearch.close}
             />

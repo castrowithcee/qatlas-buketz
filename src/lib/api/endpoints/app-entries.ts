@@ -12,6 +12,7 @@ import { baseFilterSchema } from "@/lib/bases/view-options";
 import type { Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import { formatParam, listQuery } from "../query";
+import { withLinkConditions } from "../task-ids";
 import { appParamsSchema } from "./app-access";
 import { fileContentQuerySchema } from "./dateien";
 import {
@@ -54,21 +55,23 @@ export const appPageButtonRunParamsSchema = appBlockParamsSchema.extend({
 });
 
 /** Always in the form of a saved view, and checked as far as that goes without a table. */
-const filter = entryFilter
-  .transform((sent, ctx) => {
-    const checked = baseFilterSchema.safeParse(
-      Array.isArray(sent) ? { conditions: sent } : sent,
-    );
-    if (checked.success) return checked.data;
-    for (const { message, path } of checked.error.issues) {
-      ctx.addIssue({ code: "custom", message, path });
-    }
-    return z.NEVER;
-  })
-  .optional()
-  .meta({
-    description: `Only entries that meet it as well, in the two forms that the list of the entries of a table takes, with at most ${MAX_CONDITIONS} conditions. Only by fields that are shown here: any other is refused like one that does not exist. "ich" stands for the account. It never finds what the app holds back.`,
-  });
+const filter = withLinkConditions(
+  entryFilter
+    .transform((sent, ctx) => {
+      const checked = baseFilterSchema.safeParse(
+        Array.isArray(sent) ? { conditions: sent } : sent,
+      );
+      if (checked.success) return checked.data;
+      for (const { message, path } of checked.error.issues) {
+        ctx.addIssue({ code: "custom", message, path });
+      }
+      return z.NEVER;
+    })
+    .optional()
+    .meta({
+      description: `Only entries that meet it as well, in the two forms that the list of the entries of a table takes, with at most ${MAX_CONDITIONS} conditions. Only by fields that are shown here: any other is refused like one that does not exist. "ich" stands for the account. It never finds what the app holds back.`,
+    }),
+);
 export const wantedText = z
   .string()
   .trim()

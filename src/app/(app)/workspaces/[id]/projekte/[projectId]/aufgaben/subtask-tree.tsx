@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/app/_ui/icons";
+import { ShortId } from "@/app/_ui/short-id";
 import { taskPath } from "@/lib/auth/routes";
 import type { SubtaskNode } from "@/lib/tasks";
 import type { ListTask } from "./list-data";
@@ -63,10 +64,14 @@ function PartList({ workspaceId, id, title, hidden, below, level }: Parts) {
                   href={taskPath(workspaceId, part.projectId, part.id)}
                   className="min-h-target flex items-center px-2 break-words underline"
                 >
-                  <span className="min-w-0 break-words">{name}</span>
+                  <span className="min-w-0 break-words">
+                    <ShortId id={part.shortId} />
+                    {name}
+                  </span>
                 </Link>
               ) : (
                 <span className="min-h-target flex items-center px-2 break-words">
+                  <ShortId id={part.shortId} />
                   {name}
                 </span>
               )}

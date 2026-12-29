@@ -6,7 +6,7 @@
 import { prepareWrite } from "@/lib/pages/collab/prepare";
 import type { Note } from "@/lib/pages/format/read-context";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
-import type { TitleKind } from "@/lib/pages/format/write-inline";
+import type { ObjectKind } from "@/lib/pages/format/write-inline";
 import { titleFromName } from "@/lib/pages/rules";
 import type { CollectionFile, CollectionPage } from "./collection";
 import { readDocument } from "./document";
@@ -26,7 +26,7 @@ export interface OpenLink {
   line: number;
   /** As written, shortened. In an archive of pages the title, empty when there is none. */
   text: string;
-  kind: Finding["kind"] | TitleKind;
+  kind: Finding["kind"] | ObjectKind;
   /** outside: it lies outside of the archive of pages. */
   reason: "dead" | "ambiguous" | "outside";
 }

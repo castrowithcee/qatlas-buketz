@@ -5,6 +5,8 @@ export function toAnswer(found: Project) {
   const {
     id,
     name,
+    code,
+    hidesShortIds,
     personalAreaId,
     archived,
     version,
@@ -18,6 +20,8 @@ export function toAnswer(found: Project) {
   return {
     id,
     name,
+    code,
+    hidesShortIds,
     personalAreaId,
     archived,
     version,

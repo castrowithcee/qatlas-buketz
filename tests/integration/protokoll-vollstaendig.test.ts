@@ -36,6 +36,10 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "task_project",
   ),
   ...because(
+    "follows from the projects of a task, a new code is told from the project",
+    "task_number project_code",
+  ),
+  ...because(
     "the content or the past of its object, which only the app thins out",
     `task_description_change task_description_head task_description_state task_version task_version_actor task_history
      page_head page_change page_content page_state page_version page_version_actor board_head board_change board_content

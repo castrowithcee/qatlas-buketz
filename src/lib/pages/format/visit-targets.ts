@@ -1,12 +1,12 @@
 import { isObject, NODES, showsBase } from "./schema";
-import type { TitleKind } from "./write-inline";
+import type { ObjectKind } from "./write-inline";
 
 /** A place where a page points to an object. */
 export interface TargetPlace {
   node: Record<string, unknown> & { attrs: Record<string, unknown> };
   /** Of the node, holds the id. */
   attribute: "account" | "file" | "base" | "app" | "board" | "target";
-  kind: TitleKind;
+  kind: ObjectKind;
   /** Also of an object that is hidden (`HIDDEN_TARGET`). */
   id: string;
   /** Number of the block at the top level, from 1. */
@@ -41,7 +41,7 @@ export function visitTargets(
                 ? ([node.type, node.type] as const)
                 : (node.type === "reference" || node.type === "bookmark") &&
                     attrs.target !== undefined
-                  ? (["target", attrs.kind as TitleKind] as const)
+                  ? (["target", attrs.kind as ObjectKind] as const)
                   : null;
       if (found) {
         const [attribute, kind] = found;

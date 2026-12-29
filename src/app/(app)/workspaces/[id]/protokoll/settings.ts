@@ -163,6 +163,16 @@ const WORDS: Record<string, [string, Format]> = {
   symbolImage: ["Bild des Symbols", word],
   instructions: ["Anweisungen für Agents", word],
   archived: ["Archiviert", yesNo],
+  code: ["Kürzel", text],
+  hidesShortIds: [
+    "Nummern der Aufgaben",
+    (value) =>
+      typeof value === "boolean"
+        ? value
+          ? "Ausgeblendet"
+          : "Angezeigt"
+        : undefined,
+  ],
   historyAccess: ["Verlauf sehen", from(HISTORY_ACCESS_NAMES)],
   sharing: ["Aufgaben teilen", from(SHARING_NAMES)],
   protection: [

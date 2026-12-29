@@ -178,6 +178,7 @@ describe("create, read and change", () => {
     );
     expect(task).toEqual({
       id: task.id,
+      shortId: expect.stringMatching(/^A\d+-\d+$/),
       title: "Ein Titel",
       description: "",
       descriptionRevision: 0,
@@ -529,7 +530,13 @@ describe("list", () => {
   it("carries core fields, or those asked for", async () => {
     const core = await list("limit=1", "manager", projects[1]);
     expect(core.data).toEqual([
-      { id: made.eins!.id, title: "eins", status: status.open, version: 1 },
+      {
+        id: made.eins!.id,
+        shortId: made.eins!.shortId,
+        title: "eins",
+        status: status.open,
+        version: 1,
+      },
     ]);
     const all = await list(
       `fields=${Object.keys(made.zwei!).join(",")}&label=${label.a}&priority=`,
@@ -549,7 +556,9 @@ describe("list", () => {
       "invalid_request",
     );
     const toon = await get(`${tasksOf(projects[1])}?format=toon`, "manager");
-    expect(await toon.text()).toContain("data[4]{id,title,status,version}:");
+    expect(await toon.text()).toContain(
+      "data[4]{id,shortId,title,status,version}:",
+    );
   });
 
   it("filters", async () => {
