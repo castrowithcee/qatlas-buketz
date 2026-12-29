@@ -1,8 +1,8 @@
 import { decode } from "@toon-format/toon";
 import { describe, expect, it } from "vitest";
-import { expandEntries } from "../../../tests/expand-entries";
-import { compactEntries } from "./entry-toon";
-import { formattedResponse } from "./query";
+import { expandEntries } from "./expand-entries";
+import { compactEntries } from "@/lib/api/entry-toon";
+import { formattedResponse } from "@/lib/api/query";
 
 const id = (n: number) =>
   `${(0x3f1c2a70 + n * 7919).toString(16)}-6f0e-4f0a-8f5b-${(0x3f1c2a7d9e10 + n * 104729).toString(16)}`;
