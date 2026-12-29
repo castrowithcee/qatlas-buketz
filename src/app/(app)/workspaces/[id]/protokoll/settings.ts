@@ -161,6 +161,7 @@ const WORDS: Record<string, [string, Format]> = {
           text(value, false)),
   ],
   symbolImage: ["Bild des Symbols", word],
+  instructions: ["Anweisungen für Agents", word],
   archived: ["Archiviert", yesNo],
   historyAccess: ["Verlauf sehen", from(HISTORY_ACCESS_NAMES)],
   sharing: ["Aufgaben teilen", from(SHARING_NAMES)],

@@ -146,7 +146,7 @@ export type AuditContent = {
    * symbolColor}, places {name, archived, historyAccess, sharing, protection, timeZone}, app
    * {botProtection, alwaysAtSignIn}, webhook {host, events, allTables, paused},
    * automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
-   * turnstileKeys, symbolImage, address, secret, tables, triggerDetails, actionDetails, account.
+   * turnstileKeys, symbolImage, instructions, address, secret, tables, triggerDetails, actionDetails, account.
    * cause is why Buketz halted a webhook or rule, one of its pause reasons.
    */
   before: Record<string, unknown> | null;

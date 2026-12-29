@@ -5,7 +5,8 @@ import { withActingAccount } from "@/lib/db";
 export type WorkspaceExportHead = {
   /** The time of the transaction. */
   asOf: Date;
-  workspace: { id: string; name: string };
+  /** instructions: what agents are told, empty without a text. */
+  workspace: { id: string; name: string; instructions: string };
   exportedBy: { id: string; name: string };
   /** Those of the team that the actor does not see. */
   notIncluded: { projects: number; teamspaces: number; bases: number };
@@ -20,7 +21,8 @@ export function getWorkspaceExportHead(
     // An instance admin reads every workspace row, hence the membership.
     const { rows } = await client.query<WorkspaceExportHead>(
       `SELECT now() AS "asOf",
-              json_build_object('id', w.id, 'name', w.name) AS workspace,
+              json_build_object('id', w.id, 'name', w.name, 'instructions',
+                COALESCE((SELECT i.text FROM instructions i WHERE i.id = w.id), '')) AS workspace,
               json_build_object('id', u.id, 'name', u.name) AS "exportedBy",
               json_build_object('projects', l.projects, 'teamspaces', l.teamspaces,
                                 'bases', l.bases) AS "notIncluded"

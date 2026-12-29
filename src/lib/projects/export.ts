@@ -18,6 +18,8 @@ export type ExportedProject = Omit<ProjectDetails, "leadId"> & {
   sharing: ProjectSharing | null;
   historyAccess: ProjectHistoryAccess | null;
   customFields: ExportedFieldValues;
+  /** What agents are told, empty without a text. */
+  instructions: string;
 };
 
 /**
@@ -45,7 +47,8 @@ export function listProjectsForExport(
                    THEN p.sharing END AS sharing,
               CASE WHEN app.has_project_permission(p.id, 'project.manage')
                    THEN p.history_access END AS "historyAccess",
-              ${exportedFieldValuesSql("project_id", "p.id")} AS "customFields"
+              ${exportedFieldValuesSql("project_id", "p.id")} AS "customFields",
+              COALESCE((SELECT i.text FROM instructions i WHERE i.id = p.id), '') AS instructions
          FROM project p
         WHERE p.workspace_id = $1 AND ${inScopeSql(scope, "p.id")}
           AND ($2::uuid IS NULL OR p.id > $2::uuid)

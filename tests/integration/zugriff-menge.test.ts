@@ -281,6 +281,9 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
   SELECT id, workspace_id, 1, name, 'x', 0, repeat('0', 64), concat_ws('/', substr(id::text, 1, 2), substr(id::text, 3, 2), replace(id::text, '-', '')) FROM app.file
    WHERE id IN (${list(Object.values(places))});
 COMMIT;
+INSERT INTO app.instructions (workspace_id, project_id)
+  SELECT workspace_id, id FROM app.project WHERE id IN (${list(Object.values(places))});
+UPDATE app.instructions SET text = 'x' WHERE project_id IN (${list(Object.values(places))});
 INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id)
   SELECT task_id, workspace_id, project_id, project_id FROM app.task_project
    WHERE task_id IN (${list(Object.values(tasks))});
@@ -457,12 +460,14 @@ describe("what the policies show", () => {
         "page_head",
         "page_content",
         "project_value",
+        "instructions",
       ].map((table) => [table, p, "place", p, "project.view"]),
       // The last checkpoint and what follows it, the rest is for those who edit.
       ["page_state", `${p} 1`, "place", p, "project.view"],
       ["page_state", `${p} 0`, "place", p, "project.edit"],
       ["page_change", `${p} 2`, "place", p, "project.view"],
       ["page_change", `${p} 1`, "place", p, "project.edit"],
+      ["instructions_version", p, "place", p, "project.history"],
       ["page_version", `${p} 2`, "place", p, "project.history"],
       ["page_version", `${p} 1`, "place", p, "project.history"],
     ]),
@@ -505,6 +510,8 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'page_state', concat_ws(' ', page_id, revision) FROM app.page_state WHERE page_id ${ownPlaces}
   UNION ALL SELECT 'page_change', concat_ws(' ', page_id, revision) FROM app.page_change WHERE page_id ${ownPlaces}
   UNION ALL SELECT 'project_value', project_id::text FROM app.field_value WHERE project_id ${ownPlaces}
+  UNION ALL SELECT 'instructions', id::text FROM app.instructions WHERE id ${ownPlaces}
+  UNION ALL SELECT 'instructions_version', instructions_id::text FROM app.instructions_version WHERE instructions_id ${ownPlaces}
   UNION ALL SELECT 'page_version', concat_ws(' ', page_id, number) FROM app.page_version WHERE page_id ${ownPlaces}
 )
 SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WHERE shown.key IS NULL),

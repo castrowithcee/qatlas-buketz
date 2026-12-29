@@ -14,7 +14,7 @@ export function toAnswer(found: Project) {
   } = found;
   const { responsibleGroup, statusId, lead, startDate, targetDate } = found;
   const { historyAccess } = found;
-  const { color, description, webLinks, progress } = found;
+  const { color, description, webLinks, progress, instructionsVersion } = found;
   return {
     id,
     name,
@@ -34,5 +34,6 @@ export function toAnswer(found: Project) {
     description,
     webLinks,
     progress,
+    instructionsVersion,
   };
 }

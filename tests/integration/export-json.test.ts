@@ -141,6 +141,12 @@ INSERT INTO app.field_value (workspace_id, project_id, definition_id, type, opti
   ('${ws.own}', '${project.open}', '${field.choice}', 'single_select', '${option.off}');
 INSERT INTO app.field_value (workspace_id, project_id, definition_id, type, number_value) VALUES
   ('${ws.own}', '${project.open}', '${field.old}', 'number', 1.5);
+INSERT INTO app.instructions (workspace_id, project_id) VALUES ('${ws.own}', NULL), ('${ws.own}', '${project.open}'), ('${ws.own}', '${project.hidden}');
+INSERT INTO app.instructions (agent_id) SELECT agent_id FROM app.api_token WHERE id = '${tokens.owner.id}';
+UPDATE app.instructions SET text = CASE WHEN project_id = '${project.open}' THEN 'Kurz' WHEN project_id IS NULL THEN 'Deutsch' ELSE 'Verborgene Regel' END
+ WHERE workspace_id = '${ws.own}';
+UPDATE app.instructions SET text = 'Nur für den Agent' WHERE workspace_id IS NULL
+   AND agent_id = (SELECT agent_id FROM app.api_token WHERE id = '${tokens.owner.id}');
 
 INSERT INTO app.project (id, workspace_id, name, web_links)
   SELECT id, '${ws.large}', 'Groß',
@@ -190,7 +196,11 @@ describe("the content", () => {
     expect(document).toMatchObject({
       format: "buketz-workspace",
       formatVersion: 1,
-      workspace: { id: ws.own, name: `Export/JSON ${run}` },
+      workspace: {
+        id: ws.own,
+        name: `Export/JSON ${run}`,
+        instructions: "Deutsch",
+      },
       exportedBy: { id: ids.owner, name: "Name owner" },
       notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
       // What is in them is told by export-json-bases.test.ts.
@@ -222,6 +232,7 @@ describe("the content", () => {
       responsibleGroup: null,
       sharing: "editors",
       historyAccess: "editors",
+      instructions: "Kurz",
       symbol: null,
       customFields: {
         [field.who]: { id: ids.member, name: "Name member" },
@@ -306,6 +317,7 @@ describe("the content", () => {
       expect.objectContaining({ name: "Stillgelegt", active: false }),
     );
     expect(text).not.toContain("@buketz.test");
+    expect(text).not.toContain("Nur für den Agent");
   });
 
   const hiddenFrom = (text: string, places: string[]) => {

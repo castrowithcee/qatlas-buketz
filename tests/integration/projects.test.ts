@@ -486,6 +486,7 @@ describe("project operations", () => {
         description: "",
         webLinks: [],
         progress: { done: 0, total: 0 },
+        instructionsVersion: null,
       },
     ]);
     expect(await getProject(actor("a"), project)).toEqual(mine[0]);

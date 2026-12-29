@@ -53,6 +53,11 @@ const symbolField = symbolSchema
   .nullable()
   .meta({ description: "What stands beside the name, null without a symbol." });
 
+const instructionsField = z.string().meta({
+  description:
+    "What agents are told for work in it, plain text, empty without any. Those of single agents are not part of an export.",
+});
+
 // The entries of the lists of the API, without the versions, which only a change needs.
 const catalogs = Object.fromEntries(
   CATALOGS.map((name) => [
@@ -64,9 +69,16 @@ const catalogs = Object.fromEntries(
 ) as Record<Catalog, z.ZodArray<z.ZodObject>>;
 
 const exportedProjectSchema = projectSchema
-  .omit({ personalAreaId: true, version: true, role: true, progress: true })
+  .omit({
+    personalAreaId: true,
+    version: true,
+    role: true,
+    progress: true,
+    instructionsVersion: true,
+  })
   .extend({
     symbol: symbolField,
+    instructions: instructionsField,
     customFields: z.record(z.uuid(), valueWithPerson).meta({
       description:
         "Values of the custom fields of the project itself by field id, also of archived ones. An account is an object with id and name, an option its id. A field that is missing here is empty.",
@@ -386,6 +398,7 @@ export const workspaceExportSchema = z.object({
   workspace: z.object({
     id: z.uuid(),
     name: z.string(),
+    instructions: instructionsField,
     symbol: symbolField,
   }),
   exportedBy: personSchema.meta({
