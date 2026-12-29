@@ -1,6 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { callByName, formOf, postForm, type Entered } from "./forms";
+import {
+  callByName,
+  callWithValues,
+  formOf,
+  postForm,
+  type Entered,
+} from "./forms";
 import {
   ids,
   role,
@@ -124,6 +130,24 @@ describe("the personal area", () => {
     expect(seen).not.toContain(email("member"));
   });
 
+  const addPage = (who: Name) =>
+    callWithValues("createPageAction", "/hinweise", cookies[who], [
+      {
+        workspaceId: ws.own,
+        place: { kind: "personal", id: area.split("/").at(-1) },
+        parentId: null,
+      },
+    ]);
+
+  it("takes a new page of its owner only, without a title", async () => {
+    const answer = await addPage("member");
+    const id = answer.match(/"pageId":"([^"]+)"/)![1]!;
+    expect(sql(`SELECT title FROM app.page WHERE id = '${id}'`)).toBe(
+      "Ohne Titel",
+    );
+    expect(await addPage("colleague")).toContain('"status":"refused"');
+  });
+
   it("is not found for everybody else, like a made-up one", async () => {
     const made = `${entry}/${randomUUID()}`;
     for (const who of ["owner", "admin", "colleague", "instance"] as const) {
@@ -191,7 +215,9 @@ describe("the personal area", () => {
         expect(page, who).toContain("nur lesbar");
         expect(page, who).not.toContain("Anlegen");
       }
-      expect((await get(`${area}/seiten/neu`, "member")).status).toBe(404);
+      // The address of the former form only leads on.
+      expect((await get(`${area}/seiten/neu`, "member")).status).toBe(307);
+      expect(await addPage("member")).toContain('"status":"refused"');
     } finally {
       become("member");
     }

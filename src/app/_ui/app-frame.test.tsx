@@ -581,10 +581,8 @@ describe("AppFrame", () => {
       "/api/v1/workspaces/w/changes/stream",
     ]);
     expect(
-      nav
-        .getByRole("link", { name: "Seite in Handbuch anlegen" })
-        .getAttribute("href"),
-    ).toBe("/workspaces/w/wissen/t/seiten/neu");
+      nav.getByRole("button", { name: "Seite in Handbuch anlegen" }),
+    ).toBeTruthy();
     cleanup();
 
     // The tree is still open.

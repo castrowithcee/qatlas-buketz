@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
-import { newPagePath, pagePath } from "@/lib/auth/routes";
+import { pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import type { PageProtection } from "@/lib/pages/rules";
 import { publicThrough } from "@/lib/shares/public-tree";
@@ -25,6 +25,7 @@ import { askToLink } from "./link-ask";
 import { useLockWindow } from "./lock";
 import { Menu } from "./menu";
 import { useOwnPlaces } from "./own-places";
+import { createNewPage, NewPageButton } from "./new-page";
 import { pageAction, type PageAnswer } from "./page-actions";
 import {
   DeleteSheet,
@@ -119,6 +120,24 @@ type Commands = {
 const Context = createContext<Commands | null>(null);
 /** Opens the shares of a page; null for who does not manage the place. An archived one can be shared. */
 const ShareContext = createContext<((page: CommandPage) => void) | null>(null);
+
+/** Says something above the pages; nothing without the right to edit. */
+export function useTell(): Tell | undefined {
+  return useContext(Context)?.tell;
+}
+
+/** A button for a new page inside PageCommands, which says why none came. */
+export function NewPageHere(
+  props: Omit<Parameters<typeof NewPageButton>[0], "onRefused">,
+) {
+  const tell = useTell();
+  return (
+    <NewPageButton
+      {...props}
+      onRefused={(message) => tell?.("error", message)}
+    />
+  );
+}
 
 /** The globe of a public page in its head, the way to its share for who manages the place. */
 export function PageHeadMark({
@@ -451,7 +470,11 @@ export function PageCommands({
     moveTo,
     move,
     describeMove,
-    addBelow: ({ id }) => router.push(newPagePath(workspaceId, place, id)),
+    addBelow: async ({ id }) => {
+      setMessage(null);
+      const text = await createNewPage(router, workspaceId, place, id);
+      if (text) setMessage({ look: "error", text });
+    },
     remove,
   };
 
