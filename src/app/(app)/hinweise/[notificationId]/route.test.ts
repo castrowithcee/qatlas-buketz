@@ -40,6 +40,16 @@ it("marks the notification as read and leads to its task", async () => {
   expect(markNotificationRead).toHaveBeenCalledWith({ accountId: "a" }, "n");
 });
 
+it("leads to a token, which belongs to no workspace", async () => {
+  getNotification.mockResolvedValue({
+    ...item,
+    ...{ workspaceId: null, projectId: null, taskId: null },
+    apiToken: { id: "k", name: "Laptop", expiresAt: "2027-01-05T15:00:00Z" },
+  });
+  expect((await open()).headers.get("location")).toBe("/konto/tokens#token-k");
+  expect(markNotificationRead).toHaveBeenCalledWith({ accountId: "a" }, "n");
+});
+
 it("leaves a mention to its comment", async () => {
   getNotification.mockResolvedValue({ ...item, commentId: "c" });
   expect((await open()).headers.get("location")).toBe(
