@@ -118,7 +118,7 @@ export function MarkdownEditor({
   if (!start.isReadable) return null;
   return (
     <div
-      className={`min-w-0 text-base ${plain ? "" : "border-control rounded-control border px-2"} md:[&_.ProseMirror]:pl-4 ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
+      className={`min-w-0 text-base ${plain ? "quiet-text" : "border-control rounded-control border px-2 md:[&_.ProseMirror]:pl-4"} ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
     >
       <EditorArea
         doc={start.doc}

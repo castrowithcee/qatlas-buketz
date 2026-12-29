@@ -4,7 +4,7 @@ import type { Editor as TextEditor } from "@tiptap/core";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "../button";
-import { controlClass } from "../choice";
+import { controlClass, quietTextClass } from "../choice";
 import { useLazyComponent } from "../use-lazy-component";
 import { keepFilesOut } from "./files/keep-out";
 import type { PreviewSource } from "./links/previews";
@@ -199,7 +199,7 @@ export function MarkdownField({
             }}
             isGrowing={pinned}
             placeholder={placeholder}
-            className={`${controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto py-[0.4375rem]! placeholder:whitespace-nowrap pointer-coarse:py-[0.6875rem]! noscript:resize-y" : ""}`}
+            className={`${plain ? quietTextClass : controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto py-[0.4375rem]! placeholder:whitespace-nowrap pointer-coarse:py-[0.6875rem]! noscript:resize-y" : ""}`}
           />
           {isWaiting && until}
           {Editor && isMounted && (

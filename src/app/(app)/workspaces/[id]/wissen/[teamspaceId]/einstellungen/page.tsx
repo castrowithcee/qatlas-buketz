@@ -77,6 +77,7 @@ export default async function TeamspaceSettingsPage({
           lines={4}
           value={description}
           maxLength={TEAMSPACE_DESCRIPTION_MAX_LENGTH}
+          placeholder="Tippe, um eine Beschreibung zu ergänzen."
         />
         <SettingRow label="Symbol">
           <SymbolSetting kind="teamspace" id={teamspaceId} name={name} />
