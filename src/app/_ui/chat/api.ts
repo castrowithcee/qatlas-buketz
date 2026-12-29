@@ -10,7 +10,7 @@ import type {
   TrashedChatChannel,
 } from "@/lib/chat";
 import type { NamedObject } from "@/lib/chat/named";
-import { CHAT_LINK_KINDS } from "@/lib/chat/rules";
+import { CHAT_LINK_KINDS, type ChatNotifyLevel } from "@/lib/chat/rules";
 import type { ShownHit } from "../search/hit";
 
 /**
@@ -325,6 +325,8 @@ export function chatApi(workspaceId: string) {
       ask<ChatChannel>(`${channels}/${channelId}`),
     hide: (channelId: string, hidden: boolean) =>
       send<null>("PUT", `${channels}/${channelId}/hidden`, { hidden }),
+    notify: (channelId: string, notify: ChatNotifyLevel) =>
+      send<null>("PUT", `${channels}/${channelId}/notifications`, { notify }),
     switchPlace: (
       place: { kind: "project" | "teamspace"; id: string },
       enabled: boolean,

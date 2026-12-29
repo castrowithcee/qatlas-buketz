@@ -48,6 +48,7 @@ import { SidebarGrip } from "./sidebar-grip";
 import { SymbolFrame } from "./symbol-frame";
 import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
+import { useAppBadge } from "./app-badge";
 import { WorkspaceSidebar, WorkspaceStrip } from "./workspace-frame";
 
 const IN_A_WORKSPACE = /^\/workspaces\/([^/]+)(\/|$)/;
@@ -236,6 +237,7 @@ export function AppFrame({
   const folds = useFolds(prefs.closed);
   const openTasks = useOpenTaskCount(selected?.id, pathname);
   const chat = useUnreadMessages(selected?.id, account.id, pathname);
+  useAppBadge(unread, chat);
   const { area, modes, back } = useAreas({
     account,
     workspaces,

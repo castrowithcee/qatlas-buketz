@@ -19,6 +19,12 @@ export function notificationsChanged(
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** Calls back after each change of this tab. */
+export function onNotificationsChanged(listener: () => void): () => void {
+  window.addEventListener(CHANGED, listener);
+  return () => window.removeEventListener(CHANGED, listener);
+}
+
 export const notificationsRead = (ids: string[]) =>
   notificationsChanged(ids, "read");
 

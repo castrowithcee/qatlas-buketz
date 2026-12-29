@@ -132,29 +132,48 @@ export function EventSwitches({
           </span>
         ))}
       </div>
-      <ul className="divide-line divide-y">
-        {settings.map((setting) => (
-          <li
-            key={setting.event}
-            className="flex flex-wrap items-center gap-x-2 py-1"
-          >
-            <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
-              {LABELS[setting.event]}
-            </span>
-            <div className="ml-auto flex flex-wrap justify-end gap-x-2">
-              {channels.map((channel) => (
-                <Switch
-                  key={channel}
-                  accountId={accountId}
-                  event={setting.event}
-                  channel={channel}
-                  value={setting[channel]}
-                />
+      {[false, true].map((isChat) => {
+        const rows = settings.filter(
+          ({ event }) => event.startsWith("chat_") === isChat,
+        );
+        return (
+          <div key={String(isChat)}>
+            {isChat && rows.length > 0 && (
+              <>
+                <h3 className="pt-3 font-semibold">Chat</h3>
+                <p className="text-muted">
+                  Bei Direktnachricht und Antwort im Thread heißt „App“, dass
+                  sie in der Zahl am Chat mitzählen. Eine Erwähnung erscheint
+                  bei der Glocke.
+                </p>
+              </>
+            )}
+            <ul className="divide-line divide-y">
+              {rows.map((setting) => (
+                <li
+                  key={setting.event}
+                  className="flex flex-wrap items-center gap-x-2 py-1"
+                >
+                  <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
+                    {LABELS[setting.event]}
+                  </span>
+                  <div className="ml-auto flex flex-wrap justify-end gap-x-2">
+                    {channels.map((channel) => (
+                      <Switch
+                        key={channel}
+                        accountId={accountId}
+                        event={setting.event}
+                        channel={channel}
+                        value={setting[channel]}
+                      />
+                    ))}
+                  </div>
+                </li>
               ))}
-            </div>
-          </li>
-        ))}
-      </ul>
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

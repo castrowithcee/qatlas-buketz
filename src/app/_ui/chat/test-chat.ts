@@ -329,6 +329,12 @@ export function fakeChat(filled = 0) {
         return null;
       }),
     ),
+    notify: vi.fn<ChatApi["notify"]>((_id, notify) =>
+      answer("notify", () => {
+        Object.assign(about, { notify, counts: notify !== "muted" });
+        return null;
+      }),
+    ),
     switchPlace: vi.fn<ChatApi["switchPlace"]>(() =>
       answer("switchPlace", () => null),
     ),
