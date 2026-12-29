@@ -96,6 +96,16 @@
   --ink-purple: light-dark(#63339e, #caabf4);
   --ink-pink: light-dark(#932560, #f4a1cb);
   --ink-red: light-dark(#9a1f2c, #ffa3aa);
+  --ink-coral: light-dark(#af421e, #f59d82);
+  --ink-amber: light-dark(#8d5b05, #dbaa6d);
+  --ink-lime: light-dark(#586d05, #a6bc6f);
+  --ink-mint: light-dark(#037453, #7cc1a3);
+  --ink-cyan: light-dark(#016f82, #6fbfd2);
+  --ink-sky: light-dark(#056c9a, #78bbe4);
+  --ink-indigo: light-dark(#495bc8, #9bb0ff);
+  --ink-violet: light-dark(#6953c4, #b2a9fe);
+  --ink-magenta: light-dark(#a23a9d, #e998e2);
+  --ink-rose: light-dark(#af3c57, #f699a7);
   --mark-gray: light-dark(#e9ebf0, #2c313b);
   --mark-brown: light-dark(#f3e6dc, #3a2a20);
   --mark-orange: light-dark(#fde6d2, #40280f);
@@ -105,6 +115,17 @@
   --mark-purple: light-dark(#ede3fb, #2d2144);
   --mark-pink: light-dark(#fbe2ef, #3f1f31);
   --mark-red: light-dark(#fde3e4, #421d22);
+  --mark-coral: light-dark(#ffe4dc, #412117);
+  --mark-amber: light-dark(#f9e8d3, #392710);
+  --mark-lime: light-dark(#e6efd5, #272f12);
+  --mark-mint: light-dark(#dbf1e6, #173127);
+  --mark-teal: light-dark(#d8f0ef, #143130);
+  --mark-cyan: light-dark(#d7f0f6, #113037);
+  --mark-sky: light-dark(#d9eefd, #152e3e);
+  --mark-indigo: light-dark(#e3eaff, #222947);
+  --mark-violet: light-dark(#e9e8ff, #2a2645);
+  --mark-magenta: light-dark(#f9e3f6, #3b2138);
+  --mark-rose: light-dark(#ffe2e6, #411f25);
 
   --panel-width: 27rem;
 
@@ -498,6 +519,50 @@ body {
     & aside[data-tone="red"] {
       --tone-ink: var(--ink-red);
       --tone-mark: var(--mark-red);
+    }
+    & aside[data-tone="coral"] {
+      --tone-ink: var(--ink-coral);
+      --tone-mark: var(--mark-coral);
+    }
+    & aside[data-tone="amber"] {
+      --tone-ink: var(--ink-amber);
+      --tone-mark: var(--mark-amber);
+    }
+    & aside[data-tone="lime"] {
+      --tone-ink: var(--ink-lime);
+      --tone-mark: var(--mark-lime);
+    }
+    & aside[data-tone="mint"] {
+      --tone-ink: var(--ink-mint);
+      --tone-mark: var(--mark-mint);
+    }
+    & aside[data-tone="teal"] {
+      --tone-ink: var(--ink-teal);
+      --tone-mark: var(--mark-teal);
+    }
+    & aside[data-tone="cyan"] {
+      --tone-ink: var(--ink-cyan);
+      --tone-mark: var(--mark-cyan);
+    }
+    & aside[data-tone="sky"] {
+      --tone-ink: var(--ink-sky);
+      --tone-mark: var(--mark-sky);
+    }
+    & aside[data-tone="indigo"] {
+      --tone-ink: var(--ink-indigo);
+      --tone-mark: var(--mark-indigo);
+    }
+    & aside[data-tone="violet"] {
+      --tone-ink: var(--ink-violet);
+      --tone-mark: var(--mark-violet);
+    }
+    & aside[data-tone="magenta"] {
+      --tone-ink: var(--ink-magenta);
+      --tone-mark: var(--mark-magenta);
+    }
+    & aside[data-tone="rose"] {
+      --tone-ink: var(--ink-rose);
+      --tone-mark: var(--mark-rose);
     }
     /* The way to another kind or colour, over the icon. A tip without colour has no icon, its menu is that of the block. */
     & aside > button[data-part="icon"] {
@@ -1023,6 +1088,72 @@ body {
     }
     & [data-background="red"] {
       background: var(--mark-red);
+    }
+    & [data-color="coral"] {
+      color: var(--ink-coral);
+    }
+    & [data-background="coral"] {
+      background: var(--mark-coral);
+    }
+    & [data-color="amber"] {
+      color: var(--ink-amber);
+    }
+    & [data-background="amber"] {
+      background: var(--mark-amber);
+    }
+    & [data-color="lime"] {
+      color: var(--ink-lime);
+    }
+    & [data-background="lime"] {
+      background: var(--mark-lime);
+    }
+    & [data-color="mint"] {
+      color: var(--ink-mint);
+    }
+    & [data-background="mint"] {
+      background: var(--mark-mint);
+    }
+    & [data-color="teal"] {
+      color: var(--ink-teal);
+    }
+    & [data-background="teal"] {
+      background: var(--mark-teal);
+    }
+    & [data-color="cyan"] {
+      color: var(--ink-cyan);
+    }
+    & [data-background="cyan"] {
+      background: var(--mark-cyan);
+    }
+    & [data-color="sky"] {
+      color: var(--ink-sky);
+    }
+    & [data-background="sky"] {
+      background: var(--mark-sky);
+    }
+    & [data-color="indigo"] {
+      color: var(--ink-indigo);
+    }
+    & [data-background="indigo"] {
+      background: var(--mark-indigo);
+    }
+    & [data-color="violet"] {
+      color: var(--ink-violet);
+    }
+    & [data-background="violet"] {
+      background: var(--mark-violet);
+    }
+    & [data-color="magenta"] {
+      color: var(--ink-magenta);
+    }
+    & [data-background="magenta"] {
+      background: var(--mark-magenta);
+    }
+    & [data-color="rose"] {
+      color: var(--ink-rose);
+    }
+    & [data-background="rose"] {
+      background: var(--mark-rose);
     }
   }
 }

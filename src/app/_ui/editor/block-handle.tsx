@@ -50,6 +50,8 @@ export function useBlockMenu(
     ...entries.map((entry) => ({
       id: entry.id,
       label: <EntryLabel entry={entry} />,
+      text: entry.label,
+      tile: entry.color !== undefined,
       icon: entry.icon,
       disabled: entry.disabled,
       checked: entry.checked,

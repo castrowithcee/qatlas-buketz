@@ -186,8 +186,8 @@ describe("the icon of a callout", () => {
     );
     press();
     fireEvent.click(screen.getByRole("menuitem", { name: "Andere Farbe" }));
-    choose("Violett");
-    expect(editor.outline()).toBe('callout[kind=note,color=purple](p("Text"))');
+    choose("Himmelblau");
+    expect(editor.outline()).toBe('callout[kind=note,color=sky](p("Text"))');
     press();
     choose("Warnung");
     expect(editor.outline()).toBe('callout[kind=warning](p("Text"))');
@@ -322,4 +322,31 @@ describe("a section that opens", () => {
     editor.type("!");
     expect(isOpen(editor)).toBe(true);
   });
+});
+
+it("goes through the grid of colours with the arrows", () => {
+  const editor = open(block("callout", "callout", { kind: "note" }, p("Text")));
+  act(() => {
+    fireEvent.click(
+      screen.getByRole("button", { name: /Art und Farbe ändern/ }),
+    );
+  });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Andere Farbe" }));
+  expect(
+    screen.getAllByRole("menuitemradio").filter((it) => it.title),
+  ).toHaveLength(20);
+  const go = (key: string) => {
+    fireEvent.keyDown(document.activeElement!, { key });
+    return document.activeElement!.textContent;
+  };
+  screen.getByRole("menuitemradio", { name: "Farbe der Art" }).focus();
+  expect(go("ArrowRight")).toBe("Farbe der Art");
+  expect(go("ArrowDown")).toBe("AGrau");
+  expect(go("ArrowRight")).toBe("ABraun");
+  expect(go("ArrowDown")).toBe("AGelb");
+  expect(go("ArrowUp")).toBe("ABraun");
+  expect(go("ArrowUp")).toBe("Farbe der Art");
+  expect(go("End")).toBe("ARosé");
+  expect(go("ArrowDown")).toBe("Zurück");
+  expect(editor.outline()).toBe('callout[kind=note](p("Text"))');
 });

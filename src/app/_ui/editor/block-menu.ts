@@ -57,7 +57,7 @@ export type MenuEntry = {
   label: string;
   icon?: IconName;
   /** A colour to show with it. */
-  color?: { part: "text" | "background"; value: PaletteColor };
+  color?: { part: "text" | "background" | "callout"; value: PaletteColor };
   disabled?: boolean;
   /** One of several that can be chosen. */
   checked?: boolean;
@@ -76,13 +76,24 @@ export type MenuEntry = {
 export const COLOR_LABELS: Record<PaletteColor, string> = {
   gray: "Grau",
   brown: "Braun",
-  orange: "Orange",
-  yellow: "Gelb",
-  green: "Grün",
-  blue: "Blau",
-  purple: "Violett",
-  pink: "Pink",
   red: "Rot",
+  coral: "Koralle",
+  orange: "Orange",
+  amber: "Bernstein",
+  yellow: "Gelb",
+  lime: "Limette",
+  green: "Grün",
+  mint: "Minze",
+  teal: "Türkis",
+  cyan: "Cyan",
+  sky: "Himmelblau",
+  blue: "Blau",
+  indigo: "Indigo",
+  violet: "Violett",
+  purple: "Lila",
+  magenta: "Magenta",
+  pink: "Pink",
+  rose: "Rosé",
 };
 
 const ICONS = [
@@ -167,7 +178,7 @@ export const calloutColorEntries = (
   ...PALETTE.map((value) => ({
     id: `callout-color-${value}`,
     label: COLOR_LABELS[value],
-    color: { part: "text" as const, value },
+    color: { part: "callout" as const, value },
     checked: value === current,
     change: setCallout({ color: value }, find),
   })),
