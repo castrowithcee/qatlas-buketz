@@ -179,7 +179,7 @@ type Comparison = {
 const compare = (id: string, from: number, to: number, who?: Who, more = "") =>
   get(`${versionsUrl(id)}/compare?from=${from}&to=${to}${more}`, who);
 const ALL =
-  "number,title,labels,type,reason,name,format,revision,actors,createdAt";
+  "number,title,labels,type,customFields,reason,name,format,revision,actors,createdAt";
 const versions = async (id: string, who?: Who) =>
   (
     await ok<Listing>(

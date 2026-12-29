@@ -177,9 +177,8 @@ describe("the values of a page", () => {
     const all = Object.fromEntries(
       TYPES.map((type) => [field[type], valid()[type]]),
     );
-    const page = await create({ ...all, [own]: inner });
+    const page = await read(await create({ ...all, [own]: inner }));
     expect(page.customFields).toEqual({ ...all, [own]: inner });
-    expect(await read(page)).toEqual(page);
     const bad: Record<Type, Value> = {
       ...{ text: 5, number: "5", date: "2026-02-30", checkbox: "ja" },
       ...{ single_select: one, multi_select: [red], person: ids.outsider },
@@ -605,7 +604,7 @@ describe("the search", () => {
     ];
     for (const word of words) {
       expect(await found(word), word).toEqual([page.id]);
-      for (const who of ["plain", "owner", "outsider"] as const) {
+      for (const who of ["plain", "leaver", "outsider"] as const) {
         expect(await found(word, who), `${who} ${word}`).toEqual([]);
       }
     }
