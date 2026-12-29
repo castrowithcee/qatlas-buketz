@@ -222,6 +222,8 @@ const PUBLIC_PAGES = new Set([
  * src/lib/api/route.ts), so the proxy does not look for a session there.
  */
 export const API_V1_PREFIX = "/api/v1/";
+/** For assistants. It lets in a token alone, and what its tools do goes through the API. */
+export const MCP_PATH = "/mcp";
 
 /** The current version of a file, as a download. */
 export function fileContentPath(fileId: string): string {
@@ -474,7 +476,11 @@ export function classifyPath(pathname: string): PathKind {
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
   }
-  if (pathname === "/api/v1" || pathname.startsWith(API_V1_PREFIX)) {
+  if (
+    pathname === "/api/v1" ||
+    pathname.startsWith(API_V1_PREFIX) ||
+    pathname === MCP_PATH
+  ) {
     return "api-v1";
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) return "api";

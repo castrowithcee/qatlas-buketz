@@ -32,6 +32,7 @@
     "@hocuspocus/provider": "4.11.0",
     "@hocuspocus/server": "4.11.0",
     "@internationalized/date": "3.12.4",
+    "@modelcontextprotocol/server": "2.6.0",
     "@noble/hashes": "2.5.1",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-collaboration": "3.35.3",

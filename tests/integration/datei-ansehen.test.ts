@@ -349,7 +349,13 @@ describe("looking at a file", () => {
       await nothing(open(wrongHost), "wrong host");
       const wrongPort = new URL(baseUrl);
       wrongPort.hostname = url.hostname;
-      for (const path of ["/", "/anmelden", "/api/health", url.pathname]) {
+      for (const path of [
+        "/",
+        "/anmelden",
+        "/api/health",
+        "/mcp",
+        url.pathname,
+      ]) {
         await nothing(open(new URL(path, wrongPort)), path);
       }
       await nothing(
