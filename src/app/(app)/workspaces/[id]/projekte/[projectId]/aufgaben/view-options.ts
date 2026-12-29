@@ -43,7 +43,12 @@ import {
   type TaskSort,
 } from "@/lib/tasks/rules";
 import { PRESENTATIONS } from "@/lib/views/rules";
-import { PRIORITY_LABELS, PRIORITY_TONES, type Choice } from "./values";
+import {
+  PRIORITY_LABELS,
+  PRIORITY_TONES,
+  type AgentEntry,
+  type Choice,
+} from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
@@ -59,8 +64,8 @@ export type ViewSource = {
   labels: CatalogEntry[];
   sections: Choice[];
   people: Choice[];
-  /** The agents to filter and group by, each named with whose it is. Without any there is no agent here. */
-  agents?: Choice[];
+  /** The agents to filter and group by. Without any there is no agent here. */
+  agents?: AgentEntry[];
   /**
    * Set on the page with the own tasks of several projects: there are no sections, no order by hand
    * and no choice of the assignee, and each task names its project.

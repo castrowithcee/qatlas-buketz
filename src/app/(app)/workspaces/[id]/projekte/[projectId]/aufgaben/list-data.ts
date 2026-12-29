@@ -8,7 +8,6 @@ import {
   getTaskView,
   listOutsidePeople,
   listViewAgents,
-  agentLabel,
   listSections,
   listTasksPage,
   type ListField,
@@ -28,6 +27,7 @@ import {
   type ViewOptions,
   type ViewSource,
 } from "./view-options";
+import { agentEntry } from "./values";
 import { quickAddOf, type QuickAddOptions } from "./values";
 
 export type ListTask = Pick<
@@ -105,7 +105,7 @@ async function readViewSource(
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
-    agents: agents.map((agent) => ({ id: agent.id, name: agentLabel(agent) })),
+    agents: agents.map(agentEntry),
     fields: fields.map(
       ({ fieldId, name, description, type, archived, options }) => ({
         fieldId,
@@ -124,6 +124,7 @@ async function readViewSource(
         types: source.types,
         labels: source.labels,
         people: view.people,
+        agents: source.agents,
         fields,
       })
     : null;
@@ -185,6 +186,7 @@ export const LIST_FIELDS = [
   "priority",
   "labels",
   "assignee",
+  "agent",
   "deadline",
   "claim",
   "milestone",

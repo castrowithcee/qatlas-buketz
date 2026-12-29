@@ -16,6 +16,7 @@ const INPUTS: Record<string, string> = {
   status: "status",
   abschnitt: "section",
   zustaendig: "assignee",
+  agent: "agent",
   prioritaet: "priority",
   typ: "type",
   etikett: "labels",
@@ -43,6 +44,10 @@ function canHave(
       return ids(source.sections).includes(value);
     case "zustaendig":
       return people.some(({ id, assignable }) => assignable && id === value);
+    case "agent":
+      return (source.agents ?? []).some(
+        ({ id, selectable }) => selectable && id === value,
+      );
     case "prioritaet":
       return (PRIORITIES as readonly string[]).includes(value);
     case "typ":

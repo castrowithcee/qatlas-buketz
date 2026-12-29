@@ -142,6 +142,7 @@ export function searchGroups({
   places,
   shared,
   people,
+  agents,
 }: SearchChoices): SearchGroup[] {
   const workspaceOf = (id: string) =>
     workspaces.length > 1
@@ -177,6 +178,17 @@ export function searchGroups({
       ],
     },
     { id: "person", name: "Person", icon: "account", options: people },
+    // Without an own one there is nothing to narrow to.
+    ...(agents.length > 0
+      ? [
+          {
+            id: "agent",
+            name: "Agent",
+            icon: "agent" as const,
+            options: agents,
+          },
+        ]
+      : []),
     {
       id: PERIOD,
       name: "Geändert",
@@ -267,6 +279,7 @@ export function searchFilter(
     place: filters.ort?.filter((id) => id !== SHARED),
     shared: filters.ort?.includes(SHARED),
     person: filters.person,
+    agent: filters.agent,
     kind: kindsOf(tab, deleted),
     from: ago(period?.from),
     until: ago(period?.until),

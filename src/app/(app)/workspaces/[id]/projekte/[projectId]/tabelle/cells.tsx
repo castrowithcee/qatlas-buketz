@@ -108,6 +108,14 @@ export function Cell({ column, ...shown }: Shown & { column: string }) {
         ? String(task.customFields[field.fieldId])
         : null;
   if (person) return <PersonName id={person} name={text} />;
+  if (column === "agent") {
+    return (
+      <span className="flex max-w-full items-center gap-2">
+        <Avatar name="" agent />
+        <span className="min-w-0 break-words">{text}</span>
+      </span>
+    );
+  }
   if (column === "projekt") return <ProjectNames projects={task.projects!} />;
   if (column === "deadline" && isOverdue(task)) {
     return (

@@ -36,6 +36,7 @@ const choices: SearchChoices = {
     },
   ],
   shared: false,
+  agents: [],
   people: [
     { id: "a", name: "Anna" },
     { id: "b", name: "Bert" },

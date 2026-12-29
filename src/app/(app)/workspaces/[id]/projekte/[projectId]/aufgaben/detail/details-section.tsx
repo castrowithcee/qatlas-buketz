@@ -11,6 +11,7 @@ import { ValueText } from "./value-text";
 const ORDER = [
   "status",
   "assignee",
+  "agent",
   "planned",
   "deadline",
   "priority",

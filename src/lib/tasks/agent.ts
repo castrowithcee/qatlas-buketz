@@ -7,6 +7,13 @@ export type TaskAgent = {
   account: { id: string; name: string };
 };
 
+/** One that a view or a task can name. Selectable: an own one that can be entered there. */
+export type OfferedAgent = TaskAgent & {
+  selectable: boolean;
+  /** Of a selectable one: whether it has a token that is not revoked. */
+  connected?: boolean;
+};
+
 /** In a change and in a filter: the agent that acts, which a session has none of. */
 export const ACTING_AGENT = "me";
 
@@ -27,6 +34,25 @@ const refuse = (message: string): Refusal => ({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The own agents that can be entered in one of these places, by name. */
+export async function selectOwnAgents(
+  client: PoolClient,
+  placeIds: string[],
+): Promise<OfferedAgent[]> {
+  const { rows } = await client.query<{ agent: OfferedAgent }>(
+    `SELECT json_build_object(
+              'id', a.id, 'name', a.name, 'account', json_build_object('id', u.id, 'name', u.name),
+              'selectable', true,
+              'connected', EXISTS (SELECT 1 FROM api_token k WHERE k.agent_id = a.id AND k.revoked_at IS NULL)
+            ) AS agent
+       FROM agent a JOIN auth_user u ON u.id = a.user_id
+      WHERE a.id IN (SELECT app.assignable_agents($1::uuid[]))
+      ORDER BY lower(a.name), a.id`,
+    [placeIds],
+  );
+  return rows.map(({ agent }) => agent);
+}
+
 /**
  * The agents that a view of these projects can name: those their tasks name, with assignee only the tasks of that
  * account, and the own ones that can be entered there. By name.
@@ -35,23 +61,24 @@ export async function selectViewAgents(
   client: PoolClient,
   projectIds: string[],
   assignee: string | null = null,
-): Promise<TaskAgent[]> {
-  const { rows } = await client.query<{ agent: TaskAgent }>(
+): Promise<OfferedAgent[]> {
+  const { rows } = await client.query<{ agent: TaskAgent | null }>(
     `SELECT app.shown_agent(n.agent_id, n.task_id) AS agent
        FROM (SELECT DISTINCT ON (t.agent_id) t.agent_id, t.id AS task_id
                FROM task t JOIN task_project tp ON tp.task_id = t.id
               WHERE tp.project_id = ANY ($1::uuid[]) AND t.agent_id IS NOT NULL
                 AND ($2::uuid IS NULL OR t.assignee_id = $2::uuid)
-              ORDER BY t.agent_id, t.id) n
-      UNION ALL
-     SELECT json_build_object('id', a.id, 'name', a.name, 'account', json_build_object('id', u.id, 'name', u.name))
-       FROM agent a JOIN auth_user u ON u.id = a.user_id
-      WHERE a.id IN (SELECT app.assignable_agents($1::uuid[]))`,
+              ORDER BY t.agent_id, t.id) n`,
     [projectIds, assignee],
   );
-  const agents = new Map(
-    rows.flatMap(({ agent }) => (agent ? [[agent.id, agent] as const] : [])),
+  const agents = new Map<string, OfferedAgent>(
+    rows.flatMap(({ agent }) =>
+      agent ? [[agent.id, { ...agent, selectable: false }] as const] : [],
+    ),
   );
+  for (const own of await selectOwnAgents(client, projectIds)) {
+    agents.set(own.id, own);
+  }
   return [...agents.values()].sort(
     (a, b) => a.name.localeCompare(b.name, "de") || a.id.localeCompare(b.id),
   );

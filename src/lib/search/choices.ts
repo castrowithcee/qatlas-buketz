@@ -24,6 +24,8 @@ export type SearchChoices = {
   shared: boolean;
   /** Who has access to one of these places, by name. */
   people: { id: string; name: string }[];
+  /** The own agents, by name. */
+  agents: { id: string; name: string }[];
 };
 
 export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
@@ -64,6 +66,11 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
                                        WHERE p.kind <> 'personal' AND p.area_id IS NULL))
         ORDER BY lower(u.name), u.id`,
     );
+    const agents = await client.query<{ id: string; name: string }>(
+      `SELECT a.id, a.name FROM agent a WHERE a.user_id = $1 AND a.deleted_at IS NULL
+        ORDER BY lower(a.name), a.id`,
+      [actor.accountId],
+    );
     const shared = await client.query<{ any: boolean }>(
       `SELECT EXISTS (SELECT app.pages_shared_with_me()) AS "any"`,
     );
@@ -72,6 +79,7 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
       places: places.rows,
       shared: shared.rows[0]!.any,
       people: people.rows,
+      agents: agents.rows,
     };
   });
 }

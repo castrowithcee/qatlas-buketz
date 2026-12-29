@@ -3,7 +3,7 @@ import { withActingAccount } from "@/lib/db";
 import type { Color } from "@/lib/catalogs/rules";
 import type { FieldOption, FieldType } from "@/lib/fields";
 import type { Person } from "./view";
-import { selectViewAgents, type TaskAgent } from "./agent";
+import { selectViewAgents, type OfferedAgent } from "./agent";
 
 /** What the page with the tasks of an account needs of the projects, each read as a set. */
 
@@ -34,7 +34,7 @@ export type MyTaskSetup = {
   /** The account and whom the person fields of its tasks name, by name. */
   people: { id: string; name: string }[];
   /** Those of the own tasks and the own ones to enter, see selectViewAgents. */
-  agents: TaskAgent[];
+  agents: OfferedAgent[];
 };
 
 /** Null when the actor is no member of the workspace. */
