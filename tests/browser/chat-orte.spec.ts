@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { chatOfWorkspace, field, log, PHONE, test } from "./chat";
-import { expect, hydrated, sql } from "./fixtures";
+import { expect, goTo, hydrated, sql } from "./fixtures";
 
 const areas = (page: Page) =>
   page.getByRole("navigation", { name: "Projektbereiche" });
@@ -58,13 +58,13 @@ test("a project gets its channel, a guest writes along until the access ends", a
   await page.getByRole("button", { name: "Thread schließen" }).click();
   await expect(page).toHaveURL(new RegExp(`${path}/chat$`));
 
-  await page.goto(chatOfWorkspace(member.workspace.id));
+  await goTo(page, chatOfWorkspace(member.workspace.id));
   await listed(page, name).click();
   await expect(log(page)).toContainText("Los geht es im Projekt");
   await page.getByRole("link", { name: "Zum Projekt" }).click();
   await expect(page).toHaveURL(new RegExp(`${path}$`));
 
-  await page.goto(chatOfWorkspace(member.workspace.id));
+  await goTo(page, chatOfWorkspace(member.workspace.id));
   await listed(page, name).click();
   // Until then the first channel is there, with a menu of its own.
   await expect(log(page)).toContainText("Los geht es im Projekt");
