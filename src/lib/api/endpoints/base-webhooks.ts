@@ -12,6 +12,7 @@ import {
   DELIVERY_CORE_FIELDS,
   deliverySchema,
   WEBHOOK_CORE_FIELDS,
+  WEBHOOK_OUTLIVES,
   WEBHOOK_SENDING,
   webhookSchema,
   webhookSecret,
@@ -95,13 +96,14 @@ export const baseWebhookChangeSchema = z
 const WEBHOOKS = "/api/v1/bases/{baseId}/webhooks";
 const WEBHOOK = `${WEBHOOKS}/{webhookId}`;
 const RIGHTS =
-  "Needs the permission to manage the base and a signed-in person, a token answers 403.";
+  "Needs the permission to manage the base, and of a token the level manage for bases.";
 const nextCursor = z.string().nullable();
 
 export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: WEBHOOKS,
+    right: "automate",
     summary: "The webhooks of a base",
     description: `The oldest first. ${RIGHTS}`,
     params: baseParamsSchema,
@@ -113,9 +115,11 @@ export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: WEBHOOKS,
+    right: "automate",
     summary: "Add a webhook to a base",
     description: [
       `Sends the chosen events of the entries of the base to the address, as JSON with POST. ${RIGHTS} At most ${MAX_WEBHOOKS} per base.`,
+      WEBHOOK_OUTLIVES,
       "The body has version (1), id, type, timestamp and data with base, table, entry as { id, name }, actor and, depending on the type, changes and automation or comment. changes is empty for every type but entry.changed. automation is { id } of the rule that made the change, or null.",
       "Each of the changes has field as { id, name }. With oldValue and newValue as in the values of an entry, null for an empty one. For links and files instead with added and removed, lists of ids, and hidden as { added, removed }, the number of further ones that the account of the webhook does not see.",
       `A rule of the base whose action names the webhook sends ${AUTOMATION_EVENT}, whatever events and tables are chosen here, with automation as { id }. The actor is the account of the rule then.`,
@@ -130,8 +134,9 @@ export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: WEBHOOK,
+    right: "automate",
     summary: "Change, pause or resume a webhook of a base",
-    description: `${RIGHTS} From then on the webhook runs for this account. A pause drops what still waits, and so does the change of the account.`,
+    description: `${RIGHTS} From then on the webhook runs for this account, and within the restriction of the token that made the change. A pause drops what still waits, and so does the change of the account or to another token.`,
     params: baseWebhookParamsSchema,
     body: baseWebhookChangeSchema,
     responses: { 200: hookSchema },
@@ -140,7 +145,7 @@ export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: WEBHOOK,
-    right: "delete",
+    right: "automate",
     summary: "Delete a webhook of a base with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: baseWebhookParamsSchema,
@@ -150,6 +155,7 @@ export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${WEBHOOK}/test`,
+    right: "automate",
     summary: "Send a test message to a webhook of a base",
     description: `Of the type ${TEST_EVENT}, once, also while the webhook is paused. The answer is the entry in the log, which tells the result shortly afterwards. ${RIGHTS}`,
     params: baseWebhookParamsSchema,
@@ -158,6 +164,7 @@ export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: `${WEBHOOK}/deliveries`,
+    right: "automate",
     summary: "The log of a webhook of a base",
     description: `One entry per event with its last attempt, the last event first, for 30 days. ${RIGHTS}`,
     params: baseWebhookParamsSchema,

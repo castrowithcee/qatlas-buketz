@@ -52,7 +52,7 @@ export const GET = apiRoute(
 );
 
 export const POST = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { projectId } = parseInput(projectParamsSchema, params, "parameter");
     const body = await parseBody(automationCreationSchema, request);

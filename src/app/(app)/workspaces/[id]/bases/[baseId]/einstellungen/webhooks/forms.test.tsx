@@ -35,6 +35,7 @@ const webhook: WebhookView = {
   active: false,
   pauseReason: "access_lost",
   account: { id: "me", name: "Ich" },
+  tokenName: null,
   version: 1,
   log: { items: [], next: null },
 };

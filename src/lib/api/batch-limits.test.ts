@@ -60,7 +60,7 @@ const send = async (operations: object[]) => {
       via: "token",
       actor: { accountId: "a", tokenId: "t" },
       readOnly: false,
-      rights: { delete: true, export: true, import: true },
+      rights: { delete: true, export: true, import: true, automate: false },
       limits: NO_TOKEN_LIMITS,
     },
     params: {},
