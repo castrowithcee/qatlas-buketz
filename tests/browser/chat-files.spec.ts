@@ -9,7 +9,7 @@ import {
   PHONE,
   test,
 } from "./chat";
-import { choosePlace, expect, hydrated, sql } from "./fixtures";
+import { choosePlace, expect, goTo, hydrated, sql } from "./fixtures";
 
 /** A picture of one black pixel. */
 const PNG =
@@ -216,7 +216,7 @@ test("keeps a file of the channel of a project in the folder of the project", as
     log(page).getByRole("button", { name: /^Datei öffnen: Preisliste\.txt/ }),
   ).toBeVisible();
 
-  await page.goto(`${path}/dateien`);
+  await goTo(page, `${path}/dateien`);
   await page.getByRole("link", { name: "Chat", exact: true }).last().click();
   await expect(
     page.getByRole("link", { name: "Preisliste.txt" }),

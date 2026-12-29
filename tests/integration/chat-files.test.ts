@@ -541,7 +541,7 @@ describe("the virus scan", () => {
     const at = await channel("open", "ben");
     const { id, file } = await sent(at, "Vertrag.txt");
     // As before its scan. The worker leaves it alone for ten minutes.
-    admin(`UPDATE app.file_version SET scan_state = 'pending', scan_tried_at = now() WHERE file_id = '${file.id}';
+    admin(`UPDATE app.file_version SET scan_state = 'pending', scanned_at = NULL, scan_tried_at = now() WHERE file_id = '${file.id}';
 UPDATE app.file SET only_for = '${ids.anna}' WHERE id = '${file.id}';`);
     const waiting = await read(at, id);
     expect(waiting.files).toMatchObject([
@@ -773,7 +773,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     // The next one, in a thread, takes the same folder. Its message says that it waits for the scan.
     const next = await upload(at, "anna", "Plan.txt", "Skizze");
     await filesScanned(ws);
-    admin(`UPDATE app.file_version SET scan_state = 'pending', scan_tried_at = now() WHERE file_id = '${next.id}';
+    admin(`UPDATE app.file_version SET scan_state = 'pending', scanned_at = NULL, scan_tried_at = now() WHERE file_id = '${next.id}';
 UPDATE app.file SET only_for = '${ids.anna}' WHERE id = '${next.id}';`);
     const reply = await ok<Message>(
       write(at, "anna", { body: "Dazu", files: [next.id] }, message.id),
