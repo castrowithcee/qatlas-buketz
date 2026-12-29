@@ -351,6 +351,10 @@ const projectFilterShape = {
     description:
       "Only projects that are not archived (active), only archived ones, or all. Default all.",
   }),
+  editable: z.literal("true").optional().meta({
+    description:
+      "Only projects in which the account may add and change tasks. Default all.",
+  }),
   customFields: customFieldsParam("projects"),
 };
 const projectSort = z.union([z.enum(PROJECT_SORTS), fieldName]);

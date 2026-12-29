@@ -8,6 +8,7 @@ import {
   CHAT_REACTION_PEOPLE_SHOWN,
   CHAT_THREAD_PEOPLE_SHOWN,
   type ChatChannelKind,
+  type ChatLinkKind,
 } from "./rules";
 
 /** What the files of this module share. */
@@ -169,6 +170,14 @@ export type ChatThreadSummary = {
   people: ChatPerson[];
 };
 
+/** Something that a message names. Whoever reads it need not see the target, see link-targets.ts. */
+export type ChatLink = {
+  kind: ChatLinkKind;
+  id: string;
+  /** The task that was made from the message, see message-task.ts. */
+  madeHere: boolean;
+};
+
 /** A message of a channel, or a reply in the thread of one. */
 export type ChatMessage = {
   id: string;
@@ -178,7 +187,8 @@ export type ChatMessage = {
   position: number;
   /**
    * The number of the last thing that happened to it in the sequence of the channel: it was
-   * written, changed or deleted, got a reply or lost one, got a reaction or lost one.
+   * written, changed or deleted, got a reply or lost one, got a reaction or lost one, or a task was
+   * made from it.
    */
   seq: number;
   /** Always a person. */
@@ -196,6 +206,10 @@ export type ChatMessage = {
   thread: ChatThreadSummary | null;
   /** The emoji that came first at first. */
   reactions: ChatReactionSummary[];
+  /** In the order of the text, the task that was made from it at the end. */
+  links: ChatLink[];
+  /** Whom it mentions, as far as they may read it, by name. */
+  mentions: ChatPerson[];
 };
 
 /** Columns of the message m. */
@@ -217,7 +231,14 @@ export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
             ORDER BY e.first, e.emoji), '[]')
      FROM (SELECT r.emoji, count(*)::integer AS count, bool_or(r.user_id = app.acting_account()) AS reacted,
                   min(r.created_at) AS first
-             FROM chat_reaction r WHERE r.message_id = m.id GROUP BY r.emoji) e) AS reactions`;
+             FROM chat_reaction r WHERE r.message_id = m.id GROUP BY r.emoji) e) AS reactions,
+  (SELECT COALESCE(json_agg(json_build_object('kind', e.kind, 'id', e.id, 'madeHere', e.made) ORDER BY e.made, e.place), '[]')
+     FROM (SELECT l.kind, l.target_id AS id, l.place, false AS made
+             FROM chat_message_link l WHERE l.message_id = m.id AND l.target_id IS DISTINCT FROM m.task_id
+           UNION ALL
+           SELECT 'task', m.task_id, 0, true WHERE m.task_id IS NOT NULL) e) AS links,
+  (SELECT COALESCE(json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY lower(u.name), u.id), '[]')
+     FROM chat_message_mention x JOIN auth_user u ON u.id = x.user_id WHERE x.message_id = m.id) AS mentions`;
 
 /** The message or reply, when it is one of the channel. */
 export async function selectMessage(

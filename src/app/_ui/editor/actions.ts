@@ -114,7 +114,9 @@ const SCOPE = z.object({
   kind: z.enum(["page", "task", "project"]),
   id: z.string().max(64),
 });
-const MENTION_SCOPE = SCOPE.extend({ kind: z.enum(WATCHED_KINDS) });
+const MENTION_SCOPE = SCOPE.extend({
+  kind: z.enum([...WATCHED_KINDS, "chat_channel"]),
+});
 const PREVIEW_SCOPE = SCOPE.extend({
   kind: z.enum([...SCOPE.shape.kind.options, "workspace"]),
 });

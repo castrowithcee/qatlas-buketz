@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { SafeMarkdown } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/markdown";
 import { actorLabel, Avatar } from "../actor";
 import { Button } from "../button";
@@ -9,11 +9,20 @@ import { Icon } from "../icons";
 import { Menu, type MenuItem } from "../menu";
 import type { ChatMessage, ChatPerson } from "./api";
 import { problemText, repliesText } from "./chat-text";
+import { LinkCards } from "./link-cards";
+import { linkKey, type LinkTargets } from "./link-targets";
+import {
+  isOnlyLinks,
+  namedIn,
+  shortIdTitles,
+  showNamed,
+  useLinkTargets,
+} from "./message-links";
 import type { MessageRow } from "./message-rows";
 import { ReactionBar } from "./reaction-bar";
 import { timeOf } from "./message-rows";
 
-export type Names = Record<string, string>;
+/** What the menu and the buttons of a message do. */
 export type MessageActions = {
   pick: (action: MessageAction, message: ChatMessage) => void;
   resend: (id: string) => void;
@@ -21,6 +30,8 @@ export type MessageActions = {
   react: (message: ChatMessage, emoji: string, reacted: boolean) => void;
   /** Opens all emojis beside an element. */
   choose: (message: ChatMessage, beside: Element) => void;
+  /** Offers the projects for a task beside an element, or leads to the one that there is. */
+  task: (message: ChatMessage, beside: Element, made: string | null) => void;
   /** Everybody who reacted with an emoji. */
   reactors: (message: ChatMessage, emoji: string) => Promise<ChatPerson[]>;
 };
@@ -48,25 +59,25 @@ export function Divider({
 }
 
 function Text({
-  body,
-  names,
   isPending = false,
+  children,
+  ...text
 }: {
-  body: string;
-  names: Names;
   isPending?: boolean;
-}) {
+} & Parameters<typeof SafeMarkdown>[0]) {
   return (
     // A new line in the text is one. One that Markdown marks as such comes with a break of its own.
     <div
       className={`min-w-0 leading-[1.375rem] wrap-anywhere pointer-coarse:select-none [&_br]:hidden [&_p]:whitespace-pre-line ${isPending ? "text-muted" : ""}`}
     >
-      <SafeMarkdown mentions={names}>{body}</SafeMarkdown>
+      <SafeMarkdown {...text}>{children}</SafeMarkdown>
     </div>
   );
 }
 
 const REPLY = "Im Thread antworten";
+const MAKE_TASK = "Aufgabe daraus machen";
+const OPEN_TASK = "Zur Aufgabe";
 const ALL_EMOJIS = "Alle Emojis";
 /** So often used that they are at hand. */
 const QUICK = ["👍", "✅"];
@@ -125,8 +136,10 @@ export const MessageItem = memo(function MessageItem({
   canDelete,
   canReply,
   canReact,
+  canMakeTask,
   newReplies,
-  names,
+  workspaceId,
+  links,
   actions,
   editor,
 }: Omit<MessageRow, "key"> & {
@@ -140,10 +153,12 @@ export const MessageItem = memo(function MessageItem({
   /** In a thread, which a reply does not have. */
   canReply: boolean;
   canReact: boolean;
+  canMakeTask: boolean;
   /** How many replies in its thread are new for the account. Null does not show that it has one. */
   newReplies: number | null;
-  /** Of the accounts that are mentioned. */
-  names: Names;
+  workspaceId: string;
+  /** What messages name, as the account may see it. */
+  links: LinkTargets;
   actions: MessageActions;
   /** In place of the text, while it is changed. */
   editor?: ReactNode;
@@ -163,11 +178,22 @@ export const MessageItem = memo(function MessageItem({
   const hasReacted = (emoji: string) =>
     message!.reactions.some((one) => one.emoji === emoji && one.reacted);
   const mayReact = canReact && message !== null && !isDeleted;
-  const choose = () =>
-    actions.choose(
-      message!,
-      article.current!.querySelector("[data-row-menu]")!,
-    );
+  const body = message ? message.body : outgoing!.body;
+  const linked = message?.links;
+  const named = useMemo(
+    () => linked ?? namedIn(body ?? "", workspaceId),
+    [linked, body, workspaceId],
+  );
+  const targets = useLinkTargets(links, named);
+  const made = linked?.find(({ madeHere }) => madeHere);
+  const task = made && targets.get(linkKey(made));
+  /** Where the task is that was made from the message, when the account sees it. */
+  const taskPath = task?.access ? task.href : null;
+  const taskLabel = taskPath ? OPEN_TASK : MAKE_TASK;
+  const hasTask = !isDeleted && (taskPath !== null || canMakeTask);
+  const menu = () => article.current!.querySelector("[data-row-menu]")!;
+  const choose = () => actions.choose(message!, menu());
+  const toTask = () => actions.task(message!, menu(), taskPath);
   const items: MenuItem[] = [
     ...(canReply
       ? [{ id: "reply", label: REPLY, icon: "comment" } as const]
@@ -183,6 +209,9 @@ export const MessageItem = memo(function MessageItem({
           })),
           { id: "emoji", label: ALL_EMOJIS, icon: "smile" } as const,
         ]
+      : []),
+    ...(hasTask
+      ? [{ id: "task", label: taskLabel, icon: "taskDone" } as const]
       : []),
     COPY,
     { id: "copy-text", label: "Text kopieren", icon: "copy" },
@@ -244,11 +273,26 @@ export const MessageItem = memo(function MessageItem({
             (isDeleted ? (
               <p className="text-muted text-sm italic">Nachricht gelöscht</p>
             ) : (
-              <div className="max-w-full min-w-0">
-                <Text
-                  body={message?.body ?? outgoing!.body}
-                  names={names}
-                  isPending={outgoing?.state === "sending"}
+              <div className="flex max-w-full min-w-0 flex-col items-start gap-1.5 [&>*]:max-w-full">
+                {!isOnlyLinks(body!, workspaceId, named) && (
+                  <Text
+                    mentions={Object.fromEntries(
+                      message?.mentions.map(({ id, name }) => [id, name]) ?? [],
+                    )}
+                    shortIds={shortIdTitles(named, targets)}
+                    prepare={(tree) =>
+                      showNamed(tree, workspaceId, named, targets)
+                    }
+                    isPending={outgoing?.state === "sending"}
+                  >
+                    {body!}
+                  </Text>
+                )}
+                <LinkCards
+                  label="Verlinkt"
+                  named={named}
+                  targets={targets}
+                  first={made}
                 />
               </div>
             ))}
@@ -336,12 +380,22 @@ export const MessageItem = memo(function MessageItem({
                 onClick={() => actions.pick("reply", message)}
               />
             )}
+            {hasTask && (
+              <Button
+                look="quiet"
+                icon="taskDone"
+                label={taskLabel}
+                className="pointer-coarse:hidden"
+                onClick={toTask}
+              />
+            )}
             <Menu
               label={`Nachricht von ${name}, ${time}`}
               look="quiet"
               items={items}
               onSelect={(id) => {
                 if (id === "emoji") choose();
+                else if (id === "task") toTask();
                 else if (QUICK.includes(id)) {
                   actions.react(message, id, !hasReacted(id));
                 } else actions.pick(id as MessageAction, message);

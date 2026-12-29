@@ -23,6 +23,7 @@ export function SafeMarkdown({
   titles,
   shortIds = titles,
   previews,
+  prepare,
 }: {
   children: string;
   mentions?: Record<string, string>;
@@ -32,13 +33,15 @@ export function SafeMarkdown({
   shortIds?: TargetTitle[];
   /** Stored previews of the addresses that chips show. */
   previews?: LinkPreviewCard[];
+  /** Changes the text before it is shown, such as what it names. */
+  prepare?: (tree: Root) => void;
 }) {
   return (
     <div
       data-markdown
       className="flex min-w-0 flex-col gap-2 text-sm break-words [&_.task-list-item]:list-none [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5"
     >
-      {render(children, mentions, titles, shortIds, previews)}
+      {render(children, mentions, titles, shortIds, previews, prepare)}
     </div>
   );
 }
@@ -49,6 +52,7 @@ function render(
   titles?: TargetTitle[],
   shortIds: TargetTitle[] = [],
   previews?: LinkPreviewCard[],
+  prepare?: (tree: Root) => void,
 ) {
   // As the parser takes it.
   const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -59,6 +63,7 @@ function render(
         // The parser of pages, with its limits for hostile text.
         this.parser = (document) => parseMarkdown(String(document));
         return (tree) => {
+          prepare?.(tree as Root);
           showFormats(tree as Root, source, mentions, titles, previews);
           showShortIds(tree as Root, shortIds);
         };
@@ -68,7 +73,7 @@ function render(
       key === "href" && mentionedAccount(url) ? url : defaultUrlTransform(url),
     components: {
       a: ({ href, title, children, node }) => {
-        // Only showFormats and showShortIds set these, a source cannot.
+        // Only showFormats, showShortIds and prepare set these, a source cannot.
         const own = node?.properties;
         if (own?.["data-own"] !== undefined) {
           return (
