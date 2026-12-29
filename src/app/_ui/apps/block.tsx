@@ -3,6 +3,7 @@ import type { AppEntry, OpenAppBlock } from "@/lib/apps";
 import { BoardView } from "./board-view";
 import { ButtonBlock } from "./button-block";
 import { ChartView } from "./chart-view";
+import { blockStyle } from "./colors";
 import { EntriesView } from "./entries-view";
 import { FieldBlock, LinkedBlock } from "./entry-blocks";
 import { FormBlock } from "./form-block";
@@ -66,9 +67,15 @@ export function AppBlock({
   ) => ReactNode;
   const shown = part(block, entry);
   // A view has a surface of its own.
-  if (!shown || !block.background || block.type === "view") return shown;
+  if (!shown || block.type === "view") return shown;
+  const { background, fill, textColor } = block;
+  const isSurface = background || fill;
+  if (!isSurface && !textColor) return shown;
   return (
-    <div className="border-line rounded-content bg-bg flex flex-1 flex-col border p-4">
+    <div
+      className={`flex flex-1 flex-col ${isSurface ? "border-line rounded-content border p-4" : ""} ${isSurface && !fill ? "bg-bg" : ""} ${fill || textColor ? "block-colored" : ""}`}
+      style={blockStyle(block)}
+    >
       {shown}
     </div>
   );

@@ -1,5 +1,6 @@
 import type { AppEntry } from "@/lib/apps";
 import { RuleButton } from "../rule-button";
+import { buttonStyle } from "./colors";
 import { useAppScene } from "./data";
 import { nextRound } from "./round";
 import type { BlockOf } from "./types";
@@ -9,7 +10,7 @@ const BUTTON_GONE = "Diesen Knopf gibt es nicht mehr.";
 
 /** The button of a block, for the chosen entry on a page of kind list. Elsewhere it has its own, which nobody learns. */
 export function ButtonBlock({
-  block: { id, label },
+  block: { id, label, color },
   entry,
 }: {
   block: BlockOf<"button">;
@@ -22,6 +23,7 @@ export function ButtonBlock({
   return (
     <RuleButton
       label={label}
+      style={color ? buttonStyle(color) : undefined}
       reason={
         press && run ? null : (data.lockedNote ?? "Hier wird nichts ausgelöst.")
       }
