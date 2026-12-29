@@ -128,12 +128,11 @@ INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${abroad.teamspace}'
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${abroad.teamspace}', '${ws.other}', 'teamspace', '${ids.member}', ${role("project_editor")});`);
   admin(`WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${abroad.page}', '${ws.other}', '${abroad.teamspace}', 1, 'Fremde Seite', t.id
-      FROM app.page_type t WHERE t.workspace_id = '${ws.other}' AND t.active LIMIT 1
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;`);
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    VALUES ('${abroad.page}', '${ws.other}', '${abroad.teamspace}', 1, 'Fremde Seite')
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;`);
   area = (
     await ok(call("member", "PUT", `/workspaces/${ws.own}/personal-area`))
   ).id;

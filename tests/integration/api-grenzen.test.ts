@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_LIMIT_VALUES } from "@/lib/rate-limit/values";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { callByName } from "./forms";
+import { callByName, LEVEL_FIELDS } from "./forms";
 import {
   baseUrl,
   compose,
@@ -586,6 +586,7 @@ SELECT 'changed ' || count(*) FROM changed;`;
         ["scope", "all"],
         ["requests", requests],
         ["concurrent", "2"],
+        ...LEVEL_FIELDS,
       ]);
     expect(await create("0")).toContain("keine zulässige Zahl");
     const created = await create("70");

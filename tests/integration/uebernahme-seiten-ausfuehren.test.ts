@@ -35,7 +35,7 @@ const project = randomUUID();
 const taskProject = randomUUID(); // the editor and the manager see it, the reader does not
 const foreignProject = randomUUID();
 const teamspace = randomUUID();
-const types = { concept: randomUUID(), guide: randomUUID() };
+const labels = { concept: randomUUID(), guide: randomUUID() };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
 const session = (text: string) => {
@@ -334,8 +334,8 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
         `('${n === "outsider" ? ws.other : ws.own}', '${ids[n]}', ${role("member")})`,
     )
     .join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
-  ('${types.concept}', '${ws.own}', 'Konzept', 2, true), ('${types.guide}', '${ws.own}', 'Anleitung', 3, true);
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
+  ('${labels.concept}', '${ws.own}', 'Konzept', 2, 'gray'), ('${labels.guide}', '${ws.own}', 'Anleitung', 3, 'gray');
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${project}', '${ws.own}', 'P'), ('${taskProject}', '${ws.own}', 'Q'), ('${foreignProject}', '${ws.other}', 'F');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
@@ -465,7 +465,7 @@ describe("a collection as pages", () => {
   it("comes with its tree, its files and its links", async () => {
     task = taskFromIssue(11, `Aufgabe ${SECRET}`);
     const previewed = await prepare(source, collection, {
-      mapping: { keepOriginals: true, defaultType: types.guide },
+      mapping: { keepOriginals: true, defaultType: labels.guide },
     });
     const key = sql(
       `SELECT storage_key FROM app.page_import_content WHERE import_id = '${previewed.id}' AND path = 'a/img/x.png'`,
@@ -491,7 +491,7 @@ describe("a collection as pages", () => {
     const tree = JSON.parse(
       sql(`SELECT json_agg(json_build_array(p.title, u.title, t.name) ORDER BY u.title COLLATE "C" NULLS FIRST, p.position)
              FROM app.page p JOIN app.page_import_origin o ON o.page_id = p.id
-             JOIN app.page_type t ON t.id = p.type_id
+             JOIN app.page_label x ON x.page_id = p.id JOIN app.label t ON t.id = x.label_id
              LEFT JOIN app.page u ON u.id = p.parent_id WHERE o.source = '${source}'`),
     );
     expect(tree).toEqual([
@@ -978,7 +978,7 @@ describe("an interrupted execution", () => {
     contents["x.png"] = PNG;
     const own = await prepare(source, contents);
     const release = await hold(
-      `SELECT 1 FROM app.page_type WHERE id = '${types.guide}' FOR UPDATE`,
+      `SELECT 1 FROM app.label WHERE id = '${labels.guide}' FOR UPDATE`,
     );
     let requested: Import;
     try {

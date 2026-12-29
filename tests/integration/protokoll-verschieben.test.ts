@@ -39,7 +39,6 @@ const places = {
   other: randomUUID(),
 };
 const personal = { area: "", project: randomUUID() };
-let type = "";
 
 beforeAll(() => {
   setUp();
@@ -62,9 +61,6 @@ COMMIT;`);
   personal.area = sql(
     `SELECT id FROM app.personal WHERE workspace_id = '${ws.own}'`,
   );
-  type = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
-  );
 });
 afterAll(tearDown);
 
@@ -80,7 +76,6 @@ const done = <T extends { status: string }>(result: T, status: string) => {
 async function page(title: string, place: string, parentId?: string) {
   const result = await createPage(member(), teamspace(place), {
     title,
-    type,
     parentId,
   });
   expect(result.status).toBe("created");

@@ -13,6 +13,14 @@ const attribute = (tag: string, name: string) =>
   decode(tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "");
 
 export type Fields = [string, string][];
+
+/** What the token form always sends for its levels, as preset. */
+export const LEVEL_FIELDS: Fields = [
+  ["level.projects", "edit"],
+  ["level.knowledge", "edit"],
+  ["level.bases", "edit"],
+  ["right.delete", "1"],
+];
 /** What a browser sends for the form that holds the marker, when nothing is entered. */
 export function formOf(html: string, marker: string): Fields {
   const form = html

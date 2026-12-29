@@ -261,6 +261,7 @@ const pageOf = (n: number, place: object) => ({
   parentId: null,
   position: "1.5",
   title: `S${n}`,
+  labels: [id(9)],
   type: id(9),
   protection: "none",
   links: [
@@ -285,6 +286,7 @@ const blocksOf = (text: string) => ({
   contentUnreadable: false,
 });
 vi.mock("@/lib/pages", () => ({
+  listPageTypes: async () => page(entry),
   listPagesForExport: async () =>
     page(
       {
@@ -301,6 +303,7 @@ vi.mock("@/lib/pages", () => ({
   listPageVersionsForExport: entriesOf((number) => ({
     number,
     title: "S",
+    labels: [id(9)],
     type: id(9),
     reason: "automatic",
     name: null,

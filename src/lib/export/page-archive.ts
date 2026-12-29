@@ -172,6 +172,7 @@ async function* entries(
       parent: parent && pageIds.get(parent.id)!,
       title: page.title,
       type: page.type,
+      labels: page.labels,
       content: null,
       markdown: null,
       html: null,
@@ -303,7 +304,7 @@ async function* entries(
       yield {
         name: listed.markdown,
         data: pageFile(
-          { id, title: page.title, type: page.type },
+          { id, title: page.title, type: listed.type, labels: page.labels },
           markdown.text,
         ),
       };

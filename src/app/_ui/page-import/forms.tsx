@@ -106,9 +106,9 @@ export function ResumeForm(job: JobRef) {
   );
 }
 
-export type TypeRow = {
+export type LabelRow = {
   source: string;
-  target: string | null;
+  label: string | null;
   decided: boolean;
   pages: number;
 };
@@ -164,17 +164,15 @@ function ParentPicker({
 }
 
 export function MappingForm({
-  types,
-  pageTypes,
-  defaultType,
+  sourceLabels,
+  labels,
   parent,
   keepOriginals,
   isArchive,
   ...job
 }: JobRef & {
-  types: TypeRow[];
-  pageTypes: { id: string; name: string }[];
-  defaultType: string | null;
+  sourceLabels: LabelRow[];
+  labels: { id: string; name: string }[];
   parent: { id: string; title: string } | null;
   keepOriginals: boolean;
   /** An archive of pages holds no Markdown files to keep. */
@@ -182,46 +180,39 @@ export function MappingForm({
 }) {
   const { action, pending, onSubmit, state } = useSent(mappingAction);
   const active = (id: string | null) =>
-    pageTypes.some((type) => type.id === id) ? id! : "";
+    labels.some((label) => label.id === id) ? id! : "";
   return (
     <form action={action} onSubmit={onSubmit} className="flex flex-col gap-4">
       <Hidden {...job} />
-      {types.length > 0 && (
+      {sourceLabels.length > 0 && (
         <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="mb-1 text-sm font-semibold">
-            Seitentypen der Quelle
+            Etiketten der Quelle
           </legend>
-          {types.map((row, n) => (
+          {sourceLabels.map((row, n) => (
             <div key={row.source} className="flex min-w-0 flex-col gap-1">
               <input type="hidden" name={`source.${n}`} value={row.source} />
               <input
                 type="hidden"
                 name={`initial.${n}`}
-                value={active(row.target)}
+                value={active(row.label)}
               />
               <Select
-                label={`Typ „${row.source}“`}
+                label={`Etikett „${row.source}“`}
                 name={`target.${n}`}
-                empty="Wie Seiten ohne Angabe"
-                defaultValue={active(row.target)}
-                options={pageTypes}
-                aria-describedby={`type-note-${n}`}
+                empty="Nicht übernehmen"
+                defaultValue={active(row.label)}
+                options={labels}
+                aria-describedby={`label-note-${n}`}
               />
-              <p id={`type-note-${n}`} className="text-muted text-sm">
+              <p id={`label-note-${n}`} className="text-muted text-sm">
                 Seiten: {row.pages}
-                {!row.decided && active(row.target) && ", Vorschlag"}
+                {!row.decided && active(row.label) && ", Vorschlag"}
               </p>
             </div>
           ))}
         </fieldset>
       )}
-      <Select
-        label="Seitentyp für Seiten ohne Angabe"
-        name="defaultType"
-        empty="Erster Seitentyp des Workspace"
-        defaultValue={active(defaultType)}
-        options={pageTypes}
-      />
       <ParentPicker place={job.place} parent={parent} />
       {!isArchive && (
         <Check name="keepOriginals" defaultChecked={keepOriginals}>

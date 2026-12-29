@@ -37,8 +37,11 @@ import {
   versionIsSeen,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
+import { typeSql } from "./page-types";
 import {
+  labelsSql,
   lastChangeSql,
+  PAGE_LABEL_IDS,
   PROTECTION,
   seesPastSql,
   UUID,
@@ -65,6 +68,9 @@ export type ExportedPage = {
   parentId: string | null;
   position: string;
   title: string;
+  /** Ids of the labels, in the order of the catalog. */
+  labels: string[];
+  /** Deprecated, see page-types.ts. */
   type: string;
   protection: PageProtection;
   links: Omit<Link, "title" | "shortId">[];
@@ -121,7 +127,10 @@ export function listPagesForExport(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
-              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, ${PROTECTION} AS protection,
+              p.parent_id AS "parentId", p.position::text AS position, p.title,
+              ${labelsSql(PAGE_LABEL_IDS)} AS labels,
+              ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
+              ${PROTECTION} AS protection,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
@@ -272,7 +281,9 @@ export type PlacePage = {
   id: string;
   parentId: string | null;
   title: string;
-  /** Name of the page type. */
+  /** Names of the labels, in the order of the catalog. */
+  labels: string[];
+  /** Deprecated: name of the page type, see page-types.ts. */
   type: string;
 };
 
@@ -304,8 +315,11 @@ export function listPlacePagesForExport(
 ): Promise<PlacePage[]> {
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<PlacePage>(
-      `SELECT p.id, p.parent_id AS "parentId", p.title, t.name AS type
-         FROM page p JOIN page_type t ON t.id = p.type_id
+      `SELECT p.id, p.parent_id AS "parentId", p.title,
+              ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type,
+              (SELECT COALESCE(json_agg(l.name ORDER BY l.position, l.id), '[]'::json)
+                 FROM label l WHERE l.id = ANY (${PAGE_LABEL_IDS})) AS labels
+         FROM page p
         WHERE p.place_id = $1 AND p.deleted_at IS NULL
         ORDER BY p.position, p.id`,
       [placeId],
@@ -380,12 +394,12 @@ export function listPageVersionsForExport(
       },
     );
     const items = rows.map((row) => {
-      const { owner, number, title, type, reason, name } = row;
+      const { owner, number, title, labels, type, reason, name } = row;
       const { format, revision, actors, createdAt } = row;
       return {
         owner,
         entry: {
-          ...{ number, title, type, reason, name, format, revision },
+          ...{ number, title, labels, type, reason, name, format, revision },
           ...{ actors, createdAt },
         },
       };

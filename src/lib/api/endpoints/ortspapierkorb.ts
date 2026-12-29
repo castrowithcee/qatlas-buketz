@@ -78,6 +78,7 @@ const placeTrash = (
     params,
     responses: { 200: trashedPlaceSchema },
     versioned: true,
+    right: "delete",
   },
   {
     method: "GET",

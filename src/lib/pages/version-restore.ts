@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { selectActive } from "@/lib/catalogs";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
 import { prepareRestore, type WrittenChange } from "./collab";
@@ -18,7 +19,7 @@ import {
 import { PAGE_FIELDS, UUID, selectPage, type Page } from "./read";
 import { saveVersion } from "./version-save";
 import { checkHistory, selectVersion, type StoredVersion } from "./versions";
-import { finish, isActiveType, selectTitle, updateTitle } from "./write";
+import { finish, selectTitle, updateTitle } from "./write";
 
 /**
  * Restoring a version is a change like any other: the way from the revision its author has read to
@@ -29,7 +30,7 @@ import { finish, isActiveType, selectTitle, updateTitle } from "./write";
  * Somebody who saw it has put it there, and every reader sees its title only with the right to.
  */
 
-export type PreparedRestoration = Pick<StoredVersion, "title" | "type"> & {
+export type PreparedRestoration = Pick<StoredVersion, "title" | "labels"> & {
   change: PreparedChange;
 };
 
@@ -56,7 +57,7 @@ export async function prepareRestoration(
       : { status: "revision_expired" as const };
   });
   if (read.status !== "ok") return read;
-  const { title, type, source } = read.version;
+  const { title, labels, source } = read.version;
   const result = await prepareRestore({ base: read.base, version: source });
   if (!result.ok) {
     if (result.error.code === "invalid_state") {
@@ -71,7 +72,7 @@ export async function prepareRestoration(
     notes: [],
     omittedNotes: 0,
   };
-  return { status: "prepared", restoration: { title, type, change } };
+  return { status: "prepared", restoration: { title, labels, change } };
 }
 
 /** Restoring needs both, the right to the history and the one to edit. */
@@ -86,13 +87,14 @@ export type RestoreVersionResult =
 
 /**
  * Stores a prepared restoration. What it replaces is a version of its own, unless it is one already.
- * Title and type come back too, but a type that is not active any more stays gone: as with every
- * other change nobody can choose it, and the page keeps the one it has.
+ * Title and labels come back too, but a label that is not active any more only stays where the page
+ * still has it: as with every other change nobody can choose it. If none can come back, the page keeps
+ * those it has.
  */
 export function restorePageVersion(
   actor: Actor,
   pageId: string,
-  { title, type, change }: PreparedRestoration,
+  { title, labels, change }: PreparedRestoration,
 ): Promise<RestoreVersionResult> {
   return withSharedTransaction(actor, async (client) => {
     // Stronger than what storeContent takes, because the title changes. Taking it later could end
@@ -113,13 +115,21 @@ export function restorePageVersion(
       const displaced = { revision, json: before };
       await saveVersion(client, page.id, displaced, "before_restore");
       const now = await selectTitle(client, page.id);
-      const next = {
-        ...now,
-        title,
-        type: (await isActiveType(client, workspaceId, type)) ? type : now.type,
-      };
-      isRetitled = next.title !== now.title || next.type !== now.type;
-      if (isRetitled) await updateTitle(client, actor, page, next);
+      const active = await selectActive(client, "labels", workspaceId, labels);
+      let back = labels.filter(
+        (id) => active.has(id) || now.labels.includes(id),
+      );
+      if (back.length === 0 && labels.length > 0) back = now.labels;
+      const isRelabeled =
+        back.length !== now.labels.length ||
+        back.some((id) => !now.labels.includes(id));
+      isRetitled = title !== now.title || isRelabeled;
+      if (isRetitled) {
+        await updateTitle(client, actor, page, {
+          ...{ title, content: now.content },
+          labels: isRelabeled ? back : undefined,
+        });
+      }
       const reached =
         stored.update.length > EMPTY_STATE.length
           ? await withoutMentions(client, () =>

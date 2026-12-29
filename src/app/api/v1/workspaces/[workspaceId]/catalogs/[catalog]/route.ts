@@ -18,6 +18,7 @@ import {
   listCatalogPage,
   type NewCatalogEntry,
 } from "@/lib/catalogs";
+import { createPageType, listPageTypes } from "@/lib/pages/page-types";
 import { requestedCatalog, throwRefusal } from "./shared";
 
 export const dynamic = "force-dynamic";
@@ -37,12 +38,16 @@ export const GET = apiRoute(
       new URL(request.url),
     );
     const fields = selectFields(query.fields, coreFields);
-    const page = await listCatalogPage(auth.actor, workspaceId, catalog, {
+    const part = {
       limit: query.limit,
       after: query.cursor
         ? decodeCursor(query.cursor, positionCursorSchema)
         : null,
-    });
+    };
+    const page =
+      catalog === "page-types"
+        ? await listPageTypes(auth.actor, workspaceId, part)
+        : await listCatalogPage(auth.actor, workspaceId, catalog, part);
     if (!page) throw errors.notFound();
     return listResponse(
       request,
@@ -62,10 +67,13 @@ export const POST = apiRoute(
       "parameter",
     );
     const body = await parseBody(catalogContracts[catalog].creation, request);
-    const result = await createCatalogEntry(auth.actor, workspaceId, {
-      ...body,
-      catalog,
-    } as NewCatalogEntry);
+    const result =
+      catalog === "page-types"
+        ? await createPageType(auth.actor, workspaceId, body.name)
+        : await createCatalogEntry(auth.actor, workspaceId, {
+            ...body,
+            catalog,
+          } as NewCatalogEntry);
     if (result.status !== "created") return throwRefusal(result.status);
     return Response.json(result.entry, { status: 201 });
   },

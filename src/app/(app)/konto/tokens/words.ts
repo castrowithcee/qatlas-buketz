@@ -1,5 +1,15 @@
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import type { TokenGain } from "@/lib/tokens";
+import {
+  isReadOnlyFromBefore,
+  TOKEN_AREAS,
+  TOKEN_RIGHT_SWITCHES,
+  TOKEN_RIGHTS,
+  type TokenAccess,
+  type TokenArea,
+  type TokenLevel,
+  type TokenLevels,
+} from "@/lib/tokens/levels";
 
 export const GONE = "nicht mehr erreichbar";
 
@@ -8,6 +18,37 @@ export const LIMIT_FIELDS = [
   ["changes", "Geänderte Objekte je Minute"],
   ["concurrent", "Gleichzeitige Anfragen"],
 ] as const satisfies readonly (readonly [keyof TokenLimits, string])[];
+
+export const AREAS: Record<TokenArea, string> = {
+  projects: "Projekte",
+  knowledge: "Wissen",
+  bases: "Bases",
+};
+export const LEVELS: Record<TokenLevel, string> = {
+  none: "kein Zugriff",
+  read: "Lesen",
+  comment: "Kommentieren",
+  edit: "Bearbeiten",
+  manage: "Verwalten",
+};
+export const READ_ONLY_FROM_BEFORE = "Nur lesen wie bisher";
+
+export const levelsText = (levels: TokenLevels): string =>
+  TOKEN_AREAS.map((area) => `${AREAS[area]}: ${LEVELS[levels[area]]}`).join(
+    ", ",
+  );
+
+/** What a token may do, for the list. */
+export function accessText(token: TokenAccess): string {
+  // Deleting and importing do nothing for a token that changes nothing.
+  const rights = TOKEN_RIGHTS.filter(
+    (right) => token.rights[right] && (right === "export" || !token.readOnly),
+  ).map((right) => TOKEN_RIGHT_SWITCHES[right]);
+  const levels = isReadOnlyFromBefore(token)
+    ? READ_ONLY_FROM_BEFORE
+    : levelsText(token.levels);
+  return `${levels} · Zusatzrechte: ${rights.join(", ") || "keine"}`;
+}
 
 function placeText(gain: Extract<TokenGain, { kind: "place" }>): string {
   const { place, name, personal, workspaceName } = gain;
@@ -25,6 +66,10 @@ export function gainText(gain: TokenGain): string {
   switch (gain.kind) {
     case "write":
       return "Schreiben, bisher nur lesen";
+    case "level":
+      return `${AREAS[gain.area]}: ${LEVELS[gain.to]}, bisher ${LEVELS[gain.from]}`;
+    case "right":
+      return TOKEN_RIGHT_SWITCHES[gain.right];
     case "personal":
       return "Persönliche Bereiche, auch spätere, samt ihren Projekten und Bases, soweit das Token für sie gilt";
     case "all":

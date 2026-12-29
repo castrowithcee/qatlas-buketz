@@ -1,8 +1,16 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { legacyLabelsSql } from "@/lib/pages/page-types";
 import { UUID } from "@/lib/pages/read";
 
 /** The lists of the pages and files of an import, in the order of their numbers. */
+
+/** The names of labels that the source gives an entry; an import from before has a type at most. */
+export const SOURCE_LABELS_SQL = `COALESCE(t.source_labels,
+  CASE WHEN t.source_type IS NOT NULL THEN jsonb_build_array(t.source_type) END)`;
+/** The labels of the preview by id, JSON null when the source says nothing about them. */
+export const RESULT_LABELS_SQL = `COALESCE(t.result->'labels',
+  to_jsonb(${legacyLabelsSql("(t.result->>'type')::uuid")}))`;
 
 /** What the source says about an entry, in SQL. */
 export const SOURCE_SQL = {
@@ -11,6 +19,8 @@ export const SOURCE_SQL = {
   path: "t.path",
   parent: "t.parent_number",
   title: "t.title",
+  sourceLabels: `COALESCE(${SOURCE_LABELS_SQL}, '[]'::jsonb)`,
+  labels: `CASE WHEN t.kind = 'page' THEN ${RESULT_LABELS_SQL} END`,
   sourceType: "t.source_type",
   type: "t.result->'type'",
   error: "t.error",

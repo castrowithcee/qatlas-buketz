@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import { expect, reload, test, type Member } from "./fixtures";
 import { saveMark } from "./save-mark";
 
@@ -24,16 +24,8 @@ async function addBoard(page: Page, { project }: Member, name: string) {
   await draw(page, id, "Start");
   return id;
 }
-async function addPage(
-  page: Page,
-  { project, workspace }: Member,
-  content: string,
-) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
-  const data = { title: "Mit Boards", type, content };
+async function addPage(page: Page, { project }: Member, content: string) {
+  const data = { title: "Mit Boards", content };
   const { id } = await post(page, `/projects/${project.id}/pages`, data);
   return { id, path: `${project.path}/dokumentation/${id}` };
 }

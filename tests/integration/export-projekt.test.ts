@@ -130,14 +130,16 @@ INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, 
   for (const blocker of [parent, hidden]) {
     await ok(await send("PUT", `/tasks/${child}/blocked-by/${blocker}`));
   }
+  const label = randomUUID();
+  psql(
+    "postgres",
+    `INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${label}', '${ws.own}', 'Entwurf', 1, 'gray')`,
+  );
   for (const title of ["Plan/A", "Plan/A"]) {
     await ok(
       await send("POST", `/projects/${project.source}/pages`, "editor", {
         title,
-        type: psql(
-          "postgres",
-          `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
-        ),
+        labels: [label],
         content: "# Kopf\n\nText",
       }),
       201,
@@ -225,10 +227,6 @@ describe("the export of a teamspace", () => {
     await ok(
       await send("POST", `/teamspaces/${teamspace}/pages`, "editor", {
         title: "Ablauf",
-        type: psql(
-          "postgres",
-          `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
-        ),
         content: "Schritt eins",
       }),
       201,
@@ -359,7 +357,7 @@ describe("the export of a project", () => {
     );
     const [, first] = files.values();
     expect(first).toMatch(
-      /^---\ntitle: "Plan\/A"\ntype: "Notiz"\nid: "[0-9a-f-]{36}"\n---\n\n# Kopf/,
+      /^---\ntitle: "Plan\/A"\ntype: "Entwurf"\nlabels: \["Entwurf"\]\nid: "[0-9a-f-]{36}"\n---\n\n# Kopf/,
     );
 
     const id = first!.match(/id: "(.+)"/)![1]!;

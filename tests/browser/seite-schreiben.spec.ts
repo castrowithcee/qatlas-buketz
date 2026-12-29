@@ -25,20 +25,12 @@ const field = (page: Page) =>
 const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 /** Adds a page to the project of the member and returns the addresses of page and content. */
-async function addPage(
-  page: Page,
-  { project, workspace }: Member,
-  content: string,
-) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
+async function addPage(page: Page, { project }: Member, content: string) {
   const response = await page.request.post(
     `/api/v1/projects/${project.id}/pages`,
     {
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-      data: { title: "Schreiben", type, content },
+      data: { title: "Schreiben", content },
     },
   );
   expect(response.status(), await response.text()).toBe(201);

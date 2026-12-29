@@ -24,6 +24,14 @@ import {
   type ProjectOrder,
 } from "@/lib/projects/overview-rules";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
+import {
+  TOKEN_AREAS,
+  TOKEN_LEVELS,
+  TOKEN_RIGHTS,
+  type TokenArea,
+  type TokenLevel,
+  type TokenRight,
+} from "@/lib/tokens/levels";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import {
@@ -61,7 +69,30 @@ export const meSchema = accountSchema.extend({
     .object({
       id: z.uuid(),
       name: z.string(),
-      readOnly: z.boolean(),
+      readOnly: z.boolean().meta({
+        description:
+          "Whether the token changes nothing. With all levels 'manage' it is a token from before the levels: it reads whatever its account reads, more than the level 'read' shows, such as the audit log.",
+      }),
+      levels: z
+        .object(
+          Object.fromEntries(
+            TOKEN_AREAS.map((area) => [area, z.enum(TOKEN_LEVELS)]),
+          ) as Record<TokenArea, z.ZodEnum<{ [K in TokenLevel]: K }>>,
+        )
+        .meta({
+          description:
+            "By area: projects with their pages, files and boards, knowledge (teamspaces and personal areas), bases with their apps. A level never adds to what the account may do. With 'none' everything in the area behaves as if it did not exist. Creating a place needs 'manage' in its area, what concerns the whole workspace needs it in all.",
+        }),
+      rights: z
+        .object(
+          Object.fromEntries(
+            TOKEN_RIGHTS.map((right) => [right, z.boolean()]),
+          ) as Record<TokenRight, z.ZodBoolean>,
+        )
+        .meta({
+          description:
+            "Whether the token may delete, export and import, each only as far as its levels and the account go.",
+        }),
       scope: z
         .object({
           workspaces: z
@@ -699,6 +730,7 @@ const groupEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: GROUP,
+    right: "delete",
     summary: "Delete a group",
     description: `${BY_A_GROUP_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
     params: groupParamsSchema,

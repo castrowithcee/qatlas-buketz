@@ -40,7 +40,6 @@ const bot = (n: Name): Who => ({ token: tokens[n].token });
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects = { a: randomUUID(), b: randomUUID(), foreign: randomUUID() };
 const teamspace = randomUUID();
-let pageType: string;
 const list = (values: readonly string[]) =>
   values.map((value) => `'${value}'`).join(",");
 const accounts = list(Object.values(ids));
@@ -103,7 +102,6 @@ const createPage = (
   ok<Page>(
     send("POST", `/${place}/pages`, who, {
       title: "Plan",
-      type: pageType,
       content,
     }),
     201,
@@ -261,9 +259,6 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, pro
   ('${ids.anna}', 'eng', '${narrow.hash}', '${narrow.displayPrefix}', ARRAY[]::uuid[], ARRAY['${projects.a}']::uuid[]);`,
   );
   expect(out).not.toContain("ERROR");
-  pageType = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1`,
-  );
 });
 
 const LIMITS = `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND (split_part(key, '|', 1) IN (${accounts})

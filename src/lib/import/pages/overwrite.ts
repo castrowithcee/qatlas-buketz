@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { areActive } from "@/lib/catalogs";
 import { lockVersion } from "@/lib/db/version";
 import {
   changePage,
@@ -81,7 +82,7 @@ export async function choosePages(
 }
 
 /**
- * Gives the page title, type and place of the source. Its content follows with that of the others.
+ * Gives the page title, labels and place of the source. Its content follows with that of the others.
  * What was there stays as a version, whoever wrote it. state is the content as it was read before
  * the transaction, null when that failed.
  */
@@ -129,15 +130,28 @@ export async function overwritePage(
   const isChanged = (field: string) =>
     item.changes.some((change) => change.field === field);
   const problems: PageProblem[] = [];
-  let type = isChanged("type") ? item.type! : undefined;
+  let labels = isChanged("labels") ? item.labels! : undefined;
+  // What the page has already it may keep, also when it is not active any more.
+  const added = labels?.filter((id) => !before.labels.includes(id)) ?? [];
+  if (!(await areActive(client, "labels", place.workspaceId, added))) {
+    problems.push(problem("invalid_type", "labels"));
+    labels = undefined;
+  }
+  // Only in a preview from before pages had labels.
+  let type = isChanged("type") ? item.type : undefined;
   if (type && !(await isActiveType(client, place.workspaceId, type))) {
     problems.push(problem("invalid_type", "type"));
     type = undefined;
   }
   let { version } = before;
-  if (type || isChanged("title")) {
+  if (labels || type !== undefined || isChanged("title")) {
     const title = isChanged("title") ? item.title : undefined;
-    const changed = await changePage(actor, objectId, { version, title, type });
+    const changed = await changePage(actor, objectId, {
+      version,
+      title,
+      labels,
+      type,
+    });
     if (changed.status === "changed") version = changed.page.version;
     else problems.push(problem("invalid_title", "title"));
   }
@@ -161,7 +175,7 @@ export async function overwritePage(
   const now = (await selectCurrent(client, [objectId])).get(objectId)!;
   await updatePageOrigin(run, item.path, {
     title: failed("title") ? origin.title : now.title,
-    type: failed("type") ? origin.type : now.type,
+    labels: failed("labels") || failed("type") ? origin.labels : now.labels,
     parentId: failed("parent") ? origin.parentId : now.parentId,
   });
   return {

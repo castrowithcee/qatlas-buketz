@@ -4,11 +4,11 @@ import {
   notRead,
 } from "@/app/api/v1/page-imports/refusals";
 import {
-  PAGE_TYPE_FIELDS,
+  IMPORT_LABEL_FIELDS,
   pageImportNumberSchema,
   pageImportParamsSchema,
   pageMappingChangeSchema,
-  pageTypeListQuerySchema,
+  importLabelListQuerySchema,
 } from "@/lib/api/endpoints/seitenimport";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
@@ -21,7 +21,7 @@ import {
   selectFields,
 } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
-import { changePageMapping, listPageTypes } from "@/lib/import/pages";
+import { changePageMapping, listImportLabels } from "@/lib/import/pages";
 
 export const dynamic = "force-dynamic";
 
@@ -34,10 +34,10 @@ export const GET = apiRoute(
       "parameter",
     );
     const { limit, cursor, fields } = parseQuery(
-      pageTypeListQuerySchema,
+      importLabelListQuerySchema,
       new URL(request.url),
     );
-    const page = await listPageTypes(auth.actor, importId, {
+    const page = await listImportLabels(auth.actor, importId, {
       limit,
       after: cursor
         ? decodeCursor(cursor, pageImportNumberSchema).number
@@ -49,7 +49,7 @@ export const GET = apiRoute(
       case "not_read":
         throw notRead();
     }
-    const selected = selectFields(fields, PAGE_TYPE_FIELDS);
+    const selected = selectFields(fields, IMPORT_LABEL_FIELDS);
     return listResponse(
       request,
       page.items.map((entry) => project(entry, selected)),

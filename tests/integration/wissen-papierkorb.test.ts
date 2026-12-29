@@ -24,7 +24,6 @@ const teamspace = randomUUID();
 const hidden = randomUUID(); // a teamspace only the manager sees
 const archived = randomUUID();
 const foreign = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 type Doc = { id: string; version: number; [key: string]: unknown };
@@ -71,7 +70,7 @@ async function refusal(response: Response, status: number, code: string) {
   return body.error;
 }
 const create = async (title: string, parentId?: string, url = inProject()) =>
-  ok(await send("POST", url, { title, type, parentId }), 201);
+  ok(await send("POST", url, { title, parentId }), 201);
 type Listing = { data: Doc[]; nextCursor: string | null };
 const titles = async (url: string, query = "") =>
   (await ok<Listing>(await get(`${url}?limit=100&${query}`))).data.map(
@@ -152,7 +151,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(teamspace, "teamspace", "guest", "project_viewer"),
     at(foreign, "project", "outsider", "project_manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws.own}', 'Plan', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'papierkorb ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 `,
@@ -231,7 +229,7 @@ describe("deleting a page", () => {
       await refusal(await position(page, null), 404, "not_found");
     }
     await refusal(
-      await send("POST", inProject(), { title: "n", type, parentId: root.id }),
+      await send("POST", inProject(), { title: "n", parentId: root.id }),
       400,
       "invalid_request",
     );

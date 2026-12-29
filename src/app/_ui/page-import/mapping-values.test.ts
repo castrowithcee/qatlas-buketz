@@ -8,7 +8,7 @@ const formOf = (entries: [string, string][]) => {
 };
 
 describe("the values of the import forms", () => {
-  it("sends only the types that changed", () => {
+  it("sends only the labels that changed", () => {
     const changes = mappingChanges(
       formOf([
         ["version", "3"],
@@ -18,14 +18,12 @@ describe("the values of the import forms", () => {
         ["source.1", "Idee"],
         ["initial.1", "t1"],
         ["target.1", ""],
-        ["defaultType", ""],
         ["parentId", "p1"],
       ]),
     );
     expect(changes).toEqual({
       version: 3,
-      types: [{ source: "Idee", target: null }],
-      defaultType: null,
+      labels: [{ source: "Idee", target: null }],
       parentId: "p1",
       keepOriginals: false,
     });

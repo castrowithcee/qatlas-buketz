@@ -4,7 +4,6 @@ export const CATALOGS = [
   "statuses",
   "task-types",
   "labels",
-  "page-types",
   "project-statuses",
 ] as const;
 export type Catalog = (typeof CATALOGS)[number];

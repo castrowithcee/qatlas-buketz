@@ -240,13 +240,12 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, read_only, wor
   ].join(",")};
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT p.id, t.workspace_id, p.place, 1, 'Seite', t.id
-      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1) t,
-           (VALUES ('${page}'::uuid, '${project}'::uuid), ('${wiki}', '${teamspace}')) p (id, place)
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    SELECT p.id, '${ws.own}', p.place, 1, 'Seite'
+      FROM (VALUES ('${page}'::uuid, '${project}'::uuid), ('${wiki}', '${teamspace}')) p (id, place)
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;`);
 });
 
@@ -824,11 +823,11 @@ describe("the symbols of a workspace", () => {
     const lost = randomUUID();
     admin(`BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${lost}', workspace_id, place_id, 9, 'Weg', type_id FROM app.page WHERE id = '${page}'
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    SELECT '${lost}', workspace_id, place_id, 9, 'Weg' FROM app.page WHERE id = '${page}'
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;`);
     const path = `/pages/${lost}`;
     await change(path, { icon: "leaf" });

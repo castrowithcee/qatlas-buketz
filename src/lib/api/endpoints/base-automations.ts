@@ -249,6 +249,7 @@ export const baseAutomationEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: AUTOMATION,
+    right: "delete",
     summary: "Delete a rule of a base with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: baseAutomationParamsSchema,

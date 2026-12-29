@@ -95,8 +95,8 @@ export function TokenTable({
             Alle Workspaces, auch künftige
           </b>
         )}
-        {` · ${token.rights}`}
       </span>
+      <span className="wrap-anywhere">{token.rights}</span>
       {token.revoked && <span>{`Agent „${token.agent.name}“`}</span>}
       {token.limits && <span>{token.limits}</span>}
       <span>

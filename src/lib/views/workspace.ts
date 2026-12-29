@@ -22,7 +22,8 @@ import { normalizeViewName, OPTIONS_MAX_LENGTH } from "./rules";
 /**
  * Saved views of the tasks of all projects in a workspace. Each is personal: only its account sees,
  * changes and removes it, any other answers like one that does not exist. A token for single
- * projects sees none, because names and options can tell of the others.
+ * projects sees none, because names and options can tell of the others, and one without access to
+ * projects neither.
  */
 
 export const UUID =
@@ -63,7 +64,7 @@ export async function reaches(
 ): Promise<boolean> {
   if (!UUID.test(workspaceId)) return false;
   const result = await client.query<{ allowed: boolean }>(
-    "SELECT app.is_workspace_member($1) AND app.token_covers_workspace($1) AS allowed",
+    "SELECT app.is_workspace_member($1) AND app.token_covers_workspace($1, '{project}') AS allowed",
     [workspaceId],
   );
   return result.rows[0]!.allowed;

@@ -31,13 +31,19 @@ const tokens = byName(() => ({ id: randomUUID(), ...createApiTokenValue() }));
 const ws = { own: randomUUID(), other: randomUUID() };
 const teamspace = randomUUID();
 const project = {
+  labels: randomUUID(),
   copy: randomUUID(),
   parts: randomUUID(),
   main: randomUUID(),
   empty: randomUUID(),
 };
 const foreignProject = randomUUID();
-const type = randomUUID();
+const label = {
+  plan: randomUUID(),
+  team: randomUUID(),
+  note: randomUUID(),
+  foreign: randomUUID(),
+};
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
 function admin(text: string) {
@@ -213,6 +219,8 @@ type PageInput = {
   content?: object[];
   origin?: string;
   type?: string;
+  /** Without them it is an archive from before pages had labels. */
+  labels?: string[];
 };
 type FileInput = { name: string; content: Buffer | string; origin?: string };
 type Entries = Record<string, string | Buffer>;
@@ -232,7 +240,8 @@ function archiveOf(
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
     source: { kind: "tree", title: pages[0]!.title },
-    pages: pages.map(({ title, parent, content = [], origin, type }, i) => {
+    pages: pages.map((page, i) => {
+      const { title, parent, content = [], origin, type, labels } = page;
       const id = `page-${i + 1}`;
       entries[`pages/${id}/content.json`] = JSON.stringify({
         formatVersion: 1,
@@ -249,6 +258,7 @@ function archiveOf(
           : null,
         title,
         type: type ?? "Plan",
+        ...(labels && { labels }),
         content: `pages/${id}/content.json`,
         markdown: `pages/${id}/page.md`,
         html: `pages/${id}/page.html`,
@@ -343,8 +353,9 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
         `('${n === "outsider" ? ws.other : ws.own}', '${ids[n]}', ${role("workspace", "member")})`,
     )
     .join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES
-  ('${type}', '${ws.own}', 'Plan', 102);
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
+  ('${label.plan}', '${ws.own}', 'Plan', 102, 'gray'), ('${label.team}', '${ws.own}', 'Team', 103, 'gray'),
+  ('${label.note}', '${ws.own}', 'Notiz', 104, 'gray'), ('${label.foreign}', '${ws.other}', 'Fremd', 1, 'gray');
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ${Object.entries(project)
     .map(([name, id]) => `('${id}', '${ws.own}', '${name}')`)
@@ -532,6 +543,96 @@ describe("the way out and back in", () => {
   });
 });
 
+describe("the labels of an archive", () => {
+  const place = `projects/${project.labels}`;
+  const labelsOf = (title: string) =>
+    sql(
+      `SELECT string_agg(l.name, ',' ORDER BY l.position) FROM app.page p
+         JOIN app.page_label x ON x.page_id = p.id JOIN app.label l ON l.id = x.label_id
+        WHERE p.place_id = '${project.labels}' AND p.title = '${title}'`,
+    );
+  const labelCount = () =>
+    sql(`SELECT count(*) FROM app.label WHERE workspace_id = '${ws.own}'`);
+  const previewOf = async ({ id }: Import) =>
+    (
+      await ok<Listed<{ title: string }>>(
+        await send(
+          "GET",
+          `${path(id)}/preview?fields=title,sourceLabels,labels,outcome`,
+        ),
+      )
+    ).data;
+
+  it("come all, without new ones, and go out and in again without a difference", async () => {
+    const before = labelCount();
+    const own = await prepare(
+      archiveOf([{ title: "Viele", labels: ["Plan", "Team", "Fehlt"] }]),
+      place,
+    );
+    expect(own.summary).toMatchObject({ unmappedTypes: 1 });
+    expect(await previewOf(own)).toMatchObject([
+      {
+        sourceLabels: ["Plan", "Team", "Fehlt"],
+        labels: [label.plan, label.team].sort(),
+      },
+    ]);
+    const done = await execute(own);
+    expect(done.reconciliation).toMatchObject({ pages: { different: 0 } });
+    expect(labelsOf("Viele")).toBe("Plan,Team");
+    expect(labelCount()).toBe(before);
+
+    const id = (await itemsOf(done, "execution")).get("Viele")!.objectId!;
+    const out = await exported(`/pages/${id}/export/archive`);
+    expect(out.manifest.pages[0]).toMatchObject({
+      type: "Plan",
+      labels: ["Plan", "Team"],
+    });
+    expect(out.entries.get("pages/page-1/page.md")!.toString()).toContain(
+      'labels: ["Plan", "Team"]',
+    );
+    const copy = `projects/${project.copy}`;
+    await execute(await prepare(out.archive, copy));
+    const again = await prepare(out.archive, copy);
+    expect(again.summary).toMatchObject({ pages: { same: 1, different: 0 } });
+  });
+
+  it("makes the type of an older one the label of its name, but not Notiz", async () => {
+    const origins = {
+      plan: randomUUID(),
+      note: randomUUID(),
+      no: randomUUID(),
+    };
+    const older = archiveOf([
+      { title: "Geplant", origin: origins.plan, type: "Plan" },
+      { title: "Notiert", origin: origins.note, type: "Notiz" },
+      { title: "Unbekannt", origin: origins.no, type: "Gibt es nicht" },
+    ]);
+    await execute(await prepare(older, place));
+    expect(labelsOf("Geplant")).toBe("Plan");
+    expect(labelsOf("Notiert")).toBe("");
+    expect(labelsOf("Unbekannt")).toBe("");
+    const again = await prepare(older, place);
+    expect(again.summary).toMatchObject({ pages: { same: 3, different: 0 } });
+  });
+
+  it("can be mapped as types were, to labels of the workspace only", async () => {
+    let own = await read(
+      archiveOf([{ title: "Zugeordnet", type: "Idee" }]),
+      place,
+    );
+    const change = (target: string) =>
+      send("PATCH", `${path(own.id)}/mapping`, "editor", {
+        version: own.version,
+        types: [{ source: "Idee", target }],
+      });
+    expect((await change(label.foreign)).status).toBe(400);
+    own = await ok(await change(label.team));
+    own = await step(own, "preview");
+    await execute(own);
+    expect(labelsOf("Zugeordnet")).toBe("Team");
+  });
+});
+
 describe("the import into a place", () => {
   const place = `projects/${project.main}`;
   const origins = { a: randomUUID(), b: randomUUID(), file: randomUUID() };
@@ -556,7 +657,7 @@ describe("the import into a place", () => {
     const above = await ok<{ id: string }>(
       await send("POST", `/${place}/pages`, "editor", {
         title: "Oben",
-        type,
+        labels: [label.plan],
         content: "",
       }),
       201,
@@ -570,11 +671,13 @@ describe("the import into a place", () => {
     await execute(own);
     expect(
       sql(
-        `SELECT string_agg(concat_ws('/', u.title, p.title, t.name), ',' ORDER BY p.title)
-           FROM app.page p JOIN app.page_type t ON t.id = p.type_id
+        `SELECT string_agg(concat_ws('/', u.title, p.title,
+                  (SELECT string_agg(l.name, '+') FROM app.page_label x JOIN app.label l ON l.id = x.label_id
+                    WHERE x.page_id = p.id)), ',' ORDER BY p.title)
+           FROM app.page p
            JOIN app.page u ON u.id = p.parent_id WHERE p.place_id = '${project.main}'`,
       ),
-    ).toBe("Oben/Seite A/Plan,Seite A/Seite B/Notiz");
+    ).toBe("Oben/Seite A/Plan,Seite A/Seite B");
     await filesScanned(ws.own);
   });
 
@@ -629,7 +732,7 @@ describe("the import into a place", () => {
     const victim = await ok<{ id: string }>(
       await send("POST", `/${place}/pages`, "colleague", {
         title: "Ziel eines Angriffs",
-        type,
+        labels: [label.plan],
         content: "",
       }),
       201,

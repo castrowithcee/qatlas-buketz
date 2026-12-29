@@ -4,6 +4,7 @@ import { listBoards, readBoardForExport, type BoardCursor } from "@/lib/boards";
 import {
   getPage,
   listPages,
+  pageTypeNames,
   readPageContent,
   type PageCursor,
   type PagePlace,
@@ -18,29 +19,43 @@ import type { Download } from "./tasks";
 import { zip } from "./zip";
 
 const PAGE_SIZE = 100;
-type Listed = { id: string; title: string; type: string; hasChildren: boolean };
+type Listed = {
+  id: string;
+  title: string;
+  labels: string[];
+  type: string;
+  hasChildren: boolean;
+};
 
-async function names(
-  actor: Actor,
-  workspaceId: string,
-  catalog: "page-types" | "project-statuses",
-) {
+/** The names of the page types and labels of a workspace by id. */
+async function pageNames(actor: Actor, workspaceId: string) {
   const workspace = await getWorkspaceCatalogs(actor, workspaceId);
-  return new Map(
-    workspace?.catalogs[catalog].map(({ id, name }) => [id, name]),
-  );
+  return {
+    types: await pageTypeNames(actor, workspaceId),
+    labels: new Map(
+      workspace?.catalogs.labels.map(({ id, name }) => [id, name]),
+    ),
+  };
 }
+type Names = Awaited<ReturnType<typeof pageNames>>;
 
 /** The Markdown of one page; null when the actor does not see it. */
 async function markdownOf(
   actor: Actor,
-  page: Pick<Listed, "id" | "title" | "type">,
-  types: Map<string, string>,
+  page: Pick<Listed, "id" | "title" | "type" | "labels">,
+  names: Names,
 ): Promise<Buffer | null> {
   const content = await readPageContent(actor, page.id, "markdown");
   return (
     content &&
-    pageFile({ ...page, type: types.get(page.type) ?? "" }, content.body)
+    pageFile(
+      {
+        ...page,
+        type: names.types.get(page.type) ?? "",
+        labels: page.labels.flatMap((id) => names.labels.get(id) ?? []),
+      },
+      content.body,
+    )
   );
 }
 
@@ -53,6 +68,7 @@ export async function exportPage(
     "id",
     "title",
     "type",
+    "labels",
     "projectId",
     "teamspaceId",
     "personalId",
@@ -67,7 +83,7 @@ export async function exportPage(
   const body = await markdownOf(
     actor,
     page as Listed,
-    await names(actor, place.workspaceId, "page-types"),
+    await pageNames(actor, place.workspaceId),
   );
   return body && { fileName: `${safeBaseName(page.title!, "Seite")}.md`, body };
 }
@@ -83,7 +99,7 @@ async function* allPages(actor: Actor, place: PagePlace) {
         parentId,
         limit: PAGE_SIZE,
         after,
-        fields: ["id", "title", "type", "hasChildren"],
+        fields: ["id", "title", "type", "labels", "hasChildren"],
       });
       // A page that was moved or deleted meanwhile.
       if (level.status === "unknown_parent") break;
@@ -100,11 +116,11 @@ async function* allPages(actor: Actor, place: PagePlace) {
 async function* pageFiles(
   actor: Actor,
   place: PagePlace,
-  types: Map<string, string>,
+  names: Names,
   unique: ReturnType<typeof uniqueNames>,
 ) {
   for await (const page of allPages(actor, place)) {
-    const data = await markdownOf(actor, page, types);
+    const data = await markdownOf(actor, page, names);
     if (data) {
       yield { name: unique(safeBaseName(page.title, "Seite"), ".md"), data };
     }
@@ -159,11 +175,11 @@ export async function exportTeamspacePages(
   ) {
     return null;
   }
-  const types = await names(actor, teamspace.workspaceId, "page-types");
+  const names = await pageNames(actor, teamspace.workspaceId);
   async function* files() {
     const unique = uniqueNames();
     const place = { kind: "teamspace", id: teamspaceId } as const;
-    yield* pageFiles(actor, place, types, unique);
+    yield* pageFiles(actor, place, names, unique);
     yield* boardFiles(actor, place, unique);
   }
   return {
@@ -187,11 +203,14 @@ export async function exportProjectPages(
   ) {
     return null;
   }
-  const types = await names(actor, project.workspaceId, "page-types");
-  const statuses = await names(actor, project.workspaceId, "project-statuses");
+  const names = await pageNames(actor, project.workspaceId);
+  const workspace = await getWorkspaceCatalogs(actor, project.workspaceId);
+  const status = workspace?.catalogs["project-statuses"].find(
+    ({ id }) => id === project.statusId,
+  );
   const about = projectFile({
     ...project,
-    status: statuses.get(project.statusId ?? "") ?? null,
+    status: status?.name ?? null,
     lead: project.lead?.name ?? null,
     links: project.webLinks,
   });
@@ -200,7 +219,7 @@ export async function exportProjectPages(
     const unique = uniqueNames();
     yield { name: unique("Projekt", ".md"), data: about };
     const place = { kind: "project", id: projectId } as const;
-    yield* pageFiles(actor, place, types, unique);
+    yield* pageFiles(actor, place, names, unique);
     yield* boardFiles(actor, place, unique);
   }
   return {

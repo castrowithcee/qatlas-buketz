@@ -15,7 +15,7 @@ import { loadInstructions } from "@/app/_ui/instructions/load";
 import { NewAgentButton } from "./agent-forms";
 import { StartSentence } from "./start-sentence";
 import { TokenTable } from "./token-table";
-import { GONE } from "./words";
+import { accessText, GONE } from "./words";
 
 export const metadata: Metadata = { title: "Agents und Tokens – Buketz" };
 
@@ -123,7 +123,7 @@ export default async function TokensPage() {
             agent: token.agent,
             prefix: `${token.prefix}…`,
             scope: scopeText(token.scope),
-            rights: `${token.readOnly ? "Nur lesen" : "Lesen und schreiben"}${token.excludesPersonal ? ", ohne persönliche Bereiche" : ""}`,
+            rights: `${accessText(token)}${token.excludesPersonal ? " · Ohne persönliche Bereiche" : ""}`,
             limits: limitsText(token.limits),
             created: date.format(token.createdAt),
             used: token.lastUsedAt ? date.format(token.lastUsedAt) : "nie",
@@ -133,6 +133,8 @@ export default async function TokensPage() {
               name: token.name,
               version: token.version,
               readOnly: token.readOnly,
+              levels: token.levels,
+              rights: token.rights,
               excludesPersonal: token.excludesPersonal,
               scope: token.scope,
               limits: token.limits,

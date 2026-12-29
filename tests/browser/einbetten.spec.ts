@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { baseUrl, filesScanned, psql } from "../integration/stack";
+import { baseUrl, filesScanned } from "../integration/stack";
 import {
   expect,
   goTo,
@@ -32,19 +32,9 @@ async function post(page: Page, path: string, data: object) {
   return ((await response.json()) as { id: string }).id;
 }
 /** Below a project or a teamspace, as `projects/<id>`. */
-const addPage = (
-  page: Page,
-  { workspace }: Member,
-  place: string,
-  title: string,
-  content: string,
-) =>
+const addPage = (page: Page, place: string, title: string, content: string) =>
   post(page, `/${place}/pages`, {
     title,
-    type: psql(
-      "postgres",
-      `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-    ),
     content,
   });
 /** What the server has of the page. */
@@ -59,8 +49,8 @@ async function addTeam(page: Page, member: Member) {
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${id}', '${workspace.id}', 'teamspace', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));`);
   const place = `teamspaces/${id}`;
-  const plan = await addPage(page, member, place, "Plan", "Eins.\n\nZwei.");
-  await addPage(page, member, place, "Urlaub", "Frei.");
+  const plan = await addPage(page, place, "Plan", "Eins.\n\nZwei.");
+  await addPage(page, place, "Urlaub", "Frei.");
   return {
     plan,
     path: `/workspaces/${workspace.id}/wissen/${id}/seiten/${plan}`,
@@ -238,7 +228,7 @@ test("offers no place on a page that can only be read", async ({
   await addTeam(page, member);
   const { project } = member;
   const place = `projects/${project.id}`;
-  const id = await addPage(page, member, place, "Nur lesen", "Eins.\n\nZwei.");
+  const id = await addPage(page, place, "Nur lesen", "Eins.\n\nZwei.");
   const before = await stored(page, id)();
   member.mayEdit(false);
   const path = `${project.path}/dokumentation/${id}`;

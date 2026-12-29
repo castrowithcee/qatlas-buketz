@@ -1,19 +1,18 @@
-import type { TypeDecision } from "@/lib/import/pages";
+import type { LabelDecision } from "@/lib/import/pages";
 
 /** The mapping form as changes. Only what differs from what it showed counts. */
 export function mappingChanges(form: FormData) {
   const text = (name: string) => String(form.get(name) ?? "");
-  const types: TypeDecision[] = [];
+  const labels: LabelDecision[] = [];
   for (let n = 0; form.has(`source.${n}`); n++) {
     const target = text(`target.${n}`);
     if (target !== text(`initial.${n}`)) {
-      types.push({ source: text(`source.${n}`), target: target || null });
+      labels.push({ source: text(`source.${n}`), target: target || null });
     }
   }
   return {
     version: Number(form.get("version")),
-    types,
-    defaultType: text("defaultType") || null,
+    labels,
     parentId: text("parentId") || null,
     keepOriginals: form.get("keepOriginals") !== null,
   };
