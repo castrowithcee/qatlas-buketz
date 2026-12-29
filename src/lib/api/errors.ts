@@ -172,6 +172,13 @@ export const errors = {
       message,
       next: "Send a valid token as 'Authorization: Bearer <token>' or sign in.",
     }),
+  tokenExpired: () =>
+    new ApiError({
+      status: 401,
+      code: "token_expired",
+      message: "The token has expired.",
+      next: "Ask the person it belongs to for a later expiry date, under Agents und Tokens in their account. The token itself stays the same.",
+    }),
   forbidden: (
     message = "The account may not do this.",
     next = "Ask a workspace admin for the required permission.",

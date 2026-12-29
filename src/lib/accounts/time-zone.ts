@@ -26,15 +26,20 @@ export const isTimeZone = async (
     ])
   ).rowCount === 1;
 
-export function getTimeZone(actor: Actor): Promise<string> {
-  return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{ timeZone: string }>(
-      `SELECT time_zone AS "timeZone" FROM account_time_zone WHERE account_id = $1`,
-      [actor.accountId],
-    );
-    return rows[0]?.timeZone ?? DEFAULT_TIME_ZONE;
-  });
+/** Within a transaction of the account. */
+export async function readTimeZone(
+  client: PoolClient,
+  accountId: string,
+): Promise<string> {
+  const { rows } = await client.query<{ timeZone: string }>(
+    `SELECT time_zone AS "timeZone" FROM account_time_zone WHERE account_id = $1`,
+    [accountId],
+  );
+  return rows[0]?.timeZone ?? DEFAULT_TIME_ZONE;
 }
+
+export const getTimeZone = (actor: Actor): Promise<string> =>
+  withActingAccount(actor, (client) => readTimeZone(client, actor.accountId));
 
 /**
  * chosen: the person picked it, otherwise the browser tells it, which does not replace a choice.

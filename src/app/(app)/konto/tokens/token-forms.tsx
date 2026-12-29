@@ -8,6 +8,7 @@ import {
   TOKEN_RIGHTS,
   type TokenAccess,
 } from "@/lib/tokens/levels";
+import { DEFAULT_TOKEN_EXPIRY } from "@/lib/tokens/expiry";
 import { Button } from "@/app/_ui/button";
 import { pathnameOf, useLastPages } from "@/app/_ui/app-return";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
@@ -22,6 +23,7 @@ import {
   createTokenAction,
   type ChangeTokenState,
 } from "./actions";
+import { ExpiryField, type TokenEnd } from "./expiry-field";
 import {
   EMPTY,
   TokenFields,
@@ -39,6 +41,8 @@ export type Offered = {
   lastWorkspaceId: string | null;
   /** What the instance allows a token. */
   most: Record<keyof TokenLimits, number>;
+  /** In the time zone of the account. */
+  today: string;
 };
 
 export function CreateTokenForm({
@@ -48,6 +52,7 @@ export function CreateTokenForm({
   workspaces,
   lastWorkspaceId,
   most,
+  today,
   onDone,
 }: Offered & {
   agent: { id: string; name: string };
@@ -67,6 +72,7 @@ export function CreateTokenForm({
   // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
   const initial: TokenValues = {
     ...EMPTY,
+    expiry: [DEFAULT_TOKEN_EXPIRY as string],
     ...accessValues({
       readOnly: false,
       levels: { projects: "edit", knowledge: "edit", bases: "edit" },
@@ -109,6 +115,14 @@ export function CreateTokenForm({
       <TokenFields
         {...{ shown, workspaces, most }}
         refusal={state?.tone === "error" ? state : null}
+        expiry={
+          <ExpiryField
+            value={shown.expiry![0]!}
+            until={shown.until![0]}
+            today={today}
+            error={expiryError(state?.tone === "error" ? state : null)}
+          />
+        }
       />
       <p className="bg-raise rounded-box flex items-center gap-2 p-3 text-sm">
         <Avatar name={accountName} agent />
@@ -123,6 +137,10 @@ export function CreateTokenForm({
     </form>
   );
 }
+
+const expiryError = (
+  refusal: { message: string; invalid?: string[] } | null,
+) => (refusal?.invalid?.includes("expiry") ? refusal.message : null);
 
 function accessValues(access: TokenAccess): TokenValues {
   // Choosing levels for such a token starts from reading, so that nothing is widened by accident.
@@ -152,6 +170,7 @@ export type TokenSettings = TokenAccess & {
   excludesPersonal: boolean;
   scope: TokenScope | null;
   limits: TokenLimits;
+  end: TokenEnd;
 };
 
 const NO_SCOPE: TokenScope = {
@@ -170,6 +189,8 @@ function valuesOf(token: TokenSettings): TokenValues {
   return {
     version: [String(token.version)],
     name: [token.name],
+    expiry: ["keep"],
+    until: [],
     ...accessValues(token),
     excludesPersonal: token.excludesPersonal ? ["1"] : [],
     scope: [token.scope ? "some" : "all"],
@@ -227,9 +248,10 @@ export function EditTokenForm({
   token,
   workspaces,
   most,
+  today,
   onDone,
   onSaved,
-}: Pick<Offered, "workspaces" | "most"> & {
+}: Pick<Offered, "workspaces" | "most" | "today"> & {
   token: TokenSettings;
   onDone: () => void;
   onSaved: () => void;
@@ -269,6 +291,15 @@ export function EditTokenForm({
           stored={token.limits}
           readOnlyFromBefore={isReadOnlyFromBefore(token)}
           refusal={state && !state.gains ? state : null}
+          expiry={
+            <ExpiryField
+              value={shown.expiry![0]!}
+              until={shown.until![0]}
+              today={today}
+              end={token.end}
+              error={expiryError(state)}
+            />
+          }
         />
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={onDone}>Abbrechen</Button>

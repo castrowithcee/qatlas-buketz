@@ -50,6 +50,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   search_waiting_entry: "a note for the worker, goes with its entry",
   service_check: "of the instance",
   worker_heartbeat: "of the worker",
+  token_expiry_told: "of a token of an account",
 };
 
 /** Has a workspace_id, but only one row for all, which the worker moves on. */

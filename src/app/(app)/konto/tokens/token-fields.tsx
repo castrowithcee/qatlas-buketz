@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check, RadioRow, Select } from "@/app/_ui/choice";
 import { Field, Notice } from "@/app/_ui/form";
 import { Disclosure } from "@/app/_ui/section";
@@ -24,6 +25,8 @@ export type TokenValues = Record<string, string[]>;
 export const EMPTY: TokenValues = Object.fromEntries(
   [
     "name",
+    "expiry",
+    "until",
     "access",
     ...TOKEN_AREAS.map((area) => `level.${area}`),
     ...TOKEN_RIGHTS.map((right) => `right.${right}`),
@@ -60,7 +63,10 @@ export function TokenFields({
   stored,
   readOnlyFromBefore = false,
   refusal,
+  expiry,
 }: {
+  /** The choice of how long it works. */
+  expiry: ReactNode;
   shown: TokenValues;
   workspaces: ScopeOption[];
   held?: Held[];
@@ -70,7 +76,7 @@ export function TokenFields({
   stored?: TokenLimits;
   /** The present state of the token, which can be kept but not chosen anew. */
   readOnlyFromBefore?: boolean;
-  /** invalid: names of the limits the message is about, or "scope" or "levels". */
+  /** invalid: names of the limits the message is about, or "scope", "levels" or "expiry". */
   refusal: { message: string; invalid?: string[] } | null;
 }) {
   const chosen = (name: string, value: string) => ({
@@ -95,6 +101,7 @@ export function TokenFields({
         maxLength={TOKEN_NAME_MAX_LENGTH}
         required
       />
+      {expiry}
       <fieldset className="group/access border-line rounded-box flex min-w-0 flex-col gap-3 border p-3">
         <legend className="px-1 text-sm">Rechte</legend>
         {readOnlyFromBefore && (
@@ -319,11 +326,14 @@ export function TokenFields({
           />
         ))}
       </Disclosure>
-      {refusal && !scopeRefused && !levelsRefused && (
-        <div id="token-error">
-          <Notice tone="error">{refusal.message}</Notice>
-        </div>
-      )}
+      {refusal &&
+        !scopeRefused &&
+        !levelsRefused &&
+        !refusal.invalid?.includes("expiry") && (
+          <div id="token-error">
+            <Notice tone="error">{refusal.message}</Notice>
+          </div>
+        )}
     </>
   );
 }

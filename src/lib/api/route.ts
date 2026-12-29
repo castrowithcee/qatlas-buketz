@@ -6,7 +6,7 @@ import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
 import { readRequestDomain } from "@/lib/shares/domain-request";
 import { hasBearerCredential } from "@/lib/tokens";
-import { authenticateRequest, type ApiAuth } from "./auth";
+import { authenticateRequest, authenticationError, type ApiAuth } from "./auth";
 import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
@@ -199,7 +199,7 @@ export function apiRoute<Prepared = undefined>(
               { name: "requests", value: refusal.capacity },
               "Too many requests without a valid token or session.",
             )
-          : errors.unauthenticated();
+          : await authenticationError(request.headers);
       }
       const method = request.method.toUpperCase();
       const endpoint = findEndpoint(
