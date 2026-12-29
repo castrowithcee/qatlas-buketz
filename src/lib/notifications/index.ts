@@ -24,11 +24,12 @@ export * from "./deadlines";
 export * from "./mentions";
 export * from "./rules";
 export * from "./settings";
+export * from "./token-expiry";
 export * from "./watch";
 
 /**
  * Notifications of an account. A mention in a comment arises with that (see notifyMentions), everything
- * else in the worker (see deliverNotification, tellTextMentions and tellDeadlines). Only the account
+ * else in the worker (see deliverNotification, tellTextMentions, tellDeadlines and tellTokenExpiry). Only the account
  * they are for reads them, and only while the actor sees the object: otherwise a notification does not exist,
  * neither in the list nor in a number. The policies of app.notification hold all of that. Queries for
  * several name the account as well, because only then an index serves them: the policies also have a
@@ -50,7 +51,8 @@ export type Notification = {
   count: number;
   /** Of the last event. Null when the actor may not know who acted, see KNOWS. */
   actor: EntryActor | null;
-  workspaceId: string;
+  /** Null only for the end of a token, which belongs to the account alone. */
+  workspaceId: string | null;
   /** The project itself, or one the actor sees where the task or page can be opened. */
   projectId: string | null;
   projectName: string | null;
@@ -82,6 +84,8 @@ export type Notification = {
   deadlines:
     | { taskId: string; shortId: string; title: string; kind: DeadlineKind }[]
     | null;
+  /** Only of a token that ends soon. expiresAt: the end that was told. Only for a person. */
+  apiToken: { id: string; name: string; expiresAt: string } | null;
   /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
   inspection: NotifiedInspection | null;
   /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
@@ -136,7 +140,7 @@ const KNOWS = `CASE
     SELECT 1 FROM base_entry be WHERE be.id = n.base_entry_id AND ${historyIn("be.base_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${seesPastSql("n.created_at")})
-  WHEN n.workspace_id IS NOT NULL THEN true
+  WHEN n.workspace_id IS NOT NULL OR n.api_token_id IS NOT NULL THEN true
   ELSE ${historyIn("n.project_id")} END`;
 /** Of an alert, whose actor is told from the audit log. Null for somebody without an account. */
 const ALERT_ACTOR = `CASE WHEN al.alert #>> '{actor,account,id}' IS NOT NULL THEN json_build_object(
@@ -166,7 +170,7 @@ export function listNotifications(
                    WHEN n.audit_series IS NOT NULL THEN ${ALERT_ACTOR}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
                    WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
-                   WHEN n.event IN ('deadline_near', 'deadline_overdue') THEN NULL
+                   WHEN n.event IN ('deadline_near', 'deadline_overdue', 'token_expiry') THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
               COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
@@ -192,6 +196,8 @@ export function listNotifications(
                 'name', COALESCE(dw.name, w.name),
                 'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
               al.alert,
+              CASE WHEN tk.id IS NOT NULL THEN json_build_object('id', tk.id, 'name', tk.label,
+                'expiresAt', ${instant("n.token_expires_at")}) END AS "apiToken",
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
@@ -213,6 +219,7 @@ export function listNotifications(
             WHERE nt.notification_id = n.id
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
          LEFT JOIN LATERAL (SELECT app.audit_notice(n.audit_series) AS alert OFFSET 0) al ON n.audit_series IS NOT NULL
+         LEFT JOIN api_token tk ON tk.id = n.api_token_id
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
          LEFT JOIN workspace w ON w.id = n.workspace_id
          LEFT JOIN app.own_deleted_workspaces() dw ON dw.id = n.workspace_id

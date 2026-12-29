@@ -40,7 +40,7 @@ const notificationShape = {
   id: z.uuid(),
   event: toldEvent.meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base. mass_action: somebody deleted, moved or exported much in a short time, as the audit log of the workspace shows. Only for a signed-in owner of the workspace, until an owner has checked it.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base. mass_action: somebody deleted, moved or exported much in a short time, as the audit log of the workspace shows. Only for a signed-in owner of the workspace, until an owner has checked it. token_expiry: an API token of the account ends soon, seven days before, one day before when it got its end at most seven days ahead. Only for a signed-in person, never for a token.",
   }),
   events: z.array(toldEvent).meta({
     description: "Everything that happened, each kind once.",
@@ -49,7 +49,17 @@ const notificationShape = {
   actor: actorSchema.nullable().meta({
     description: `Who did the last thing. ${historyOnly}`,
   }),
-  workspaceId: z.uuid(),
+  workspaceId: z.uuid().nullable().meta({
+    description:
+      "The workspace it is about. null for token_expiry, which belongs to the account alone.",
+  }),
+  apiToken: z
+    .object({ id: z.uuid(), name: z.string(), expiresAt: z.string() })
+    .nullable()
+    .meta({
+      description:
+        "Only for token_expiry, null otherwise: the token and the end that was told, ISO 8601 in UTC.",
+    }),
   projectId: z.uuid().nullable().meta({
     description:
       "The project it is about. For a task or page a project where the account sees it, null for a page elsewhere.",
@@ -315,7 +325,7 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
     method: "GET",
     path: NOTIFICATIONS,
     summary: "The notifications of the account",
-    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page, project or entry of a base is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
+    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. The end of an API token is told once to its account in person, never to a token. Those of one morning share one notification per workspace. Everything else about one task, page, project or entry of a base is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
     query: notificationListQuerySchema,
     responses: {
       200: z.object({
