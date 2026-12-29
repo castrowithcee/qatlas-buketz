@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
@@ -61,6 +62,9 @@ export function pageHistoryItem(
   }
   if (removed.length > 0) {
     done.push(`${labelsText(removed.map(labelName))} entfernt`);
+  }
+  if (before && !isDeepStrictEqual(before.customFields, entry.customFields)) {
+    done.push("Eigenschaften geändert");
   }
   return {
     id: String(number),

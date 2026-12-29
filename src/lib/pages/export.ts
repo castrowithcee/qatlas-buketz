@@ -380,7 +380,7 @@ export function listPageVersionsForExport(
   actor: Actor,
   pageIds: string[],
   input: EntryInput,
-): Promise<EntryPage<PageVersion>> {
+): Promise<EntryPage<Omit<PageVersion, "customFields">>> {
   return withActingAccount(actor, async (client) => {
     const { rows, next } = await selectEntries<PageVersion>(
       client,

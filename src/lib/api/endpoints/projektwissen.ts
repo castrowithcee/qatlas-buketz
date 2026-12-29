@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FIELD_TYPES } from "@/lib/fields/value";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import { LOSS_KINDS } from "@/lib/pages/format/loss-kinds";
 import {
@@ -22,6 +23,7 @@ import {
   TEAMSPACE_NAME_MAX_LENGTH,
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
+import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { anyOf, orNone } from "../params";
 import { fieldsParam, listQuery } from "../query";
 import { mentionFormat } from "./mention-format";
@@ -107,9 +109,10 @@ const pageShape = {
     description:
       "Use labels. The first of them as an entry of the catalog page-types, without any the entry in front, which is that of pages without a label.",
   }),
+  customFields: customFieldsSchema,
   protection: z.enum(PAGE_PROTECTIONS).meta({
     description:
-      "locked: against changes by mistake. Title, labels, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Where a page is both, those on the list get locked and all others restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
+      "locked: against changes by mistake. Title, labels, values of custom fields, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Where a page is both, those on the list get locked and all others restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
   }),
   version: z
     .int()
@@ -121,7 +124,7 @@ const pageShape = {
   hasChildren: z.boolean().meta({ description: "Whether it has subpages." }),
   updatedOn: z.string().meta({
     description:
-      "Date of the last change of title or labels in UTC, YYYY-MM-DD.",
+      "Date of the last change of title, labels or values of custom fields in UTC, YYYY-MM-DD.",
   }),
   createdOn: z
     .string()
@@ -240,6 +243,10 @@ const contentField = z.string().meta({
 export const pageCreationSchema = z.strictObject({
   title: titleField,
   ...newLabelsShape,
+  customFields: customFieldsChangeSchema.meta({
+    description:
+      "Values by fieldId, of the fields of the workspace and of the project the page lies in. An archived field takes none.",
+  }),
   content: contentField.default(""),
   parentId: z.uuid().nullable().optional().meta({
     description:
@@ -263,11 +270,18 @@ export const pageChangeSchema = z
       deprecated: true,
       description: `Use labels. An active page type of the workspace. Its label takes the place of the one that was the type of the page, all others stay. ${IGNORED_TYPE}`,
     }),
+    customFields: customFieldsChangeSchema.meta({
+      description:
+        "New values by fieldId, null empties a field. Fields that are not named stay as they are. GET /api/v1/pages/{pageId}/fields tells which ones there are. A value that is not changed can stay, even if its option became inactive, its field was archived or belongs to a project that the page has left.",
+    }),
   })
   .refine(
-    ({ title, labels, type }) =>
-      title !== undefined || labels !== undefined || type !== undefined,
-    "Send 'title' or 'labels'.",
+    ({ title, labels, type, customFields }) =>
+      title !== undefined ||
+      labels !== undefined ||
+      type !== undefined ||
+      customFields !== undefined,
+    "Send 'title', 'labels' or 'customFields'.",
   );
 
 export const pageProtectionChangeSchema = z.strictObject({
@@ -416,6 +430,36 @@ export const pageContentInsertSchema = pageContentSchema.omit({
   allow_loss: true,
 });
 
+export const pageFieldSchema = z.object({
+  id: z.uuid().meta({ description: "The key in customFields." }),
+  name: z.string(),
+  description: z.string(),
+  type: z.enum(FIELD_TYPES),
+  archived: z.boolean(),
+  selectable: z.boolean().meta({
+    description:
+      "Whether the page can get a new value. If not, it has one that can stay or be emptied: the field is archived or belongs to a project the page has left.",
+  }),
+  options: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        color: z.string(),
+        active: z.boolean().meta({
+          description: "An inactive one can stay, but not be chosen anew.",
+        }),
+      }),
+    )
+    .nullable()
+    .meta({ description: "In their order. null for a type without options." }),
+});
+export const PAGE_FIELD_FIELDS = Object.keys(pageFieldSchema.shape);
+export const pageFieldListQuerySchema = listQuery(
+  PAGE_FIELD_FIELDS,
+  PAGE_FIELD_FIELDS,
+);
+
 export const PAGE_OUTLINE_FIELDS = ["id", "level", "text"] as const;
 export const pageOutlineQuerySchema = listQuery(
   PAGE_OUTLINE_FIELDS,
@@ -455,6 +499,10 @@ export const pageContentWrittenSchema = z.object({
   ...notesShape,
 });
 
+const versionFieldsSchema = customFieldsSchema.meta({
+  description:
+    "Values of the custom fields by fieldId as they were then. The field may have another type by now, or be one that the account does not see.",
+});
 const pageVersionShape = {
   number: z.int().meta({
     description:
@@ -463,6 +511,7 @@ const pageVersionShape = {
   title: z.string(),
   labels: pageShape.labels,
   type: pageShape.type,
+  customFields: versionFieldsSchema,
   reason: z.enum(VERSION_REASONS).meta({
     description:
       "Why it was made. automatic: the page rested for five minutes, or its first unsaved change was 30 minutes ago. requested: somebody asked for it. before_agent: what others had changed when an agent was about to write. agent: what the agent has written. before_restore: what a restored version was about to replace. change: a change from when pages were Markdown text.",
@@ -525,6 +574,7 @@ const comparedVersion = z.object({
   title: z.string(),
   labels: pageShape.labels,
   type: pageShape.type,
+  customFields: versionFieldsSchema,
 });
 const comparedHtml = z.string().nullable();
 export const pageComparisonSchema = z.object({
@@ -603,6 +653,7 @@ export const pageVersionRestoredSchema = z.object({
   title: z.string(),
   labels: pageShape.labels,
   type: pageShape.type,
+  customFields: pageShape.customFields,
 });
 
 export const pagePositionSchema = z.strictObject({
@@ -771,6 +822,12 @@ export const pagePlacePreviewSchema = z.object({
       }),
     })
     .meta({ description: "What changes for public links." }),
+  unselectableFields: z
+    .array(z.object({ id: z.uuid(), name: z.string() }))
+    .meta({
+      description:
+        "Custom fields of the project they leave. The pages keep their values, and whoever sees a page still reads them, but nobody can choose a new one there.",
+    }),
 });
 
 export const trashedPageShape = {
@@ -778,6 +835,7 @@ export const trashedPageShape = {
   title: z.string(),
   labels: pageShape.labels,
   type: pageShape.type,
+  customFields: pageShape.customFields,
   deletedAt: z.string().nullable().meta({
     description:
       "ISO 8601 in UTC. null unless the account may see the history in the place.",
@@ -1199,14 +1257,26 @@ export const projektwissenEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: PAGE,
-    summary: "Change title or labels of a page",
-    description: `Needs the permission to edit in its place. What is not sent stays. A label that became inactive can stay, but not be chosen anew. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests. ${NOT_LOCKED}`,
+    summary: "Change title, labels or custom fields of a page",
+    description: `Needs the permission to edit in its place. What is not sent stays. A label that became inactive can stay, but not be chosen anew, and so can the value of a custom field. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests. ${NOT_LOCKED}`,
     params: pageParamsSchema,
     body: pageChangeSchema,
     responses: { 200: pageSchema },
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/route")).PATCH,
+  },
+  {
+    method: "GET",
+    path: `${PAGE}/fields`,
+    summary: "The custom fields a page can have",
+    description:
+      "Those of the workspace and, in a project, the ones of that project, for everybody who may see the page. Also those that it only has a value of: archived ones and those of a project it has left. Sorted by name, paged with limit and cursor.",
+    params: pageParamsSchema,
+    query: pageFieldListQuerySchema,
+    responses: {
+      200: z.object({ data: z.array(pageFieldSchema.partial()), nextCursor }),
+    },
   },
   {
     method: "GET",
@@ -1221,7 +1291,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${PAGE}/editors`,
     summary: "Restrict a page to certain people",
-    description: `Only these accounts and groups change the page from now on: title, labels, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. ${RESTRICTED_LEAVES} 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
+    description: `Only these accounts and groups change the page from now on: title, labels, values of custom fields, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. ${RESTRICTED_LEAVES} 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pageEditorsSchema,
     responses: { 200: pageSchema },
@@ -1381,7 +1451,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: PAGE_VERSIONS,
     summary: "Save a version of a page",
-    description: `Saves the current title, labels and content under a name, also when nothing changed since the last version. ${VERSION_RIGHTS} Also needs the one to edit. Changes neither version nor revision of the page.`,
+    description: `Saves the current title, labels, values of custom fields and content under a name, also when nothing changed since the last version. ${VERSION_RIGHTS} Also needs the one to edit. Changes neither version nor revision of the page.`,
     params: pageParamsSchema,
     body: pageVersionCreationSchema,
     responses: { 201: pageVersionSchema },
@@ -1401,7 +1471,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${PAGE_VERSIONS}/compare`,
     summary: "What differs between two versions of a page",
-    description: `Block by block: new, removed, moved and changed ones, texts word by word. Marks, attributes, title and labels count as well. Blocks are the same if they have the same ID. Those of a version that holds Markdown text are found by their content. Objects show their current title, and only if the account may see them. ${VERSION_RIGHTS}`,
+    description: `Block by block: new, removed, moved and changed ones, texts word by word. Marks, attributes, title, labels and values of custom fields count as well. Blocks are the same if they have the same ID. Those of a version that holds Markdown text are found by their content. Objects show their current title, and only if the account may see them. ${VERSION_RIGHTS}`,
     params: pageParamsSchema,
     query: pageVersionCompareQuerySchema,
     responses: { 200: pageComparisonSchema },
@@ -1411,7 +1481,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE_VERSIONS}/{number}/restore`,
     summary: "Restore a version of a page",
-    description: `Brings back content, title and labels as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A label that is not active any more does not come back, unless the page still has it. If none of them can, the page keeps those it has. References to objects the account does not see come back as they were and read as not available. ${NOT_LOCKED} ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
+    description: `Brings back content, title, labels and values of custom fields as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A label that is not active any more does not come back, unless the page still has it. If none of them can, the page keeps those it has. The same holds for the value of each custom field: one with an inactive option, an account that is gone, or of a field that is archived or cannot be chosen here. References to objects the account does not see come back as they were and read as not available. ${NOT_LOCKED} ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
     params: pageVersionParamsSchema,
     body: pageVersionRestorationSchema,
     responses: { 200: pageVersionRestoredSchema },

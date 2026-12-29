@@ -8,6 +8,7 @@ const side = (number: number) => ({
   title: "T",
   labels: [],
   type: "t",
+  customFields: {},
 });
 const show = (part: Partial<PageComparison>) =>
   renderToStaticMarkup(

@@ -9,7 +9,7 @@ import {
 } from "./value";
 
 /**
- * Values of custom fields at tasks and projects. These are building blocks for the operations of
+ * Values of custom fields at tasks, projects and pages. These are building blocks for the operations of
  * the objects that carry the values: they check the permission, lock the object, count its version
  * and record the change. Whoever sees the object sees all of its values.
  */
@@ -22,7 +22,10 @@ type Client = Pick<PoolClient, "query">;
 export type FieldValues = Record<string, FieldValue>;
 
 /** What carries the value; also the name of the column that refers to it. */
-export type ValueOwner = { column: "task_id" | "project_id"; id: string };
+export type ValueOwner = {
+  column: "task_id" | "project_id" | "page_id";
+  id: string;
+};
 
 export const VALUE_COLUMN: Record<FieldType, string> = {
   text: "text_value",
@@ -198,6 +201,57 @@ async function checkAgainst(
   input: CheckInput,
   fields: BoundField[],
 ): Promise<CheckResult> {
+  const result = await checkNamedValues(
+    client,
+    input,
+    fields,
+    input.target === "task"
+      ? "Not a field of the tasks in a project of this task."
+      : "Not a field of this project.",
+    ({ archived }) =>
+      archived ? "The field is archived, its value cannot change." : null,
+  );
+  if (result.status !== "ok" || !input.applyDefaults) return result;
+  const { changes } = result;
+  const named = new Set(
+    Object.keys(input.values ?? {}).map((id) => id.toLowerCase()),
+  );
+  const defaults = fields.filter(
+    ({ id, archived, defaultValue }) =>
+      !named.has(id) && !archived && defaultValue !== null,
+  );
+  for (const field of defaults) {
+    const all = defaults.filter(({ id }) => id === field.id);
+    if (
+      all[0] !== field ||
+      !all.every((o) => sameValue(o.defaultValue, field.defaultValue))
+    ) {
+      continue;
+    }
+    const checked = await checkProjectFieldValue(
+      client,
+      input.workspaceId,
+      field,
+      field.defaultValue,
+    );
+    if (checked.ok) changes.push({ field, value: checked.value });
+  }
+  return { status: "ok", changes };
+}
+
+/**
+ * Checks the named values against these fields. `refuse` tells why a field takes no other value than the current one,
+ * null when it does.
+ */
+export async function checkNamedValues<
+  F extends { id: string; type: FieldType },
+>(
+  client: Client,
+  input: Pick<CheckInput, "workspaceId" | "values" | "current">,
+  fields: F[],
+  unknown: string,
+  refuse: (field: F, value: FieldValue) => string | null,
+): Promise<CheckResult> {
   const values = Object.entries(input.values ?? {});
   const changes: CheckedFieldValues = [];
   const named = new Set<string>();
@@ -208,13 +262,7 @@ async function checkAgainst(
       message,
     });
     const field = fields.find(({ id }) => id === key.toLowerCase());
-    if (!field) {
-      return invalid(
-        input.target === "task"
-          ? "Not a field of the tasks in a project of this task."
-          : "Not a field of this project.",
-      );
-    }
+    if (!field) return invalid(unknown);
     if (named.has(field.id)) return invalid("The field is named twice.");
     named.add(field.id);
     const current = input.current[field.id] ?? null;
@@ -227,32 +275,9 @@ async function checkAgainst(
     );
     if (!checked.ok) return invalid(checked.message);
     if (sameValue(checked.value, current)) continue;
-    if (field.archived) {
-      return invalid("The field is archived, its value cannot change.");
-    }
+    const refused = refuse(field, checked.value);
+    if (refused) return invalid(refused);
     changes.push({ field, value: checked.value });
-  }
-  if (input.applyDefaults) {
-    const defaults = fields.filter(
-      ({ id, archived, defaultValue }) =>
-        !named.has(id) && !archived && defaultValue !== null,
-    );
-    for (const field of defaults) {
-      const all = defaults.filter(({ id }) => id === field.id);
-      if (
-        all[0] !== field ||
-        !all.every((o) => sameValue(o.defaultValue, field.defaultValue))
-      ) {
-        continue;
-      }
-      const checked = await checkProjectFieldValue(
-        client,
-        input.workspaceId,
-        field,
-        field.defaultValue,
-      );
-      if (checked.ok) changes.push({ field, value: checked.value });
-    }
   }
   return { status: "ok", changes };
 }

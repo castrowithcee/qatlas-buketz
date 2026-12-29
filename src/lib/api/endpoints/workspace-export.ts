@@ -299,7 +299,9 @@ const exportedPageSchema = pageSchema
     }),
     ...contentShape,
     versions: z
-      .array(pageVersionSchema.extend(contentShape))
+      .array(
+        pageVersionSchema.omit({ customFields: true }).extend(contentShape),
+      )
       .nullable()
       .meta({
         description: `The saved versions, oldest first. One that holds Markdown text has it as blocks too. ${placeHistoryOnly}`,

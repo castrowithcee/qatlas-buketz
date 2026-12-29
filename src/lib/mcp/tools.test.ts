@@ -304,6 +304,34 @@ describe("a page", () => {
     expect(await run("read_page", input, given)).toEqual({ text: "# Zwei" });
   });
 
+  it("names the fields and options of its values", async () => {
+    const { head } = await run(
+      "read_page",
+      { page: a },
+      {
+        readPageContent: () => "Text",
+        readPage: () => ({ ...about(), customFields: { [a]: [b] } }),
+        listPageFields: () =>
+          list([
+            {
+              ...{ id: a, name: "Stand", type: "multi_select" },
+              options: [
+                { id: b, name: "Gilt" },
+                { id: a, name: "Alt" },
+              ],
+            },
+            { id: b, name: "Leer", type: "text", options: null },
+          ]),
+      },
+    );
+    expect(head).toContain(
+      `fields[1]{id,name,type}:\n  ${a},Stand,multi_select`,
+    );
+    expect(head).toContain(
+      `fieldOptions[1]{fieldId,id,name}:\n  ${a},${b},Gilt`,
+    );
+  });
+
   it("that is long names its sections", async () => {
     const { head, hint } = await run(
       "read_page",

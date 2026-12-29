@@ -588,6 +588,7 @@ describe("what people write", () => {
       title: "Seite",
       labels: [label],
       type: label,
+      customFields: {},
       reason: "requested",
       name: "Vor dem Umbau",
       format: FORMAT_VERSION,
@@ -901,6 +902,7 @@ describe("restoring", () => {
       title: "Seite",
       labels: [label],
       type: label,
+      customFields: {},
       blocks: [
         { id: expect.any(String), type: "paragraph", change: "removed" },
       ],

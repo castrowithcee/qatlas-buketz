@@ -48,6 +48,9 @@ const day =
 const fieldValues = (description: string) =>
   z.record(z.uuid(), valueField).optional().meta({ description });
 
+const FIELD_VALUES =
+  "Values of custom fields by field id, see describe_workspace: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids.";
+
 const title = z.string().min(1);
 /** What a task has beside its title and status. */
 const taskContent = {
@@ -75,7 +78,7 @@ const taskContent = {
     .optional()
     .meta({ description: `When it has to be done. ${day}` }),
   customFields: fieldValues(
-    "Values of custom fields by field id, see describe_workspace: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null empties a field, fields not named stay.",
+    `${FIELD_VALUES} null empties a field, fields not named stay.`,
   ),
 };
 const taskAnswer = (row: Row) =>
@@ -273,6 +276,9 @@ const createPage = defineTool({
     labels: z.array(z.uuid()).max(100).optional().meta({
       description: "Ids of labels, see describe_workspace.",
     }),
+    customFields: fieldValues(
+      `${FIELD_VALUES} Only fields of the workspace and of the project the page goes to.`,
+    ),
     content: z.string().optional().meta({
       description: "Markdown without the title. Default: empty.",
     }),
