@@ -440,7 +440,7 @@ export const baseEntryQueryEndpoints: Endpoint[] = [
     path: ENTRIES,
     summary: "Entries of a table",
     description:
-      "For everybody who may see the base. The filter may change from page to page, but a cursor belongs to its sort and order. An error in filter, sort or fields names the field it is about. Formulas that ask for the time get the same one on all pages when the filter or the sort names one that is not kept.",
+      "For everybody who may see the base. The filter may change from page to page, but a cursor belongs to its sort and order. An error in filter, sort or fields names the field it is about. Formulas that ask for the time get the same one on all pages when the filter or the sort names one that is not kept. As TOON a page with entries has the same data in another form, so that each fieldId is written only once. records names the properties keyed by fieldId that every entry has as an object. data is a table with a row per entry, its columns grouped under such a property by fieldId, where an empty cell (null) means that the entry does not have the field there. apart holds everything else, by the position of the row in data, from 0: apart.<property>.<fieldId>.<row> for a property in records, such as lists and links, and apart.<property>.<row> for any other. A null in apart is a real null. A page without entries has the form of JSON.",
     params: baseFieldTableParamsSchema,
     query: baseEntryListQuerySchema,
     responses: {
