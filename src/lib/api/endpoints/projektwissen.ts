@@ -101,10 +101,10 @@ const pageShape = {
     description:
       "Entries of the catalog labels of the workspace, in its order, inactive ones too.",
   }),
-  type: z.uuid().nullable().meta({
+  type: z.uuid().meta({
     deprecated: true,
     description:
-      "Use labels. The first of them as an entry of the catalog page-types, without any the type of pages without a label, null in a workspace that has none.",
+      "Use labels. The first of them as an entry of the catalog page-types, without any the entry in front, which is that of pages without a label.",
   }),
   protection: z.enum(PAGE_PROTECTIONS).meta({
     description:

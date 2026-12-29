@@ -88,7 +88,7 @@ ${add("note", `'${type.note}'`)}
 ${add("locked", `'${type.twin}'`)}`);
   const pages = () =>
     asSuperuser(
-      `SELECT string_agg(id || version || title_version || titled_at, ',' ORDER BY id) FROM app.page WHERE title NOT IN ('late', 'note');
+      `SELECT string_agg(concat_ws('|', id, version, title_version, titled_at), ',' ORDER BY id) FROM app.page WHERE title NOT IN ('late', 'note');
 SELECT string_agg(e::text, ',' ORDER BY object_id) FROM app.search_entry e WHERE kind = 'page' AND title NOT IN ('late', 'note');
 SELECT COALESCE(sum(last_seq), 0) FROM app.change_head;`,
     );

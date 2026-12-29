@@ -59,7 +59,7 @@ const hitShape = {
   pageType: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
     deprecated: true,
     description:
-      "Use labels. The first of them as an entry of the catalog page-types, without any the type of pages without a label. null in a workspace that has none, and where labels is null.",
+      "Use labels. The first of them as an entry of the catalog page-types, without any the type of pages without a label. null where labels is null.",
   }),
   workspace: z.object({ id: z.uuid(), name: z.string() }),
   place: z

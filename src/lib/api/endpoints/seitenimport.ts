@@ -354,7 +354,7 @@ const previewItemShape = {
   type: z.uuid().nullable().meta({
     deprecated: true,
     description:
-      "Use labels. The page type that stands for them, null for a file and in a workspace without page types where it gets no label.",
+      "Use labels. The page type that stands for them, null for a file.",
   }),
   outcome: z.enum(PREVIEW_OUTCOMES).meta({
     description:

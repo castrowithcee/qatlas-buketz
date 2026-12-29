@@ -34,7 +34,7 @@ export type Page = {
   /** Of the catalog of the workspace, in its order, inactive ones too. */
   labels: string[];
   /** Deprecated, see page-types.ts. */
-  type: string | null;
+  type: string;
   /** Whether it can be changed, see protection.ts. */
   protection: PageProtection;
   version: number;

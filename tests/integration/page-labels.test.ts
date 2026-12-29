@@ -36,6 +36,8 @@ const type = {
   report: randomUUID(),
   gone: randomUUID(),
 };
+/** What stands for the type of pages without a label where the workspace has none. */
+const PLAIN = { id: "00000000-0000-0000-0000-000000000000", name: "Notiz" };
 let project = "";
 
 type Page = {
@@ -273,7 +275,14 @@ describe("a page type of an older client", () => {
 
   it("is refused when it is inactive or unknown, but can stay", async () => {
     const page = await create();
-    for (const bad of [type.gone, label.gone, label.foreign, randomUUID()]) {
+    // The constant is unknown where the workspace has a type of its own for that.
+    for (const bad of [
+      type.gone,
+      label.gone,
+      label.foreign,
+      PLAIN.id,
+      randomUUID(),
+    ]) {
       for (const response of [
         await call("POST", pages(), "manager", { title: "X", type: bad }),
         await patch(page, { type: bad }),
@@ -357,7 +366,7 @@ describe("a page type of an older client", () => {
     );
   });
 
-  it("is null without a label where the workspace has none for that", async () => {
+  it("is a constant without a label where the workspace has none for that", async () => {
     const other = randomUUID();
     admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${other}', '${ws.other}', 'P');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
@@ -367,10 +376,42 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
       { title: "Seite" },
       "outsider",
     );
-    expect(page).toMatchObject({ labels: [], type: null });
-    expect(await changed(page, { type: null }, "outsider")).toMatchObject({
+    const type = PLAIN.id;
+    expect(page).toMatchObject({ labels: [], type });
+    expect(await changed(page, { type }, "outsider")).toMatchObject({
       version: 1,
     });
+    // Older clients choose it from the catalog.
+    const catalog = await get<Listing<{ id: string }>>(
+      `/workspaces/${ws.other}/catalogs/page-types`,
+      "outsider",
+    );
+    expect(catalog.data).toEqual([
+      { ...PLAIN, active: true },
+      { id: label.foreign, name: "Fremd", active: true },
+    ]);
+    const pages = `/projects/${other}/pages`;
+    const marked = await post<Page>(
+      pages,
+      { title: "Fremde", type: label.foreign },
+      "outsider",
+    );
+    expect(
+      await post<Page>(pages, { title: "Dritte", type }, "outsider"),
+    ).toMatchObject({ labels: [], type });
+    const without = await changed(marked, { type }, "outsider");
+    expect(without).toMatchObject({ labels: [], type });
+    await changed(without, { labels: [label.foreign] }, "outsider");
+    const listed = await get<Listing>(`${pages}?type=${type}`, "outsider");
+    expect(listed.data.map(({ title }) => title)).toEqual(["Seite", "Dritte"]);
+    const found = await get<Listing>(
+      `/search?kind=page&pageType=${type}&place=${other}`,
+      "outsider",
+    );
+    expect(found.data.map(({ title }) => title).sort()).toEqual([
+      "Dritte",
+      "Seite",
+    ]);
   });
 });
 

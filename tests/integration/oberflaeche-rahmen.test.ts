@@ -235,7 +235,7 @@ describe("the app frame", () => {
 describe("the areas of a workspace", () => {
   const readable = [
     ...["gruppen", "felder", "kataloge", "kataloge/status"],
-    ...["kataloge/etiketten", "kataloge/seitentypen", "kataloge/synonyme"],
+    ...["kataloge/etiketten", "kataloge/synonyme"],
     "einstellungen/export",
   ];
   const managed = [

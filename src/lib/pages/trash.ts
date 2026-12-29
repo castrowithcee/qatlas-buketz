@@ -91,7 +91,7 @@ export type TrashedPage = {
   /** In the order of the catalog, inactive ones too. */
   labels: string[];
   /** Deprecated, see page-types.ts. */
-  type: string | null;
+  type: string;
   /** Null without project.history, like deletedBy. */
   deletedAt: string | null;
   /** Calendar date in UTC. */

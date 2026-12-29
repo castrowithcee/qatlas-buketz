@@ -109,9 +109,10 @@ async function* notingChanges(
     yield entry;
   }
 }
-async function* notingPageLabels<
-  T extends { labels: string[]; type: string | null },
->(named: Named, versions: AsyncIterable<T>) {
+async function* notingPageLabels<T extends { labels: string[]; type: string }>(
+  named: Named,
+  versions: AsyncIterable<T>,
+) {
   for await (const version of versions) {
     noteIds(named, [version.labels, version.type]);
     yield version;

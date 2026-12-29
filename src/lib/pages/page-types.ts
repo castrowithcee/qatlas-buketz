@@ -17,8 +17,17 @@ import { withActingAccount } from "@/lib/db";
  * together with app.page_type.
  *
  * Every label counts as a type, with the id of the type it once was, or its own. The type that every workspace came
- * with is no label: pages without any have it. New workspaces have none like that, there it is null.
+ * with is no label: pages without any have it. In a workspace that came without one, PLAIN_TYPE stands for it, so that older
+ * clients find in every workspace a type to choose and on every page one to read.
  */
+export const PLAIN_TYPE = {
+  id: "00000000-0000-0000-0000-000000000000",
+  name: "Notiz",
+} as const;
+const PLAIN_ID = `'${PLAIN_TYPE.id}'::uuid`;
+/** Whether PLAIN_TYPE stands for the pages without a label of this workspace, as SQL. */
+const lacksPlainType = (workspaceId: string) =>
+  `NOT EXISTS (SELECT 1 FROM page_type o WHERE o.workspace_id = ${workspaceId} AND o.label_id IS NULL)`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,13 +43,16 @@ export const typeSql = (
   (SELECT ${field === "id" ? ID_OF_LABEL : "l.name"} FROM label l
     WHERE l.id = ANY (${labelIds}) ORDER BY l.position, l.id LIMIT 1),
   (SELECT t.${field} FROM page_type t WHERE t.workspace_id = ${workspaceId} AND t.label_id IS NULL
-    ORDER BY t.created_at, t.id LIMIT 1))`;
+    ORDER BY t.created_at, t.id LIMIT 1), ${field === "id" ? PLAIN_ID : `'${PLAIN_TYPE.name}'`})`;
 
 /** All types of a workspace as a table, the one without a label in front. */
 export const pageTypesSql = (workspaceId: string) => `(
   SELECT t.id, t.name, t.active, t.version,
-         (SELECT COALESCE(min(l.position), 0) - 1 FROM label l WHERE l.workspace_id = t.workspace_id) AS position
-    FROM page_type t WHERE t.workspace_id = ${workspaceId} AND t.label_id IS NULL
+         (SELECT COALESCE(min(l.position), 0) - 1 FROM label l WHERE l.workspace_id = ${workspaceId}) AS position
+    FROM (SELECT o.id, o.name, o.active, o.version FROM page_type o
+           WHERE o.workspace_id = ${workspaceId} AND o.label_id IS NULL
+           UNION ALL
+          SELECT ${PLAIN_ID}, '${PLAIN_TYPE.name}', true, 1 WHERE ${lacksPlainType(workspaceId)}) t
   UNION ALL
   SELECT ${ID_OF_LABEL}, l.name, l.active, l.version, l.position
     FROM label l WHERE l.workspace_id = ${workspaceId})`;
@@ -50,7 +62,7 @@ export const legacyLabelsSql = (typeId: string) => `ARRAY(
   SELECT l.id FROM label l
    WHERE l.id = COALESCE((SELECT was.label_id FROM page_type was WHERE was.id = ${typeId}), ${typeId}))`;
 
-/** The page types of a workspace with the label each one became, the oldest first. */
+/** The page types of a workspace with the label each one became, the oldest first, and PLAIN_TYPE. */
 export async function selectLegacyTypes(
   client: PoolClient,
   workspaceId: string,
@@ -59,7 +71,7 @@ export async function selectLegacyTypes(
     `SELECT t.id, t.label_id AS label FROM page_type t WHERE t.workspace_id = $1 ORDER BY t.created_at, t.id`,
     [workspaceId],
   );
-  return rows;
+  return [...rows, { id: PLAIN_TYPE.id, label: null }];
 }
 
 type PageType = { id: string; label: string | null; active: boolean };
@@ -75,7 +87,9 @@ async function selectTypes(
        FROM page_type t LEFT JOIN label l ON l.id = t.label_id
       WHERE t.workspace_id = $1 AND t.id = ANY ($2::uuid[])
       UNION ALL
-     SELECT l.id, l.id, l.active FROM label l WHERE l.workspace_id = $1 AND l.id = ANY ($2::uuid[])`,
+     SELECT l.id, l.id, l.active FROM label l WHERE l.workspace_id = $1 AND l.id = ANY ($2::uuid[])
+      UNION ALL
+     SELECT ${PLAIN_ID}, NULL, true WHERE ${PLAIN_ID} = ANY ($2::uuid[]) AND ${lacksPlainType("$1::uuid")}`,
     [workspaceId, ids.filter((id) => UUID.test(id))],
   );
   return new Map(rows.map((row) => [row.id, row]));
@@ -83,8 +97,8 @@ async function selectTypes(
 
 /**
  * The labels of a page that gets this type, from those it has now in the order of the catalog: the one that was its
- * type gives way, all others stay. Nothing changes when the page has the label already. Null for a type that cannot be chosen, unless the page has it already. The type
- * null is none, which only takes that label away.
+ * type gives way, all others stay. Nothing changes when the page has the label already. Null for a type that cannot be
+ * chosen, unless the page has it already. The type null is none, which only takes that label away.
  */
 export async function labelsWithType(
   client: PoolClient,
@@ -145,7 +159,9 @@ export async function searchedTypes(
   }>(
     `SELECT t.label_id AS label, t.workspace_id AS "workspaceId" FROM page_type t WHERE t.id = ANY ($1::uuid[])
       UNION ALL
-     SELECT l.id, l.workspace_id FROM label l WHERE l.id = ANY ($1::uuid[])`,
+     SELECT l.id, l.workspace_id FROM label l WHERE l.id = ANY ($1::uuid[])
+      UNION ALL
+     SELECT NULL, w.id FROM workspace w WHERE ${PLAIN_ID} = ANY ($1::uuid[]) AND ${lacksPlainType("w.id")}`,
     [types.filter((id) => UUID.test(id))],
   );
   return {

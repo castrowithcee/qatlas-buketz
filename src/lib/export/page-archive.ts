@@ -171,7 +171,7 @@ async function* entries(
       origin: page.id,
       parent: parent && pageIds.get(parent.id)!,
       title: page.title,
-      type: page.type ?? "",
+      type: page.type,
       labels: page.labels,
       content: null,
       markdown: null,

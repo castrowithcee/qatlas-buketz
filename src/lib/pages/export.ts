@@ -71,7 +71,7 @@ export type ExportedPage = {
   /** Ids of the labels, in the order of the catalog. */
   labels: string[];
   /** Deprecated, see page-types.ts. */
-  type: string | null;
+  type: string;
   protection: PageProtection;
   links: Omit<Link, "title">[];
   /** Number of further ones. */
@@ -284,7 +284,7 @@ export type PlacePage = {
   /** Names of the labels, in the order of the catalog. */
   labels: string[];
   /** Deprecated: name of the page type, see page-types.ts. */
-  type: string | null;
+  type: string;
 };
 
 /** Where a page lies, for its archive. Null unless it is one the actor sees in a project or teamspace. */

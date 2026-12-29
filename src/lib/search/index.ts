@@ -383,10 +383,8 @@ const pageLabels = (labelIds: string) =>
        FROM label l WHERE l.id = ANY (${labelIds})) END`;
 
 const pageType = (labelIds: string) =>
-  `CASE WHEN e.kind = 'page' THEN (
-     SELECT CASE WHEN y.id IS NOT NULL THEN json_build_object('id', y.id, 'name', y.name) END
-       FROM (SELECT ${typeSql("e.workspace_id", labelIds)} AS id,
-                    ${typeSql("e.workspace_id", labelIds, "name")} AS name) y) END`;
+  `CASE WHEN e.kind = 'page' THEN json_build_object(
+     'id', ${typeSql("e.workspace_id", labelIds)}, 'name', ${typeSql("e.workspace_id", labelIds, "name")}) END`;
 
 // An excerpt never leaves the section that it names, so that whoever reads only that one finds all
 // of it there.

@@ -23,7 +23,7 @@ type Listed = {
   id: string;
   title: string;
   labels: string[];
-  type: string | null;
+  type: string;
   hasChildren: boolean;
 };
 
@@ -51,7 +51,7 @@ async function markdownOf(
     pageFile(
       {
         ...page,
-        type: names.types.get(page.type ?? "") ?? "",
+        type: names.types.get(page.type) ?? "",
         labels: page.labels.flatMap((id) => names.labels.get(id) ?? []),
       },
       content.body,

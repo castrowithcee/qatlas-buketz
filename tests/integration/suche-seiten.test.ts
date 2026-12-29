@@ -268,7 +268,7 @@ COMMIT;`).split("\n");
 
   const label = (page: string, id: string) =>
     sql(`INSERT INTO app.page_label (page_id, label_id, workspace_id)
-  SELECT id, workspace_id, '${id}' FROM app.page WHERE id = '${page}';`);
+  SELECT id, '${id}', workspace_id FROM app.page WHERE id = '${page}';`);
   const unlabel = (page: string) =>
     sql(`DELETE FROM app.page_label WHERE page_id = '${page}';`);
   /** A page type as it was before labels, the one without a label for null. */

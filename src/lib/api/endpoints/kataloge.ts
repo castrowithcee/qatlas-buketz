@@ -150,7 +150,7 @@ export const katalogeEndpoints: Endpoint[] = (
     ? { deprecated: true }
     : {};
   const instead = isPageTypes
-    ? "Use the catalog labels: pages have labels instead of one type. Every label is here as a page type, with an ID of its own when it once was one, and in front the one of pages without a label, if the workspace has it. "
+    ? "Use the catalog labels: pages have labels instead of one type. Every label is here as a page type, with an ID of its own when it once was one, and in front the one of pages without a label. "
     : "";
   return [
     {

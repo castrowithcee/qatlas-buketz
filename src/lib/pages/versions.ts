@@ -43,7 +43,7 @@ export type PageVersion = {
   /** In the order of the catalog, inactive ones too. */
   labels: string[];
   /** Deprecated, see page-types.ts. */
-  type: string | null;
+  type: string;
   reason: (typeof VERSION_REASONS)[number];
   /** Only of a version that somebody asked for. */
   name: string | null;
@@ -193,7 +193,7 @@ export async function selectVersion(
     id: string;
     title: string;
     labels: string[];
-    type: string | null;
+    type: string;
     markdown: string | null;
     json: string | null;
   }>(
