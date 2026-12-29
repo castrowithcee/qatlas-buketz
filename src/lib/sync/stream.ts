@@ -2,12 +2,13 @@ import type { Actor } from "@/lib/auth/actor";
 import { listen } from "@/lib/db/listen";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import { errorFields, log } from "@/lib/log";
+import { followChat, type ChatEvent } from "./chat";
 import { listChanges, type Change } from "./index";
 
 /**
- * The changes of a workspace as they happen. A stream holds no database connection: it sleeps
- * until a notification names its workspace or its account and then reads on from its position with
- * the rights the actor has at that moment.
+ * The changes of a workspace as they happen, and what is written in its chat. A stream holds no
+ * database connection: it sleeps until a notification names its workspace, its account or one of
+ * its channels and then reads on from its position with the rights the actor has at that moment.
  */
 
 /** Longest silence of a stream, and how late an expired session or a missed wake-up is noticed. */
@@ -22,6 +23,8 @@ export type StreamEvent =
   | { type: "change"; seq: number; change: Change }
   /** Entries after the position are gone. The stream goes on from seq, the data must be reloaded. */
   | { type: "expired"; seq: number }
+  /** Counts in the sequence of its channel and says nothing about the position in the changes. */
+  | ChatEvent
   /**
    * The last event of a stream that must not be opened again as it was, after too_many_streams
    * only not at once.
@@ -31,12 +34,25 @@ export type StreamEvent =
       reason: "access_lost" | "unauthenticated" | "too_many_streams";
     };
 
-const sleeping = new Map<string, Set<() => void>>();
+type Sleeper = {
+  wake: () => void;
+  /** Something happened in a channel of the chat, null after notifications may have been lost. */
+  chat: (channelId: string | null) => void;
+};
+
+const sleeping = new Map<string, Set<Sleeper>>();
 let stopListening: (() => void) | undefined;
 let shuttingDown = false;
+/** Where the database tells of the chat: the ids of the workspace and the channel. */
+const CHAT = "buketz_chat";
 
 function wakeAll(): void {
-  for (const wakes of sleeping.values()) for (const wake of wakes) wake();
+  for (const sleepers of sleeping.values()) {
+    for (const sleeper of sleepers) {
+      sleeper.chat(null);
+      sleeper.wake();
+    }
+  }
 }
 
 function shutDown(): void {
@@ -46,25 +62,31 @@ function shutDown(): void {
   wakeAll();
 }
 
-/** Calls wake for every notification that names one of the ids. Returns how to stop that. */
-function subscribe(ids: string[], wake: () => void): () => void {
+/** Tells the sleeper of every notification that names one of the ids. Returns how to stop that. */
+function subscribe(ids: string[], sleeper: Sleeper): () => void {
   if (!stopListening) {
-    stopListening = listen("buketz_streams", {
-      notify: (id) => sleeping.get(id)?.forEach((other) => other()),
+    stopListening = listen(["buketz_streams", CHAT], {
+      notify: (payload, channel) => {
+        const [id, chatChannelId] = payload.split(" ");
+        sleeping.get(id!)?.forEach((other) => {
+          if (channel === CHAT) other.chat(chatChannelId!);
+          else other.wake();
+        });
+      },
       connect: wakeAll,
     });
     process.once("SIGTERM", shutDown);
     process.once("SIGINT", shutDown);
   }
   for (const id of ids) {
-    const wakes = sleeping.get(id) ?? new Set();
-    sleeping.set(id, wakes.add(wake));
+    const sleepers = sleeping.get(id) ?? new Set();
+    sleeping.set(id, sleepers.add(sleeper));
   }
   return () => {
     for (const id of ids) {
-      const wakes = sleeping.get(id);
-      wakes?.delete(wake);
-      if (wakes?.size === 0) sleeping.delete(id);
+      const sleepers = sleeping.get(id);
+      sleepers?.delete(sleeper);
+      if (sleepers?.size === 0) sleeping.delete(id);
     }
   };
 }
@@ -73,17 +95,24 @@ function subscribe(ids: string[], wake: () => void): () => void {
 const openStreams = new Map<string, number>();
 
 let reading = 0;
-const queued: (() => void)[] = [];
+const queued: { start: () => void; isFirst: () => boolean }[] = [];
 
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+/** Whoever isFirst when a place gets free goes before the others. */
+async function inTurn<T>(
+  isFirst: () => boolean,
+  work: () => Promise<T>,
+): Promise<T> {
   if (reading < READS_AT_ONCE) reading += 1;
-  else await new Promise<void>((resolve) => queued.push(resolve));
+  else {
+    await new Promise<void>((start) => queued.push({ start, isFirst }));
+  }
   try {
     return await work();
   } finally {
     // Hands its place over, so the number stays the same.
-    const next = queued.shift();
-    if (next) next();
+    const first = queued.findIndex((other) => other.isFirst());
+    const [next] = queued.splice(Math.max(first, 0), 1);
+    if (next) next.start();
     else reading -= 1;
   }
 }
@@ -158,16 +187,26 @@ async function* follow(
     due = true;
     resume();
   };
-  const unsubscribe = subscribe(
-    [workspaceId.toLowerCase(), actor.accountId],
+  // For a token there is no chat.
+  const chat =
+    actor.tokenId === undefined
+      ? followChat(actor, workspaceId, HEARTBEAT_MS)
+      : null;
+  const readsChanges = () => due || Date.now() >= nextHeartbeat;
+  const unsubscribe = subscribe([workspaceId.toLowerCase(), actor.accountId], {
     wake,
-  );
+    chat: (channelId) => {
+      if (channelId === null) chat?.missed();
+      else if (chat?.tell(channelId)) resume();
+    },
+  });
   signal.addEventListener("abort", wake);
   try {
     for (;;) {
-      if (!due) {
+      if (!readsChanges() && !chat?.isDue()) {
+        const next = Math.min(nextHeartbeat, chat?.nextLook() ?? Infinity);
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, nextHeartbeat - Date.now());
+          const timer = setTimeout(resolve, next - Date.now());
           resume = () => {
             clearTimeout(timer);
             resolve();
@@ -175,18 +214,30 @@ async function* follow(
         });
       }
       if (signal.aborted || shuttingDown) return;
-      due = false;
-      const page = await inTurn(async () => {
-        const result = await listChanges(actor, workspaceId, {
-          after,
-          limit: PAGE,
-        });
+      // Changes go first: a busy chat must not hold up those of others.
+      const read = await inTurn(readsChanges, async () => {
+        let page = null;
+        // Not for a message alone.
+        if (readsChanges()) {
+          due = false;
+          page = await listChanges(actor, workspaceId, { after, limit: PAGE });
+        }
+        const said =
+          chat && (page === null || page.status === "ok")
+            ? await chat.read(page?.items ?? [])
+            : [];
         // Asked last, so that nothing recorded after signing out can pass.
-        return (await authenticated()) ? result : null;
+        return (await authenticated()) ? { page, said } : null;
       });
-      if (!page) {
+      if (!read) {
         yield [{ type: "end", reason: "unauthenticated" }];
         return;
+      }
+      const { page, said } = read;
+      // These leave the heartbeat alone: with it the stream looks for changes it was not told of.
+      if (!page) {
+        if (said.length > 0) yield said;
+        continue;
       }
       if (page.status === "not_found") {
         yield [{ type: "end", reason: "access_lost" }];
@@ -211,10 +262,9 @@ async function* follow(
       if (page.hasMore || page.items.some((c) => c.kind === "access_lost")) {
         due = true;
       }
-      if (events.length > 0) {
-        nextHeartbeat = Date.now() + HEARTBEAT_MS;
-        yield events;
-      }
+      if (events.length > 0) nextHeartbeat = Date.now() + HEARTBEAT_MS;
+      // After the changes, which may tell of the channel.
+      if (events.length + said.length > 0) yield [...events, ...said];
     }
   } catch (error) {
     // Without a readable database no right can be checked. The client comes back with its cursor.

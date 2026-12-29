@@ -46,7 +46,12 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${id("group")}', '${ws}', 'Gruppe');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES ('${id("group")}', '${ws}', '${member}', true);
 INSERT INTO app.invitation (id, email, token_hash, expires_at, invited_by, workspace_id, role_id) VALUES
-  ('${id("invitation")}', '${id("invitation")}@buketz.test', '${id("invitation")}', now() + interval '7 days', '${owner}', '${ws}', ${role("member")});`;
+  ('${id("invitation")}', '${id("invitation")}@buketz.test', '${id("invitation")}', now() + interval '7 days', '${owner}', '${ws}', ${role("member")});
+INSERT INTO app.chat_channel (id, workspace_id, kind, name, created_by, deleted_at) VALUES
+  ('${id("channel")}', '${ws}', 'private', 'Vertrauliches', '${member}', NULL), ('${id("trashed channel")}', '${ws}', 'open', 'Alte Runde', '${owner}', now());
+INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES
+  ('${id("message")}', '${id("channel")}', 1, 1, '${member}', 'Hallo'), ('${id("trashed message")}', '${id("trashed channel")}', 1, 1, '${owner}', 'Hallo');
+UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');`;
 
   const places = `
 INSERT INTO app.project (id, workspace_id, name, lead_id) VALUES ('${id("project")}', '${ws}', 'Projekt', NULL), ('${id("trashed project")}', '${ws}', 'Im Papierkorb', NULL);

@@ -3,9 +3,15 @@ import type { ListChangesResult } from "./index";
 
 const listChanges = vi.fn();
 vi.mock("./index", () => ({ listChanges }));
-let notified: { notify: (id: string) => void; connect: () => void };
+const listChatHeads = vi.fn();
+const listChatNews = vi.fn();
+vi.mock("@/lib/chat", () => ({ listChatHeads, listChatNews }));
+let notified: {
+  notify: (payload: string, channel?: string) => void;
+  connect: () => void;
+};
 vi.mock("@/lib/db/listen", () => ({
-  listen: (_channel: string, on: typeof notified) => {
+  listen: (_channels: string[], on: typeof notified) => {
     notified = on;
     return () => {};
   },
@@ -64,6 +70,47 @@ function record(...added: ReturnType<typeof change>[]) {
   last = entries.at(-1)!.seq;
 }
 
+/** The numbers of the messages in every channel that the account may read. */
+let written: Record<string, number[]>;
+/** Those it is in. */
+let joined: Set<string>;
+const heads = () =>
+  Object.entries(written).map(([channelId, seqs]) => ({
+    channelId,
+    seq: seqs.at(-1) ?? 0,
+  }));
+const news = async (
+  _actor: unknown,
+  _workspace: unknown,
+  channels: { channelId: string; after: number | null }[],
+  limit: number,
+) =>
+  channels
+    .filter(({ channelId }) => written[channelId])
+    .map(({ channelId, after }) => {
+      const open = written[channelId]!.filter((seq) => seq > (after ?? 0));
+      const items = open.slice(0, limit);
+      const hasMore = joined.has(channelId) && open.length > limit;
+      return {
+        channelId,
+        after: after ?? 0,
+        seq: hasMore ? items.at(-1)! : (written[channelId]!.at(-1) ?? 0),
+        messages: joined.has(channelId) ? items.map((seq) => ({ seq })) : null,
+        hasMore,
+      };
+    });
+/** Writes and tells of it as the database does. */
+function say(channelId: string, seq: number) {
+  written[channelId]!.push(seq);
+  notified.notify(`${WORKSPACE} ${channelId}`, "buketz_chat");
+}
+const said = (channelId: string, seq: number) => ({
+  type: "chat",
+  channelId,
+  seq,
+  message: { seq },
+});
+
 async function open(
   after: number | null = null,
   authenticated = async () => true,
@@ -85,6 +132,12 @@ beforeEach(() => {
   log.mockReset();
   listChanges.mockReset();
   listChanges.mockImplementation(answer);
+  written = {};
+  joined = new Set();
+  listChatHeads.mockReset();
+  listChatHeads.mockImplementation(async () => heads());
+  listChatNews.mockReset();
+  listChatNews.mockImplementation(news);
 });
 
 describe("openChangeStream", () => {
@@ -321,5 +374,230 @@ describe("openChangeStream", () => {
     }
     expect(most).toBe(READS_AT_ONCE);
     await Promise.all(streams.map(({ stream }) => stream.return(undefined)));
+  });
+});
+
+describe("the chat in the stream", () => {
+  const CHAT = "c1";
+  const OTHER = "c2";
+  beforeEach(() => {
+    written = { [CHAT]: [1, 2], [OTHER]: [1] };
+    joined = new Set([CHAT]);
+  });
+
+  it("sends a message without reading the changes, and only a hint where the account is not in", async () => {
+    const { stream } = await open();
+    // Nothing of what was there before.
+    expect((await stream.next()).value).toEqual([{ type: "cursor", seq: 5 }]);
+    let next = stream.next();
+    await settled();
+    say(CHAT, 3);
+    expect((await next).value).toEqual([said(CHAT, 3)]);
+    next = stream.next();
+    await settled();
+    say(OTHER, 2);
+    expect((await next).value).toEqual([
+      { type: "chat", channelId: OTHER, seq: 2, message: null },
+    ]);
+    // One to open it and one for the start.
+    expect(listChanges).toHaveBeenCalledTimes(2);
+    await stream.return(undefined);
+  });
+
+  it("costs nothing where the channel cannot be read, and for a token", async () => {
+    const { stream } = await open();
+    await stream.next();
+    const opened = await openChangeStream(
+      { ...ACTOR, tokenId: "t" },
+      WORKSPACE,
+      { after: null, authenticated: async () => true },
+    );
+    if (opened.status !== "ok") throw new Error(opened.status);
+    const ofToken = opened.follow(new AbortController().signal);
+    await ofToken.next();
+    const both = [stream.next(), ofToken.next()];
+    await settled();
+    const changes = listChanges.mock.calls.length;
+    notified.notify(`${WORKSPACE} hidden`, "buketz_chat");
+    await settled();
+    expect(listChatNews).not.toHaveBeenCalled();
+    say(CHAT, 3);
+    expect((await both[0])!.value).toEqual([said(CHAT, 3)]);
+    expect(listChatHeads).toHaveBeenCalledOnce();
+    expect(listChatNews).toHaveBeenCalledOnce();
+    expect(listChanges).toHaveBeenCalledTimes(changes);
+    record(change(6));
+    notified.notify(WORKSPACE);
+    expect((await both[1])!.value).toMatchObject([{ type: "change" }]);
+    await stream.return(undefined);
+    await ofToken.return(undefined);
+  });
+
+  it("does not miss what is written while it reads", async () => {
+    const { stream } = await open();
+    listChatHeads.mockImplementationOnce(async () => {
+      const before = heads();
+      say(CHAT, 3);
+      return before;
+    });
+    listChatNews.mockImplementationOnce(async (...args) => {
+      const before = await news(...(args as Parameters<typeof news>));
+      say(CHAT, 4);
+      return before;
+    });
+    expect((await stream.next()).value).toEqual([
+      { type: "cursor", seq: 5 },
+      said(CHAT, 3),
+    ]);
+    expect((await stream.next()).value).toEqual([said(CHAT, 4)]);
+    await stream.return(undefined);
+  });
+
+  it("sends more than one read takes, each once", async () => {
+    const { stream } = await open();
+    await stream.next();
+    written[CHAT]!.push(...Array.from({ length: 50 }, (_, i) => i + 3));
+    say(CHAT, 53);
+    const seqs: number[] = [];
+    while (seqs.length < 51) {
+      for (const event of (await stream.next()).value!) {
+        if (event.type === "chat") seqs.push(event.seq);
+      }
+    }
+    expect(seqs).toEqual(Array.from({ length: 51 }, (_, i) => i + 3));
+    await stream.return(undefined);
+  });
+
+  it("looks for itself after the listener was away, and with the heartbeat", async () => {
+    vi.useFakeTimers();
+    try {
+      const { stream } = await open();
+      await stream.next();
+      let next = stream.next();
+      await vi.advanceTimersByTimeAsync(0);
+      written[CHAT]!.push(3);
+      notified.connect();
+      expect((await next).value).toEqual([said(CHAT, 3)]);
+
+      // Messages put off neither the heartbeat nor the look for others.
+      next = stream.next();
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS - 1_000);
+      say(CHAT, 4);
+      expect((await next).value).toEqual([said(CHAT, 4)]);
+      written[CHAT]!.push(5);
+      next = stream.next();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect((await next).value).toEqual([
+        { type: "cursor", seq: 5 },
+        said(CHAT, 5),
+      ]);
+      await stream.return(undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("looks again when the listener comes back while it looks", async () => {
+    const { stream } = await open();
+    listChatHeads.mockImplementationOnce(async () => {
+      const before = heads();
+      written[CHAT]!.push(3);
+      notified.connect();
+      return before;
+    });
+    const seen: unknown[] = [];
+    while (seen.length < 2) seen.push(...(await stream.next()).value!);
+    expect(seen).toEqual([{ type: "cursor", seq: 5 }, said(CHAT, 3)]);
+    await stream.return(undefined);
+  });
+
+  it("follows a channel that comes later, after the change that tells of it", async () => {
+    const { stream } = await open();
+    await stream.next();
+    const next = stream.next();
+    await settled();
+    joined.add("c3");
+    written.c3 = [];
+    record({ ...change(6, "access_gained"), type: "chat_channel", id: "c3" });
+    notified.notify(WORKSPACE);
+    say("c3", 1);
+    expect((await next).value).toMatchObject([
+      { type: "change", seq: 6 },
+      said("c3", 1),
+    ]);
+    say("c3", 2);
+    expect((await stream.next()).value).toEqual([said("c3", 2)]);
+    // Entries about a channel it knows already are no reason to read all of them.
+    record({ ...change(7), type: "chat_channel_member", id: "c3" });
+    notified.notify(WORKSPACE);
+    expect((await stream.next()).value).toMatchObject([{ seq: 7 }]);
+    expect(listChatHeads).toHaveBeenCalledTimes(2);
+    await stream.return(undefined);
+  });
+
+  it("tells nothing of a channel once it is lost", async () => {
+    const { stream } = await open();
+    await stream.next();
+    const next = stream.next();
+    await settled();
+    notified.notify(`${WORKSPACE} ${CHAT}`, "buketz_chat");
+    delete written[CHAT];
+    await settled();
+    // Known to be lost, so not even asked for.
+    notified.notify(`${WORKSPACE} ${CHAT}`, "buketz_chat");
+    await settled();
+    expect(listChatNews).toHaveBeenCalledOnce();
+    say(OTHER, 2);
+    expect((await next).value).toMatchObject([{ channelId: OTHER }]);
+    await stream.return(undefined);
+  });
+
+  it("ends without a message that was written after signing out", async () => {
+    let signedIn = true;
+    const { stream } = await open(null, async () => signedIn);
+    await stream.next();
+    const next = stream.next();
+    await settled();
+    signedIn = false;
+    say(CHAT, 3);
+    expect((await next).value).toEqual([
+      { type: "end", reason: "unauthenticated" },
+    ]);
+  });
+
+  it("lets changes go first when many messages wait", async () => {
+    const chatting = await Promise.all(
+      Array.from({ length: 19 }, () => open()),
+    );
+    const other = await openChangeStream(
+      { accountId: "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e99" },
+      WORKSPACE,
+      { after: null, authenticated: async () => true },
+    );
+    if (other.status !== "ok") throw new Error(other.status);
+    const waiting = other.follow(new AbortController().signal);
+    await Promise.all([
+      ...chatting.map(({ stream }) => stream.next()),
+      waiting.next(),
+    ]);
+    const order: string[] = [];
+    listChatNews.mockImplementation(async (...args) => {
+      await settled();
+      return news(...(args as Parameters<typeof news>));
+    });
+    const next = [
+      ...chatting.map(({ stream }) =>
+        stream.next().then(() => order.push("chat")),
+      ),
+      waiting.next().then(() => order.push("change")),
+    ];
+    await settled();
+    say(CHAT, 3);
+    record(change(6));
+    notified.notify("0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e99");
+    await Promise.all(next);
+    expect(order.indexOf("change")).toBeLessThanOrEqual(READS_AT_ONCE);
+    for (const { stream } of chatting) await stream.return(undefined);
+    await waiting.return(undefined);
   });
 });
