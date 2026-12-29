@@ -20,3 +20,10 @@ export const CHAT_CHANNEL_ARCHIVE_FILTERS = [
 ] as const;
 export type ChatChannelArchiveFilter =
   (typeof CHAT_CHANNEL_ARCHIVE_FILTERS)[number];
+
+/** So many names of those who take part come with a message that has a thread. */
+export const CHAT_THREAD_PEOPLE_SHOWN = 5;
+/** So many names come with each emoji of a message. */
+export const CHAT_REACTION_PEOPLE_SHOWN = 5;
+/** So many different emojis a message takes. */
+export const CHAT_REACTIONS_MAX = 20;

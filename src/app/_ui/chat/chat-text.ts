@@ -46,3 +46,11 @@ export const memberCountText = (count: number) =>
 
 export const messageCount = (count: number) =>
   count === 1 ? "1 neue Nachricht" : `${count} neue Nachrichten`;
+export const replyCount = (count: number) =>
+  count === 1 ? "1 neue Antwort" : `${count} neue Antworten`;
+export const repliesText = (count: number) =>
+  count === 0
+    ? "Noch keine Antworten"
+    : count === 1
+      ? "1 Antwort"
+      : `${count} Antworten`;

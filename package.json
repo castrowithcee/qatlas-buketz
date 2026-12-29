@@ -43,6 +43,7 @@
     "crossws": "0.4.17",
     "decimal.js": "10.6.0",
     "diff": "9.0.0",
+    "emojibase-data": "18.0.0",
     "hast-util-sanitize": "5.0.2",
     "hast-util-to-html": "9.0.7",
     "lib0": "0.2.121",

@@ -126,6 +126,196 @@ DELETE FROM app.workspace WHERE id = '${ws}';
 DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 });
 
+describe("threads and reactions over the API", () => {
+  it("replies beside the channel, and tells both how much is new", async () => {
+    const at = await channel("open", "ben");
+    const id = randomUUID();
+    await expectStatus(write(at, "anna", "Frage", id), 201);
+    const message = `${at}/messages/${id}`;
+    const start = await expectStatus(
+      call("GET", `${message}/replies`, as("anna")),
+      200,
+    );
+    expect(start.body).toEqual({
+      data: [],
+      nextCursor: null,
+      changesCursor: expect.any(String),
+    });
+    const secret = `Antwort ${run}`;
+    const reply = { id: randomUUID(), body: secret };
+    const first = await expectStatus(
+      call("POST", `${message}/replies`, as("ben"), reply),
+      201,
+    );
+    expect(first.body).toMatchObject({
+      id: reply.id,
+      threadId: id,
+      position: 1,
+      thread: null,
+    });
+    expect(first.text).not.toContain(secret);
+    await expectStatus(
+      call("POST", `${message}/replies`, as("ben"), reply),
+      200,
+    );
+    const nested = `${at}/messages/${reply.id}`;
+    await expectStatus(
+      call("POST", `${nested}/replies`, as("anna"), {
+        id: randomUUID(),
+        body: "x",
+      }),
+      409,
+      "conflict",
+    );
+    for (const path of ["/replies", "/thread"]) {
+      await expectStatus(call("GET", nested + path, as("anna")), 404);
+    }
+    const since = await expectStatus(
+      call(
+        "GET",
+        `${message}/replies/changes?after=${start.body.changesCursor}`,
+        as("anna"),
+      ),
+      200,
+    );
+    expect(since.body).toEqual({
+      data: [{ ...first.body, body: secret }],
+      nextCursor: expect.any(String),
+      hasMore: false,
+    });
+    // A cursor of the channel is none of the thread.
+    const { body: page } = await expectStatus(
+      call("GET", `${at}/messages`, as("anna")),
+      200,
+    );
+    await expectStatus(
+      call(
+        "GET",
+        `${message}/replies/changes?after=${page.changesCursor}`,
+        as("anna"),
+      ),
+      410,
+      "cursor_expired",
+    );
+    expect(page.data).toEqual([
+      expect.objectContaining({
+        id,
+        version: 1,
+        revision: 2,
+        thread: {
+          replies: 1,
+          lastReplyAt: first.body.createdAt,
+          people: [
+            { id: ids.anna, name: "anna" },
+            { id: ids.ben, name: "ben" },
+          ],
+        },
+      }),
+    ]);
+
+    const threads = (n: Name, query = "") =>
+      expectStatus(call("GET", `/chat-threads${query}`, as(n)), 200);
+    const thread = {
+      id,
+      channel: {
+        id: at.slice(CHANNELS.length + 1),
+        name: "Runde",
+        kind: "open",
+        archived: false,
+      },
+      message: page.data[0],
+      readPosition: 0,
+      lastPosition: 1,
+      unread: 1,
+    };
+    expect((await threads("anna")).body).toEqual({
+      data: [thread],
+      nextCursor: null,
+      unread: 1,
+    });
+    expect(
+      (await expectStatus(call("GET", `${message}/thread`, as("anna")), 200))
+        .body,
+    ).toEqual(thread);
+    const read = await expectStatus(
+      call("PUT", `${message}/thread/read`, as("anna"), { position: 1 }),
+      200,
+    );
+    expect(read.body).toEqual({ readPosition: 1, lastPosition: 1, unread: 0 });
+    expect((await threads("anna", "?limit=1&fields=id")).body).toEqual({
+      data: [{ id }],
+      nextCursor: null,
+      unread: 0,
+    });
+    // It never counted for the channel.
+    expect(
+      (await expectStatus(call("GET", at, as("anna")), 200)).body,
+    ).toMatchObject({ lastPosition: 1, unread: 0 });
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.idempotency_key k WHERE k.response_body LIKE '%${secret}%'`,
+      ),
+    ).toBe("0");
+  });
+
+  it("takes one emoji and lists who reacted", async () => {
+    const at = await channel("open", "ben");
+    const id = randomUUID();
+    await expectStatus(write(at, "anna", "Fertig", id), 201);
+    const path = `${at}/messages/${id}/reactions`;
+    const react = (n: Name, emoji: string, reacted = true) =>
+      call("PUT", path, as(n), { emoji, reacted });
+    for (const [n, emoji] of [
+      ["ben", "👍🏽"],
+      ["anna", "👍🏽"],
+      ["anna", "🇩🇪"],
+    ] as const) {
+      await expectStatus(react(n, emoji), 200);
+    }
+    const again = await expectStatus(react("anna", "🇩🇪"), 200);
+    expect(again.body).toMatchObject({
+      revision: 4,
+      reactions: [
+        {
+          emoji: "👍🏽",
+          count: 2,
+          reacted: true,
+          people: [
+            { id: ids.ben, name: "ben" },
+            { id: ids.anna, name: "anna" },
+          ],
+        },
+        { emoji: "🇩🇪", count: 1, reacted: true },
+      ],
+    });
+    for (const emoji of ["ok", "👍👍", ""]) {
+      const refused = await expectStatus(react("anna", emoji), 400);
+      expect(refused.body.error.field).toBe("emoji");
+    }
+    await expectStatus(react("owner", "👍"), 403, "forbidden");
+    const list = (query: Record<string, string>) =>
+      expectStatus(
+        call("GET", `${path}?${new URLSearchParams(query)}`, as("owner")),
+        200,
+      );
+    const first = await list({ limit: "2" });
+    expect(first.body.data).toEqual([
+      { id: ids.ben, name: "ben", emoji: "👍🏽" },
+      { id: ids.anna, name: "anna", emoji: "👍🏽" },
+    ]);
+    expect(
+      (await list({ limit: "2", cursor: first.body.nextCursor })).body,
+    ).toEqual({
+      data: [{ id: ids.anna, name: "anna", emoji: "🇩🇪" }],
+      nextCursor: null,
+    });
+    expect((await list({ emoji: "🇩🇪", fields: "id" })).body.data).toEqual([
+      { id: ids.anna },
+    ]);
+  });
+});
+
 describe("messages over the API", () => {
   it("lets two members write to each other, and each sees what is new", async () => {
     const at = await channel("open", "ben");
@@ -153,6 +343,10 @@ describe("messages over the API", () => {
       editedAt: null,
       deletedAt: null,
       version: 1,
+      threadId: null,
+      revision: 1,
+      thread: null,
+      reactions: [],
     });
     const since = (after: string, n: Name) =>
       expectStatus(
@@ -341,6 +535,13 @@ describe("messages over the API", () => {
       ["PATCH", `/messages/${id}`, { version: 1, body: "x" }],
       ["DELETE", `/messages/${id}`],
       ["PUT", "/read", { position: 1 }],
+      ["GET", `/messages/${id}/replies`],
+      ["GET", `/messages/${id}/replies/changes`],
+      ["POST", `/messages/${id}/replies`, { id: randomUUID(), body: "x" }],
+      ["GET", `/messages/${id}/thread`],
+      ["PUT", `/messages/${id}/thread/read`, { position: 1 }],
+      ["GET", `/messages/${id}/reactions`],
+      ["PUT", `/messages/${id}/reactions`, { emoji: "👍", reacted: true }],
     ] as [string, string, object?][]) {
       const headers = method === "DELETE" ? { "If-Match": "1" } : undefined;
       const real = await expectStatus(
@@ -356,6 +557,11 @@ describe("messages over the API", () => {
         "token_not_allowed",
       );
     }
+    await expectStatus(
+      call("GET", "/chat-threads", bearer("anna")),
+      403,
+      "token_not_allowed",
+    );
     // An id from there tells nothing but that it is taken.
     const open = await channel("open", "ben");
     const taken = await expectStatus(

@@ -4,6 +4,9 @@ import {
   CHAT_CHANNEL_DESCRIPTION_MAX_LENGTH,
   CHAT_CHANNEL_KINDS,
   CHAT_CHANNEL_NAME_MAX_LENGTH,
+  CHAT_REACTION_PEOPLE_SHOWN,
+  CHAT_REACTIONS_MAX,
+  CHAT_THREAD_PEOPLE_SHOWN,
 } from "@/lib/chat/rules";
 import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
@@ -151,11 +154,38 @@ export const chatMemberParamsSchema = chatChannelParamsSchema.extend({
   accountId: z.uuid(),
 });
 
+const chatPersonSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z
+    .string()
+    .meta({ description: "A deleted account is called 'Gelöschtes Konto'." }),
+});
+const reactionSchema = z.object({
+  emoji: z.string(),
+  count: z.int().meta({ description: "How many people reacted with it." }),
+  reacted: z
+    .boolean()
+    .meta({ description: "Whether the account is one of them." }),
+  people: z.array(chatPersonSchema).meta({
+    description: `The first ${CHAT_REACTION_PEOPLE_SHOWN} of them. All are in the reactions of the message.`,
+  }),
+});
+const threadSummarySchema = z.object({
+  replies: z.int().meta({ description: "At least 1, deleted ones left out." }),
+  lastReplyAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  people: z.array(chatPersonSchema).meta({
+    description: `The first ${CHAT_THREAD_PEOPLE_SHOWN} who took part: whoever wrote the message or a reply.`,
+  }),
+});
 const messageShape = {
   id: z.uuid().meta({ description: "Chosen by the client that wrote it." }),
+  threadId: z.uuid().nullable().meta({
+    description:
+      "Of a reply the message of the channel that it replies to. null for a message of the channel.",
+  }),
   position: z.int().meta({
     description:
-      "Its place in the channel, which it keeps. Counts up from 1 without a gap.",
+      "Its place in the channel, or of a reply in its thread, which it keeps. Counts up from 1 without a gap.",
   }),
   author: actorSchema.meta({ description: "Always a person." }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
@@ -170,6 +200,17 @@ const messageShape = {
   version: z
     .int()
     .meta({ description: "Needed to change or delete the message." }),
+  revision: z.int().meta({
+    description:
+      "Goes up with everything that happens to the message, also with its replies and reactions, which the version does not count. Of two copies the one with the higher revision is newer.",
+  }),
+  thread: threadSummarySchema.nullable().meta({
+    description:
+      "The replies to a message of the channel. null while there is none, and for a reply.",
+  }),
+  reactions: z.array(reactionSchema).meta({
+    description: "By emoji, in the order in which each came first.",
+  }),
 };
 export const chatMessageSchema = z.object({
   ...messageShape,
@@ -222,6 +263,70 @@ export const chatMessageChangeSchema = z.strictObject({
 export const chatMessageParamsSchema = chatChannelParamsSchema.extend({
   messageId: z.uuid(),
 });
+export const CHAT_REACTION_FIELDS = ["id", "name", "emoji"];
+const emoji = z.string().max(64);
+export const chatReactionListQuerySchema = listQuery(
+  CHAT_REACTION_FIELDS,
+  CHAT_REACTION_FIELDS,
+).extend({
+  emoji: emoji
+    .optional()
+    .meta({ description: "Only those who reacted with this one." }),
+});
+const microseconds = z.string().regex(/^\d{1,18}$/);
+export const chatReactionCursorSchema = z.object({
+  key: microseconds,
+  id: z.uuid(),
+  emoji,
+});
+export const chatReactionChangeSchema = z.strictObject({
+  emoji: emoji.meta({
+    description:
+      "Exactly one emoji in the form that Unicode recommends (RGI), also with a skin tone, a flag or one that is joined from several. Any other text answers 400.",
+  }),
+  reacted: z.boolean().meta({
+    description: "Whether the account reacts with it from now on.",
+  }),
+});
+
+const readState = {
+  readPosition: z.int().nullable().meta({
+    description:
+      "Up to which position the account has read the replies, 0 for none. null when it takes no part in the thread or is not in the channel.",
+  }),
+  lastPosition: z.int().meta({
+    description: "Position of the last reply, 0 when there is none.",
+  }),
+  unread: z.int().nullable().meta({
+    description:
+      "How many replies of others came after that, deleted ones left out. null like readPosition.",
+  }),
+};
+const threadReadSchema = z.object(readState);
+export const chatThreadSchema = z.object({
+  id: z
+    .uuid()
+    .meta({ description: "Id of the message that the thread hangs on." }),
+  channel: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    kind,
+    archived: z.boolean(),
+  }),
+  message: chatMessageSchema.meta({
+    description: "The message that the thread hangs on, maybe deleted.",
+  }),
+  ...readState,
+});
+export const CHAT_THREAD_FIELDS = Object.keys(chatThreadSchema.shape);
+export const chatThreadListQuerySchema = listQuery(
+  CHAT_THREAD_FIELDS,
+  CHAT_THREAD_FIELDS,
+);
+export const chatThreadCursorSchema = z.object({
+  key: microseconds,
+  id: z.uuid(),
+});
 export const chatReadSchema = z.strictObject({
   position: z.int().min(0).meta({
     description:
@@ -249,7 +354,7 @@ export const chatTrashListQuerySchema = listQuery(
   CHAT_TRASH_FIELDS,
 );
 export const chatTrashCursorSchema = z.object({
-  key: z.string().regex(/^\d{1,18}$/),
+  key: microseconds,
   id: z.uuid(),
 });
 
@@ -264,6 +369,9 @@ const CHANNEL = `${CHANNELS}/{channelId}`;
 const MEMBERS = `${CHANNEL}/members`;
 const MESSAGES = `${CHANNEL}/messages`;
 const MESSAGE = `${MESSAGES}/{messageId}`;
+const REPLIES = `${MESSAGE}/replies`;
+const NO_THREAD =
+  "The message is one of the channel: a reply has no thread and answers 404.";
 const IN_IT =
   "The account has to be in the channel, otherwise 403. An archived channel answers 409.";
 
@@ -417,7 +525,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MESSAGES,
     summary: "The messages of a chat channel",
-    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. The stream of the changes in the workspace tells of new messages as they happen. ${HIDDEN} ${IN_PERSON}`,
+    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. Replies are left out: a message tells in thread how many it has, and they are read with its replies. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. The stream of the changes in the workspace tells of new messages as they happen. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMessageListQuerySchema,
     responses: {
@@ -435,7 +543,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGES}/changes`,
     summary: "What happened in a chat channel since a cursor",
-    description: `Every message that was written, changed or deleted after the cursor, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
+    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -466,7 +574,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MESSAGE,
     summary: "One message of a chat channel",
-    description: `For everybody who may read the channel. ${HIDDEN} ${IN_PERSON}`,
+    description: `Or a reply in one of its threads. For everybody who may read the channel. ${HIDDEN} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     responses: { 200: chatMessageSchema },
   },
@@ -474,7 +582,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: MESSAGE,
     summary: "Change an own message",
-    description: `Only for whoever wrote it. The text before is not kept. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    description: `Or an own reply. Only for whoever wrote it. The text before is not kept. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     body: chatMessageChangeSchema,
     responses: { 200: writtenChatMessageSchema },
@@ -485,7 +593,7 @@ export const chatEndpoints: Endpoint[] = [
     path: MESSAGE,
     right: "delete",
     summary: "Delete a message",
-    description: `For whoever wrote it and whoever manages the channel. Its text is gone at once and for good, the message stays as deleted. ${IN_IT} ${IN_PERSON}`,
+    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text and its reactions are gone at once and for good, the message stays as deleted. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     responses: { 200: writtenChatMessageSchema },
     versioned: true,
@@ -494,7 +602,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${CHANNEL}/read`,
     summary: "Mark the messages of a chat channel as read",
-    description: `Personal: nobody else learns of it, only the other streams of the account. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
+    description: `Personal: nobody else learns of it, only the other streams of the account. The threads in it are read apart from it. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatReadSchema,
     responses: {
@@ -504,5 +612,113 @@ export const chatEndpoints: Endpoint[] = [
         unread: true,
       }),
     },
+  },
+  {
+    method: "GET",
+    path: REPLIES,
+    summary: "The replies to a message of a chat channel",
+    description: `The thread of the message. For everybody who may read the channel, the last one first, paged like the messages of the channel, deleted ones included without their text. Empty when nobody has replied yet. Follow it like a channel, with changesCursor and the changes of the replies. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    query: chatMessageListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatMessageSchema.partial()),
+        nextCursor,
+        changesCursor: z.string().meta({
+          description:
+            "The 'after' of the changes that tells of everything that happened since this answer.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: `${REPLIES}/changes`,
+    summary: "What happened to the replies to a message since a cursor",
+    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    query: chatMessageChangesQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatMessageSchema.partial()),
+        nextCursor: z.string().meta({
+          description:
+            "The 'after' of the next call, also when there is nothing new.",
+        }),
+        hasMore: z.boolean().meta({
+          description: "Whether more entries are waiting already.",
+        }),
+      }),
+    },
+    errors: [410],
+  },
+  {
+    method: "POST",
+    path: REPLIES,
+    summary: "Reply to a message of a chat channel",
+    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, and so does whoever wrote the message. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    body: chatMessageCreationSchema,
+    responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${MESSAGE}/thread`,
+    summary: "The thread of a message of a chat channel",
+    description: `The message and how far the account has read its replies, also before there is one. For everybody who may read the channel. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    responses: { 200: chatThreadSchema },
+  },
+  {
+    method: "PUT",
+    path: `${MESSAGE}/thread/read`,
+    summary: "Mark the replies in a thread as read",
+    description: `Personal: nobody else learns of it, only the other streams of the account. For whoever takes no part in the thread nothing is kept, and the answer tells null. For whoever is in the channel, otherwise 403. ${NO_THREAD} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    body: chatReadSchema,
+    responses: { 200: threadReadSchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/chat-threads",
+    summary: "The threads that the account takes part in",
+    description: `Those of all channels it is in, the one with the latest reply first, paged with limit and cursor. It takes part once it has written the message or a reply. Threads whose replies are all deleted are left out. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    query: chatThreadListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatThreadSchema.partial()),
+        nextCursor,
+        unread: z.int().meta({
+          description:
+            "All unread replies in the threads of the account, not only of this page, those in archived channels left out.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: `${MESSAGE}/reactions`,
+    summary: "Who reacted to a message",
+    description: `Or to a reply: everybody with every emoji, or with one of them, the first reaction first, paged with limit and cursor. Somebody who reacted with several emojis comes once for each. For everybody who may read the channel. ${HIDDEN} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    query: chatReactionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatPersonSchema.extend({ emoji: z.string() }).partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "PUT",
+    path: `${MESSAGE}/reactions`,
+    summary: "React to a message, or no longer",
+    description: `Or to a reply. One reaction for each person and emoji: setting it twice or taking back what is not there changes nothing. It makes nothing unread. A message takes ${CHAT_REACTIONS_MAX} different emojis, another one answers 409, and so does a deleted message. ${IN_IT} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    body: chatReactionChangeSchema,
+    responses: { 200: writtenChatMessageSchema },
+    errors: [409],
   },
 ];

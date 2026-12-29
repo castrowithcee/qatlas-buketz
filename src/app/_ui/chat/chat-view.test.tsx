@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -20,6 +21,7 @@ import type { ChatChannel, ChatMessage } from "./api";
 import { ChannelView } from "./channel-view";
 import { ChatFrame } from "./chat-frame";
 import { ChatStart } from "./chat-start";
+import { ThreadsView } from "./threads-view";
 import { READ_MS } from "./reads";
 import { finderOf, WithPeople } from "../people-test";
 import { CHANNEL, FakeSource, fakeChat, ME } from "./test-chat";
@@ -30,6 +32,7 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 const current = vi.hoisted(() => ({ chat: null as unknown }));
 vi.mock("./workspace-chat", async (original) => ({
@@ -87,6 +90,7 @@ afterEach(() => {
   ends = [];
   sessionStorage.clear();
   router.push.mockClear();
+  window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -162,6 +166,8 @@ function placeOf(id: string) {
   }
   return below + log().scrollTop;
 }
+const menuButton = (id: string) =>
+  within(row(id)).getByRole("button", { name: /^Nachricht von/, hidden: true });
 const menuOf = (id: string) =>
   within(row(id))
     .getAllByRole("menuitem", { hidden: true })
@@ -246,7 +252,7 @@ describe("the messages", () => {
     const server = fakeChat(200);
     server.readTo(200);
     await open(server);
-    const button = within(row("m198")).getByRole("button", { hidden: true });
+    const button = menuButton("m198");
     act(() => button.focus());
     scroll(2_400);
     await wait();
@@ -474,13 +480,66 @@ describe("what can be done with a message", () => {
     const server = fakeChat(1);
     server.write(ME, "Meine");
     await open(server);
-    const all = ["Link kopieren", "Text kopieren"];
+    const all = [
+      "Im Thread antworten",
+      "Alle Emojis",
+      "Link kopieren",
+      "Text kopieren",
+    ];
     expect(menuOf("m1")).toEqual(all);
     expect(menuOf("m2")).toEqual([...all, "Bearbeiten", "Löschen"]);
     cleanup();
     server.become({ canManage: true });
     await open(server);
     expect(menuOf("m1")).toEqual([...all, "Löschen"]);
+  });
+
+  it("takes a reaction at once, and back with a hint when it fails", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    const release = server.hold("react");
+    server.fail("react", 0);
+    fireEvent.click(
+      within(row("m1")).getByRole("button", {
+        name: "Mit 👍 reagieren",
+        hidden: true,
+      }),
+    );
+    const shown = () => row("m1").querySelector("[data-reaction]");
+    expect(shown()!.getAttribute("aria-pressed")).toBe("true");
+    release();
+    await wait();
+    expect(shown()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Reaktion nicht gespeichert. Keine Verbindung.",
+    );
+  });
+
+  it("offers every emoji with a search", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    fireEvent.click(
+      within(row("m1")).getByRole("button", {
+        name: "Alle Emojis",
+        hidden: true,
+      }),
+    );
+    // Loaded only now, which takes real time.
+    vi.useRealTimers();
+    const picker = () => screen.getByRole("dialog", { hidden: true });
+    const search = within(picker()).getByRole("searchbox", { hidden: true });
+    await waitFor(() =>
+      expect(picker().querySelector("[data-emoji]")).toBeTruthy(),
+    );
+    fireEvent.change(search, { target: { value: "Daumen hoch" } });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    const first = document.activeElement as HTMLElement;
+    expect(first.getAttribute("aria-label")).toBe("Daumen hoch");
+    fireEvent.click(first);
+    await waitFor(() =>
+      expect(server.get("m1").reactions).toMatchObject([{ emoji: "👍" }]),
+    );
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
   });
 
   it("copies the address of the message", async () => {
@@ -557,7 +616,7 @@ describe("what can be done with a message", () => {
 describe("a finger that rests on a message", () => {
   it("opens its menu once it is lifted, and not after it moved", async () => {
     await open(fakeChat(1));
-    const button = within(row("m1")).getByRole("button", { hidden: true });
+    const button = menuButton("m1");
     const opened = vi.fn();
     button.addEventListener("click", opened);
     const text = within(row("m1")).getByText("Text 1");
@@ -720,5 +779,198 @@ describe("the list of channels", () => {
     cleanup();
     await list([], null);
     expect(screen.getByText("Noch keine Channels")).toBeTruthy();
+  });
+});
+
+describe("a thread beside its channel", () => {
+  const T = "00000000-0000-4000-8000-00000000000a";
+  const U = "00000000-0000-4000-8000-00000000000b";
+  /** Two messages of the account, the first one with replies of somebody else. */
+  function answered(replies = 2) {
+    const server = fakeChat();
+    server.write(ME, "Frage", T);
+    server.write(ME, "Andere", U);
+    server.readTo(2);
+    for (let i = 1; i <= replies; i++) {
+      server.reply(T, "tom", `Antwort ${i}`, `r${i}`);
+    }
+    return server;
+  }
+  const thread = () =>
+    within(screen.getByRole("complementary", { name: "Thread" }));
+  const isOpen = () =>
+    screen.queryByRole("complementary", { name: "Thread" }) !== null;
+  const channelLog = () => screen.getByRole("log", { name: /^Nachrichten/ });
+  const replies = () => thread().getByRole("log", { name: /^Antworten/ });
+  const rowIn = (box: HTMLElement, id: string) =>
+    box.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+  const answers = () => screen.getByRole("button", { name: /^2 Antworten/ });
+  const answer = () =>
+    thread().getByRole<HTMLTextAreaElement>("textbox", { name: "Antworten" });
+  const address = () => window.location.pathname + window.location.search;
+  const tell = (server: Server, reply: ChatMessage) =>
+    act(() => {
+      for (const [type, data] of server.replyEvents(reply)) {
+        source().send(type, data);
+      }
+    });
+
+  it("opens from the number of replies, and what is written there stays out of the channel", async () => {
+    const server = answered();
+    window.history.replaceState(null, "", "/workspaces/w/chat/c");
+    await open(server);
+    expect(answers().textContent).toContain("2 neu");
+    act(() => answers().focus());
+    fireEvent.click(answers());
+    await wait();
+    expect(address()).toBe(`/workspaces/w/chat/c?thread=${T}`);
+    expect(document.activeElement).toBe(answer());
+    expect(within(rowIn(replies(), T)).getByText("Frage")).toBeTruthy();
+    expect(within(rowIn(replies(), T)).getByText("2 Antworten")).toBeTruthy();
+    expect(within(replies()).getByText("Antwort 2")).toBeTruthy();
+    write("Danke", answer());
+    fireEvent.keyDown(answer(), { key: "Enter" });
+    await wait();
+    expect(within(replies()).getByText("Danke")).toBeTruthy();
+    expect(within(channelLog()).queryByText("Danke")).toBeNull();
+    expect(server.count()).toBe(2);
+    await wait(READ_MS);
+    expect(server.threadState(T).unread).toBe(0);
+
+    fireEvent.keyDown(answer(), { key: "Escape" });
+    await wait();
+    expect(isOpen()).toBe(false);
+    expect(address()).toBe("/workspaces/w/chat/c");
+    expect(document.activeElement!.hasAttribute("data-thread")).toBe(true);
+  });
+
+  it("opens by its address, and from a message that nobody has replied to", async () => {
+    const server = answered();
+    const own = `/workspaces/w/chat/c?thread=${T}`;
+    window.history.replaceState(null, "", own);
+    await open(server);
+    expect(within(replies()).getByText("Antwort 1")).toBeTruthy();
+    // Nobody asked for the focus.
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(
+      within(rowIn(channelLog(), U)).getByRole("button", {
+        name: "Im Thread antworten",
+        hidden: true,
+      }),
+    );
+    await wait();
+    expect(address()).toBe(`/workspaces/w/chat/c?thread=${U}`);
+    expect(within(replies()).getByText("Noch keine Antworten")).toBeTruthy();
+    fireEvent.click(thread().getByRole("button", { name: "Thread schließen" }));
+    await wait();
+    expect(isOpen()).toBe(false);
+    // There is nothing behind it that going back could lead to.
+    expect(address()).toBe("/workspaces/w/chat/c");
+    expect(document.activeElement).toBe(
+      rowIn(channelLog(), U).querySelector("article"),
+    );
+  });
+
+  it("leads to a reply, whose menu copies that address", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const server = answered(1);
+    const R = "00000000-0000-4000-8000-00000000000c";
+    server.reply(T, "tom", "Gesucht", R);
+    for (let i = 0; i < 198; i++) server.reply(T, "tom", `Später ${i}`);
+    const own = `/workspaces/w/chat/c?thread=${T}&nachricht=${R}`;
+    window.history.replaceState(null, "", own);
+    await open(server);
+    expect(document.activeElement!.textContent).toContain("Gesucht");
+    const menu = within(rowIn(replies(), R));
+    fireEvent.click(
+      menu.getByRole("menuitem", { name: "Link kopieren", hidden: true }),
+    );
+    await wait();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(own));
+    expect(menu.queryByText("Im Thread antworten")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Of 200 replies only those around what is in sight are drawn.
+    replies().scrollTop = 0;
+    fireEvent.scroll(replies());
+    await wait();
+    expect(replies().querySelectorAll("[data-row]").length).toBeLessThan(80);
+  });
+
+  it("keeps the place of a first message that was deleted", async () => {
+    const server = answered();
+    await open(server);
+    say(server, server.amend(T, null));
+    expect(
+      within(rowIn(channelLog(), T)).getByText("Nachricht gelöscht"),
+    ).toBeTruthy();
+    fireEvent.click(answers());
+    await wait();
+    expect(
+      within(rowIn(replies(), T)).getByText("Nachricht gelöscht"),
+    ).toBeTruthy();
+    expect(within(replies()).getByText("Antwort 1")).toBeTruthy();
+    expect(answer()).toBeTruthy();
+  });
+
+  it("is a page of its own where there is no room, and the channel under it is not read", async () => {
+    isWide = false;
+    const server = answered();
+    window.history.replaceState(null, "", "/workspaces/w/chat/c");
+    await open(server);
+    fireEvent.click(answers());
+    await wait();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Thread",
+    );
+    say(server, server.write("anna", "Neu im Channel"));
+    tell(server, server.reply(T, "tom", "Neu im Thread"));
+    await wait(READ_MS);
+    expect(server.threadState(T).unread).toBe(0);
+    expect(server.state().unread).toBe(1);
+    fireEvent.click(screen.getByRole("link", { name: "Zurück zum Channel" }));
+    await wait(READ_MS);
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Team");
+    expect(server.state().unread).toBe(0);
+  });
+
+  it("says when there is none", async () => {
+    window.history.replaceState(null, "", `/workspaces/w/chat/c?thread=${U}`);
+    await open(fakeChat(1));
+    expect(
+      thread().getByText("Diesen Thread gibt es hier nicht."),
+    ).toBeTruthy();
+    expect(within(channelLog()).getByText("Text 1")).toBeTruthy();
+  });
+
+  it("is found in the overview, with what is new there", async () => {
+    const server = answered();
+    server.reply(U, ME, "Nachtrag");
+    location.pathname = "/workspaces/w/chat/threads";
+    await start(server);
+    render(
+      <ChatFrame workspaceId="w" accountId={ME}>
+        <ThreadsView workspaceId="w" accountId={ME} />
+      </ChatFrame>,
+    );
+    await wait();
+    const nav = within(screen.getByRole("navigation", { name: "Channels" }));
+    const entry = nav.getByRole("link", { name: "Threads , 2 ungelesen" });
+    expect(entry.getAttribute("aria-current")).toBe("page");
+    const links = () =>
+      within(screen.getByRole("main"))
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("href")!.includes("?thread="));
+    expect(links().map((link) => link.getAttribute("href"))).toEqual([
+      `/workspaces/w/chat/c?thread=${U}`,
+      `/workspaces/w/chat/c?thread=${T}`,
+    ]);
+    expect(links()[0]!.textContent).not.toContain("neue");
+    expect(links()[1]!.textContent).toMatch(
+      /Team2 neue Antworten.*Frage.*2 AntwortenLetzte Antwort: Heute, 01:00/,
+    );
+    tell(server, server.reply(T, "tom", "Noch eine"));
+    expect(links()[0]!.textContent).toContain("3 neue Antworten");
   });
 });

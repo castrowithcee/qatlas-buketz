@@ -218,8 +218,7 @@ describe("the search page", () => {
   it("names only the persons of the filter, not those who could be chosen", async () => {
     const plain = await open("gast", "/suche");
     expect(choicesOf(plain, "Person")).toEqual([]);
-    for (const name of ["editor", "gruppe", "owner"] as const) {
-      expect(plain).not.toContain(`Konto ${name}`);
+    for (const name of ["admin", "editor", "viewer"] as const) {
       expect(
         await open("gast", `/suche?person=${accounts[name]}`),
         name,

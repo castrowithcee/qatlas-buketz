@@ -46,12 +46,19 @@ function dayLabel(at: Date, today: string): string {
   return (isThisYear ? thisYear : anyYear).format(at);
 }
 
+/** Day and time, `today` as of dayOf. */
+export const momentOf = (at: string, today: string) =>
+  `${dayLabel(new Date(at), today)}, ${timeOf(at)}`;
+
 export function rowsOf(
   {
+    root = null,
     messages,
     outgoing,
     newFrom,
   }: {
+    /** Of a thread the message that the others reply to. */
+    root?: ChatMessage | null;
     messages: ChatMessage[];
     outgoing: OutgoingMessage[];
     newFrom: string | null;
@@ -59,7 +66,11 @@ export function rowsOf(
   accountId: string,
   today: string,
 ): MessageRow[] {
-  let before: { author: string | null; at: number; day: string } | null = null;
+  let before = null as {
+    author: string | null;
+    at: number;
+    day: string;
+  } | null;
   const row = (
     key: string,
     author: string | null,
@@ -84,15 +95,19 @@ export function rowsOf(
       isFollowing,
     };
   };
+  const rowOf = (message: ChatMessage) =>
+    row(
+      message.id,
+      message.author.account?.id ?? null,
+      new Date(message.createdAt),
+      { message, outgoing: null },
+    );
+  const first = root ? [rowOf(root)] : [];
+  // The replies stand apart from it.
+  if (before) before.author = null;
   return [
-    ...messages.map((message) =>
-      row(
-        message.id,
-        message.author.account?.id ?? null,
-        new Date(message.createdAt),
-        { message, outgoing: null },
-      ),
-    ),
+    ...first,
+    ...messages.map(rowOf),
     ...outgoing.map((one) =>
       row(one.id, accountId, new Date(one.at), {
         message: null,
