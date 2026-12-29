@@ -28,15 +28,65 @@ export function LivePageTitle(shown: Shown) {
   return saved.value.trim() || UNTITLED_PAGE;
 }
 
-/** Puts the cursor at the start of the text below, once it can be written in. */
+/** How long the text below is waited for. */
+const TEXT_MS = 10_000;
+const waiting = new WeakSet<HTMLElement>();
+
+/**
+ * Puts the cursor at the start of the text below. Right after the page opens its editor may not be
+ * ready: until then the title keeps the focus, and what is typed goes into the text afterwards.
+ */
 function intoText(field: HTMLElement) {
-  const text = field
-    .closest("article")
-    ?.querySelector<HTMLElement & { editor?: Editor }>(
+  if (waiting.has(field)) return;
+  const article = field.closest("article")!;
+  let typed = "";
+  let hasLeft = false;
+  function enter() {
+    const editor = article.querySelector<HTMLElement & { editor?: Editor }>(
       '.ProseMirror[contenteditable="true"]',
-    );
-  if (text?.editor) text.editor.commands.focus("start");
-  else field.blur();
+    )?.editor;
+    if (!editor) return false;
+    // Whoever went elsewhere meanwhile stays there.
+    if (!hasLeft) editor.commands.focus("start");
+    if (typed) editor.view.dispatch(editor.state.tr.insertText(typed, 1));
+    return true;
+  }
+  if (enter()) return;
+  const hold = (event: InputEvent) => {
+    if (!event.data) return;
+    event.preventDefault();
+    typed += event.data;
+  };
+  const leave = () => {
+    hasLeft = true;
+  };
+  const stop = () => {
+    waiting.delete(field);
+    observer.disconnect();
+    clearTimeout(timer);
+    field.removeEventListener("beforeinput", hold);
+    field.removeEventListener("blur", leave);
+  };
+  const observer = new MutationObserver(() => {
+    if (enter()) stop();
+  });
+  const timer = setTimeout(() => {
+    stop();
+    if (typed) {
+      // Without a text it stays in the title, so that nothing typed is lost.
+      field.append(` ${typed}`);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    field.blur();
+  }, TEXT_MS);
+  waiting.add(field);
+  field.addEventListener("beforeinput", hold);
+  field.addEventListener("blur", leave);
+  observer.observe(article, {
+    subtree: true,
+    childList: true,
+    attributeFilter: ["contenteditable"],
+  });
 }
 
 /** The title over the text of a page, saved when it is left. */

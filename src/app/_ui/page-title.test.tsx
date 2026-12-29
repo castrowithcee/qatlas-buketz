@@ -112,6 +112,36 @@ it("leaves Enter and arrow down to the text", () => {
   }
 });
 
+it("keeps the focus until the text can be written in, and takes what was typed there", async () => {
+  show();
+  act(() => title().focus());
+  fireEvent.keyDown(title(), { key: "Enter" });
+  expect(document.activeElement).toBe(title());
+  const input = new InputEvent("beforeinput", {
+    data: "Hallo",
+    cancelable: true,
+  });
+  title().dispatchEvent(input);
+  expect(input.defaultPrevented).toBe(true);
+  const text = document.createElement("div");
+  text.className = "ProseMirror";
+  text.contentEditable = "true";
+  const insertText = vi.fn();
+  const focus = vi.fn();
+  Object.assign(text, {
+    editor: {
+      commands: { focus },
+      state: { tr: { insertText } },
+      view: { dispatch: vi.fn() },
+    },
+  });
+  title().closest("article")!.append(text);
+  await vi.waitFor(() =>
+    expect(focus).toHaveBeenCalledExactlyOnceWith("start"),
+  );
+  expect(insertText).toHaveBeenCalledExactlyOnceWith("Hallo", 1);
+});
+
 it("sets the title of somebody else against the entered one", async () => {
   vi.mocked(renamePageTitleAction).mockResolvedValueOnce({
     status: "refused",

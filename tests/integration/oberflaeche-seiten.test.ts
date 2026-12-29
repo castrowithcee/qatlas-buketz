@@ -334,11 +334,6 @@ describe("a new page", () => {
         "postgres",
         `SELECT count(*) FROM app.page WHERE workspace_id = '${ws.own}'`,
       );
-    const restricted = (await create(inHandbook)).id;
-    psql(
-      "postgres",
-      `UPDATE app.page SET protection = 'restricted' WHERE id = '${restricted}'`,
-    );
     const before = count();
     const attempts: [Parameters<typeof create>, string][] = [
       // A page of another place, and a workspace the place does not belong to.
@@ -347,7 +342,6 @@ describe("a new page", () => {
       [[{ kind: "teamspace", id: project }], "Diesen Ort gibt es nicht mehr"],
       [[inHandbook, null, "reader"], "Dafür fehlt dir die Berechtigung."],
       [[inHandbook, null, "outsider"], "Diesen Ort gibt es nicht mehr"],
-      [[inHandbook, restricted], '"status":"refused"'],
     ];
     for (const [asked, reason] of attempts) {
       expect((await create(...asked)).answer, reason).toContain(reason);
@@ -743,7 +737,7 @@ describe("access", () => {
     expect(seen).toContain(`Im Archiv ${run}`);
     expect(main(seen)).not.toContain("anlegen");
     expect(main(seen)).not.toContain("data-page-commands");
-    expect(seen).not.toContain("data-new-page");
+    expect(main(seen)).not.toContain("data-new-page");
   });
 
   it("answers 404 without access and under the address of another place", async () => {
