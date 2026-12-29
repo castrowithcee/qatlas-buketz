@@ -102,7 +102,7 @@ export function CommentSection({
 }) {
   const list = useOlder(first, place.actions.older);
   return (
-    <section className={sectionClass}>
+    <section className={`${sectionClass} ${commentsLine}`}>
       <CommentsHeading />
       <OlderButton list={list}>Ältere Kommentare laden</OlderButton>
       {list.items.length === 0 ? (
@@ -124,6 +124,9 @@ export function CommentSection({
     </section>
   );
 }
+
+/** Comments stand by themselves at the end of the object. */
+export const commentsLine = "border-line mt-4! border-t pt-3";
 
 export const CommentsHeading = () => (
   <h3 className={sectionHeading}>Kommentare</h3>

@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Button, buttonClass } from "@/app/_ui/button";
+import {
+  CloseAdd,
+  PartHeading,
+  shownClass,
+  useAddPanel,
+} from "@/app/_ui/add-part";
+import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
-import { Icon } from "@/app/_ui/icons";
-import { Disclosure, sectionClass, sectionHeading } from "@/app/_ui/section";
+import { RemoveAction } from "@/app/_ui/row-actions";
+import { sectionClass } from "@/app/_ui/section";
 import type { DependentTask, HiddenDependencies } from "@/lib/tasks";
 import type { CommentTarget } from "../comment-actions";
 import {
@@ -57,6 +63,17 @@ export function DependencyList({
   // Without JavaScript the page is new after each form, so the text comes back with the answer.
   const query = typed ?? search.answer?.query ?? refusal?.query ?? "";
   const found = search.answer?.status === "found" ? search.answer : null;
+  const {
+    isOpen: isPanelOpen,
+    open: openPanel,
+    close: closePanel,
+    panelRef: panelRef,
+    onKeyDown: onPanelKeyDown,
+  } = useAddPanel("dependency", canEdit);
+  const isAdding = isPanelOpen || search.answer !== null || refusal !== null;
+  const isFilled =
+    blocked ||
+    blockedBy.length + blocks.length + hidden.blockedBy + hidden.blocks > 0;
 
   const changeForm = (
     intent: "add" | "remove",
@@ -91,7 +108,10 @@ export function DependencyList({
         <h4 className="text-muted text-[0.8125rem]">{TITLE[direction]}</h4>
         <ul className="flex flex-col">
           {tasks.map((other) => (
-            <li key={other.id} className="flex flex-wrap items-center gap-2">
+            <li
+              key={other.id}
+              className="group/row flex flex-wrap items-center gap-2"
+            >
               <span className="min-w-0 flex-1 basis-40 break-words">
                 {other.href ? (
                   <Link
@@ -105,14 +125,20 @@ export function DependencyList({
                 )}
                 {other.statusCategory === "open" ? "" : " (abgeschlossen)"}
               </span>
-              {other.removable &&
-                changeForm(
-                  "remove",
-                  direction,
-                  other,
-                  "Entfernen",
-                  `${TITLE[direction]} „${other.title}“ entfernen`,
-                )}
+              {other.removable && (
+                <RemoveAction
+                  menuLabel={`Aktionen für die Abhängigkeit von „${other.title}“`}
+                  itemLabel="Abhängigkeit entfernen"
+                >
+                  {changeForm(
+                    "remove",
+                    direction,
+                    other,
+                    "Entfernen",
+                    `${TITLE[direction]} „${other.title}“ entfernen`,
+                  )}
+                </RemoveAction>
+              )}
             </li>
           ))}
           {hidden[direction] > 0 && (
@@ -155,23 +181,22 @@ export function DependencyList({
   );
 
   return (
-    <section className={sectionClass}>
-      <h3 className={sectionHeading}>Abhängigkeiten</h3>
+    <section
+      className={`group/part ${sectionClass.replace("flex", "")} ${shownClass(isFilled || isAdding)}`}
+    >
+      <PartHeading
+        title="Abhängigkeiten"
+        onAdd={canEdit && isFilled ? openPanel : undefined}
+      />
       {blocked && <p className="font-medium">Blockiert</p>}
       {list("blockedBy", blockedBy)}
       {list("blocks", blocks)}
       {refusal && <Notice tone="error">{refusal.message}</Notice>}
       {canEdit && (
-        <Disclosure
-          reveal={search.answer !== null || refusal !== null}
-          summaryClass={`${buttonClass("quiet")} -ml-3`}
-          chevron={false}
-          summary={
-            <>
-              <Icon name="plus" />
-              Verbinden
-            </>
-          }
+        <div
+          ref={panelRef}
+          onKeyDown={onPanelKeyDown}
+          className={`${shownClass(isAdding)} flex-col gap-1.5`}
         >
           <form
             {...search.form}
@@ -211,7 +236,8 @@ export function DependencyList({
           {found?.more && (
             <Notice>Es gibt weitere Treffer. Gib mehr vom Titel ein.</Notice>
           )}
-        </Disclosure>
+          <CloseAdd onClose={closePanel} />
+        </div>
       )}
     </section>
   );
