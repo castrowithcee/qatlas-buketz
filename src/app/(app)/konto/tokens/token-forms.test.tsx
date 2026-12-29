@@ -12,10 +12,15 @@ import { selectOf } from "@/app/_ui/select-test";
 import { createAgent, deleteAgent, changeAgent } from "@/lib/agents";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import { changeApiToken, createApiToken, revokeApiToken } from "@/lib/tokens";
+import { listSetUpByToken } from "@/lib/tokens/set-up";
 import { AgentMenu, NewAgentButton } from "./agent-forms";
-import { CreateTokenForm, type TokenSettings } from "./token-forms";
+import {
+  CreateTokenForm,
+  EditTokenForm,
+  type TokenSettings,
+} from "./token-forms";
 import { TokenTable } from "./token-table";
-import { accessText } from "./words";
+import { accessText, gainText } from "./words";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -25,6 +30,7 @@ vi.mock("@/lib/tokens", () => ({
   revokeApiToken: vi.fn(),
 }));
 
+vi.mock("@/lib/tokens/set-up", () => ({ listSetUpByToken: vi.fn() }));
 vi.mock("@/lib/agents", () => ({
   createAgent: vi.fn(),
   changeAgent: vi.fn(),
@@ -744,4 +750,100 @@ it("marks an expired token apart from a revoked one and keeps its end unless it 
   expect(document.getElementById("token-expiry-error")!.textContent).toContain(
     "zu viele aktive Tokens",
   );
+});
+
+it("says what turning on webhooks and rules means", () => {
+  render(
+    <EditTokenForm
+      token={settings}
+      workspaces={[]}
+      most={{ requests: 600, changes: 6000, concurrent: 10 }}
+      today="2026-01-01"
+      onDone={() => {}}
+      onSaved={() => {}}
+    />,
+  );
+  const hint = input("checkbox", /^Webhooks und Regeln/).getAttribute(
+    "aria-describedby",
+  )!;
+  expect(document.getElementById(hint)!.textContent).toMatch(
+    /laufen weiter.*widerrufen.*fremden Server/,
+  );
+  expect(gainText({ kind: "right", right: "automate" })).toMatch(
+    /^Webhooks und Regeln einrichten.*laufen weiter/,
+  );
+});
+
+it("names at revoking what the token has set up, and revokes also if that fails", async () => {
+  const row = {
+    ...{ id: "a", name: "Nachtlauf", prefix: "bk_…", scope: null },
+    agent: { id: "g", name: "Martina" },
+    ...{ rights: "", limits: null, created: "", used: "nie", revoked: null },
+    settings,
+  };
+  const ask = async () => {
+    cleanup();
+    render(
+      <TokenTable
+        agents={[{ id: "g", name: "Martina", description: "" }]}
+        tokens={[row]}
+        offered={null}
+      />,
+    );
+    await click(
+      screen.getByRole("button", { name: "Aktionen für Token Nachtlauf" }),
+    );
+    await click(
+      screen.getByRole("menuitem", { name: "Widerrufen…", hidden: true }),
+    );
+  };
+  const place = { id: "p", name: "Web", workspaceId: "w", inTrash: false };
+
+  vi.mocked(listSetUpByToken).mockResolvedValue({
+    status: "ok",
+    items: [
+      {
+        ...{ kind: "webhook", id: "h", active: true, trigger: null },
+        ...{ action: null, url: "https://example.test/in" },
+        place: { ...place, kind: "project" },
+      },
+      {
+        ...{ kind: "automation", id: "r", active: false, url: null },
+        ...{ trigger: "entry.created", action: "notify" },
+        place: { ...place, kind: "base" },
+      },
+    ],
+  });
+  await ask();
+  expect(
+    screen
+      .getByRole("link", {
+        name: "Webhook an https://example.test/in",
+        hidden: true,
+      })
+      .getAttribute("href"),
+  ).toBe("/workspaces/w/projekte/p/einstellungen/webhooks");
+  expect(
+    screen
+      .getByRole("link", { name: /^Regel: Neuer Eintrag/, hidden: true })
+      .getAttribute("href"),
+  ).toBe("/workspaces/w/bases/p/regeln");
+  expect(document.body.textContent).toContain(
+    "laufen nach dem Widerruf weiter",
+  );
+
+  vi.mocked(listSetUpByToken).mockResolvedValue({ status: "ok", items: [] });
+  await ask();
+  expect(document.body.textContent).not.toContain("Webhooks und Regeln");
+
+  vi.mocked(listSetUpByToken).mockRejectedValue(new Error("offline"));
+  vi.mocked(revokeApiToken).mockResolvedValue({ status: "revoked" });
+  await ask();
+  expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+    "nicht geladen",
+  );
+  await click(
+    screen.getByRole("button", { name: "Jetzt widerrufen", hidden: true }),
+  );
+  expect(revokeApiToken).toHaveBeenCalledWith(expect.anything(), "a");
 });

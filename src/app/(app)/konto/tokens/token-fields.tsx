@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Check, RadioRow, Select } from "@/app/_ui/choice";
 import { Field, Notice } from "@/app/_ui/form";
 import { Disclosure } from "@/app/_ui/section";
@@ -15,6 +15,7 @@ import {
   type TokenArea,
 } from "@/lib/tokens/levels";
 import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
+import { AutomateHint } from "./automate-hint";
 import { AREAS, LEVELS, LIMIT_FIELDS, READ_ONLY_FROM_BEFORE } from "./words";
 
 const archivedText = ({ archived }: { archived: boolean }) =>
@@ -147,9 +148,19 @@ export function TokenFields({
           )}
           <div className="flex flex-col">
             {TOKEN_RIGHTS.map((right) => (
-              <Check key={right} {...chosen(`right.${right}`, "1")}>
-                {TOKEN_RIGHT_SWITCHES[right]}
-              </Check>
+              <Fragment key={right}>
+                <Check
+                  {...chosen(`right.${right}`, "1")}
+                  aria-describedby={
+                    right === "automate" ? "token-automate-hint" : undefined
+                  }
+                >
+                  {TOKEN_RIGHT_SWITCHES[right]}
+                </Check>
+                {right === "automate" && (
+                  <AutomateHint id="token-automate-hint" />
+                )}
+              </Fragment>
             ))}
             <p className="text-muted pl-8 text-sm group-has-[option:is([value=comment],[value=edit],[value=manage]):checked]/levels:hidden">
               „{TOKEN_RIGHT_SWITCHES.delete}“ und „{TOKEN_RIGHT_SWITCHES.import}
