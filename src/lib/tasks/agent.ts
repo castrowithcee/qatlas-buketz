@@ -28,6 +28,40 @@ const refuse = (message: string): Refusal => ({
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * The agents that a view of these projects can name: those their tasks name, with assignee only the tasks of that
+ * account, and the own ones that can be entered there. By name.
+ */
+export async function selectViewAgents(
+  client: PoolClient,
+  projectIds: string[],
+  assignee: string | null = null,
+): Promise<TaskAgent[]> {
+  const { rows } = await client.query<{ agent: TaskAgent }>(
+    `SELECT app.shown_agent(n.agent_id, n.task_id) AS agent
+       FROM (SELECT DISTINCT ON (t.agent_id) t.agent_id, t.id AS task_id
+               FROM task t JOIN task_project tp ON tp.task_id = t.id
+              WHERE tp.project_id = ANY ($1::uuid[]) AND t.agent_id IS NOT NULL
+                AND ($2::uuid IS NULL OR t.assignee_id = $2::uuid)
+              ORDER BY t.agent_id, t.id) n
+      UNION ALL
+     SELECT json_build_object('id', a.id, 'name', a.name, 'account', json_build_object('id', u.id, 'name', u.name))
+       FROM agent a JOIN auth_user u ON u.id = a.user_id
+      WHERE a.id IN (SELECT app.assignable_agents($1::uuid[]))`,
+    [projectIds, assignee],
+  );
+  const agents = new Map(
+    rows.flatMap(({ agent }) => (agent ? [[agent.id, agent] as const] : [])),
+  );
+  return [...agents.values()].sort(
+    (a, b) => a.name.localeCompare(b.name, "de") || a.id.localeCompare(b.id),
+  );
+}
+
+/** How an agent reads where there is room for one line. */
+export const agentLabel = ({ name, account }: TaskAgent) =>
+  `${name} (${account.name})`;
+
+/**
  * The id to store for a new value of the field, by the rules of app.check_task_agent: only an own agent that may edit in
  * one of the places. A token enters its own agent alone, where there is none, and takes out nobody else.
  */
@@ -59,7 +93,7 @@ export async function resolveAgent(
   return known?.rows[0]
     ? { status: "ok", id }
     : refuse(
-        "Only an own agent with a token that may edit in a project of this task, for a token only the one it belongs to.",
+        "Only an own agent that may edit in a project of this task with one of its tokens, for a token only the one it belongs to.",
       );
 }
 

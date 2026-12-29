@@ -200,6 +200,10 @@ export const searchQuerySchema = listQuery(
   ),
   status: anyOf(z.uuid(), "Only tasks with this status."),
   label: anyOf(z.uuid(), "Only tasks with this label."),
+  agent: anyOf(
+    z.union([z.literal("me"), z.uuid()]),
+    "Only tasks for this agent: me for that of the token. A session has no agent, so me finds nothing.",
+  ),
   pageType: anyOf(z.uuid(), "Only pages of these page types."),
   page: anyOf(z.uuid(), "Only these pages and all pages below them."),
   from: day(

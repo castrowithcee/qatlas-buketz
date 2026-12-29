@@ -71,6 +71,7 @@ describe("the CSV", () => {
     priority: "high",
     labels: ["l"],
     assignee: "p",
+    agent: { name: "Claude", account: { name: "Pia" } },
     planned: { date: "2026-03-01" },
     deadline: { at: "2026-03-01T09:00:00.000Z", timeZone: "Europe/Berlin" },
     milestone: true,
@@ -99,9 +100,13 @@ describe("the CSV", () => {
       const { header } = openCsv(text, delimiter);
       const column = (name: string) => header.indexOf(name) + 1;
       // Behind all others, and nothing the import takes for an id.
-      expect(header.at(-1)).toBe("Kurz-ID");
+      expect(header.slice(-2)).toEqual(["Agent", "Kurz-ID"]);
       expect(analyzeCsv(text, delimiter).columns.at(-1)).toMatchObject({
         examples: ["WEB-2", "WEB-1"],
+        suggestion: null,
+      });
+      expect(analyzeCsv(text, delimiter).columns.at(-2)).toMatchObject({
+        examples: ["Claude (Pia)", "Claude (Pia)"],
         suggestion: null,
       });
       const { file, csv } = convertCsv(

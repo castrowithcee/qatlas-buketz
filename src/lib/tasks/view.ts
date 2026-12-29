@@ -2,6 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { projectTaskAccounts, valueAccounts } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { selectViewAgents, type TaskAgent } from "./agent";
 import { HIDDEN_FIELDS_SQL, selectTask, type Task } from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,6 +100,16 @@ export function getTaskView(
     }
     return { task, canEdit, people, hiddenFields };
   });
+}
+
+/** The agents a view of the project offers, see selectViewAgents. */
+export function listViewAgents(
+  actor: Actor,
+  projectId: string,
+): Promise<TaskAgent[]> {
+  return withActingAccount(actor, (client) =>
+    selectViewAgents(client, [projectId]),
+  );
 }
 
 /**

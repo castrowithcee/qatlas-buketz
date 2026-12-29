@@ -6,6 +6,7 @@ import { withSharedPages } from "@/lib/shares/access";
 import { selectSymbolsOf } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import {
+  ACTING_AGENT_SQL,
   entryActor,
   parseShortId,
   selectByShortId,
@@ -75,6 +76,8 @@ export type SearchFilter = {
   person?: string[];
   status?: string[];
   label?: string[];
+  /** Only tasks for one of these agents, "me" for the one that acts, which a session has none of. */
+  agent?: string[];
   /** Only pages of these types. */
   pageType?: string[];
   /** Only these pages and all pages below them. */
@@ -252,6 +255,28 @@ async function ask(
   return rows[0]!.found;
 }
 
+/**
+ * The ids of the tasks of these agents that the actor sees. The index knows no agents, so the search takes them as
+ * its filter for ids, which also leaves out every other kind.
+ * shortcut: all of them go into the query; once an agent has some ten thousand tasks, give the index the agent.
+ */
+async function findByAgent(
+  client: PoolClient,
+  { agent = [], deleted, ids }: SearchFilter,
+): Promise<string[]> {
+  const select = async () => {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT t.id FROM task t
+        WHERE t.agent_id = ANY ($1::uuid[])
+           OR ($2 AND t.agent_id = ${ACTING_AGENT_SQL})`,
+      [agent.filter((id) => UUID.test(id)), agent.includes("me")],
+    );
+    return rows.map(({ id }) => id);
+  };
+  const found = deleted ? await withTrash(client, select) : await select();
+  return ids ? found.filter((id) => ids.includes(id)) : found;
+}
+
 /** The score of a hit by its short id, which stands before all others. No text gives as much. */
 const BY_SHORT_ID = 2_147_483_647;
 
@@ -269,7 +294,10 @@ async function findByShortId(
   const { deleted } = filter;
   const select = () => selectByShortId(client, [text], { projectId, deleted });
   const found = deleted ? await withTrash(client, select) : await select();
-  const ids = found.get(text)?.map(({ taskId }) => taskId);
+  const ids = found
+    .get(text)
+    ?.map(({ taskId }) => taskId)
+    .filter((id) => !filter.ids || filter.ids.includes(id));
   if (!ids) return [];
   const { hits } = await ask(
     client,
@@ -308,9 +336,12 @@ export function search(
   },
 ): Promise<SearchPage> {
   const parsed = parseSearch(input.text);
-  const { filter, limit, after, counts } = input;
+  const { limit, after, counts } = input;
   const { groups } = parsed;
   return withActingAccount(actor, async (client) => {
+    const filter = input.filter.agent
+      ? { ...input.filter, ids: await findByAgent(client, input.filter) }
+      : input.filter;
     const named = await findByShortId(
       client,
       input.text,

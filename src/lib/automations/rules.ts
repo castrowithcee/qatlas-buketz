@@ -31,6 +31,7 @@ export const TRIGGER_FIELDS = [
   "milestone",
   "labels",
   "assignee",
+  "agent",
   "planned",
   "deadline",
 ] as const;

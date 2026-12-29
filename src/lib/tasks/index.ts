@@ -60,7 +60,7 @@ import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
 export * from "./calendar";
-export { ACTING_AGENT_SQL, type TaskAgent } from "./agent";
+export { ACTING_AGENT_SQL, agentLabel, type TaskAgent } from "./agent";
 export * from "./claim";
 export * from "./comments";
 export * from "./counts";

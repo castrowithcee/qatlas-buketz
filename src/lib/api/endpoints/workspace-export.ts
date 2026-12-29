@@ -103,6 +103,7 @@ const exportedTaskSchema = taskSchema
     priority: true,
     milestone: true,
     labels: true,
+    agent: true,
     planned: true,
     deadline: true,
     hiddenProjects: true,

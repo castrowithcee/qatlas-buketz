@@ -8,16 +8,21 @@ import {
 } from "@/lib/agent-work";
 import { deleteAccount } from "@/lib/accounts/administration";
 import { changeAgent, createAgent, deleteAgent } from "@/lib/agents";
+import { createAutomation } from "@/lib/automations";
 import type { Actor } from "@/lib/auth/actor";
 import { createOwnProject, handOverProjects } from "@/lib/projects";
+import { search } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
   addTaskToProject,
   changeTask,
+  countTaskGroups,
+  countWorkspaceTaskGroups,
   createTask,
   deleteTask,
   getTask,
   listHistory,
+  listViewAgents,
   listTasksPage,
   listWorkspaceTasksPage,
   moveTaskToProject,
@@ -26,6 +31,7 @@ import {
   type Task,
   type TaskChange,
 } from "@/lib/tasks";
+import { listTasksForExport } from "@/lib/tasks/export";
 import {
   changeApiToken,
   createApiToken,
@@ -336,15 +342,13 @@ describe("entering an agent", () => {
     expect(await past(task.id)).toHaveLength(1);
   });
 
-  it("needs a token of the agent that may edit there", async () => {
+  it("needs a token of the agent that may edit there, once it has a valid one", async () => {
     const task = await newTask(actor("member"));
-    const bare = await createAgent(as("member"), { name: "Ohne Token" });
-    if (bare.status !== "created") throw new Error(bare.status);
     const reads = await newAgent("member", "Liest", { readOnly: true });
     const elsewhere = await newAgent("member", "Woanders", {
       projectIds: [second],
     });
-    for (const agent of [bare.agent.id, reads.id, elsewhere.id]) {
+    for (const agent of [reads.id, elsewhere.id]) {
       expect(await enter(actor("member"), task.id, agent)).toMatchObject(
         refused,
       );
@@ -441,6 +445,27 @@ DELETE FROM app.place_member WHERE place_id = '${second}' AND user_id = '${ids.o
         }),
       ).toMatchObject({ status: "changed" }),
     );
+  });
+
+  it("keeps an agent without a valid token until the next one reaches less", async () => {
+    const made = await createAgent(as("member"), { name: "Unverbunden" });
+    if (made.status !== "created") throw new Error(made.status);
+    const { id } = made.agent;
+    const here = await newTask(actor("member"), { agent: id });
+    const there = await newTask(actor("member"), { agent: id }, second);
+    const first = await addToken("member", id);
+    await revoke("member", first);
+    expect(await agentOf(here.id)).toBe(id);
+    expect(await agentOf(there.id)).toBe(id);
+    await loses([there.id], () =>
+      addToken("member", id, { projectIds: [team.project] }),
+    );
+    expect(await agentOf(here.id)).toBe(id);
+    // Without a token it is deleted as well.
+    const bare = await createAgent(as("member"), { name: "Nie verbunden" });
+    if (bare.status !== "created") throw new Error(bare.status);
+    const last = await newTask(actor("member"), { agent: bare.agent.id });
+    await loses([last.id], () => deleteAgent(as("member"), bare.agent.id));
   });
 
   it("empties it when the agent is deleted", async () => {
@@ -791,5 +816,131 @@ describe("the tasks of an agent", () => {
       409,
     );
     expect(answer.error.code).toBe("other_agent");
+  });
+});
+
+describe("an agent in views, search, events and exports", () => {
+  const place: string = randomUUID();
+  const hook: string = randomUUID();
+  const made = {} as Record<"one" | "theirs" | "free", string>;
+
+  beforeAll(async () => {
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${place}', '${ws.own}', 'Ansichten');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${place}', '${ws.own}', 'project', u, ${role("project_editor")}
+    FROM unnest('{${ids.member},${ids.colleague}}'::uuid[]) u;`);
+    const at = async (who: Name, agent: string | null) =>
+      (await newTask(actor(who), { title: "Sichtung", agent }, place)).id;
+    made.one = await at("member", mine.one.id);
+    made.theirs = await at("colleague", theirs.id);
+    made.free = await at("member", null);
+  });
+
+  it("is what tasks are counted by, and what a view names", async () => {
+    const expected = expect.arrayContaining([
+      { value: mine.one.id, count: 1 },
+      { value: theirs.id, count: 1 },
+      { value: null, count: 1 },
+    ]);
+    for (const counted of [
+      await countTaskGroups(actor("colleague"), place, {
+        ...{ filter: {}, groupBy: "agent" },
+      }),
+      await countWorkspaceTaskGroups(actor("colleague"), ws.own, {
+        ...{ filter: { project: [place] }, groupBy: "agent" },
+      }),
+    ]) {
+      expect(counted).toMatchObject({ status: "ok", groups: expected });
+    }
+    const names = async (who: Name) =>
+      (await listViewAgents(actor(who), place)).map(({ name }) => name);
+    // The named ones and the own ones to enter, nobody else's.
+    expect(await names("colleague")).toEqual(
+      expect.arrayContaining(["Eins", "Fremd"]),
+    );
+    expect(await names("colleague")).not.toContain("Zwei");
+    expect(await names("member")).toEqual(
+      expect.arrayContaining(["Eins", "Fremd", "Zwei"]),
+    );
+    expect(await names("outsider")).toEqual([]);
+  });
+
+  it("is what the search narrows tasks to", async () => {
+    const found = async (who: Actor, agent: string[], text = "") =>
+      (
+        await search(who, {
+          ...{ text, filter: { agent }, limit: 50, after: null, counts: false },
+        })
+      ).items.map(({ id }) => id);
+    expect(await found(actor("member"), [theirs.id])).toContain(made.theirs);
+    expect(await found(actor("member"), [theirs.id])).not.toContain(made.one);
+    expect(await found(mine.one.actor, ["me"], "Sichtung")).toEqual([made.one]);
+    expect(await found(actor("member"), ["me"])).toEqual([]);
+    expect(await found(actor("outsider"), [theirs.id])).toEqual([]);
+  });
+
+  it("is told by webhooks and sets rules off", async () => {
+    admin(`INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret)
+      VALUES ('${hook}', '${ws.own}', '${place}', '${ids.owner}', 'https://example.org/', '{task.updated}', 'x');`);
+    const rule = async (value?: null) => {
+      const created = await createAutomation(actor("owner"), place, {
+        trigger: {
+          type: "task.field_changed",
+          field: "agent",
+          ...(value === null ? { value } : {}),
+        },
+        action: { type: "notify", accountId: null },
+      });
+      if (created.status !== "created") throw new Error(created.status);
+      return created.automation.id;
+    };
+    const changed = await rule();
+    const emptied = await rule(null);
+    expect(
+      await createAutomation(actor("owner"), place, {
+        trigger: {
+          type: "task.field_changed",
+          field: "agent",
+          value: mine.one.id,
+        },
+        action: { type: "notify", accountId: null },
+      }),
+    ).toMatchObject({ status: "invalid" });
+    expect(
+      await createAutomation(actor("owner"), place, {
+        trigger: { type: "task.created" },
+        action: { type: "set_field", field: "agent", value: mine.one.id },
+      }),
+    ).toMatchObject({ status: "invalid" });
+
+    const runs = (automation: string) =>
+      Number(
+        sql(
+          `SELECT count(*) FROM app.automation_run WHERE automation_id = '${automation}'`,
+        ),
+      );
+    await enter(actor("member"), made.free, mine.one.id);
+    expect([runs(changed), runs(emptied)]).toEqual([1, 0]);
+    await enter(actor("member"), made.free, null);
+    expect([runs(changed), runs(emptied)]).toEqual([2, 1]);
+    expect(
+      sql(
+        `SELECT string_agg(c ->> 'newValue', ',' ORDER BY d.seq) || ' ' || count(*)
+           FROM app.webhook_delivery d, jsonb_array_elements(d.payload #> '{data,changes}') c
+          WHERE d.webhook_id = '${hook}' AND c ->> 'field' = 'agent'`,
+      ),
+    ).toBe(`${mine.one.id} 2`);
+  });
+
+  it("is part of the export, with whose it is", async () => {
+    const page = await listTasksForExport(actor("colleague"), ws.own, {
+      ...{ limit: 500, after: null },
+    });
+    expect(
+      page.items.find(({ task }) => task.id === made.one)?.task.agent,
+    ).toEqual({
+      ...{ id: mine.one.id, name: "Eins" },
+      account: { id: ids.member, name: "Konto member" },
+    });
   });
 });

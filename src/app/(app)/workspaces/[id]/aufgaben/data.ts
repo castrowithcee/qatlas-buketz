@@ -13,6 +13,7 @@ import {
   listWorkspaceTasksPage,
   type MyTaskProject,
   type TaskField,
+  agentLabel,
 } from "@/lib/tasks";
 import { resolveOptions } from "@/lib/views";
 import type { MyView } from "@/lib/views/my-tasks";
@@ -60,6 +61,10 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
     labels: data.catalogs.labels,
     sections: [],
     people: setup.people,
+    agents: setup.agents.map((agent) => ({
+      id: agent.id,
+      name: agentLabel(agent),
+    })),
     projects: setup.projects.map((project) => ({
       id: project.id,
       name: projectLabel(project),

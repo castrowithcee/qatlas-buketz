@@ -75,6 +75,7 @@ export function ruleFields(input: {
     fixed("milestone", "Meilenstein", "checkbox"),
     fixed("labels", "Etiketten", "multi_select", input.labels, true),
     fixed("assignee", "Zuständig", "person", input.assignable, true),
+    fixed("agent", "Agent", null, [], true),
     fixed("planned", "Termin", null, [], true),
     fixed("deadline", "Deadline", null, [], true),
     ...input.custom.map((field) => ({
