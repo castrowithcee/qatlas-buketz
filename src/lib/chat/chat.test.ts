@@ -22,6 +22,7 @@ describe("a token", () => {
       chat.listChatThreads(agent, ws, page),
       chat.getChatThread(agent, ws, id, id),
       chat.listChatReactions(agent, ws, id, id, page),
+      chat.getPlaceChat(agent, { kind: "project", id }),
     ]) {
       expect(await answer).toBeNull();
     }
@@ -44,6 +45,8 @@ describe("a token", () => {
       chat.writeChatReply(agent, ws, id, id, { id, body: "x" }),
       chat.readChatThread(agent, ws, id, id, 1),
       chat.setChatReaction(agent, ws, id, id, { emoji: "👍", reacted: true }),
+      chat.hideChatChannel(agent, ws, id, true),
+      chat.switchPlaceChat(agent, { kind: "project", id }, true),
     ]) {
       expect(await answer).toEqual({ status: "not_found" });
     }

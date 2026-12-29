@@ -18,7 +18,10 @@ export type ChannelListState = {
   /** failed: nothing could be loaded yet, which it goes on trying. */
   status: "loading" | "ready" | "failed";
   connection: Connection;
-  /** Those the account is in, archived ones included, sorted by name. */
+  /**
+   * Those the account is in, archived ones included, sorted by name. Left out are the hidden ones and
+   * those of a place that nothing was written in yet.
+   */
   channels: ChatChannel[];
   /** The same by id, and the open ones that are only looked at. */
   byId: ReadonlyMap<string, ChatChannel>;
@@ -73,7 +76,10 @@ export function createChannelList(accountId: string, api: ChatApi) {
   function publish() {
     const channels = sorted
       .map(({ shown }) => shown)
-      .filter(({ joined }) => joined);
+      .filter(
+        ({ joined, hidden, kind, lastPosition }) =>
+          joined && !hidden && !(kind === "place" && lastPosition === 0),
+      );
     store.set({
       status,
       connection,
@@ -230,11 +236,15 @@ export function createChannelList(accountId: string, api: ChatApi) {
       publish();
     },
     said(channelId: string, message: ChatMessage) {
+      // Such as that of a place, which is not listed before something is written in it.
+      if (!entries.has(channelId)) refresh(channelId);
       if (loop.isRunning()) meanwhile.push([channelId, message]);
       if (add(channelId, message)) publish();
     },
     readState(channelId: string, state: ReadState) {
       const entry = entries.get(channelId);
+      // Shown again on another device.
+      if (!entry && state.hidden === false) refresh(channelId);
       if (!entry || !entry.told.joined || !isCurrent(entry, state)) return;
       entry.told = { ...entry.told, ...state };
       entry.lastPosition = Math.max(entry.lastPosition, state.lastPosition);
