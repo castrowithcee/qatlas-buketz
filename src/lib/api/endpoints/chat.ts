@@ -1,0 +1,292 @@
+import { z } from "zod";
+import {
+  CHAT_CHANNEL_ARCHIVE_FILTERS,
+  CHAT_CHANNEL_DESCRIPTION_MAX_LENGTH,
+  CHAT_CHANNEL_KINDS,
+  CHAT_CHANNEL_NAME_MAX_LENGTH,
+} from "@/lib/chat/rules";
+import { versionField, type Endpoint } from "../contract";
+import { listQuery } from "../query";
+import { actorSchema } from "./aufgaben";
+import { nextCursor } from "./projektwissen";
+import { workspaceParamsSchema } from "./zugriff";
+
+const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
+  description:
+    "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either.",
+});
+
+export const chatChannelSchema = z.object({
+  id: z.uuid(),
+  name: z.string().meta({ description: "Several channels may share one." }),
+  kind,
+  general: z.boolean().meta({
+    description:
+      "The one channel that everybody in the workspace but its guests is in. It can be renamed and described, but neither left, archived nor deleted.",
+  }),
+  description: z.string().meta({ description: "Plain text, may be empty." }),
+  archived: z.boolean().meta({
+    description: "It stays readable, but nobody writes, joins or is invited.",
+  }),
+  joined: z.boolean().meta({
+    description: "Whether the account is in it. Writing takes that.",
+  }),
+  canManage: z.boolean().meta({
+    description:
+      "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace.",
+  }),
+  memberCount: z.int(),
+  version: z.int().meta({
+    description:
+      "Needed to change or delete the channel. Who is in it does not count for it.",
+  }),
+});
+export const CHAT_CHANNEL_CORE_FIELDS = ["id", "name", "kind", "joined"];
+export const chatChannelListQuerySchema = listQuery(
+  Object.keys(chatChannelSchema.shape),
+  CHAT_CHANNEL_CORE_FIELDS,
+).extend({
+  joined: z.enum(["true", "false"]).optional().meta({
+    description:
+      "true: only channels the account is in. false: only open ones it could join.",
+  }),
+  archive: z.enum(CHAT_CHANNEL_ARCHIVE_FILTERS).default("all").meta({
+    description:
+      "Only channels that are not archived (active), only archived ones, or all. Default all.",
+  }),
+});
+/** The cursor of the channels and of their members. */
+export const chatCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+
+const name = z.string().meta({
+  description: `1 to ${CHAT_CHANNEL_NAME_MAX_LENGTH} characters after trimming, in one line.`,
+});
+const description = z.string().meta({
+  description: `Up to ${CHAT_CHANNEL_DESCRIPTION_MAX_LENGTH} characters of plain text.`,
+});
+export const chatChannelCreationSchema = z.strictObject({
+  name,
+  kind: kind.meta({
+    description:
+      "open for everybody in the workspace but its guests, private for those invited only. It can never be changed.",
+  }),
+  description: description.default(""),
+});
+export const chatChannelChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: name.optional(),
+    description: description.optional(),
+    archived: z.boolean().optional().meta({
+      description: "true archives the channel, false brings it back.",
+    }),
+  })
+  .refine(
+    ({ name, description, archived }) =>
+      name !== undefined || description !== undefined || archived !== undefined,
+    "Name at least one of name, description and archived.",
+  );
+export const chatChannelParamsSchema = workspaceParamsSchema.extend({
+  channelId: z.uuid(),
+});
+export const chatChannelRestorationSchema = z.strictObject({
+  version: versionField,
+});
+
+export const chatMemberSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z.string(),
+  external: z.boolean().meta({ description: "Guest of the workspace." }),
+  manages: z.boolean().meta({
+    description:
+      "Made a manager of the channel. Who manages an open one through the settings of the workspace is not marked.",
+  }),
+});
+export const CHAT_MEMBER_FIELDS = Object.keys(chatMemberSchema.shape);
+export const chatMemberListQuerySchema = listQuery(
+  CHAT_MEMBER_FIELDS,
+  CHAT_MEMBER_FIELDS,
+);
+export const chatMemberCreationSchema = z.strictObject({
+  accountId: z.uuid().meta({ description: "A member of the workspace." }),
+});
+export const chatMemberChangeSchema = z.strictObject({
+  manages: z.boolean().meta({
+    description: "Whether the member manages the channel from now on.",
+  }),
+});
+export const chatMemberParamsSchema = chatChannelParamsSchema.extend({
+  accountId: z.uuid(),
+});
+
+export const trashedChatChannelSchema = z.object({
+  id: z.uuid(),
+  kind,
+  name: z.string(),
+  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  deletedBy: actorSchema.meta({
+    description: "Always a person: who deleted it, or who left it last.",
+  }),
+  restorableUntil: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. After that it cannot be restored any more. null when the workspace keeps its trash without an end.",
+  }),
+  version: z.int().meta({ description: "Needed to restore it." }),
+});
+export const CHAT_TRASH_FIELDS = Object.keys(trashedChatChannelSchema.shape);
+export const chatTrashListQuerySchema = listQuery(
+  CHAT_TRASH_FIELDS,
+  CHAT_TRASH_FIELDS,
+);
+export const chatTrashCursorSchema = z.object({
+  key: z.string().regex(/^\d{1,18}$/),
+  id: z.uuid(),
+});
+
+const IN_PERSON =
+  "Needs a session, a token answers 403 token_not_allowed: for tokens there is no chat.";
+const HIDDEN =
+  "A private channel that the account is not in answers 404 like one that does not exist.";
+const MANAGED = "For whoever manages the channel.";
+
+const CHANNELS = "/api/v1/workspaces/{workspaceId}/chat-channels";
+const CHANNEL = `${CHANNELS}/{channelId}`;
+const MEMBERS = `${CHANNEL}/members`;
+
+export const chatEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: CHANNELS,
+    summary: "The chat channels of a workspace",
+    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    query: chatChannelListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatChannelSchema.partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: CHANNELS,
+    summary: "Create a chat channel",
+    description: `For everybody in the workspace but its guests. The account is in the channel and manages it. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    body: chatChannelCreationSchema,
+    responses: { 201: chatChannelSchema },
+  },
+  {
+    method: "GET",
+    path: CHANNEL,
+    summary: "One chat channel",
+    description: `${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    responses: { 200: chatChannelSchema },
+  },
+  {
+    method: "PATCH",
+    path: CHANNEL,
+    summary: "Change a chat channel",
+    description: `${MANAGED} Renames, describes, archives or brings back from the archive. Returns it with its new version. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatChannelChangeSchema,
+    responses: { 200: chatChannelSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: CHANNEL,
+    summary: "Move a chat channel to the trash",
+    description: `${MANAGED} It is gone for everybody at once. Until its time in the trash is over whoever managed it can restore it, an open one also whoever may manage the settings of the workspace. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+  {
+    method: "POST",
+    path: `${CHANNEL}/restore`,
+    summary: "Restore a chat channel from the trash",
+    description: `Brings it back with everybody in it. Whoever left a private one last is in it again and manages it. 404 for one that is not in the trash or that the account may not restore. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatChannelRestorationSchema,
+    responses: { 200: chatChannelSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/trash/chat-channels",
+    summary: "The deleted chat channels of a workspace",
+    description: `Those the account may restore, the last deleted one first. Of private ones only those it managed or was the last to leave, for an owner as well. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    query: chatTrashListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(trashedChatChannelSchema.partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: `${CHANNEL}/join`,
+    summary: "Join a chat channel",
+    description: `For an open channel, for everybody in the workspace but its guests. An archived one answers 409. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${CHANNEL}/leave`,
+    summary: "Leave a chat channel",
+    description: `When the last manager leaves a private channel, whoever has been in it longest manages it from then on. A private one that nobody is left in goes into the trash, where only the account finds it. The general channel answers 409. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: MEMBERS,
+    summary: "The members of a chat channel",
+    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. ${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: chatMemberListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatMemberSchema.partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: MEMBERS,
+    summary: "Invite somebody to a chat channel",
+    description: `The account of a member of the workspace, also of a guest, which is in the channel at once. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatMemberCreationSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "PATCH",
+    path: `${MEMBERS}/{accountId}`,
+    summary: "Make a member a manager of a chat channel, or no longer",
+    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. ${IN_PERSON}`,
+    params: chatMemberParamsSchema,
+    body: chatMemberChangeSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "DELETE",
+    path: `${MEMBERS}/{accountId}`,
+    summary: "Remove a member from a chat channel",
+    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409. ${IN_PERSON}`,
+    params: chatMemberParamsSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+];

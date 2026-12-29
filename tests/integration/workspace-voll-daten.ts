@@ -46,7 +46,9 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${id("group")}', '${ws}', 'Gruppe');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES ('${id("group")}', '${ws}', '${member}', true);
 INSERT INTO app.invitation (id, email, token_hash, expires_at, invited_by, workspace_id, role_id) VALUES
-  ('${id("invitation")}', '${id("invitation")}@buketz.test', '${id("invitation")}', now() + interval '7 days', '${owner}', '${ws}', ${role("member")});`;
+  ('${id("invitation")}', '${id("invitation")}@buketz.test', '${id("invitation")}', now() + interval '7 days', '${owner}', '${ws}', ${role("member")});
+INSERT INTO app.chat_channel (id, workspace_id, kind, name, created_by, deleted_at) VALUES
+  ('${id("channel")}', '${ws}', 'private', 'Vertrauliches', '${member}', NULL), ('${id("trashed channel")}', '${ws}', 'open', 'Alte Runde', '${owner}', now());`;
 
   const places = `
 INSERT INTO app.project (id, workspace_id, name, lead_id) VALUES ('${id("project")}', '${ws}', 'Projekt', NULL), ('${id("trashed project")}', '${ws}', 'Im Papierkorb', NULL);

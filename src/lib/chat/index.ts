@@ -1,0 +1,13 @@
+/**
+ * Channels of a workspace and who is in them. Everybody but the guests reads an open one and writes
+ * after joining. A private one exists only for those in it, not even for an owner: whatever refuses,
+ * lists, counts or tells of a change treats it like one that is not there. For a token no channel
+ * exists at all. The database decides all of this once more, see app.readable_chat_channels and
+ * app.manages_chat_channel.
+ */
+export * from "./channels";
+export * from "./members";
+export * from "./purge";
+export * from "./rules";
+export * from "./trash";
+export type { ChatChannel, ChatCursor } from "./shared";

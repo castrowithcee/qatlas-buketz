@@ -115,6 +115,7 @@ async function scheduleCleanup(): Promise<void> {
       "base_history.cleanup",
       "boards.purge",
       "board_guests.cleanup",
+      "chat_channels.purge",
       PLACE_PURGE_JOB,
       BASE_PURGE_JOB,
       WORKSPACE_PURGE_JOB,

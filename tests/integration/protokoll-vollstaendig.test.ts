@@ -66,6 +66,10 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "board_guest board_guest_client board_guest_file board_guest_removed_file",
   ),
   ...because(
+    "coming and going in a channel is no access that anybody administers, and a private one is never told",
+    "chat_channel_member",
+  ),
+  ...because(
     "a guard of the history, the move itself is told from the object",
     "page_departure object_departure",
   ),
@@ -237,7 +241,7 @@ describe("the audit log", () => {
         ...["task", "page", "board", "file", "file_folder", "file_version"],
         ...["task_comment", "base_comment", "trashed_place", "base_app"],
         ...["base_table_with_trash", "base_field_with_trash"],
-        "base_entry_with_trash",
+        ...["base_entry_with_trash", "chat_channel"],
       ]),
     );
   });

@@ -572,6 +572,14 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`,
     );
     expect(out).not.toContain("ERROR");
+    const channel = psql(
+      "postgres",
+      `SELECT id FROM app.chat_channel WHERE workspace_id = '${data[0]!.id}' AND is_general`,
+    );
+    psqlSession(
+      "postgres",
+      `INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());`,
+    );
     const auditLine = psql(
       "postgres",
       `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}' AND action = 'deleted'`,
@@ -632,6 +640,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
           .replace("{groupId}", group)
           .replace("{accountId}", ids.u)
           .replace("{placeId}", projects[0]!)
+          .replace("{channelId}", channel)
           .replace(
             "{webhookId}",
             path.includes("/bases/") ? baseWebhook : webhook,
@@ -660,9 +669,9 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks, access to apps and deleted places are only for a person.
+      // Webhooks, access to apps, deleted places and the chat are only for a person.
       const who: Record<string, string> =
-        /\/webhooks|\/access$|\/trash\/places$/.test(path)
+        /\/webhooks|\/access$|\/trash\/places$|\/chat-channels/.test(path)
           ? { Cookie: cookies.u }
           : // The files of all places that may go are only for an owner, who has the second factor here that the
             // overview of access and the audit log need.

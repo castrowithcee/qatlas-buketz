@@ -17,11 +17,11 @@ export const CHANGE_FIELDS = [
 export const changeSchema = z.object({
   type: z.string().meta({
     description:
-      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, base_comment, base_entry_files, base_page_view, base_page_form, base_app, base_app_draft, personal, personal_member, group, role, symbol and others. symbol is what was chosen for the object of the same id, base_entry_files are the attachments of the entry of the same id, base_page_view is a view of a table made for a place on some page, base_page_form a form made for one. base_app is an app as everybody who sees the base gets it, base_app_draft the same app where only those who may manage the base notice the change, such as of its draft or before it is published. group and role belong to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
+      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, base_comment, base_entry_files, base_page_view, base_page_form, base_app, base_app_draft, personal, personal_member, group, role, symbol, chat_channel, chat_channel_member and others. symbol is what was chosen for the object of the same id, base_entry_files are the attachments of the entry of the same id, base_page_view is a view of a table made for a place on some page, base_page_form a form made for one. base_app is an app as everybody who sees the base gets it, base_app_draft the same app where only those who may manage the base notice the change, such as of its draft or before it is published. group and role belong to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place. chat_channel_member tells that somebody came into or left the channel of the chat with this id, or manages it from now on or no longer. Only who may read a channel gets its entries, and a token none.",
   }),
   id: z.uuid().meta({
     description:
-      "Id of the object; for a membership the id of the account, for project_group, teamspace_group and base_group the id of the group.",
+      "Id of the object; for a membership the id of the account, for project_group, teamspace_group and base_group the id of the group, for chat_channel_member that of the channel.",
   }),
   projectId: z.uuid().nullable().meta({
     description: "The project the object belongs to, null outside a project.",
@@ -39,7 +39,7 @@ export const changeSchema = z.object({
   }),
   kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
     description:
-      "upsert: created or changed, read it again. delete: gone, also when it is only in the trash. With a base_table everything in it is gone, and when that comes back as upsert, read its fields, entries and views again as well. The same goes for the comments and attachments of a base_entry. With a base_app or base_app_draft the whole app is gone, its draft and versions included. access_lost: the calling account lost the project, teamspace, base, personal area or workspace, drop everything of it, and the tasks that a project in a personal area showed only because of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
+      "upsert: created or changed, read it again. delete: gone, also when it is only in the trash. With a base_table everything in it is gone, and when that comes back as upsert, read its fields, entries and views again as well. The same goes for the comments and attachments of a base_entry. With a base_app or base_app_draft the whole app is gone, its draft and versions included. access_lost: the calling account lost the project, teamspace, base, personal area, chat channel or workspace, also because it was deleted, drop everything of it, and the tasks that a project in a personal area showed only because of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
   }),
   version: z.int().nullable().meta({
     description:
