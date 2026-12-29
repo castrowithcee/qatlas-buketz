@@ -31,9 +31,9 @@ export function ChannelMenu({
   const { id, kind, general, archived, joined, canManage } = channel;
   const items: MenuItem[] = [
     ...(canManage
-      ? [{ id: "settings", label: "Einstellungen", icon: "edit" as const }]
+      ? [{ id: "settings", label: "Einstellungen", icon: "settings" as const }]
       : []),
-    { id: "members", label: "Mitglieder" },
+    { id: "members", label: "Mitglieder", icon: "users" },
     ...(canManage && !general
       ? [
           {
@@ -43,7 +43,9 @@ export function ChannelMenu({
           },
         ]
       : []),
-    ...(joined && !general ? [{ id: "leave", label: "Verlassen" }] : []),
+    ...(joined && !general
+      ? [{ id: "leave", label: "Verlassen", icon: "signOut" as const }]
+      : []),
     ...(canManage && !general
       ? [
           {

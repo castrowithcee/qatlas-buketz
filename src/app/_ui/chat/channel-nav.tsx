@@ -157,7 +157,7 @@ export function ChannelNav({
                 title="Channels durchsuchen"
                 className={buttonClass("quiet", "square")}
               >
-                <Icon name="search" />
+                <Icon name="bullets" />
               </Link>
               <Button
                 look="quiet"
