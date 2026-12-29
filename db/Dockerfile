@@ -19,7 +19,7 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # bash runs the launcher of Flyway and the scripts below, which rely on the GNU coreutils. The client
 # has to match the major version of the db service; Alpine drops older minor versions, so the minor
 # version cannot be pinned. curl checks the files in an S3 bucket on restore.
-RUN apk add --no-cache bash coreutils postgresql18-client curl
+RUN apk upgrade --no-cache && apk add --no-cache bash coreutils postgresql18-client curl
 COPY --from=flyway /opt/java/openjdk /opt/java/openjdk
 COPY --from=flyway /out /flyway
 ENV JAVA_HOME=/opt/java/openjdk \

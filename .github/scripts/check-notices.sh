@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks the license notices inside both built images of the running compose stack, and that the
-# migrations do not run as root.
+# Checks the license notices inside both built images of the running compose stack, that the
+# migrations do not run as root and that the app comes without npm.
 # Every listing is checked inside the container, so a failing one fails the step.
 set -euo pipefail
 
@@ -33,7 +33,7 @@ function walk(dir) {
   }
 }
 walk("/app");
-walk("/usr/local/lib/node_modules");
+if (fs.existsSync("/usr/local/lib/node_modules")) fail("npm is still there");
 if (!names.some((name) => name.startsWith("next "))) fail("no packages found");
 
 const compiled = "/app/node_modules/next/dist/compiled";
