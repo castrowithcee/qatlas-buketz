@@ -26,7 +26,7 @@ const agent: AgentRow = {
         readOnly: false,
         levels: { projects: "edit", knowledge: "edit", bases: "edit" },
         chat: "none",
-        rights: { delete: true, export: false, import: false },
+        rights: { delete: true, export: false, import: false, automate: false },
         followsAgent: false,
         limits: { requests: null, changes: null, concurrent: null },
         places: [],

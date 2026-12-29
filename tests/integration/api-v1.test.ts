@@ -114,7 +114,7 @@ describe("GET /api/v1/me", () => {
         readOnly: false,
         levels: { projects: "manage", knowledge: "manage", bases: "manage" },
         chat: "none",
-        rights: { delete: true, export: true, import: true },
+        rights: { delete: true, export: true, import: true, automate: false },
         scope: null,
         excludesPersonal: false,
         expiresAt: null,

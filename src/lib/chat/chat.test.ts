@@ -34,6 +34,7 @@ describe("a token", () => {
       chat.readChatThread(agent, ws, id, id, 1),
       chat.createTaskFromChatMessage(agent, ws, id, id, id),
       chat.hideChatChannel(agent, ws, id, true),
+      chat.setChatNotify(agent, ws, id, "muted"),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),
       chat.openChatConversation(agent, ws, id),
     ]) {

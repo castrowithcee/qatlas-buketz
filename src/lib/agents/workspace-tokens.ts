@@ -150,14 +150,21 @@ export type AgentTokenInput = {
   levels: TokenLevels;
   /** none without it. A channel that only some are in opens only while its creator is in it, see the migration. */
   chat?: ChatLevel;
-  /** By default as for a new token of a person. */
-  rights?: TokenRightsHeld;
+  /** By default as for a new token of a person. Never automate, see COMMON_RIGHTS. */
+  rights?: Omit<TokenRightsHeld, "automate">;
   /** Places in which the agent has a role. null: all of them, also later ones, as far as the rule allows. */
   placeIds: string[] | null;
   limits?: TokenLimits;
   /** As for the token of a person: the default for a new one, and a changed one keeps its end. */
   expiry?: TokenExpiry;
 };
+
+/** What a form sends besides is not taken over. */
+const readAgentInput = (input: AgentTokenInput) =>
+  readInput({
+    ...input,
+    rights: input.rights && { ...input.rights, automate: false },
+  });
 
 export type CreateAgentTokenResult =
   | { status: "created"; token: string; summary: AgentTokenSummary }
@@ -174,7 +181,7 @@ export async function createAgentToken(
   agentId: string,
   input: AgentTokenInput,
 ): Promise<CreateAgentTokenResult> {
-  const read = readInput(input);
+  const read = readAgentInput(input);
   if (!("ok" in read)) return read;
   const value = createApiTokenValue();
   return withAgent<CreateAgentTokenResult>(
@@ -199,7 +206,7 @@ export async function createAgentToken(
            (user_id, agent_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, excludes_personal,
             request_limit, change_limit, concurrency_limit, issued_by, follows_agent, ${ACCESS_NAMES}, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, '{}', $7::uuid[], true, $8, $9, $10, $11, $12,
-                 $13, $14, $15, $16, $17, $18, $19, $20)
+                 $13, $14, $15, $16, $17, $18, $19, $20, $21)
          RETURNING ${COLUMNS}`,
         [
           accountId,
@@ -257,7 +264,7 @@ export async function changeAgentToken(
   tokenId: string,
   input: ChangeAgentTokenInput,
 ): Promise<ChangeAgentTokenResult> {
-  const read = readInput(input);
+  const read = readAgentInput(input);
   if (!("ok" in read)) return read;
   if (!UUID.test(tokenId)) return { status: "not_found" };
   try {
@@ -318,8 +325,8 @@ export async function changeAgentToken(
           `UPDATE api_token AS t
               SET label = $3, read_only = $4, project_ids = $5::uuid[], follows_agent = $6,
                   request_limit = $7, change_limit = $8, concurrency_limit = $9,
-                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15, $16),
-                  expires_at = CASE WHEN $17 THEN $18::timestamptz ELSE t.expires_at END
+                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15, $16, $17),
+                  expires_at = CASE WHEN $18 THEN $19::timestamptz ELSE t.expires_at END
             WHERE t.id = $1 AND t.user_id = $2
            RETURNING ${COLUMNS}`,
           [

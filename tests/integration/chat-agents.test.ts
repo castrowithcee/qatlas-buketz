@@ -33,6 +33,7 @@ import {
   readChatChannel,
   readChatLinkTargets,
   removeFromChatChannel,
+  setChatNotify,
   setChatReaction,
   switchPlaceChat,
   writeChatMessage,
@@ -337,6 +338,7 @@ describe("a token with the level read", () => {
     expect(await getChatChannel(it.actor, ws.own, secret)).toMatchObject({
       ...{ joined: true, canWrite: false, canManage: false, hidden: false },
       ...{ readPosition: null, unread: null, lastPosition: 1 },
+      ...{ notify: null, counts: false },
     });
     expect(await unread("member", secret)).toBe(1);
 
@@ -373,8 +375,17 @@ describe("a token with the level read", () => {
     expect(await hideChatChannel(it.actor, ws.own, channel, true)).toEqual(
       NOT_FOUND,
     );
-    acting(it.actor, `SELECT app.read_chat_channel('${channel}', 1); COMMIT;`);
+    expect(await setChatNotify(it.actor, ws.own, channel, "muted")).toEqual(
+      NOT_FOUND,
+    );
+    acting(
+      it.actor,
+      `SELECT app.read_chat_channel('${channel}', 1), app.set_chat_notify_level('${channel}', 'muted'); COMMIT;`,
+    );
     expect(await unread("member", channel)).toBe(1);
+    expect(
+      await getChatChannel(actor("member"), ws.own, channel),
+    ).toMatchObject({ notify: "mentions", counts: true });
     // Nor when the database is asked directly.
     expect(
       acting(
@@ -584,7 +595,7 @@ describe("a person and its agent", () => {
     const thread = (who: Actor) => getChatThread(who, ws.own, channel, id);
     // The person has neither read it nor begun to take part.
     expect(await thread(actor("member"))).toMatchObject({
-      ...{ readPosition: null, unread: null },
+      ...{ readPosition: null, unread: null, counts: false },
       message: {
         thread: {
           replies: 1,

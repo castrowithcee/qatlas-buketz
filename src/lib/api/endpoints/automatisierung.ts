@@ -34,6 +34,7 @@ const events = z.array(z.enum(WEBHOOK_EVENTS)).min(1).meta({
     "task.updated is every change of a task that has no event of its own: a change of the status only raises task.status_changed, one of custom fields only task.field_changed. What people write in a description within a few minutes arrives as one change, of who wrote last, as soon as it is in the history of the task.",
 });
 export const time = z.string().meta({ description: "ISO 8601 in UTC." });
+const setUpWith = z.string().nullable();
 
 export const webhookSchema = z.object({
   id: z.uuid(),
@@ -49,6 +50,10 @@ export const webhookSchema = z.object({
   account: z.object({ id: z.uuid(), name: z.string() }).meta({
     description:
       "The account the webhook runs for: who created it or changed it last. It only sends what this account may read.",
+  }),
+  tokenName: setUpWith.meta({
+    description:
+      "The name of the agent whose token created the webhook or changed it last, null when a person did. Then it only sends what lies within the restriction of the token, also once that has ended. A person who only pauses and resumes it leaves it like this.",
   }),
   createdAt: time,
   version: z
@@ -135,7 +140,12 @@ export const webhookChangeSchema = z
 const WEBHOOKS = "/api/v1/projects/{projectId}/webhooks";
 const WEBHOOK = `${WEBHOOKS}/{webhookId}`;
 const RIGHTS =
-  "Needs the permission to manage the project and a signed-in person, a token answers 403.";
+  "Needs the permission to manage the project, and of a token the level manage for projects.";
+/** What outlives a token, for a webhook and for a rule. */
+export const WEBHOOK_OUTLIVES =
+  "It goes on when the token with which it was added ends or is revoked, but never tells of places outside the restriction of that token.";
+export const RULE_OUTLIVES =
+  "A token can only set up what it could do itself: what the action names has to be within its levels and its restriction, also what is already in a rule that it changes or switches on. The rule goes on when the token ends or is revoked.";
 
 /** How messages are signed and sent, the same for every webhook. */
 export const WEBHOOK_SENDING = [
@@ -230,6 +240,10 @@ export const automationSchema = z.object({
   account: z.object({ id: z.uuid(), name: z.string() }).meta({
     description:
       "The account the rule acts for: who created it or changed it last.",
+  }),
+  tokenName: setUpWith.meta({
+    description:
+      "The name of the agent whose token created the rule or changed it last, null when a person did. A person who only switches it off and on leaves it like this.",
   }),
   lastRun: z
     .object({ status: z.enum(["done", "failed"]), finishedAt: time })
@@ -327,8 +341,7 @@ export const automationChangeSchema = z
 
 const AUTOMATIONS = "/api/v1/projects/{projectId}/automations";
 const AUTOMATION = `${AUTOMATIONS}/{automationId}`;
-const READ_RIGHTS =
-  "Needs the permission to manage the project, a token may read.";
+const READ_RIGHTS = "Needs the permission to manage the project.";
 
 const automationEndpoints: Endpoint[] = [
   {
@@ -348,12 +361,14 @@ const automationEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: AUTOMATIONS,
+    right: "automate",
     summary: "Add a rule",
     description: [
       `When the trigger happens to a task of the project, the action is carried out, at most ${MAX_AUTOMATIONS} rules per project. ${RIGHTS} A trigger or action that cannot be used answers 400 with field trigger or action.`,
       `Triggers: ${TRIGGER_TYPES.join(", ")}. Creating a task is no change of its fields, and assigning an existing one to the project creates none.`,
       "A date is reached at the beginning of its day or at its time, in the time zone of the account of the rule, for open tasks, once per rule, task and day. Dates from before the rule was switched on are over.",
       "The rule acts for the account that created or changed it last, never with more rights than that one has at that moment. Without the permission to manage the project, or once what it names is out of reach, it pauses with pauseReason. A project in the trash or archived rests and goes on afterwards, without what came in between.",
+      RULE_OUTLIVES,
       "Each occasion is carried out exactly once and listed in the runs. What a rule does sets off no rule, and an import sets off none.",
     ].join("\n\n"),
     params: projectParamsSchema,
@@ -372,8 +387,9 @@ const automationEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: AUTOMATION,
+    right: "automate",
     summary: "Change a rule or switch it off and on",
-    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
+    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. ${RULE_OUTLIVES} A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
     params: automationParamsSchema,
     body: automationChangeSchema,
     responses: { 200: automationSchema },
@@ -382,7 +398,7 @@ const automationEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: AUTOMATION,
-    right: "delete",
+    right: "automate",
     summary: "Delete a rule with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: automationParamsSchema,
@@ -410,6 +426,7 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: WEBHOOKS,
+    right: "automate",
     summary: "The webhooks of a project",
     description: `The oldest first. ${RIGHTS}`,
     params: projectParamsSchema,
@@ -424,9 +441,11 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: WEBHOOKS,
+    right: "automate",
     summary: "Add a webhook",
     description: [
       `Sends the chosen events of the project to the address, as JSON with POST. ${RIGHTS} At most ${MAX_WEBHOOKS} per project.`,
+      WEBHOOK_OUTLIVES,
       "The body has version (1), id, type, timestamp and data with project, task, actor and, depending on the type, changes (field, oldValue, newValue as in the history of the task) or comment.",
       `A rule of the project whose action names the webhook sends ${AUTOMATION_EVENT}, whatever events are chosen here, with automation as { id }. The actor is the account of the rule then.`,
       ...WEBHOOK_SENDING,
@@ -441,8 +460,9 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: WEBHOOK,
+    right: "automate",
     summary: "Change, pause or resume a webhook",
-    description: `${RIGHTS} From then on the webhook runs for this account. A pause drops what still waits, and so does the change of the account.`,
+    description: `${RIGHTS} From then on the webhook runs for this account, and within the restriction of the token that made the change. A pause drops what still waits, and so does the change of the account or to another token.`,
     params: webhookParamsSchema,
     body: webhookChangeSchema,
     responses: { 200: webhookSchema },
@@ -451,7 +471,7 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: WEBHOOK,
-    right: "delete",
+    right: "automate",
     summary: "Delete a webhook with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: webhookParamsSchema,
@@ -461,6 +481,7 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${WEBHOOK}/test`,
+    right: "automate",
     summary: "Send a test message",
     description: `Of the type ${TEST_EVENT}, once, also while the webhook is paused. The answer is the entry in the log, which tells the result shortly afterwards. ${RIGHTS}`,
     params: webhookParamsSchema,
@@ -469,6 +490,7 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: `${WEBHOOK}/deliveries`,
+    right: "automate",
     summary: "The log of a webhook",
     description: `One entry per event with its last attempt, the last event first, for 30 days. ${RIGHTS}`,
     params: webhookParamsSchema,

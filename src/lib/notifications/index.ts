@@ -11,17 +11,22 @@ import {
 } from "@/lib/tasks/sql";
 import { shortIdSql } from "@/lib/tasks/short-id";
 import { seesPastSql } from "@/lib/pages/read";
+import type { ChatChannel } from "@/lib/chat";
 import type { InspectionEventKind } from "@/lib/inspection/log";
 import type { InspectionRule } from "@/lib/inspection/rules";
 import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
   type DeadlineKind,
+  type ReviewKind,
   type ToldEvent,
 } from "./rules";
 
+export * from "./chat";
 export * from "./deadlines";
 export * from "./mentions";
+export * from "./page-reviews";
+export * from "./quiet-hours";
 export * from "./rules";
 export * from "./settings";
 export * from "./token-expiry";
@@ -29,14 +34,14 @@ export * from "./watch";
 
 /**
  * Notifications of an account. A mention in a comment arises with that (see notifyMentions), everything
- * else in the worker (see deliverNotification, tellTextMentions, tellDeadlines and tellTokenExpiry). Only the account
+ * else in the worker (see deliverNotification, tellTextMentions, tellDeadlines, tellPageReviews and tellTokenExpiry). Only the account
  * they are for reads them, and only while the actor sees the object: otherwise a notification does not exist,
  * neither in the list nor in a number. The policies of app.notification hold all of that. Queries for
  * several name the account as well, because only then an index serves them: the policies also have a
  * case for the worker.
  *
  * What the account does not want to see in the app (in_app) is left out of the list and all numbers, but
- * can still be sent to a phone and opened from there.
+ * can still be sent to a phone and opened from there. So it is with everything of the chat but mentions.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -92,6 +97,17 @@ export type Notification = {
     /** The agent of a workspace that it belongs to, null for an own token. */
     workspaceAgent: { name: string; workspaceId: string } | null;
   } | null;
+  /** Only of a page that is to be checked again, which is in pageId. */
+  review: {
+    /** soon: a week before. due: on the day itself, or later when that was missed. */
+    kind: ReviewKind;
+    /** The day that was told, YYYY-MM-DD. */
+    dueOn: string;
+    /** Whether that day still counts for the page. Not once it was checked or another day set. */
+    isOpen: boolean;
+    /** Told to whoever manages the place, because the responsible person does not see the page. */
+    standsIn: boolean;
+  } | null;
   /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
   inspection: NotifiedInspection | null;
   /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
@@ -104,6 +120,8 @@ export type Notification = {
   workspaceAgent: { id: string; name: string } | null;
   /** Only of an alert of the audit log: the last one of this actor and action that no owner has checked. */
   alert: NotifiedAlert | null;
+  /** Only of the chat: where the last message stands that it counts. Only for a person. */
+  chat: NotifiedChat | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
@@ -113,6 +131,15 @@ export type Notification = {
 };
 /** open: how many alerts of the same actor and action there are, this one included. */
 export type NotifiedAlert = AuditAlert & { open: number };
+export type NotifiedChat = {
+  channelId: string;
+  kind: ChatChannel["kind"];
+  /** A conversation is called like the other person or agent. */
+  channelName: string;
+  /** Null for a message of the channel itself. */
+  threadId: string | null;
+  messageId: string;
+};
 export type NotifiedInspection = {
   /** Null for a rule and for a deletion. */
   id: string | null;
@@ -139,7 +166,7 @@ const historyIn = (place: string) =>
  * Whether the actor may know who acted last on the notification n and at what time: like everywhere
  * only with the history, for a page that of the time, also of a mention in a description or on a page. Comments show it to
  * everybody who sees the task or the entry. About a project a comment tells nothing, because its task may have
- * become hidden since. A deadline tells of nobody.
+ * become hidden since. A deadline and a page to check again tell of nobody.
  */
 const KNOWS = `CASE
   WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
@@ -148,7 +175,7 @@ const KNOWS = `CASE
     SELECT 1 FROM base_entry be WHERE be.id = n.base_entry_id AND ${historyIn("be.base_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${seesPastSql("n.created_at")})
-  WHEN n.workspace_id IS NOT NULL OR n.api_token_id IS NOT NULL THEN true
+  WHEN COALESCE(n.workspace_id, n.api_token_id, n.review_page_id, n.chat_channel_id) IS NOT NULL THEN true
   ELSE ${historyIn("n.project_id")} END`;
 /** Of an alert, whose actor is told from the audit log. Null for somebody without an account. */
 const ALERT_ACTOR = `CASE WHEN al.alert #>> '{actor,account,id}' IS NOT NULL THEN json_build_object(
@@ -179,10 +206,10 @@ export function listNotifications(
                    WHEN n.audit_series IS NOT NULL THEN ${ALERT_ACTOR}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
                    WHEN COALESCE(n.public_domain_id, n.public_app_id, n.agent_id) IS NOT NULL THEN NULL
-                   WHEN n.event IN ('deadline_near', 'deadline_overdue', 'token_expiry') THEN NULL
+                   WHEN n.event IN ('deadline_near', 'deadline_overdue', 'token_expiry', 'page_review') THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
-              COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
+              COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id, cc.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
               COALESCE(CASE WHEN pl.kind = 'teamspace' THEN pl.id END, ps.teamspace_id) AS "teamspaceId",
               CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
@@ -190,7 +217,7 @@ export function listNotifications(
               CASE WHEN wa.id IS NOT NULL THEN json_build_object('id', wa.id, 'name', wa.name) END AS "workspaceAgent",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle",
-              ${shortIdSql("t.id")} AS "taskShortId", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
+              ${shortIdSql("t.id")} AS "taskShortId", d.deadlines, p.id AS "pageId", p.title AS "pageTitle",
               e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}' AS "baseEntryName",
               e.table_id AS "baseTableId", b.id AS "baseId", b.name AS "baseName",
               COALESCE(n.comment_id, n.base_comment_id) AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
@@ -206,10 +233,18 @@ export function listNotifications(
                 'name', COALESCE(dw.name, w.name),
                 'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
               al.alert,
+              CASE WHEN cc.id IS NOT NULL THEN json_build_object('channelId', cc.id, 'kind', cc.kind,
+                'channelName', COALESCE(cc.name, (SELECT u.name FROM chat_direct_member cd JOIN auth_user u ON u.id = cd.other_id
+                                                   WHERE cd.channel_id = cc.id AND cd.user_id = n.account_id), app.agent_chat_name(cc.id)),
+                'threadId', n.chat_thread_id, 'messageId', n.chat_message_id) END AS chat,
               CASE WHEN tk.id IS NOT NULL THEN json_build_object('id', tk.id, 'name', tk.label,
                 'expiresAt', ${instant("n.token_expires_at")},
                 'workspaceAgent', CASE WHEN ta.id IS NOT NULL THEN
                   json_build_object('name', ta.name, 'workspaceId', ta.workspace_id) END) END AS "apiToken",
+              CASE WHEN n.review_page_id IS NOT NULL THEN json_build_object('kind', n.review_kind,
+                'dueOn', to_char(n.review_due_on, 'YYYY-MM-DD'), 'standsIn', n.review_stands_in,
+                'isOpen', EXISTS (SELECT 1 FROM page_review r
+                                   WHERE r.page_id = n.review_page_id AND r.due_on = n.review_due_on)) END AS review,
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
@@ -231,6 +266,7 @@ export function listNotifications(
             WHERE nt.notification_id = n.id
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
          LEFT JOIN LATERAL (SELECT app.audit_notice(n.audit_series) AS alert OFFSET 0) al ON n.audit_series IS NOT NULL
+         LEFT JOIN chat_channel cc ON cc.id = n.chat_channel_id
          LEFT JOIN api_token tk ON tk.id = n.api_token_id
          LEFT JOIN agent ta ON ta.id = tk.agent_id AND ta.workspace_id IS NOT NULL
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
@@ -249,7 +285,7 @@ export function listNotifications(
          LEFT JOIN LATERAL (
            SELECT bf.id, bf.type, bf.conversion_id FROM base_field bf WHERE bf.table_id = e.table_id
             ORDER BY bf.position, bf.id LIMIT 1) f ON true
-         LEFT JOIN page p ON p.id = n.page_id
+         LEFT JOIN page p ON p.id = COALESCE(n.page_id, n.review_page_id)
          LEFT JOIN place pl ON pl.id = p.place_id
          LEFT JOIN project g ON g.id = COALESCE(n.project_id, p.place_id,
            (SELECT tp.project_id FROM task_project tp WHERE tp.task_id = t.id ORDER BY tp.project_id LIMIT 1))
@@ -406,11 +442,13 @@ export function restoreNotification(
   notificationId: string,
   unread: boolean,
 ) {
+  // Of the chat only a mention is ever in the list.
+  const shown = "in_app = (chat_channel_id IS NULL OR event = 'chat_mention')";
   return updateUnread(
     actor,
     notificationId,
-    unread ? "in_app = true, read_at = NULL" : "in_app = true",
-    "in_app = true",
+    unread ? `${shown}, read_at = NULL` : shown,
+    shown,
   );
 }
 

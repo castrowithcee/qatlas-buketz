@@ -27,8 +27,15 @@ export const CHAT_LEVELS = ["none", "read", "write"] as const;
 export type ChatLevel = (typeof CHAT_LEVELS)[number];
 
 /** Apply to all areas, each only as far as its level and the account go. */
-export const TOKEN_RIGHTS = ["delete", "export", "import"] as const;
+export const TOKEN_RIGHTS = ["delete", "export", "import", "automate"] as const;
 export type TokenRight = (typeof TOKEN_RIGHTS)[number];
+/**
+ * Those that every token can have. Webhooks and rules run for a person, so the token of an agent of a workspace sets up
+ * none, and a connection of an assistant does not reach them.
+ */
+export const COMMON_RIGHTS = TOKEN_RIGHTS.filter(
+  (right) => right !== "automate",
+);
 export type TokenRightsHeld = Record<TokenRight, boolean>;
 /** app.require_token_delete raises it, whichever way something goes to the trash. */
 export const DELETE_RIGHT_STATE = "BZ003";
@@ -37,6 +44,7 @@ export const TOKEN_RIGHT_SWITCHES: Record<TokenRight, string> = {
   delete: "Löschen",
   export: "Exportieren",
   import: "Importieren",
+  automate: "Webhooks und Regeln",
 };
 
 export type TokenAccess = {
@@ -53,8 +61,11 @@ export type TokenAccess = {
 /** One of levels and readOnly has to be there. */
 export type AccessInput = {
   levels?: TokenLevels;
-  /** Only with levels. By default as for a new token: deleting, but neither exporting nor importing. */
-  rights?: TokenRightsHeld;
+  /**
+   * Only with levels. By default as for a new token: deleting, but neither exporting nor importing. automate is off
+   * unless it is named, because what it sets up outlives the token.
+   */
+  rights?: Omit<TokenRightsHeld, "automate"> & { automate?: boolean };
   /** For a token without levels, as from before them. */
   readOnly?: boolean;
   /** none without it. */
@@ -87,7 +98,7 @@ export function resolveAccess(
       readOnly: input.readOnly,
       levels: { projects: "manage", knowledge: "manage", bases: "manage" },
       chat,
-      rights: { delete: writes, export: true, import: writes },
+      rights: { delete: writes, export: true, import: writes, automate: false },
     };
   }
   const { projects, knowledge, bases } = input.levels;
@@ -105,6 +116,9 @@ export function resolveAccess(
     readOnly: !all.some((level) => isAbove(level, "read")),
     levels: { projects, knowledge, bases },
     chat,
-    rights: input.rights ?? { delete: true, export: false, import: false },
+    rights: {
+      ...(input.rights ?? { delete: true, export: false, import: false }),
+      automate: input.rights?.automate ?? false,
+    },
   };
 }

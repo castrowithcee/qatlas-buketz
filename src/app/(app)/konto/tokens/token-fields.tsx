@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Check, RadioRow, Select } from "@/app/_ui/choice";
 import { Field, Notice } from "@/app/_ui/form";
 import { Disclosure } from "@/app/_ui/section";
@@ -13,11 +13,13 @@ import {
   TOKEN_AREAS,
   TOKEN_LEVELS,
   TOKEN_RIGHT_SWITCHES,
+  COMMON_RIGHTS,
   TOKEN_RIGHTS,
   type TokenAccess,
   type TokenArea,
 } from "@/lib/tokens/levels";
 import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
+import { AutomateHint } from "./automate-hint";
 import {
   AREAS,
   CHAT_LEVEL_WORDS,
@@ -78,7 +80,7 @@ export const NEW_ACCESS: TokenAccess = {
   readOnly: false,
   levels: { projects: "edit", knowledge: "edit", bases: "edit" },
   chat: "none",
-  rights: { delete: true, export: false, import: false },
+  rights: { delete: true, export: false, import: false, automate: false },
 };
 
 const AREA_HINTS: Record<TokenArea, string> = {
@@ -153,7 +155,7 @@ export function TokenFields({
         />
       )}
       {expiry}
-      <AccessFields {...{ shown, readOnlyFromBefore, refusal }} />
+      <AccessFields {...{ shown, readOnlyFromBefore, refusal, isConnection }} />
       <fieldset className="flex min-w-0 flex-col">
         <legend className="text-sm">Umfang</legend>
         <Check {...chosen("excludesPersonal", "1")}>
@@ -311,10 +313,11 @@ export function AccessFields({
   shown,
   readOnlyFromBefore = false,
   workspaceAgent = false,
+  isConnection = false,
   refusal,
 }: Pick<
   Parameters<typeof TokenFields>[0],
-  "shown" | "readOnlyFromBefore" | "refusal"
+  "shown" | "readOnlyFromBefore" | "refusal" | "isConnection"
 > & {
   /** The token is one of an agent of the workspace, which reaches no personal area. */
   workspaceAgent?: boolean;
@@ -371,11 +374,23 @@ export function AccessFields({
           </div>
         )}
         <div className="flex flex-col">
-          {TOKEN_RIGHTS.map((right) => (
-            <Check key={right} {...chosen(`right.${right}`, "1")}>
-              {TOKEN_RIGHT_SWITCHES[right]}
-            </Check>
-          ))}
+          {(isConnection || workspaceAgent ? COMMON_RIGHTS : TOKEN_RIGHTS).map(
+            (right) => (
+              <Fragment key={right}>
+                <Check
+                  {...chosen(`right.${right}`, "1")}
+                  aria-describedby={
+                    right === "automate" ? "token-automate-hint" : undefined
+                  }
+                >
+                  {TOKEN_RIGHT_SWITCHES[right]}
+                </Check>
+                {right === "automate" && (
+                  <AutomateHint id="token-automate-hint" />
+                )}
+              </Fragment>
+            ),
+          )}
           <p className="text-muted pl-8 text-sm group-has-[option:is([value=comment],[value=edit],[value=manage]):checked]/levels:hidden">
             „{TOKEN_RIGHT_SWITCHES.delete}“ und „{TOKEN_RIGHT_SWITCHES.import}“
             wirken erst, wenn ein Bereich mehr als „Lesen“ hat. „

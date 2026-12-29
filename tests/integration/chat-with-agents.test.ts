@@ -270,6 +270,7 @@ describe("a person and its own agent", () => {
       ...{ guests: null, joined: true, canWrite: true, canManage: false },
       ...{ hidden: false, memberCount: null, lastPosition: 0 },
       ...{ readPosition: 0, unread: 0, version: 1 },
+      ...{ notify: "all", counts: true },
     });
     // The other one learns of it with the first message.
     expect(await channelFor(agent.actor, id)).toBeNull();
@@ -282,6 +283,7 @@ describe("a person and its own agent", () => {
       person: { id: ids.member, name: "Konto member", deleted: false },
       // How far its person has read is not told.
       ...{ readPosition: null, unread: null, hidden: false },
+      ...{ notify: null, counts: false },
     });
     const answer = await written(agent.actor, id, "Mache ich");
     expect(answer.author).toMatchObject({

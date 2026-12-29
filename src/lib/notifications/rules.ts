@@ -19,6 +19,10 @@ export const NOTIFICATION_EVENTS = [
   "deadline_overdue",
   "automation",
   "token_expiry",
+  "page_review",
+  "chat_direct",
+  "chat_mention",
+  "chat_reply",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -48,6 +52,11 @@ export const PUBLIC_APP_EVENTS = ["app_limit"] as const;
 export const AUDIT_EVENTS = ["mass_action"] as const;
 /** The same for an agent of the workspace whose responsible person has left. For the owners of the workspace. */
 export const AGENT_EVENTS = ["agent_unattended"] as const;
+/**
+ * Every message of a chat channel, for whoever chose that at the channel instead of here. Never in the app, like direct
+ * messages and replies: of the chat only mentions show in the list.
+ */
+export const CHAT_CHANNEL_EVENTS = ["chat_message"] as const;
 export type ToldEvent =
   | NotificationEvent
   | (typeof INSPECTION_EVENTS)[number]
@@ -55,9 +64,12 @@ export type ToldEvent =
   | (typeof DOMAIN_EVENTS)[number]
   | (typeof PUBLIC_APP_EVENTS)[number]
   | (typeof AUDIT_EVENTS)[number]
-  | (typeof AGENT_EVENTS)[number];
+  | (typeof AGENT_EVENTS)[number]
+  | (typeof CHAT_CHANNEL_EVENTS)[number];
 
-/** Where an account wants to hear of an event. The defaults are in app.notification_default. */
+/**
+ * Where an account wants to hear of an event. In the app chat_direct and chat_reply count in the number at the chat, all
+ * others show in the list of notifications. The defaults are in app.notification_default. */
 export type NotificationSetting<Event = NotificationEvent> = {
   event: Event;
   inApp: boolean;
@@ -70,6 +82,10 @@ export const PUSH_DEVICE_NAME_MAX_LENGTH = 100;
 /** Which reminder of a deadline it is. As in app.notification_task. */
 export const DEADLINE_KINDS = ["tomorrow", "hour", "overdue"] as const;
 export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
+
+/** Which reminder of a page that is to be checked again it is. As in app.notification. */
+export const REVIEW_KINDS = ["soon", "due"] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 /** Whether an account wants to hear about an object. none: only what concerns itself. */
 export const WATCH_STATES = ["watching", "muted", "none"] as const;

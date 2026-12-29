@@ -26,7 +26,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "a part of its object that has a history there or ends with it",
     `task_parent task_dependency task_label task_attachment task_reference object_link field_value
-     page_label page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
+     page_label page_review page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
      base_entry_reference base_entry_mention base_entry_without_account base_field_option base_link_with_trash
      base_lookup_with_trash base_formula_with_trash base_formula_use base_button board_file_usage board_reference
      base_page_view base_page_form base_app_draft symbol_image`,
@@ -158,6 +158,8 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("delivery", "webhook", "failures retry_at busy_by busy_until"),
   ...columns(KEPT, "automation", "id workspace_id place_id created_at version"),
   ...columns("told as cause with paused_at", "automation", "pause_reason"),
+  ...columns("told as the actor", "webhook", "token_id token_name"),
+  ...columns("told as the actor", "automation", "token_id token_name"),
   ...columns("follows from the rule", "automation", "watches active_since"),
   ...columns(KEPT, "task_status", "id workspace_id created_at version"),
   ...columns(KEPT, "task_type", "id workspace_id created_at version"),

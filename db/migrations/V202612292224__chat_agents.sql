@@ -3,7 +3,8 @@
 -- An agent writes under its own name, whoever it works for. The account next to it is that of the person, or the virtual one
 -- of an agent of the workspace. Direct conversations stay with the two people: for a token there is none, whatever its level.
 -- A person and an agent have a conversation of their own, which exists for nobody else.
--- What a person keeps for itself, how far it has read and what it has hidden, is neither shown to a token nor changed by one.
+-- What a person keeps for itself, how far it has read, what it has hidden and what it wants to be told, is neither shown to
+-- a token nor changed by one.
 
 -- ------------------------------------------------------------------------------------- the level
 
@@ -37,6 +38,7 @@ AS $$
                                              ('export', t.can_export),
                                              ('import', t.can_import OR t.read_only)) r (name, held)
                    WHERE NOT r.held) AS names) w)
+    || CASE WHEN t.can_automate THEN jsonb_build_object('granted', jsonb_build_array('automate')) ELSE '{}' END
     || CASE WHEN t.expires_at IS NULL THEN '{}' ELSE jsonb_build_object('expiresAt', t.expires_at) END
 $$;
 
@@ -177,6 +179,7 @@ CREATE TABLE app.chat_with_agent (
   -- Of the person.
   read_position  bigint  NOT NULL DEFAULT 0,
   hidden_through bigint,
+  notify_level   text    NOT NULL DEFAULT 'all' CHECK (notify_level IN ('all', 'muted')),
   UNIQUE (user_id, workspace_id, agent_id),
   FOREIGN KEY (channel_id, workspace_id) REFERENCES app.chat_channel (id, workspace_id) ON DELETE CASCADE
 ) WITH (fillfactor = 80);
@@ -380,34 +383,39 @@ CREATE POLICY chat_with_agent_select ON app.chat_with_agent FOR SELECT
 REVOKE INSERT, UPDATE, DELETE ON app.chat_with_agent FROM buketz_app;
 -- The other devices of the person follow.
 CREATE TRIGGER chat_with_agent_notify AFTER UPDATE ON app.chat_with_agent
-  FOR EACH ROW WHEN ((OLD.read_position, OLD.hidden_through) IS DISTINCT FROM (NEW.read_position, NEW.hidden_through))
+  FOR EACH ROW WHEN ((OLD.read_position, OLD.hidden_through, OLD.notify_level)
+    IS DISTINCT FROM (NEW.read_position, NEW.hidden_through, NEW.notify_level))
   EXECUTE FUNCTION app.notify_chat_reads();
 
--- As before, and the conversations with agents. For a token nothing is read or hidden, it only tells in which channels its account is.
+-- As before, and the conversations with agents. For a token nothing is read, hidden or chosen, it only tells in which
+-- channels its account is.
 CREATE OR REPLACE VIEW app.own_chat_channel WITH (security_invoker = true) AS
   SELECT m.channel_id, m.workspace_id, m.user_id, m.manages,
-         CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.read_position END AS read_position, m.joined_at, false AS hidden
+         CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.read_position END AS read_position, m.joined_at,
+         false AS hidden, CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.notify_level END AS notify_level
     FROM app.chat_channel_member m WHERE m.user_id = app.acting_account()
   UNION ALL
   SELECT c.id, c.workspace_id, app.acting_account(), false,
          CASE WHEN (SELECT app.acting_token()) IS NULL THEN COALESCE(s.read_position, 0) END, NULL::timestamptz,
-         COALESCE(s.hidden, false)
+         COALESCE(s.hidden, false),
+         CASE WHEN (SELECT app.acting_token()) IS NULL THEN COALESCE(s.notify_level, 'mentions') END
     FROM app.chat_channel c
     LEFT JOIN app.chat_place_state s ON s.channel_id = c.id AND s.user_id = app.acting_account()
    WHERE c.place_id IS NOT NULL
   UNION ALL
   SELECT m.channel_id, m.workspace_id, m.user_id, false, m.read_position, NULL::timestamptz,
-         COALESCE(h.last_position <= m.hidden_through, false)
+         COALESCE(h.last_position <= m.hidden_through, false), m.notify_level
     FROM app.chat_direct_member m JOIN app.chat_head h ON h.channel_id = m.channel_id
    WHERE m.user_id = app.acting_account()
   UNION ALL
   -- The policy leaves only those of the actor.
   SELECT m.channel_id, m.workspace_id, app.acting_account(), false,
          CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.read_position END, NULL::timestamptz,
-         (SELECT app.acting_token()) IS NULL AND COALESCE(h.last_position <= m.hidden_through, false)
+         (SELECT app.acting_token()) IS NULL AND COALESCE(h.last_position <= m.hidden_through, false),
+         CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.notify_level END
     FROM app.chat_with_agent m JOIN app.chat_head h ON h.channel_id = m.channel_id;
 
--- The next four as before, but only in person, and in the conversation with an agent as in a direct one.
+-- The next five as before, but only in person, and in the conversation with an agent as in a direct one.
 CREATE OR REPLACE FUNCTION app.read_chat_channel(channel uuid, through bigint) RETURNS void
   LANGUAGE sql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -463,6 +471,29 @@ AS $$
     FROM app.chat_head h
    WHERE h.channel_id = channel AND m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
      AND channel IN (SELECT app.readable_chat_channels())
+$$;
+
+CREATE OR REPLACE FUNCTION app.set_chat_notify_level(channel uuid, level text) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  UPDATE app.chat_channel_member m SET notify_level = level
+   WHERE m.channel_id = channel AND m.user_id = app.acting_account()
+     AND app.acting_token() IS NULL AND channel IN (SELECT app.readable_chat_channels()) AND m.notify_level <> level;
+  UPDATE app.chat_direct_member m SET notify_level = level
+   WHERE m.channel_id = channel AND m.user_id = app.acting_account()
+     AND app.acting_token() IS NULL AND channel IN (SELECT app.readable_chat_channels()) AND m.notify_level <> level;
+  UPDATE app.chat_with_agent m SET notify_level = level
+   WHERE m.channel_id = channel AND m.user_id = app.acting_account()
+     AND app.acting_token() IS NULL AND channel IN (SELECT app.readable_chat_channels()) AND m.notify_level <> level;
+  INSERT INTO app.chat_place_state (channel_id, workspace_id, user_id, notify_level)
+    SELECT c.id, c.workspace_id, wm.user_id, level
+      FROM app.chat_channel c
+      JOIN app.workspace_member wm ON wm.workspace_id = c.workspace_id AND wm.user_id = app.acting_account()
+     WHERE c.id = channel AND c.place_id IS NOT NULL AND app.acting_token() IS NULL
+       AND c.id IN (SELECT app.readable_chat_channels())
+       FOR KEY SHARE OF wm
+    ON CONFLICT (channel_id, user_id) DO UPDATE SET notify_level = excluded.notify_level;
 $$;
 
 CREATE OR REPLACE FUNCTION app.read_chat_thread(thread uuid, through bigint) RETURNS void
@@ -909,7 +940,7 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     -- The rows from before are only there in this branch.
     IF NOT EXISTS (SELECT 1 FROM changed m JOIN before b ON b.channel_id = m.channel_id AND b.user_id = m.user_id
-                    WHERE b.read_position = m.read_position) THEN
+                    WHERE b.read_position = m.read_position AND b.notify_level = m.notify_level) THEN
       RETURN NULL;
     END IF;
     IF EXISTS (
@@ -1224,6 +1255,283 @@ CREATE CONSTRAINT TRIGGER api_token_chats_changed AFTER UPDATE ON app.api_token
     AND (OLD.chat_level, OLD.revoked_at, OLD.expires_at, OLD.workspace_ids)
         IS DISTINCT FROM (NEW.chat_level, NEW.revoked_at, NEW.expires_at, NEW.workspace_ids))
   EXECUTE FUNCTION app.follow_agent_in_chats('agent_id');
+
+-- ------------------------------------------------------------------------------------- what the person is told
+
+-- What an agent writes concerns its own person like the message of somebody else, and a conversation with an agent is a
+-- direct one for the person. No agent is told anything here.
+
+-- As before, and nothing for what the person writes to an agent.
+CREATE OR REPLACE FUNCTION app.note_chat_message() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.chat_channel;
+BEGIN
+  IF app.acting_account() IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT c.* INTO target FROM app.chat_channel c WHERE c.id = NEW.channel_id;
+  IF target.kind = 'agent' AND NEW.agent_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF NEW.thread_id IS NOT NULL OR target.kind IN ('direct', 'agent')
+     OR EXISTS (SELECT 1 FROM app.chat_channel_member m WHERE m.channel_id = NEW.channel_id AND m.notify_level = 'all')
+     OR EXISTS (SELECT 1 FROM app.chat_place_state s WHERE s.channel_id = NEW.channel_id AND s.notify_level = 'all') THEN
+    PERFORM app.queue_chat_notice(NEW.id, target.workspace_id, interval '15 seconds');
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- As before, and in the conversation with an agent, whoever of the two begins.
+CREATE OR REPLACE FUNCTION app.share_direct_thread() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id, read_position)
+    SELECT NEW.thread_id, d.other_id, NEW.channel_id, GREATEST(NEW.read_position - 1, 0)
+      FROM app.chat_direct_member d
+     WHERE d.channel_id = NEW.channel_id AND d.user_id = NEW.user_id AND d.user_id = app.acting_account()
+    ON CONFLICT DO NOTHING;
+  INSERT INTO app.chat_thread_agent (thread_id, agent_id, channel_id)
+    SELECT NEW.thread_id, g.agent_id, NEW.channel_id
+      FROM app.chat_with_agent g
+     WHERE g.channel_id = NEW.channel_id AND g.user_id = NEW.user_id AND g.user_id = app.acting_account()
+    ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END;
+$$;
+
+CREATE FUNCTION app.share_agent_thread() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id, read_position)
+    SELECT NEW.thread_id, g.user_id, NEW.channel_id, GREATEST(t.last_position - 1, 0)
+      FROM app.chat_with_agent g JOIN app.chat_thread t ON t.id = NEW.thread_id
+     WHERE g.channel_id = NEW.channel_id AND g.agent_id = NEW.agent_id AND g.agent_id = app.acting_agent()
+    ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER chat_thread_agent_person AFTER INSERT ON app.chat_thread_agent
+  FOR EACH ROW EXECUTE FUNCTION app.share_agent_thread();
+REVOKE EXECUTE ON FUNCTION app.share_agent_thread() FROM PUBLIC;
+
+CREATE TRIGGER chat_with_agent_read_notifications AFTER UPDATE OF read_position ON app.chat_with_agent
+  FOR EACH ROW WHEN (OLD.read_position < NEW.read_position) EXECUTE FUNCTION app.read_chat_notifications();
+
+-- As before, and for a conversation with an agent.
+CREATE OR REPLACE FUNCTION app.chat_notify_level(channel uuid, account uuid) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN c.place_id IS NOT NULL
+              THEN COALESCE((SELECT s.notify_level FROM app.chat_place_state s
+                              WHERE s.channel_id = c.id AND s.user_id = account), 'mentions')
+              ELSE COALESCE((SELECT m.notify_level FROM app.chat_channel_member m
+                              WHERE m.channel_id = c.id AND m.user_id = account),
+                            (SELECT d.notify_level FROM app.chat_direct_member d
+                              WHERE d.channel_id = c.id AND d.user_id = account),
+                            (SELECT g.notify_level FROM app.chat_with_agent g
+                              WHERE g.channel_id = c.id AND g.user_id = account)) END
+    FROM app.chat_channel c WHERE c.id = channel
+$$;
+
+-- As before, and the person of a conversation with an agent. Only what the account wrote itself does not concern it.
+CREATE OR REPLACE FUNCTION app.chat_message_recipients(message uuid) RETURNS TABLE (account_id uuid, event text)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM app.only_for_worker();
+  RETURN QUERY
+  SELECT DISTINCT ON (r.user_id) r.user_id, r.what
+    FROM app.chat_message m
+   CROSS JOIN LATERAL (
+     SELECT x.user_id, 'chat_mention'::text AS what FROM app.chat_message_mention x
+      WHERE x.message_id = m.id AND m.deleted_at IS NULL
+     UNION ALL
+     SELECT d.user_id, 'chat_direct' FROM app.chat_direct_member d
+      WHERE d.channel_id = m.channel_id AND m.deleted_at IS NULL
+     UNION ALL
+     SELECT g.user_id, 'chat_direct' FROM app.chat_with_agent g
+      WHERE g.channel_id = m.channel_id AND m.deleted_at IS NULL
+     UNION ALL
+     SELECT p.user_id, 'chat_reply' FROM app.chat_thread_member p
+      WHERE p.thread_id = m.thread_id AND m.deleted_at IS NULL
+     UNION ALL
+     SELECT a.user_id, 'chat_message' FROM app.chat_channel_member a
+      WHERE a.channel_id = m.channel_id AND a.notify_level = 'all' AND m.thread_id IS NULL AND m.deleted_at IS NULL
+     UNION ALL
+     SELECT s.user_id, 'chat_message' FROM app.chat_place_state s
+      WHERE s.channel_id = m.channel_id AND s.notify_level = 'all' AND m.thread_id IS NULL AND m.deleted_at IS NULL
+   ) r
+    JOIN app.auth_user u ON u.id = r.user_id AND u.locked_at IS NULL AND NOT u.is_agent
+   WHERE m.id = message AND (r.user_id IS DISTINCT FROM m.created_by OR m.agent_id IS NOT NULL)
+   ORDER BY r.user_id, app.chat_event_rank(r.what);
+  RETURN QUERY
+  SELECT n.account_id, n.event FROM app.notification n JOIN app.chat_message m ON m.id = n.chat_message_id
+   WHERE n.chat_message_id = message AND m.deleted_at IS NOT NULL AND n.read_at IS NULL;
+END;
+$$;
+
+-- As before, with the same rule and the agent as the one who acted.
+CREATE OR REPLACE FUNCTION app.tell_of_chat_message(message uuid, account uuid, what text) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  -- As MAX_UNREAD_COUNT.
+  most        CONSTANT integer := 100;
+  told        app.chat_message;
+  is_readable boolean;
+  read_to     bigint;
+  level       text;
+  wanted      record;
+  devices     uuid[];
+  is_shown    boolean;
+  first_place bigint;
+  newest      record;
+  note        uuid;
+BEGIN
+  PERFORM app.only_for_worker();
+  SELECT m.* INTO told FROM app.chat_message m WHERE m.id = message;
+  PERFORM set_config('buketz.acting_account', account::text, true);
+  is_readable := told.channel_id IN (SELECT app.readable_chat_channels());
+  PERFORM set_config('buketz.acting_account', '', true);
+  IF is_readable IS NOT TRUE THEN
+    RETURN;
+  END IF;
+
+  -- Held, so that whoever reads now either is done or finds the notification, and another worker waits.
+  IF told.thread_id IS NOT NULL THEN
+    SELECT p.read_position INTO read_to FROM app.chat_thread_member p
+     WHERE p.thread_id = told.thread_id AND p.user_id = account FOR NO KEY UPDATE;
+  ELSE
+    SELECT m.read_position INTO read_to FROM app.chat_channel_member m
+     WHERE m.channel_id = told.channel_id AND m.user_id = account FOR NO KEY UPDATE;
+    IF NOT FOUND THEN
+      SELECT d.read_position INTO read_to FROM app.chat_direct_member d
+       WHERE d.channel_id = told.channel_id AND d.user_id = account FOR NO KEY UPDATE;
+    END IF;
+    IF NOT FOUND THEN
+      SELECT g.read_position INTO read_to FROM app.chat_with_agent g
+       WHERE g.channel_id = told.channel_id AND g.user_id = account FOR NO KEY UPDATE;
+    END IF;
+    IF NOT FOUND THEN
+      -- Means the same as none, but can be held.
+      INSERT INTO app.chat_place_state (channel_id, workspace_id, user_id)
+        SELECT c.id, c.workspace_id, wm.user_id
+          FROM app.chat_channel c
+          JOIN app.workspace_member wm ON wm.workspace_id = c.workspace_id AND wm.user_id = account
+         WHERE c.id = told.channel_id AND c.place_id IS NOT NULL
+           FOR KEY SHARE OF wm
+        ON CONFLICT (channel_id, user_id) DO NOTHING;
+      SELECT s.read_position INTO read_to FROM app.chat_place_state s
+       WHERE s.channel_id = told.channel_id AND s.user_id = account FOR NO KEY UPDATE;
+    END IF;
+  END IF;
+  read_to := COALESCE(read_to, 0);
+  -- As it is now, until this is over.
+  SELECT m.* INTO told FROM app.chat_message m WHERE m.id = message FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  SELECT n.chat_from INTO first_place FROM app.notification n
+   WHERE n.account_id = account AND n.read_at IS NULL AND n.chat_channel_id IS NOT NULL
+     AND COALESCE(n.chat_thread_id, n.chat_channel_id) = COALESCE(told.thread_id, told.channel_id) AND n.event = what;
+  devices := ARRAY(SELECT d.id FROM app.live_push_devices(account) d);
+  SELECT c.in_app, c.on_phone INTO wanted FROM app.notification_channels(account, what) c;
+  -- Only a mention shows in the app, as elsewhere also when no phone could be told.
+  is_shown := what = 'chat_mention' AND (wanted.in_app OR (wanted.on_phone AND cardinality(devices) = 0));
+  IF told.deleted_at IS NOT NULL THEN
+    IF first_place IS NULL THEN
+      RETURN;
+    END IF;
+  ELSE
+    level := app.chat_notify_level(told.channel_id, account);
+    IF level = 'muted'
+       -- Whoever is not in an open channel can only be mentioned there.
+       OR (level IS NULL AND what <> 'chat_mention')
+       OR (what = 'chat_message' AND level <> 'all')
+       OR COALESCE(told.position, told.thread_position) <= read_to
+       OR NOT (is_shown OR wanted.on_phone) THEN
+      RETURN;
+    END IF;
+    first_place := LEAST(first_place, COALESCE(told.position, told.thread_position));
+  END IF;
+  first_place := GREATEST(first_place, read_to + 1);
+
+  SELECT q.*, count(*) OVER () AS total INTO newest
+    FROM ((SELECT m.id, m.created_by, m.agent_id, m.created_at, COALESCE(m.position, m.thread_position) AS place
+             FROM app.chat_message_mention x JOIN app.chat_message m ON m.id = x.message_id
+            WHERE what = 'chat_mention' AND x.user_id = account AND x.channel_id = told.channel_id
+              AND m.thread_id IS NOT DISTINCT FROM told.thread_id
+              AND COALESCE(m.position, m.thread_position) >= first_place
+              AND m.deleted_at IS NULL AND (m.created_by IS DISTINCT FROM account OR m.agent_id IS NOT NULL)
+            ORDER BY COALESCE(m.position, m.thread_position) DESC LIMIT most)
+          UNION ALL
+          (SELECT m.id, m.created_by, m.agent_id, m.created_at, m.position
+             FROM app.chat_message m
+            WHERE what <> 'chat_mention' AND told.thread_id IS NULL
+              AND m.channel_id = told.channel_id AND m.position >= first_place
+              AND m.deleted_at IS NULL AND (m.created_by IS DISTINCT FROM account OR m.agent_id IS NOT NULL)
+              AND NOT EXISTS (SELECT 1 FROM app.chat_message_mention x WHERE x.message_id = m.id AND x.user_id = account)
+            ORDER BY m.position DESC LIMIT most)
+          UNION ALL
+          (SELECT m.id, m.created_by, m.agent_id, m.created_at, m.thread_position
+             FROM app.chat_message m
+            WHERE what <> 'chat_mention' AND m.thread_id = told.thread_id AND m.thread_position >= first_place
+              AND m.deleted_at IS NULL AND (m.created_by IS DISTINCT FROM account OR m.agent_id IS NOT NULL)
+              AND NOT EXISTS (SELECT 1 FROM app.chat_message_mention x WHERE x.message_id = m.id AND x.user_id = account)
+            ORDER BY m.thread_position DESC LIMIT most)) q
+   ORDER BY q.place DESC LIMIT 1;
+  IF NOT FOUND THEN
+    DELETE FROM app.notification n
+     WHERE n.account_id = account AND n.read_at IS NULL AND n.chat_channel_id IS NOT NULL
+       AND COALESCE(n.chat_thread_id, n.chat_channel_id) = COALESCE(told.thread_id, told.channel_id) AND n.event = what;
+    RETURN;
+  END IF;
+
+  INSERT INTO app.notification AS n (account_id, event, events, count, actor_id, token_name, created_at, in_app,
+                                     chat_channel_id, chat_thread_id, chat_message_id, chat_from, chat_position)
+  VALUES (account, what, ARRAY[what], newest.total, newest.created_by,
+          (SELECT a.name FROM app.agent a WHERE a.id = newest.agent_id), newest.created_at, is_shown, told.channel_id,
+          told.thread_id, newest.id, first_place, newest.place)
+  ON CONFLICT (account_id, (COALESCE(chat_thread_id, chat_channel_id)), event)
+    WHERE read_at IS NULL AND chat_channel_id IS NOT NULL
+  DO UPDATE SET count = excluded.count, actor_id = excluded.actor_id, token_name = excluded.token_name,
+    created_at = excluded.created_at,
+    -- One that shows already stays.
+    in_app = n.in_app OR excluded.in_app, chat_message_id = excluded.chat_message_id, chat_from = excluded.chat_from,
+    chat_position = excluded.chat_position
+  RETURNING n.id INTO note;
+
+  IF told.deleted_at IS NOT NULL OR NOT wanted.on_phone OR cardinality(devices) = 0
+     -- Something about the same conversation that is no weaker, a moment ago.
+     OR EXISTS (SELECT 1 FROM app.notification n
+                 WHERE n.account_id = account AND n.read_at IS NULL AND n.chat_channel_id IS NOT NULL
+                   AND COALESCE(n.chat_thread_id, n.chat_channel_id) = COALESCE(told.thread_id, told.channel_id)
+                   AND app.chat_event_rank(n.event) <= app.chat_event_rank(what)
+                   AND n.pushed_at > now() - interval '5 minutes') THEN
+    RETURN;
+  END IF;
+  UPDATE app.notification n SET pushed_at = now() WHERE n.id = note;
+  -- As app.route_notification. One that waits for the end of the quiet hours keeps its time.
+  INSERT INTO app.job (type, key, payload)
+  SELECT 'notifications.push', concat(note, ':', d.id),
+         jsonb_build_object('notificationId', note, 'deviceId', d.id, 'events', jsonb_build_array(what), 'at', now(),
+                            'workspaceId', c.workspace_id)
+    FROM unnest(devices) AS d (id) CROSS JOIN app.chat_channel c WHERE c.id = told.channel_id
+  ON CONFLICT (type, key) WHERE status = 'queued' AND key IS NOT NULL DO UPDATE SET payload = excluded.payload;
+END;
+$$;
 
 -- ------------------------------------------------------------------------------------- the end
 

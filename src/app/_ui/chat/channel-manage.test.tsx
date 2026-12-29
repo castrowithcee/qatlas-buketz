@@ -22,7 +22,7 @@ import { ChannelView } from "./channel-view";
 import { ChatFrame } from "./chat-frame";
 import { FakeSource, fakeChat, ME } from "./test-chat";
 import { finderOf, WithPeople } from "../people-test";
-import { createChat } from "./workspace-chat";
+import { createChat, type WorkspaceChat } from "./workspace-chat";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -320,6 +320,72 @@ describe("the menu of a channel", () => {
     await click("button", "Verlassen");
     expect(server.api.leave).toHaveBeenCalledWith("c");
     expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat");
+  });
+});
+
+describe("what of a channel is told", () => {
+  const levels = () =>
+    screen
+      .queryAllByRole("menuitemradio", { hidden: true })
+      .map((item) => [
+        item.textContent,
+        item.getAttribute("aria-checked") === "true",
+      ]);
+  const list = () => (current.chat as WorkspaceChat).channels.snapshot();
+
+  it("offers no mentions only in a conversation with one person or agent, and nothing to an outsider", async () => {
+    const server = fakeChat();
+    await open(server);
+    expect(levels()).toEqual([
+      ["Alles", false],
+      ["Nur Erwähnungen", true],
+      ["Stumm", false],
+    ]);
+    cleanup();
+    for (const kind of ["direct", "agent"] as const) {
+      const direct = fakeChat();
+      direct.become({ kind });
+      await open(direct);
+      expect(levels()).toEqual([
+        ["Alles", true],
+        ["Stumm", false],
+      ]);
+      cleanup();
+    }
+    const outside = fakeChat();
+    outside.become({ joined: false, notify: null });
+    await open(outside);
+    expect(levels()).toEqual([]);
+  });
+
+  it("mutes at once, stops counting and goes back after a failure", async () => {
+    const server = fakeChat(2);
+    await start(server);
+    const chat = current.chat as WorkspaceChat;
+    expect(chat.unread.snapshot()).toBe(2);
+    const release = server.hold("notify");
+    const sent = chat.setNotify(list().byId.get("c")!, "muted");
+    expect(chat.unread.snapshot()).toBe(0);
+    release();
+    await sent;
+    await wait(1_000);
+    expect(list().byId.get("c")!.notify).toBe("muted");
+
+    server.fail("notify", 500);
+    await expect(
+      chat.setNotify(list().byId.get("c")!, "all"),
+    ).rejects.toThrow();
+    await wait(1_000);
+    expect(list().byId.get("c")!.notify).toBe("muted");
+    expect(chat.unread.snapshot()).toBe(0);
+  });
+
+  it("marks a muted channel in the list", async () => {
+    const server = fakeChat();
+    await open(server);
+    await click("menuitemradio" as "menuitem", "Stumm");
+    expect(server.api.notify).toHaveBeenCalledWith("c", "muted");
+    expect(screen.getByRole("link", { name: /Team.*stumm/ })).toBeTruthy();
   });
 });
 

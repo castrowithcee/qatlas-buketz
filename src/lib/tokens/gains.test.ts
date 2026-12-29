@@ -82,6 +82,11 @@ describe("gainsOf", () => {
       "level:knowledge:read",
       "right:export",
     ]);
+    const automating = { levels: reads, rights: { ...some.rights } };
+    automating.rights.automate = true;
+    expect(keys(some, { ...all, ...access(automating) })).toEqual([
+      "right:automate",
+    ]);
     // A token from before them already reads everything, and more.
     const old = { ...all, ...access({ readOnly: true }) };
     expect(keys(old, some)).toEqual(["write", "right:delete"]);

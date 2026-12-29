@@ -15,6 +15,7 @@ import {
   type RevokeTokenState,
 } from "./actions";
 import { AgentMenu, type AgentRow } from "./agent-forms";
+import { SetUpNotice } from "./set-up-notice";
 import { EditTokenForm, type Offered, type TokenSettings } from "./token-forms";
 
 export type TokenRow = {
@@ -223,6 +224,7 @@ export function TokenTable({
               action={
                 <AgentMenu
                   agent={agent}
+                  tokenIds={own.map(({ id }) => id)}
                   offered={offered}
                   onNotice={setNotice}
                   isConnected={connected.length > 0}
@@ -325,6 +327,7 @@ export function TokenTable({
         >
           Wer „{asked.name}“ nutzt, verliert sofort den Zugang zur API. Das
           lässt sich nicht rückgängig machen.
+          <SetUpNotice tokenIds={[asked.id]} />
         </ConfirmSheet>
       )}
     </div>

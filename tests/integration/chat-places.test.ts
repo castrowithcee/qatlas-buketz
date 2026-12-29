@@ -514,6 +514,8 @@ describe("the channel of a place", () => {
         lastPosition: 2,
         unread: 1,
         hidden: true,
+        notify: "mentions",
+        counts: true,
       },
     ]);
     expect(await hide(false)).toEqual({ status: "hidden" });

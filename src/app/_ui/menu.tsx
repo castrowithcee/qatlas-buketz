@@ -34,6 +34,8 @@ export type MenuItem = {
   checked?: boolean;
   /** With `checked`: on or off by itself. */
   toggle?: boolean;
+  /** Stands with the others around it in a grid, as the sample that its label is. */
+  tile?: boolean;
   /** Leads to other items: the menu stays open. */
   more?: boolean;
   /** The menu stays open, for choosing several. */
@@ -58,6 +60,9 @@ export const menuItem =
 export const menuHeading =
   "text-faint px-[0.5625rem] pt-1.5 pb-1 text-xs max-md:px-3 max-md:pt-2.5 max-md:text-sm";
 
+/** How many tiles stand side by side, see `grid-cols-5`. */
+const TILES = 5;
+
 /** The items of a menu, wherever they are shown. The arrows go from one to the next. */
 export function MenuItems({
   items,
@@ -73,6 +78,34 @@ export function MenuItems({
     if (run && run[0]!.group === item.group && !item.separated) run.push(item);
     else runs.push([item]);
   }
+  const buttons = (run: MenuItem[]) => {
+    const tiles = run.filter((item) => item.tile);
+    if (tiles.length === 0) return run.map(button);
+    return [
+      ...run.filter((item) => !item.tile).map(button),
+      <div
+        key={`tiles-${tiles[0]!.id}`}
+        role="presentation"
+        data-tiles
+        className="grid w-fit grid-cols-5 gap-1 p-1.5"
+      >
+        {tiles.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={item.checked ?? false}
+            title={item.text}
+            disabled={item.disabled}
+            onClick={() => onSelect(item)}
+            className="rounded-control aria-checked:outline-fg size-[2.375rem] min-h-0 min-w-0 outline-offset-1 focus-visible:outline-offset-3 disabled:opacity-60 aria-checked:outline-2 max-md:size-12 pointer-coarse:size-12"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>,
+    ];
+  };
   const button = (item: MenuItem) =>
     item.info ? (
       <div
@@ -125,13 +158,13 @@ export function MenuItems({
     const heading = `${id}-${at}`;
     const shown =
       group === undefined
-        ? run.map(button)
+        ? buttons(run)
         : [
             <div key={`group-${first}`} role="group" aria-labelledby={heading}>
               <div id={heading} role="presentation" className={menuHeading}>
                 {group}
               </div>
-              {run.map(button)}
+              {buttons(run)}
             </div>,
           ];
     return separated && at > 0
@@ -168,10 +201,19 @@ function focusStart(menu: HTMLElement) {
 /** What the keys do in a menu, for `onKeyDown` of its element. */
 export function onMenuKey(event: KeyboardEvent<HTMLElement>) {
   const list = entriesOf(event.currentTarget);
-  const at = list.indexOf(document.activeElement as HTMLButtonElement);
+  const active = document.activeElement as HTMLButtonElement;
+  const at = list.indexOf(active);
+  const tiles = active.closest("[data-tiles]");
+  const inside = tiles ? list.filter((it) => tiles.contains(it)) : [];
+  const tile = inside.indexOf(active);
+  // From the last row on to what follows the grid, from the first to what is before it.
+  const down = Math.min(TILES, inside.length - tile);
+  const up = tile < TILES ? tile + 1 : TILES;
   const next = {
-    ArrowDown: at + 1,
-    ArrowUp: at - 1,
+    ArrowDown: tiles ? at + down : at + 1,
+    ArrowUp: tiles ? at - up : at - 1,
+    ArrowRight: tiles ? at + 1 : undefined,
+    ArrowLeft: tiles ? at - 1 : undefined,
     Home: 0,
     End: list.length - 1,
   }[event.key];

@@ -687,7 +687,8 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks, access to apps and deleted places are only for a person, and the token has no level for the chat.
+      // Access to apps and deleted places are only for a person, and the tokens here lack the right for webhooks and the
+      // level for the chat.
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|conversations|threads|messages)/.test(
           path,

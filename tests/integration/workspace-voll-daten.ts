@@ -171,6 +171,7 @@ INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_task_id)
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${id("page")}', '${ws}', 'b', '${id("trashed file")}');
 INSERT INTO app.page_base_usage (page_id, workspace_id, base_id) VALUES ('${id("page")}', '${ws}', '${id("base")}');
 INSERT INTO app.page_notified (page_id, revision) VALUES ('${id("page")}', 2);
+INSERT INTO app.page_review (page_id, workspace_id, days, since, due_on, responsible_id, told_soon, told_due) VALUES ('${id("page")}', '${ws}', 7, '2026-01-01', '2026-01-08', '${member}', true, true);
 INSERT INTO app.page_departure (page_id, workspace_id, left_at, place_id, guarded) VALUES ('${id("page")}', '${ws}', now(), '${id("project")}', true);
 INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id) VALUES ('${id("page share")}', '${id("own page")}', '${id("area")}', '${ws}', '${owner}', ${role("project_viewer")});
 INSERT INTO app.page_import (id, workspace_id, place_id, created_by, source) VALUES ('${id("page import")}', '${ws}', '${id("teamspace")}', '${member}', 'alt');
@@ -272,8 +273,11 @@ INSERT INTO app.inspection_setting (workspace_id, key, value) VALUES ('${ws}', '
 INSERT INTO app.inspection (id, workspace_id, area_id, member_id, account_id, reason, state, notify, opened_at) VALUES ('${id("inspection")}', '${ws}', '${id("area")}', '${member}', '${owner}', 'Übergabe', 'open', 'after_end', now());
 INSERT INTO app.inspection_event (id, workspace_id, inspection_id, kind, account_id, logged_at) VALUES ('${id("inspection event")}', '${ws}', '${id("inspection")}', 'opened', '${owner}', now());
 INSERT INTO app.notification (id, account_id, event, events, task_id, actor_id) VALUES ('${id("notification")}', '${member}', 'comment', '{comment}', '${id("task")}', '${owner}');
+INSERT INTO app.notification (id, account_id, event, events, review_page_id, review_due_on, review_kind, review_stands_in) VALUES ('${id("review notification")}', '${member}', 'page_review', '{page_review}', '${id("page")}', '2026-01-08', 'due', false);
 INSERT INTO app.notification (id, account_id, event, events, workspace_id, deadline_day) VALUES ('${id("deadline notification")}', '${member}', 'deadline_near', '{deadline_near}', '${ws}', '2026-01-01');
 INSERT INTO app.notification_task (notification_id, account_id, task_id, kind) VALUES ('${id("deadline notification")}', '${member}', '${id("task")}', 'tomorrow');
+INSERT INTO app.notification (id, account_id, event, events, actor_id, chat_channel_id, chat_thread_id, chat_message_id, chat_from, chat_position)
+  VALUES ('${id("chat notification")}', '${member}', 'chat_mention', '{chat_mention}', '${owner}', '${id("channel")}', '${id("message")}', '${id("reply")}', 1, 1);
 INSERT INTO app.search_synonym (workspace_id, terms) VALUES ('${ws}', '{Schraube,Bolzen}');
 INSERT INTO app.search_word (workspace_id, word) VALUES ('${ws}', 'seltenes') ON CONFLICT DO NOTHING;
 INSERT INTO app.search_section (object_id, kind, starts, headings) VALUES ('${id("page")}', 'page', '{1}', '{Kapitel}') ON CONFLICT DO NOTHING;

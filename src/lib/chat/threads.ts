@@ -6,6 +6,7 @@ import {
   areIds,
   ARCHIVED,
   CHANNEL_NAME,
+  eventCounts,
   mayExist,
   MESSAGE_COLUMNS,
   PLACE_TABLES,
@@ -15,9 +16,9 @@ import {
 } from "./shared";
 
 /**
- * Threads as the actor has read them. It takes part in one (chat_thread_member) once it has written
- * the message that it hangs on or a reply, or was mentioned in one of them. That counts only as long as it is in the channel, and
- * what is unread there says nothing about the channel itself. The replies are in messages.ts.
+ * Threads as the actor has read them. It takes part in one (chat_thread_member) once it has written the message that it
+ * hangs on or a reply, or was mentioned in one of them, and in every one of its conversations. That counts only as long as
+ * it is in the channel, and what is unread there says nothing about the channel itself. The replies are in messages.ts.
  */
 
 /** How far the actor has read in a thread, all of one moment. */
@@ -28,6 +29,8 @@ export type ChatThreadReadState = {
   lastPosition: number;
   /** Replies of others after it that are not deleted. */
   unread: number | null;
+  /** Whether they belong in the number at the chat, unless the channel is archived. False when it takes no part, and for a token. */
+  counts: boolean;
 };
 
 export type ChatThread = ChatThreadReadState & {
@@ -58,17 +61,25 @@ const UNREAD = `(t.last_position - p.read_position
                AND x.created_by = p.user_id AND x.agent_id IS NULL))::float8`;
 const STATE_COLUMNS = `p.read_position::float8 AS "readPosition", t.last_position::float8 AS "lastPosition",
        ${UNREAD} AS unread`;
+/** With the channel c and the own membership o in it. In a conversation every reply is a direct message. */
+const COUNTS = `(o.notify_level <> 'muted'
+       AND CASE WHEN c.kind IN ('direct', 'agent') THEN ${eventCounts("chat_direct")} ELSE ${eventCounts("chat_reply")} END)`;
 /** That of the channel c, with its PLACE_TABLES. */
 export const CHANNEL_JSON = `json_build_object('id', c.id, 'name', ${CHANNEL_NAME}, 'kind', c.kind, 'archived', ${ARCHIVED})`;
 export const MESSAGE_JSON = (id: string) =>
   `(SELECT row_to_json(j) FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m WHERE m.id = ${id}) j)`;
+
+/** The threads of the actor in all its workspaces with something unread that counts, see UNREAD_CONVERSATIONS. */
+export const UNREAD_THREADS = `SELECT t.id, p.read_position AS read_position, ${UNREAD} AS unread
+      FROM ${OWN_THREADS} JOIN chat_channel c ON c.id = p.channel_id AND c.deleted_at IS NULL ${PLACE_TABLES}
+     WHERE ${IS_OWN} AND NOT (${ARCHIVED}) AND ${COUNTS} AND t.last_position > p.read_position`;
 
 /** The time of the last reply in microseconds and the id of the last thread of a page. */
 export type ChatThreadCursor = { key: string; id: string };
 export type ChatThreadPage = {
   items: ChatThread[];
   next: ChatThreadCursor | null;
-  /** In all threads of the actor, those in archived channels left out. */
+  /** In all threads of the actor that count, those in archived channels left out. */
   unread: number;
 };
 
@@ -93,16 +104,16 @@ export function listChatThreads(
       `SELECT app.is_workspace_member($1) AS allowed,
               (SELECT COALESCE(sum(${UNREAD}), 0)::float8
                  FROM ${OWN_THREADS} JOIN chat_channel c ON c.id = p.channel_id ${PLACE_TABLES}
-                WHERE ${IS_OWN} AND c.workspace_id = $1 AND NOT (${ARCHIVED})
+                WHERE ${IS_OWN} AND c.workspace_id = $1 AND NOT (${ARCHIVED}) AND ${COUNTS}
                   AND t.last_position > p.read_position) AS unread,
               (SELECT COALESCE(json_agg(json_build_object('key', s.key::text, 'thread', s.thread)
                                         ORDER BY s.key DESC, s.id DESC), '[]')
                  FROM (SELECT t.key, t.id,
                               (SELECT row_to_json(e) FROM (
-                                 SELECT t.id, t.channel, ${MESSAGE_JSON("t.id")} AS message, ${STATE_COLUMNS}
+                                 SELECT t.id, t.channel, ${MESSAGE_JSON("t.id")} AS message, ${STATE_COLUMNS}, t.counts
                                    FROM (SELECT t.user_id, t.read_position) p) e) AS thread
                          FROM (SELECT ${key} AS key, t.id, t.last_position, p.user_id, p.read_position,
-                                      ${CHANNEL_JSON} AS channel
+                                      ${CHANNEL_JSON} AS channel, ${COUNTS} AS counts
                                  FROM ${OWN_THREADS} JOIN chat_channel c ON c.id = p.channel_id ${PLACE_TABLES}
                                 WHERE ${IS_OWN} AND c.workspace_id = $1 AND t.replies > 0
                                   AND ($2::bigint IS NULL OR (${key}, t.id) < ($2::bigint, $3::uuid))
@@ -137,11 +148,11 @@ async function selectThread(
   const { rows } = await client.query<ChatThread>(
     `SELECT f.id, ${CHANNEL_JSON} AS channel, ${MESSAGE_JSON("f.id")} AS message, s."readPosition",
             COALESCE((SELECT t.last_position FROM chat_thread t WHERE t.id = f.id), 0)::float8 AS "lastPosition",
-            s.unread
+            s.unread, COALESCE(s.counts, false) AS counts
        FROM chat_message f
        JOIN chat_channel c ON c.id = f.channel_id
        ${PLACE_TABLES}
-       LEFT JOIN LATERAL (SELECT ${STATE_COLUMNS} FROM ${OWN_THREADS} WHERE ${IS_OWN} AND p.thread_id = f.id) s ON true
+       LEFT JOIN LATERAL (SELECT ${STATE_COLUMNS}, ${COUNTS} AS counts FROM ${OWN_THREADS} WHERE ${IS_OWN} AND p.thread_id = f.id) s ON true
       WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL AND f.id = $3 AND f.thread_id IS NULL`,
     [workspaceId, channelId, threadId],
   );
@@ -204,6 +215,7 @@ export type OwnChatThreadState = {
   readPosition: number;
   lastPosition: number;
   unread: number;
+  counts: boolean;
 };
 
 /** Of these threads, those that the actor takes part in. */
@@ -215,7 +227,7 @@ export function listChatThreadStates(
   if (!mayExist(actor, workspaceId, ...threadIds)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<OwnChatThreadState>(
-      `SELECT p.channel_id AS "channelId", t.id AS "threadId", ${STATE_COLUMNS}
+      `SELECT p.channel_id AS "channelId", t.id AS "threadId", ${STATE_COLUMNS}, ${COUNTS} AS counts
          FROM ${OWN_THREADS} JOIN chat_channel c ON c.id = p.channel_id
         WHERE ${IS_OWN} AND c.workspace_id = $1 AND t.id = ANY ($2)`,
       [workspaceId, threadIds],

@@ -139,6 +139,10 @@ const WORDS: Record<string, [string, Format]> = {
     "Ohne Zusatzrecht",
     listOf((right) => TOKEN_RIGHT_SWITCHES[right as TokenRight]),
   ],
+  granted: [
+    "Mit Zusatzrecht",
+    listOf((right) => TOKEN_RIGHT_SWITCHES[right as TokenRight]),
+  ],
   places: [
     "Umfang",
     (value) =>
@@ -269,8 +273,8 @@ const WORDS: Record<string, [string, Format]> = {
 };
 
 /**
- * The log leaves out levels, withheld and expiresAt where nothing is restricted, and chat where there is none. Next to a side that has them, the other says so
- * too, else the change would not show.
+ * The log leaves out levels, withheld and expiresAt where nothing is restricted, chat where there is none, and granted
+ * where nothing is turned on. Next to a side that has them, the other says so too, else the change would not show.
  */
 function completed(
   state: Record<string, unknown> | null,
@@ -285,6 +289,7 @@ function completed(
       }),
     ...("chat" in other && !("chat" in state) && { chat: "none" }),
     ...("withheld" in other && !("withheld" in state) && { withheld: [] }),
+    ...("granted" in other && !("granted" in state) && { granted: [] }),
     ...("expiresAt" in other && !("expiresAt" in state) && { expiresAt: null }),
   };
 }

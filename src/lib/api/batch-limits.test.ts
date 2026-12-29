@@ -61,7 +61,7 @@ const send = async (operations: object[]) => {
       actor: { accountId: "a", tokenId: "t" },
       readOnly: false,
       chat: "none",
-      rights: { delete: true, export: true, import: true },
+      rights: { delete: true, export: true, import: true, automate: false },
       limits: NO_TOKEN_LIMITS,
     },
     params: {},

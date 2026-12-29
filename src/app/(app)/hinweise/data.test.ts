@@ -37,7 +37,9 @@ const deadlines = (titles: string[]): Notification => ({
   publicApp: null,
   workspaceAgent: null,
   apiToken: null,
+  review: null,
   alert: null,
+  chat: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,
@@ -146,4 +148,21 @@ describe("a notification about an entry of a base", () => {
       readOnOpen: true,
     });
   });
+});
+
+it("offers to check a page only while its day counts and the account may change it", () => {
+  const told: Notification = {
+    ...deadlines([]),
+    deadlines: null,
+    pageId: "p1",
+    review: { kind: "due", dueOn: "2027-01-01", isOpen: true, standsIn: false },
+  };
+  const may = new Map([["p1", 30]]);
+  const shown = (item: Notification, checkable = may) =>
+    toItem(item, "Europe/Berlin", () => null, checkable).review;
+  expect(shown(told)).toEqual({ pageId: "p1", dueOn: "2027-01-01", days: 30 });
+  expect(shown(told, new Map())).toBeUndefined();
+  expect(
+    shown({ ...told, review: { ...told.review!, isOpen: false } }),
+  ).toBeUndefined();
 });

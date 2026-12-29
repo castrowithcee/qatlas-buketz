@@ -130,6 +130,8 @@ describe("direct conversations over the API", () => {
       lastPosition: 0,
       readPosition: 0,
       unread: 0,
+      notify: "all",
+      counts: true,
       version: 1,
       lastMessageAt: null,
     });

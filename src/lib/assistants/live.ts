@@ -23,7 +23,8 @@ export async function liveConnection(
   if (!UUID.test(connectionId) || !UUID.test(accountId)) return null;
   const { rows } = await query<LiveConnection>(
     `SELECT client_id AS "clientId", read_only AS "readOnly", app.chat_level_of_token($1) AS chat,
-            json_build_object('delete', can_delete, 'export', can_export, 'import', can_import) AS rights,
+            json_build_object('delete', can_delete, 'export', can_export, 'import', can_import,
+                              'automate', false) AS rights,
             json_build_object('requests', request_limit, 'changes', change_limit,
                               'concurrent', concurrency_limit) AS limits
        FROM app.use_assistant_connection($1, $2)`,
