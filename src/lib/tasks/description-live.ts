@@ -161,7 +161,8 @@ async function selectSeen(
   let left = targets;
   for (const { id } of projects.rows) {
     const seen = await selectTitles(client, id, left);
-    left = withoutSeen(left, seen);
+    // All of the projects are in one workspace, so another one would find the same.
+    left = withoutSeen(left, seen).filter(({ kind }) => kind !== "short_id");
     result.push(...seen);
   }
   return result;

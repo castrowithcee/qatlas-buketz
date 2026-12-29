@@ -622,6 +622,7 @@ body {
         span[data-kind="teamspace"],
         span[data-kind="file"],
         span[data-kind="mention"],
+        a[data-kind="task"],
         a[data-kind="web"]
       ) {
       background: var(--active);
@@ -796,6 +797,20 @@ body {
         vertical-align: -0.125em;
         background: currentColor;
         mask: var(--mark) center / contain no-repeat;
+      }
+    }
+    /* A short id in the text has only the sign of the status, for the rest it is a reference. */
+    & a[data-kind="task"][data-status] {
+      display: inline;
+      padding: 0 0.25rem;
+      color: inherit;
+      background: var(--active);
+      font-size: inherit;
+      font-weight: inherit;
+      white-space: nowrap;
+
+      &::before {
+        color: var(--status);
       }
     }
     & [data-mark="open"] {

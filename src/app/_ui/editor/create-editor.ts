@@ -11,6 +11,7 @@ import type { LinkPreviews } from "./links/previews";
 import { pageLimits, type Refusal } from "./limits";
 import { nodeViews } from "./node-views";
 import { formatExtensions } from "./schema";
+import { shortIds } from "./short-ids";
 import type { LiveApp } from "../apps/embed/live-apps";
 import type { LiveBlocks } from "./bases/live";
 import type { ShownBoards } from "./boards/shown";
@@ -98,6 +99,7 @@ export function createPageEditor({
       ...formatExtensions(unknown, schema),
       Collaboration.configure({ fragment }),
       nodeViews(titles, fileStates, previews, boards, bases, apps),
+      shortIds(titles),
       BlockIds,
       pageLimits(onRefused, schema),
       Keyboard,

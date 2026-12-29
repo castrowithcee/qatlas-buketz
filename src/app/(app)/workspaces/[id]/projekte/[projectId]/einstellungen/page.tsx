@@ -17,6 +17,8 @@ import {
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
 } from "@/lib/projects";
+import { targetsInTexts } from "@/lib/pages/content-titles";
+import { readProjectTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../aufgaben/markdown";
 import { requireProject } from "../project";
 import { DescriptionSetting } from "./description-setting";
@@ -34,6 +36,13 @@ export default async function ProjectSettingsPage({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
+  const written = targetsInTexts([project.description]).filter(
+    ({ kind }) => kind === "short_id",
+  );
+  const shortIds =
+    written.length > 0
+      ? await readProjectTargetTitles(actor, projectId, written)
+      : [];
   const progress = (
     <SettingRow label="Fortschritt">
       {project.progress.done} von {project.progress.total} Aufgaben erledigt
@@ -50,7 +59,9 @@ export default async function ProjectSettingsPage({
         <SettingRow label="Name">{project.name}</SettingRow>
         <SettingRow label="Beschreibung">
           {project.description ? (
-            <SafeMarkdown>{project.description}</SafeMarkdown>
+            <SafeMarkdown shortIds={shortIds}>
+              {project.description}
+            </SafeMarkdown>
           ) : (
             "Keine"
           )}
@@ -81,6 +92,7 @@ export default async function ProjectSettingsPage({
           maxLength={PROJECT_NAME_MAX_LENGTH}
         />
         <DescriptionSetting
+          shortIds={shortIds}
           {...place}
           value={project.description}
           maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}

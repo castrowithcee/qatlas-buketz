@@ -14,7 +14,7 @@ import { z } from "zod";
 import { canonical } from "@/lib/pages/format/canonical";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
 import { visitTargets } from "@/lib/pages/format/visit-targets";
-import type { TitleKind } from "@/lib/pages/format/write-inline";
+import type { ObjectKind } from "@/lib/pages/format/write-inline";
 
 export const PAGE_ARCHIVE_FORMAT = "buketz-page";
 /** Goes up when a member changes its meaning or goes away, not when one is added. */
@@ -134,7 +134,7 @@ export type PageArchiveManifest = z.infer<typeof pageArchiveManifestSchema>;
  */
 export function rewriteTargets(
   page: Page,
-  replace: (kind: TitleKind, id: string) => string,
+  replace: (kind: ObjectKind, id: string) => string,
 ): { page: Page; hidden: number } {
   let hidden = 0;
   visitTargets(page.content ?? [], ({ node, attribute, kind, id }) => {

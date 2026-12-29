@@ -337,7 +337,8 @@ function knownMark(name: string) {
       name === "link"
         ? [
             {
-              tag: "a[href]",
+              // A short id that a reader or an editor shows as a link is only text.
+              tag: 'a[href]:not([data-kind="task"])',
               getAttrs: (it) => {
                 const href = it.getAttribute("href");
                 return (
