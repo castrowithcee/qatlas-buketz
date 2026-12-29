@@ -7,12 +7,19 @@ const scalar = (value: string) =>
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 
-/** The Markdown file of a page: its title, type and id, then its content. */
+/** The Markdown file of a page: its title, type, labels and id, then its content. */
 export function pageFile(
-  page: { id: string; title: string; type: string },
+  page: {
+    id: string;
+    title: string;
+    /** Deprecated, see labels. */
+    type: string;
+    /** Their names. */
+    labels: readonly string[];
+  },
   content: Uint8Array,
 ): Buffer {
-  const head = `---\ntitle: ${scalar(page.title)}\ntype: ${scalar(page.type)}\nid: ${scalar(page.id)}\n---\n\n`;
+  const head = `---\ntitle: ${scalar(page.title)}\ntype: ${scalar(page.type)}\nlabels: [${page.labels.map(scalar).join(", ")}]\nid: ${scalar(page.id)}\n---\n\n`;
   return Buffer.concat([Buffer.from(head), content]);
 }
 

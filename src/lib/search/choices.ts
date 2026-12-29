@@ -24,6 +24,8 @@ export type SearchChoices = {
   shared: boolean;
   /** Who has access to one of these places, by name. */
   people: { id: string; name: string }[];
+  /** Of the workspaces with one of these places, inactive ones too, in the order of the catalog. */
+  labels: { id: string; name: string; active: boolean; workspaceId: string }[];
 };
 
 export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
@@ -64,6 +66,13 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
                                        WHERE p.kind <> 'personal' AND p.area_id IS NULL))
         ORDER BY lower(u.name), u.id`,
     );
+    const labels = await client.query<SearchChoices["labels"][number]>(
+      `SELECT l.id, l.name, l.active, l.workspace_id AS "workspaceId"
+         FROM label l JOIN workspace w ON w.id = l.workspace_id
+        WHERE w.id = ANY ($1::uuid[])
+        ORDER BY lower(w.name), w.id, l.position, l.id`,
+      [places.rows.map(({ workspaceId }) => workspaceId)],
+    );
     const shared = await client.query<{ any: boolean }>(
       `SELECT EXISTS (SELECT app.pages_shared_with_me()) AS "any"`,
     );
@@ -72,6 +81,7 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
       places: places.rows,
       shared: shared.rows[0]!.any,
       people: people.rows,
+      labels: labels.rows,
     };
   });
 }

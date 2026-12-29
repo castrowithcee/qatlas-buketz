@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
-import { Select } from "./choice";
 import { CopyInstead } from "./copy-instead";
 import { EndingSharesNote } from "./ending-shares";
 import { Field } from "./form";
@@ -127,42 +126,6 @@ export function DeleteSheet({
           ? `Bis ${until} liegt alles im Papierkorb und lässt sich dort zurückholen.`
           : "Im Papierkorb lässt sich alles ohne Frist zurückholen."}
       </p>
-    </FormSheet>
-  );
-}
-
-export function TypeSheet(props: SheetProps) {
-  const { page, send, onDone, onClose } = props;
-  const asked = useAsked(props, "types");
-  const [version, setVersion] = useState<number>();
-  const [error, setError] = useState<string>();
-  const known = asked?.status === "types" ? asked : null;
-  return (
-    <FormSheet
-      title="Typ ändern"
-      submit={known && "Speichern"}
-      error={error ?? (asked?.status === "refused" ? asked.message : undefined)}
-      onClose={onClose}
-      onSend={async (form) => {
-        const answer = await send(
-          "retype",
-          { id: page.id, version: version ?? known!.page.version },
-          { type: String(form.get("type")) },
-        );
-        if (answer.status === "done") return onDone(answer);
-        setError(answer.message);
-        if ("now" in answer && answer.now) setVersion(answer.now.version);
-      }}
-    >
-      {!asked && <p role="status">Wird geladen…</p>}
-      {known && (
-        <Select
-          label={`Typ von „${page.title}“`}
-          name="type"
-          options={known.types}
-          defaultValue={known.page.type}
-        />
-      )}
     </FormSheet>
   );
 }

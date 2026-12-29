@@ -37,7 +37,7 @@ const stateShape = {
   }),
   errorCode: z.enum(PAGE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Buketz. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: the workspace has no active page type. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. storage_limit_reached: the workspace has reached the limit of its storage, make room or ask an instance admin for a higher one, then request the same step again. internal: request the same step again.",
+      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Buketz. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: no longer used. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. storage_limit_reached: the workspace has reached the limit of its storage, make room or ask an instance admin for a higher one, then request the same step again. internal: request the same step again.",
   }),
   pageCount: z.int().nullable().meta({
     description:
@@ -102,8 +102,9 @@ export const pageImportSchema = z.object({
     description: "The page under which it goes, null for the top of the place.",
   }),
   defaultType: z.uuid().nullable().meta({
+    deprecated: true,
     description:
-      "Page type of the pages that name none or one without a counterpart. null, or a type that is not active any more: the first active one of the workspace.",
+      "As it was sent: the label, or the page type from before pages had labels, for pages that would get no label otherwise. null, or one that is not active any more: they get none.",
   }),
   keepOriginals: z.boolean().meta({
     description:
@@ -160,7 +161,7 @@ export const pageImportSchema = z.object({
       }),
       unmappedTypes: z.int().meta({
         description:
-          "Pages whose type has no counterpart, which get defaultType.",
+          "Pages with a label without a counterpart, which is left out.",
       }),
     })
     .nullable()
@@ -254,46 +255,59 @@ export const uploadedSchema = z.object({
   bytes: z.int(),
 });
 
-const typeEntryShape = {
+const labelEntryShape = {
   source: z.string().meta({
-    description: "The type as the front matter names it. Untrusted content.",
+    description:
+      "A label as the source names it, in labels of the front matter or of an archive of pages, or as its type. Untrusted content.",
+  }),
+  label: z.uuid().nullable().meta({
+    description:
+      "Id of an active label of the workspace. null: it is left out.",
   }),
   target: z.uuid().nullable().meta({
-    description:
-      "Id of an active page type of the workspace. null: the pages get defaultType.",
+    deprecated: true,
+    description: "Use label. The same as an entry of the catalog page-types.",
   }),
   decided: z.boolean().meta({
     description:
-      "false: nobody decided, the target is the only one of the same name.",
+      "false: nobody decided, the label is the only one of the same name.",
   }),
   pages: z.int().meta({ description: "Number of pages that name it." }),
 };
-export const PAGE_TYPE_FIELDS = Object.keys(typeEntryShape);
-export const pageTypeListQuerySchema = listQuery(
-  PAGE_TYPE_FIELDS,
-  PAGE_TYPE_FIELDS,
+export const IMPORT_LABEL_FIELDS = Object.keys(labelEntryShape);
+export const importLabelListQuerySchema = listQuery(
+  IMPORT_LABEL_FIELDS,
+  IMPORT_LABEL_FIELDS,
 );
-/** Of the types, the preview and the execution. */
+/** Of the labels, the preview and the execution. */
 export const pageImportNumberSchema = z.object({ number: z.int().min(1) });
 
 const MAX_DECISIONS = 1000;
+const mappingList = z
+  .array(
+    z.strictObject({
+      source: z.string().min(1).max(TYPE_MAX_LENGTH),
+      target: z.uuid().nullable().meta({
+        description:
+          "Id of an active label of the workspace. null: it is left out.",
+      }),
+    }),
+  )
+  .max(MAX_DECISIONS)
+  .optional();
 export const pageMappingChangeSchema = z.strictObject({
   version: versionField,
-  types: z
-    .array(
-      z.strictObject({
-        source: z.string().min(1).max(TYPE_MAX_LENGTH),
-        target: typeEntryShape.target,
-      }),
-    )
-    .max(MAX_DECISIONS)
-    .optional()
-    .meta({
-      description: `At most ${MAX_DECISIONS}. Types that are not named stay as they are.`,
-    }),
+  labels: mappingList.meta({
+    description: `At most ${MAX_DECISIONS}. Labels that are not named stay as they are.`,
+  }),
+  types: mappingList.meta({
+    deprecated: true,
+    description: "Use labels, which takes the same.",
+  }),
   defaultType: z.uuid().nullable().optional().meta({
+    deprecated: true,
     description:
-      "Id of an active page type, for pages that name no type or one without a counterpart. null for the first active one.",
+      "Id of an active label of the workspace, or of a page type from before, for pages that would get no label otherwise. null for none.",
   }),
   parentId: z.uuid().nullable().optional().meta({
     description:
@@ -326,11 +340,21 @@ const previewItemShape = {
     description:
       "Of the page, or the name of the file. Untrusted content of the source.",
   }),
+  sourceLabels: z.array(z.string()).meta({
+    description: "The labels that the source names. Untrusted content.",
+  }),
+  labels: z.array(z.uuid()).nullable().meta({
+    description:
+      "Ids of the labels it gets. null for a file, and when the source says nothing about labels: a new page gets none then, and one that is there keeps its own.",
+  }),
   sourceType: z.string().nullable().meta({
-    description: "The type that the front matter names. Untrusted content.",
+    deprecated: true,
+    description: "Use sourceLabels. The first of them.",
   }),
   type: z.uuid().nullable().meta({
-    description: "The page type it gets, null for a file.",
+    deprecated: true,
+    description:
+      "Use labels. The page type that stands for them, null for a file.",
   }),
   outcome: z.enum(PREVIEW_OUTCOMES).meta({
     description:
@@ -349,11 +373,11 @@ const previewItemShape = {
       z.object({
         field: z.enum(PAGE_IMPORT_CHANGES).meta({
           description:
-            "title is the name of a file. parent is the page above. content tells of any change of the text or the bytes.",
+            "title is the name of a file. parent is the page above. content tells of any change of the text or the bytes. type is deprecated and only appears in imports from before pages had labels, which have labels instead.",
         }),
         oldValue: z.string().nullable().meta({
           description:
-            "In Buketz: a title, or the id of a type or page. null for a content and for the top of the place.",
+            "In Buketz: a title, the id of a page, or the ids of labels, joined with commas. null for a content, for the top of the place and for no label.",
         }),
         newValue: z.string().nullable().meta({
           description:
@@ -494,8 +518,8 @@ export const pageExecutionSchema = z.strictObject({
     }),
 });
 
-const { number, kind, path, parent, title, sourceType, type } =
-  previewItemShape;
+const { number, kind, path, parent, title } = previewItemShape;
+const { sourceLabels, labels, sourceType, type } = previewItemShape;
 const { error, notes, noteCount } = previewItemShape;
 const executionItemShape = {
   number,
@@ -503,6 +527,8 @@ const executionItemShape = {
   path,
   parent,
   title,
+  sourceLabels,
+  labels,
   sourceType,
   type,
   result: z.enum(PAGE_EXECUTION_RESULTS).nullable().meta({
@@ -703,13 +729,13 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: `${IMPORT}/mapping`,
-    summary: "The page types of an import",
-    description: `Every type that the front matter of the pages names, once, with what it is in Buketz. A type goes to the only one of the same name until somebody decides otherwise. defaultType, parentId and keepOriginals are fields of the import. 409 until it was read. ${ownOnly}`,
+    summary: "The labels that an import names",
+    description: `Every label that the pages of the source name, once, with what it is in Buketz: those of labels in the front matter or in an archive of pages, without them its type as one label. A name goes to the only label of the same name until somebody decides otherwise, and one without a counterpart is left out. The import creates no labels. parentId and keepOriginals are fields of the import. 409 until it was read. ${ownOnly}`,
     params: pageImportParamsSchema,
-    query: pageTypeListQuerySchema,
+    query: importLabelListQuerySchema,
     responses: {
       200: z.object({
-        data: z.array(z.object(typeEntryShape).partial()),
+        data: z.array(z.object(labelEntryShape).partial()),
         ...pageShape,
       }),
     },

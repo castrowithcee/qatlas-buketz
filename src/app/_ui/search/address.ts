@@ -96,6 +96,7 @@ export const countText = ({ count, more }: SearchCount) =>
     ? `über ${SEARCH_MAX_COUNT.toLocaleString("de-DE")}`
     : count.toLocaleString("de-DE");
 
+export const LABEL = "etikett";
 export const PERIOD = "zeitraum";
 export const STATE = "zustand";
 export const ARCHIVED = "archiviert";
@@ -142,6 +143,7 @@ export function searchGroups({
   places,
   shared,
   people,
+  labels,
 }: SearchChoices): SearchGroup[] {
   const workspaceOf = (id: string) =>
     workspaces.length > 1
@@ -177,6 +179,21 @@ export function searchGroups({
       ],
     },
     { id: "person", name: "Person", icon: "account", options: people },
+    ...(labels.length > 0
+      ? [
+          {
+            id: LABEL,
+            name: "Etikett",
+            icon: "tag" as const,
+            options: labels.map(({ id, name, active, workspaceId }) => ({
+              id,
+              name,
+              detail: active ? undefined : "deaktiviert",
+              group: workspaceOf(workspaceId),
+            })),
+          },
+        ]
+      : []),
     {
       id: PERIOD,
       name: "Geändert",
@@ -267,6 +284,7 @@ export function searchFilter(
     place: filters.ort?.filter((id) => id !== SHARED),
     shared: filters.ort?.includes(SHARED),
     person: filters.person,
+    label: filters[LABEL],
     kind: kindsOf(tab, deleted),
     from: ago(period?.from),
     until: ago(period?.until),

@@ -205,6 +205,8 @@ export type Endpoint = {
   path: string;
   summary: string;
   description: string;
+  /** Still there for older clients, new ones use something else. */
+  deprecated?: true;
   params?: z.ZodObject;
   query?: z.ZodObject;
   /** "binary": the content of a file as it is, whatever its type. */

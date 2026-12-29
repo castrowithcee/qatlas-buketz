@@ -211,8 +211,6 @@ INSERT INTO app.task_status (workspace_id, name, position, category)
   SELECT id, 'Menge ${run}', 1000, 'open' FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 INSERT INTO app.label (workspace_id, name, position, color)
   SELECT id, 'Menge ${run}', 1000, 'blue' FROM app.workspace WHERE id IN (${list(Object.values(ws))});
-INSERT INTO app.page_type (workspace_id, name, position)
-  SELECT id, 'Menge ${run}', 1000 FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 INSERT INTO app.field_definition (workspace_id, name, type)
   SELECT id, 'Menge ${run}', 'number' FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
@@ -259,12 +257,11 @@ INSERT INTO app.task_history (task_id, workspace_id, field)
 SELECT app.append_change(tp.workspace_id, tp.project_id, 'task', tp.task_id, 'upsert', 1, NULL)
   FROM app.task_project tp WHERE tp.task_id IN (${list(Object.values(tasks))});
 BEGIN;
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version)
-  SELECT p.id, p.workspace_id, p.id, 1, 'x', t.id, 2 FROM app.project p
-    JOIN app.page_type t ON t.workspace_id = p.workspace_id AND t.name = 'Menge ${run}'
+INSERT INTO app.page (id, workspace_id, place_id, position, title, version)
+  SELECT p.id, p.workspace_id, p.id, 1, 'x', 2 FROM app.project p
    WHERE p.id IN (${list(Object.values(places))});
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, n, title, type_id, '' FROM app.page, generate_series(1, 2) n
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, n, title, '' FROM app.page, generate_series(1, 2) n
    WHERE id IN (${list(Object.values(places))});
 INSERT INTO app.page_state (page_id, workspace_id, revision, format, state)
   SELECT page_id, workspace_id, n, 1, '\\x0000'::bytea FROM app.page_head, generate_series(0, 1) n

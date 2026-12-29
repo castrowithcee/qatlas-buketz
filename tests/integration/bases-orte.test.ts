@@ -377,8 +377,8 @@ SELECT count(*) FROM app.place WHERE id = '${id}';`,
     expect(
       acting(
         "manager",
-        `INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
-  SELECT '${randomUUID()}', '${ws.own}', '${main}', 1, 'X', id, '${ids.manager}' FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1;`,
+        `INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+  VALUES ('${randomUUID()}', '${ws.own}', '${main}', 1, 'X', '${ids.manager}');`,
       ),
     ).toContain("takes no page");
   });

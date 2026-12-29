@@ -35,7 +35,6 @@ const sessions = {
 const token = createApiTokenValue();
 const workspace = randomUUID();
 const project = randomUUID();
-const type = randomUUID();
 const group = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
@@ -69,7 +68,7 @@ const api = (
     body: typeof body === "object" ? JSON.stringify(body) : body,
   });
 async function create(content: string): Promise<string> {
-  const page = { title: "Gemeinsam", type, content };
+  const page = { title: "Gemeinsam", content };
   const response = await api("POST", `/projects/${project}/pages`, page);
   const { id, ...rest } = (await response.json()) as { id: string };
   expect(response.status, JSON.stringify(rest)).toBe(201);
@@ -176,7 +175,6 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   VALUES ('${project}', '${workspace}', 'project', '${group}', ${role("project_editor")});
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
   VALUES ('${group}', '${workspace}', '${ids.grouped}');
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${workspace}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.agent}', 'gemeinsam ${run}', '${token.hash}', 'x');`,
   );
   expect(out).not.toContain("ERROR");
@@ -241,10 +239,10 @@ describe("a page that several have open", () => {
     const out = psqlSession(
       "postgres",
       `BEGIN;
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
-  VALUES ('${page}', '${workspace}', '${project}', 1, 'Alt', '${type}', '${ids.anna}');
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-  VALUES ('${page}', '${workspace}', 1, 'Alt', '${type}', 'alter Text', '${ids.anna}');
+INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+  VALUES ('${page}', '${workspace}', '${project}', 1, 'Alt', '${ids.anna}');
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by)
+  VALUES ('${page}', '${workspace}', 1, 'Alt', 'alter Text', '${ids.anna}');
 COMMIT;`,
     );
     expect(out).not.toContain("ERROR");

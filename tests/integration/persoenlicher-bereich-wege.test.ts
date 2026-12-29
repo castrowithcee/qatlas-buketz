@@ -35,7 +35,7 @@ import {
 import { baseUrl, filesScanned, psqlSession, waitFor } from "./stack";
 
 // Personal areas on the ways that lead beyond them: files that go with a page or are copied, the
-// stream of changes, open pages, bases, webhooks and the types of pages. The operations run against
+// stream of changes, open pages, bases, webhooks and the labels of pages. The operations run against
 // the runtime role through psql-db.ts, the rest over the API.
 vi.mock("@/lib/db", async () => import("./psql-db"));
 
@@ -498,34 +498,34 @@ describe("files and folders", () => {
   });
 });
 
-describe("a type that only a private page has", () => {
+describe("a label that only a private page has", () => {
   it("answers an admin like one that no page has", async () => {
-    const types = [randomUUID(), randomUUID()] as const;
-    admin(`INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
-  ('${types[0]}', '${ws.own}', 'Privat', 10, true), ('${types[1]}', '${ws.own}', 'Unbenutzt', 11, true);
+    const labels = [randomUUID(), randomUUID()] as const;
+    admin(`INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
+  ('${labels[0]}', '${ws.own}', 'Privat', 10, 'gray'), ('${labels[1]}', '${ws.own}', 'Unbenutzt', 11, 'gray');
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.admin}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.admin}';`);
     const page = await ok(
       call("member", "POST", `/personal-areas/${area}/pages`, {
         ...newPage(MARK),
-        type: types[0],
+        labels: [labels[0]],
       }),
       201,
     );
-    const path = `/workspaces/${ws.own}/catalogs/page-types`;
+    const path = `/workspaces/${ws.own}/catalogs/labels`;
     const { data } = await ok<{ data: Doc[] }>(
       call("admin", "GET", `${path}?limit=100&fields=id,name,active,version`),
     );
     const plain = ({ active, version }: Doc) => ({ active, version });
-    const listed = types.map((id) => data.find((it) => it.id === id)!);
+    const listed = labels.map((id) => data.find((it) => it.id === id)!);
     expect(plain(listed[0]!)).toEqual(plain(listed[1]!));
 
-    const removal = types.map((id) =>
-      acting("admin", `DELETE FROM app.page_type WHERE id = '${id}';`),
+    const removal = labels.map((id) =>
+      acting("admin", `DELETE FROM app.label WHERE id = '${id}';`),
     );
     expect(removal[0]).toBe(removal[1]);
     const changed = await Promise.all(
-      types.map((id) =>
+      labels.map((id) =>
         ok(
           call("admin", "PATCH", `${path}/${id}`, {
             version: 1,
@@ -536,7 +536,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.admin}';`);
     );
     expect(plain(changed[0]!)).toEqual(plain(changed[1]!));
     expect(await ok(call("member", "GET", `/pages/${page.id}`))).toMatchObject({
-      type: types[0],
+      labels: [labels[0]],
     });
   });
 });

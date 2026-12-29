@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { CATALOGS, type Catalog } from "@/lib/catalogs/rules";
 import {
+  EXPORTED_CATALOGS,
   WORKSPACE_EXPORT_FORMAT,
   WORKSPACE_EXPORT_FORMAT_VERSION,
+  type ExportedCatalog,
 } from "@/lib/export/workspace-format";
 import { baseExportSchema } from "@/lib/import/bases/format";
 import { HIDDEN_TARGET } from "@/lib/pages/format/types";
@@ -60,13 +61,13 @@ const instructionsField = z.string().meta({
 
 // The entries of the lists of the API, without the versions, which only a change needs.
 const catalogs = Object.fromEntries(
-  CATALOGS.map((name) => [
+  EXPORTED_CATALOGS.map((name) => [
     name,
     z.array(
       (catalogContracts[name].entry as z.ZodObject).omit({ version: true }),
     ),
   ]),
-) as Record<Catalog, z.ZodArray<z.ZodObject>>;
+) as Record<ExportedCatalog, z.ZodArray<z.ZodObject>>;
 
 const exportedProjectSchema = projectSchema
   .omit({
@@ -272,6 +273,7 @@ const exportedPageSchema = pageSchema
     teamspaceId: true,
     parentId: true,
     title: true,
+    labels: true,
     type: true,
     protection: true,
     createdOn: true,

@@ -45,6 +45,8 @@ export type PageImportKind = (typeof PAGE_IMPORT_KINDS)[number];
 /** What can differ between a page or file in Buketz and the source. */
 export const PAGE_IMPORT_CHANGES = [
   "title",
+  "labels",
+  /** Deprecated: only in previews and results from before pages had labels. */
   "type",
   "parent",
   "content",
@@ -103,5 +105,13 @@ export const isTypeName = (type: string): boolean =>
   type.length <= TYPE_MAX_LENGTH &&
   type.isWellFormed() &&
   !/\p{Cc}/u.test(type);
+
+const MAX_SOURCE_LABELS = 100;
+/** The names of labels that a source gives a page, each once, without those that no label can have. */
+export const sourceLabelNames = (names: readonly string[]): string[] =>
+  [...new Set(names.map((name) => name.trim()).filter(isTypeName))].slice(
+    0,
+    MAX_SOURCE_LABELS,
+  );
 /** Links without a target and notes that are kept per page, and duplicates per import. */
 export const MAX_KEPT_FINDINGS = 100;

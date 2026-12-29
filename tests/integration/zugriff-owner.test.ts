@@ -63,7 +63,6 @@ const limited = {
   elsewhere: createApiTokenValue(),
   read: createApiTokenValue(),
 };
-let pageType = "";
 
 const list = (values: string[]) => values.map((v) => `'${v}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
@@ -161,9 +160,6 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspa
     limitedRow("elsewhere", false, `ARRAY['${ws.other}']::uuid[], '{}'`),
     limitedRow("read", true, `ARRAY['${ws.own}']::uuid[], '{}'`),
   ].join(",")};`);
-  pageType = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
-  );
 });
 
 afterAll(() => {
@@ -240,7 +236,6 @@ describe("an owner without any membership in a place", () => {
     const page = await ok(
       await api("POST", `/projects/${alone}/pages`, "owner", {
         title: "Seite",
-        type: pageType,
       }),
       201,
     );

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import {
   controlService,
   expect,
@@ -36,20 +36,16 @@ const test = base.extend<{
   }>;
 }>({
   addPage: async ({ page, member }, provide) => {
-    const { project, workspace, userId } = member;
+    const { project, userId } = member;
     sql(
       `UPDATE app.project_member SET role_id = ${role("project_manager")} WHERE project_id = '${project.id}' AND user_id = '${userId}';`,
     );
     await member.signIn();
-    const type = psql(
-      "postgres",
-      `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-    );
     await provide(async (title = TITLE, parentId) => {
       const content = "# Regeln\n\nEin Anfang.";
       const response = await page.request.post(
         `/api/v1/projects/${project.id}/pages`,
-        { headers: headers(), data: { title, type, content, parentId } },
+        { headers: headers(), data: { title, content, parentId } },
       );
       expect(response.status(), await response.text()).toBe(201);
       const { id } = (await response.json()) as { id: string };
@@ -270,7 +266,7 @@ test("covers the pages below it, which lead to where the list is", async ({
     for (const change of [
       "Umbenennen",
       "Symbol ändern",
-      "Typ ändern",
+      "Eigenschaft hinzufügen",
       "Umhängen",
       "Unterseite anlegen",
       "Löschen",

@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { typeSql } from "@/lib/pages/page-types";
 import type { VersionConflict } from "@/lib/db/version";
 import { UUID } from "@/lib/pages/read";
 import { EXECUTION_SHOWN_SQL } from "../job";
@@ -96,15 +97,15 @@ export type PageImportSummary = {
   notes: number;
   /** Pages and files with a content that cannot be taken over. */
   errors: number;
-  /** Pages whose type has no counterpart. */
+  /** Pages with a label without a counterpart. */
   unmappedTypes: number;
 };
 
 /** What the preview says about one page or file. */
 type Result = {
   objectId: string | null;
-  /** The page type it gets, null for a file. */
-  type: string | null;
+  /** The labels it gets, null for a file and when the source says nothing about them. */
+  labels: string[] | null;
   changes: Difference[];
   /** An empty page of an interrupted import, which gets its content without being overwritten. */
   isUnfilled: boolean;
@@ -123,8 +124,12 @@ export type PagePreviewItem = {
   /** Number of the page above, null at the top of the import. */
   parent: number | null;
   title: string;
-  /** As the source calls it. */
+  /** As the source calls them. */
+  sourceLabels: string[];
+  /** Deprecated, see sourceLabels: the first of them. */
   sourceType: string | null;
+  /** Deprecated, see labels: the page type that stands for them. */
+  type: string | null;
   outcome: PreviewOutcome;
   /** Null unless it is different. */
   changedInBuketz: boolean | null;
@@ -158,10 +163,11 @@ function outcomeOf({
 }
 
 function resultOf(item: ComparedItem): StoredResult {
-  const { standing, objectId, type, changes, openLinks, openLinkCount } = item;
+  const { standing, objectId, labels, changes, openLinks, openLinkCount } =
+    item;
   return {
     objectId,
-    type,
+    labels,
     changes,
     isUnfilled: item.isUnfilled,
     openLinks,
@@ -194,7 +200,13 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
       const compared = await compareNext(client, place, done);
       await client.query(
         `UPDATE page_import_item i
-            SET outcome = r.outcome, result = r.result, object_version = r.version,
+            SET outcome = r.outcome, object_version = r.version,
+                -- With the deprecated type that stands for the labels.
+                result = r.result || jsonb_build_object('type', CASE WHEN i.kind = 'page' THEN ${typeSql(
+                  "i.workspace_id",
+                  `ARRAY(SELECT x.id::uuid FROM jsonb_array_elements_text(
+                     CASE WHEN jsonb_typeof(r.result->'labels') = 'array' THEN r.result->'labels' ELSE '[]' END) x (id))`,
+                )} END),
                 object_revision = r.revision, step = 'object', executed = NULL, problems = '[]',
                 overwrite = false, comparison = NULL
            FROM jsonb_to_recordset($2::jsonb)

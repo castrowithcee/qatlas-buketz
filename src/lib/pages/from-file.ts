@@ -28,7 +28,8 @@ export type FilePageDraft = {
   place: PagePlace;
   page: {
     title: string;
-    type: string;
+    labels?: string[];
+    type?: string | null;
     parentId: string | null;
     content: NewContent;
   };
@@ -53,14 +54,14 @@ async function readLimited(content: Readable): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
-/**
- * Reads the current version the actor sees and converts it. Without a type the page gets the first
- * active one of the workspace.
- */
+/** Reads the current version the actor sees and converts it. */
 export async function prepareFilePage(
   actor: Actor,
   fileId: string,
-  input: { type?: string; parentId?: string | null } = {},
+  input: Pick<
+    Partial<FilePageDraft["page"]>,
+    "labels" | "type" | "parentId"
+  > = {},
 ): Promise<{ status: "prepared"; draft: FilePageDraft } | FilePageRefusal> {
   const file = await getFile(actor, fileId, [
     "projectId",
@@ -114,8 +115,7 @@ export async function prepareFilePage(
       place,
       page: {
         title: split.title ?? titleFromName(name),
-        // createPage refuses the empty one when the workspace has no active type.
-        type: input.type ?? creation.types[0]?.id ?? "",
+        ...input,
         parentId: input.parentId ?? null,
         content: { ...converted.content, isCopy: true },
       },

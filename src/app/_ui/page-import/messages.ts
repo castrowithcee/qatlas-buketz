@@ -43,7 +43,8 @@ export const RESULT_LABELS: Record<PageExecutionResult, string> = {
 
 export const CHANGE_LABELS: Record<PageImportChange, string> = {
   title: "Titel",
-  type: "Seitentyp",
+  labels: "Etiketten",
+  type: "Etiketten",
   parent: "Oberseite",
   content: "Inhalt",
 };
@@ -68,7 +69,7 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
   parent_missing:
     "Die gewählte Oberseite gibt es nicht mehr. Wähle in der Zuordnung eine andere.",
   no_page_type:
-    "Der Workspace hat keinen aktiven Seitentyp. Lege einen an und versuche es erneut.",
+    "Dem Import fehlte eine Einstellung, die er nicht mehr braucht. Versuche es erneut.",
   place_archived:
     "Der Ort wurde während des Imports archiviert. Stelle ihn wieder her und setze den Import fort.",
   storage_limit_reached: STORAGE_LIMIT_MESSAGE,
@@ -89,7 +90,7 @@ const PROBLEM_TEXTS: Record<PageProblemCode, string> = {
   parent_trashed: "Die Seite darüber liegt im Papierkorb.",
   parent_missing: "Die Seite darüber kommt nicht mit.",
   cycle: "Die Seite läge unter sich selbst.",
-  invalid_type: "Der Seitentyp ist nicht mehr aktiv.",
+  invalid_type: "Ein Etikett ist nicht mehr aktiv.",
   invalid_title: "Der Titel oder Name ist nicht erlaubt.",
   trashed: "Sie ist inzwischen im Papierkorb.",
   conflict: "Jemand hat sie inzwischen geändert. Das bleibt so.",

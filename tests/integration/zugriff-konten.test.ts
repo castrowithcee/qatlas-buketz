@@ -564,12 +564,12 @@ INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, acco
 UPDATE app.project SET archived_at = now() WHERE id = '${archived}';
 INSERT INTO app.invitation (email, name, token_hash, expires_at, accepted_at) VALUES ('${paul.email}', '${paul.name}', '${token.hash}-alt', now(), now());
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT p.id::uuid, t.workspace_id, '${open}', 1, 'S', t.id
-      FROM app.page_type t, unnest(ARRAY[${list(Object.values(pages))}]) p (id) WHERE t.workspace_id = '${ws.id}'
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    SELECT p.id::uuid, '${ws.id}', '${open}', 1, 'S'
+      FROM unnest(ARRAY[${list(Object.values(pages))}]) p (id)
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 INSERT INTO app.idempotency_key (account_id, key, request_hash, response_status, response_body) VALUES
   ('${paul.id}', 'eigen', 'h', 200, '{"name":"${paul.name}"}'),
   ('${chief.id}', 'fremd', 'h', 200, '{"author":{"type":"agent","tokenName":"${paul.tokenName}","account":{"id":"${paul.id}","name":"${paul.name}"}}}');

@@ -89,11 +89,10 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ('${at.teamspace}', '${ws.own}', 'teamspace', '${ids.manager}', ${role("project_manager")}),
   ('${at.base}', '${ws.own}', 'base', '${ids.manager}', ${role("project_manager")}),
   ('${at.teamspace}', '${ws.own}', 'teamspace', '${ids.member}', ${role("project_editor")});
-INSERT INTO app.page (id, workspace_id, place_id, title, type_id, position)
-  SELECT '${at.page}', '${ws.own}', '${at.teamspace}', 'Seite', id, 1 FROM app.page_type
-   WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1;
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM app.page WHERE id = '${at.page}';
+INSERT INTO app.page (id, workspace_id, place_id, title, position)
+  VALUES ('${at.page}', '${ws.own}', '${at.teamspace}', 'Seite', 1);
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM app.page WHERE id = '${at.page}';
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position)
   VALUES ('${at.app}', '${ws.own}', '${at.base}', 'Erfassung', 1);
 COMMIT;`);

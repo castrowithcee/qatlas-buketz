@@ -58,8 +58,10 @@ export const pageArchiveManifestSchema = z.object({
       origin: z.uuid(),
       parent: pageId.nullable(),
       title: z.string(),
-      /** Name of the page type. */
+      /** Deprecated, see labels: the name of the first label, or of the page type that pages without one had. */
       type: z.string(),
+      /** Names of the labels. Missing in archives from before pages had labels, only then type counts. */
+      labels: z.array(z.string()).optional(),
       /** null: the stored content is broken, markdown and html are null then too. */
       content: pagePath("content\\.json").nullable(),
       /** Also null when the content is of a newer block format. */

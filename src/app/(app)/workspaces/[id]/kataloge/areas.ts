@@ -11,6 +11,5 @@ export const AREAS: Record<
     catalogs: ["statuses", "task-types", "project-statuses"],
   },
   etiketten: { title: "Etiketten", catalogs: ["labels"] },
-  seitentypen: { title: "Seitentypen", catalogs: ["page-types"] },
   synonyme: { title: "Synonyme", catalogs: [] },
 };
