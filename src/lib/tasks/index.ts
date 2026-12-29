@@ -95,9 +95,9 @@ export * from "./rules";
 export * from "./schedule";
 export * from "./search";
 export * from "./sections";
+export { resolveShortId } from "./resolve-short-id";
 export {
   parseShortId,
-  resolveShortId,
   selectByShortId,
   selectShortIds,
   toResolved,

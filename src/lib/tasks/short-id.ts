@@ -1,11 +1,10 @@
 import type { PoolClient } from "pg";
-import type { Actor } from "@/lib/auth/actor";
-import { withActingAccount } from "@/lib/db";
 
 /**
  * Short ids like WEB-12: the code of a project and the number the task has there. A task gets a number in
  * every project it comes into and keeps all of them, see app.task_number. Row level security shows a number
  * only to whoever sees its project and the task, so a hidden one is like one that does not exist.
+ * Without an import of the database: code that also runs in the browser reads from here.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,20 +140,6 @@ export function toResolved(
   return others.length > 0
     ? { status: "ambiguous", tasks }
     : { status: "found", task };
-}
-
-/** The one task that a short id leads to. */
-export function resolveShortId(
-  actor: Actor,
-  shortId: string,
-  scope?: ShortIdScope,
-): Promise<ResolvedShortId> {
-  return withActingAccount(actor, async (client) =>
-    toResolved(
-      (await selectByShortId(client, [shortId], scope)).get(shortId),
-      scope,
-    ),
-  );
 }
 
 /** The short ids of tasks as the actor sees them, by the ids. A hidden task has none. */
