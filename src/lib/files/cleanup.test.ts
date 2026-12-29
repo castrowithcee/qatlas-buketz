@@ -36,6 +36,22 @@ it("ends the uploads first, then deletes everything due in batches", async () =>
   expect(storage.removeStale).toHaveBeenCalled();
 });
 
+it("ends the files of the chat that nobody has sent, channel by channel", async () => {
+  query.mockClear();
+  const usual = query.getMockImplementation()!;
+  let channels = 2;
+  query.mockImplementation(async (text: string) => ({
+    rows: text.includes("purge_spare_chat_files")
+      ? [{ key: "", more: channels-- > 0 }]
+      : [],
+  }));
+  await cleanUpFiles();
+  query.mockImplementation(usual);
+  expect(
+    query.mock.calls.filter(([text]) => text.includes("purge_spare")),
+  ).toHaveLength(3);
+});
+
 it("keeps a content on the list that the storage did not delete, and goes on", async () => {
   storage.delete.mockImplementation(async (key: string) => {
     if (key === "007") throw new Error("storage says no");

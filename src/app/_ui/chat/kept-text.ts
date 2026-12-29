@@ -1,4 +1,5 @@
 import type { OwnText } from "../own-text";
+import type { PendingFile } from "./pending-files";
 
 /**
  * Text of the chat that the server does not have yet. It outlives the channel being closed and, in
@@ -7,6 +8,7 @@ import type { OwnText } from "../own-text";
  */
 const PREFIX = "buketz.unsent:chat:";
 const OUTGOING = "outgoing";
+const FILES = "files";
 
 /** What the storage did not take. */
 const memory = new Map<string, string>();
@@ -56,6 +58,8 @@ const nameIn = (threadId: string | null, name: string) =>
 /** Of what is on its way to a channel or thread. */
 export const outgoingIn = (threadId: string | null) =>
   nameIn(threadId, OUTGOING);
+/** Of what is attached to a message that is being written. */
+export const filesIn = (threadId: string | null) => nameIn(threadId, FILES);
 
 /** What was begun for a channel or thread, or for the change of a message or reply. */
 export function draftOf(
@@ -91,6 +95,7 @@ export function takeChatTexts(accountId: string, channelId: string): OwnText[] {
       const name = key.slice(start.length);
       const text = readKept(accountId, channelId, name) ?? "";
       writeKept(accountId, channelId, name, null);
+      if (name.endsWith(FILES)) return [];
       return name.endsWith(OUTGOING)
         ? readOutgoing(text).map(({ body }) => body)
         : text;
@@ -99,12 +104,21 @@ export function takeChatTexts(accountId: string, channelId: string): OwnText[] {
     .map((text) => ({ label: "Nachricht", text }));
 }
 
-type Kept = { id: string; body: string; at: string };
+type Kept = { id: string; body: string; at: string; files: PendingFile[] };
 
-export function readOutgoing(text: string): Kept[] {
+function readList<T>(text: string): T[] {
   try {
-    return JSON.parse(text) as Kept[];
+    return JSON.parse(text) as T[];
   } catch {
     return [];
   }
 }
+
+export const readFiles = readList<PendingFile>;
+
+export const readOutgoing = (text: string): Kept[] =>
+  readList<Omit<Kept, "files"> & Partial<Kept>>(text).map((one) => ({
+    ...one,
+    // Kept by a page from before there were any.
+    files: one.files ?? [],
+  }));

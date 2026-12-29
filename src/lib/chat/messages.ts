@@ -3,8 +3,9 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { isComment } from "@/lib/tasks/rules";
+import { attachChatFiles, holdPlaceOfChat, mayAttachChatFiles } from "./files";
 import { readChatText, storeChatLinks } from "./links";
-import type { ChatNotifyLevel } from "./rules";
+import { CHAT_FILES_MAX, type ChatNotifyLevel } from "./rules";
 import {
   CHANNEL_COUNTS,
   CHANNEL_TABLES,
@@ -14,6 +15,7 @@ import {
   READ_COLUMNS,
   selectChannel,
   selectMessage,
+  UUID,
   versionConflict,
   type ChatChannel,
   type ChatMessage,
@@ -356,27 +358,46 @@ export type WriteChatMessageResult =
   | { status: "created"; message: ChatMessage }
   /** The actor has written it here before. As it is now, which may be changed or deleted. */
   | { status: "existing"; message: ChatMessage }
-  /** id_taken: some other message has it. Nothing tells which. */
-  | { status: "invalid_body" | "id_taken" }
+  | {
+      status:
+        | "invalid_body"
+        /** Some other message has it. Nothing tells which. */
+        | "id_taken"
+        /** Too many, or not all of them are different own files of the channel that hang on no message yet. */
+        | "invalid_files";
+    }
   | Closed;
 export type WriteChatReplyResult =
   | WriteChatMessageResult
   /** What it replies to is a reply itself. */
   | { status: "is_reply" };
 
+export type NewChatMessage = {
+  id: string;
+  /** May be empty with files. */
+  body: string;
+  /** Ids of files that were uploaded for the channel, see files.ts. */
+  files?: string[];
+};
+
 async function write(
   actor: Actor,
   workspaceId: string,
   { channelId, threadId }: Place,
-  { id, body }: { id: string; body: string },
+  { id, body, files = [] }: NewChatMessage,
 ): Promise<WriteChatReplyResult> {
   if (!mayExist(actor, workspaceId, channelId, threadId ?? channelId)) {
     return { status: "not_found" };
   }
-  if (!isComment(body)) return { status: "invalid_body" };
+  if (!(isComment(body) || (body === "" && files.length > 0))) {
+    return { status: "invalid_body" };
+  }
+  if (files.length > CHAT_FILES_MAX || !files.every((file) => UUID.test(file)))
+    return { status: "invalid_files" };
   return withActingAccount<WriteChatReplyResult>(actor, async (client) => {
     // Before the channel is held, as nobody else writes there meanwhile.
     const named = await readChatText(client, workspaceId, body);
+    if (files.length > 0) await holdPlaceOfChat(client, channelId);
     const state = await holdChannel(client, workspaceId, channelId);
     if (state === "not_found") return { status: state };
     if (threadId !== null) {
@@ -392,6 +413,13 @@ async function write(
       return { status: "existing", message: before };
     }
     if (state !== "open") return { status: state };
+    // Nobody else attaches one while the channel is held.
+    if (
+      files.length > 0 &&
+      !(await mayAttachChatFiles(client, channelId, files))
+    ) {
+      return { status: "invalid_files" };
+    }
     const { rows } = await client.query<{ written: boolean }>(
       threadId === null
         ? "SELECT app.write_chat_message($1, $2, $3) AS written"
@@ -402,6 +430,7 @@ async function write(
     if (named.links.length + named.mentions.length > 0) {
       await storeChatLinks(client, id, named);
     }
+    if (files.length > 0) await attachChatFiles(client, id, files);
     const message = (await selectMessage(client, channelId, id))!;
     return { status: "created", message };
   });
@@ -412,7 +441,7 @@ export const writeChatMessage = (
   actor: Actor,
   workspaceId: string,
   channelId: string,
-  message: { id: string; body: string },
+  message: NewChatMessage,
 ) =>
   write(
     actor,
@@ -430,7 +459,7 @@ export const writeChatReply = (
   workspaceId: string,
   channelId: string,
   threadId: string,
-  reply: { id: string; body: string },
+  reply: NewChatMessage,
 ): Promise<WriteChatReplyResult> =>
   write(actor, workspaceId, { channelId, threadId }, reply);
 
@@ -440,7 +469,9 @@ export type ChatMessageRefusal =
       status:
         | "forbidden"
         /** There is nothing left to change. */
-        | "already_deleted";
+        | "already_deleted"
+        /** Without a text only a message with files stands. */
+        | "invalid_body";
     }
   | VersionConflict;
 
@@ -477,6 +508,9 @@ async function amendMessage(
     if (message.deletedAt !== null) return { status: "already_deleted" };
     const conflict = versionConflict(message, version);
     if (conflict) return conflict;
+    if (body === "" && message.files.length === 0) {
+      return { status: "invalid_body" };
+    }
     if (body === message.body) return { status: "amended", message };
     await client.query("SELECT app.change_chat_message($1, $2)", [
       messageId,
@@ -491,11 +525,9 @@ async function amendMessage(
 }
 
 export type ChangeChatMessageResult =
-  | { status: "changed"; message: ChatMessage }
-  | { status: "invalid_body" }
-  | ChatMessageRefusal;
+  { status: "changed"; message: ChatMessage } | ChatMessageRefusal;
 
-/** Gives an own message or reply another text. The one before is not kept. */
+/** Gives an own message or reply another text. The one before is not kept, its files stay. */
 export async function changeChatMessage(
   actor: Actor,
   workspaceId: string,
@@ -503,7 +535,9 @@ export async function changeChatMessage(
   messageId: string,
   input: { body: string; version: number },
 ): Promise<ChangeChatMessageResult> {
-  if (!isComment(input.body)) return { status: "invalid_body" };
+  if (!isComment(input.body) && input.body !== "") {
+    return { status: "invalid_body" };
+  }
   const result = await amendMessage(
     actor,
     workspaceId,
@@ -520,8 +554,8 @@ export type DeleteChatMessageResult =
   { status: "deleted"; message: ChatMessage } | ChatMessageRefusal;
 
 /**
- * Deletes the text and the reactions for good and leaves an entry without them, whose thread goes
- * on. For whoever wrote the message or reply and whoever manages the channel.
+ * Deletes the text, the reactions and the files for good and leaves an entry without them, whose
+ * thread goes on. A file that was copied to a place stays there. For whoever wrote the message or reply and whoever manages the channel.
  */
 export async function deleteChatMessage(
   actor: Actor,

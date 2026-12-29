@@ -4,6 +4,7 @@ import {
   CHAT_CHANNEL_DESCRIPTION_MAX_LENGTH,
   CHAT_CHANNEL_KINDS,
   CHAT_CHANNEL_NAME_MAX_LENGTH,
+  CHAT_FILES_MAX,
   CHAT_LINK_KINDS,
   CHAT_LINK_TARGETS_MAX,
   CHAT_LINKS_MAX,
@@ -16,7 +17,8 @@ import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { actorSchema, taskParamsSchema } from "./aufgaben";
+import { actorSchema, scanStatusSchema, taskParamsSchema } from "./aufgaben";
+import { FILE_UPLOAD_BODY, fileCreationQuerySchema } from "./dateien";
 import {
   nextCursor,
   pageParamsSchema,
@@ -291,6 +293,29 @@ const chatLinkSchema = z.object({
     description: "Whether it is the task that was made from the message.",
   }),
 });
+const writtenFileShape = {
+  id: z.uuid(),
+  contentType: z.string().meta({
+    description:
+      "Determined by the server from the content, application/octet-stream when it is not clearly a known type.",
+  }),
+  size: z.int().meta({ description: "In bytes." }),
+  scanStatus: scanStatusSchema.meta({
+    description:
+      "pending: the virus scan has no result yet, and only whoever uploaded the file gets its content. clean: scanned without a finding. unscanned: usable, but not known to be clean. blocked: malware, nobody gets the content.",
+  }),
+  hasPreview: z.boolean().meta({
+    description:
+      "Whether it is a picture that is released: GET /api/v1/files/{fileId}/content with disposition inline shows it to everybody who may read the message.",
+  }),
+};
+const messageFileSchema = z.object({
+  ...writtenFileShape,
+  name: z.string().meta({
+    description: "As uploaded. Untrusted, never use it as a path unchecked.",
+  }),
+});
+const writtenFileSchema = z.object(writtenFileShape);
 const messageShape = {
   id: z.uuid().meta({ description: "Chosen by the client that wrote it." }),
   threadId: z.uuid().nullable().meta({
@@ -316,7 +341,7 @@ const messageShape = {
     .meta({ description: "Needed to change or delete the message." }),
   revision: z.int().meta({
     description:
-      "Goes up with everything that happens to the message, also with its replies, reactions and the task that is made from it, which the version does not count. Of two copies the one with the higher revision is newer.",
+      "Goes up with everything that happens to the message, also with its replies, reactions, the task that is made from it and the scan of its files, which the version does not count. Of two copies the one with the higher revision is newer.",
   }),
   thread: threadSummarySchema.nullable().meta({
     description:
@@ -339,13 +364,19 @@ export const chatMessageSchema = z.object({
     .string()
     .nullable()
     .meta({
-      description: `Markdown, null for a deleted message. Untrusted content, sanitize it before rendering. A link to ${MENTION_PREFIX}<account id> mentions that account, its text is not checked.`,
+      description: `Markdown, null for a deleted message, may be empty for one with files. Untrusted content, sanitize it before rendering. A link to ${MENTION_PREFIX}<account id> mentions that account, its text is not checked.`,
     }),
+  files: z.array(messageFileSchema).meta({
+    description:
+      "In the order in which they were attached. For everybody who may read the message, their content is at GET /api/v1/files/{fileId}/content. With the message they are gone. In the channel of a project or teamspace they are files of that place: they stay there, and one that is deleted or out of reach by now is left out here.",
+  }),
 });
-const writtenChatMessageSchema = z.object(messageShape).meta({
-  description:
-    "The message without its text, because answers to writes are kept for a day.",
-});
+const writtenChatMessageSchema = z
+  .object({ ...messageShape, files: z.array(writtenFileSchema) })
+  .meta({
+    description:
+      "The message without its text and the names of its files, because answers to writes are kept for a day.",
+  });
 export const CHAT_MESSAGE_FIELDS = Object.keys(chatMessageSchema.shape);
 const messageList = listQuery(CHAT_MESSAGE_FIELDS, CHAT_MESSAGE_FIELDS);
 export const chatMessageListQuerySchema = messageList
@@ -368,7 +399,7 @@ export const chatMessageChangesQuerySchema = z.strictObject({
   ...listParams,
 });
 const messageBody = z.string().meta({
-  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread and is told of it, see PUT ${CHANNEL}/notifications. What the text names comes back in links.`,
+  description: `Markdown in the form of a comment, at most ${COMMENT_MAX_LENGTH} characters. Empty only for a message with files. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread and is told of it, see PUT ${CHANNEL}/notifications. What the text names comes back in links.`,
 });
 export const chatMessageCreationSchema = z.strictObject({
   id: z.uuid().meta({
@@ -376,7 +407,32 @@ export const chatMessageCreationSchema = z.strictObject({
       "A new random UUID. Sending the same one again never writes a second message.",
   }),
   body: messageBody,
+  files: z
+    .array(z.uuid())
+    .default([])
+    .meta({
+      description: `At most ${CHAT_FILES_MAX} ids of files that the account has uploaded for this channel with POST ${CHANNEL}/files, each once and only in one message. Any other id answers 400, whatever is behind it.`,
+    }),
 });
+export const chatFileParamsSchema = chatChannelParamsSchema.extend({
+  fileId: z.uuid(),
+});
+export const chatFileCopySchema = z
+  .strictObject({
+    projectId: z.uuid().optional().meta({ description: "The target project." }),
+    teamspaceId: z
+      .uuid()
+      .optional()
+      .meta({ description: "The target teamspace." }),
+    folderId: z.uuid().nullable().default(null).meta({
+      description: "A folder of that place, null for its top.",
+    }),
+  })
+  .refine(
+    ({ projectId, teamspaceId }) =>
+      (projectId === undefined) !== (teamspaceId === undefined),
+    "Send one of 'projectId' and 'teamspaceId'.",
+  );
 export const chatMessageChangeSchema = z.strictObject({
   version: versionField,
   body: messageBody,
@@ -785,7 +841,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGES}/changes`,
     summary: "What happened in a chat channel since a cursor",
-    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
+    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, or one of whose files the virus scan has released or blocked, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -806,11 +862,39 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: MESSAGES,
     summary: "Write a message in a chat channel",
-    description: `${IN_IT} 201 for a new message. When the account has written a message with this id here before, 200 with that one, which may be changed or deleted meanwhile, and nothing happens. An id that any other message has answers 409. ${IN_PERSON}`,
+    description: `With a text, with files or with both. ${IN_IT} 201 for a new message. When the account has written a message with this id here before, 200 with that one, which may be changed or deleted meanwhile, and nothing happens. An id that any other message has answers 409. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatMessageCreationSchema,
     responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
     errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${CHANNEL}/files`,
+    summary: "Upload a file for a message of a chat channel",
+    description: `Then send a message or reply with its id. Until then only the account knows of it, and after a day it is gone. ${FILE_UPLOAD_BODY} The file is scanned for malware first: until then only the account gets its content, and everybody who may read the message sees its name with the scanStatus pending. When the scan is done, the message comes with the changes of the channel. The file lies in no place: it is in no list, search or trash of files, and goes with its message. In the channel of a project or teamspace sending it makes it a file of that place instead, in the folder 'Chat' at its top, which is made when it is missing. ${IN_IT} ${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: fileCreationQuerySchema,
+    body: "binary",
+    responses: {
+      201: writtenFileSchema.meta({
+        description:
+          "The file without its name, because answers to writes are kept for a day.",
+      }),
+    },
+    errors: [409, 413, 507],
+  },
+  {
+    method: "POST",
+    path: `${CHANNEL}/files/{fileId}/copy`,
+    summary: "Copy a file of a chat channel into a project or teamspace",
+    description: `Not in the channel of a project or teamspace, whose files lie in a place already and answer 404 here. For everybody who may read the message of the file and edit in the target, which lies in the same workspace and is not archived. The copy is a new file of the account in that place, for everybody there, and stays when the message is deleted. A file that the virus scan has not released answers 409. 503 when the storage fails, and then nothing was created. ${HIDDEN} ${IN_PERSON}`,
+    params: chatFileParamsSchema,
+    body: chatFileCopySchema,
+    responses: {
+      201: z.object({ id: z.uuid().meta({ description: "Id of the copy." }) }),
+    },
+    errors: [409, 503, 507],
   },
   {
     method: "GET",
@@ -824,7 +908,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: MESSAGE,
     summary: "Change an own message",
-    description: `Or an own reply. Only for whoever wrote it. The text before is not kept. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    description: `Or an own reply. Only for whoever wrote it. The text before is not kept, and the files stay as they are. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     body: chatMessageChangeSchema,
     responses: { 200: writtenChatMessageSchema },
@@ -835,7 +919,7 @@ export const chatEndpoints: Endpoint[] = [
     path: MESSAGE,
     right: "delete",
     summary: "Delete a message",
-    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text, reactions, links and mentions are gone at once and for good, the message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
+    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text, reactions, links, mentions and files are gone at once and for good, but what lies in a project or teamspace stays there. The message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     responses: { 200: writtenChatMessageSchema },
     versioned: true,
@@ -933,7 +1017,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${REPLIES}/changes`,
     summary: "What happened to the replies to a message since a cursor",
-    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, or that a task was made from, or one of whose files the virus scan has released or blocked, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -1032,7 +1116,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${MESSAGE}/task`,
     summary: "Make a task from a message",
-    description: `Or from a reply, whoever wrote it. The task has the first line of the text as its title, and in its description the text and a link to the message, which only leads there for whoever may read the channel. It gets the first open status and the default values of the project. From then on the message names it in links, for whoever does not see it without access. Its text, version and time of the last edit stay. A message has one such task that is not in the trash: for another one the answer is 409 task_exists, with the task when the account sees it. It has to be able to edit in the project, otherwise 403, and a project that it does not see answers 400. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    description: `Or from a reply, whoever wrote it. The task has the first line of the text as its title, without a text the name of the first file, and in its description the text and a link to the message, which only leads there for whoever may read the channel. The files stay with the message. It gets the first open status and the default values of the project. From then on the message names it in links, for whoever does not see it without access. Its text, version and time of the last edit stay. A message has one such task that is not in the trash: for another one the answer is 409 task_exists, with the task when the account sees it. It has to be able to edit in the project, otherwise 403, and a project that it does not see answers 400. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     body: chatTaskCreationSchema,
     responses: {

@@ -50,6 +50,11 @@ describe("a token", () => {
       chat.readChatThread(agent, ws, id, id, 1),
       chat.setChatReaction(agent, ws, id, id, { emoji: "👍", reacted: true }),
       chat.createTaskFromChatMessage(agent, ws, id, id, id),
+      chat.beginChatFile(agent, ws, id, { name: "x", size: null }),
+      chat.prepareChatFileCopy(agent, {
+        ...{ workspaceId: ws, channelId: id, fileId: id },
+        target: { kind: "project", id, folderId: null },
+      }),
       chat.hideChatChannel(agent, ws, id, true),
       chat.setChatNotify(agent, ws, id, "muted"),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),
@@ -76,10 +81,26 @@ it("refuses a text that would be no comment either, before the database is asked
     expect(await chat.writeChatReply(person, ws, id, id, { id, body })).toEqual(
       { status: "invalid_body" },
     );
+    // Whether there are files that can stand without a text only the database knows.
+    if (body === "") continue;
     expect(
       await chat.changeChatMessage(person, ws, id, id, { version: 1, body }),
     ).toEqual({ status: "invalid_body" });
   }
+  expect(withActingAccount).not.toHaveBeenCalled();
+});
+
+it("refuses more than ten files and what is no id, before the database is asked", async () => {
+  const [ws, id] = [randomUUID(), randomUUID()];
+  const person = { accountId: randomUUID() };
+  for (const files of [Array.from({ length: 11 }, () => randomUUID()), ["x"]]) {
+    expect(
+      await chat.writeChatMessage(person, ws, id, { id, body: "", files }),
+    ).toEqual({ status: "invalid_files" });
+  }
+  expect(
+    await chat.beginChatFile(person, ws, id, { name: "a/b", size: 1 }),
+  ).toEqual({ status: "invalid_file_name" });
   expect(withActingAccount).not.toHaveBeenCalled();
 });
 

@@ -987,8 +987,18 @@ describe("whoever is gone", () => {
       ),
     ).toMatchObject({ body: "Hallo", author: { account: gone } });
     expect(await write(by(erika), id)).toEqual(READ_ONLY);
+    const file = randomUUID();
+    const key = randomBytes(16).toString("hex");
+    admin(`BEGIN;
+INSERT INTO app.file (id, workspace_id, channel_id, name) VALUES ('${file}', '${ws.own}', '${id}', 'Foto.png');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at)
+  VALUES ('${file}', '${ws.own}', 1, 'Foto.png', 'image/png', 4, repeat('0', 64), '${key.slice(0, 2)}/${key.slice(2, 4)}/${key}', 'clean', now());
+INSERT INTO app.chat_message_file (file_id, channel_id, message_id, place)
+  SELECT '${file}', '${id}', m.id, 1 FROM app.chat_message m WHERE m.channel_id = '${id}' AND m.position = 1;
+COMMIT;`);
     await purgeChatChannels(() => false);
     expect(await texts(by(erika), id)).toHaveLength(2);
+    expect(sql(`SELECT count(*) FROM app.file WHERE id = '${file}'`)).toBe("1");
 
     // With the second account nobody is left who could ever read it.
     expect(account("delete", erika)).toBe("deleted");
@@ -997,6 +1007,7 @@ describe("whoever is gone", () => {
       sql(`SELECT (SELECT count(*) FROM app.chat_channel WHERE id = '${id}'), (SELECT count(*) FROM app.chat_message WHERE channel_id = '${id}'),
   (SELECT count(*) FROM app.chat_direct_member WHERE channel_id = '${id}'), (SELECT count(*) FROM app.chat_head WHERE channel_id = '${id}')`),
     ).toBe("0|0|0|0");
+    expect(sql(`SELECT count(*) FROM app.file WHERE id = '${file}'`)).toBe("0");
     expect(
       sql(
         `SELECT count(*) FROM app.audit_entry a WHERE to_jsonb(a)::text LIKE '%${id}%'`,

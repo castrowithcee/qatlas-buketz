@@ -43,6 +43,7 @@ export function EditMessage({
   const [problem, setProblem] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const canSave = Boolean(written.text.trim()) || message.files.length > 0;
   useEffect(() => {
     const text = field.current;
     if (!text) return;
@@ -57,7 +58,7 @@ export function EditMessage({
   }
   async function save() {
     const body = written.markdown();
-    if (isBusy || !body.trim()) return;
+    if (isBusy || !canSave) return;
     if (!conflict && !written.isChanged()) return end();
     setBusy(true);
     setProblem(null);
@@ -94,14 +95,14 @@ export function EditMessage({
         void save();
       }}
     >
-      {conflict?.body && (
+      {conflict && conflict.body !== null && (
         <div className="flex flex-col gap-1">
           <Notice tone="error">
             Die Nachricht wurde inzwischen geändert. Speichern ersetzt diese
             Fassung:
           </Notice>
           <p className="border-line rounded-box border p-2 text-sm wrap-anywhere whitespace-pre-wrap">
-            {toShown(conflict.body).text}
+            {toShown(conflict.body).text || "Ohne Text"}
           </p>
         </div>
       )}
@@ -119,11 +120,7 @@ export function EditMessage({
       </div>
       {problem && <Notice tone="error">{problem}</Notice>}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          look="primary"
-          disabled={isBusy || !written.text.trim()}
-        >
+        <Button type="submit" look="primary" disabled={isBusy || !canSave}>
           Speichern
         </Button>
         <Button onClick={end}>Abbrechen</Button>

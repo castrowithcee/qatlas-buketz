@@ -46,5 +46,7 @@ export const CHAT_LINK_KINDS = [
 export type ChatLinkKind = (typeof CHAT_LINK_KINDS)[number];
 /** So many different ones of a message count. The rest is nothing but text. */
 export const CHAT_LINKS_MAX = 20;
+/** So many files a message takes, as the database checks. */
+export const CHAT_FILES_MAX = 10;
 /** So many targets one call looks up. */
 export const CHAT_LINK_TARGETS_MAX = 100;
