@@ -19,7 +19,14 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { createWorkspace, listAllWorkspaces } from "@/lib/workspaces";
 import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
 import { withTransaction } from "./psql-db";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  compose,
+  databaseSession,
+  psql,
+  psqlSession,
+  waitFor,
+} from "./stack";
 
 // The operations run against the runtime role through psql-db.ts. The check of the session in front
 // of them is that of the whole administration and covered by auth.test.ts; the database checks the
@@ -1025,8 +1032,20 @@ COMMIT;
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${randomUUID()}', '${ws.id}', 'Geheimgruppe ${run}');
 INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
   VALUES ('geheim-${run}@buketz.test', 'geheim-${run}', now() + interval '1 day', '${ws.id}', ${role("member")});`);
-    expect((await listed(boss, ws.id)).bytes).toBeNull();
-    admin(`SELECT app.refresh_workspace_usage('${ws.id}');`);
+    // Nothing is calculated for a workspace that somebody holds, and what the worker did before is taken back.
+    const holding = databaseSession();
+    const lock = `hashtextextended('workspace-usage:${ws.id}', 0)`;
+    try {
+      await holding.run(`SELECT pg_advisory_lock(${lock});
+DELETE FROM app.workspace_usage WHERE workspace_id = '${ws.id}';`);
+      expect((await listed(boss, ws.id)).bytes).toBeNull();
+      const out = await holding.run(
+        `SELECT app.refresh_workspace_usage('${ws.id}');`,
+      );
+      expect(out).not.toContain("ERROR");
+    } finally {
+      await holding.end();
+    }
 
     await lockAccount(as(boss), locked.id);
     expect((await listed(boss, ws.id)).members).toBe(5);
