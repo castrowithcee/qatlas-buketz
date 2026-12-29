@@ -22,6 +22,7 @@ import { reportServices } from "@/lib/instance-overview/report";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
+import { tellPageReviews } from "@/lib/notifications/page-reviews";
 import { announcePushKey } from "@/lib/notifications/push/deliver";
 import { PUSH_JOB } from "@/lib/notifications/push/job";
 import { tellTokenExpiry } from "@/lib/notifications/token-expiry";
@@ -321,6 +322,7 @@ async function main(): Promise<void> {
     maintainSearchIndex(),
     watchDates("deadline reminders", tellDeadlines),
     watchDates("reminders of tokens that end", tellTokenExpiry),
+    watchDates("reminders of pages to check again", tellPageReviews),
     watchDates("dates of rules", raiseDueAutomations),
     carryOut("carrying out rules", carryOutNextRun),
     carryOut("bases on public pages", makeNextPublicBase),

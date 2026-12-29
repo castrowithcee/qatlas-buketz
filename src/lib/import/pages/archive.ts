@@ -121,6 +121,7 @@ async function readPages(
       type,
       labels,
       symbol,
+      review,
     }: PageArchiveManifest["pages"][number],
     { json, ...read }: ArchivePage,
     path: string | null,
@@ -134,6 +135,7 @@ async function readPages(
     title: normalizePageTitle(title)!,
     labels: labelsOf(type, labels),
     symbol,
+    review,
     ...read,
   });
   const failed: Item[] = [];

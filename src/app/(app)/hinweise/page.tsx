@@ -20,6 +20,7 @@ export default async function NotificationsPage({
   return (
     <NotificationList
       key={String(unread)}
+      accountId={actor.accountId}
       unreadOnly={unread}
       first={await notificationPage(actor, null, unread)}
     />
