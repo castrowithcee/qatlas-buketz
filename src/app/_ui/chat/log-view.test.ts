@@ -73,6 +73,17 @@ describe("the view of a long list", () => {
     expect(drawn(rows).length).toBeLessThan(150);
   });
 
+  it("does not take somebody back to the end who has just scrolled away", () => {
+    const rows = keysOf(1, 400);
+    const { view, box, show } = listOf(evenly(40));
+    view.go("end");
+    show(rows);
+    box.scrollTop = -300;
+    // Something is drawn before the browser tells of the scrolling.
+    show(rows);
+    expect(box.scrollTop).toBe(-300);
+  });
+
   it("holds what is read when something comes below, grows or is let go", () => {
     const heights = evenly(40);
     const rows = keysOf(201, 400);

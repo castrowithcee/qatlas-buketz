@@ -194,7 +194,8 @@ export function createLogView(): LogControl {
     if (goal === "end" && isReached) scrollTo(0);
     if (!isReached) {
       const now = anchor && distance(anchor.key);
-      if (isStuck && isComplete) scrollTo(0);
+      // Somebody may have scrolled away already, which the browser tells only with the next frame.
+      if (isStuck && isComplete && -box.scrollTop < AT_END) scrollTo(0);
       else if (now !== null && Math.abs(now - anchor!.distance) > 0.5) {
         scrollTo(-box.scrollTop + now - anchor!.distance);
       }
