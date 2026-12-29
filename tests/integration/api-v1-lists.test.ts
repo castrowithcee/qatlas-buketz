@@ -866,6 +866,7 @@ describe("token page", () => {
   function create(name: string, headers: Record<string, string>) {
     const body = new FormData();
     body.append("_1_name", name);
+    body.append("_1_scope", "all");
     body.append("0", '[null,"$K1"]');
     return callPage("createTokenAction", body, headers);
   }

@@ -75,6 +75,7 @@ async function create(
   const result = await createApiToken(as(who), {
     ...{ name, readOnly: false },
     ...{ workspaceIds: [], projectIds: [], teamspaceIds: [], baseIds: [] },
+    allWorkspaces: !Object.keys(choice).some((key) => key.endsWith("Ids")),
     ...choice,
   });
   if (result.status !== "created") throw new Error(result.status);
