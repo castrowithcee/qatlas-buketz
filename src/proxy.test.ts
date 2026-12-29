@@ -194,6 +194,7 @@ describe("with a second domain for HTML files", () => {
       "/anmelden",
       "/konto",
       "/api/v1/me",
+      "/mcp",
       "/api/html-pages/f",
       "/html/x",
       "/s/x",
@@ -442,6 +443,7 @@ describe("limits", () => {
       "/api/auth/get-session",
       "/api/auth/sign-in/email",
       "/api/v1/me",
+      "/mcp",
     ]) {
       expect(passed(await ask(path)), path).toBe(true);
     }
@@ -654,6 +656,7 @@ describe("the domain of a teamspace", () => {
       "/api/none",
       "/api/auth/get-session",
       "/api/v1/me",
+      "/mcp",
       "/collab/pages/x",
       "/sw.js",
       "/manifest.webmanifest",
@@ -726,7 +729,13 @@ describe("the domain of a teamspace", () => {
       { host: ended, "x-forwarded-host": "fremd.test" },
       { host: docs, "x-forwarded-host": ended },
     ] as Record<string, string>[]) {
-      for (const path of [...ALLOWED, "/anmelden", "/api/v1/me", "/konto"]) {
+      for (const path of [
+        ...ALLOWED,
+        "/anmelden",
+        "/api/v1/me",
+        "/mcp",
+        "/konto",
+      ]) {
         await nothing(await ask(path, headers), JSON.stringify(headers));
       }
     }
@@ -746,6 +755,7 @@ describe("the domain of a teamspace", () => {
         "/konto",
         "/api/health",
         "/api/v1/me",
+        "/mcp",
         publicSharePath(TOKEN),
         guestBoardPath(ID),
       ]) {
@@ -781,7 +791,7 @@ describe("the domain of a teamspace", () => {
   it("and the second domain for HTML files never show what the other one has", async () => {
     const paths = [
       ...[...ALLOWED, publicSharePath(TOKEN), appAddressPath("lager")],
-      ...["/html/x", "/anmelden", "/konto", "/api/v1/me"],
+      ...["/html/x", "/anmelden", "/konto", "/api/v1/me", "/mcp"],
     ];
     const empty = async (path: string, headers: Record<string, string>) => {
       const response = await ask(path, headers);

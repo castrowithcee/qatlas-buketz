@@ -55,6 +55,13 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "apiRoute",
   },
   {
+    pattern: /^\/mcp$/,
+    limit:
+      "requests per token and account, or per address, and what its tools call of the API there",
+    by: "handler",
+    calls: "answerMcp(",
+  },
+  {
     pattern: /^\/anmelden\/schutz$/,
     limit:
       "requests per address, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",
