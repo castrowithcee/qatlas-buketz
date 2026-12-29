@@ -450,8 +450,8 @@ DELETE FROM app.place_group WHERE place_id = '${project}';`);
     await expectStatus(leadership("lead", true), 403, "group_not_assignable");
 
     const teamspaces = `/workspaces/${ws.own}/teamspaces`;
-    const create = (who: Credential, group: string) =>
-      call("POST", teamspaces, who, {
+    const create = (who: Credential, group: string, path = teamspaces) =>
+      call("POST", path, who, {
         name: `Team ${run}`,
         responsibleGroup: { id: group, roleId: roles.editor },
       });
@@ -472,7 +472,27 @@ DELETE FROM app.place_group WHERE place_id = '${project}';`);
       );
       return body.data.map((entry: { id: string }) => entry.id);
     };
-    expect(await listed(projects, "anna")).toEqual([project]);
+    await expectStatus(
+      create(bearer("lead"), id, projects),
+      403,
+      "token_not_allowed",
+    );
+    for (const target of [foreign, randomUUID()]) {
+      const { body } = await expectStatus(
+        create(as("lead"), target, projects),
+        400,
+      );
+      expect(body.error.message).toBe(unknown[0]);
+    }
+    const second = await expectStatus(create(as("lead"), id, projects), 201);
+    expect(second.body).toMatchObject({
+      personalAreaId: null,
+      responsibleGroup: team,
+      role: "Verwalter",
+    });
+    expect((await listed(projects, "anna")).sort()).toEqual(
+      [project, second.body.id].sort(),
+    );
     expect(await listed(teamspaces, "anna")).toEqual([created.body.id]);
     expect(await listed(projects, "plain")).toEqual([]);
     expect(await listed(projects, "lead", randomUUID())).toEqual([]);

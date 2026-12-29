@@ -25,6 +25,7 @@ const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
 const CREATE_MESSAGES = {
+  not_found: FORBIDDEN,
   forbidden: FORBIDDEN,
   invalid_name: "Der Name ist leer oder länger als 100 Zeichen.",
   unknown_group:
@@ -83,7 +84,8 @@ export async function addProjectAction(
     return { status: "error", message: CREATE_MESSAGES[result.status] };
   }
   refresh();
-  return { status: "created", ...result.project, version: 1 };
+  const { id, name: given, version } = result.project;
+  return { status: "created", id, name: given, version };
 }
 
 async function change(
