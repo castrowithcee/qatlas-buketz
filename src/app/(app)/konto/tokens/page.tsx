@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { getTimeZone } from "@/lib/accounts/time-zone";
+import { getSessionActor } from "@/lib/auth/access";
+import { readAuthEnv } from "@/lib/auth/config";
 import { requireSession } from "@/lib/auth/page";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import type { TokenLimits } from "@/lib/rate-limit/values";
@@ -9,7 +11,9 @@ import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
 import { AppPage } from "@/app/_ui/app-page";
 import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
+import { loadInstructions } from "@/app/_ui/instructions/load";
 import { NewAgentButton } from "./agent-forms";
+import { StartSentence } from "./start-sentence";
 import { TokenTable } from "./token-table";
 import { GONE } from "./words";
 
@@ -63,6 +67,20 @@ export default async function TokensPage() {
     getInstanceSetting("api.limits"),
     getTimeZone({ accountId: session.user.id }),
   ]);
+  const actor = await getSessionActor(requestHeaders);
+  const instructions = new Map(
+    agents.status === "ok" && actor
+      ? await Promise.all(
+          agents.agents.map(
+            async ({ id }) =>
+              [
+                id,
+                await loadInstructions(actor, { kind: "agent", id }),
+              ] as const,
+          ),
+        )
+      : [],
+  );
   const date = new Intl.DateTimeFormat("de-DE", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -86,6 +104,7 @@ export default async function TokensPage() {
             id,
             name,
             description,
+            instructions: instructions.get(id),
           }))}
           offered={
             options.status === "ok"
@@ -125,6 +144,7 @@ export default async function TokensPage() {
           Die Agents und Tokens konnten nicht geladen werden.
         </Notice>
       )}
+      <StartSentence origin={readAuthEnv().publicUrl.origin} />
     </AppPage>
   );
 }

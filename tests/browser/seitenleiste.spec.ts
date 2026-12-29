@@ -123,6 +123,7 @@ test("offers a member no administration, but what can be read", async ({
   await expect(page.getByRole("menuitem")).toHaveText([
     "Gruppen",
     "Felder und Kataloge",
+    "Anweisungen",
     "Export",
     "Link kopieren",
   ]);

@@ -1,7 +1,7 @@
 import { Actor } from "@/app/_ui/actor";
 import type { CompareView } from "@/app/_ui/history/history-view";
-import { ChangeCard, Sides, TitleChange } from "@/app/_ui/page-comparison";
-import type { DiffBlock, DiffLine } from "@/lib/diff";
+import { DiffHunk } from "@/app/_ui/diff-hunk";
+import { TitleChange } from "@/app/_ui/page-comparison";
 import { SafeMarkdown } from "../markdown";
 import { compareTexts, type TaskText } from "./version-data";
 
@@ -70,43 +70,13 @@ function Changes({ from, to }: { from: TaskText; to: TaskText }) {
       )}
       <ol aria-label="Unterschiede" className="flex flex-col gap-2">
         {blocks.map((block, index) => (
-          <Hunk key={index} block={block} />
+          <DiffHunk
+            key={index}
+            block={block}
+            heading={`Geändert: Beschreibung ab Zeile ${block.newStart}`}
+          />
         ))}
       </ol>
     </>
-  );
-}
-
-/** The changed lines of the Markdown source with those around them. */
-function Hunk({ block }: { block: DiffBlock }) {
-  const side = (other: DiffLine["type"]) => {
-    const lines = block.lines.filter(({ type }) => type !== other);
-    if (lines.length === 0) return null;
-    return (
-      <div className="page-content page-compare break-words whitespace-pre-wrap">
-        {lines.map(({ type, text }, index) => {
-          const shown = text || "(leere Zeile)";
-          return (
-            <div key={index}>
-              {type === "added" ? (
-                <ins>{shown}</ins>
-              ) : type === "removed" ? (
-                <del>{shown}</del>
-              ) : (
-                shown
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
-  return (
-    <ChangeCard
-      change="changed"
-      heading={`Geändert: Beschreibung ab Zeile ${block.newStart}`}
-    >
-      <Sides before={side("added")} after={side("removed")} />
-    </ChangeCard>
   );
 }

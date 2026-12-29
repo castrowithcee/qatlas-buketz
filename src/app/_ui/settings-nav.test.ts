@@ -62,7 +62,13 @@ describe("workspaceGroups", () => {
       ],
       [
         SETTINGS,
-        ...["Allgemein", "Felder und Kataloge", "Schutz vor Bots", "Export"],
+        ...[
+          "Allgemein",
+          "Felder und Kataloge",
+          "Anweisungen",
+          "Schutz vor Bots",
+          "Export",
+        ],
       ],
     ]);
   });
@@ -73,12 +79,18 @@ describe("workspaceGroups", () => {
       [PEOPLE, ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe"]],
       [
         SETTINGS,
-        ...["Allgemein", "Felder und Kataloge", "Schutz vor Bots", "Export"],
+        ...[
+          "Allgemein",
+          "Felder und Kataloge",
+          "Anweisungen",
+          "Schutz vor Bots",
+          "Export",
+        ],
       ],
     ]);
   });
 
-  const READ = [SETTINGS, "Felder und Kataloge?", "Export"];
+  const READ = [SETTINGS, "Felder und Kataloge?", "Anweisungen?", "Export"];
   it.each<[keyof NavWorkspace, (string | undefined)[][], string]>([
     [
       "canViewUsage",
@@ -112,7 +124,12 @@ describe("workspaceGroups", () => {
         [PEOPLE, "Gruppen?"],
         [
           SETTINGS,
-          ...["Allgemein", "Felder und Kataloge?", "Schutz vor Bots"],
+          ...[
+            "Allgemein",
+            "Felder und Kataloge?",
+            "Anweisungen",
+            "Schutz vor Bots",
+          ],
           "Export",
         ],
       ],
@@ -122,7 +139,7 @@ describe("workspaceGroups", () => {
       "canManageCatalogs",
       [
         [PEOPLE, "Gruppen?"],
-        [SETTINGS, "Felder und Kataloge", "Export"],
+        [SETTINGS, "Felder und Kataloge", "Anweisungen?", "Export"],
       ],
       "/workspaces/w/felder",
     ],
@@ -136,7 +153,7 @@ describe("workspaceGroups", () => {
     for (const rights of [{ canCreate: true }, { hasShared: true }]) {
       expect(listed(rights)).toEqual([
         [PEOPLE, "Gruppen?"],
-        [SETTINGS, "Felder und Kataloge?", "Export?"],
+        [SETTINGS, "Felder und Kataloge?", "Anweisungen?", "Export?"],
       ]);
       expect(administrationStart(workspace(rights))).toBeUndefined();
     }
@@ -283,12 +300,17 @@ describe("readableAreas", () => {
   it("names what the account may not manage", () => {
     const names = (rights: Partial<NavWorkspace>) =>
       readableAreas(workspace(rights)).map(({ title }) => title);
-    expect(names({})).toEqual(["Gruppen", "Felder und Kataloge", "Export"]);
+    expect(names({})).toEqual([
+      ...["Gruppen", "Felder und Kataloge", "Anweisungen", "Export"],
+    ]);
     expect(names({ canManageMembers: true })).toEqual([
       "Gruppen",
       "Felder und Kataloge",
+      "Anweisungen",
     ]);
-    expect(names({ canManageGroups: true })).toEqual(["Felder und Kataloge"]);
+    expect(names({ canManageGroups: true })).toEqual([
+      ...["Felder und Kataloge", "Anweisungen"],
+    ]);
     expect(names(EVERY)).toEqual([]);
   });
 });

@@ -299,12 +299,13 @@ describe("AppFrame", () => {
       const all = [
         ...["Übersicht", "Mitglieder", "Gruppen", "Rollen", "Zugriffe"],
         ...["Öffentliche Freigaben", "Persönliche Bereiche", "Allgemein"],
-        ...["Felder und Kataloge", "Schutz vor Bots", "Export"],
+        ...["Felder und Kataloge", "Anweisungen"],
+        ...["Schutz vor Bots", "Export"],
       ];
       expect(names(sidebar())).toEqual(["Zurück zur App", ...all]);
       expect(
         names(within(sidebar().getByRole("group", { name: "Einstellungen" }))),
-      ).toEqual(all.slice(-4));
+      ).toEqual(all.slice(-5));
       expect(
         currentOf(sidebar().getByRole("link", { name: "Felder und Kataloge" })),
       ).toBe("true");
@@ -321,7 +322,9 @@ describe("AppFrame", () => {
 
     it("shows a member what can be read, in the bar of the app", () => {
       const view = show("/workspaces/w/projekte/p");
-      const areas = ["Gruppen", "Felder und Kataloge", "Export"];
+      const areas = [
+        ...["Gruppen", "Felder und Kataloge", "Anweisungen", "Export"],
+      ];
       for (const [path, title] of [
         ["gruppen", "Gruppen"],
         ["kataloge/etiketten", "Felder und Kataloge"],
@@ -350,7 +353,10 @@ describe("AppFrame", () => {
     it("tells apart what somebody with a single right may only read", () => {
       const list = withRights({ canManageGroups: true });
       const view = show("/workspaces/w/gruppen", { list });
-      const areas = [...["Gruppen", "Felder und KatalogeNur lesen", "Export"]];
+      const areas = [
+        ...["Gruppen", "Felder und KatalogeNur lesen"],
+        ...["AnweisungenNur lesen", "Export"],
+      ];
       expect(names(sidebar())).toEqual(["Zurück zur App", ...areas]);
       expect(strip().textContent).toMatch(/Verwaltung$/);
       expect(bar().queryAllByRole("link")).toEqual([]);
@@ -818,6 +824,7 @@ describe("AppFrame", () => {
     expect(names("Werk")).toEqual([
       "Gruppen",
       "Felder und Kataloge",
+      "Anweisungen",
       "Export",
       "Link kopieren",
     ]);
@@ -836,6 +843,7 @@ describe("AppFrame", () => {
       "Personen einladen",
       "Gruppen",
       "Felder und Kataloge",
+      "Anweisungen",
       "Link kopieren",
     ]);
     expect(

@@ -226,6 +226,16 @@ export function placeItems(
             label: "Personen",
             icon: "users" as const,
           },
+          // Who manages the project finds them in its settings.
+          ...(kind === "project"
+            ? [
+                {
+                  id: path("/anweisungen"),
+                  label: "Anweisungen",
+                  icon: "comment" as const,
+                },
+              ]
+            : []),
         ]),
     {
       id: path("/export"),
