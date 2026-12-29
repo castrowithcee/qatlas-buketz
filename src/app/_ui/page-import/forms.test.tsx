@@ -100,15 +100,16 @@ describe("the mapping form", () => {
     render(
       <MappingForm
         {...job}
-        types={[{ source: "Idee", target: null, decided: false, pages: 2 }]}
-        pageTypes={[{ id: "a", name: "Notiz" }]}
-        defaultType={null}
+        sourceLabels={[
+          { source: "Idee", label: null, decided: false, pages: 2 },
+        ]}
+        labels={[{ id: "a", name: "Notiz" }]}
         parent={null}
         keepOriginals={false}
         isArchive={false}
       />,
     );
-    const type = selectOf(screen.getByLabelText("Typ „Idee“"));
+    const type = selectOf(screen.getByLabelText("Etikett „Idee“"));
     fireEvent.change(type, { target: { value: "a" } });
     await press("Zuordnung speichern");
     expect(sent(mappingAction).get("intent")).toBe("save");
@@ -121,9 +122,8 @@ describe("the mapping form", () => {
     render(
       <MappingForm
         {...job}
-        types={[]}
-        pageTypes={[]}
-        defaultType={null}
+        sourceLabels={[]}
+        labels={[]}
         parent={null}
         keepOriginals={false}
         isArchive

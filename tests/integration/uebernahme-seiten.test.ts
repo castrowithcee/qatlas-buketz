@@ -32,11 +32,14 @@ const readProject = randomUUID(); // the editor only reads it
 const archived = randomUUID();
 const teamspace = randomUUID();
 const foreignProject = randomUUID();
-const types = {
+const labels = {
   concept: randomUUID(),
   guide: randomUUID(),
   inactive: randomUUID(),
+  foreign: randomUUID(),
 };
+/** The page type from before pages had labels, which became the label of the concept. */
+const conceptType = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
 const sha256 = (content: string | Buffer) =>
@@ -108,6 +111,8 @@ type Item = {
   parent: number | null;
   title: string;
   type: string | null;
+  labels: string[] | null;
+  sourceLabels: string[];
   sourceType: string | null;
   outcome: string;
   objectId: string | null;
@@ -180,7 +185,7 @@ async function read(
   return work(own, "reading");
 }
 const ALL =
-  "number,kind,path,parent,title,type,sourceType,outcome,objectId,changedInBuketz,changes,openLinks,notes,error,blockedBy";
+  "number,kind,path,parent,title,type,sourceType,labels,sourceLabels,outcome,objectId,changedInBuketz,changes,openLinks,notes,error,blockedBy";
 const preview = async (
   id: string,
   query = `?limit=100&fields=${ALL}`,
@@ -222,10 +227,12 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${(["editor", "colleague", "reader", "member"] as const)
     .map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`)
     .join(",")}, ('${ws.other}', '${ids.outsider}', ${role("member")});
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
-  ('${types.concept}', '${ws.own}', 'Konzept', 2, true),
-  ('${types.guide}', '${ws.own}', 'Anleitung', 3, true),
-  ('${types.inactive}', '${ws.own}', 'Alt', 4, false);
+INSERT INTO app.label (id, workspace_id, name, position, active, color) VALUES
+  ('${labels.concept}', '${ws.own}', 'Konzept', 2, true, 'gray'),
+  ('${labels.guide}', '${ws.own}', 'Anleitung', 3, true, 'gray'),
+  ('${labels.inactive}', '${ws.own}', 'Alt', 4, false, 'gray'),
+  ('${labels.foreign}', '${ws.other}', 'Fremd', 1, true, 'gray');
+INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${conceptType}', '${ws.own}', 'Konzept', 2);
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${project}', '${ws.own}', 'P'), ('${hiddenProject}', '${ws.own}', 'H'),
   ('${readProject}', '${ws.own}', 'L'),
@@ -445,41 +452,50 @@ describe("from an archive to the preview", () => {
     await refusal(await uploadZip(own.id, zip({ a: "" })), 409, "conflict");
   });
 
-  it("maps types by their name until somebody decides", async () => {
+  it("maps labels by their name until somebody decides", async () => {
     const mapping = async () =>
       (await ok<Listed<object>>(await send("GET", `${path(own.id)}/mapping`)))
         .data;
     expect(await mapping()).toEqual([
-      { source: "Konzept", target: types.concept, decided: false, pages: 1 },
-      { source: "Sonstiges", target: null, decided: false, pages: 1 },
+      {
+        source: "Konzept",
+        label: labels.concept,
+        target: conceptType,
+        decided: false,
+        pages: 1,
+      },
+      {
+        source: "Sonstiges",
+        label: null,
+        target: null,
+        decided: false,
+        pages: 1,
+      },
     ]);
     const change = async (body: object) =>
       send("PATCH", `${path(own.id)}/mapping`, "editor", {
         version: own.version,
         ...body,
       });
-    const foreignType = sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.other}' LIMIT 1`,
-    );
-    for (const target of [randomUUID(), foreignType, types.inactive]) {
+    for (const target of [randomUUID(), labels.foreign, labels.inactive]) {
       const error = await refusal(
-        await change({ types: [{ source: "Konzept", target }] }),
+        await change({ labels: [{ source: "Konzept", target }] }),
         400,
         "invalid_request",
       );
-      expect(error.field).toBe("types.0.target");
-      expect(
-        (
-          await refusal(
-            await change({ defaultType: target }),
-            400,
-            "invalid_request",
-          )
-        ).message,
-      ).toBe(error.message);
+      expect(error.field).toBe("labels.0.target");
+      // The calls from before pages had labels.
+      for (const [body, field] of [
+        [{ types: [{ source: "Konzept", target }] }, "types.0.target"],
+        [{ defaultType: target }, "defaultType"],
+      ] as const) {
+        expect(
+          await refusal(await change(body), 400, "invalid_request"),
+        ).toMatchObject({ field, message: error.message });
+      }
     }
     const unknown = await refusal(
-      await change({ types: [{ source: SECRET, target: null }] }),
+      await change({ labels: [{ source: SECRET, target: null }] }),
       400,
       "invalid_request",
     );
@@ -488,15 +504,15 @@ describe("from an archive to the preview", () => {
       ...own,
       ...(await ok<Import>(
         await change({
-          types: [{ source: "Sonstiges", target: types.guide.toUpperCase() }],
-          defaultType: types.concept,
+          types: [{ source: "Sonstiges", target: labels.guide.toUpperCase() }],
+          defaultType: conceptType,
         }),
       )),
     };
     expect(own.status).toBe("read");
     expect(await mapping()).toMatchObject([
       { decided: false },
-      { source: "Sonstiges", target: types.guide, decided: true },
+      { source: "Sonstiges", label: labels.guide, decided: true },
     ]);
   });
 
@@ -529,7 +545,7 @@ describe("from an archive to the preview", () => {
       ["a/img/x.png", null, "x.png"],
     ]);
     expect(items.get("README.md")).toMatchObject({
-      type: types.concept,
+      labels: [labels.concept],
       outcome: "new",
       objectId: null,
       openLinks: [
@@ -544,11 +560,13 @@ describe("from an archive to the preview", () => {
       line: 5,
     });
     expect(items.get("a")).toMatchObject({
+      sourceLabels: ["Konzept"],
+      labels: [labels.concept],
       sourceType: "Konzept",
-      type: types.concept,
+      type: conceptType,
       openLinks: [],
     });
-    expect(items.get("a/b/doppelt.md")!.type).toBe(types.guide);
+    expect(items.get("a/b/doppelt.md")!.labels).toEqual([labels.guide]);
   });
 
   it("is paged and can be filtered", async () => {
@@ -775,7 +793,7 @@ describe("a repeated import", () => {
     ok<Page>(
       await send("POST", `/api/v1/projects/${project}/pages`, "editor", {
         title,
-        type: types.concept,
+        labels: [labels.concept],
         content,
         parentId,
       }),
@@ -794,13 +812,13 @@ describe("a repeated import", () => {
       `INSERT INTO page_import_origin
   (workspace_id, place_id, source, kind, path, page_id, sha256, title, type_id, revision, links)
   VALUES ('${ws.own}', '${project}', '${source}', 'page', '${of}', '${page.id}', '${sha256(written)}',
-          '${title}', '${types.concept}', ${page.revision}, '${JSON.stringify(links)}');`,
+          '${title}', '${conceptType}', ${page.revision}, '${JSON.stringify(links)}');`,
     );
   const remember = (more = "") =>
     acting(
       "editor",
       `INSERT INTO page_import_source (workspace_id, place_id, source, strips_root, default_type_id)
-  VALUES ('${ws.own}', '${project}', '${source}', false, '${types.concept}') ON CONFLICT DO NOTHING;${more}`,
+  VALUES ('${ws.own}', '${project}', '${source}', false, '${conceptType}') ON CONFLICT DO NOTHING;${more}`,
     );
 
   it("tells what is the same, what the source changed and what somebody changed here", async () => {
@@ -866,7 +884,7 @@ describe("a repeated import", () => {
       },
       source,
     );
-    expect(own.defaultType).toBe(types.concept);
+    expect(own.defaultType).toBe(conceptType);
     const { done, items } = await previewed(own);
     expect(done.summary).toMatchObject({
       pages: { new: 1, same: 1, different: 4, trashed: 1, invalid: 0 },
@@ -915,6 +933,21 @@ describe("a repeated import", () => {
     expect(at("neu.md")).toEqual(["new", null, null, []]);
   });
 
+  it("takes the labels of the front matter instead of the type", async () => {
+    const own = await read(
+      {
+        "a.md": "---\ntype: Anleitung\nlabels: [Konzept, Unbekannt]\n---\n# A",
+      },
+      `Etiketten ${run}`,
+    );
+    const { done, items } = await previewed(own);
+    expect(items.get("a.md")).toMatchObject({
+      sourceLabels: ["Konzept", "Unbekannt"],
+      labels: [labels.concept],
+    });
+    expect(done.summary).toMatchObject({ unmappedTypes: 1 });
+  });
+
   it("compares files by their content and name", async () => {
     const file = await ok<{ id: string }>(
       await send(
@@ -950,7 +983,7 @@ describe("a repeated import", () => {
       `BEGIN;
 WITH added AS (
   INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    VALUES ('${elsewhere}', '${ws.own}', '${hiddenProject}', 1, '${SECRET}', '${types.concept}')
+    VALUES ('${elsewhere}', '${ws.own}', '${hiddenProject}', 1, '${SECRET}', '${conceptType}')
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
@@ -1206,7 +1239,7 @@ DELETE FROM page_import WHERE id = '${own.id}';`,
     const page = await ok<{ id: string; version: number }>(
       await send("POST", `/api/v1/projects/${project}/pages`, "editor", {
         title: "Herkunft",
-        type: types.concept,
+        labels: [labels.concept],
       }),
       201,
     );

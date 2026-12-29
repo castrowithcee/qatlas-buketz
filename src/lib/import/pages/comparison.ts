@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { FILE_WITH_VERSION } from "@/lib/files/shown";
-import { typeSql } from "@/lib/pages/page-types";
+import { legacyLabelsSql, typeSql } from "@/lib/pages/page-types";
 import { PAGE_LABEL_IDS, isPageOf } from "@/lib/pages/read";
 import type { PageLinks } from "./analyze";
 import {
@@ -23,7 +23,8 @@ import {
   type ImportPlace,
   type PageImportJob,
 } from "./job";
-import { resolveTypes, selectPageMapping } from "./mapping";
+import { RESULT_LABELS_SQL, SOURCE_LABELS_SQL } from "./items";
+import { resolveLabels, selectPageMapping } from "./mapping";
 import { selectIssues } from "./resolve";
 import type { PageImportKind } from "./rules";
 
@@ -39,9 +40,10 @@ type Context = {
   parentId: string | null;
   keepOriginals: boolean;
   /** By the name in the source, null for one without a counterpart. */
-  types: ReadonlyMap<string, string | null>;
-  defaultType: string | null;
-  /** Whether the types were decided before. */
+  labels: ReadonlyMap<string, string | null>;
+  /** Deprecated: for pages that would get none. */
+  defaultLabel: string | null;
+  /** Whether the labels were decided before. */
   isDecided: boolean;
   standings: ReadonlyMap<number, Standing>;
   /** Pages and files of the collection by their key in a link. */
@@ -54,8 +56,9 @@ type StoredItem = {
   parent: number | null;
   title: string;
   sha256: string | null;
-  sourceType: string | null;
-  /** The page type of the last preview. */
+  sourceLabels: string[] | null;
+  /** Those of the last preview, and its page type. */
+  labels: string[] | null;
   type: string | null;
   hasError: boolean;
   noteCount: number;
@@ -66,6 +69,8 @@ export type CurrentObject = {
   id: string;
   title: string;
   version: number;
+  labels: string[];
+  /** Deprecated, see page-types.ts. */
   type: string | null;
   parentId: string | null;
   revision: number | null;
@@ -81,8 +86,8 @@ export type ComparedItem = {
   objectId: string | null;
   /** Undefined for one that is not in Buketz, or in the trash. */
   current: CurrentObject | undefined;
-  /** The page type it gets, null for a file. */
-  type: string | null;
+  /** Those it gets, null for a file and when the source says nothing about them. */
+  labels: string[] | null;
   changes: Difference[];
   /** Whether it is a page that still waits for the content of an interrupted import. */
   isUnfilled: boolean;
@@ -96,7 +101,7 @@ export type ComparedItem = {
   links: { source: number; buketz: number };
   hasError: boolean;
   noteCount: number;
-  /** Its type has no counterpart. */
+  /** A label it names has no counterpart. */
   isUnmapped: boolean;
 };
 
@@ -110,8 +115,8 @@ const prepare = (
   whileCurrent(job, async (client, place) => {
     const { importId } = job;
     const mapping = (await selectPageMapping(client, importId))!;
-    const { active, types, decisions, parentId, keepOriginals } = mapping;
-    let defaultType: string | null = null;
+    const { active, decisions, parentId, keepOriginals } = mapping;
+    let defaultLabel: string | null = null;
     if (!isExecuted) {
       // It may have been moved or deleted since it was chosen.
       if (
@@ -120,9 +125,8 @@ const prepare = (
       ) {
         throw new PageImportFailure("parent_missing");
       }
-      defaultType =
-        active.find(({ id }) => id === mapping.defaultType)?.id ??
-        mapping.plainType;
+      const chosen = mapping.labelOf(mapping.defaultType);
+      defaultLabel = active.find(({ id }) => id === chosen)?.id ?? null;
     }
     const { rows } = await client.query<
       Omit<Row, "known" | "isFolder"> & {
@@ -148,14 +152,14 @@ const prepare = (
     return {
       parentId,
       keepOriginals,
-      types: new Map(
-        resolveTypes(
-          types.map(({ source }) => source),
+      labels: new Map(
+        resolveLabels(
+          mapping.labels.map(({ source }) => source),
           decisions,
           active,
         ).map(({ source, target }) => [source, target]),
       ),
-      defaultType,
+      defaultLabel,
       isDecided: isExecuted,
       standings: standingsOf(
         rows.map(({ knownId, trashed, ...row }) => ({
@@ -182,13 +186,17 @@ const selectItems = async (
   (
     await client.query<StoredItem>(
       `SELECT t.number, t.kind, t.parent_number AS parent, t.title, t.sha256,
-              t.source_type AS "sourceType", t.result->>'type' AS type,
+              ${SOURCE_LABELS_SQL} AS "sourceLabels", ${RESULT_LABELS_SQL} AS labels,
+              t.result->>'type' AS type,
               t.error IS NOT NULL AS "hasError",
               COALESCE(jsonb_array_length(t.notes->'items')
                        + (t.notes->>'omitted')::integer, 0) AS "noteCount",
               t.links,
               CASE WHEN o.path IS NOT NULL THEN json_build_object(
-                'title', o.title, 'type', o.type_id, 'parentId', o.parent_id,
+                'title', o.title, 'parentId', o.parent_id,
+                'labels', ARRAY(SELECT l.id FROM label l
+                                 WHERE l.id = ANY (COALESCE(o.label_ids, ${legacyLabelsSql("o.type_id")}))
+                                 ORDER BY l.id),
                 'revision', o.revision, 'sha256', o.sha256, 'links', o.links) END AS written
          FROM page_import_item t
          LEFT JOIN page_import_origin o
@@ -206,12 +214,14 @@ export async function selectCurrent(
 ): Promise<Map<string, CurrentObject>> {
   const pages = await client.query<CurrentObject>(
     `SELECT p.id, p.title, p.version, ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type, p.parent_id AS "parentId",
+            ARRAY(SELECT x.label_id FROM page_label x WHERE x.page_id = p.id ORDER BY 1)::text[] AS labels,
             h.revision, NULL AS sha256
        FROM page p JOIN page_head h ON h.page_id = p.id WHERE p.id = ANY ($1::uuid[])`,
     [ids],
   );
   const files = await client.query<CurrentObject>(
     `SELECT f.id, v.name AS title, v.number AS version, NULL AS type, NULL AS "parentId",
+            '{}'::text[] AS labels,
             NULL::integer AS revision, v.sha256
        FROM ${FILE_WITH_VERSION} WHERE f.id = ANY ($1::uuid[])`,
     [ids],
@@ -248,17 +258,16 @@ async function comparePart(
   };
 
   return items.map((item): ComparedItem => {
-    const { number, kind, links, written, hasError, sourceType } = item;
+    const { number, kind, links, written, hasError, sourceLabels } = item;
     const standing = standings.get(number)!;
     const objectId = idOf(number);
     const now = objectId === null ? undefined : current.get(objectId);
-    const mapped = sourceType === null ? null : context.types.get(sourceType);
-    const type =
+    const labels =
       kind !== "page"
         ? null
         : context.isDecided
-          ? item.type
-          : (mapped ?? context.defaultType);
+          ? item.labels
+          : labelsFor(sourceLabels, context);
     const above =
       item.parent === null ? undefined : standings.get(item.parent)!;
     let changes: Difference[] = [];
@@ -268,7 +277,7 @@ async function comparePart(
           ? comparePage(
               {
                 title: item.title,
-                type,
+                labels,
                 sha256: item.sha256,
                 parentId: above
                   ? "id" in above
@@ -300,7 +309,7 @@ async function comparePart(
       isSubpage: item.parent !== null,
       objectId,
       current: now,
-      type,
+      labels,
       changes,
       isUnfilled:
         kind === "page" &&
@@ -323,9 +332,24 @@ async function comparePart(
       },
       hasError,
       noteCount: item.noteCount,
-      isUnmapped: sourceType !== null && !mapped,
+      isUnmapped:
+        sourceLabels?.some((name) => !context.labels.get(name)) ?? false,
     };
   });
+}
+
+/**
+ * The labels of the names that have a counterpart. Null when the source says nothing: it names none that is known,
+ * and does not say either that there are none.
+ */
+function labelsFor(
+  names: string[] | null,
+  { labels, defaultLabel }: Context,
+): string[] | null {
+  const found = (names ?? []).flatMap((name) => labels.get(name) ?? []);
+  if (found.length > 0) return [...new Set(found)].sort();
+  if (defaultLabel) return [defaultLabel];
+  return names?.length === 0 ? [] : null;
 }
 
 /**

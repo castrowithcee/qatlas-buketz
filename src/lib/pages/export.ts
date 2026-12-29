@@ -39,6 +39,7 @@ import {
 import { selectTitles } from "./content-titles";
 import { typeSql } from "./page-types";
 import {
+  labelsSql,
   lastChangeSql,
   PAGE_LABEL_IDS,
   PROTECTION,
@@ -67,7 +68,9 @@ export type ExportedPage = {
   parentId: string | null;
   position: string;
   title: string;
-  /** See page-types.ts. */
+  /** Ids of the labels, in the order of the catalog. */
+  labels: string[];
+  /** Deprecated, see page-types.ts. */
   type: string | null;
   protection: PageProtection;
   links: Omit<Link, "title">[];
@@ -125,6 +128,7 @@ export function listPagesForExport(
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
               p.parent_id AS "parentId", p.position::text AS position, p.title,
+              ${labelsSql(PAGE_LABEL_IDS)} AS labels,
               ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
               ${PROTECTION} AS protection,
               (SELECT COALESCE(json_agg(json_build_object(
@@ -277,7 +281,9 @@ export type PlacePage = {
   id: string;
   parentId: string | null;
   title: string;
-  /** Name of the page type, see page-types.ts. */
+  /** Names of the labels, in the order of the catalog. */
+  labels: string[];
+  /** Deprecated: name of the page type, see page-types.ts. */
   type: string | null;
 };
 
@@ -310,7 +316,9 @@ export function listPlacePagesForExport(
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<PlacePage>(
       `SELECT p.id, p.parent_id AS "parentId", p.title,
-              ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type
+              ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type,
+              (SELECT COALESCE(json_agg(l.name ORDER BY l.position, l.id), '[]'::json)
+                 FROM label l WHERE l.id = ANY (${PAGE_LABEL_IDS})) AS labels
          FROM page p
         WHERE p.place_id = $1 AND p.deleted_at IS NULL
         ORDER BY p.position, p.id`,
@@ -372,7 +380,7 @@ export function listPageVersionsForExport(
   actor: Actor,
   pageIds: string[],
   input: EntryInput,
-): Promise<EntryPage<Omit<PageVersion, "labels">>> {
+): Promise<EntryPage<PageVersion>> {
   return withActingAccount(actor, async (client) => {
     const { rows, next } = await selectEntries<PageVersion>(
       client,
@@ -386,12 +394,12 @@ export function listPageVersionsForExport(
       },
     );
     const items = rows.map((row) => {
-      const { owner, number, title, type, reason, name } = row;
+      const { owner, number, title, labels, type, reason, name } = row;
       const { format, revision, actors, createdAt } = row;
       return {
         owner,
         entry: {
-          ...{ number, title, type, reason, name, format, revision },
+          ...{ number, title, labels, type, reason, name, format, revision },
           ...{ actors, createdAt },
         },
       };

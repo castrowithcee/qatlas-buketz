@@ -23,7 +23,8 @@ export type Difference = {
 /** What an earlier import wrote, or what is there now. */
 type Page = {
   title: string;
-  type: string | null;
+  /** By id, sorted. */
+  labels: string[];
   parentId: string | null;
   revision: number | null;
 };
@@ -83,10 +84,14 @@ const difference = (
         },
       ];
 
+/** The value of a difference in labels. */
+const listOf = (labels: readonly string[]) => labels.join(",") || null;
+
 export function comparePage(
   source: {
     title: string;
-    type: string | null;
+    /** By id, sorted. null when the source says nothing about them. */
+    labels: string[] | null;
     sha256: string | null;
     /** undefined for a page that comes with this import. */
     parentId: string | null | undefined;
@@ -100,7 +105,14 @@ export function comparePage(
   const isEdited = hasContent && now.revision !== written.revision;
   return [
     ...difference("title", now.title, source.title, written.title),
-    ...difference("type", now.type, source.type, written.type),
+    ...(source.labels === null
+      ? []
+      : difference(
+          "labels",
+          listOf(now.labels),
+          listOf(source.labels),
+          listOf(written.labels),
+        )),
     ...(source.parentId === undefined
       ? [
           {
@@ -137,7 +149,7 @@ export const isUnfilled = (
   written.sha256 === null &&
   now.revision === written.revision &&
   now.title === written.title &&
-  now.type === written.type &&
+  listOf(now.labels) === listOf(written.labels) &&
   now.parentId === written.parentId;
 
 export const compareFile = (

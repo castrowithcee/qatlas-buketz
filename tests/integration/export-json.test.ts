@@ -301,6 +301,16 @@ describe("the content", () => {
         ),
       );
     }
+    // Every label counts as a page type, with the id of the type it once was, or its own.
+    expect(
+      document.catalogs["page-types"].map((entry) => entry.id).join(","),
+    ).toBe(
+      psql(
+        "postgres",
+        `SELECT string_agg(COALESCE((SELECT t.id FROM app.page_type t WHERE t.label_id = l.id ORDER BY t.created_at, t.id LIMIT 1), l.id)::text, ',' ORDER BY l.position, l.id)
+           FROM app.label l WHERE l.workspace_id = '${ws.own}'`,
+      ),
+    );
     expect(document.catalogs.labels).toContainEqual(
       expect.objectContaining({ name: "Stillgelegt", active: false }),
     );

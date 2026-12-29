@@ -12,16 +12,16 @@ import {
 
 const written = {
   title: "A",
-  type: "t1",
+  labels: ["t1"],
   parentId: null,
   revision: 3,
   sha256: "old",
   links: {},
 };
-const now = { title: "A", type: "t1", parentId: null, revision: 3 };
+const now = { title: "A", labels: ["t1"], parentId: null, revision: 3 };
 const source = {
   title: "A",
-  type: "t1",
+  labels: ["t1"],
   parentId: null,
   sha256: "old",
   hasNewLinks: false,
@@ -44,14 +44,34 @@ describe("comparePage", () => {
         changedInBuketz: false,
       },
     ]);
-    const edited = { title: "C", type: "t2", parentId: "p", revision: 4 };
+    const edited = { title: "C", labels: ["t2"], parentId: "p", revision: 4 };
     expect(comparePage(source, edited, written)).toEqual([
       { field: "title", oldValue: "C", newValue: "A", changedInBuketz: true },
-      { field: "type", oldValue: "t2", newValue: "t1", changedInBuketz: true },
+      {
+        field: "labels",
+        oldValue: "t2",
+        newValue: "t1",
+        changedInBuketz: true,
+      },
       { field: "parent", oldValue: "p", newValue: null, changedInBuketz: true },
       {
         field: "content",
         oldValue: null,
+        newValue: null,
+        changedInBuketz: true,
+      },
+    ]);
+  });
+
+  it("compares all labels, and none of a source that says nothing", () => {
+    const tagged = { ...now, labels: ["t1", "t2"] };
+    expect(comparePage({ ...source, labels: null }, tagged, written)).toEqual(
+      [],
+    );
+    expect(comparePage({ ...source, labels: [] }, tagged, written)).toEqual([
+      {
+        field: "labels",
+        oldValue: "t1,t2",
         newValue: null,
         changedInBuketz: true,
       },
@@ -92,7 +112,7 @@ describe("a page without content", () => {
     for (const touched of [
       { revision: 1 },
       { title: "B" },
-      { type: "t2" },
+      { labels: ["t2"] },
       { parentId: "p" },
     ]) {
       expect(isUnfilled(source, { ...empty, ...touched }, folder)).toBe(false);

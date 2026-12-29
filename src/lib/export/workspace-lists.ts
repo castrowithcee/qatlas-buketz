@@ -109,12 +109,11 @@ async function* notingChanges(
     yield entry;
   }
 }
-async function* notingTypes<T extends { type: string | null }>(
-  named: Named,
-  versions: AsyncIterable<T>,
-) {
+async function* notingPageLabels<
+  T extends { labels: string[]; type: string | null },
+>(named: Named, versions: AsyncIterable<T>) {
   for await (const version of versions) {
-    if (version.type) named.add(version.type);
+    noteIds(named, [version.labels, version.type]);
     yield version;
   }
 }
@@ -351,7 +350,7 @@ async function* pages(
       ),
     );
     for (const { page: found, seesHistory } of page) {
-      if (found.type) named.add(found.type);
+      noteIds(named, [found.labels, found.type]);
       yield {
         ...found,
         symbol: await exportedSymbol(actor, found.id),
@@ -359,7 +358,7 @@ async function* pages(
         versions: seesHistory
           ? new StreamedList(
               withContent(
-                notingTypes(named, versions(found.id)),
+                notingPageLabels(named, versions(found.id)),
                 ({ number }) =>
                   readPageVersionForExport(actor, found.id, number, scope),
               ),

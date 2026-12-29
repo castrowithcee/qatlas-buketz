@@ -43,7 +43,8 @@ export const RESULT_LABELS: Record<PageExecutionResult, string> = {
 
 export const CHANGE_LABELS: Record<PageImportChange, string> = {
   title: "Titel",
-  type: "Seitentyp",
+  labels: "Etiketten",
+  type: "Etiketten",
   parent: "Oberseite",
   content: "Inhalt",
 };
@@ -89,7 +90,7 @@ const PROBLEM_TEXTS: Record<PageProblemCode, string> = {
   parent_trashed: "Die Seite darüber liegt im Papierkorb.",
   parent_missing: "Die Seite darüber kommt nicht mit.",
   cycle: "Die Seite läge unter sich selbst.",
-  invalid_type: "Der Seitentyp ist nicht mehr aktiv.",
+  invalid_type: "Ein Etikett ist nicht mehr aktiv.",
   invalid_title: "Der Titel oder Name ist nicht erlaubt.",
   trashed: "Sie ist inzwischen im Papierkorb.",
   conflict: "Jemand hat sie inzwischen geändert. Das bleibt so.",

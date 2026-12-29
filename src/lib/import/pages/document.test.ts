@@ -15,12 +15,28 @@ describe("readDocument", () => {
       "---\ntitle: Front\ntyp: Notiz\nunbekannt: [1, 2]\n---\n# Kopf\n\nText\n",
     );
     expect(result.title).toBe("Front");
-    expect(result.type).toBe("Notiz");
+    expect(result.labels).toEqual(["Notiz"]);
     expect(result.markdown).toBe(
       ":::details[Frontmatter]\n```yaml\ntyp: Notiz\nunbekannt: [1, 2]\n```\n:::\n\n# Kopf\n\nText\n",
     );
     const page = markdownToPage(result.markdown);
     expect(page.ok && page.page.content![0]!.type).toBe("details");
+  });
+
+  it("reads labels as a list, which then counts instead of the type", () => {
+    const labels = (front: string) =>
+      read("a.md", `---\n${front}\n---\nText`).labels;
+    expect(labels(`type: Alt\nlabels: ["a, b", c d, 'e''f'] # g`)).toEqual([
+      "a, b",
+      "c d",
+      "e'f",
+    ]);
+    expect(labels('labels:\n  - a\n- "b"\nmore: x')).toEqual(["a", "b"]);
+    expect(labels("labels: a")).toEqual(["a"]);
+    expect(labels("type: Alt\nlabels: []")).toEqual([]);
+    expect(labels("labels:\ntype: Alt")).toEqual([]);
+    expect(labels("labels: [a,\n  b]")).toBeNull();
+    expect(labels("kind: x")).toBeNull();
   });
 
   it("takes the first heading, else the name", () => {

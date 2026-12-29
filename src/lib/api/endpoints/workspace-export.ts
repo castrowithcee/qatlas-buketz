@@ -260,6 +260,7 @@ const exportedPageSchema = pageSchema
     teamspaceId: true,
     parentId: true,
     title: true,
+    labels: true,
     type: true,
     protection: true,
     createdOn: true,
@@ -284,7 +285,7 @@ const exportedPageSchema = pageSchema
     }),
     ...contentShape,
     versions: z
-      .array(pageVersionSchema.omit({ labels: true }).extend(contentShape))
+      .array(pageVersionSchema.extend(contentShape))
       .nullable()
       .meta({
         description: `The saved versions, oldest first. One that holds Markdown text has it as blocks too. ${placeHistoryOnly}`,

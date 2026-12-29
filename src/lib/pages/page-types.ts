@@ -45,6 +45,23 @@ export const pageTypesSql = (workspaceId: string) => `(
   SELECT ${ID_OF_LABEL}, l.name, l.active, l.version, l.position
     FROM label l WHERE l.workspace_id = ${workspaceId})`;
 
+/** The labels, as SQL, that a type stands for: that of an import from before pages had labels. */
+export const legacyLabelsSql = (typeId: string) => `ARRAY(
+  SELECT l.id FROM label l
+   WHERE l.id = COALESCE((SELECT was.label_id FROM page_type was WHERE was.id = ${typeId}), ${typeId}))`;
+
+/** The page types of a workspace with the label each one became, the oldest first. */
+export async function selectLegacyTypes(
+  client: PoolClient,
+  workspaceId: string,
+): Promise<{ id: string; label: string | null }[]> {
+  const { rows } = await client.query<{ id: string; label: string | null }>(
+    `SELECT t.id, t.label_id AS label FROM page_type t WHERE t.workspace_id = $1 ORDER BY t.created_at, t.id`,
+    [workspaceId],
+  );
+  return rows;
+}
+
 type PageType = { id: string; label: string | null; active: boolean };
 
 /** Those of the ids that name a type of the workspace, by id. */
