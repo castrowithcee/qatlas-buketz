@@ -84,3 +84,26 @@ describe("the boards of the workspace", () => {
     expect(marked("/workspaces/w/projekte/p/boards/b")).toEqual(["Projekte"]);
   });
 });
+
+describe("the chat", () => {
+  it("follows the own tasks and takes the place of the search in the bar of a phone", () => {
+    expect(titles("w").slice(0, 4)).toEqual([
+      "Suchen",
+      "Hinweise",
+      "Meine Aufgaben",
+      "Chat",
+    ]);
+    expect(titles(null)).not.toContain("Chat");
+    const inBar = navEntries("w")
+      .filter(({ bar }) => bar !== undefined)
+      .sort((a, b) => a.bar! - b.bar!);
+    expect(inBar.map(({ title }) => title)).toEqual([
+      "Meine Aufgaben",
+      "Projekte",
+      "Wissen",
+      "Chat",
+    ]);
+    const entry = navEntries("w").find(({ title }) => title === "Chat")!;
+    expect(currentEntry(entry, "w", "/workspaces/w/chat/c")).toBe("true");
+  });
+});

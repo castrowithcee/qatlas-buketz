@@ -22,7 +22,7 @@ export type ChannelListState = {
   channels: ChatChannel[];
   /** The same by id, and the open ones that are only looked at. */
   byId: ReadonlyMap<string, ChatChannel>;
-  /** Of all channels together. */
+  /** Of all channels together, but not of archived ones, which nothing leads to. */
   unread: number;
 };
 export const NO_CHANNELS: ChannelListState = {
@@ -72,7 +72,10 @@ export function createChannelList(accountId: string, api: ChatApi) {
       connection,
       channels,
       byId: new Map(sorted.map(({ shown }) => [shown.id, shown])),
-      unread: channels.reduce((sum, { unread }) => sum + (unread ?? 0), 0),
+      unread: channels.reduce(
+        (sum, { archived, unread }) => sum + (archived ? 0 : (unread ?? 0)),
+        0,
+      ),
     });
   }
 

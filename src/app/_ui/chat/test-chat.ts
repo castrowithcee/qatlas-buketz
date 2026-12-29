@@ -37,6 +37,8 @@ export function fakeChat(filled = 0) {
   let readPosition = 0;
   /** Of the cursors before a restored backup. */
   let epoch = 0;
+  /** What the channel is, apart from its messages. */
+  const about: Partial<ChatChannel> = {};
   /** Requests by name that wait, or fail. */
   const gates = new Map<string, Promise<void>>();
   const faults = new Map<string, ChatError>();
@@ -69,6 +71,7 @@ export function fakeChat(filled = 0) {
     memberCount: 2,
     version: 1,
     ...state(),
+    ...about,
   });
   const find = (id: string) => {
     const found = stored.find((message) => message.id === id);
@@ -150,6 +153,18 @@ export function fakeChat(filled = 0) {
         };
       }),
     ),
+    join: vi.fn(() =>
+      answer("join", () => {
+        Object.assign(about, { joined: true });
+        return null;
+      }),
+    ),
+    members: vi.fn(() =>
+      answer("members", () => [
+        { id: "anna", name: "Anna Muster" },
+        { id: ME, name: "Mira" },
+      ]),
+    ),
     message: vi.fn((_channel: string, id: string) =>
       answer("message", () => shown(find(id))),
     ),
@@ -195,6 +210,7 @@ export function fakeChat(filled = 0) {
     amend,
     state,
     channel,
+    become: (now: Partial<ChatChannel>) => void Object.assign(about, now),
     count: () => stored.length,
     readTo(position: number) {
       readPosition = position;

@@ -43,6 +43,7 @@ export const isStatus = (error: unknown, status: number) =>
 const ANSWER_TIMEOUT_MS = 20_000;
 const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
+const MEMBERS_PER_PAGE = 100;
 const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "id",
   "name",
@@ -130,6 +131,27 @@ export function chatApi(workspaceId: string) {
     },
     channel: (channelId: string) =>
       ask<ChatChannel>(`${channels}/${channelId}`),
+    join: (channelId: string) =>
+      send<null>("POST", `${channels}/${channelId}/join`),
+    /** All members, sorted by name. */
+    async members(channelId: string): Promise<{ id: string; name: string }[]> {
+      const all: { id: string; name: string }[] = [];
+      let cursor: string | null = null;
+      do {
+        const query = new URLSearchParams({
+          limit: String(MEMBERS_PER_PAGE),
+          fields: "id,name",
+          ...(cursor && { cursor }),
+        });
+        const page: {
+          data: { id: string; name: string }[];
+          nextCursor: string | null;
+        } = await ask(`${channels}/${channelId}/members?${query}`);
+        all.push(...page.data);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return all;
+    },
     /** The last ones before a position, or of all without one, the oldest first. */
     async messages(
       channelId: string,

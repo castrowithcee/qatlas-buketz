@@ -1,6 +1,6 @@
 import { joinStream } from "../follow-changes";
 import type { OwnText } from "../own-text";
-import { chatApi, type ChatApi, type ChatChannel } from "./api";
+import { chatApi, ChatError, type ChatApi, type ChatChannel } from "./api";
 import { createChannelList, type ChannelListState } from "./channel-list";
 import {
   createConversation,
@@ -22,6 +22,10 @@ export type WorkspaceChat = {
   channels: Store<ChannelListState>;
   /** Reads a channel again after it was changed here, such as joined. */
   refresh: (channelId: string) => void;
+  /** Null when the account is in it now, which the list shows a moment later. */
+  join: (channelId: string) => Promise<ChatError | null>;
+  /** Who is in a channel, sorted by name. */
+  members: ChatApi["members"];
   /**
    * Opens a channel that is known from the list or from the server. The line for what is new
    * belongs to this opening. Close it afterwards.
@@ -139,6 +143,17 @@ export function createChat(
     },
     channels: { subscribe: list.subscribe, snapshot: list.snapshot },
     refresh: list.refresh,
+    async join(channelId) {
+      try {
+        await api.join(channelId);
+        return null;
+      } catch (error) {
+        return error instanceof ChatError ? error : new ChatError(0);
+      } finally {
+        list.refresh(channelId);
+      }
+    },
+    members: api.members,
     open(channel, { messageId } = {}) {
       const { id: channelId } = channel;
       const unwatch = list.watch(channel);

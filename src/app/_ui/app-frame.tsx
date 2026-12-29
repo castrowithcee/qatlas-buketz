@@ -18,6 +18,7 @@ import {
 } from "./app-return";
 import { AreaBar } from "./area-bar";
 import { Button } from "./button";
+import { useUnreadMessages } from "./chat/use-unread-messages";
 import { CONTENT_ID } from "./content-id";
 import type { DeletedPlace } from "./deleted-workspaces";
 import { EdgeBack } from "./edge-back";
@@ -233,6 +234,7 @@ export function AppFrame({
   );
   const folds = useFolds(prefs.closed);
   const openTasks = useOpenTaskCount(selected?.id, pathname);
+  const chat = useUnreadMessages(selected?.id, account.id, pathname);
   const { area, modes, back } = useAreas({
     account,
     workspaces,
@@ -267,7 +269,7 @@ export function AppFrame({
     selected,
     account,
     pathname,
-    counts: { unread, openTasks },
+    counts: { unread, openTasks, chat },
     onChoose: (id: string) => {
       choose(id);
       // An address of another workspace would take the choice back.
