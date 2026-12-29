@@ -165,6 +165,7 @@ export function fakeChat(filled = 0) {
       deletedAt: null,
       version: 1,
       ...{ threadId, revision: 1, thread: null, reactions: [] },
+      ...{ links: [], mentions: [] },
     };
     stored.push(message);
     return shown(message);

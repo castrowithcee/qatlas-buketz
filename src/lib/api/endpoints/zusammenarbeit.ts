@@ -245,7 +245,7 @@ export const mentionableListQuerySchema = listQuery(
       "Only people whose name contains this text, in upper or lower case.",
   }),
 });
-const mentionableListSchema = z.object({
+export const mentionableListSchema = z.object({
   data: z.array(z.object(personShape).partial()),
   nextCursor,
 });
