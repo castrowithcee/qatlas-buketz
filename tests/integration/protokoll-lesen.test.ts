@@ -25,7 +25,7 @@ import {
   type Name,
   type Who,
 } from "./ort-loeschen-daten";
-import { psqlSession } from "./stack";
+import { psqlSession, waitFor } from "./stack";
 
 // Who reads the audit log, and what it tells of places that somebody does not see.
 vi.mock("@/lib/db", async () => import("./psql-db"));
@@ -484,7 +484,14 @@ describe("the API", () => {
   type Page = { data: AuditLine[]; nextCursor: string | null };
 
   it("answers a person and an agent alike, page by page", async () => {
-    const first = await get<Page>(`${LOG}?limit=1`, "ownerAgent");
+    // The worker adds the alert of the newest line at any time after it was written.
+    const first = await waitFor(
+      () => get<Page>(`${LOG}?limit=1`, "ownerAgent"),
+      (page) => Boolean(page.data[0]?.alert),
+      60_000,
+      500,
+    );
+    expect(first.data[0]!.alert).toMatchObject({ contents: 2500 });
     expect(first).toEqual(await get(`${LOG}?limit=1`, "owner"));
     expect(first.data).toHaveLength(1);
     const next = await get<Page>(
