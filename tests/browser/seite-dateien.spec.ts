@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, filesScanned, psql } from "../integration/stack";
 import { choosePlace, expect, openBeside, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 /** A picture of one black pixel. */
 const PNG = Buffer.from(
@@ -11,8 +12,7 @@ const PNG = Buffer.from(
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 async function addPage(
   page: Page,

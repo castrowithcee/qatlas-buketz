@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 type Type = "text" | "number";
@@ -319,7 +320,7 @@ test("keeps 40 fields within a phone and saves in the sheet", async ({
   await expect(editor).toBeHidden();
   await expect(sheet).toBeVisible();
   await expect(last).toContainText("Ganz unten");
-  await expect(last.getByTitle("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(last)).toBeAttached();
   await button(sheet, "Schließen").click();
   await expect(sheet).toBeHidden();
   await expectNoOverflow(page);

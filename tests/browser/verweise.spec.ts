@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, goTo, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 test("names a task on a page, which the task then shows", async ({
   page,
@@ -33,7 +34,7 @@ test("names a task on a page, which the task then shows", async ({
   const chip = field.locator("[data-kind=task]");
   await expect(chip).toContainText(title);
   await expect(chip).toContainText("Offen");
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
 
   await goTo(page, task);
   const links = page.locator("[data-links=task]");

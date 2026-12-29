@@ -33,6 +33,7 @@ import {
   resetHeld,
   table,
 } from "./test-table";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const server = vi.hoisted(() => ({
   save: vi.fn(),
@@ -408,16 +409,14 @@ describe("its description", () => {
     expect(input.value).toBe("*Alt*  \n");
     server.describe.mockResolvedValueOnce(stored("Neu", 4));
     change(input, "Neu");
-    expect(screen.getByText("Lokal gespeichert")).toBeTruthy();
+    expect(saveMark("local")).toBeTruthy();
     expect(server.describe).not.toHaveBeenCalled();
     await waitFor(() => expect(server.describe).toHaveBeenCalledTimes(1));
     expect(server.describe.mock.lastCall).toEqual([
       { workspaceId: "w", baseId: "b", tableId: "t" },
       { entryId: "e0", text: "Neu", revision: 3 },
     ]);
-    await waitFor(() =>
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
-    );
+    await waitFor(() => expect(saveMark("confirmed")).toBeTruthy());
     server.describe.mockResolvedValueOnce(stored("Neuer", 5));
     change(input, "Neuer");
     // Closing does not wait for the pause.
@@ -471,9 +470,7 @@ describe("its description", () => {
     expect(server.describe).toHaveBeenCalledTimes(1);
     server.describe.mockResolvedValueOnce(stored("Mein Text", 3));
     fireEvent.click(button("Deine Eingabe übernehmen"));
-    await waitFor(() =>
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
-    );
+    await waitFor(() => expect(saveMark("confirmed")).toBeTruthy());
     expect(server.describe.mock.lastCall![1]).toEqual({
       entryId: "e0",
       text: "Mein Text",

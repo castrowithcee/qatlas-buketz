@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, hydrated, reload, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const FIELD = "Notiz";
 
@@ -46,7 +47,7 @@ test("changes a value by keyboard, and Tab saves it and goes on", async ({
   await expect(input).toBeHidden();
   // The field is the last column, so the next cell is the name below.
   await expect(names(page).nth(1)).toBeFocused();
-  await expect(cell).toContainText("Vom Server bestätigt");
+  await expect(saveMark(cell)).toBeAttached();
   await reload(page);
   await expect(cell).toContainText(text);
 });

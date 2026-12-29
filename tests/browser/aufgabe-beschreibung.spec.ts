@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { controlService, expect, goTo, reload, test } from "./fixtures";
+import { restored, saveMark, SCREENS } from "./save-mark";
 
 /** As an agent writes it, in a spelling that the editor itself would not choose. */
 const WRITTEN = `Ziel
@@ -46,8 +47,7 @@ async function addTask(page: Page, { project }: Member, description: string) {
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Beschreibung", exact: true });
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 /** Goes on at the end of the block with this text. */
 async function writeAfter(page: Page, block: Locator, more: string) {
@@ -139,34 +139,42 @@ test("shows two windows the same, and can be changed as Markdown", async ({
   );
 });
 
-test("loses nothing without a connection, not even with a reload", async ({
-  page,
-  member,
-}) => {
-  const service = await controlService(page.context());
-  await member.signIn();
-  const { path, read } = await addTask(page, member, "Anfang.");
-  await page.goto(path);
-  await expect(field(page)).toContainText("Anfang.");
-  await saved(page);
+for (const { screen, size } of SCREENS) {
+  test(`loses nothing without a connection, not even with a reload, on ${screen}`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize(size);
+    const service = await controlService(page.context());
+    await member.signIn();
+    const { path, read } = await addTask(page, member, "Anfang.");
+    await page.goto(path);
+    await expect(field(page)).toContainText("Anfang.");
+    await saved(page);
 
-  await service.take();
-  await writeAfter(page, field(page).getByText("Anfang."), " Ohne Verbindung.");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
-  await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
-  expect((await read()).description).toBe("Anfang.");
+    await service.take();
+    await writeAfter(
+      page,
+      field(page).getByText("Anfang."),
+      " Ohne Verbindung.",
+    );
+    await expect(saveMark(page, "local")).toBeAttached();
+    await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
+    expect((await read()).description).toBe("Anfang.");
 
-  await reload(page);
-  await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
-  service.giveBack();
-  // The next try may be half a minute away.
-  await expect(field(page)).toContainText("Anfang. Ohne Verbindung.", {
-    timeout: 45_000,
+    await reload(page);
+    await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
+    await expect(saveMark(page, "local")).toBeAttached();
+    service.giveBack();
+    // The next try may be half a minute away.
+    await expect(restored(page)).toBeVisible({ timeout: 45_000 });
+    await expect(field(page)).toContainText("Anfang. Ohne Verbindung.", {
+      timeout: 45_000,
+    });
+    await saved(page);
+    expect((await read()).description).toBe("Anfang. Ohne Verbindung.");
   });
-  await saved(page);
-  expect((await read()).description).toBe("Anfang. Ohne Verbindung.");
-});
+}
 
 test("keeps what is written in a task that somebody deletes, until it is back", async ({
   page,
@@ -181,7 +189,7 @@ test("keeps what is written in a task that somebody deletes, until it is back", 
   await service.take();
   await field(page).click();
   await page.keyboard.type("Halb fertig");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(saveMark(page, "local")).toBeAttached();
 
   member.deleteTask(title);
   await expect(page.getByText("Diese Aufgabe wurde gelöscht.")).toBeVisible();
@@ -190,7 +198,7 @@ test("keeps what is written in a task that somebody deletes, until it is back", 
   service.giveBack();
   await page.getByRole("button", { name: "Wiederherstellen" }).click();
   // The next try may be half a minute away.
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible({
+  await expect(saveMark(page)).toBeAttached({
     timeout: 45_000,
   });
   await expect(field(page)).toHaveText("Halb fertig");
