@@ -73,6 +73,8 @@ export type ExportedPage = {
   /** Deprecated, see page-types.ts. */
   type: string;
   protection: PageProtection;
+  /** As in a page archive, left out while nobody is to check the page. */
+  review?: ArchivedReview;
   links: Omit<Link, "title" | "shortId">[];
   /** Number of further ones. */
   hiddenLinks: number;
@@ -119,7 +121,8 @@ export function listPagesForExport(
     if (ids.length === 0) return { items: [], next: null };
 
     const { rows } = await client.query<
-      Omit<ExportedPage, `updated${string}`> & {
+      Omit<ExportedPage, `updated${string}` | "review"> & {
+        review: ArchivedReview | null;
         lastChange: LastChange;
         seesHistory: boolean;
       }
@@ -131,6 +134,7 @@ export function listPagesForExport(
               ${labelsSql(PAGE_LABEL_IDS)} AS labels,
               ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
               ${PROTECTION} AS protection,
+              ${archivedReviewSql} AS review,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
@@ -156,9 +160,10 @@ export function listPagesForExport(
       throw new Error("A listed page cannot be read");
     }
     return {
-      items: rows.map(({ lastChange, seesHistory, ...page }) => ({
+      items: rows.map(({ lastChange, seesHistory, review, ...page }) => ({
         page: {
           ...page,
+          ...(review && { review }),
           updatedOn: lastChange.on,
           updatedAt: lastChange.at,
           updatedBy: lastChange.by?.account ?? null,
@@ -285,9 +290,14 @@ export type PlacePage = {
   labels: string[];
   /** Deprecated: name of the page type, see page-types.ts. */
   type: string;
-  /** Without who is responsible: an archive names no people. */
-  review: { days: number | null; dueOn: string } | null;
+  review: ArchivedReview | null;
 };
+
+type ArchivedReview = { days: number | null; dueOn: string };
+
+/** Without who is responsible: an export of pages names no people for it. */
+const archivedReviewSql = `(SELECT json_build_object('days', r.days, 'dueOn', to_char(r.due_on, 'YYYY-MM-DD'))
+   FROM page_review r WHERE r.page_id = p.id AND r.due_on IS NOT NULL)`;
 
 /** Where a page lies, for its archive. Null unless it is one the actor sees in a project or teamspace. */
 export async function locatePageForExport(
@@ -321,8 +331,7 @@ export function listPlacePagesForExport(
               ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type,
               (SELECT COALESCE(json_agg(l.name ORDER BY l.position, l.id), '[]'::json)
                  FROM label l WHERE l.id = ANY (${PAGE_LABEL_IDS})) AS labels,
-              (SELECT json_build_object('days', r.days, 'dueOn', to_char(r.due_on, 'YYYY-MM-DD'))
-                 FROM page_review r WHERE r.page_id = p.id AND r.due_on IS NOT NULL) AS review
+              ${archivedReviewSql} AS review
          FROM page p
         WHERE p.place_id = $1 AND p.deleted_at IS NULL
         ORDER BY p.position, p.id`,

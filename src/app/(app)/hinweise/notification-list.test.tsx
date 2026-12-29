@@ -15,9 +15,13 @@ import {
   markUnreadAction,
   removeAction,
 } from "./actions";
+import { checkPageReviewAction } from "@/app/_ui/page-review-actions";
 import { toItem as withZone } from "./data";
 import { byDay, dayLabel, NotificationList } from "./notification-list";
 
+vi.mock("@/app/_ui/page-review-actions", () => ({
+  checkPageReviewAction: vi.fn(),
+}));
 vi.mock("./actions", () => ({
   markAllReadAction: vi.fn(async () => true),
   markReadAction: vi.fn(async () => true),
@@ -101,7 +105,7 @@ const bundle: Notification = {
 
 describe("NotificationList", () => {
   it("says that there is nothing", () => {
-    render(<NotificationList first={list([])} />);
+    render(<NotificationList accountId="me" first={list([])} />);
     expect(screen.getByText(/Noch keine Hinweise/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Alle gelesen" })).toHaveProperty(
       "disabled",
@@ -110,7 +114,7 @@ describe("NotificationList", () => {
   });
 
   it("links to the comment and marks all up to the newest shown", async () => {
-    render(<NotificationList first={list([item])} />);
+    render(<NotificationList accountId="me" first={list([item])} />);
     expect(link().getAttribute("href")).toBe(item.href);
     expect(link().textContent).toContain("Agent ‚Bot‘ für Ada");
     expect(link().textContent).toContain("ungelesen");
@@ -123,7 +127,7 @@ describe("NotificationList", () => {
   });
 
   it("tells of several events in one and marks it as read when opened", async () => {
-    render(<NotificationList first={list([toItem(bundle)])} />);
+    render(<NotificationList accountId="me" first={list([toItem(bundle)])} />);
     expect(link().textContent).toContain(
       "Status geändert, Neuer Kommentar (21 Ereignisse): „Dach“",
     );
@@ -137,13 +141,14 @@ describe("NotificationList", () => {
   it("shows only the day without the right to know who and when", () => {
     const hidden = toItem({ ...bundle, actor: null, createdAt: null });
     expect(hidden).toMatchObject({ dateTime: "2027-01-01", clock: null });
-    render(<NotificationList first={list([hidden])} />);
+    render(<NotificationList accountId="me" first={list([hidden])} />);
     expect(link().textContent).not.toContain("Ada");
   });
 
   it("shows only unread ones in that filter and removes one", async () => {
     render(
       <NotificationList
+        accountId="me"
         unreadOnly
         first={list([item, { ...toItem(bundle), read: true }])}
       />,
@@ -157,7 +162,7 @@ describe("NotificationList", () => {
   });
 
   it("marks one as read and as unread again", async () => {
-    render(<NotificationList first={list([item])} />);
+    render(<NotificationList accountId="me" first={list([item])} />);
     await act(async () => {
       fireEvent.click(menuItem("Als gelesen markieren"));
     });
@@ -225,5 +230,53 @@ describe("NotificationList", () => {
       href: "/workspaces/w/wissen/s/seiten/x",
       text: expect.stringContaining("„Plan“"),
     });
+  });
+});
+
+describe("a page that is due", () => {
+  const due = {
+    ...item,
+    review: { pageId: "p1", dueOn: "2027-01-01", days: 30 },
+  };
+  const button = () => screen.queryByRole("button", { name: "Jetzt geprüft" });
+
+  it("is checked with one click and counts as read then", async () => {
+    vi.mocked(checkPageReviewAction).mockResolvedValue({
+      status: "done",
+      review: {
+        version: 2,
+        days: 30,
+        dueOn: "2027-02-01",
+        isDue: false,
+        responsible: { id: "me", name: "Ada", hasAccess: true },
+      },
+    });
+    render(<NotificationList accountId="me" first={list([due])} />);
+    await act(async () => {
+      fireEvent.click(button()!);
+    });
+    expect(checkPageReviewAction).toHaveBeenCalledWith({
+      pageId: "p1",
+      base: { dueOn: "2027-01-01" },
+      dueOn: undefined,
+    });
+    expect(button()).toBeNull();
+    expect(link().textContent).not.toContain("ungelesen");
+  });
+
+  it("asks for the next day after one that somebody named", async () => {
+    render(
+      <NotificationList
+        accountId="me"
+        first={list([{ ...due, review: { ...due.review, days: null } }])}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(button()!);
+    });
+    expect(
+      screen.getByRole("button", { name: "Nie mehr prüfen", hidden: true }),
+    ).toBeTruthy();
+    expect(checkPageReviewAction).not.toHaveBeenCalled();
   });
 });

@@ -201,6 +201,27 @@ export function setPageReview(
   });
 }
 
+/** Of these pages those that are to be checked and that the actor may change, with their period. */
+export function listCheckablePages(
+  actor: Actor,
+  pageIds: string[],
+): Promise<Map<string, ReviewDays | null>> {
+  if (pageIds.length === 0) return Promise.resolve(new Map());
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{
+      id: string;
+      days: ReviewDays | null;
+    }>(
+      `SELECT p.id, r.days FROM page p JOIN page_review r ON r.page_id = p.id
+        WHERE p.id = ANY ($1::uuid[]) AND r.due_on IS NOT NULL AND p.deleted_at IS NULL
+          AND p.protection <> 'locked' AND app.may_change_page(p.id)
+          AND p.place_id IN (SELECT app.places_with_permission('project.edit'))`,
+      [pageIds],
+    );
+    return new Map(rows.map(({ id, days }) => [id, days]));
+  });
+}
+
 /** `no_review`: nobody is to check the page. */
 export type CheckPageReviewResult =
   SetPageReviewResult | { status: "no_review" };
