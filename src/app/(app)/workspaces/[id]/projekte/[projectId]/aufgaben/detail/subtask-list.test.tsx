@@ -25,8 +25,18 @@ afterEach(cleanup);
 
 const counts = {
   subtasks: [
-    { id: "a", title: "Fliesen", statusCategory: "done" as const },
-    { id: "b", title: "Fugen", statusCategory: "open" as const },
+    {
+      id: "a",
+      shortId: "BAD-1",
+      title: "Fliesen",
+      statusCategory: "done" as const,
+    },
+    {
+      id: "b",
+      shortId: "BAD-2",
+      title: "Fugen",
+      statusCategory: "open" as const,
+    },
   ],
   hiddenSubtasks: 3,
   openSubtasks: 2,

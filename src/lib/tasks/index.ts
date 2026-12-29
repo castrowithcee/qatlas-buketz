@@ -54,6 +54,7 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "./rules";
+import { shortIdSql } from "./short-id";
 import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
@@ -94,6 +95,14 @@ export * from "./rules";
 export * from "./schedule";
 export * from "./search";
 export * from "./sections";
+export {
+  parseShortId,
+  resolveShortId,
+  selectByShortId,
+  type ResolvedShortId,
+  type ShortIdMatch,
+  type ShortIdScope,
+} from "./short-id";
 export type { Subtree, SubtreeRefusal } from "./subtree";
 export { DEADLINE_END_SQL, entryActor, type EntryActor } from "./sql";
 export * from "./trash";
@@ -114,6 +123,8 @@ export type Task = TaskDependencies &
   TaskProjects &
   TaskRequirements & {
     id: string;
+    /** Like WEB-12, of a project that the actor sees. */
+    shortId: string;
     title: string;
     /** Markdown, untrusted. A list may show it as it was up to a minute ago. */
     description: string;
@@ -156,6 +167,7 @@ const forHistory = (value: string) => `CASE WHEN r.sees THEN ${value} END`;
 
 const FIELD_SQL: Record<TaskField, string> = {
   id: "t.id",
+  shortId: shortIdSql("t.id"),
   title: "t.title",
   description: "t.description",
   descriptionRevision: "t.description_revision",

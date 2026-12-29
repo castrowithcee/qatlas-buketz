@@ -140,9 +140,9 @@ export type AuditContent = {
    * Of settings only what changed, before empty when none of it had a value to tell, and of a
    * webhook or rule all of it where the other side is null: workspace {name, trashDays, historyDays
    * (null: unlimited), publicShares, publicApps, boardGuests, botProtection, symbolIcon,
-   * symbolColor}, places {name, archived, historyAccess, sharing, protection, timeZone}, app
-   * {botProtection, alwaysAtSignIn}, webhook {host, events, allTables, paused},
-   * automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
+   * symbolColor}, places {name, archived, code, hidesShortIds, historyAccess,
+   * sharing, protection, timeZone}, app {botProtection, alwaysAtSignIn}, webhook {host, events,
+   * allTables, paused}, automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
    * turnstileKeys, symbolImage, address, secret, tables, triggerDetails, actionDetails, account.
    * cause is why Buketz halted a webhook or rule, one of its pause reasons.
    */

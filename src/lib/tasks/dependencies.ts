@@ -5,6 +5,7 @@ import { withActingAccount } from "@/lib/db";
 import { selectEnd, type End } from "./end";
 import { recordHistory } from "./history";
 import { recordNamedTasks, recordTask } from "./record";
+import { shortIdSql } from "./short-id";
 
 /**
  * Dependencies between tasks of a workspace: one task is blocked by another. They form a graph
@@ -15,6 +16,7 @@ import { recordNamedTasks, recordTask } from "./record";
 /** The other end of a dependency, and the parent or a subtask of a task. */
 export type DependentTask = {
   id: string;
+  shortId: string;
   title: string;
   statusCategory: StatusCategory;
 };
@@ -30,8 +32,8 @@ export type TaskDependencies = {
 };
 
 /** SQL for the DependentTask of a task o with its status os. */
-export const DEPENDENT_TASK_SQL =
-  "json_build_object('id', o.id, 'title', o.title, 'statusCategory', os.category)";
+export const DEPENDENT_TASK_SQL = `json_build_object(
+  'id', o.id, 'shortId', ${shortIdSql("o.id")}, 'title', o.title, 'statusCategory', os.category)`;
 
 const others = (own: string, other: string) =>
   `(SELECT COALESCE(json_agg(${DEPENDENT_TASK_SQL}

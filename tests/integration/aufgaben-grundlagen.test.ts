@@ -178,6 +178,7 @@ describe("create, read and change", () => {
     );
     expect(task).toEqual({
       id: task.id,
+      shortId: expect.stringMatching(/^A\d+-\d+$/),
       title: "Ein Titel",
       description: "",
       descriptionRevision: 0,

@@ -115,6 +115,7 @@ const move = (
   });
 const linked = ({ id, title, statusCategory }: Task) => ({
   id,
+  shortId: expect.any(String),
   title,
   statusCategory,
 });

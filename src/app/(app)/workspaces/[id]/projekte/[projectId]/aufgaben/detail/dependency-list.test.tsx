@@ -36,6 +36,7 @@ const show = (canEdit: boolean) =>
       blockedBy={[
         {
           id: "b",
+          shortId: "HAU-2",
           title: "Keller",
           statusCategory: "open",
           href: "/keller",
