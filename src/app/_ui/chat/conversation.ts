@@ -1,0 +1,406 @@
+import {
+  ChatError,
+  isStatus,
+  type ChatApi,
+  type ChatMessage,
+  type ChatSaid,
+} from "./api";
+import { createLoop } from "./loop";
+import {
+  extend,
+  firstNew,
+  indexAt,
+  put,
+  trim,
+  type MessageWindow,
+} from "./message-window";
+import type { Outbox, OutgoingMessage } from "./outbox";
+import { createStore, type Store } from "./store";
+
+export const PAGE = 50;
+/** So many pages of changes at most, before the messages are read again instead. */
+const CHANGE_PAGES = 5;
+/** Hints close together make one request. */
+const HINT_MS = 300;
+
+type Loading = "idle" | "loading" | "failed";
+export type ConversationState = {
+  /**
+   * gone: the channel does not exist for the account, or not any more. failed: nothing could be
+   * loaded yet, which it goes on trying.
+   */
+  status: "loading" | "ready" | "failed" | "gone";
+  /** The part that is held, the oldest first. */
+  messages: ChatMessage[];
+  /** Comes after the last message, so show it only atEnd. */
+  outgoing: OutgoingMessage[];
+  /** Whether there are messages before those. */
+  hasOlder: boolean;
+  /** Whether those reach the last message. Otherwise there are, or may be, newer ones. */
+  atEnd: boolean;
+  older: Loading;
+  newer: Loading;
+  /** The highest position known, also of messages that are not held. */
+  lastPosition: number;
+  /** The message above which the line for what is new belongs. Reading does not move it. */
+  newFrom: string | null;
+};
+
+export type AmendResult =
+  | { status: "done" }
+  /** It was changed or deleted (body null) meanwhile. Try again with this version, or do not. */
+  | { status: "conflict"; current: ChatMessage }
+  | { status: "refused"; error: ChatError };
+
+export type Conversation = Store<ConversationState> & {
+  /** Page by page. They do nothing while that side is loading or has nothing more. */
+  loadOlder: () => void;
+  loadNewer: () => void;
+  /** Loads the messages around one and says whether it is there now. */
+  jumpTo: (messageId: string) => Promise<"shown" | "gone" | "failed">;
+  /** The same for the last messages. */
+  toEnd: () => Promise<"shown" | "gone" | "failed">;
+  /** Tells where the person looks, so that this part is never let go. */
+  lookAt: (position: number) => void;
+  /** Only when the messages up to the position are in sight, in a window that has the focus. */
+  seen: (position: number) => void;
+  send: (body: string) => void;
+  resend: (id?: string) => void;
+  discard: (id: string) => void;
+  /** Gives a message another text, based on the version the person saw. */
+  change: (message: ChatMessage, body: string) => Promise<AmendResult>;
+  remove: (message: ChatMessage) => Promise<AmendResult>;
+  close: () => void;
+};
+
+/** What the stream and the outbox tell it, see workspace-chat.ts. */
+export type ConversationInput = {
+  /** Something may have happened that nobody told of. */
+  missed: () => void;
+  said: (said: ChatSaid) => void;
+  /** An own message is there. */
+  sent: (message: ChatMessage | null) => void;
+};
+
+/**
+ * The messages of one channel while it is open. Pages, changes and events come in any order: the
+ * higher version of a message always counts, and what comes while a page is on its way is put on
+ * top of it, as the page may be older.
+ */
+export function createConversation({
+  accountId,
+  channelId,
+  api,
+  outbox,
+  readPosition,
+  lastPosition,
+  messageId = null,
+  seen,
+  onClose,
+}: {
+  accountId: string;
+  channelId: string;
+  api: ChatApi;
+  outbox: Outbox;
+  /** Of the moment it is opened, null when there is nothing new. */
+  readPosition: number | null;
+  lastPosition: number;
+  /** Where to begin, instead of what is new or the end. */
+  messageId?: string | null;
+  seen: (position: number) => void;
+  onClose: () => void;
+}): Conversation & ConversationInput {
+  let held: MessageWindow = { messages: [], atEnd: false };
+  let status: ConversationState["status"] = "loading";
+  let last = lastPosition;
+  let older: Loading = "idle";
+  let newer: Loading = "idle";
+  /** Everything up to here is held or was. Null while there is nothing to go on from. */
+  let cursor: string | null = null;
+  let look: number | null = null;
+  let closed = false;
+  /** Counts the times the held part was exchanged: a page for an earlier one is of no use. */
+  let turn = 0;
+  let pages = 0;
+  const meanwhile = new Map<string, ChatMessage>();
+
+  const now = (): ConversationState => ({
+    status,
+    messages: held.messages,
+    outgoing: outbox.snapshot(),
+    hasOlder: (held.messages[0]?.position ?? 1) > 1,
+    atEnd: held.atEnd,
+    older,
+    newer,
+    lastPosition: last,
+    newFrom: firstNew(held.messages, readPosition, accountId),
+  });
+  const store = createStore(now());
+  const publish = () => {
+    if (!closed) store.set(now());
+  };
+  const unsubscribe = outbox.subscribe(publish);
+
+  function take(messages: ChatMessage[]) {
+    for (const message of messages) {
+      last = Math.max(last, message.position);
+      const known = meanwhile.get(message.id);
+      if (pages > 0 && !(known && known.version >= message.version)) {
+        meanwhile.set(message.id, message);
+      }
+      held = put(held, message);
+      outbox.arrived(message.id);
+    }
+    held = trim(held, look);
+  }
+
+  /** hold puts the page into the held part. */
+  async function readPage(
+    before: number | undefined,
+    hold: (messages: ChatMessage[], changesCursor: string) => void,
+  ) {
+    pages += 1;
+    try {
+      const page = await api.messages(channelId, { limit: PAGE, before });
+      if (closed) return;
+      hold(page.messages, page.changesCursor);
+      take([...page.messages, ...meanwhile.values()]);
+    } finally {
+      pages -= 1;
+      if (pages === 0) meanwhile.clear();
+    }
+  }
+
+  /** Holds the messages around a position instead, or the last ones. */
+  async function exchange(around: number | null) {
+    const own = ++turn;
+    older = newer = "idle";
+    const before = around === null ? undefined : around + PAGE / 2 + 1;
+    await readPage(before, (messages, changesCursor) => {
+      if (own !== turn) return;
+      const end = messages.at(-1)?.position ?? 0;
+      held = { messages, atEnd: before === undefined || end < before - 1 };
+      // Kept when there is one: it is older than the page, so nothing is missed after it.
+      cursor ??= changesCursor;
+      look = around;
+      status = "ready";
+    });
+    publish();
+  }
+
+  /** Where the held part is, to hold the same again. */
+  function place(): number | null {
+    const { messages, atEnd } = held;
+    const end = messages.at(-1);
+    if (!end) {
+      const isFar =
+        readPosition !== null && lastPosition - readPosition > PAGE / 2;
+      return isFar ? readPosition : null;
+    }
+    if (atEnd && (look === null || end.position - look < PAGE / 2)) return null;
+    return look ?? messages[messages.length >> 1]!.position;
+  }
+
+  async function begin() {
+    let around = place();
+    const own = turn;
+    if (messageId) {
+      try {
+        around = (await api.message(channelId, messageId)).position;
+      } catch (error) {
+        if (!isStatus(error, 404)) throw error;
+      }
+      messageId = null;
+    }
+    // Somebody may have jumped meanwhile.
+    if (own === turn && !closed) await exchange(around);
+  }
+
+  async function catchUp() {
+    for (let i = 0; i < CHANGE_PAGES && cursor !== null; i++) {
+      const changes = await api.changes(channelId, cursor);
+      if (closed) return;
+      take(changes.messages);
+      cursor = changes.cursor;
+      publish();
+      if (!changes.hasMore) return;
+    }
+    cursor = null;
+    await begin();
+  }
+
+  const loop = createLoop(async () => {
+    try {
+      try {
+        await (cursor === null ? begin() : catchUp());
+      } catch (error) {
+        if (!isStatus(error, 410)) throw error;
+        cursor = null;
+        await begin();
+      }
+    } catch (error) {
+      if (isStatus(error, 404)) {
+        turn += 1;
+        held = { messages: [], atEnd: false };
+        cursor = null;
+        status = "gone";
+      } else if (status === "loading") status = "failed";
+      publish();
+      throw error;
+    }
+  });
+
+  async function moveTo(around: number | null) {
+    try {
+      await exchange(around);
+      return "shown" as const;
+    } catch (error) {
+      // It has taken the place of the first load.
+      if (cursor === null) loop.request();
+      return isStatus(error, 404) ? ("gone" as const) : ("failed" as const);
+    }
+  }
+
+  const toEnd: Conversation["toEnd"] = async () => {
+    if (!held.atEnd) return moveTo(null);
+    look = null;
+    return "shown";
+  };
+
+  async function amend(
+    { id, version }: ChatMessage,
+    body: string | null,
+  ): Promise<AmendResult> {
+    try {
+      const written =
+        body === null
+          ? await api.remove(channelId, id, version)
+          : await api.change(channelId, id, { version, body });
+      take([{ ...written, body }]);
+      publish();
+      return { status: "done" };
+    } catch (error) {
+      const refused = {
+        status: "refused" as const,
+        error: error instanceof ChatError ? error : new ChatError(0),
+      };
+      if (!isStatus(error, 409)) return refused;
+      const current = await api.message(channelId, id).catch(() => null);
+      if (!current) return refused;
+      take([current]);
+      publish();
+      // Also after an answer that got lost.
+      if (current.body === body) return { status: "done" };
+      return current.version === version
+        ? refused
+        : { status: "conflict", current };
+    }
+  }
+
+  loop.request();
+  return {
+    subscribe: store.subscribe,
+    snapshot: store.snapshot,
+    loadOlder() {
+      const first = held.messages[0];
+      if (older === "loading" || !first || first.position === 1) return;
+      const own = turn;
+      older = "loading";
+      look = first.position;
+      publish();
+      void readPage(first.position, (messages) => {
+        if (own === turn) held = extend(held, messages);
+      })
+        .then(
+          () => "idle" as const,
+          () => "failed" as const,
+        )
+        .then((result) => {
+          if (own !== turn) return;
+          older = result;
+          publish();
+        });
+    },
+    loadNewer() {
+      const end = held.messages.at(-1);
+      if (newer === "loading" || held.atEnd || !end) return;
+      const own = turn;
+      const before = end.position + PAGE + 1;
+      newer = "loading";
+      look = end.position;
+      publish();
+      void readPage(before, (messages) => {
+        if (own !== turn) return;
+        const reaches = (messages.at(-1)?.position ?? 0) < before - 1;
+        const longer = extend(held, messages);
+        // The same when the end was let go meanwhile, so that the page does not follow any more.
+        if (longer !== held) held = { ...longer, atEnd: reaches };
+      })
+        .then(
+          () => "idle" as const,
+          () => "failed" as const,
+        )
+        .then((result) => {
+          if (own !== turn) return;
+          newer = result;
+          publish();
+        });
+    },
+    async jumpTo(id) {
+      let position = held.messages.find((held) => held.id === id)?.position;
+      if (position === undefined) {
+        try {
+          ({ position } = await api.message(channelId, id));
+        } catch (error) {
+          return isStatus(error, 404) ? "gone" : "failed";
+        }
+      }
+      const { messages } = held;
+      if (messages[indexAt(messages, position)]?.position !== position) {
+        return moveTo(position);
+      }
+      look = position;
+      return "shown";
+    },
+    toEnd,
+    lookAt(position) {
+      look = position;
+    },
+    seen: (position) => seen(Math.min(position, last)),
+    send(body) {
+      outbox.add(body);
+      void toEnd();
+    },
+    resend: outbox.resend,
+    discard: outbox.discard,
+    change: amend,
+    remove: (message) => amend(message, null),
+    close() {
+      if (closed) return;
+      closed = true;
+      loop.stop();
+      unsubscribe();
+      onClose();
+    },
+    missed: () => loop.request(),
+    said({ changesCursor, message }) {
+      if (!message) return loop.request(HINT_MS);
+      take([message]);
+      // Until it has caught up, the changes it lacks are before this one.
+      if (cursor !== null && loop.isIdle()) cursor = changesCursor;
+      publish();
+    },
+    sent(message) {
+      if (!message) return loop.request();
+      take([message]);
+      publish();
+      const { messages, atEnd } = held;
+      const index = indexAt(messages, message.position);
+      const before = messages[index - 1];
+      // Those between come with the stream, unless there is none.
+      if (atEnd && before && before.position !== message.position - 1) {
+        loop.request(HINT_MS);
+      }
+    },
+  };
+}

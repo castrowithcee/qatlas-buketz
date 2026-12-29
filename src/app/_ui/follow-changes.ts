@@ -1,4 +1,5 @@
 import { API_V1_PREFIX } from "@/lib/auth/routes";
+import type { ChatSaid, ReadState } from "./chat/api";
 
 /**
  * Follows the change stream of a workspace for a part of the page. It asks for a refresh when
@@ -111,6 +112,15 @@ type Listener = {
   /** Changes may have passed unnoticed. */
   missed: () => void;
   connection: (connection: Connection) => void;
+  /** Something was written, changed or deleted in a channel of the chat. */
+  chat?: (channelId: string, said: ChatSaid) => void;
+  /** The account has read in a channel, maybe on another device. */
+  chatRead?: (channelId: string, state: ReadState) => void;
+  /**
+   * A connection stands. Unlike changes, what happened in the chat before that is told by none, so
+   * whoever shows it has to catch up now, before it takes the next event.
+   */
+  connected?: () => void;
 };
 
 type Stream = {
@@ -182,7 +192,9 @@ function openStream(workspaceId: string): Stream {
       interrupted();
       open();
     }, SILENCE_MS);
-    if (back) tell("ok");
+    if (!back) return;
+    tell("ok");
+    for (const listener of listeners) listener.connected?.();
   }
 
   function missed() {
@@ -230,6 +242,17 @@ function openStream(workspaceId: string): Stream {
       }
       received(event);
       for (const listener of listeners) listener.changed(change);
+    });
+    // Without an id: the cursor stays that of the changes.
+    stream.addEventListener("chat", (event) => {
+      alive();
+      const { channelId, ...said } = JSON.parse(event.data);
+      for (const listener of listeners) listener.chat?.(channelId, said);
+    });
+    stream.addEventListener("chat_read", (event) => {
+      alive();
+      const { channelId, ...state } = JSON.parse(event.data);
+      for (const listener of listeners) listener.chatRead?.(channelId, state);
     });
     stream.addEventListener("end", (event) => {
       const { reason } = JSON.parse(event.data) as { reason: string };
@@ -286,6 +309,7 @@ function openStream(workspaceId: string): Stream {
       if (isOffline) listener.connection("offline");
       // The part may show something older than the stream.
       if (cursor !== null) listener.missed();
+      if (connected) listener.connected?.();
       return () => {
         listeners.delete(listener);
         if (listeners.size === 0 && !ended) close();
@@ -293,6 +317,16 @@ function openStream(workspaceId: string): Stream {
     },
   };
 }
+
+function streamOf(workspaceId: string): Stream {
+  const stream = streams.get(workspaceId) ?? openStream(workspaceId);
+  streams.set(workspaceId, stream);
+  return stream;
+}
+
+/** Hears everything the stream of the tab tells, over the connection of followChanges. Returns how to leave. */
+export const joinStream = (workspaceId: string, listener: Listener) =>
+  streamOf(workspaceId).join(listener);
 
 export function followChanges({
   workspaceId,
@@ -321,8 +355,7 @@ export function followChanges({
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let latest: ReturnType<typeof setTimeout> | undefined;
 
-  const stream = streams.get(workspaceId) ?? openStream(workspaceId);
-  streams.set(workspaceId, stream);
+  const stream = streamOf(workspaceId);
 
   function flush() {
     clearTimeout(quiet);

@@ -1,0 +1,197 @@
+import { API_V1_PREFIX } from "@/lib/auth/routes";
+import type {
+  ChatChannel as Channel,
+  ChatMessage as Message,
+} from "@/lib/chat";
+
+/**
+ * The chat as the browser gets it. Not server actions: those run one after another and cannot be
+ * given up, so a page that loads would hold up what a person writes.
+ */
+
+export type ChatChannel = Omit<Channel, "workspaceId">;
+export type ChatMessage = Omit<Message, "seq">;
+/** What a write answers: the text is only with whoever sent it. */
+export type WrittenMessage = Omit<ChatMessage, "body">;
+export type ReadState = {
+  readPosition: number;
+  lastPosition: number;
+  unread: number;
+};
+/** An event of the stream. Without a message in a channel that the account is not in. */
+export type ChatSaid = { changesCursor: string; message: ChatMessage | null };
+
+export class ChatError extends Error {
+  constructor(
+    /** 0 without an answer. */
+    readonly status: number,
+    readonly code: string | null = null,
+  ) {
+    super(`The chat answered ${status}`);
+  }
+}
+
+/** Whether the same may work later, so that it is no answer to what was asked. */
+export const isMomentary = (error: unknown) =>
+  !(error instanceof ChatError) ||
+  [0, 401, 429].includes(error.status) ||
+  error.status >= 500;
+
+export const isStatus = (error: unknown, status: number) =>
+  error instanceof ChatError && error.status === status;
+
+const ANSWER_TIMEOUT_MS = 20_000;
+const CHANNELS_PER_PAGE = 100;
+const CHANGES_PER_PAGE = 100;
+const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
+  "id",
+  "name",
+  "kind",
+  "general",
+  "description",
+  "archived",
+  "joined",
+  "canManage",
+  "memberCount",
+  "lastPosition",
+  "readPosition",
+  "unread",
+  "version",
+];
+
+/** Unlike crypto.randomUUID it is there without HTTPS as well. */
+export function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+    .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
+
+async function ask<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  let answer: unknown;
+  try {
+    response = await fetch(path, {
+      ...init,
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+    });
+    answer = response.status === 204 ? null : await response.json();
+  } catch {
+    throw new ChatError(0);
+  }
+  if (response.ok) return answer as T;
+  const { error } = answer as { error?: { code?: string } };
+  throw new ChatError(response.status, error?.code);
+}
+
+const send = <T>(
+  method: string,
+  path: string,
+  body?: object,
+  init: RequestInit & { headers?: Record<string, string> } = {},
+) =>
+  ask<T>(path, {
+    ...init,
+    method,
+    headers: {
+      // A new one for every try: a message is known by its own id, and a refusal must not stay.
+      "Idempotency-Key": newId(),
+      ...(body && { "Content-Type": "application/json" }),
+      ...init.headers,
+    },
+    body: body && JSON.stringify(body),
+  });
+
+export type ChatApi = ReturnType<typeof chatApi>;
+
+export function chatApi(workspaceId: string) {
+  const channels = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-channels`;
+  const messages = (channelId: string) => `${channels}/${channelId}/messages`;
+  return {
+    /** All that the account is in, sorted by name. */
+    async channels(): Promise<ChatChannel[]> {
+      const all: ChatChannel[] = [];
+      let cursor: string | null = null;
+      do {
+        const query = new URLSearchParams({
+          joined: "true",
+          limit: String(CHANNELS_PER_PAGE),
+          fields: CHANNEL_FIELDS.join(),
+          ...(cursor && { cursor }),
+        });
+        const page: { data: ChatChannel[]; nextCursor: string | null } =
+          await ask(`${channels}?${query}`);
+        all.push(...page.data);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return all;
+    },
+    channel: (channelId: string) =>
+      ask<ChatChannel>(`${channels}/${channelId}`),
+    /** The last ones before a position, or of all without one, the oldest first. */
+    async messages(
+      channelId: string,
+      { limit, before }: { limit: number; before?: number },
+    ) {
+      const query = new URLSearchParams({
+        limit: String(limit),
+        ...(before !== undefined && { before: String(before) }),
+      });
+      const page = await ask<{ data: ChatMessage[]; changesCursor: string }>(
+        `${messages(channelId)}?${query}`,
+      );
+      return {
+        messages: page.data.reverse(),
+        changesCursor: page.changesCursor,
+      };
+    },
+    /** What happened since the cursor. An unknown one is refused with 410. */
+    async changes(channelId: string, after: string) {
+      const query = new URLSearchParams({
+        limit: String(CHANGES_PER_PAGE),
+        after,
+      });
+      const page = await ask<{
+        data: ChatMessage[];
+        nextCursor: string;
+        hasMore: boolean;
+      }>(`${messages(channelId)}/changes?${query}`);
+      return {
+        messages: page.data,
+        cursor: page.nextCursor,
+        hasMore: page.hasMore,
+      };
+    },
+    message: (channelId: string, messageId: string) =>
+      ask<ChatMessage>(`${messages(channelId)}/${messageId}`),
+    write: (channelId: string, message: { id: string; body: string }) =>
+      send<WrittenMessage>("POST", messages(channelId), message),
+    change: (
+      channelId: string,
+      messageId: string,
+      change: { version: number; body: string },
+    ) =>
+      send<WrittenMessage>(
+        "PATCH",
+        `${messages(channelId)}/${messageId}`,
+        change,
+      ),
+    remove: (channelId: string, messageId: string, version: number) =>
+      send<WrittenMessage>(
+        "DELETE",
+        `${messages(channelId)}/${messageId}`,
+        undefined,
+        { headers: { "If-Match": String(version) } },
+      ),
+    /** Goes through also when the tab is closed meanwhile. */
+    read: (channelId: string, position: number) =>
+      send<ReadState>(
+        "PUT",
+        `${channels}/${channelId}/read`,
+        { position },
+        { keepalive: true },
+      ),
+  };
+}
