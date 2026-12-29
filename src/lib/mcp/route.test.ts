@@ -21,6 +21,13 @@ vi.mock("@/lib/db", () => ({ withApiPool: (run: () => unknown) => run() }));
 vi.mock("@/lib/tokens", () => ({
   hasBearerCredential: (headers: Headers) =>
     headers.get("authorization")?.startsWith("Bearer ") ?? false,
+  bearerCredential: (headers: Headers) =>
+    headers.get("authorization")!.slice("Bearer ".length),
+}));
+const authenticateAssistant = vi.fn();
+vi.mock("@/lib/assistants/access", () => ({ authenticateAssistant }));
+vi.mock("@/lib/assistants/metadata", () => ({
+  challenge: (isRefused: boolean) => `Bearer refused=${isRefused}`,
 }));
 const log = vi.fn();
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({ error: "Error" }) }));
@@ -130,6 +137,7 @@ const refuseAll = async (counters: Counter[]) => ({
 beforeEach(() => {
   log.mockClear();
   authenticateRequest.mockReset().mockResolvedValue(token);
+  authenticateAssistant.mockReset().mockResolvedValue(null);
   readInstructions
     .mockReset()
     .mockImplementation(() =>
@@ -221,7 +229,7 @@ describe("each version of the protocol", () => {
 });
 
 describe("who may call", () => {
-  it("is only a token, never a session, and nobody is led elsewhere", async () => {
+  it("is a token or an assistant, never a session, and nobody is led elsewhere", async () => {
     authenticateRequest.mockResolvedValue(null);
     for (const headers of [
       { Authorization: "Bearer wrong" },
@@ -229,7 +237,9 @@ describe("who may call", () => {
     ] as Record<string, string>[]) {
       const response = await post(callTool(), { headers });
       expect(response.status).toBe(401);
-      expect(response.headers.get("www-authenticate")).toBe("Bearer");
+      expect(response.headers.get("www-authenticate")).toBe(
+        `Bearer refused=${headers.Authorization !== ""}`,
+      );
       expect(response.headers.get("location")).toBeNull();
       expect(await response.json()).toMatchObject({
         ...{ jsonrpc: "2.0", id: null },
@@ -242,6 +252,21 @@ describe("who may call", () => {
     );
     expect(readInstructions).not.toHaveBeenCalled();
     expect(JSON.stringify(log.mock.calls)).not.toContain("wrong");
+  });
+
+  it("lets a connected assistant in, and counts for its connection", async () => {
+    authenticateRequest.mockResolvedValue(null);
+    authenticateAssistant.mockResolvedValue({
+      actor: { accountId: "a", tokenId: "c" },
+      readOnly: true,
+      limits: NO_TOKEN_LIMITS,
+    });
+    const response = await post(LIST, {
+      headers: { Authorization: "Bearer access" },
+    });
+    expect(response.status).toBe(200);
+    expect(authenticateAssistant).toHaveBeenCalledWith("access");
+    expect(consumeLimits.mock.calls[0]![0][0]!.key).toContain("token:c");
   });
 
   it("is refused under another host and from the page of somebody else", async () => {

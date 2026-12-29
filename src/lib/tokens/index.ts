@@ -128,6 +128,10 @@ export function hasBearerCredential(headers: Headers): boolean {
   return /^\s*bearer(\s|$)/i.test(headers.get("authorization") ?? "");
 }
 
+/** What stands behind the scheme, for headers with a Bearer credential. */
+export const bearerCredential = (headers: Headers) =>
+  headers.get("authorization")!.trim().slice("bearer".length).trim();
+
 /** Who manages the agents and tokens of the account: the person in a session, never a token. */
 export async function humanAccount(
   headers: Headers,

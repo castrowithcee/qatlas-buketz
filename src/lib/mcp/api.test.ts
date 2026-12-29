@@ -20,6 +20,10 @@ vi.mock("./operations", () => ({
 const get = "get" as OperationName;
 const post = "post" as OperationName;
 
+const liveConnection = vi.fn();
+vi.mock("@/lib/assistants/live", () => ({ liveConnection }));
+const { authenticateRequest } = await import("@/lib/api/auth");
+
 const onCall = vi.fn();
 const incoming = new Request("http://app.test/mcp", {
   method: "POST",
@@ -98,4 +102,27 @@ it("reads a list to its end, and says so when that is too far", async () => {
     Response.json({ data: [0], nextCursor: "on" }),
   );
   expect((await api.readAll(get, { params })).more).toBe(true);
+});
+
+it("hands the actor of an assistant on inside the process, never its access", async () => {
+  const actor = { accountId: "a", tokenId: "c" };
+  await createApi(incoming, { onCall, assistant: actor }).read(get, {
+    params: { thingId: "1" },
+  });
+  expect(sent().headers.get("authorization")).toBe("Bearer");
+
+  const connection = { readOnly: true, rights: {}, limits: {} };
+  liveConnection.mockResolvedValue(connection);
+  expect(await authenticateRequest(sent().headers)).toEqual({
+    ...{ via: "token", actor, ...connection },
+  });
+  expect(liveConnection).toHaveBeenLastCalledWith("c", "a");
+  // Ended between two calls of one tool.
+  liveConnection.mockResolvedValue(null);
+  expect(await authenticateRequest(sent().headers)).toBeNull();
+
+  // The same headers on a request from outside say nothing.
+  liveConnection.mockClear().mockResolvedValue(connection);
+  expect(await authenticateRequest(new Headers(sent().headers))).toBeNull();
+  expect(liveConnection).not.toHaveBeenCalled();
 });

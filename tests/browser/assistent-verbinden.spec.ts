@@ -31,10 +31,11 @@ INSERT INTO app.auth_oauth_client_resource (client_id, resource_id, created_at)
 }
 
 /** What the assistant opens in the browser of the person. */
-function signInAddress(state: string) {
-  const challenge = createHash("sha256")
-    .update(randomBytes(32).toString("base64url"))
-    .digest("base64url");
+function signInAddress(
+  state: string,
+  verifier = randomBytes(32).toString("base64url"),
+) {
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
   return `/api/auth/oauth2/authorize?${new URLSearchParams({
     client_id: CLIENT,
     redirect_uri: CALLBACK,
@@ -43,6 +44,41 @@ function signInAddress(state: string) {
     code_challenge_method: "S256",
     state,
   })}`;
+}
+
+/** What the assistant does with the code it got. */
+async function redeem(address: string, verifier: string): Promise<string> {
+  const answer = await fetch(new URL("/api/auth/oauth2/token", baseUrl), {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: new URL(address).searchParams.get("code")!,
+      code_verifier: verifier,
+      client_id: CLIENT,
+      redirect_uri: CALLBACK,
+      resource: `${baseUrl}/mcp`,
+    }),
+  });
+  expect(answer.status, await answer.clone().text()).toBe(200);
+  return (await answer.json()).access_token;
+}
+
+/** Calls a tool over the endpoint, in the version of the protocol that needs no more than this. */
+async function listPlaces(access: string) {
+  const answer = await fetch(new URL("/mcp", baseUrl), {
+    method: "POST",
+    headers: {
+      Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${access}`,
+      "Content-Type": "application/json",
+      "MCP-Protocol-Version": "2025-06-18",
+    },
+    body: JSON.stringify({
+      ...{ jsonrpc: "2.0", id: 1, method: "tools/call" },
+      params: { name: "list_places", arguments: {} },
+    }),
+  });
+  return { status: answer.status, text: await answer.text() };
 }
 
 async function withPassword(page: Page, { userId, email }: Member) {
@@ -79,7 +115,8 @@ for (const width of [320, 1280]) {
       route.fulfill({ contentType: "text/plain", body: "Assistent" }),
     );
 
-    await page.goto(signInAddress("first"));
+    const verifier = randomBytes(32).toString("base64url");
+    await page.goto(signInAddress("first", verifier));
     await expect(page).toHaveURL(/\/anmelden\?.*sig=/);
     const submit = page.getByRole("button", { name: "Anmelden" });
     await hydrated(submit);
@@ -106,6 +143,10 @@ for (const width of [320, 1280]) {
     await allow.click();
     await expect(page).toHaveURL(/localhost:49813\/callback\?.*code=/);
     expect(new URL(page.url()).searchParams.get("state")).toBe("first");
+    const access = await redeem(page.url(), verifier);
+    const places = await listPlaces(access);
+    expect(places.status, places.text).toBe(200);
+    expect(places.text).toContain(member.workspace.name);
 
     await page.goto("/konto/tokens");
     const agent = page.getByRole("list", { name: "Agent Claude Code" });
@@ -121,6 +162,7 @@ for (const width of [320, 1280]) {
     await expect(
       page.getByRole("list", { name: "Getrennte Verbindungen" }),
     ).toContainText("Claude Code");
+    expect((await listPlaces(access)).status).toBe(401);
 
     await page.goto(signInAddress("second"));
     const deny = page.getByRole("button", { name: "Ablehnen" });

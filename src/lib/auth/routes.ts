@@ -30,7 +30,7 @@ export const CONNECT_ASSISTANT_PATH = "/verbinden";
  * survive that.
  */
 export const PAGE_QUERY_HEADER = "x-buketz-query";
-/** What assistants connect to. */
+/** For assistants. It lets in no session, and what its tools do goes through the API. */
 export const MCP_PATH = "/mcp";
 /** Where an assistant finds out how to sign in, also with the path of what it wants to use after it. */
 export const PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource";
@@ -237,8 +237,6 @@ const PUBLIC_PAGES = new Set([
  * src/lib/api/route.ts), so the proxy does not look for a session there.
  */
 export const API_V1_PREFIX = "/api/v1/";
-/** For assistants. It lets in a token alone, and what its tools do goes through the API. */
-export const MCP_PATH = "/mcp";
 
 /** The current version of a file, as a download. */
 export function fileContentPath(fileId: string): string {

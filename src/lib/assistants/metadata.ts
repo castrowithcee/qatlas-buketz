@@ -1,3 +1,4 @@
+import { MCP_PATH, PROTECTED_RESOURCE_PATH } from "@/lib/auth/routes";
 import { assistantApi } from "./api";
 import { SCOPE } from "./provider";
 
@@ -39,6 +40,15 @@ export function describeResource(): Response {
     },
     { headers: HEADERS },
   );
+}
+
+/** The WWW-Authenticate of a 401 at MCP_PATH, which makes an assistant sign in (RFC 9728). */
+export function challenge(isRefused: boolean): string {
+  const server = assistantApi();
+  if (!server) return "Bearer";
+  const where = server.issuer + PROTECTED_RESOURCE_PATH + MCP_PATH;
+  const error = isRefused ? ', error="invalid_token"' : "";
+  return `Bearer resource_metadata="${where}"${error}`;
 }
 
 /** How to sign in (RFC 8414). */

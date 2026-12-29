@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { deleteAccount, lockAccount } from "@/lib/accounts/administration";
 import {
@@ -11,7 +11,9 @@ import {
   type ConnectionInput,
 } from "@/lib/assistants";
 import { authenticateAssistant } from "@/lib/assistants/access";
+import { authenticateRequest } from "@/lib/api/auth";
 import { getAuth } from "@/lib/auth/server";
+import { answerMcp } from "@/lib/mcp/route";
 import { changeApiToken, listApiTokens, revokeApiToken } from "@/lib/tokens";
 import {
   CHATGPT,
@@ -22,11 +24,13 @@ import {
   fetchFakeDocument,
   strangeKey,
 } from "../fake-assistants";
+import { MODERN, messageOf, rpc, type Answer } from "./mcp-client";
 import {
   admin,
   call,
   ids,
   openSessions,
+  role,
   setUp,
   sql,
   status,
@@ -444,6 +448,130 @@ describe("a connection", () => {
         `INSERT INTO auth_oauth_client (client_id, redirect_uris) VALUES ('https://example.org/x', '[]')`,
       ),
     ).toThrow();
+  });
+});
+
+// In this process as well, because of the keys.
+describe("the MCP endpoint", () => {
+  const toEndpoint = async (
+    headers: Record<string, string>,
+    body: string | null,
+    method = "POST",
+  ): Promise<Answer> => {
+    const answer = await answerMcp(
+      new Request(`${ORIGIN}/mcp`, {
+        ...{ method, body },
+        headers: {
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+          host: new URL(ORIGIN).host,
+          ...headers,
+        },
+      }),
+    );
+    return {
+      status: answer.status,
+      headers: Object.fromEntries(answer.headers),
+      text: await answer.text(),
+    };
+  };
+  const ask = (access: string, method: string, params = {}) => {
+    const headers = { Authorization: `Bearer ${access}` };
+    return rpc(headers, method, params, MODERN, toEndpoint);
+  };
+  const tool = async (access: string, name: string, input: object = {}) => {
+    const params = { name, arguments: input };
+    const answer = await ask(access, "tools/call", params);
+    expect(answer.status, answer.text).toBe(200);
+    const { result } = messageOf(answer);
+    return {
+      text: String(result.content[0].text),
+      isError: result.isError === true,
+    };
+  };
+  const challenge = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`;
+  const newTask = (title: string) => ({
+    ...{ project: team.project, title },
+    idempotencyKey: `assistant-${title}`,
+  });
+
+  it("lets an assistant read and write as its agent until it is disconnected", async () => {
+    const hidden = randomUUID();
+    // The person sees it, the connection does not reach there.
+    admin(`INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+      VALUES ('${ws.other}', '${ids.member}', ${role("member")});
+    INSERT INTO app.project (id, workspace_id, name) VALUES ('${hidden}', '${ws.other}', 'Anderswo');
+    INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+      VALUES ('${hidden}', '${ws.other}', 'project', '${ids.member}', ${role("project_editor")});`);
+    const it = await connect("member", CLAUDE);
+
+    const listed = messageOf(await ask(it.access, "tools/list"));
+    expect(listed.result.tools.length).toBeGreaterThan(5);
+    const places = await tool(it.access, "list_places");
+    expect(places.text).toContain(team.project);
+    expect(places.text).not.toContain(hidden);
+    expect(places.text).not.toContain("Anderswo");
+
+    const made = await tool(it.access, "create_task", newTask("Tor"));
+    expect(made.isError, made.text).toBe(false);
+    const id = sql(
+      `SELECT id FROM app.task WHERE workspace_id = '${ws.own}' AND title = 'Tor'`,
+    );
+    const history = await (
+      await call("member", "GET", `/tasks/${id}/history`)
+    ).json();
+    expect(history.data[0].actor).toMatchObject({
+      type: "agent",
+      tokenName: expect.stringMatching(/^Claude/),
+    });
+
+    // Its access is for this endpoint alone.
+    expect(await status(call({ token: it.access }, "GET", "/me"))).toBe(401);
+    expect(
+      await authenticateRequest(
+        new Headers({ authorization: `Bearer ${it.access}` }),
+      ),
+    ).toBeNull();
+
+    await endConnection(by("member"), it.connectionId);
+    const refused = await ask(it.access, "tools/list");
+    expect(refused.status).toBe(401);
+    expect(refused.headers["www-authenticate"]).toBe(
+      `${challenge}, error="invalid_token"`,
+    );
+  });
+
+  it("keeps an assistant that may only read from writing", async () => {
+    const levels = { projects: "read", knowledge: "read", bases: "read" };
+    const it = await connect("colleague", CLAUDE, {
+      ...here,
+      levels: levels as ConnectionInput["levels"],
+    });
+    const made = await tool(it.access, "create_task", newTask("Zaun"));
+    expect(made).toMatchObject({ isError: true });
+    expect(made.text).toContain("token_read_only");
+  });
+
+  it("asks everybody else to sign in", async () => {
+    const without = await toEndpoint({}, "{}");
+    expect(without.status).toBe(401);
+    expect(without.headers["www-authenticate"]).toBe(challenge);
+
+    const it = await connect("friend", CLAUDE);
+    const signed = await (
+      getAuth().api as unknown as {
+        signJWT: (input: object) => Promise<{ token: string }>;
+      }
+    ).signJWT({
+      body: {
+        payload: {
+          ...{ sub: ids.friend, azp: CLAUDE, connection: it.connectionId },
+          aud: "https://example.org/mcp",
+        },
+      },
+    });
+    expect((await ask(signed.token, "tools/list")).status).toBe(401);
+    expect((await ask(it.access, "tools/list")).status).toBe(200);
   });
 });
 
