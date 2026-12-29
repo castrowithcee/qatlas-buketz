@@ -481,6 +481,7 @@ describe("tokens", () => {
       projectIds: [],
       teamspaceIds: [],
       baseIds: [],
+      allWorkspaces: !Object.keys(choice).some((key) => key.endsWith("Ids")),
       ...choice,
     });
     if (result.status !== "created") return result.status;

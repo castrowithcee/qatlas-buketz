@@ -200,14 +200,15 @@ export function listResponse(
   return formattedResponse(request, { data, nextCursor, ...more });
 }
 
-/** The same for an answer that is no list, but offers formatParam. */
+/** The same for an answer that offers formatParam, with a form of its own for TOON where toToon gives one. */
 export function formattedResponse(
   request: Request,
   body: Record<string, unknown>,
+  toToon: (body: Record<string, unknown>) => unknown = (same) => same,
 ): Response {
   if (!wantsFormat(request, "toon", TOON_MEDIA_TYPE))
     return Response.json(body);
-  return new Response(encode(body), {
+  return new Response(encode(toToon(body)), {
     headers: { "Content-Type": `${TOON_MEDIA_TYPE}; charset=utf-8` },
   });
 }

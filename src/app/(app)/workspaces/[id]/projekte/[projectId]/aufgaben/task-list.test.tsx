@@ -195,8 +195,75 @@ describe("the list", () => {
     expect(screen.queryAllByRole("checkbox")).toEqual([]);
     expect(screen.queryByRole("button", { name: /^Aktionen für/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /hinzufügen/ })).toBeNull();
-    expect(screen.queryByText("Neuer Abschnitt")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abschnitt" })).toBeNull();
     expect(document.querySelector("[data-drag-item]")).toBeNull();
+  });
+
+  describe("a new section", () => {
+    const add = () => screen.getByRole("button", { name: "Abschnitt" });
+    const line = () =>
+      screen.queryByRole<HTMLInputElement>("textbox", {
+        name: "Name des Abschnitts",
+      });
+    const open = (name: string) => {
+      show(bySection());
+      expect(line()).toBeNull();
+      add().focus();
+      fireEvent.click(add());
+      expect(document.activeElement).toBe(line());
+      fireEvent.change(line()!, { target: { value: name } });
+      return line()!;
+    };
+    const answer = (ok: boolean, message: string) =>
+      actions.arrangeAction.mockResolvedValue({
+        ...{ attempt: 1, ok, message, intent: "create-section", target: "" },
+      });
+
+    it("comes once with Enter, although the line is then left", async () => {
+      answer(true, "Abschnitt „Einkauf“ angelegt.");
+      const input = open(" Einkauf ");
+      await act(async () => {
+        fireEvent.keyDown(input, { key: "Enter" });
+        fireEvent.blur(input);
+      });
+      expect(line()).toBeNull();
+      expect(actions.arrangeAction).toHaveBeenCalledTimes(1);
+      expect(sent(actions.arrangeAction)).toEqual({
+        ...{ intent: "create-section", projectId: "p", name: "Einkauf" },
+      });
+      expect(screen.getByText("Abschnitt „Einkauf“ angelegt.")).toBeTruthy();
+      expect(document.activeElement).toBe(add());
+    });
+
+    it("comes when the line is left", async () => {
+      answer(true, "Abschnitt „Einkauf“ angelegt.");
+      const input = open("Einkauf");
+      await act(async () => fireEvent.blur(input));
+      expect(line()).toBeNull();
+      expect(actions.arrangeAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not come from an empty line or after Escape", async () => {
+      const input = open("  ");
+      await act(async () => fireEvent.blur(input));
+      expect(line()).toBeNull();
+      cleanup();
+      const other = open("Einkauf");
+      await act(async () => fireEvent.keyDown(other, { key: "Escape" }));
+      expect(line()).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(actions.arrangeAction).not.toHaveBeenCalled();
+    });
+
+    it("keeps the line with its text and the reason of a refusal", async () => {
+      answer(false, "Der Name fehlt oder ist zu lang.");
+      const input = open("Zu lang");
+      await act(async () => fireEvent.keyDown(input, { key: "Enter" }));
+      expect(line()!.value).toBe("Zu lang");
+      expect(screen.getAllByRole("alert").map((it) => it.textContent)).toEqual([
+        "Der Name fehlt oder ist zu lang.",
+      ]);
+    });
   });
 
   it("offers a new task at the end of every group that takes one", () => {

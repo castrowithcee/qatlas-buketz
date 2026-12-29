@@ -438,13 +438,47 @@ describe("token page", () => {
     expect(stored(`ui ${run}`)).toBe(`true|{${ws.w2}}|{${pr.p1}}`);
     const text = (await page()).replace(/<!-- -->/g, "");
     expect(text).toContain(
-      `Nur lesen: Workspace S2 ${run}, Projekt P1 ${run} (Workspace S1 ${run})`,
+      `Workspace S2 ${run}, Projekt P1 ${run} (Workspace S1 ${run}) · Nur lesen`,
     );
   });
 
-  it("creates an unrestricted token without a selection", async () => {
-    await create([["name", `plain ${run}`]]);
+  it("creates an unrestricted token only when asked to", async () => {
+    const refused = await create([["name", `empty ${run}`]]);
+    expect(refused).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
+    expect(stored(`empty ${run}`)).toBe("");
+
+    await create([
+      ["name", `plain ${run}`],
+      ["scope", "all"],
+    ]);
     expect(stored(`plain ${run}`)).toBe("false|-|-");
+  });
+
+  it("keeps a token for one workspace away from a later one", async () => {
+    // As the form sends it with its preset.
+    const html = await create([
+      ["name", `preset ${run}`],
+      ["scope", "some"],
+      ["workspace", ws.w1],
+    ]);
+    const token = html.match(/bkt_[A-Za-z0-9_-]{43}/)![0];
+    const later = randomUUID();
+    psqlSession(
+      "postgres",
+      `INSERT INTO app.workspace (id, name) VALUES ('${later}', 'S4 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  VALUES ('${later}', '${ids.a}', ${role("workspace", "admin")});`,
+    );
+    try {
+      const listed = await fetch(new URL("/api/v1/workspaces", baseUrl), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const { data } = (await listed.json()) as { data: { id: string }[] };
+      expect(data.map(({ id }) => id)).toEqual([ws.w1]);
+      expect(await workspaceIds(accountActor(ids.a))).toContain(later);
+    } finally {
+      psql("postgres", `DELETE FROM app.workspace WHERE id = '${later}'`);
+    }
   });
 
   it("refuses a workspace that is not the own", async () => {
