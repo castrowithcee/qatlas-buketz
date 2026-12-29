@@ -61,7 +61,7 @@ const point = (page: Page, text: string) =>
   expect(async () => {
     await page.mouse.move(0, 0);
     await cell(page, text).hover();
-    await expect(bar(page)).toBeVisible({ timeout: 1_000 });
+    await expect(button(page, ROW)).toBeVisible({ timeout: 1_000 });
   }).toPass();
 
 /** The key for shortcuts on the system that the browser says it runs on. */
@@ -318,7 +318,7 @@ test.describe("on a phone", () => {
     await expect(field(page)).toBeFocused();
     await expect(bar(page)).toHaveCount(0);
     await cell(page, "Italien").tap();
-    await expect(bar(page)).toBeVisible();
+    await expect(button(page, ROW)).toBeVisible();
     for (const one of await bar(page).getByRole("button").all()) {
       const box = (await one.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -333,7 +333,8 @@ test.describe("on a phone", () => {
     await lift();
     await expect(rows(page)).toHaveCount(8);
     const tools = page.getByRole("toolbar", { name: "Seite bearbeiten" });
-    await tools.getByRole("button", { name: "Rückgängig" }).tap();
+    // Not a tap: so soon after the finger, Chromium takes it for the second half of a double tap.
+    await tools.getByRole("button", { name: "Rückgängig" }).click();
     await expect(rows(page)).toHaveCount(4);
 
     await cell(page, "Italien").tap();
