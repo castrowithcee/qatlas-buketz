@@ -8,8 +8,10 @@ import {
 } from "./display-options";
 import { TypedValue } from "./filter";
 import type { MenuItem } from "./menu";
+import type { Lookup } from "./option";
+import { peopleItems, usePeopleSearch } from "./people-search";
 import { Sign } from "./symbol";
-import { personOptions, valueOptions } from "./value-options";
+import { valueOptions } from "./value-options";
 
 /** The item that leads from the values back to where the field was chosen. */
 export const BACK = "back";
@@ -25,18 +27,24 @@ export const setFilter = <Options extends DisplayOptions>(
   return { ...options, filters };
 };
 
+const VALUE = "value:";
+const isFixed = ({ id }: { id: string }) => id === ME || id === NOBODY;
+
 /** The values of one filter as a level of a menu; null without a filter for the field. */
-export function filterLevel<Options extends DisplayOptions>({
+export function useFilterLevel<Options extends DisplayOptions>({
   choices,
   options,
   onChange,
   field,
+  isOpen = true,
   back,
 }: {
   choices: DisplayChoices;
   options: Options;
   onChange: (next: Options) => void;
   field: string | undefined;
+  /** People are only searched while the menu is open. */
+  isOpen?: boolean;
   /** Names the item that leads back; what it does is up to the menu. */
   back?: string;
 }): {
@@ -44,10 +52,15 @@ export function filterLevel<Options extends DisplayOptions>({
   items: MenuItem[];
   select: (id: string) => void;
   footer: ReactNode;
+  lookup?: Lookup;
 } | null {
   const group = choices.filters.find(({ id }) => id === field);
+  const chosen = (group && options.filters[group.id]) ?? [];
+  const people = usePeopleSearch(
+    group?.people && isOpen ? { ...group.people, known: group.options } : null,
+    { fixed: group?.options.filter(isFixed), chosen },
+  );
   if (!group) return null;
-  const chosen = options.filters[group.id] ?? [];
   const set = (values: string[]) =>
     onChange(setFilter(options, group.id, values));
   const values = [
@@ -56,12 +69,7 @@ export function filterLevel<Options extends DisplayOptions>({
   ];
   // Entries look like the value they stand for.
   const looks = new Map(
-    (group.isPeople
-      ? personOptions(
-          group.options.filter(({ id }) => id !== ME && id !== NOBODY),
-        )
-      : valueOptions(group.options)
-    ).map((option) => [option.id, option]),
+    valueOptions(group.options).map((option) => [option.id, option]),
   );
   return {
     label: `Filter: ${group.name}`,
@@ -77,20 +85,22 @@ export function filterLevel<Options extends DisplayOptions>({
             },
           ]
         : []),
-      ...values.map((value) => ({
-        id: `value:${value}`,
-        label: looks.get(value)?.look || filterValueName(group, value),
-        text: filterValueName(group, value),
-        sign: group.kind ? (
-          <Sign kind={group.kind} id={value} />
-        ) : (
-          looks.get(value)?.sign
-        ),
-        checked: chosen.includes(value),
-        toggle: !group.single,
-        keep: true,
-        group: group.name,
-      })),
+      ...(group.people
+        ? peopleItems(people, chosen, {
+            toggle: true,
+            keep: true,
+            group: group.name,
+          }).map((item) => ({ ...item, id: VALUE + item.id }))
+        : values.map((value) => ({
+            id: VALUE + value,
+            label: looks.get(value)?.look || filterValueName(group, value),
+            text: filterValueName(group, value),
+            sign: group.kind && <Sign kind={group.kind} id={value} />,
+            checked: chosen.includes(value),
+            toggle: !group.single,
+            keep: true,
+            group: group.name,
+          }))),
       ...(chosen.length > 0
         ? [
             {
@@ -114,7 +124,8 @@ export function filterLevel<Options extends DisplayOptions>({
         : []),
     ],
     select(id) {
-      const value = id.slice("value:".length);
+      const value = id.slice(VALUE.length);
+      if (group.people) people.note(value);
       set(
         id === "remove" || id === "all"
           ? []
@@ -125,6 +136,7 @@ export function filterLevel<Options extends DisplayOptions>({
               : [...chosen, value],
       );
     },
+    lookup: group.people && people.lookup,
     footer: group.input && (
       <TypedValue
         key={group.id}

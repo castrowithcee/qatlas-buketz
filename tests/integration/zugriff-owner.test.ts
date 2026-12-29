@@ -9,7 +9,7 @@ import {
   removeProjectMember,
 } from "@/lib/projects";
 import { listChanges } from "@/lib/sync";
-import { getTaskView, listOutsidePeople } from "@/lib/tasks/view";
+import { listOutsidePeople, listProjectPeople } from "@/lib/tasks/view";
 import { getTeamspace, getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
@@ -275,13 +275,13 @@ describe("an owner without any membership in a place", () => {
     expect(assigneeOf(task.id)).toBe(ids.owner);
     await ok(await api("POST", `/tasks/${task.id}/claim`, "owner", {}), 201);
 
-    const view = await getTaskView(actor("lead"), alone, task.id);
-    expect(view!.people).toContainEqual({
+    const people = await listProjectPeople(actor("lead"), alone);
+    expect(people).toContainEqual({
       id: ids.owner,
       name: `owner ${run}`,
       assignable: true,
     });
-    expect(view!.people.map(({ id }) => id)).not.toContain(ids.admin);
+    expect(people!.map(({ id }) => id)).not.toContain(ids.admin);
     expect(await listOutsidePeople(actor("lead"), alone)).toEqual([]);
     expect(
       (

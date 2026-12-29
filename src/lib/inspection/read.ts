@@ -43,10 +43,10 @@ import { getProject, type Project, type ProjectLead } from "@/lib/projects";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import {
   getTaskView,
+  listProjectPeople,
   listComments,
   listTasksPage,
   type ListCommentsResult,
-  type Person as TaskPerson,
   type Task,
   type TaskCursor,
 } from "@/lib/tasks";
@@ -267,7 +267,7 @@ export type InspectedTask = {
   task: Omit<Task, "parent" | Related> &
     Record<Related, Named[]> & { parent: Named | null };
   /** Whom the task and its fields name, and everybody who sees the project. */
-  people: TaskPerson[];
+  people: ProjectLead[];
   /** Of the tasks of the project, for customFields. */
   fields: ProjectFieldWithOptions[];
 };
@@ -292,7 +292,8 @@ export function getInspectedTask(
     const { projectId } = rows[0];
     const view = await getTaskView(actor, projectId, taskId);
     if (!view?.task) return null;
-    const { task, people, hiddenFields } = view;
+    const { task, hiddenFields } = view;
+    const people = (await listProjectPeople(actor, projectId)) ?? [];
     const named = ({ id, title }: Named): Named => ({ id, title });
     const fields = await getProjectFields(actor, projectId, "task");
     return {
@@ -304,7 +305,11 @@ export function getInspectedTask(
         blocks: task.blocks.map(named),
         subtasks: task.subtasks.map(named),
       },
-      people,
+      people: [
+        ...new Map(
+          [...view.people, ...people].map(({ id, name }) => [id, { id, name }]),
+        ).values(),
+      ],
       fields: fields.filter(({ fieldId }) => !hiddenFields.includes(fieldId)),
     };
   });

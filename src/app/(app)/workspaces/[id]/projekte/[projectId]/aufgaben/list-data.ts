@@ -1,8 +1,15 @@
 import { cache } from "react";
+import { fieldPeople, isPersonField, ME } from "@/app/_ui/display-options";
 import { loadGroups } from "@/app/_ui/load-groups";
+import { withFilterPeople, withNamedPeople } from "@/app/_ui/named-people";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
-import { getProjectFields } from "@/lib/fields";
+import {
+  getProjectFields,
+  type FieldValue,
+  type ProjectFieldWithOptions,
+} from "@/lib/fields";
+import { checkPeople } from "@/lib/people";
 import {
   countTaskGroups,
   getTaskView,
@@ -19,6 +26,7 @@ import {
   type TaskGrouping,
 } from "@/lib/tasks";
 import {
+  filterGroups,
   groupingOf,
   taskQuery,
   viewGroups,
@@ -72,7 +80,24 @@ export async function allSections(actor: Actor, projectId: string) {
   return sections;
 }
 
-/** What the project offers to the actor; null when it does not see the project. */
+/** Whom the fields of a new task in the project start with, as far as they can still be chosen. */
+export const defaultPeople = (
+  actor: Actor,
+  projectId: string,
+  fields: Pick<ProjectFieldWithOptions, "type" | "defaultValue">[],
+) =>
+  checkPeople(
+    actor,
+    { kind: "viewers", at: { placeIds: [projectId] } },
+    fields.flatMap(({ type, defaultValue }) =>
+      type === "person" && defaultValue ? [String(defaultValue)] : [],
+    ),
+  );
+
+/**
+ * What the project offers to the actor; null when it does not see the project. Of the people it only knows those that no
+ * search finds: `withPeopleOf` adds whom filters choose by, and `loadTaskGroups` whom the tasks name.
+ */
 export const loadViewSource = cache(readViewSource);
 
 async function readViewSource(
@@ -83,8 +108,6 @@ async function readViewSource(
   source: ViewSource;
   /** Null when the actor may not add or change tasks. */
   quickAdd: QuickAddOptions | null;
-  /** The people a task can name. Those of the source include former and other members. */
-  members: Person[];
   /** The sections with their versions, in their order. */
   sections: Section[];
 } | null> {
@@ -100,7 +123,9 @@ async function readViewSource(
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
-    people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
+    people: outside,
+    peopleScope: { kind: "viewers", at: { placeIds: [projectId] } },
+    outside,
     fields: fields.map(
       ({ fieldId, name, description, type, archived, options }) => ({
         fieldId,
@@ -118,19 +143,93 @@ async function readViewSource(
         statuses: source.statuses,
         types: source.types,
         labels: source.labels,
-        people: view.people,
+        people: await defaultPeople(actor, projectId, fields),
+        peopleAt: { placeIds: [projectId] },
         fields,
       })
     : null;
-  return { source, quickAdd, members: view.people, sections };
+  return { source, quickAdd, sections };
+}
+
+/** The source with those by whom the address or the saved views filter. It has to come before these are read. */
+export const withPeopleOf = (
+  actor: Actor,
+  source: ViewSource,
+  filters: Parameters<typeof withFilterPeople>[3],
+) => withFilterPeople(actor, source, filterGroups(source), filters);
+
+/** The source with those whom the tasks name. */
+export const withTaskPeople = (
+  actor: Actor,
+  workspaceId: string,
+  source: ViewSource,
+  tasks: (Pick<ListTask, "assignee"> & {
+    customFields?: Record<string, FieldValue>;
+  })[],
+) =>
+  withNamedPeople(
+    actor,
+    workspaceId,
+    source,
+    tasks.flatMap(({ assignee, customFields }) => [
+      assignee,
+      ...fieldPeople(source.fields, customFields),
+    ]),
+  );
+
+/** The source with those who are the groups, which need their names. */
+export const withGroupPeople = (
+  actor: Actor,
+  workspaceId: string,
+  source: ViewSource,
+  { group }: ViewOptions,
+  counts: { value: unknown }[],
+) =>
+  withNamedPeople(
+    actor,
+    workspaceId,
+    source,
+    group === "zustaendig" || isPersonField(source.fields, group)
+      ? counts.map(({ value }) => value)
+      : [],
+  );
+
+/** Whom a new task gets from the filters and the groups of a view, as far as a task of the project can name them. */
+export async function presetPeople(
+  actor: Actor,
+  projectId: string,
+  source: ViewSource,
+  { filters, group }: ViewOptions,
+  groups: Pick<ViewGroup, "value">[] = [],
+): Promise<Person[]> {
+  const ids = [
+    ...filterGroups(source).flatMap(({ id, people }) =>
+      people ? (filters[id] ?? []) : [],
+    ),
+    ...(group === "zustaendig" || isPersonField(source.fields, group)
+      ? groups.map(({ value }) => String(value))
+      : []),
+  ].map((id) => (id === ME ? source.me : id));
+  const at = { placeIds: [projectId] };
+  const [seen, assignable] = await Promise.all([
+    checkPeople(actor, { kind: "viewers", at }, ids),
+    checkPeople(actor, { kind: "assignees", at }, ids),
+  ]);
+  return seen.map(({ id, name }) => ({
+    id,
+    name,
+    assignable: assignable.some((one) => one.id === id),
+  }));
 }
 
 /**
  * The groups that are shown, each with its first tasks. Every occurrence of a group key in `more`
- * adds one more page to that group. Empty groups are left out, except for sections or with `empty`.
+ * adds one more page to that group. Empty groups are left out, except for sections or with `empty`. The source comes back
+ * with everybody whom the groups and their tasks name.
  */
 export async function loadTaskGroups(
   actor: Actor,
+  workspaceId: string,
   projectId: string,
   source: ViewSource,
   options: ViewOptions,
@@ -138,7 +237,7 @@ export async function loadTaskGroups(
   empty = false,
   /** Further fields a view shows. */
   extra: readonly ListField[] = [],
-): Promise<ListGroup[] | null> {
+): Promise<{ groups: ListGroup[]; source: ViewSource } | null> {
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {
     filter,
@@ -146,27 +245,50 @@ export async function loadTaskGroups(
     groupBy: groupingOf(options, source) as TaskGrouping,
   });
   if (counted.status !== "ok") return null;
-  const groups = viewGroups(options, source, counted.groups).filter(
+  const named = await withGroupPeople(
+    actor,
+    workspaceId,
+    source,
+    options,
+    counted.groups,
+  );
+  const groups = viewGroups(options, named, counted.groups).filter(
     ({ count, value }) =>
       empty || count > 0 || (options.group === "abschnitt" && value !== null),
   );
 
-  return loadGroups(groups, more, NO_TASKS, async (group, limit) => {
-    const result = await listTasksPage(actor, projectId, {
-      filter: group.filter,
-      sort,
-      descending,
-      limit,
-      after: null,
-      fields: [...LIST_FIELDS, "placementVersion", ...extra],
-    });
-    return result.status === "ok"
-      ? {
-          tasks: result.items as ListTask[],
-          more: result.next !== null,
-        }
-      : null;
-  });
+  const loaded = await loadGroups(
+    groups,
+    more,
+    NO_TASKS,
+    async (group, limit) => {
+      const result = await listTasksPage(actor, projectId, {
+        filter: group.filter,
+        sort,
+        descending,
+        limit,
+        after: null,
+        fields: [...LIST_FIELDS, "placementVersion", ...extra],
+      });
+      return result.status === "ok"
+        ? {
+            tasks: result.items as ListTask[],
+            more: result.next !== null,
+          }
+        : null;
+    },
+  );
+  return (
+    loaded && {
+      groups: loaded,
+      source: await withTaskPeople(
+        actor,
+        workspaceId,
+        named,
+        loaded.flatMap(({ tasks }) => tasks),
+      ),
+    }
+  );
 }
 
 export const LIST_FIELDS = [

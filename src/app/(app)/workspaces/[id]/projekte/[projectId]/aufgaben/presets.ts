@@ -94,7 +94,7 @@ function firstOf(
 export function presetsOf(
   { group, filters }: Pick<ViewOptions, "group" | "filters">,
   source: ViewSource,
-  /** Whom a task of the project can name. */
+  /** Of those whom the filters and groups name the ones whom a task of the project can name. */
   people: Person[],
   /** Of the group; undefined for a place without one. */
   value?: ViewGroup["value"],

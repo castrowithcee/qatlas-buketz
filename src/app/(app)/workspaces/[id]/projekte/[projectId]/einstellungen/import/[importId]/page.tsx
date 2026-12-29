@@ -239,9 +239,18 @@ async function Mapping({
       source: entry.source,
       choice: choiceOf(entry),
       suggested: !entry.decided,
-      options: optionsOf(entry, entries, targets).map(
-        ({ id, name, category, color }) => ({ id, name, category, color }),
-      ),
+      options: optionsOf(entry, entries, targets)
+        // The form never gets everybody.
+        .filter(({ id }) => entry.kind !== "person" || id === entry.target)
+        .map(({ id, name, category, color }) => ({
+          id,
+          name,
+          category,
+          color,
+        })),
+      ...(entry.kind === "person" && {
+        people: { kind: "assignees", at: { placeIds: [projectId] } },
+      }),
     }));
 
   return (

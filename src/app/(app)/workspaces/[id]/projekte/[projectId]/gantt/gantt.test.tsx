@@ -160,9 +160,7 @@ function show(
       more={[]}
       timeZone="Europe/Berlin"
       scale="weeks"
-      quickAdd={
-        canEdit ? { required: [], assignees: [], priorities: [] } : null
-      }
+      quickAdd={canEdit ? { required: [], priorities: [] } : null}
     />
   );
   const { rerender } = render(

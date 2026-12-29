@@ -52,6 +52,8 @@ export default async function InspectedTaskPage({
     types: catalogs?.["task-types"] ?? [],
     labels: catalogs?.labels ?? [],
     people,
+    // Nothing can be chosen here.
+    peopleAt: { placeIds: [] },
     fields,
   };
   const controls = controlsOf(source);

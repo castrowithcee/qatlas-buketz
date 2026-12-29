@@ -84,10 +84,8 @@ describe("quickAddOf", () => {
     statuses: [],
     types: [],
     labels: [],
-    people: [
-      { id: "a", name: "A", assignable: true },
-      { id: "b", name: "B", assignable: false },
-    ],
+    people: [],
+    peopleAt: { placeIds: ["p"] },
     fields: [
       field("asked"),
       field("preset", { defaultValue: "x" }),
@@ -110,8 +108,16 @@ describe("quickAddOf", () => {
     ]);
   });
 
-  it("offers only people who can be assigned", () => {
-    expect(quickAddOf(source).assignees.map(({ id }) => id)).toEqual(["a"]);
+  it("leaves people to the search, also where a field needs one", () => {
+    const asked = quickAddOf({
+      ...source,
+      fields: [field("who", { type: "person" })],
+    });
+    const at = { placeIds: ["p"] };
+    expect(asked.assignees).toEqual({ kind: "assignees", at });
+    expect(asked.required).toMatchObject([
+      { label: "who", choices: [], people: { kind: "viewers", at } },
+    ]);
   });
 });
 

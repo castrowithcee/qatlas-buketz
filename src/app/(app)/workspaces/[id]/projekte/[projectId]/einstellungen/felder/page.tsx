@@ -8,7 +8,6 @@ import {
   type FieldTarget,
 } from "@/lib/fields";
 import { hasProjectPermission } from "@/lib/permissions";
-import { getTaskView } from "@/lib/tasks";
 import { requireProject } from "../../project";
 import { ProjectFieldScreen } from "./field-screen";
 
@@ -34,24 +33,17 @@ export default async function ProjectFieldsPage({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
-  const [canManage, canEdit, catalog, bindable, view, accounts, ...lists] =
+  const [canManage, canEdit, catalog, bindable, people, ...lists] =
     await Promise.all([
       hasProjectPermission(actor, projectId, "project.manage"),
       hasProjectPermission(actor, projectId, "project.edit"),
       getWorkspaceFields(actor, id),
       listBindableFields(actor, projectId),
-      getTaskView(actor, projectId, null),
       listProjectFieldAccounts(actor, projectId),
       ...SECTIONS.map(({ target }) =>
         getProjectFields(actor, projectId, target),
       ),
     ]);
-  const people = [...(view?.people ?? [])];
-  for (const account of accounts) {
-    if (!people.some((person) => person.id === account.id)) {
-      people.push({ ...account, assignable: false });
-    }
-  }
   return (
     <ProjectFieldScreen
       workspaceId={id}

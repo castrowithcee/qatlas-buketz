@@ -813,7 +813,7 @@ function cases(
     [
       "project choices",
       async (actor) =>
-        (await getProjectChoices(actor, workspace))?.people.length,
+        (await getProjectChoices(actor, workspace))?.fields.length,
     ],
     [
       "workspace projects",

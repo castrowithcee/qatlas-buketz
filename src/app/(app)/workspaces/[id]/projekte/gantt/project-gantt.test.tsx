@@ -82,6 +82,7 @@ const source: ProjectSource = {
   statuses: [
     { id: "s1", name: "Im Plan", active: true, version: 1, color: "green" },
   ],
+  peopleScope: { kind: "search_filter" },
   people: [],
   groups: [],
   fields: [],

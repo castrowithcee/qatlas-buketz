@@ -13,7 +13,10 @@ import {
   loadTaskForm,
   sessionActor,
 } from "../projekte/[projectId]/aufgaben/data";
-import { allSections } from "../projekte/[projectId]/aufgaben/list-data";
+import {
+  allSections,
+  withPeopleOf,
+} from "../projekte/[projectId]/aufgaben/list-data";
 import type { QuickAddOptions } from "../projekte/[projectId]/aufgaben/values";
 import { readProject } from "../projekte/[projectId]/project";
 import { readView } from "../projekte/[projectId]/aufgaben/view-options";
@@ -33,7 +36,10 @@ export async function myViewAction(
       async readOptions(query) {
         const loaded = await loadMyTasks(actor, workspaceId);
         if (!loaded) return null;
-        const options = readView(query, loaded.source);
+        const options = readView(
+          query,
+          await withPeopleOf(actor, loaded.source, [query]),
+        );
         delete options.view;
         delete options.presentation;
         return options;
@@ -76,7 +82,7 @@ export async function myTaskFormAction(
   const sections = await allSections(actor, String(projectId));
   if (!sections) return { status: "refused" };
   // The task goes to the account, so there is nobody to choose.
-  const options = { ...data.quickAdd, assignees: [] };
+  const options = { ...data.quickAdd, assignees: undefined };
   return { status: "ok", options, sections };
 }
 

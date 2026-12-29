@@ -34,7 +34,7 @@ import {
   removeProjectMember,
 } from "@/lib/projects";
 import { listChanges } from "@/lib/sync";
-import { getTaskView } from "@/lib/tasks/view";
+import { listProjectPeople } from "@/lib/tasks/view";
 import { listTeamspaceMembersPage } from "@/lib/teamspaces";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { removeMember } from "@/lib/workspaces/members";
@@ -465,8 +465,7 @@ describe("a role of a group in a place", () => {
       (await call("POST", `/tasks/${claimed}/claim`, "anna", {})).status,
     ).toBe(201);
     expect(isClaimed(claimed)).toBe(true);
-    const view = await getTaskView(actor("lead"), place, claimed);
-    expect(view!.people).toContainEqual({
+    expect(await listProjectPeople(actor("lead"), place)).toContainEqual({
       id: ids.anna,
       name: "anna",
       assignable: true,

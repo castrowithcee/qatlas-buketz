@@ -21,6 +21,7 @@ import {
   readValues,
   toChange,
   valuesOfControl,
+  type Choice,
   type Control,
   type Values,
 } from "./values";
@@ -133,6 +134,8 @@ export type ValueAnswer =
       entered: Values;
       /** The status failed because of these empty fields. */
       fill?: Fill;
+      /** The names of whom the current value names. */
+      people?: Choice[];
     });
 
 const KEEP = "Kopiere deine Eingabe, wenn du sie noch brauchst";
@@ -195,13 +198,15 @@ export async function saveValueAction(
       if (differs(entered, base)) refresh();
       return { status: "saved", value: current, version: data.task.version };
     }
-    const conflict = (current: Values) => {
+    const conflict = (current: Values): ValueAnswer => {
       refresh();
-      return refused(
-        `„${control.label}“ wurde inzwischen geändert. Deine Eingabe ist noch da, aber nicht gespeichert. Wähle, was gelten soll.`,
+      return {
+        status: "refused",
+        message: `„${control.label}“ wurde inzwischen geändert. Deine Eingabe ist noch da, aber nicht gespeichert. Wähle, was gelten soll.`,
         entered,
         current,
-      );
+        ...(control.people && { people: control.choices }),
+      };
     };
     // With it what others wrote since is joined with what was entered.
     const revision =

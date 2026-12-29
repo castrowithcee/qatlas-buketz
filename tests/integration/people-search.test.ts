@@ -13,6 +13,7 @@ import {
   type PeoplePage,
   type PeopleScope,
 } from "@/lib/people";
+import { listOutsidePeople } from "@/lib/tasks/view";
 import { listMembers, type MembersQuery } from "@/lib/workspaces/members";
 import { baseUrl } from "./stack";
 import {
@@ -440,6 +441,26 @@ describe("somebody who cannot be chosen", () => {
     ]);
     expect(known.every(({ email }) => email === null)).toBe(true);
     expect(await getPeople(actor("outsider"), ws.own, asked)).toEqual([]);
+  });
+
+  it("is told apart from those who are found, as long as a task names them", async () => {
+    const outside = (who: Name) => listOutsidePeople(actor(who), place.project);
+    expect(await outside("direct")).toEqual([]);
+    const tasks = (["locked", "direct"] as const).map((n) => {
+      const id = randomUUID();
+      admin(`BEGIN;
+WITH assigned AS (
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${place.project}', '${ws.own}') RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id, assignee_id)
+  SELECT task_id, '${ws.own}'::uuid, 'Von ${n}', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1), '${ids[n]}'::uuid FROM assigned;
+COMMIT;`);
+      return id;
+    });
+    expect(await outside("direct")).toEqual([
+      { id: ids.locked, name: "Konto locked" },
+    ]);
+    expect(await outside("friend")).toBeNull();
+    admin(`DELETE FROM app.task WHERE id IN ('${tasks.join("', '")}');`);
   });
 });
 

@@ -8,7 +8,6 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
-  getProjectPeople,
   listMoveProjects,
   listWorkspaceTasksPage,
   type MyTaskProject,
@@ -19,6 +18,8 @@ import type { MyView } from "@/lib/views/my-tasks";
 import {
   LIST_FIELDS,
   NO_TASKS,
+  withGroupPeople,
+  withTaskPeople,
   type ListGroup,
   type ListTask,
 } from "../projekte/[projectId]/aufgaben/list-data";
@@ -59,7 +60,8 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
     sections: [],
-    people: setup.people,
+    people: [],
+    peopleScope: { kind: "my_tasks_filter", workspaceId },
     projects: setup.projects.map((project) => ({
       id: project.id,
       name: projectLabel(project),
@@ -163,7 +165,7 @@ export async function loadMyTaskGroups(
   more: string[],
   empty = false,
   extra: readonly TaskField[] = [],
-): Promise<ListGroup[] | null> {
+): Promise<{ groups: ListGroup[]; source: ViewSource } | null> {
   const { workspaceId } = place;
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countWorkspaceTaskGroups(actor, workspaceId, {
@@ -171,48 +173,63 @@ export async function loadMyTaskGroups(
     groupBy: groupingOf(options, source),
   });
   if (counted.status !== "ok") return null;
-  const groups = viewGroups(options, source, counted.groups).filter(
+  const named = await withGroupPeople(
+    actor,
+    workspaceId,
+    source,
+    options,
+    counted.groups,
+  );
+  const groups = viewGroups(options, named, counted.groups).filter(
     ({ count }) => empty || count > 0,
   );
-  return loadGroups(groups, more, NO_TASKS, async (group, limit) => {
-    const result = await listWorkspaceTasksPage(actor, workspaceId, {
-      filter: group.filter,
-      sort,
-      descending,
-      limit,
-      after: null,
-      fields: [...LIST_FIELDS, "projects", ...extra],
-    });
-    if (result.status !== "ok") return null;
-    return {
-      tasks: placeOwnTasks(result.items as ListTask[], projects),
-      more: result.next !== null,
-    };
-  });
+  const loaded = await loadGroups(
+    groups,
+    more,
+    NO_TASKS,
+    async (group, limit) => {
+      const result = await listWorkspaceTasksPage(actor, workspaceId, {
+        filter: group.filter,
+        sort,
+        descending,
+        limit,
+        after: null,
+        fields: [...LIST_FIELDS, "projects", ...extra],
+      });
+      if (result.status !== "ok") return null;
+      return {
+        tasks: placeOwnTasks(result.items as ListTask[], projects),
+        more: result.next !== null,
+      };
+    },
+  );
+  return (
+    loaded && {
+      groups: loaded,
+      source: await withTaskPeople(
+        actor,
+        workspaceId,
+        named,
+        loaded.flatMap(({ tasks }) => tasks),
+      ),
+    }
+  );
 }
 
-/** The place for a view of these groups: only their projects, with the people a task can name. */
-export async function withPeople(
-  actor: Actor,
+/** The place for a view of these groups: only their projects. */
+export function placeOf(
   place: TaskPlace,
   groups: { tasks: ListTask[] }[],
-): Promise<TaskPlace> {
+): TaskPlace {
   const shown = new Set(
     groups.flatMap(({ tasks }) =>
       tasks.map((task) => projectIdOf(place, task)),
     ),
   );
-  const people = await getProjectPeople(
-    actor,
-    [...shown].filter((id) => place.projects[id]!.canEdit),
-  );
   return {
     ...place,
     projects: Object.fromEntries(
-      [...shown].map((id) => [
-        id,
-        { ...place.projects[id]!, members: people[id] ?? [] },
-      ]),
+      [...shown].map((id) => [id, place.projects[id]!]),
     ),
   };
 }

@@ -10,6 +10,7 @@ import {
   type AutomationTrigger,
 } from "@/lib/automations/rules";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
+import type { PeopleAt, PeopleScope } from "@/lib/people/rules";
 import { PRIORITY_CHOICES } from "../../aufgaben/values";
 
 /** The parts of a rule in words. Without server code. */
@@ -23,6 +24,8 @@ export type RuleField = {
   /** Null: a rule can only tell that it changed, not to what. */
   type: FieldType | null;
   options: Named[];
+  /** From whom a person is chosen. The options are then only those whose names are known. */
+  people?: PeopleScope;
   /** Has a state without a value. */
   canEmpty: boolean;
   watched: boolean;
@@ -42,8 +45,9 @@ export function ruleFields(input: {
   statuses: Named[];
   types: Named[];
   labels: Named[];
-  assignable: Named[];
+  /** Those whose names are known. */
   people: Named[];
+  peopleAt: PeopleAt;
   custom: {
     fieldId: string;
     name: string;
@@ -74,7 +78,10 @@ export function ruleFields(input: {
     fixed("priority", "Priorität", "single_select", PRIORITY_CHOICES),
     fixed("milestone", "Meilenstein", "checkbox"),
     fixed("labels", "Etiketten", "multi_select", input.labels, true),
-    fixed("assignee", "Zuständig", "person", input.assignable, true),
+    {
+      ...fixed("assignee", "Zuständig", "person", input.people, true),
+      people: { kind: "assignees", at: input.peopleAt },
+    },
     fixed("planned", "Termin", null, [], true),
     fixed("deadline", "Deadline", null, [], true),
     ...input.custom.map((field) => ({
@@ -82,6 +89,9 @@ export function ruleFields(input: {
       name: field.name,
       type: field.type,
       options: field.type === "person" ? input.people : field.options,
+      ...(field.type === "person" && {
+        people: { kind: "viewers" as const, at: input.peopleAt },
+      }),
       canEmpty: true,
       watched: true,
       settable: true,

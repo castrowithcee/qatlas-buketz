@@ -7,6 +7,7 @@ import { useDraft } from "@/app/_ui/draft";
 import { Notice } from "@/app/_ui/form";
 import { valueOptions, type ValueChoice } from "@/app/_ui/value-options";
 import type { MappingKind } from "@/lib/import/rules";
+import type { PeopleScope } from "@/lib/people/rules";
 import { mappingAction } from "../actions";
 import { LEFT_OUT } from "../form-values";
 import { KIND_LABELS } from "../messages";
@@ -20,10 +21,13 @@ export type MappingRow = {
   choice: string;
   suggested: boolean;
   options: ValueChoice[];
+  /** From whom a person is chosen. The options are then only the one that is chosen. */
+  people?: PeopleScope;
 };
 
-const noteOf = ({ choice, suggested, options }: MappingRow) => {
-  if (options.length === 0) return "Nicht abbildbar: Es gibt keine Auswahl.";
+const noteOf = ({ choice, suggested, options, people }: MappingRow) => {
+  if (options.length === 0 && !people)
+    return "Nicht abbildbar: Es gibt keine Auswahl.";
   if (choice === "") return "Offen";
   if (choice === LEFT_OUT) return "Wird nicht übernommen";
   return suggested ? "Vorschlag" : "Zugeordnet";
@@ -102,8 +106,9 @@ export function MappingForm({
             options={[
               ...(row.choice === "" ? [{ id: "", name: "Offen" }] : []),
               { id: LEFT_OUT, name: "Nicht übernehmen" },
-              ...valueOptions(row.options),
+              ...(row.people ? [] : valueOptions(row.options)),
             ]}
+            people={row.people && { scope: row.people, known: row.options }}
           />
           <p id={`note-${n}`} className="text-muted text-sm">
             {noteOf(row)}

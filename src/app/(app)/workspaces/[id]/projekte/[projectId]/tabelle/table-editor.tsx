@@ -135,24 +135,12 @@ export function TableEditor({
         });
       },
       editedRow(task) {
-        const { members: known, fieldIds } = projectOf(place, task);
-        const named = [
-          task.assignee,
-          ...Object.values(task.customFields).flat(),
-        ];
+        const { fieldIds } = projectOf(place, task);
+        const projectId = projectIdOf(place, task);
         const form = {
           ...source,
           task: { ...task, description: "" },
-          people: [
-            ...known,
-            // Somebody who is no member any more is only offered while chosen.
-            ...source.people
-              .filter(
-                ({ id }) =>
-                  named.includes(id) && !known.some((one) => one.id === id),
-              )
-              .map((person) => ({ ...person, assignable: false })),
-          ],
+          peopleAt: { projectId, taskId: task.id },
           fields: source.fields
             .filter(({ fieldId }) => fieldIds?.includes(fieldId) ?? true)
             .map((field) => ({ ...field, defaultValue: null })),
@@ -163,7 +151,7 @@ export function TableEditor({
           task: {
             accountId: source.me,
             workspaceId: place.workspaceId,
-            projectId: projectIdOf(place, task),
+            projectId,
             taskId: task.id,
             version: task.version,
             values: valuesOf(form, controls),
@@ -364,7 +352,7 @@ export function EditedCell({
   const shown = openId === id && !saved.sending ? saved.confirmed : saved.value;
   const person =
     control.name === "assignee" || control.field?.type === "person"
-      ? control.choices?.find((one) => one.id === shown[control.name]?.[0])
+      ? shown[control.name]?.[0]
       : undefined;
   return (
     <button
@@ -394,7 +382,7 @@ export function EditedCell({
         ) : isEmpty(control, shown) ? (
           <Empty />
         ) : person ? (
-          <PersonName {...person} />
+          <PersonName id={person} name={displayValue(control, shown)!} />
         ) : (
           displayValue(control, shown)
         )}

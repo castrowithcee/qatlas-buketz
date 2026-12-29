@@ -7,6 +7,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields, getRequiredFields } from "@/lib/fields";
 import { getTaskView } from "@/lib/tasks";
 import { readProject } from "../project";
+import { defaultPeople } from "./list-data";
 import { controlsOf, quickAddOf, valuesOf, withDuties } from "./values";
 
 /** Whoever sends an action; without a session it ends at the sign in. */
@@ -56,7 +57,11 @@ export async function loadTaskForm(
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
-    people: view.people,
+    people: view.task
+      ? view.people
+      : await defaultPeople(actor, projectId, fields),
+    peopleAt:
+      taskId === null ? { placeIds: [projectId] } : { projectId, taskId },
     fields: [...fields, ...further],
   };
   const controls = withDuties(
