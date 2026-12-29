@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import { expect, openBeside, sql, test } from "./fixtures";
 import { saveMark } from "./save-mark";
 
@@ -22,17 +22,13 @@ test("turns a pasted address into a chip or card", async ({ page, member }) => {
     .context()
     .on("request", (request) => hosts.add(new URL(request.url()).host));
   await member.signIn();
-  const { workspace, project } = member;
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
+  const { project } = member;
   const addPage = async (title: string) => {
     const response = await page.request.post(
       `/api/v1/projects/${project.id}/pages`,
       {
         headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-        data: { title, type, content: "Anfang." },
+        data: { title, content: "Anfang." },
       },
     );
     expect(response.status(), await response.text()).toBe(201);

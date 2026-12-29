@@ -982,11 +982,11 @@ describe("a repeated import", () => {
       "postgres",
       `BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    VALUES ('${elsewhere}', '${ws.own}', '${hiddenProject}', 1, '${SECRET}', '${conceptType}')
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    VALUES ('${elsewhere}', '${ws.own}', '${hiddenProject}', 1, '${SECRET}')
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;`,
     );
     expect(added).not.toContain("ERROR");

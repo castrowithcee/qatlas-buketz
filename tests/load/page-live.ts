@@ -59,7 +59,6 @@ const UPDATE = 2;
 const run = randomBytes(4).toString("hex");
 const workspace = randomUUID();
 const project = randomUUID();
-const type = randomUUID();
 const pages = Array.from({ length: PAGES }, () => randomUUID());
 const accounts = Array.from({ length: CONNECTIONS }, (_, n) => ({
   id: randomUUID(),
@@ -95,11 +94,10 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${workspace}', 'P');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ${list(accounts.map(({ id, isWriter }) => `('${project}', '${workspace}', 'project', '${id}', ${role(isWriter ? "project_editor" : "project_viewer")})`))};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${workspace}', 'Plan', 2);
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by) VALUES
-  ${list(pages.map((id, n) => `('${id}', '${workspace}', '${project}', ${n + 1}, 'Seite ${n}', '${type}', '${accounts[0]!.id}')`))};
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by) VALUES
-  ${list(pages.map((id, n) => `('${id}', '${workspace}', 1, 'Seite ${n}', '${type}', '${markdown}', '${accounts[0]!.id}')`))};
+INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by) VALUES
+  ${list(pages.map((id, n) => `('${id}', '${workspace}', '${project}', ${n + 1}, 'Seite ${n}', '${accounts[0]!.id}')`))};
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by) VALUES
+  ${list(pages.map((id, n) => `('${id}', '${workspace}', 1, 'Seite ${n}', '${markdown}', '${accounts[0]!.id}')`))};
 COMMIT;`);
 }
 

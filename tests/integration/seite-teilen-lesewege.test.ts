@@ -623,11 +623,11 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids,
 UPDATE app.page_version SET content = ':ref[x]{page="${page.shared}"}' WHERE page_id = '${team.page}';
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${own.page}', workspace_id, '${own.project}', 1, 'Eigene Seite', type_id FROM app.page WHERE id = '${page.shared}'
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, 'Siehe :ref[x]{page="${page.shared}"}' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    SELECT '${own.page}', workspace_id, '${own.project}', 1, 'Eigene Seite' FROM app.page WHERE id = '${page.shared}'
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, 'Siehe :ref[x]{page="${page.shared}"}' FROM added;
 COMMIT;`);
   Object.assign(around, {
     hiddenFile: file.hidden,
@@ -1124,14 +1124,16 @@ describe("the search", () => {
   });
 
   it("matches no filter that would tell of the place", async () => {
-    const type = sql(
-      `SELECT type_id FROM app.page WHERE id = '${page.shared}'`,
-    );
+    const label = randomUUID();
+    admin(`INSERT INTO app.label (id, workspace_id, name, position, color)
+  VALUES ('${label}', '${ws.own}', 'Verborgen', 1, 'gray');
+INSERT INTO app.page_label (page_id, label_id, workspace_id) VALUES ('${page.shared}', '${label}', '${ws.own}');`);
     for (const filter of [
       { place: [team.teamspace] },
       { page: [around.parent!] },
       { page: [page.shared] },
-      { pageType: [type] },
+      { label: [label] },
+      { pageType: [label] },
       { person: [ids.member] },
       { archived: true },
       { shared: false },
@@ -1152,6 +1154,8 @@ describe("the search", () => {
     }
     expect((await getSearchChoices(guest)).shared).toBe(true);
     expect((await getSearchChoices(actor("friend"))).shared).toBe(false);
+    admin(`DELETE FROM app.page_label WHERE label_id = '${label}';
+DELETE FROM app.label WHERE id = '${label}';`);
   });
 
   it("finds it for nobody without a share, and in its place for a member", async () => {

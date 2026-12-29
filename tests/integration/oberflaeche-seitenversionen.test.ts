@@ -23,8 +23,8 @@ const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const teamspace = randomUUID();
-const type = randomUUID();
-const otherType = randomUUID();
+const label = randomUUID();
+const otherLabel = randomUUID();
 const roles = { auditor: randomUUID(), writer: randomUUID() };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
@@ -103,7 +103,7 @@ const create = (where: Where, content: string, title = "Seite") =>
   api<Page>(
     "POST",
     `/api/v1/${where}s/${where === "project" ? project : teamspace}/pages`,
-    { title, type, content },
+    { title, labels: [label], content },
     person("anna"),
     201,
   );
@@ -199,8 +199,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(project, "project", "writer", `'${roles.writer}'`),
     at(project, "project", "auditor", `'${roles.auditor}'`),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES
-  ('${type}', '${ws.own}', 'Plan', 2), ('${otherType}', '${ws.own}', 'Bericht', 3);
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
+  ('${label}', '${ws.own}', 'Plan', 2, 'gray'), ('${otherLabel}', '${ws.own}', 'Bericht', 3, 'gray');
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ('${ids.anna}', 'Nachtlauf ${run}', '${token.hash}', 'x');`,
   );
@@ -260,7 +260,6 @@ describe.each(["project", "teamspace"] as const)(
   },
 );
 
-/** Of the label that the type became. */
 const setActive = (active: boolean) =>
   sql(
     `UPDATE app.label SET active = ${active} WHERE workspace_id = '${ws.own}' AND name = 'Plan'`,
@@ -285,7 +284,7 @@ describe("restoring", () => {
     await api(
       "PATCH",
       `/api/v1/pages/${page.id}`,
-      { version: 1, type: otherType },
+      { version: 1, labels: [otherLabel] },
       agent(),
       200,
     );
@@ -317,7 +316,7 @@ describe("restoring", () => {
     await api(
       "PATCH",
       `/api/v1/pages/${page.id}`,
-      { version: 1, title: "Neu", type: otherType },
+      { version: 1, title: "Neu", labels: [otherLabel] },
       person("anna"),
       200,
     );

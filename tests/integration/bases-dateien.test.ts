@@ -589,9 +589,8 @@ describe("a base", () => {
     expect(
       as(
         "editor",
-        `INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
-          SELECT gen_random_uuid(), '${ws.own}', '${base}', 1, 'x', id, '${ids.editor}' FROM app.page_type
-           WHERE workspace_id = '${ws.own}' LIMIT 1`,
+        `INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+          VALUES (gen_random_uuid(), '${ws.own}', '${base}', 1, 'x', '${ids.editor}')`,
       ),
     ).toContain("ERROR");
   });

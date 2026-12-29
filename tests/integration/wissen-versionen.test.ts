@@ -29,9 +29,6 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const hidden = randomUUID();
 const foreign = randomUUID();
-const type = randomUUID();
-const otherType = randomUUID();
-/** What the types became. */
 const label = randomUUID();
 const otherLabel = randomUUID();
 const roles = { auditor: randomUUID(), writer: randomUUID() };
@@ -68,6 +65,7 @@ const agentOf = (n: Name) => ({
 type Version = {
   number: number;
   title: string;
+  labels: string[];
   type: string;
   reason: string;
   name: string | null;
@@ -117,7 +115,7 @@ const create = async (content: string, who?: Who) =>
     await send(
       "POST",
       `/api/v1/projects/${project}/pages`,
-      { title: "Seite", type, content },
+      { title: "Seite", labels: [label], content },
       who,
     ),
     201,
@@ -180,7 +178,8 @@ type Comparison = {
 };
 const compare = (id: string, from: number, to: number, who?: Who, more = "") =>
   get(`${versionsUrl(id)}/compare?from=${from}&to=${to}${more}`, who);
-const ALL = "number,title,type,reason,name,format,revision,actors,createdAt";
+const ALL =
+  "number,title,labels,type,reason,name,format,revision,actors,createdAt";
 const versions = async (id: string, who?: Who) =>
   (
     await ok<Listing>(
@@ -259,11 +258,11 @@ beforeAll(() => {
   const at = (place: string, n: Name, key: string, workspace = ws.own) =>
     `('${place}', '${workspace}', 'project', '${ids[n]}', ${role(`project_${key}`)})`;
   const page = (id: string, place: string, title: string, version: number) =>
-    `INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version, created_by)
-  VALUES ('${id}', '${ws.own}', '${place}', 1, '${title}', '${type}', ${version}, '${ids.anna}');`;
+    `INSERT INTO app.page (id, workspace_id, place_id, position, title, version, created_by)
+  VALUES ('${id}', '${ws.own}', '${place}', 1, '${title}', ${version}, '${ids.anna}');`;
   const text = (id: string, number: number, title: string, content: string) =>
-    `INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-  VALUES ('${id}', '${ws.own}', ${number}, '${title}', '${type}', '${content}', '${number === 1 ? ids.anna : ids.ben}');`;
+    `INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by)
+  VALUES ('${id}', '${ws.own}', ${number}, '${title}', '${content}', '${number === 1 ? ids.anna : ids.ben}');`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
@@ -297,8 +296,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ].join(",")};
 INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
   ('${label}', '${ws.own}', 'Plan', 1, 'blue'), ('${otherLabel}', '${ws.own}', 'Bericht', 2, 'gray');
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES
-  ('${type}', '${ws.own}', 'Plan', 2), ('${otherType}', '${ws.own}', 'Bericht', 3);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'Agent ${n} ${run}', '${tokens[n].hash}', 'x')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
@@ -429,7 +426,7 @@ describe("a new title from an agent", () => {
     const page = await create("eins");
     await ok(await save(page.id, "a"), 201);
     await ok(await rename(page.id, 1, { title: "Neu" }, agent("ben")));
-    await ok(await rename(page.id, 2, { type: otherType }, agent("ben")));
+    await ok(await rename(page.id, 2, { labels: [otherLabel] }, agent("ben")));
     // What a person changed in between stands on its own.
     await ok(await rename(page.id, 3, { title: "Von Anna" }));
     await ok(await rename(page.id, 4, { title: "Neuer" }, agent("ben")));
@@ -440,12 +437,12 @@ describe("a new title from an agent", () => {
       ["before_agent", 1, "Von Anna", [person("anna")]],
       ["agent", 1, "Neuer", [agentOf("ben")]],
     ]);
-    expect((await versions(page.id)).map((it) => it.type)).toEqual([
-      type,
-      type,
-      otherType,
-      otherType,
-      otherType,
+    expect((await versions(page.id)).map((it) => it.labels)).toEqual([
+      [label],
+      [label],
+      [otherLabel],
+      [otherLabel],
+      [otherLabel],
     ]);
     expect(new Set(await texts(page.id))).toEqual(new Set(["eins\n"]));
     expect(waiting(page.id)).toBe("0");
@@ -520,7 +517,8 @@ describe("what people write", () => {
     expect(saved).toEqual({
       number: expect.any(Number),
       title: "Seite",
-      type,
+      labels: [label],
+      type: label,
       reason: "automatic",
       name: null,
       format: FORMAT_VERSION,
@@ -553,7 +551,7 @@ describe("what people write", () => {
       revision: 3,
       actors: [person("ben")],
     });
-    // The version of the page itself only counts its title and type.
+    // The version of the page itself only counts its title and labels.
     expect(await ok(await get(pageUrl(page.id)))).toMatchObject({
       version: 2,
       revision: 3,
@@ -589,7 +587,7 @@ describe("what people write", () => {
       number: expect.any(Number),
       title: "Seite",
       labels: [label],
-      type,
+      type: label,
       reason: "requested",
       name: "Vor dem Umbau",
       format: FORMAT_VERSION,
@@ -745,7 +743,7 @@ describe("comparing", () => {
     await ok(await put(page.id, 1, `eins\n\n${RED}\n\ndrei`));
     await ok(await put(page.id, 2, `drei\n\neins\n\n${RED}`));
     await ok(
-      await rename(page.id, 1, { title: "Neue Seite", type: otherType }),
+      await rename(page.id, 1, { title: "Neue Seite", labels: [otherLabel] }),
     );
     const now = await ok<Version>(await save(page.id, "b"), 201);
 
@@ -753,10 +751,15 @@ describe("comparing", () => {
     expect(response.headers.get("content-type")).toBe("application/json");
     const result = await ok<Comparison>(response);
     expect(result).toMatchObject({
-      from: { number: old.number, title: "Seite", labels: [label], type },
+      from: {
+        number: old.number,
+        title: "Seite",
+        labels: [label],
+        type: label,
+      },
       to: {
         ...{ number: now.number, title: "Neue Seite" },
-        ...{ labels: [otherLabel], type: otherType },
+        ...{ labels: [otherLabel], type: otherLabel },
       },
       title: [
         { change: "added", text: "Neue " },
@@ -897,7 +900,7 @@ describe("restoring", () => {
       version: 1,
       title: "Seite",
       labels: [label],
-      type,
+      type: label,
       blocks: [
         { id: expect.any(String), type: "paragraph", change: "removed" },
       ],
@@ -933,23 +936,28 @@ describe("restoring", () => {
     const page = await create("eins");
     const old = await ok<Version>(await save(page.id, "a"), 201);
     await ok(await put(page.id, 1, "eins ganz neu", "ben"));
-    await ok(await rename(page.id, 1, { title: "Neu", type: otherType }));
+    await ok(await rename(page.id, 1, { title: "Neu", labels: [otherLabel] }));
     expect(
       await ok(await restore(page.id, old.number, 2, agent("anna"))),
-    ).toMatchObject({ revision: 3, version: 3, title: "Seite", type });
+    ).toMatchObject({
+      revision: 3,
+      version: 3,
+      title: "Seite",
+      labels: [label],
+    });
     expect((await versions(page.id)).slice(1)).toMatchObject([
       {
         reason: "before_restore",
         revision: 2,
         title: "Neu",
-        type: otherType,
+        labels: [otherLabel],
         actors: [person("ben"), person("anna")],
       },
       {
         reason: "agent",
         revision: 3,
         title: "Seite",
-        type,
+        labels: [label],
         actors: [agentOf("anna")],
       },
     ]);
@@ -966,7 +974,7 @@ describe("restoring", () => {
     expect(await read(page.id)).toBe("eins ganz neu\n");
     expect(await ok(await get(pageUrl(page.id)))).toMatchObject({
       title: "Neu",
-      type: otherType,
+      labels: [otherLabel],
       version: 4,
       revision: 4,
     });
@@ -976,7 +984,7 @@ describe("restoring", () => {
     const page = await create("eins");
     const old = await ok<Version>(await save(page.id, "a"), 201);
     await ok(await put(page.id, 1, "zwei"));
-    await ok(await rename(page.id, 1, { title: "Neu", type: otherType }));
+    await ok(await rename(page.id, 1, { title: "Neu", labels: [otherLabel] }));
     const setActive = (active: boolean) =>
       sql(`UPDATE app.label SET active = ${active} WHERE id = '${label}'`);
     setActive(false);
@@ -1289,8 +1297,8 @@ COMMIT;`,
     // Not even an editor makes one up, adds an actor or changes what is there.
     const out = as(
       "ben",
-      `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, reason, name, revision, format, blocks, created_by)
-VALUES ('${page.id}', '${ws.own}', 9, 'X', '${type}', 'requested', 'x', 1, 1, '{}', '${ids.ben}');`,
+      `INSERT INTO page_version (page_id, workspace_id, number, title, reason, name, revision, format, blocks, created_by)
+VALUES ('${page.id}', '${ws.own}', 9, 'X', 'requested', 'x', 1, 1, '{}', '${ids.ben}');`,
       `INSERT INTO page_version_actor (page_id, workspace_id, number, position, account_id)
 VALUES ('${page.id}', '${ws.own}', ${number}, 9, '${ids.anna}');`,
       `UPDATE page_version SET title = 'X';`,

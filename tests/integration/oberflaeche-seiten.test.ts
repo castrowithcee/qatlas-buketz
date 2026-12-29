@@ -29,7 +29,7 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const teamspace = randomUUID();
 const project = randomUUID();
 const archived = randomUUID();
-const type = { unused: randomUUID(), plan: randomUUID() };
+const label = { unused: randomUUID(), plan: randomUUID() };
 const pages = {
   top: randomUUID(), // in the teamspace, with one subpage
   below: randomUUID(),
@@ -129,11 +129,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     member(project, "project", "reader", "project_viewer"),
     member(archived, "project", "editor", "project_editor"),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
-  ('${type.unused}', '${ws.own}', 'Alt', 0.5, false), ('${type.plan}', '${ws.own}', 'Plan', 2, true);
+INSERT INTO app.label (id, workspace_id, name, position, active, color) VALUES
+  ('${label.unused}', '${ws.own}', 'Alt', 0.5, false, 'gray'), ('${label.plan}', '${ws.own}', 'Plan', 2, true, 'gray');
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
-    SELECT v.id, '${ws.own}'::uuid, v.place, v.parent, v.position, v.title, '${type.plan}'::uuid
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title)
+    SELECT v.id, '${ws.own}'::uuid, v.place, v.parent, v.position, v.title
       FROM (VALUES
         ${[
           page(pages.top, teamspace, null, "Oben"),
@@ -143,11 +143,14 @@ WITH added AS (
         ].join(",\n        ")}
       ) v (id, place, parent, position, title)
     UNION ALL
-    SELECT gen_random_uuid(), '${ws.own}'::uuid, '${project}'::uuid, NULL::uuid, n + 1, 'Nummer ' || n, '${type.plan}'::uuid
+    SELECT gen_random_uuid(), '${ws.own}'::uuid, '${project}'::uuid, NULL::uuid, n + 1, 'Nummer ' || n
       FROM generate_series(1, ${MANY}) n
-  RETURNING id, title)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, '${ws.own}', 1, title, '${type.plan}', '' FROM added;
+  RETURNING id, title),
+labeled AS (
+  INSERT INTO app.page_label (page_id, label_id, workspace_id)
+    SELECT id, '${label.plan}', '${ws.own}' FROM added)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content)
+  SELECT id, '${ws.own}', 1, title, ARRAY['${label.plan}'::uuid], '' FROM added;
 UPDATE app.project SET archived_at = now() WHERE id = '${archived}';`,
   );
   expect(out).not.toContain("ERROR");
@@ -244,11 +247,14 @@ describe("the content of a page", () => {
     const out = psqlSession(
       "postgres",
       `WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
-  VALUES ('${id}', '${ws.own}', '${teamspace}', 9, 'Inhalt ${run}', '${type.plan}', '${ids.editor}')
-  RETURNING id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
-  SELECT id, '${ws.own}', 1, 'Inhalt ${run}', '${type.plan}', '${markdown}', '${ids.editor}', '2026-03-05 12:30Z'
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+  VALUES ('${id}', '${ws.own}', '${teamspace}', 9, 'Inhalt ${run}', '${ids.editor}')
+  RETURNING id),
+labeled AS (
+  INSERT INTO app.page_label (page_id, label_id, workspace_id)
+    SELECT id, '${label.plan}', '${ws.own}' FROM added)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content, created_by, created_at)
+  SELECT id, '${ws.own}', 1, 'Inhalt ${run}', ARRAY['${label.plan}'::uuid], '${markdown}', '${ids.editor}', '2026-03-05 12:30Z'
     FROM added;`,
     );
     expect(out).not.toContain("ERROR");
@@ -398,14 +404,17 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ('${goal}', '${ws.own}', 'project', '${ids.plain}', ${role("project_viewer")}),
   ('${looked}', '${ws.own}', 'project', '${ids.editor}', ${role("project_viewer")});
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
-  VALUES ('${a}', '${ws.own}', '${room}', NULL, 1, 'A', '${type.unused}'),
-         ('${a1}', '${ws.own}', '${room}', '${a}', 1, 'A1', '${type.unused}'),
-         ('${b}', '${ws.own}', '${room}', NULL, 2, 'B', '${type.unused}'),
-         ('${c}', '${ws.own}', '${room}', NULL, 3, 'C', '${type.unused}')
-  RETURNING id, title)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, '${ws.own}', 1, title, '${type.unused}', '' FROM added;`,
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title)
+  VALUES ('${a}', '${ws.own}', '${room}', NULL, 1, 'A'),
+         ('${a1}', '${ws.own}', '${room}', '${a}', 1, 'A1'),
+         ('${b}', '${ws.own}', '${room}', NULL, 2, 'B'),
+         ('${c}', '${ws.own}', '${room}', NULL, 3, 'C')
+  RETURNING id, title),
+labeled AS (
+  INSERT INTO app.page_label (page_id, label_id, workspace_id)
+    SELECT id, '${label.unused}', '${ws.own}' FROM added)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content)
+  SELECT id, '${ws.own}', 1, title, ARRAY['${label.unused}'::uuid], '' FROM added;`,
     );
     expect(out).not.toContain("ERROR");
     fields = formOf(await html(roomPath), "data-page-commands");
@@ -489,9 +498,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
   });
 
   it("gives a page exactly the chosen labels, unless somebody else set others", async () => {
-    const label = (of: string) =>
-      psql("postgres", `SELECT label_id FROM app.page_type WHERE id = '${of}'`);
-    const [unused, plan] = [label(type.unused), label(type.plan)];
+    const { unused, plan } = label;
     const set = (labels: string[], base: string[], who: Name = "editor") =>
       callWithValues(
         "savePageLabelsAction",

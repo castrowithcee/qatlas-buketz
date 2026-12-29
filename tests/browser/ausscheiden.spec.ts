@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 const TITLE = "Übergabe Halle 3";
@@ -17,10 +17,6 @@ for (const width of [375, 1280]) {
  WHERE workspace_id = '${workspace.id}' AND user_id = '${colleague.userId}';
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${colleague.userId}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userId}';`);
-    const type = psql(
-      "postgres",
-      `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-    );
     await member.signIn();
     const headers = () => ({
       Origin: baseUrl,
@@ -34,7 +30,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userI
     const area = (await created.json()) as { id: string };
     const written = await page.request.post(
       `/api/v1/personal-areas/${area.id}/pages`,
-      { headers: headers(), data: { title: TITLE, type } },
+      { headers: headers(), data: { title: TITLE } },
     );
     expect(written.ok(), await written.text()).toBe(true);
 

@@ -146,8 +146,6 @@ INSERT INTO app.task_status (id, workspace_id, name, position, category)
          (ARRAY['open', 'open', 'open', 'done', 'discarded'])[n] FROM generate_series(1, 5) n;
 INSERT INTO app.task_type (id, workspace_id, name, position)
   SELECT pg_temp.id('type', n), pg_temp.id('workspace', 1), 'Type ' || n, n FROM generate_series(1, 4) n;
-INSERT INTO app.page_type (id, workspace_id, name, position)
-  SELECT pg_temp.id('page type', n), pg_temp.id('workspace', 1), 'Kind ' || n, n FROM generate_series(1, 4) n;
 INSERT INTO app.label (id, workspace_id, name, position, color)
   SELECT pg_temp.id('label', n), pg_temp.id('workspace', 1), 'Label ' || n, n, 'blue' FROM generate_series(1, 20) n;
 INSERT INTO app.field_definition (id, workspace_id, name, type)
@@ -221,16 +219,19 @@ INSERT INTO app.task_history (task_id, workspace_id, created_by, field, old_valu
 
 -- Place 1 holds 5000 pages, one of them above all others. The others are trees of 100 with five
 -- subpages each.
-INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, title_version, created_by)
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, version, title_version, created_by)
   SELECT pg_temp.id('page', n), pg_temp.id('workspace', 1),
          pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END),
          CASE WHEN n % 40 = 0 AND n > 40 THEN pg_temp.id('page', 40)
               WHEN n % 40 <> 0 AND n > 2000 THEN pg_temp.id('page', n % 2000 + (n / 2000 - 1) / 5 * 2000) END,
          n, 'Page ' || n || ' ' || split_part(words, ' ', 3),
-         pg_temp.id('page type', 1 + n % 4), 2, 2, pg_temp.id('account', 1)
+         2, 2, pg_temp.id('account', 1)
     FROM generate_series(1, ${OBJECTS}) n JOIN pg_temp.text USING (n);
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
-  SELECT p.id, p.workspace_id, v, p.title, p.type_id, repeat('Synthetic text. ', 50), p.created_by,
+INSERT INTO app.page_label (page_id, label_id, workspace_id)
+  SELECT pg_temp.id('page', n), pg_temp.id('label', 1 + n % 4), pg_temp.id('workspace', 1)
+    FROM generate_series(1, ${OBJECTS}) n;
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content, created_by, created_at)
+  SELECT p.id, p.workspace_id, v, p.title, ARRAY(SELECT l.label_id FROM app.page_label l WHERE l.page_id = p.id), repeat('Synthetic text. ', 50), p.created_by,
          TIMESTAMPTZ '2024-01-01' + p.position::int * interval '7 minutes'
     FROM app.page p, generate_series(1, 2) v;
 -- A paragraph, and under a heading another one and a table, about 160 words.
@@ -358,8 +359,8 @@ INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
    WHERE r.workspace_id IS NULL AND r.key = 'project_editor' AND (a = 206 OR n <= 5);
 INSERT INTO app.task_status (id, workspace_id, name, position, category)
   VALUES (pg_temp.id('trash status', 1), pg_temp.id('workspace', 3), 'Open', 1, 'open');
-INSERT INTO app.page_type (id, workspace_id, name, position)
-  VALUES (pg_temp.id('trash page type', 1), pg_temp.id('workspace', 3), 'Note', 1);
+INSERT INTO app.label (id, workspace_id, name, position, color)
+  VALUES (pg_temp.id('trash label', 1), pg_temp.id('workspace', 3), 'Note', 1, 'blue');
 
 INSERT INTO app.task (id, workspace_id, title, description, status_id, created_by, created_at, updated_at,
                       deleted_at, deleted_by, deleted_with)
@@ -377,15 +378,18 @@ INSERT INTO app.task_project (task_id, project_id, workspace_id)
   UNION
   SELECT pg_temp.id('trash task', n), pg_temp.id('trash place', 1 + (n / 10 + 7) % 200), pg_temp.id('workspace', 3)
     FROM generate_series(10, 15009, 20) n;
-INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, created_by,
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, version, created_by,
                       deleted_at, deleted_by, deleted_with)
   SELECT pg_temp.id('trash page', n), pg_temp.id('workspace', 3), pg_temp.id('trash place', 1 + n / 10 % 200),
          CASE WHEN n % 10 <> 0 THEN pg_temp.id('trash page', n - n % 10) END, n, 'Page ' || n || ' seltenweg' || n % 200,
-         pg_temp.id('trash page type', 1), 1, pg_temp.id('account', 206),
+         1, pg_temp.id('account', 206),
          now() - (n / 10) * interval '50 minutes', pg_temp.id('account', 206), pg_temp.id('trash page', n - n % 10)
     FROM generate_series(10, 5009) n;
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-  SELECT p.id, p.workspace_id, 1, p.title, p.type_id, '', p.created_by
+INSERT INTO app.page_label (page_id, label_id, workspace_id)
+  SELECT p.id, pg_temp.id('trash label', 1), p.workspace_id
+    FROM app.page p WHERE p.workspace_id = pg_temp.id('workspace', 3);
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, content, created_by)
+  SELECT p.id, p.workspace_id, 1, p.title, ARRAY[pg_temp.id('trash label', 1)], '', p.created_by
     FROM app.page p WHERE p.workspace_id = pg_temp.id('workspace', 3);
 INSERT INTO app.page_content (page_id, workspace_id, revision, content)
   SELECT pg_temp.id('trash page', n), pg_temp.id('workspace', 3), 0, jsonb_build_object('formatVersion', 1, 'type', 'doc',
@@ -703,12 +707,12 @@ function cases(
     ["search, word in every page", find("chapter")],
     ["search, pages only", find("baba", { kind: ["page"] })],
     [
-      "search, frequent word, one page type",
-      find("baba", { pageType: [id("page type", 1)] }),
+      "search, frequent word, one page label",
+      find("baba", { kind: ["page"], label: [id("label", 1)] }),
     ],
     [
-      "search, without a text, one page type",
-      find("", { pageType: [id("page type", 1)] }),
+      "search, without a text, one page label",
+      find("", { kind: ["page"], label: [id("label", 1)] }),
     ],
     [
       "search, frequent word, page with 99 subpages",

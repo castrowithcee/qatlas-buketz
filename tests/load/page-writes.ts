@@ -17,7 +17,6 @@ const WRITES = Number(process.env.WRITES ?? 5);
 const run = randomBytes(4).toString("hex");
 const workspace = randomUUID();
 const project = randomUUID();
-const type = randomUUID();
 const writers = Array.from({ length: ACCOUNTS }, () => ({
   id: randomUUID(),
   ...createApiTokenValue(),
@@ -38,7 +37,6 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${workspace}', 'P');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${project}', '${workspace}', 'project', id, ${role("project_manager")} FROM app.auth_user WHERE id IN (${users});
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${workspace}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${writers.map(({ id, hash }) => `('${id}', 'writes ${run}', '${hash}', 'x')`).join(",")};
 COMMIT;`,
@@ -73,7 +71,7 @@ async function createPage(writer: number): Promise<string> {
     `/api/v1/projects/${project}/pages`,
     {
       method: "POST",
-      body: JSON.stringify({ title: "Seite", type, content: "Anfang" }),
+      body: JSON.stringify({ title: "Seite", content: "Anfang" }),
     },
     { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
   );

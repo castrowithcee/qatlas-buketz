@@ -157,17 +157,12 @@ const discard = async (path: string) =>
       "If-Match": String((await get(path)).version),
     }),
   );
-const pageType = () =>
-  sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-  );
 const newPage = (
   kind: Kind,
   id: string,
   title: string,
   more: object = {},
-): Promise<Item> =>
-  post<Item>(`${pathOf(kind, id)}/pages`, { title, type: pageType(), ...more });
+): Promise<Item> => post<Item>(`${pathOf(kind, id)}/pages`, { title, ...more });
 
 describe("a project", () => {
   it("comes back with everything in it, and with its own trash", async () => {

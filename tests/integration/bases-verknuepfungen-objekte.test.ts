@@ -129,12 +129,11 @@ COMMIT;`);
 function page(title: string, project: string): string {
   const id = randomUUID();
   const workspace = workspaceOf(project);
-  const type = `(SELECT id FROM app.page_type WHERE workspace_id = '${workspace}' ORDER BY id LIMIT 1)`;
   admin(`BEGIN;
-INSERT INTO app.page (id, workspace_id, place_id, title, type_id, position)
-  VALUES ('${id}', '${workspace}', '${project}', '${title}', ${type}, 1);
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id)
-  VALUES ('${id}', '${workspace}', 1, '${title}', ${type});
+INSERT INTO app.page (id, workspace_id, place_id, title, position)
+  VALUES ('${id}', '${workspace}', '${project}', '${title}', 1);
+INSERT INTO app.page_version (page_id, workspace_id, number, title)
+  VALUES ('${id}', '${workspace}', 1, '${title}');
 COMMIT;`);
   return id;
 }

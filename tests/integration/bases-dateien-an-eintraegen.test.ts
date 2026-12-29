@@ -604,9 +604,6 @@ describe("a file elsewhere", () => {
       ok<{ id: string; version: number }>(
         call("manager", "POST", `projects/${project}/pages`, {
           title: "Seite",
-          type: sql(
-            `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-          ),
           content: `::file[x]{file="${file}"}`,
         }),
         201,

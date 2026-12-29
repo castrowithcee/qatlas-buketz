@@ -40,10 +40,6 @@ test("opens the area of a member with a reason, copies from it, tells the member
  WHERE workspace_id = '${workspace.id}' AND user_id = '${colleague.userId}';
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${colleague.userId}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userId}';`);
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
   await member.signIn();
   const area = await send(
     page,
@@ -52,7 +48,6 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userI
   );
   await send(page, "POST", `personal-areas/${area.id}/pages`, {
     title: TITLE,
-    type,
     content: TEXT,
   });
 

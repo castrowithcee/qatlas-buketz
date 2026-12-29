@@ -262,6 +262,15 @@ describe("a page type of an older client", () => {
     });
   });
 
+  it("changes nothing for a label the page has, also when it is not the first", async () => {
+    const page = await create({ labels: [label.red, label.report] });
+    expect(await changed(page, { type: type.report })).toMatchObject({
+      version: 1,
+      labels: [label.red, label.report],
+      type: label.red,
+    });
+  });
+
   it("is refused when it is inactive or unknown, but can stay", async () => {
     const page = await create();
     for (const bad of [type.gone, label.gone, label.foreign, randomUUID()]) {
@@ -536,3 +545,29 @@ UPDATE page SET title = 'Alt', type_id = '${to}', version = version + 1 WHERE id
     label.red,
   );
 });
+
+it("filters thousands of pages without delay", async () => {
+  const many = await place("project", "Viele", "member");
+  const label = randomUUID();
+  admin(`INSERT INTO app.label (id, workspace_id, name, position, color)
+  VALUES ('${label}', '${ws.own}', 'Selten', 90, 'gray');
+BEGIN;
+INSERT INTO app.page (id, workspace_id, place_id, position, title)
+  SELECT gen_random_uuid(), '${ws.own}', '${many}', n, 'Seltenes ' || n FROM generate_series(1, 5000) n;
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM app.page WHERE place_id = '${many}';
+INSERT INTO app.page_label (page_id, label_id, workspace_id)
+  SELECT id, '${label}', workspace_id FROM app.page WHERE place_id = '${many}' AND position % 1000 = 0;
+COMMIT;`);
+  for (const path of [
+    `/projects/${many}/pages?limit=100&label=${label}`,
+    `/search?limit=100&kind=page&label=${label}`,
+  ]) {
+    const start = performance.now();
+    const { data } = await get<Listing>(path);
+    expect(performance.now() - start, path).toBeLessThan(3000);
+    expect(data.map(({ title }) => title).sort(), path).toEqual(
+      [1000, 2000, 3000, 4000, 5000].map((n) => `Seltenes ${n}`),
+    );
+  }
+}, 120_000);

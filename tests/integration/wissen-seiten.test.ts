@@ -28,14 +28,12 @@ const projects = [randomUUID(), randomUUID()] as const;
 const teamspaces = [randomUUID(), randomUUID()] as const;
 const archived = randomUUID(); // an archived project of the manager
 const foreignProject = randomUUID();
-const type = {
+const label = {
   plan: randomUUID(),
   note: randomUUID(),
   inactive: randomUUID(),
   foreign: randomUUID(),
 };
-/** What the types became. */
-const label = { plan: randomUUID(), note: randomUUID() };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 type Doc = {
@@ -93,7 +91,12 @@ async function refusal(response: Response, status: number, code: string) {
 }
 const create = async (body: object = {}, url = inProject(), who?: Who) => {
   const { notes, omittedNotes, ...page } = await ok(
-    await send("POST", url, { title: "Plan", type: type.plan, ...body }, who),
+    await send(
+      "POST",
+      url,
+      { title: "Plan", labels: [label.plan], ...body },
+      who,
+    ),
     201,
   );
   expect([notes, omittedNotes]).toEqual([[], 0]);
@@ -130,7 +133,7 @@ const state = () =>
       )
       .join(" || ")}`,
   );
-/** Who set title and type, without the versions of the content. */
+/** Who set title and labels, without the versions of the content. */
 const versions = (id: string) =>
   sql(
     `SELECT number || ' ' || title || ' ' || coalesce(content, '-') || ' ' || created_by || ' ' || coalesce(created_by_token::text, '-')
@@ -194,10 +197,9 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     ),
   ].join(",")};
 INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
-  ('${label.plan}', '${ws.own}', 'Plan', 1, 'blue'), ('${label.note}', '${ws.own}', 'Notizen', 2, 'gray');
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
-  ('${type.plan}', '${ws.own}', 'Plan', 2, true), ('${type.note}', '${ws.own}', 'Notizen', 3, true),
-  ('${type.inactive}', '${ws.own}', 'Alt', 4, false), ('${type.foreign}', '${ws.other}', 'Fremd', 2, true);
+  ('${label.plan}', '${ws.own}', 'Plan', 1, 'blue'), ('${label.note}', '${ws.own}', 'Notizen', 2, 'gray'),
+  ('${label.inactive}', '${ws.own}', 'Alt', 4, 'gray'), ('${label.foreign}', '${ws.other}', 'Fremd', 2, 'gray');
+UPDATE app.label SET active = false WHERE id = '${label.inactive}';
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'seiten ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
@@ -236,7 +238,7 @@ describe("pages and versions", () => {
         parentId: null,
         title: "Ein Plan",
         labels: [label.plan],
-        type: type.plan,
+        type: label.plan,
         protection: "none",
         version: 1,
         revision: 1,
@@ -278,13 +280,13 @@ describe("pages and versions", () => {
     const retyped = await ok(
       await send("PATCH", pageUrl(page.id), {
         version: 2,
-        type: type.note,
+        labels: [label.note],
         title: "Neu",
       }),
     );
     expect(retyped).toMatchObject({
       ...{ version: 3, title: "Neu" },
-      ...{ labels: [label.note], type: type.note },
+      ...{ labels: [label.note], type: label.note },
     });
     // What is already there adds no version.
     expect(await retitle(retyped, " Neu ")).toEqual(retyped);
@@ -340,15 +342,15 @@ describe("pages and versions", () => {
     for (const [field, value, status, code] of [
       ["title", " ", 400, "invalid_request"],
       ["title", "x".repeat(201), 400, "invalid_request"],
-      ["type", type.inactive, 400, "invalid_request"],
-      ["type", type.foreign, 400, "invalid_request"],
+      ["labels", [label.inactive], 400, "invalid_request"],
+      ["labels", [label.foreign], 400, "invalid_request"],
       ["content", "a\u0000b", 400, "invalid_request"],
       ["content", "ä".repeat(500_001), 413, "too_large"],
     ] as const) {
       const responses = [
         await send("POST", inProject(), {
           title: "X",
-          type: type.plan,
+          labels: [label.plan],
           [field]: value,
         }),
         field === "content"
@@ -388,7 +390,7 @@ describe("pages and versions", () => {
           {
             method: "POST",
             path: inTeamspace(),
-            body: { title: "B", type: type.plan, content: "im Batch" },
+            body: { title: "B", labels: [label.plan], content: "im Batch" },
           },
           {
             method: "PATCH",
@@ -455,7 +457,7 @@ describe("the tree", () => {
     for (const url of [inProject(projects[1]), inTeamspace(teamspaces[1])]) {
       const first = await create({ title: "b" }, url, "manager");
       const second = await create(
-        { title: "a", type: type.note },
+        { title: "a", labels: [label.note] },
         url,
         "manager",
       );
@@ -471,14 +473,14 @@ describe("the tree", () => {
         {
           id: first.id,
           title: "b",
-          type: type.plan,
+          type: label.plan,
           version: 1,
           hasChildren: true,
         },
         {
           id: second.id,
           title: "a",
-          type: type.note,
+          type: label.note,
           version: 1,
           hasChildren: false,
         },
@@ -488,7 +490,6 @@ describe("the tree", () => {
         "d",
       ]);
       expect(await titles(url, `parent=${second.id}`, "manager")).toEqual([]);
-      expect(await titles(url, `type=${type.note}`, "manager")).toEqual(["a"]);
       expect(await titles(url, `label=${label.note}`, "manager")).toEqual([
         "a",
       ]);
@@ -565,11 +566,10 @@ describe("the tree", () => {
     const elsewhere = await create({}, inProject(projects[1]), "manager");
     const inOtherKind = await create({}, inTeamspace(), "manager");
     const foreign = sql(
-      `WITH p AS (SELECT gen_random_uuid() AS id), t AS (SELECT id FROM app.page_type WHERE id = '${type.foreign}'),
-        added AS (INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-          SELECT p.id, '${ws.other}', '${foreignProject}', 1, 'F', t.id FROM p, t RETURNING id, workspace_id, title, type_id)
-       INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-         SELECT id, workspace_id, 1, title, type_id, '' FROM added RETURNING page_id`,
+      `WITH added AS (INSERT INTO app.page (id, workspace_id, place_id, position, title)
+          VALUES (gen_random_uuid(), '${ws.other}', '${foreignProject}', 1, 'F') RETURNING id, workspace_id, title)
+       INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+         SELECT id, workspace_id, 1, title, '' FROM added RETURNING page_id`,
     );
     const before = state();
     for (const parentId of [
@@ -581,7 +581,7 @@ describe("the tree", () => {
       const error = await refusal(
         await send("POST", inProject(), {
           title: "X",
-          type: type.plan,
+          labels: [label.plan],
           parentId,
         }),
         400,
@@ -603,7 +603,7 @@ describe("the tree", () => {
       await send(
         "POST",
         inProject(archived),
-        { title: "X", type: type.plan },
+        { title: "X", labels: [label.plan] },
         "manager",
       ),
       409,
@@ -629,7 +629,7 @@ describe("rights", () => {
       });
       expect(await read(page.id, "reader")).toBe("Text\n");
       for (const response of [
-        await send("POST", url, { title: "X", type: type.plan }, "reader"),
+        await send("POST", url, { title: "X", labels: [label.plan] }, "reader"),
         await send(
           "PATCH",
           pageUrl(page.id),
@@ -658,7 +658,7 @@ describe("rights", () => {
         for (const response of [
           await get(url, who),
           await get(`${url}?parent=${page.id}`, who),
-          await send("POST", url, { title: "X", type: type.plan }, who),
+          await send("POST", url, { title: "X", labels: [label.plan] }, who),
           await get(pageUrl(page.id), who),
           await send(
             "PATCH",
@@ -722,11 +722,11 @@ COMMIT;`,
     }
     const id = randomUUID();
     const insert = (by: Name) =>
-      `INSERT INTO page (id, workspace_id, place_id, position, title, type_id, created_by)
-VALUES ('${id}', '${ws.own}', '${projects[0]}', 1, 'X', '${type.plan}', '${ids[by]}');`;
+      `INSERT INTO page (id, workspace_id, place_id, position, title, created_by)
+VALUES ('${id}', '${ws.own}', '${projects[0]}', 1, 'X', '${ids[by]}');`;
     const version = (by: Name) =>
-      `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-VALUES ('${page.id}', '${ws.own}', 5, 'X', '${type.plan}', '', '${ids[by]}');`;
+      `INSERT INTO page_version (page_id, workspace_id, number, title, content, created_by)
+VALUES ('${page.id}', '${ws.own}', 5, 'X', '', '${ids[by]}');`;
     for (const n of ["reader", "admin", "outsider", "stranger"] as const) {
       expect(as(n, insert(n)), n).toContain("row-level security");
       expect(as(n, version(n)), n).toContain("row-level security");

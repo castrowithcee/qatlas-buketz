@@ -145,13 +145,9 @@ describe("a deletion", () => {
 
   it("leaves an image that only an earlier version of a page shows, which then comes back with it", async () => {
     const image = await picture();
-    const type = sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
-    );
     const page = await ok<{ id: string }>(
       call("POST", `projects/${project}/pages`, "manager", {
         title: "Mit Bild",
-        type,
         content: `Vorher\n\n::image[Bild]{file="${image.id}"}`,
       }),
       201,
