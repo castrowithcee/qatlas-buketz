@@ -145,6 +145,8 @@ function renderPage(
     ? NextResponse.rewrite(route, init)
     : NextResponse.next(init);
   response.headers.set("Content-Security-Policy", policy);
+  // Without any referrer a form that is sent before the scripts run has no origin, and is refused.
+  response.headers.set("Referrer-Policy", "same-origin");
   return response;
 }
 

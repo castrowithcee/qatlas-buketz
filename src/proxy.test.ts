@@ -169,6 +169,17 @@ describe("content security policy of pages", () => {
   });
 });
 
+describe("the referrer of pages", () => {
+  it("stays in the app, and is left for the origin of its forms", async () => {
+    for (const path of ["/anmelden", "/konto"]) {
+      const { headers } = await proxy(
+        new NextRequest(new URL(path, "http://app.test")),
+      );
+      expect(headers.get("referrer-policy"), path).toBe("same-origin");
+    }
+  });
+});
+
 describe("with a second domain for HTML files", () => {
   beforeEach(() => void vi.stubEnv("HTML_PREVIEW_URL", "https://html.example"));
   afterEach(() => void vi.stubEnv("HTML_PREVIEW_URL", ""));
