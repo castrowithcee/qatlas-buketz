@@ -23,7 +23,7 @@ import {
   type Name,
   type Who,
 } from "./ort-loeschen-daten";
-import { psqlConnection } from "./stack";
+import { psqlConnection, psqlSession } from "./stack";
 
 // When pages are to be checked again, and who is told of it (app.tell_page_reviews). The test gives the moment itself
 // and never waits. Every day here lies ahead of the real time, with which the worker of the stack asks.
@@ -195,6 +195,30 @@ describe("the review of a page", () => {
       );
     }
     expect(await reviewOf(page)).toMatchObject({ version: 0 });
+  });
+
+  it("is for a person, never for an agent of the workspace", async () => {
+    const page = await create();
+    await set(page, { days: 7 });
+    const agent = randomUUID();
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+INSERT INTO app.auth_user (id, name, email, email_verified, is_agent)
+  VALUES ('${agent}', 'Martina', 'agent:${agent}', false, true);
+INSERT INTO app.agent (user_id, workspace_id, responsible_id, name)
+  VALUES ('${agent}', '${ws.own}', '${ids.member}', 'Martina');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${agent}', ${role("guest")});
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${teamspace}', '${ws.own}', 'teamspace', '${agent}', ${role("project_editor")});
+SELECT 'edits: ' || app.account_has_place_permission('${agent}', '${teamspace}', 'project.edit');
+SELECT 'is one: ' || (app.page_reviewer('${page.id}', '${agent}')).sees;
+UPDATE app.page_review SET responsible_id = '${agent}' WHERE page_id = '${page.id}';
+ROLLBACK;`,
+    );
+    expect(out).toContain("edits: true");
+    expect(out).toContain("is one: false");
+    expect(out).toContain("an agent is no person");
   });
 
   it("begins anew once the page was checked", async () => {

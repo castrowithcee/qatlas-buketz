@@ -47,6 +47,7 @@ const guest: AccessPerson = {
   email: null,
   role: "Gast",
   external: true,
+  agent: false,
   locked: false,
   groups: [],
   placeCount: 0,

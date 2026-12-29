@@ -81,7 +81,7 @@ const invalid = (field: string, message: string): PageRefusal => ({
 const NOT_AHEAD = invalid("dueOn", "The day has to lie ahead.");
 const UNKNOWN_PERSON = invalid(
   "responsibleId",
-  "Not somebody who sees the page in its place.",
+  "Not a person who sees the page in its place.",
 );
 
 /** Both days as YYYY-MM-DD. */
@@ -262,23 +262,27 @@ export function checkPageReview(
 }
 
 /**
- * Gives a page that was just created the review it had elsewhere, within its transaction. The actor is responsible,
- * and the day may have passed.
+ * Gives a page that was just created the review it had elsewhere, within its transaction. The actor is responsible
+ * unless it is an agent of the workspace, and the day may have passed.
  */
 export async function addPageReview(
   actor: Actor,
   pageId: string,
   { dueOn, ...review }: { days: number | null; dueOn: string },
 ): Promise<void> {
-  const responsibleId = actor.accountId;
   // One that this version does not know becomes a day of its own.
   const days = REVIEW_DAYS.find((known) => known === review.days) ?? null;
-  await changeReview<never>(actor, pageId, 0, async (client) => ({
-    days,
-    since: days
-      ? daysAfter(dueOn, -days)
-      : (await selectReviewer(client, pageId, responsibleId)).today,
-    dueOn,
-    responsibleId,
-  }));
+  await changeReview<never>(actor, pageId, 0, async (client) => {
+    const { today, sees } = await selectReviewer(
+      client,
+      pageId,
+      actor.accountId,
+    );
+    return {
+      days,
+      since: days ? daysAfter(dueOn, -days) : today,
+      dueOn,
+      responsibleId: sees ? actor.accountId : null,
+    };
+  });
 }

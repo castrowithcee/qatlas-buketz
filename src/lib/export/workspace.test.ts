@@ -105,6 +105,18 @@ vi.mock("./base", () => ({
   },
 }));
 const entry = { id: id(9), name: "E", active: true, version: 4 };
+vi.mock("@/lib/agents/export", () => ({
+  listAgentsForExport: async () => [
+    {
+      id: id(7),
+      name: "Martina",
+      description: "",
+      responsible: { id: id(1), name: "Mira" },
+      places: [],
+      offeredProjects: [],
+    },
+  ],
+}));
 vi.mock("@/lib/catalogs", async () => ({
   ...(await vi.importActual<object>("@/lib/catalogs/rules")),
   listCatalogPage: async (_a: unknown, _w: unknown, catalog: string) =>

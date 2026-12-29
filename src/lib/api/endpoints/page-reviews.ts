@@ -55,7 +55,7 @@ export const pageReviewChangeSchema = z
     }),
     responsibleId: z.uuid().optional().meta({
       description:
-        "Somebody who sees the page in its place. Without it the one it is stays, at first the account itself.",
+        "Somebody who sees the page in its place. Without it the one it is stays, at first the account itself. An agent of the workspace has to name a person at first.",
     }),
   })
   .refine(

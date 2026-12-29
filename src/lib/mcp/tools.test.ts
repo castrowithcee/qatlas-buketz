@@ -251,6 +251,13 @@ describe("a task", () => {
                   account: { id: a, name: "Anna" },
                 },
               },
+              {
+                ...{ id: a, body: "Gut", createdAt: "2026-01-01T00:00:00Z" },
+                author: {
+                  ...{ type: "agent", tokenName: "Team", workspaceAgent: true },
+                  account: { id: b, name: "Team" },
+                },
+              },
             ],
             "older",
           );
@@ -260,6 +267,7 @@ describe("a task", () => {
     expect(text).toContain(String.raw`Ende\ncomments[1]`);
     expect(text.match(/^comments\[/gm)).toHaveLength(1);
     expect(text).toContain("Bot (agent of Anna),Ja");
+    expect(text).toContain("Team (agent of the workspace),Gut");
     expect(text).not.toContain("assignee");
     expect(next).toContain("this commentsCursor: older");
 
@@ -273,12 +281,13 @@ describe("a task", () => {
 
   it("next in turn names the instructions that apply", async () => {
     const given = (task: object | null) => ({
-      readNextTask: ({ assignee }: Record<string, string>) => {
+      readNextTask: ({ assignee, agent }: Record<string, string>) => {
         expect(assignee).toBe("me,none");
+        expect(agent).toBe("me");
         return { task, instructions: task ? [{ id: b, version: 2 }] : [] };
       },
     });
-    const input = { assignees: ["me", "none"] };
+    const input = { assignees: ["me", "none"], agents: ["me"] };
     const found = await run("get_next_task", input, given({ id: a }));
     expect(found.text).toContain("applyingInstructions");
     expect(found.hint).toContain("get_instructions");

@@ -37,6 +37,9 @@ REVOKE ALL ON app.page_review FROM buketz_app;
 GRANT SELECT, INSERT (page_id, workspace_id), UPDATE (days, since, due_on, responsible_id)
   ON app.page_review TO buketz_app;
 
+CREATE TRIGGER page_review_person BEFORE INSERT OR UPDATE OF responsible_id ON app.page_review
+  FOR EACH ROW WHEN (NEW.responsible_id IS NOT NULL)
+  EXECUTE FUNCTION app.refuse_agent_account('responsible_id');
 -- Like labels, see app.page_label.
 CREATE TRIGGER page_review_editors AFTER INSERT OR UPDATE ON app.page_review
   FOR EACH ROW WHEN (app.acting_account() IS NOT NULL AND pg_trigger_depth() = 0)
@@ -55,7 +58,7 @@ AS $$
   SELECT (moment AT TIME ZONE app.zone_or_default(
            (SELECT z.time_zone FROM app.account_time_zone z WHERE z.account_id = account)))::date,
          EXISTS (SELECT 1 FROM app.auth_user u JOIN app.page p ON p.id = of_page
-                  WHERE u.id = account AND u.locked_at IS NULL AND u.deleted_at IS NULL
+                  WHERE u.id = account AND NOT u.is_agent AND u.locked_at IS NULL AND u.deleted_at IS NULL
                     AND app.account_has_place_permission(u.id, p.place_id, 'project.view'))
 $$;
 REVOKE EXECUTE ON FUNCTION app.page_reviewer(uuid, uuid, timestamptz) FROM PUBLIC;
@@ -104,7 +107,7 @@ ALTER TABLE app.notification
     events <@ ARRAY['mention', 'assignment', 'comment', 'status', 'new_task', 'page_change', 'deadline_near',
                     'deadline_overdue', 'automation', 'inspection', 'inspection_rule', 'area_deletion',
                     'domain_lost', 'domain_ended', 'workspace_deleted', 'workspace_restored', 'app_limit',
-                    'mass_action', 'token_expiry', 'page_review']
+                    'mass_action', 'token_expiry', 'agent_unattended', 'page_review']
     AND event = ANY (events)),
   ADD CONSTRAINT notification_page_review_check CHECK (
     num_nonnulls(review_page_id, review_due_on, review_kind, review_stands_in)
@@ -164,7 +167,7 @@ BEGIN
     is_seen := (app.page_reviewer(due.page_id, due.responsible_id, moment)).sees;
     recipients := CASE WHEN is_seen THEN ARRAY[due.responsible_id] ELSE ARRAY(
       SELECT m.user_id FROM app.workspace_member m
-        JOIN app.auth_user u ON u.id = m.user_id AND u.locked_at IS NULL AND u.deleted_at IS NULL
+        JOIN app.auth_user u ON u.id = m.user_id AND NOT u.is_agent AND u.locked_at IS NULL AND u.deleted_at IS NULL
        WHERE m.workspace_id = due.workspace_id
          AND app.account_has_place_permission(m.user_id, due.place_id, 'project.manage')
        ORDER BY m.user_id) END;

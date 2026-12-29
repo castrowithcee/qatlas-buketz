@@ -15,7 +15,7 @@ import {
   saveRoleAction,
 } from "./place-access-actions";
 import { finderOf, pickPerson, WithPeople } from "./people-test";
-import { AccessList, AddAccess } from "./place-access-list";
+import { AccessList, AddAccess, AddAgent } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { dropUnsent } from "./use-save";
 import { selectOf } from "@/app/_ui/select-test";
@@ -64,6 +64,7 @@ const member = (
       ]
     : [],
   external: false,
+  agent: false,
 });
 const team: PlaceGroup = {
   id: "g",
@@ -281,4 +282,49 @@ it("says what a responsible group means", () => {
   expect(responsibleText(team, ["Cleo", "Dora"])).toBe(
     "Die Leitung der Gruppe, Cleo, Dora, darf hier alles verwalten.",
   );
+});
+
+describe("an agent of the workspace", () => {
+  it("is marked as one and loses its tasks with the role", () => {
+    const entry = memberEntry(
+      "project",
+      { ...member("Martina", "editor"), agent: true },
+      roles,
+      "me",
+    );
+    expect(entry.agent).toBe(true);
+    expect(entry.details).toEqual(["Agent des Workspace"]);
+    expect(entry.removing).toBe(
+      "Martina verliert den Zugriff auf dieses Projekt. Aus dessen Aufgaben wird er ausgetragen.",
+    );
+  });
+
+  it("is picked from a list and sent like a person", async () => {
+    vi.mocked(addAccessAction).mockResolvedValue({
+      notice: { tone: "info", message: "Agent hinzugefügt." },
+    });
+    render(
+      <AddAgent
+        place={place}
+        agents={[{ accountId: "a1", name: "Martina" }]}
+        roles={roles}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Agent hinzufügen" }));
+    });
+    const form = vi.mocked(addAccessAction).mock.calls.at(-1)![1];
+    expect(Object.fromEntries(form)).toEqual({
+      projectId: "p",
+      agent: "1",
+      userId: "a1",
+      roleId: "viewer",
+    });
+    expect(screen.getByText("Agent hinzugefügt.")).toBeTruthy();
+  });
+
+  it("offers no form when every agent has a role already", () => {
+    render(<AddAgent place={place} agents={[]} roles={roles} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });

@@ -6,6 +6,7 @@ import {
   commentPath,
   HOME_PATH,
   inspectionPath,
+  workspaceAgentsPath,
   LAST_COMMENT,
   myTasksPath,
   NOTIFICATION_PARAM,
@@ -225,8 +226,11 @@ export function notificationText(
   timeZone: string = DEFAULT_TIME_ZONE,
 ): string {
   if (item.apiToken) {
-    const { name, expiresAt } = item.apiToken;
-    return `Dein Token „${name}“ läuft am ${dayOf(expiresAt, timeZone)} ab`;
+    const { name, expiresAt, workspaceAgent } = item.apiToken;
+    const whose = workspaceAgent
+      ? `Das Token „${name}“ des Agents „${workspaceAgent.name}“`
+      : `Dein Token „${name}“`;
+    return `${whose} läuft am ${dayOf(expiresAt, timeZone)} ab`;
   }
   if (item.alert) return alertText(item.alert, item.actor !== null);
   if (item.domain) {
@@ -237,6 +241,9 @@ export function notificationText(
   }
   if (item.publicApp) {
     return `Die öffentliche App „${item.publicApp.name}“ nimmt heute bald keine Einträge mehr an, weil die Tagesgrenze fast erreicht ist`;
+  }
+  if (item.workspaceAgent) {
+    return `Die verantwortliche Person des Agents „${item.workspaceAgent.name}“ ist nicht mehr im Workspace. Er arbeitet weiter, bis du etwas änderst`;
   }
   if (item.inspection) {
     return inspectionText(item.inspection, item.actor !== null, timeZone);
@@ -305,7 +312,12 @@ function entryTarget(item: Notification): string {
 
 /** The object it is about. */
 export function notificationTarget(item: Notification): string {
-  if (item.apiToken) return apiTokenPath(item.apiToken.id);
+  if (item.apiToken) {
+    const { id, workspaceAgent } = item.apiToken;
+    return workspaceAgent
+      ? workspaceAgentsPath(workspaceAgent.workspaceId)
+      : apiTokenPath(id);
+  }
   if (item.baseEntryId) return entryTarget(item);
   const { projectId, teamspaceId, personalId, taskId, pageId } = item;
   // Only the end of a token has none.
@@ -315,6 +327,7 @@ export function notificationTarget(item: Notification): string {
   }
   if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
   if (item.publicApp) return baseAppsPath(workspaceId, item.publicApp.baseId);
+  if (item.workspaceAgent) return workspaceAgentsPath(workspaceId);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
   // Nothing of a deleted one opens.
   if (item.event === "workspace_deleted") return HOME_PATH;

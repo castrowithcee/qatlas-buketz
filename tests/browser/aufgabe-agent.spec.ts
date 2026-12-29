@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { listOf } from "./choose-option";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { saveMark, SCREENS } from "./save-mark";
 
 for (const { screen, size } of SCREENS) {
@@ -49,7 +49,7 @@ for (const { screen, size } of SCREENS) {
       .getByRole("main")
       .getByRole("link", { name: `Ohne ${run}` });
 
-    await page.goto(member.project.path);
+    await goTo(page, member.project.path);
     await expect(without).toBeVisible();
     const trigger = page
       .getByRole("button", { name: /^Filter\s*\d*$/ })
@@ -69,7 +69,7 @@ for (const { screen, size } of SCREENS) {
     await expect(without).toBeHidden();
     await expect(withAgent).toBeVisible();
 
-    await page.goto(`${member.project.path}?gruppe=agent`);
+    await goTo(page, `${member.project.path}?gruppe=agent`);
     for (const name of [label, "Ohne Agent"]) {
       await expect(
         page.getByRole("main").getByRole("heading", { name }),

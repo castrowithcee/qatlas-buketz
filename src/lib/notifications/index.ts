@@ -87,7 +87,13 @@ export type Notification = {
     | { taskId: string; shortId: string; title: string; kind: DeadlineKind }[]
     | null;
   /** Only of a token that ends soon. expiresAt: the end that was told. Only for a person. */
-  apiToken: { id: string; name: string; expiresAt: string } | null;
+  apiToken: {
+    id: string;
+    name: string;
+    expiresAt: string;
+    /** The agent of a workspace that it belongs to, null for an own token. */
+    workspaceAgent: { name: string; workspaceId: string } | null;
+  } | null;
   /** Only of a page that is to be checked again, which is in pageId. */
   review: {
     /** soon: a week before. due: on the day itself, or later when that was missed. */
@@ -107,6 +113,8 @@ export type Notification = {
   domain: { hostname: string } | null;
   /** Only of a public app that will soon take no more entries. */
   publicApp: { id: string; name: string; baseId: string } | null;
+  /** Only of an agent of the workspace that nobody is responsible for any more. */
+  workspaceAgent: { id: string; name: string } | null;
   /** Only of an alert of the audit log: the last one of this actor and action that no owner has checked. */
   alert: NotifiedAlert | null;
   /** The day of the last event in UTC. */
@@ -159,7 +167,8 @@ const KNOWS = `CASE
 const ALERT_ACTOR = `CASE WHEN al.alert #>> '{actor,account,id}' IS NOT NULL THEN json_build_object(
   'type', CASE al.alert #>> '{actor,type}' WHEN 'token' THEN 'agent' ELSE 'account' END,
   'tokenName', al.alert #>> '{actor,token,name}',
-  'account', json_build_object('id', al.alert #>> '{actor,account,id}', 'name', al.alert #>> '{actor,account,name}')) END`;
+  'account', json_strip_nulls(json_build_object('id', al.alert #>> '{actor,account,id}',
+    'name', al.alert #>> '{actor,account,name}', 'workspaceAgent', al.alert #> '{actor,account,workspaceAgent}'))) END`;
 /** What n is sorted by. The order and the cursor must not tell a time that is not shown. */
 const SHOWN_AT = `CASE WHEN ${KNOWS} THEN n.created_at ELSE date_trunc('day', n.created_at, 'UTC') END`;
 
@@ -182,7 +191,7 @@ export function listNotifications(
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.audit_series IS NOT NULL THEN ${ALERT_ACTOR}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
-                   WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
+                   WHEN COALESCE(n.public_domain_id, n.public_app_id, n.agent_id) IS NOT NULL THEN NULL
                    WHEN n.event IN ('deadline_near', 'deadline_overdue', 'token_expiry', 'page_review') THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
@@ -191,6 +200,7 @@ export function listNotifications(
               COALESCE(CASE WHEN pl.kind = 'teamspace' THEN pl.id END, ps.teamspace_id) AS "teamspaceId",
               CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
               CASE WHEN pa.id IS NOT NULL THEN json_build_object('id', pa.id, 'name', pa.name, 'baseId', pa.base_id) END AS "publicApp",
+              CASE WHEN wa.id IS NOT NULL THEN json_build_object('id', wa.id, 'name', wa.name) END AS "workspaceAgent",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle",
               ${shortIdSql("t.id")} AS "taskShortId", d.deadlines, p.id AS "pageId", p.title AS "pageTitle",
@@ -210,7 +220,9 @@ export function listNotifications(
                 'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
               al.alert,
               CASE WHEN tk.id IS NOT NULL THEN json_build_object('id', tk.id, 'name', tk.label,
-                'expiresAt', ${instant("n.token_expires_at")}) END AS "apiToken",
+                'expiresAt', ${instant("n.token_expires_at")},
+                'workspaceAgent', CASE WHEN ta.id IS NOT NULL THEN
+                  json_build_object('name', ta.name, 'workspaceId', ta.workspace_id) END) END AS "apiToken",
               CASE WHEN n.review_page_id IS NOT NULL THEN json_build_object('kind', n.review_kind,
                 'dueOn', to_char(n.review_due_on, 'YYYY-MM-DD'), 'standsIn', n.review_stands_in,
                 'isOpen', EXISTS (SELECT 1 FROM page_review r
@@ -237,6 +249,7 @@ export function listNotifications(
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
          LEFT JOIN LATERAL (SELECT app.audit_notice(n.audit_series) AS alert OFFSET 0) al ON n.audit_series IS NOT NULL
          LEFT JOIN api_token tk ON tk.id = n.api_token_id
+         LEFT JOIN agent ta ON ta.id = tk.agent_id AND ta.workspace_id IS NOT NULL
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
          LEFT JOIN workspace w ON w.id = n.workspace_id
          LEFT JOIN app.own_deleted_workspaces() dw ON dw.id = n.workspace_id
@@ -246,6 +259,7 @@ export function listNotifications(
          LEFT JOIN public_domain pd ON pd.id = n.public_domain_id
          LEFT JOIN public_share ps ON ps.id = pd.share_id
          LEFT JOIN base_app pa ON pa.id = n.public_app_id
+         LEFT JOIN agent wa ON wa.id = n.agent_id
          LEFT JOIN base_comment bc ON bc.id = n.base_comment_id
          LEFT JOIN base_entry e ON e.id = n.base_entry_id
          LEFT JOIN base b ON b.id = e.base_id

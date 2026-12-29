@@ -156,7 +156,7 @@ export function sharePageWithAccount(
     }
     const member = UUID.test(accountId)
       ? await client.query(
-          "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+          "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)",
           [page.workspaceId, accountId],
         )
       : null;

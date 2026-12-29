@@ -1,3 +1,4 @@
+import { workspaceAgentLabel } from "@/lib/tasks/actor-label";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -61,16 +62,19 @@ function filtersOf({
       name: "Person",
       icon: "account",
       options: [
-        ...accounts.map(({ id, name }) => ({
+        ...accounts.map(({ id, name, workspaceAgent }) => ({
           id,
-          name,
-          sign: <Avatar name={name} id={id} />,
+          name: workspaceAgent ? workspaceAgentLabel(name) : name,
+          sign: <Avatar name={name} id={id} agent={workspaceAgent} />,
         })),
-        ...tokens.map(({ id, name, account }) => ({
-          id: `${AGENT}${id}`,
-          name: `Agent ‚${name}‘ für ${account}`,
-          sign: <Avatar name={name} agent />,
-        })),
+        // The tokens of an agent of the workspace count with its account.
+        ...tokens
+          .filter(({ workspaceAgent }) => !workspaceAgent)
+          .map(({ id, name, account }) => ({
+            id: `${AGENT}${id}`,
+            name: `Agent ‚${name}‘ für ${account}`,
+            sign: <Avatar name={name} agent />,
+          })),
       ],
     },
     {
