@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { findPeopleAction } from "@/app/_ui/people-actions";
+import { PeopleProvider } from "@/app/_ui/people-search";
 import { UndoHost } from "@/app/_ui/undo";
 import {
   appAddressPath,
@@ -30,36 +32,38 @@ export default async function AppLayout({
   const { workspaceId } = app;
   const [origin, onlyApps] = await Promise.all([readOrigin(), readOnlyApps()]);
   // Nobody else learns who has access, or that there is something to choose.
-  const people = origin?.published ? await readEyes(origin.baseId) : [];
+  const others = origin?.published ? await readEyes(origin.baseId) : null;
   const canEdit = origin?.published && !(await isArchived(origin.baseId));
   const leaveOnlyApps = onlyApps && onlyApps.length > 1 ? APPS_PATH : null;
   return (
-    <AppFrame
-      app={app}
-      pathOf={(pageId) => appAddressPath(address, pageId)}
-      // Who only has the app must not learn that there is a base, and finds the app where it is shared.
-      leaveTo={
-        onlyApps
-          ? leaveOnlyApps
-          : origin
-            ? baseAppsPath(workspaceId, origin.baseId)
-            : sharedPagesPath(workspaceId)
-      }
-      // Everybody else reaches it in Buketz.
-      account={
-        onlyApps
-          ? { ...account, signOutTo: appAddressPath(address) }
-          : undefined
-      }
-      seenAs={
-        people.length > 0
-          ? { workspaceId, appId: app.id, people, personId: null }
-          : undefined
-      }
-      editPath={canEdit ? baseAppEditorPath(workspaceId, app.id) : undefined}
-      below={<UndoHost />}
-    >
-      {children}
-    </AppFrame>
+    <PeopleProvider accountId={account.id} find={findPeopleAction}>
+      <AppFrame
+        app={app}
+        pathOf={(pageId) => appAddressPath(address, pageId)}
+        // Who only has the app must not learn that there is a base, and finds the app where it is shared.
+        leaveTo={
+          onlyApps
+            ? leaveOnlyApps
+            : origin
+              ? baseAppsPath(workspaceId, origin.baseId)
+              : sharedPagesPath(workspaceId)
+        }
+        // Everybody else reaches it in Buketz.
+        account={
+          onlyApps
+            ? { ...account, signOutTo: appAddressPath(address) }
+            : undefined
+        }
+        seenAs={
+          others
+            ? { workspaceId, appId: app.id, others, person: null }
+            : undefined
+        }
+        editPath={canEdit ? baseAppEditorPath(workspaceId, app.id) : undefined}
+        below={<UndoHost />}
+      >
+        {children}
+      </AppFrame>
+    </PeopleProvider>
   );
 }

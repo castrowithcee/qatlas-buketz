@@ -1,15 +1,18 @@
 import { RECENT_PEOPLE_MAX } from "@/lib/people/rules";
 
-/** What the browser remembers of those who were chosen. */
+/** What the browser remembers of people. */
 
 export type PersonName = { id: string; name: string };
 
-/** Names of those chosen since the page was loaded: a value shows them before the server tells them. */
+/**
+ * Names that the page learned since it was loaded, of those who were chosen or whom further entries name: a value shows
+ * them before the server tells them.
+ */
 const names = new Map<string, string>();
 
 export const noteName = ({ id, name }: PersonName) => void names.set(id, name);
 
-/** The name of an account that the page may not know. On the server nobody was chosen. */
+/** The name of an account that the page may not know. The server has none. */
 export const pickedName = (id: string) => names.get(id) ?? "Unbekannte Person";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

@@ -114,17 +114,19 @@ function ButtonRule({ place, field }: { place: Place; field: ShownField }) {
 
 /** Required and default. A choice gets its default once it has options. */
 function ValueInputs({
+  baseId,
   field,
   type,
   people,
 }: {
+  baseId: string;
   field?: ShownField;
   type: BaseFieldType;
   people: People;
 }) {
   if (!takesValue(type)) return null;
   const chosen = field?.defaultValue ?? null;
-  // Whom the base does not list stays chosen.
+  // Who does not see the base any more stays chosen.
   const persons =
     typeof chosen === "string" && !people.some(({ id }) => id === chosen)
       ? [...people, { id: chosen, name: "Bisherige Person" }]
@@ -148,6 +150,7 @@ function ValueInputs({
           value={chosen}
           options={field?.options}
           people={persons}
+          scope={{ kind: "viewers", at: { placeIds: [baseId] } }}
         />
       )}
     </>
@@ -276,7 +279,7 @@ export function CreateFieldSheet({
       />
       {type === "number" && <FormatInputs format={null} />}
       {type === "button" && <LabelInput />}
-      <ValueInputs type={type} people={people} />
+      <ValueInputs baseId={place.baseId} type={type} people={people} />
     </FormSheet>
   );
 }
@@ -425,6 +428,7 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
         {opened.type === "button" && <LabelInput label={opened.label ?? ""} />}
         {/* The options of now, so that a new one can be chosen at once. */}
         <ValueInputs
+          baseId={place.baseId}
           field={{ ...opened, options: field.options }}
           type={opened.type}
           people={people}

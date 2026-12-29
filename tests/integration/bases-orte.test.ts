@@ -12,7 +12,6 @@ import {
   findBaseCandidate,
   getBase,
   getBaseTable,
-  listBaseMembers,
   listBasesPage,
   listBaseTables,
   removeBaseMember,
@@ -22,6 +21,7 @@ import {
   listNewPlaceGroups,
   listPlaceGroups,
 } from "@/lib/groups";
+import { listPlaceMembers } from "@/lib/places";
 import { getProject } from "@/lib/projects";
 import { listChanges } from "@/lib/sync";
 import { getTeamspace } from "@/lib/teamspaces";
@@ -371,9 +371,11 @@ SELECT count(*) FROM app.place WHERE id = '${id}';`,
     expect(
       await createBaseTable(actor("manager"), teamspace, { name: "X" }),
     ).toEqual({ status: "not_found" });
-    expect(await listBaseMembers(actor("manager"), teamspace)).toEqual({
-      status: "forbidden",
-    });
+    expect(await listPlaceMembers("base", actor("manager"), teamspace)).toEqual(
+      {
+        status: "forbidden",
+      },
+    );
     expect(
       acting(
         "manager",
@@ -527,7 +529,7 @@ describe("reading", () => {
         await listBaseTables(who, base, { limit: 10, after: null }),
         n,
       ).toBeNull();
-      expect(await listBaseMembers(who, base), n).toEqual({
+      expect(await listPlaceMembers("base", who, base), n).toEqual({
         status: "forbidden",
       });
       expect(await listPlaceGroups("base", who, base), n).toEqual({
@@ -732,7 +734,7 @@ describe("people and groups", () => {
         roleId: roles.viewer,
       }),
     ).toEqual({ status: "not_workspace_member" });
-    expect(await listBaseMembers(actor("joiner"), id)).toMatchObject({
+    expect(await listPlaceMembers("base", actor("joiner"), id)).toMatchObject({
       status: "ok",
       canManage: false,
       members: [{ userId: ids.joiner }, { userId: ids.manager }],

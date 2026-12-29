@@ -12,6 +12,7 @@ import { Check, Select } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { useOverwriteChoice, useSent } from "@/app/_ui/page-import/sent";
+import type { PeopleChoice } from "@/app/_ui/people-search";
 import {
   applyTargetAction,
   columnsAction,
@@ -330,6 +331,8 @@ export type MappingRow = {
   label: string;
   choice: string;
   choices: { id: string; name: string }[];
+  /** Of a person: who can be chosen as well. */
+  people?: PeopleChoice;
   notices: string[];
   /** Null where a new one has no type to choose. */
   type: string | null;
@@ -363,6 +366,7 @@ function Entry({ row }: { row: MappingRow }) {
         name={`choice:${row.key}`}
         defaultValue={row.choice}
         options={row.choices}
+        people={row.people}
       />
       {row.types && (
         <>

@@ -301,7 +301,7 @@ export async function resolveScope(
       if (await deniedFor(client, baseId)) return null;
       return {
         workspaceIds: [(await workspaceOf(client, "place", baseId))!],
-        // As in getBaseHistoryChoices, for those who acted in person.
+        // As in getBaseHistoryChoices for the agents, here those who acted in person.
         accounts: `SELECT x.created_by AS id FROM base_history_line x
                     WHERE x.base_id = ${arg(baseId)}::uuid AND x.automation_id IS NULL
                       AND x.token_name IS NULL AND x.created_by_token IS NULL AND x.created_by IS NOT NULL

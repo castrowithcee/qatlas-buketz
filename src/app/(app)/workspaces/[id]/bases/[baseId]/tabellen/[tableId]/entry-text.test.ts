@@ -33,7 +33,7 @@ describe("a value as text", () => {
     [as("single_select"), "b", ["Alt"]],
     [as("multi_select"), ["a", "b"], ["Rot", "Alt"]],
     [as("person"), "p", ["Anna"]],
-    [as("created_by"), "gone", ["Unbekannt"]],
+    [as("created_by"), "gone", ["Unbekannte Person"]],
     [as("created_at"), "2027-01-02T23:30:00.000Z", ["03.01.2027, 00:30"]],
     [as("number"), null, []],
     [as("multi_select"), undefined, []],

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { listOf, personIn, typePerson } from "./choose-option";
 import { expect, hydrated, reload, sql, test } from "./fixtures";
 import { saveMark, SCREENS } from "./save-mark";
@@ -99,6 +100,79 @@ for (const { screen, size } of SCREENS) {
     await expect(
       page.getByRole("button", {
         name: `Filter Zuständig: ${colleague.name} entfernen`,
+      }),
+    ).toBeVisible();
+  });
+
+  test(`fills a field of a base and filters by it by keyboard, on ${screen}`, async ({
+    page,
+    member,
+    colleague,
+  }) => {
+    await page.setViewportSize(size);
+    const [base, table, name, buyer, entry] = Array.from({ length: 5 }, () =>
+      randomUUID(),
+    );
+    const at = `'${member.workspace.id}', '${base}'`;
+    const role = `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor')`;
+    sql(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${member.workspace.id}', 'Lager ${member.workspace.name}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${base}', '${member.workspace.id}', 'base', '${member.userId}', ${role}),
+  ('${base}', '${member.workspace.id}', 'base', '${colleague.userId}', ${role});
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${table}', ${at}, 'Geräte', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES
+  ('${name}', ${at}, '${table}', 'Name', 'text', 1), ('${buyer}', ${at}, '${table}', 'Einkauf', 'person', 2);
+INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) VALUES
+  ('${entry}', ${at}, '${table}', '{"${name}": "Säge"}', 1),
+  ('${randomUUID()}', ${at}, '${table}', '{"${name}": "Bohrer"}', 2);`);
+    const path = `/workspaces/${member.workspace.id}/bases/${base}/tabellen/${table}`;
+    await member.signIn();
+    await page.goto(`${path}?eintrag=${entry}`);
+    const value = page
+      .getByRole("main")
+      .getByRole("button", { name: /^Einkauf / });
+    await hydrated(value);
+    await value.focus();
+    await page.keyboard.press("Enter");
+    const person = page
+      .getByRole("dialog", { name: "Einkauf von „Säge“" })
+      .getByRole("combobox", { name: "Einkauf" });
+    await expect(person).toBeFocused();
+    // Typing opens the list, and Enter there waits for the first hit.
+    await page.keyboard.type(colleague.name.slice(0, 4));
+    await page.keyboard.press("Enter");
+    await expect(person).toContainText(colleague.name);
+    await expect(person).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(person).toBeHidden();
+    await expect(value).toBeFocused();
+    await expect(value).toContainText(colleague.name);
+    await reload(page);
+    await expect(value).toContainText(colleague.name);
+
+    await page.goto(path);
+    const entries = page.getByRole("main");
+    await expect(entries.getByText("Bohrer").first()).toBeVisible();
+    const filter = page.getByRole("button", { name: /^Filter\s*\d*$/ }).first();
+    await hydrated(filter);
+    await filter.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Einkauf" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("searchbox", { name: "Filter: Einkauf durchsuchen" }),
+    ).toBeFocused();
+    await page.keyboard.type(colleague.name.slice(0, 4));
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: colleague.name }),
+    ).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    await expect(entries.getByText("Bohrer")).toHaveCount(0);
+    await expect(entries.getByText("Säge").first()).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: `Filter Einkauf: ${colleague.name} entfernen`,
       }),
     ).toBeVisible();
   });

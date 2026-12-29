@@ -281,7 +281,7 @@ export function useColumnLevel<Options extends DisplayOptions>({
         : []),
     ],
     footer: filter?.footer,
-    lookup: values?.lookup,
+    lookup: filter?.lookup,
     select(id: string) {
       if (filter) {
         if (id === BACK) setFiltering(false);

@@ -10,6 +10,8 @@ import {
   type BaseMatch,
 } from "@/lib/bases/rules";
 import type { IconName } from "./icons";
+import type { PeopleChoice } from "./people-search";
+import { pickedName } from "./picked-people";
 
 /** Filters made of conditions, which menus, chips and the sheet edit alike. */
 
@@ -25,8 +27,8 @@ export type ConditionField = {
   /** In the order they are offered, the first one is preset. */
   comparisons: Comparison[];
   options: { value: ConditionValue; name: string; color?: string }[];
-  /** The options are accounts, apart from the one for oneself. */
-  isPeople?: boolean;
+  /** The options are the accounts whose names are known, apart from the one for oneself. All others are searched. */
+  people?: Omit<PeopleChoice, "known">;
 };
 
 /** Where a condition stands. `at` null: behind the others there. */
@@ -125,12 +127,18 @@ export function typedValue(
 }
 
 export function valueName(
-  { kind, options }: Pick<ConditionField, "kind" | "options">,
+  {
+    kind,
+    options,
+    people,
+  }: Pick<ConditionField, "kind" | "options" | "people">,
   value: ConditionValue,
 ): string {
   const known = options.find((option) => option.value === value);
   if (known) return known.name;
   if (value === null) return "leer";
+  // The page does not know them before it is loaded with the filter.
+  if (people) return pickedName(String(value));
   if (kind === "choice") return "Unbekannt";
   if (kind === "date") {
     return String(value).slice(0, 10).split("-").reverse().join(".");

@@ -196,6 +196,20 @@ describe("the page of a table", () => {
     expect(none).toContain("Kein Eintrag passt zum Filter");
   });
 
+  it("names whom its entries or its filter name, and nobody else who sees the base", async () => {
+    const all = await html();
+    expect(all).toContain(`second ${run}`);
+    expect(all).not.toContain(`reader ${run}`);
+    const by = (n: Name) => html([filterOf([field.who, "eq", ids[n]])]);
+    expect(await by("reader")).toContain(
+      `Filter Einkauf: reader ${run} entfernen`,
+    );
+    // Neither sees the base nor stands in an entry.
+    const none = await by("plain");
+    expect(none).toContain("Wein 001.");
+    expect(none).not.toContain(`plain ${run}`);
+  });
+
   it("leaves out what the address names and the table does not have", async () => {
     const odd = await html([
       filterOf([randomUUID(), "eq", "x"], [field.kind, "eq", randomUUID()]),
@@ -805,6 +819,38 @@ describe("a chart", () => {
         presentation === "chart",
       );
       expect(seen).not.toContain("Die Anzeige weicht");
+    }
+  });
+});
+
+describe("pasting names of people", () => {
+  const find = (names: string[], who: Name = "editor", at: object = {}) =>
+    callWithValues("findNamedAction", pageOf(), cookies[who], [
+      { ...place, ...at },
+      names,
+    ]);
+
+  it("tells who sees the base and has one of them, and of nobody else", async () => {
+    const found = await find([
+      `READER ${run}`,
+      `plain ${run}`,
+      "reader",
+      `stranger ${run}`,
+    ]);
+    expect(found).toContain(ids.reader);
+    for (const n of ["editor", "second", "plain", "stranger"] as const) {
+      expect(found, n).not.toContain(ids[n]);
+    }
+  });
+
+  it("tells nothing of a base that the account does not see", async () => {
+    const everybody = names.map((n) => `${n} ${run}`);
+    const other = { baseId: base.other, tableId: table.other };
+    for (const found of [
+      ...(await Promise.all(OUTSIDE.map((n) => find(everybody, n)))),
+      await find(everybody, "second", other),
+    ]) {
+      for (const n of names) expect(found, n).not.toContain(ids[n]);
     }
   });
 });

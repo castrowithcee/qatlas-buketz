@@ -218,7 +218,7 @@ export function MenuPopover({
   const [isOpen, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const choice = (item: MenuItem) =>
-    item.checked !== undefined || item.more === true;
+    !item.info && (item.checked !== undefined || item.more === true);
   const search =
     lookup !== undefined ||
     (searchable && items.filter(choice).length >= SEARCH_FROM);
