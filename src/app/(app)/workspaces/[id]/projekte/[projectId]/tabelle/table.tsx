@@ -264,28 +264,35 @@ function TaskRow({
           // In the margin of the page, so that it takes no room.
           <DragHandle className="absolute inset-y-0 left-0 w-4 opacity-0 group-hover/row:opacity-100 max-md:-left-4 md:w-6" />
         )}
-        <ShortId copy id={task.shortId} className="me-2 shrink-0" />
-        <Link
-          href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}
-          scroll={false}
-          data-cell={`${row}:titel`}
-          className={`${nameLook} max-md:after:outline-accent focus-visible:-outline-offset-2 max-md:outline-none max-md:after:absolute max-md:after:inset-0 max-md:focus-visible:after:outline-2 max-md:focus-visible:after:-outline-offset-2`}
-        >
-          <RowName
-            sign={
-              <StatusSign
-                mark={status.mark!}
-                color={status.color}
-                className="size-4"
-              />
-            }
-            below={<Subline columns={columns} task={task} source={source} />}
+        <span className="flex items-center gap-1">
+          {/* Outside of the link, which a button must not stand in. */}
+          <span aria-hidden="true" className="me-1 flex shrink-0">
+            <StatusSign
+              mark={status.mark!}
+              color={status.color}
+              className="size-4"
+            />
+          </span>
+          <ShortId copy id={task.shortId} className="-ms-1.5 shrink-0" />
+          <Link
+            href={taskPath(
+              place.workspaceId,
+              projectIdOf(place, task),
+              task.id,
+            )}
+            scroll={false}
+            data-cell={`${row}:titel`}
+            className={`${nameLook} max-md:after:outline-accent focus-visible:-outline-offset-2 max-md:outline-none max-md:after:absolute max-md:after:inset-0 max-md:focus-visible:after:outline-2 max-md:focus-visible:after:-outline-offset-2`}
           >
-            {task.incomplete && <IncompleteMark />}
-            {task.milestone && <MilestoneMark />}
-            {task.title}
-          </RowName>
-        </Link>
+            <RowName
+              below={<Subline columns={columns} task={task} source={source} />}
+            >
+              {task.incomplete && <IncompleteMark />}
+              {task.milestone && <MilestoneMark />}
+              {task.title}
+            </RowName>
+          </Link>
+        </span>
         {/* The sign alone says it to nobody who does not see it. */}
         {!columns.includes("status") && (
           <span className="sr-only">Status: {status.name}</span>

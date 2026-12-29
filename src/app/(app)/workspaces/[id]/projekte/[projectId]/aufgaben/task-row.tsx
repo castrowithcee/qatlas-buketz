@@ -76,23 +76,25 @@ export function TaskRow({
           )}
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="flex min-w-0 flex-1 basis-24 flex-wrap items-center gap-x-2">
-              <ShortId copy id={task.shortId} />
-              <Link
-                href={taskPath(
-                  place.workspaceId,
-                  projectIdOf(place, task),
-                  task.id,
-                )}
-                className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
-              >
-                <span
-                  className={`min-w-0 wrap-anywhere ${done ? "text-faint line-through" : ""}`}
+              <span className="flex max-w-full min-w-0 items-baseline gap-x-1">
+                <ShortId copy id={task.shortId} className="-ms-1.5 shrink-0" />
+                <Link
+                  href={taskPath(
+                    place.workspaceId,
+                    projectIdOf(place, task),
+                    task.id,
+                  )}
+                  className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
                 >
-                  {task.incomplete && <IncompleteMark />}
-                  {task.milestone && <MilestoneMark />}
-                  {task.title}
-                </span>
-              </Link>
+                  <span
+                    className={`min-w-0 wrap-anywhere ${done ? "text-faint line-through" : ""}`}
+                  >
+                    {task.incomplete && <IncompleteMark />}
+                    {task.milestone && <MilestoneMark />}
+                    {task.title}
+                  </span>
+                </Link>
+              </span>
               <SubtaskButton task={task} />
             </span>
             <RowFacts>
