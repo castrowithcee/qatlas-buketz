@@ -303,7 +303,7 @@ DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 });
 
 describe("managing", () => {
-  it("is for managers of the base in person", async () => {
+  it("is for managers of the base, not for a token without the right", async () => {
     const body = { url: target("rights"), events: ["entry.created"] };
     const own = await create("rights", ["entry.created"], [wines.id]);
     expect(own).toMatchObject({
@@ -326,7 +326,7 @@ describe("managing", () => {
       ["reader", 403, "forbidden"],
       ["foreign", 404, "not_found"],
       ["elsewhere", 404, "not_found"],
-      ["managerToken", 403, "token_not_allowed"],
+      ["managerToken", 403, "token_right_missing"],
     ] as const) {
       for (const [method, path, sent] of calls) {
         await refusal(

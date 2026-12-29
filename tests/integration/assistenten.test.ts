@@ -166,7 +166,12 @@ describe("signing in", () => {
       expect(await authenticateAssistant(it.access)).toEqual({
         actor: { accountId: ids.member, tokenId: it.connectionId },
         readOnly: false,
-        rights: { delete: false, export: false, import: false },
+        rights: {
+          delete: false,
+          export: false,
+          import: false,
+          automate: false,
+        },
         limits: { requests: null, changes: null, concurrent: null },
       });
       const next = await it.renew(it.refresh);

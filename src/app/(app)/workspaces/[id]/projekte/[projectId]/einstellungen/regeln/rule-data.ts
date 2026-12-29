@@ -98,6 +98,7 @@ function ruleItem(
     version: rule.version,
     active: rule.active,
     account: rule.account,
+    tokenName: rule.tokenName,
     trigger: rule.trigger,
     action: rule.action,
     when: triggerText(rule.trigger, context),

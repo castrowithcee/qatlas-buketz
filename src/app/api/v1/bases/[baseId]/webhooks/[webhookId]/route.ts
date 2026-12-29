@@ -10,7 +10,7 @@ import { changeBaseWebhook, removeBaseWebhook } from "@/lib/webhooks";
 export const dynamic = "force-dynamic";
 
 export const PATCH = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { baseId, webhookId } = parseInput(
       baseWebhookParamsSchema,
@@ -41,7 +41,7 @@ export const PATCH = apiRoute(
 );
 
 export const DELETE = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { baseId, webhookId } = parseInput(
       baseWebhookParamsSchema,

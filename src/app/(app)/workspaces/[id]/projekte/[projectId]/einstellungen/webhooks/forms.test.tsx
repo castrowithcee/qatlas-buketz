@@ -37,6 +37,7 @@ const webhook: WebhookView = {
   active: false,
   pauseReason: "failing",
   account: { id: "other", name: "Berta" },
+  tokenName: null,
   version: 1,
   log: { items: [], next: null },
 };
@@ -60,6 +61,15 @@ describe("WebhookList", () => {
     expect(screen.getByText(/Rechten von Berta/)).toBeTruthy();
     expect(screen.getByText(/mit deinen Rechten/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fortsetzen" })).toBeTruthy();
+  });
+
+  it("names the agent that set it up, and nothing for a person", () => {
+    const view = render(list());
+    expect(screen.queryByText(/Eingerichtet von/)).toBeNull();
+    view.rerender(list({ tokenName: "Nachtlauf" }));
+    expect(
+      screen.getByText("Eingerichtet von Agent ‚Nachtlauf‘ für Berta"),
+    ).toBeTruthy();
   });
 
   it("says nothing of a takeover to the own account", () => {

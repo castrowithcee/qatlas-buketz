@@ -7,6 +7,7 @@ import { Notice } from "../form";
 import { Icon, type IconName } from "../icons";
 import { Menu } from "../menu";
 import { flatList } from "../property";
+import { SetUpBy } from "../set-up-by";
 import { Sheet } from "../sheet";
 import { RunLog } from "./run-log";
 import type { RuleEntry, RunPage } from "./types";
@@ -135,6 +136,7 @@ export function RuleList<R extends RuleEntry, D>({
             {rule.last}, handelt für {rule.account.name}
           </p>
         )}
+        {rule.tokenName !== null && <SetUpBy {...rule} />}
       </div>
       <button
         type="button"
