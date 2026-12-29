@@ -358,6 +358,7 @@ describe("the tasks", () => {
       type: catalog("task_type"),
       priority: "high",
       milestone: true,
+      agent: null,
       labels: [label],
       assignee: person("editor"),
       planned: { date: "2026-01-02" },

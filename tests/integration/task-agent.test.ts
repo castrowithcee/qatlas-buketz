@@ -589,14 +589,16 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   });
 
   it("never lets a right end and the agent be entered at the same time", async () => {
-    const agent = await newAgent("member", "Gleichzeitig");
+    // Connected elsewhere all along, so that the end of the other token is the end of its right.
+    const agent = await newAgent("member", "Gleichzeitig", {
+      projectIds: [second],
+    });
     for (let round = 0; round < 3; round += 1) {
       const task = await newTask(actor("member"));
       const spare = await addToken("member", agent.id);
       await Promise.all([
         enter(actor("member"), task.id, agent.id),
-        revoke("member", round === 0 ? agent : spare),
-        ...(round === 0 ? [revoke("member", spare)] : []),
+        revoke("member", spare),
       ]);
       expect(await agentOf(task.id)).toBeNull();
     }

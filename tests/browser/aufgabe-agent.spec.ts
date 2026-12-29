@@ -21,7 +21,9 @@ for (const { screen, size } of SCREENS) {
     await page.setViewportSize(size);
     await page.goto(address);
 
-    const add = page.getByRole("button", { name: "Angabe hinzufügen" });
+    const add = page
+      .getByRole("main")
+      .getByRole("button", { name: "Angabe", exact: true });
     await hydrated(add);
     await add.click();
     await page.getByRole("menuitem", { name: "Agent", exact: true }).click();
@@ -62,6 +64,8 @@ for (const { screen, size } of SCREENS) {
     await expect
       .poll(() => new URL(page.url()).searchParams.get("agent"))
       .toBe(agentId);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
     await expect(without).toBeHidden();
     await expect(withAgent).toBeVisible();
 
