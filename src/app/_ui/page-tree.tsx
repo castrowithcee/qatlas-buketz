@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { newPagePath, pagePath } from "@/lib/auth/routes";
+import { pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import { publicThrough } from "@/lib/shares/public-tree";
 import { DragArea, DragHandle, dropZone, type DropZone } from "./drag";
@@ -12,7 +12,8 @@ import { isOnOpenPage } from "./embed/open-page";
 import { embedZone } from "./embed/words";
 import { Icon } from "./icons";
 import { ShortLastChange } from "./last-change";
-import { PageMenu, usePageCommands } from "./page-commands";
+import { NewPageButton } from "./new-page";
+import { PageMenu, usePageCommands, useTell } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import {
   INDENTED,
@@ -127,18 +128,17 @@ export function TreeRow({
   );
 }
 
-/** Leads to the form for a new page. Stays out of sight until the row is used, except on touch. */
-export function AddPageLink({ href, label }: { href: string; label: string }) {
+const ADD_IN_ROW =
+  "rounded-control text-muted hover:text-fg min-h-target min-w-target flex shrink-0 items-center justify-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100";
+
+/** Adds a page below the row. Stays out of sight until the row is used, except on touch. */
+export function AddPageButton(
+  props: Omit<Parameters<typeof NewPageButton>[0], "children" | "title">,
+) {
   return (
-    <Link
-      href={href}
-      prefetch={false}
-      aria-label={label}
-      title={label}
-      className="rounded-control text-muted hover:text-fg min-h-target min-w-target flex shrink-0 items-center justify-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-    >
+    <NewPageButton {...props} title={props.label} className={ADD_IN_ROW}>
       <Icon name="plus" />
-    </Link>
+    </NewPageButton>
   );
 }
 
@@ -157,6 +157,7 @@ function PageNode({
 }) {
   const { workspaceId, place, canEdit, overview } = tree;
   const pathname = usePathname();
+  const tell = useTell();
   const open = usePageTrees().open.has(page.id);
   const isPublic = publicThrough(usePublicMarks(), {
     id: page.id,
@@ -211,9 +212,12 @@ function PageNode({
               className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             >
               {overview && (
-                <AddPageLink
-                  href={newPagePath(workspaceId, place, page.id)}
+                <AddPageButton
+                  workspaceId={workspaceId}
+                  place={place}
+                  parentId={page.id}
                   label={`Unterseite in ${page.title} anlegen`}
+                  onRefused={(message) => tell?.("error", message)}
                 />
               )}
               <RowSwipe>

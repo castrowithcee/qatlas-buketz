@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import { devices, type Page } from "@playwright/test";
 import { createApiTokenValue } from "../../src/lib/tokens/token";
 import { baseUrl, psql } from "../integration/stack";
-import { controlService, expect, reload, test } from "./fixtures";
+import {
+  addPage as addByButton,
+  controlService,
+  expect,
+  hydrated,
+  newPageButton,
+  reload,
+  test,
+} from "./fixtures";
 
 type Member = {
   userId: string;
@@ -528,4 +536,38 @@ test("shows the cursor of another and what an agent writes", async ({
   await expect(page.locator("[data-agent-mark]")).toHaveCount(0, {
     timeout: 15_000,
   });
+});
+
+test("opens a new page with the cursor in its title, which may stay empty", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await page.goto(`${member.project.path}/dokumentation`);
+  const add = newPageButton(page, member.project.id);
+  await hydrated(add);
+  await addByButton(page, () => add.dblclick(), "Sofort");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Erster Satz");
+  await expect(field(page)).toContainText("Erster Satz");
+
+  const title = page.getByRole("heading", { level: 1 });
+  await title.fill("");
+  await page.keyboard.press("Enter");
+  const way = page.getByRole("navigation", { name: "Pfad" });
+  await expect(way).toContainText("Ohne Titel");
+  await expect(
+    page
+      .locator("[data-single-page]")
+      .getByRole("button", { name: "Aktionen für Ohne Titel" }),
+  ).toBeVisible();
+  await reload(page);
+  await expect(title).toHaveText("");
+  await expect(title).toHaveAttribute("data-ph", "Ohne Titel");
+  await expect(title).not.toBeFocused();
+  // One click made one page, also twice.
+  await page.goto(`${member.project.path}/dokumentation`);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: /Ohne Titel|Sofort/ }),
+  ).toHaveCount(1);
 });

@@ -7,12 +7,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { claimNewPage } from "./new-page";
 import { LivePageTitle, PageTitle } from "./page-title";
 import { renamePageTitleAction } from "./page-title-actions";
 import { TitleHeading } from "./title-heading";
 import { dropUnsent } from "./use-save";
 
 vi.mock("./page-title-actions", () => ({ renamePageTitleAction: vi.fn() }));
+vi.mock("./new-page", () => ({ claimNewPage: vi.fn(() => null) }));
 vi.mock("./page-tree-store", () => ({
   previewTitle: vi.fn(),
   reloadPlace: vi.fn(),
@@ -64,12 +66,42 @@ it("shows what is typed in the path at once and saves it when left", async () =>
   });
 });
 
-it("keeps the old title when the new one is empty", async () => {
+it("stores a title that was emptied as the one of a page without", async () => {
+  vi.mocked(renamePageTitleAction).mockResolvedValue({
+    status: "saved",
+    value: "Ohne Titel",
+    version: 4,
+  });
   show();
   write("  ");
+  expect(screen.getByTestId("path").textContent).toBe("Ohne Titel");
   await leave();
-  expect(renamePageTitleAction).not.toHaveBeenCalled();
-  expect(title().textContent).toBe("Preise");
+  expect(renamePageTitleAction).toHaveBeenCalledExactlyOnceWith({
+    place,
+    pageId: "p",
+    title: "Ohne Titel",
+    base: "Preise",
+  });
+  expect(title().textContent).toBe("");
+});
+
+it("shows the title of a page without one as a placeholder", () => {
+  render(<PageTitle place={place} {...shown} title="Ohne Titel" />);
+  expect(title().textContent).toBe("");
+  expect(title().dataset.ph).toBe("Ohne Titel");
+  expect(title().getAttribute("aria-label")).toBe("Ohne Titel");
+  // The words themselves can be typed.
+  write("Ohne Titel");
+  expect(title().textContent).toBe("Ohne Titel");
+});
+
+it("has the cursor in the title of a page that was just asked for, once", () => {
+  vi.mocked(claimNewPage).mockReturnValueOnce("").mockReturnValue(null);
+  show();
+  expect(document.activeElement).toBe(title());
+  cleanup();
+  show();
+  expect(document.activeElement).not.toBe(title());
 });
 
 it("leaves Enter and arrow down to the text", () => {

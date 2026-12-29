@@ -293,9 +293,8 @@ test("covers the pages below it, which lead to where the list is", async ({
       theirs,
       `${member.project.path}/dokumentation/neu?unter=${above.id}`,
     );
-    await expect(
-      theirs.getByText(/nur bestimmte Personen Unterseiten anlegen/),
-    ).toBeVisible();
+    // The address of the former form only leads to the page above.
+    await expect(theirs).toHaveURL(new RegExp(`/dokumentation/${above.id}$`));
 
     // Without its subpages the restriction ends below at once.
     await open(theirs, path);

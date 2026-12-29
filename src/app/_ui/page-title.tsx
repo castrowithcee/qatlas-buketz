@@ -1,8 +1,10 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PagePlace } from "@/lib/pages";
+import { UNTITLED_PAGE } from "@/lib/pages/rules";
+import { claimNewPage } from "./new-page";
 import { renamePageTitleAction } from "./page-title-actions";
 import { previewTitle, reloadPlace } from "./page-tree-store";
 import { TitleHeading } from "./title-heading";
@@ -23,7 +25,7 @@ const keyOf = ({ accountId, pageId }: Shown) =>
 export function LivePageTitle(shown: Shown) {
   const { title: value, version } = shown;
   const saved = useSaved({ key: keyOf(shown), value, version });
-  return saved.value.trim() || saved.confirmed;
+  return saved.value.trim() || UNTITLED_PAGE;
 }
 
 /** Puts the cursor at the start of the text below, once it can be written in. */
@@ -57,6 +59,24 @@ export function PageTitle({ place, ...shown }: Shown & { place: PagePlace }) {
       return answer;
     },
   });
+  const write = (text: string) => {
+    save.edit(text);
+    previewTitle(pageId, text.trim() || UNTITLED_PAGE);
+  };
+  // The title of a page that was just asked for has the cursor.
+  useEffect(() => {
+    const typed = claimNewPage(pageId);
+    if (typed === null) return;
+    const heading = field.current!;
+    heading.focus();
+    if (!typed) return;
+    heading.textContent = typed;
+    window.getSelection()?.selectAllChildren(heading);
+    window.getSelection()?.collapseToEnd();
+    write(typed);
+    // Only when the page arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageId]);
   const discard = () => {
     save.discard();
     previewTitle(pageId, save.confirmed);
@@ -66,17 +86,13 @@ export function PageTitle({ place, ...shown }: Shown & { place: PagePlace }) {
       <TitleHeading
         ref={field}
         value={save.value}
+        blank={UNTITLED_PAGE}
         onFocus={() => setWriting(true)}
-        onChange={(text) => {
-          save.edit(text);
-          previewTitle(pageId, text.trim() || save.confirmed);
-        }}
+        onChange={write}
         onLeave={(text) => {
           setWriting(false);
-          const next = text.replace(/\s+/g, " ").trim();
-          // Without a title nothing is stored and the old one stays.
-          if (!next) return discard();
-          if (next !== text) save.edit(next);
+          const next = text.replace(/\s+/g, " ").trim() || UNTITLED_PAGE;
+          if (next !== text) write(next);
           save.save();
         }}
         onJump={intoText}

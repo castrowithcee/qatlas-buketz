@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { choosePlace, expect, goTo, hydrated, sql, test } from "./fixtures";
+import {
+  addPage,
+  choosePlace,
+  expect,
+  goTo,
+  hydrated,
+  newPageButton,
+  sql,
+  test,
+} from "./fixtures";
 
 test("opens the own area, writes a page, invites and takes a team page in", async ({
   page,
@@ -32,24 +41,17 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await add.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Seite" })).toBeFocused();
-  await page.keyboard.press("Enter");
-  const title = page.getByLabel("Titel", { exact: true });
-  await hydrated(title);
-  await title.fill("Notiz");
-  await title.press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "Notiz", exact: true }),
-  ).toBeVisible();
+  await addPage(page, () => page.keyboard.press("Enter"), "Notiz");
   const editor = page.getByRole("textbox", { name: "Inhalt der Seite" });
   await editor.click();
   await page.keyboard.type("Nur für mich");
   await expect(editor).toContainText("Nur für mich");
 
   // A team page is copied in by whoever edits it. When it moves in, who loses it is named.
-  await goTo(page, `/workspaces/${workspace}/wissen/${teamspace}/seiten/neu`);
-  await hydrated(title);
-  await title.fill("Teamseite");
-  await title.press("Enter");
+  await goTo(page, `/workspaces/${workspace}/wissen/${teamspace}`);
+  const addThere = newPageButton(page, teamspace);
+  await hydrated(addThere);
+  await addPage(page, () => addThere.click(), "Teamseite");
   const menu = page
     .getByRole("main")
     .getByRole("button", { name: "Aktionen für Teamseite" });

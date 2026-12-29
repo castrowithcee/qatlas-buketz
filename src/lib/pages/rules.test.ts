@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   CONTENT_MAX_BYTES,
   PAGE_TITLE_MAX_LENGTH,
+  UNTITLED_PAGE,
   checkContent,
   normalizePageTitle,
+  titleFromName,
 } from "./rules";
 
 describe("page rules", () => {
@@ -14,6 +16,12 @@ describe("page rules", () => {
     for (const bad of [" ", `${longest}x`, "a\0b", "a\u0007b", "\ud800"]) {
       expect(normalizePageTitle(bad)).toBeNull();
     }
+  });
+
+  it("takes the title of a page without one like every other", () => {
+    expect(normalizePageTitle(UNTITLED_PAGE)).toBe(UNTITLED_PAGE);
+    expect(titleFromName(`${UNTITLED_PAGE}.md`)).toBe(UNTITLED_PAGE);
+    expect(titleFromName("  .md")).toBe(".md");
   });
 
   it("measures the content in bytes", () => {

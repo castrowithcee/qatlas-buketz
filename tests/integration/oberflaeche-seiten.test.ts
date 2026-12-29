@@ -2,15 +2,15 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   callAction,
+  callWithValues,
   formOf,
-  postForm,
   type Entered,
   type Fields,
 } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
-// The page tree of teamspaces and projects and the form for a new page, used the way a browser
-// without JavaScript uses them, and the calls the tree makes. Everything belongs to this run and is
+// The page tree of teamspaces and projects, used the way a browser without JavaScript uses it, and
+// the calls the tree and the buttons for a new page make. Everything belongs to this run and is
 // removed with SQL.
 const run = randomBytes(4).toString("hex");
 const names = [
@@ -67,14 +67,20 @@ const main = (source: string) =>
 const links = (source: string) =>
   [...source.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
 
-async function create(path: string, entered: Entered, who: Name = "editor") {
-  const fields = formOf(await html(path), 'name="title"');
-  const response = await postForm(path, cookies[who], fields, entered);
-  return {
-    status: response.status,
-    location: response.headers.get("location") ?? "",
-    html: (await response.text()).replaceAll("<!-- -->", ""),
-  };
+/** What a button for a new page calls. */
+async function create(
+  place: { kind: "teamspace" | "project"; id: string },
+  parentId: string | null = null,
+  who: Name = "editor",
+  workspaceId = ws.own,
+) {
+  const answer = await callWithValues(
+    "createPageAction",
+    "/hinweise",
+    cookies[who],
+    [{ workspaceId, place, parentId }],
+  );
+  return { answer, id: answer.match(/"pageId":"([^"]+)"/)?.[1] ?? "" };
 }
 
 beforeAll(() => {
@@ -196,7 +202,7 @@ describe("the page tree", () => {
     const shown = main(await html(inProject(pages.inProject), "reader"));
     const tree = shown.match(beside)![0];
     expect(links(tree)).toContain(inProject(pages.inProject));
-    expect(links(tree).filter((href) => href!.includes("/neu"))).toEqual([]);
+    expect(tree).not.toContain("data-new-page");
     expect(main(await html(`${projectPath()}/dokumentation`))).not.toMatch(
       beside,
     );
@@ -295,6 +301,8 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
 });
 
 describe("a new page", () => {
+  const inHandbook = { kind: "teamspace" as const, id: teamspace };
+  const inPlan = { kind: "project" as const, id: project };
   const stored = (id: string) =>
     psql(
       "postgres",
@@ -302,59 +310,70 @@ describe("a new page", () => {
          FROM app.page p JOIN app.page_type t ON t.id = p.type_id WHERE p.id = '${id}'`,
     );
 
-  it("goes to the end of a teamspace, a project or below a page", async () => {
-    // Without a choice the type is the first active one, "Notiz".
-    const top = await create(inTeamspace("neu"), { title: " Eins  zwei " });
-    expect(top.status).toBe(303);
-    const id = top.location.split("/").at(-1)!;
-    expect(new URL(top.location, baseUrl).pathname).toBe(inTeamspace(id));
-    expect(stored(id)).toBe(`${teamspace} - Eins zwei Notiz`);
-    expect(main(await html(teamspacePath))).toContain("Eins zwei");
+  it("goes to the end of a teamspace, a project or below a page, without a title", async () => {
+    // The type is the first active one, "Notiz".
+    const top = await create(inHandbook);
+    expect(top.answer).toContain(`"href":"${inTeamspace(top.id)}"`);
+    expect(stored(top.id)).toBe(`${teamspace} - Ohne Titel Notiz`);
+    expect(main(await html(teamspacePath))).toContain("Ohne Titel");
 
-    const below = await create(inTeamspace(`neu?unter=${id}`), {
-      title: "Drei",
-      type: type.plan,
-    });
-    expect(stored(below.location.split("/").at(-1)!)).toBe(
-      `${teamspace} ${id} Drei Plan`,
-    );
-    const own = await create(inProject("neu"), { title: "Vier" });
-    const ownId = own.location.split("/").at(-1)!;
-    expect(new URL(own.location, baseUrl).pathname).toBe(inProject(ownId));
-    expect(stored(ownId)).toBe(`${project} - Vier Notiz`);
+    const below = await create(inHandbook, top.id);
+    expect(stored(below.id)).toBe(`${teamspace} ${top.id} Ohne Titel Notiz`);
+    const own = await create(inPlan);
+    expect(own.answer).toContain(`"href":"${inProject(own.id)}"`);
+    expect(stored(own.id)).toBe(`${project} - Ohne Titel Notiz`);
+
+    // Under that name it is found.
+    const found = await get("/api/v1/search?q=Ohne%20Titel", "editor");
+    expect(await found.text()).toContain(own.id);
   });
 
-  it("is refused with a reason, and keeps what was entered", async () => {
+  it("is refused with a reason", async () => {
     const count = () =>
       psql(
         "postgres",
         `SELECT count(*) FROM app.page WHERE workspace_id = '${ws.own}'`,
       );
-    const before = count();
-    const path = inTeamspace("neu");
-    const nameless = await create(path, { title: "  ", type: type.plan });
-    expect(nameless.html).toContain("Der Titel fehlt");
-    expect(nameless.html).toMatch(
-      new RegExp(`<option value="${type.plan}" selected`),
+    const restricted = (await create(inHandbook)).id;
+    psql(
+      "postgres",
+      `UPDATE app.page SET protection = 'restricted' WHERE id = '${restricted}'`,
     );
-    const attempts: [Entered, string, Name?][] = [
-      [{ type: type.unused }, "Diesen Seitentyp gibt es hier nicht mehr."],
+    const before = count();
+    const attempts: [Parameters<typeof create>, string][] = [
       // A page of another place, and a workspace the place does not belong to.
-      [{ parentId: pages.inProject }, "gibt es hier nicht mehr."],
-      [{ workspaceId: ws.other }, "Diesen Ort gibt es nicht mehr"],
-      [{ teamspaceId: project }, "Diesen Ort gibt es nicht mehr"],
-      [{}, "Dafür fehlt dir die Berechtigung.", "reader"],
+      [[inHandbook, pages.inProject], "gibt es hier nicht mehr."],
+      [[inHandbook, null, "editor", ws.other], "Diesen Ort gibt es nicht mehr"],
+      [[{ kind: "teamspace", id: project }], "Diesen Ort gibt es nicht mehr"],
+      [[inHandbook, null, "reader"], "Dafür fehlt dir die Berechtigung."],
+      [[inHandbook, null, "outsider"], "Diesen Ort gibt es nicht mehr"],
+      [[inHandbook, restricted], '"status":"refused"'],
     ];
-    for (const [entered, reason, who] of attempts) {
-      const answer = await create(path, { title: "Bleibt", ...entered }, who);
-      expect(answer.location, reason).toBe("");
-      // A reader does not get the form again.
-      if (!who) {
-        expect(answer.html).toContain(reason);
-        expect(answer.html).toContain('value="Bleibt"');
-      }
+    for (const [asked, reason] of attempts) {
+      expect((await create(...asked)).answer, reason).toContain(reason);
     }
-    await create(path, { title: "Fremd" }, "outsider");
+    expect(count()).toBe(before);
+  });
+
+  it("is not created by opening the address of the former form", async () => {
+    const count = () => psql("postgres", "SELECT count(*) FROM app.page");
+    const before = count();
+    const leadsTo = async (path: string, who: Name = "editor") => {
+      const response = await get(path, who);
+      expect(response.status, `${who} ${path}`).toBe(307);
+      return new URL(response.headers.get("location")!, baseUrl).pathname;
+    };
+    expect(await leadsTo(inTeamspace("neu"))).toBe(teamspacePath);
+    expect(await leadsTo(inTeamspace(`neu?unter=${pages.top}`))).toBe(
+      inTeamspace(pages.top),
+    );
+    // Not a page of this place.
+    expect(await leadsTo(inTeamspace(`neu?unter=${pages.inProject}`))).toBe(
+      teamspacePath,
+    );
+    expect(await leadsTo(inProject("neu"), "reader")).toBe(
+      `${projectPath()}/dokumentation`,
+    );
     expect(count()).toBe(before);
   });
 });
@@ -704,21 +723,18 @@ describe("access", () => {
       inProject(pages.inProject),
     ]) {
       const own = await html(path);
-      expect(own, path).toContain(`/neu`);
+      expect(own, path).toContain("data-new-page");
       expect(main(own), path).toContain('aria-label="Aktionen für ');
       const seen = await html(path, "reader");
       expect(seen, path).toContain(
         `${path.includes("wissen") ? "Oben" : "Im Projekt"} ${run}`,
       );
-      expect(links(seen).filter((href) => href!.includes("/neu"))).toEqual([]);
+      expect(seen).not.toContain("data-new-page");
       expect(main(seen)).not.toContain("anlegen");
       expect(seen).not.toContain("data-page-commands");
       if (!path.includes("/seiten/") && !path.includes("/dokumentation/")) {
         expect(seen).not.toContain("Aktionen für");
       }
-    }
-    for (const path of [inTeamspace("neu"), inProject("neu")]) {
-      expect((await get(path, "reader")).status, path).toBe(404);
     }
   });
 
@@ -727,7 +743,7 @@ describe("access", () => {
     expect(seen).toContain(`Im Archiv ${run}`);
     expect(main(seen)).not.toContain("anlegen");
     expect(main(seen)).not.toContain("data-page-commands");
-    expect((await get(inProject("neu", archived), "editor")).status).toBe(404);
+    expect(seen).not.toContain("data-new-page");
   });
 
   it("answers 404 without access and under the address of another place", async () => {
@@ -751,7 +767,6 @@ describe("access", () => {
       inTeamspace(pages.inProject),
       inTeamspace(randomUUID()),
       inTeamspace("keine-id"),
-      inTeamspace(`neu?unter=${pages.inProject}`),
       inProject(pages.top),
       inProject(pages.inProject, archived),
       // A teamspace is no project, and neither lies in the other workspace.
