@@ -48,7 +48,6 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const projects = { a: randomUUID(), b: randomUUID(), foreign: randomUUID() };
 const teamspace = randomUUID();
 let statuses: string[];
-let pageType: string;
 const list = (values: readonly string[]) =>
   values.map((value) => `'${value}'`).join(",");
 const accounts = list(Object.values(ids));
@@ -131,7 +130,6 @@ const createPage = (path = `/projects/${projects.a}/pages`) =>
   ok<Page>(
     send("POST", path, "anna", {
       title: "Plan",
-      type: pageType,
       content: "eins",
     }),
     201,
@@ -267,9 +265,6 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, pro
   statuses = sql(
     `SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 2`,
   ).split("\n");
-  pageType = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1`,
-  );
 });
 
 // Every test starts without notifications, without anything watched and with a full rate limit.

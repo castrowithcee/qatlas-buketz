@@ -214,6 +214,7 @@ describe("a new workspace", () => {
       "Fehler:true:undefined",
     ]);
     expect(await read("labels")).toEqual([]);
+    // What stands for pages without a label.
     expect(await read("page-types")).toEqual(["Notiz:true:undefined"]);
     expect(await read("project-statuses")).toEqual(
       ["Neu", "Im Plan", "Gefährdet", "Abgeschlossen"].map(
@@ -391,7 +392,10 @@ describe("managing entries", () => {
         version: 2,
       });
       const back = await changed(catalog, renamed, { active: true });
-      expect(await find(catalog, "Umbenannt")).toEqual(back);
+      // By id: what is added to page-types is one more label.
+      expect((await list(catalog)).find(({ id }) => id === entry.id)).toEqual(
+        back,
+      );
       const error = await refusal(
         await change(catalog, entry, { name: "Veraltet" }),
         409,
@@ -424,11 +428,16 @@ describe("managing entries", () => {
       await add("page-types", "B"),
       await add("page-types", "C"),
     ];
-    const rest = (await order("page-types")).slice(0, -3);
+    // The type of pages without a label always stands in front.
+    const [plain, ...others] = (await order("page-types")).slice(0, -3);
+    const rest = [plain, ...others];
     let moved = await changed("page-types", c, { after: a.id });
     expect(await order("page-types")).toEqual([...rest, "A", "C", "B"]);
     moved = await changed("page-types", moved, { after: null });
-    expect(await order("page-types")).toEqual(["C", ...rest, "A", "B"]);
+    expect(await order("page-types")).toEqual([
+      plain,
+      ...["C", ...others, "A", "B"],
+    ]);
     await changed("page-types", moved, { after: b.id });
     expect(await order("page-types")).toEqual([...rest, "A", "B", "C"]);
     expect(await find("page-types", "B")).toEqual(b);
@@ -599,7 +608,7 @@ describe("the pages", () => {
   });
 
   it("has no page for an account outside and no unknown area", async () => {
-    for (const area of ["", "status", "etiketten", "seitentypen", "synonyme"]) {
+    for (const area of ["", "status", "etiketten", "synonyme"]) {
       for (const n of ["outsider", "instance"] as const) {
         expect((await page(n, area)).status, `${n} ${area}`).toBe(404);
       }

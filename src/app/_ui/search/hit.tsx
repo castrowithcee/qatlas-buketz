@@ -26,7 +26,7 @@ import { SHARED_NAME, utcDay } from "./address";
 import { Marked } from "./marked";
 
 /** What is shown of a hit, the same as the search of the API gives without `fields`. */
-export type ShownHit = Omit<SearchHit, "pageType" | "updatedAt">;
+export type ShownHit = Omit<SearchHit, "labels" | "pageType" | "updatedAt">;
 
 const KINDS: Record<
   SearchKind,

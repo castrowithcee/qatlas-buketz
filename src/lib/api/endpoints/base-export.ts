@@ -20,6 +20,7 @@ export const baseExportEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/bases/{baseId}/export/archive",
+    right: "export",
     summary: "Download a base with its files as a ZIP",
     description: [
       `For everybody who sees the base, with a session or a token that reaches it. It holds what the account reads there, and the right to export opens nothing else. base.json has the format ${BASE_FORMAT} in version ${BASE_FORMAT_VERSION}, which POST /api/v1/base-imports/{importId}/content takes and describes, but whatever the size: an import takes at most ${MAX_BASE_ENTRIES} entries, a base.json of ${MAX_BASE_FILE_BYTES / MB} MiB, a ZIP of ${MAX_INPUT_BYTES / MB} MiB with ${MAX_ARCHIVE_ENTRIES} files in it and ${MAX_ENTRY_BYTES / MB} MiB per file.`,

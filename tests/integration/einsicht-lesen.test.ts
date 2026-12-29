@@ -147,9 +147,6 @@ const newPage = async (
     { kind: "personal", id: at.area },
     {
       title,
-      type: sql(
-        `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
-      ),
       content: prepared.content,
       parentId,
     },

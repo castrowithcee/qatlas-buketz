@@ -20,7 +20,6 @@ const tokens = byName(() => createApiTokenValue());
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const foreign = randomUUID();
-const type = randomUUID();
 
 const CONTENT = `Vorab
 
@@ -90,7 +89,7 @@ async function create(content = CONTENT) {
         "Content-Type": "application/json",
         "Idempotency-Key": randomUUID(),
       },
-      body: JSON.stringify({ title: "Seite", type, content }),
+      body: JSON.stringify({ title: "Seite", content }),
     },
   );
   const { id } = await ok<{ id: string }>(response, 201);
@@ -153,7 +152,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(project, "reader", "viewer"),
     at(foreign, "outsider", "manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'abschnitt ${run}', '${tokens[n].hash}', 'x')`).join(",")};`,
   );

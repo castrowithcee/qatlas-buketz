@@ -26,7 +26,6 @@ const foreign = randomUUID();
 const first = randomUUID();
 const second = randomUUID();
 const personal = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const admin = (text: string) => {
   const out = psqlSession("postgres", text);
@@ -79,7 +78,7 @@ const saveVersion = async (page: Page, name: string, who: Name) =>
 async function create(title: string, parentId?: string, place = project) {
   const page = await ok(
     await send("POST", `/api/v1/projects/${place}/pages`, "keeper", {
-      ...{ title, type, parentId },
+      ...{ title, parentId },
       content: "alt",
     }),
     201,
@@ -179,8 +178,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(second, "teamspace", "mover", "manager"),
     at(foreign, "project", "outsider", "manager", ws.other),
   ].join(",")};
-INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${personal}', '${ws.own}', '${ids.mover}');
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);`);
+INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${personal}', '${ws.own}', '${ids.mover}');`);
 });
 
 afterAll(() => {

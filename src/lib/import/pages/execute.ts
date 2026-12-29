@@ -10,6 +10,7 @@ import {
   type UploadTarget,
 } from "@/lib/files";
 import { createPage, readPageState, type PageState } from "@/lib/pages";
+import { legacyLabelsSql, typeSql } from "@/lib/pages/page-types";
 import { ConversionError } from "@/lib/pages/collab";
 import { isPageOf, UUID } from "@/lib/pages/read";
 import { StorageNotFoundError } from "@/lib/storage";
@@ -184,6 +185,9 @@ export type Item = {
   symbolImage: StoredContent | null;
 
   outcome: PreviewOutcome;
+  /** Null when the source says nothing about them, and in a preview from before pages had labels. */
+  labels: string[] | null;
+  /** Deprecated, what counts in such a preview. */
   type: string | null;
   changes: Difference[];
   isUnfilled: boolean;
@@ -327,7 +331,7 @@ async function selectPart(
               'storageKey', c.storage_key, 'size', c.size, 'sha256', c.sha256) END AS content,
             t.symbol, CASE WHEN s.storage_key IS NOT NULL THEN json_build_object(
               'storageKey', s.storage_key, 'size', s.size, 'sha256', s.sha256) END AS "symbolImage",
-            t.outcome, t.result->>'type' AS type, COALESCE(t.result->'changes', '[]') AS changes,
+            t.outcome, t.result->'labels' AS labels, t.result->>'type' AS type, COALESCE(t.result->'changes', '[]') AS changes,
             COALESCE((t.result->>'isUnfilled')::boolean, false) AS "isUnfilled",
             t.result->>'blockedBy' AS "blockedBy", t.result->>'objectId' AS "objectId",
             t.result->>'parentId' AS "seenParentId", t.object_version AS version,
@@ -436,9 +440,12 @@ export async function selectOrigin(
   path: string,
 ): Promise<Origin | null> {
   const { rows } = await client.query<Origin>(
-    `SELECT COALESCE(page_id, file_id) AS "objectId", title, type_id AS type,
+    `SELECT COALESCE(page_id, file_id) AS "objectId", title,
+            ARRAY(SELECT l.id FROM label l
+                   WHERE l.id = ANY (COALESCE(o.label_ids, ${legacyLabelsSql("o.type_id")}))
+                   ORDER BY l.id)::text[] AS labels,
             parent_id AS "parentId", revision, sha256, links
-       FROM page_import_origin
+       FROM page_import_origin o
       WHERE place_id = $1 AND source = $2 AND kind = $3 AND path = $4`,
     [place.placeId, place.source, kind, path],
   );
@@ -536,12 +543,17 @@ async function addPage(
   const created = await createPage(
     actor,
     { kind: place.kind, id: place.placeId },
-    { title, type: item.type!, parentId: parent.id },
+    {
+      title,
+      labels: item.labels ?? undefined,
+      type: item.type,
+      parentId: parent.id,
+    },
   );
   if (created.status === "invalid") {
     return rejected(
       number,
-      created.field === "type" ? "invalid_type" : "invalid_title",
+      created.field === "title" ? "invalid_title" : "invalid_type",
     );
   }
   if (created.status === "restricted") return rejected(number, "restricted");
@@ -552,8 +564,8 @@ async function addPage(
   // Without a checksum: that comes with the content.
   await client.query(
     `INSERT INTO page_import_origin
-       (workspace_id, place_id, source, kind, path, page_id, title, type_id, parent_id, revision)
-     VALUES ($1, $2, $3, 'page', $4, $5, $6, $7, $8, $9)`,
+       (workspace_id, place_id, source, kind, path, page_id, title, type_id, parent_id, revision, label_ids)
+     VALUES ($1, $2, $3, 'page', $4, $5, $6, $7, $8, $9, $10)`,
     [
       place.workspaceId,
       place.placeId,
@@ -564,6 +576,7 @@ async function addPage(
       type,
       parentId,
       revision,
+      created.page.labels,
     ],
   );
   if (item.symbol) {
@@ -582,17 +595,18 @@ async function addPage(
 export const updatePageOrigin = (
   { client, place }: Run,
   path: string,
-  written: Pick<WrittenPage, "title" | "type" | "parentId">,
+  written: Pick<WrittenPage, "title" | "labels" | "parentId">,
 ) =>
   client.query(
-    `UPDATE page_import_origin SET title = $4, type_id = $5, parent_id = $6, updated_at = now()
+    `UPDATE page_import_origin SET title = $4, label_ids = $5::uuid[], parent_id = $6, updated_at = now(),
+            type_id = ${typeSql("page_import_origin.workspace_id", "$5::uuid[]")}
       WHERE place_id = $1 AND source = $2 AND kind = 'page' AND path = $3`,
     [
       place.placeId,
       place.source,
       path,
       written.title,
-      written.type,
+      written.labels,
       written.parentId,
     ],
   );
@@ -722,6 +736,8 @@ export type PageExecutionItem = Pick<
   | "path"
   | "parent"
   | "title"
+  | "sourceLabels"
+  | "labels"
   | "sourceType"
   | "type"
   | "error"

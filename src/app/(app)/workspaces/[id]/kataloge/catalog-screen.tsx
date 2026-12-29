@@ -18,14 +18,12 @@ const TITLES: Record<Catalog, [string, string]> = {
   statuses: ["Status", "Status"],
   "task-types": ["Aufgabentypen", "Aufgabentyp"],
   labels: ["Etiketten", "Etikett"],
-  "page-types": ["Seitentypen", "Seitentyp"],
   "project-statuses": ["Projektstatus", "Projektstatus"],
 };
 
 /** The main action of a page that holds a single list. */
 const ADD: Partial<Record<CatalogArea, string>> = {
   etiketten: "Etikett",
-  seitentypen: "Seitentyp",
   synonyme: "Synonyme",
 };
 

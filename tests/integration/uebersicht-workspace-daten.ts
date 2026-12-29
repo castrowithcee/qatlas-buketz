@@ -104,18 +104,17 @@ export const comments = (id: string, age: number) =>
 
 export const newPage = (id: string, at: string, deleted = false) => `BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, deleted_at)
-    SELECT '${id}', '${ws.own}', '${at}', 1 + (SELECT count(*) FROM app.page), 'Seite', id, ${deleted ? "now()" : "NULL"}
-      FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, deleted_at)
+    VALUES ('${id}', '${ws.own}', '${at}', 1 + (SELECT count(*) FROM app.page), 'Seite', ${deleted ? "now()" : "NULL"})
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;`;
 /** What the worker saves for a page that somebody has changed. */
 export const edits = (id: string, n: Name, age: number) =>
   `WITH v AS (
-  INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, revision, format, blocks, created_at)
-    SELECT p.id, p.workspace_id, (SELECT max(number) + 1 FROM app.page_version WHERE page_id = p.id), p.title, p.type_id, 'automatic', 1, 1, '[]', ${daysAgo(age)}
+  INSERT INTO app.page_version (page_id, workspace_id, number, title, reason, revision, format, blocks, created_at)
+    SELECT p.id, p.workspace_id, (SELECT max(number) + 1 FROM app.page_version WHERE page_id = p.id), p.title, 'automatic', 1, 1, '[]', ${daysAgo(age)}
       FROM app.page p WHERE p.id = '${id}' RETURNING page_id, workspace_id, number)
 INSERT INTO app.page_version_actor (page_id, workspace_id, number, position, account_id, last_change_at)
   SELECT page_id, workspace_id, number, 1, '${ids[n]}', ${daysAgo(age)} FROM v;`;

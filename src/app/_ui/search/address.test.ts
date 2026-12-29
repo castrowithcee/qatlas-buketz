@@ -40,6 +40,10 @@ const choices: SearchChoices = {
     },
   ],
   shared: false,
+  labels: [
+    { id: "l1", name: "Shop", active: true, workspaceId: "w1" },
+    { id: "l2", name: "Shop", active: false, workspaceId: "w2" },
+  ],
 };
 const people = [
   { id: "a", name: "Anna" },
@@ -60,6 +64,7 @@ describe("the address of a search", () => {
       text: '<b>"a&b" | !c#d</b>',
       tab: "seiten",
       filters: {
+        etikett: ["l1", "l2"],
         ort: ["p", "t"],
         person: ["a", "b"],
         workspace: ["w1"],
@@ -119,6 +124,11 @@ describe("the filter of a search", () => {
       from: undefined,
       until: "2026-01-29",
     });
+  });
+
+  it("carries labels, and nothing of what nobody may see", () => {
+    expect(filter("etikett=l2&etikett=fremd").label).toEqual(["l2"]);
+    expect(filter("etikett=fremd").label).toBeUndefined();
   });
 
   it("carries tab, places and people", () => {
@@ -193,6 +203,16 @@ it("every kind of object that is shown has exactly one tab", () => {
   expect(SEARCH_TABS.flatMap(({ kinds }) => kinds).sort()).toEqual(
     [...SEARCH_KINDS].sort(),
   );
+});
+
+it("labels stand below their workspace, and are no filter where there are none", () => {
+  const { options } = groups.find(({ id }) => id === "etikett")!;
+  expect(options.map(({ group, detail }) => [group, detail])).toEqual([
+    ["Werk", undefined],
+    ["Verein", "deaktiviert"],
+  ]);
+  const none = searchGroups({ ...choices, labels: [] }, []);
+  expect(none.some(({ id }) => id === "etikett")).toBe(false);
 });
 
 it("places with the same name can be told apart", () => {

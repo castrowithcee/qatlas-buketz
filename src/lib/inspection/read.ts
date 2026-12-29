@@ -381,13 +381,7 @@ export type InspectedPage = {
   /** Without the number of the version and the like, there is nothing to change. */
   page: Pick<
     PageView,
-    | "id"
-    | "title"
-    | "typeName"
-    | "symbol"
-    | "ancestors"
-    | "hasChildren"
-    | "lastChange"
+    "id" | "title" | "symbol" | "ancestors" | "hasChildren" | "lastChange"
   >;
   place: InspectedPlace;
   /** Images and files in it load from inspectedFileContentPath. */
@@ -415,7 +409,7 @@ export async function getInspectedPage(
   });
   if (!stored) return null;
   const { place, view, revision } = stored;
-  const { id, title, typeName, hasChildren, lastChange } = view;
+  const { id, title, hasChildren, lastChange } = view;
 
   // No connection is held while the page is converted. The second read has the entry of the first.
   const render = async () => {
@@ -448,7 +442,7 @@ export async function getInspectedPage(
   return (
     body && {
       page: {
-        ...{ id, title, typeName, hasChildren, lastChange },
+        ...{ id, title, hasChildren, lastChange },
         symbol: withoutImage(view.symbol),
         ancestors: view.ancestors.map(({ symbol, ...above }) => ({
           ...above,

@@ -44,7 +44,7 @@ const sharedPageSchema = z.object({
   }),
   updatedOn: z.string().meta({
     description:
-      "Date of the last change of title, type or content in UTC, YYYY-MM-DD.",
+      "Date of the last change of title, labels or content in UTC, YYYY-MM-DD.",
   }),
   protection: pageSchema.shape.protection,
   path: z.array(refSchema).meta({

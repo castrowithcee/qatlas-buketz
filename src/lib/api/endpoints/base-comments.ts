@@ -84,6 +84,7 @@ export const baseCommentEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: COMMENT,
+    right: "delete",
     summary: "Delete a comment of an entry",
     description: `Removes the text for good, a comment without it stays. Own comments need the permission to comment, all others the one to manage the base. Needs the version in If-Match. 409 also for a comment that is already deleted. ${ARCHIVED}`,
     params: baseCommentParamsSchema,

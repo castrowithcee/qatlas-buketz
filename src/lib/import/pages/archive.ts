@@ -18,7 +18,7 @@ import { normalizePath } from "./collection";
 import { storeContents, unpackEntries, type StoredContents } from "./contents";
 import { PageImportFailure, whileCurrent, type PageImportJob } from "./job";
 import { ITEMS, storeItems, type Item } from "./read";
-import { isTypeName, MAX_IMPORT_ITEMS } from "./rules";
+import { MAX_IMPORT_ITEMS, sourceLabelNames } from "./rules";
 
 /**
  * Reads an archive of pages (src/lib/export/page-format.ts). Its pages and files become entries like
@@ -94,6 +94,16 @@ async function convert(input: ArchivePagesInput): Promise<ArchivePage[]> {
   }
 }
 
+/**
+ * An archive from before pages had labels names a type, which becomes the label of that name. "Notiz" was the type
+ * that nobody chose, and like in the database it is no label.
+ */
+function labelsOf(type: string, labels: string[] | undefined) {
+  if (labels) return sourceLabelNames(labels);
+  const names = type === "Notiz" ? [] : sourceLabelNames([type]);
+  return names.length > 0 ? names : null;
+}
+
 async function readPages(
   job: PageImportJob,
   archive: StoredContent,
@@ -109,6 +119,7 @@ async function readPages(
       parent,
       title,
       type,
+      labels,
       symbol,
     }: PageArchiveManifest["pages"][number],
     { json, ...read }: ArchivePage,
@@ -121,7 +132,7 @@ async function readPages(
     contentPath: json === null ? null : path,
     sha256: json === null ? null : contents.get(path)!.sha256,
     title: normalizePageTitle(title)!,
-    type: isTypeName(type) ? type : null,
+    labels: labelsOf(type, labels),
     symbol,
     ...read,
   });

@@ -159,6 +159,8 @@ describe("a changed token", () => {
     expect([await write(), await look()]).toEqual([403, 404]);
     expect(await widened(token, {})).toEqual([
       { kind: "write" },
+      { kind: "right", right: "delete" },
+      { kind: "right", right: "import" },
       { kind: "personal" },
     ]);
     expect([await write(), await look()]).toEqual([201, 200]);

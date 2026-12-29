@@ -107,11 +107,8 @@ beforeAll(async () => {
     }),
   );
 
-  const type = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-  );
   const newPage = async (where: string, title: string, more: object = {}) =>
-    (await post<Item>(`${where}/pages`, { title, type, ...more })).id;
+    (await post<Item>(`${where}/pages`, { title, ...more })).id;
   const newFile = async (where: string, name: string) =>
     (await post<Item>(`${where}/files?name=${name}`, "Inhalt")).id;
   const inProject = `/projects/${at.project}`;

@@ -121,7 +121,7 @@ describe("the field page", () => {
       expect(html.includes(`href="/workspaces/${ws.own}/rollen"`), who).toBe(
         !isReader,
       );
-      for (const area of ["status", "etiketten", "seitentypen", "synonyme"]) {
+      for (const area of ["status", "etiketten", "synonyme"]) {
         expect(html, who).toContain(
           `href="/workspaces/${ws.own}/kataloge/${area}"`,
         );

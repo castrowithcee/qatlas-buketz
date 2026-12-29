@@ -30,6 +30,7 @@ import {
   type TextMatch,
 } from "./excerpt";
 import { SEARCH_KINDS, SEARCH_MAX_COUNT, type SearchKind } from "./kinds";
+import { searchedTypes, typeSql } from "@/lib/pages/page-types";
 import { parseSearch, type ParsedSearch, type SearchNote } from "./language";
 import { placeNameSql } from "./place-name";
 
@@ -75,8 +76,9 @@ export type SearchFilter = {
    */
   person?: string[];
   status?: string[];
+  /** Tasks and pages with one of these labels. */
   label?: string[];
-  /** Only pages of these types. */
+  /** Deprecated, use label. Only pages of these types. */
   pageType?: string[];
   /** Only these pages and all pages below them. */
   page?: string[];
@@ -138,6 +140,9 @@ export type SearchHit = {
    * a field of a base its table. Null for other kinds, for a page in the trash and without a place.
    */
   path: { id: string; title: string }[] | null;
+  /** Of a page with a place, otherwise null. */
+  labels: { id: string; name: string }[] | null;
+  /** Deprecated, use labels. */
   pageType: { id: string; name: string } | null;
   workspace: { id: string; name: string };
   /**
@@ -225,6 +230,8 @@ async function ask(
 ): Promise<Found> {
   const ids = (values: string[] | undefined) =>
     values?.filter((value) => UUID.test(value));
+  const types =
+    filter.pageType && (await searchedTypes(client, ids(filter.pageType)!));
   // What is undefined is left out of the JSON.
   const request = JSON.stringify({
     groups: input.groups.length > 0 ? input.groups : undefined,
@@ -236,11 +243,11 @@ async function ask(
     people: ids(filter.person),
     statuses: ids(filter.status),
     labels: ids(filter.label),
-    types: ids(filter.pageType),
     pages: ids(filter.page),
     from: filter.from,
     until: filter.until,
     archived: filter.archived,
+    ...types,
     ids: ids(filter.ids),
     counts: input.counts,
     limit: input.limit,
@@ -471,6 +478,20 @@ const EXCERPT_COLUMNS = `substr(e.body, x.start, least(${EXCERPT_LENGTH}, s.unti
          x.start > s.start AS "cutStart", s.until >= x.start + ${EXCERPT_LENGTH} + 1 AS "cutEnd"`;
 const HEADING_TEXT = `split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1)`;
 
+// Read from the page, so that they are right before the index is rebuilt. The trash has only the index.
+const PAGE_LABEL_IDS =
+  "ARRAY(SELECT pl.label_id FROM page_label pl WHERE pl.page_id = e.object_id)";
+
+/** Of the hit e of a page, with the names of now. */
+const pageLabels = (labelIds: string) =>
+  `CASE WHEN e.kind = 'page' THEN (
+     SELECT coalesce(json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.position, l.id), '[]')
+       FROM label l WHERE l.id = ANY (${labelIds})) END`;
+
+const pageType = (labelIds: string) =>
+  `CASE WHEN e.kind = 'page' THEN json_build_object(
+     'id', ${typeSql("e.workspace_id", labelIds)}, 'name', ${typeSql("e.workspace_id", labelIds, "name")}) END`;
+
 // An excerpt never leaves the section that it names, so that whoever reads only that one finds all
 // of it there.
 const CONTENT_SQL = `
@@ -495,8 +516,8 @@ const CONTENT_SQL = `
            SELECT coalesce(json_agg(json_build_object('id', a.id, 'title', a.title) ORDER BY a.level DESC), '[]')
              FROM above a WHERE a.page_id = e.object_id)
               WHEN e.kind = 'base_entry' THEN ${tablePath("e.parent_id")} END AS path,
-         (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
-           AS "pageType",
+         ${pageLabels(PAGE_LABEL_IDS)} AS labels,
+         ${pageType(PAGE_LABEL_IDS)} AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
          json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) AS place,
          to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
@@ -530,10 +551,10 @@ const CONTENT_SQL = `
     ${EXCERPT_FROM}
    ORDER BY h.n`;
 
-// Inside withSharedPages. Says nothing of the place, the pages above, the type and who worked when.
+// Inside withSharedPages. Says nothing of the place, the pages above, labels, type and who worked when.
 const SHARED_SQL = `
   SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
-         NULL AS "pageType", json_build_object('id', w.id, 'name', w.name) AS workspace, NULL AS place,
+         NULL AS labels, NULL AS "pageType", json_build_object('id', w.id, 'name', w.name) AS workspace, NULL AS place,
          ${utcDate("e.changed_at")} AS "updatedOn", NULL AS "updatedAt", NULL AS person,
          CASE WHEN s.heading IS NOT NULL
               THEN json_build_object('id', s.heading, 'text', ${HEADING_TEXT}) END AS section,
@@ -557,8 +578,8 @@ const TRASH_SQL = `
          CASE WHEN i.table_id IS NOT NULL
               THEN json_build_object('kind', 'base_table', 'id', i.table_id) END AS parent,
          ${tablePath("i.table_id")} AS path,
-         (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
-           AS "pageType",
+         ${pageLabels("e.label_ids")} AS labels,
+         ${pageType("e.label_ids")} AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
          CASE WHEN h.place = h.id
               THEN json_build_object('id', h.id, 'kind', h.kind, 'name', e.title, 'archived', h.archived)

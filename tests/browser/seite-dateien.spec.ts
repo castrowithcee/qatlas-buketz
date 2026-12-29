@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl, filesScanned, psql } from "../integration/stack";
+import { baseUrl, filesScanned } from "../integration/stack";
 import { choosePlace, expect, openBeside, test } from "./fixtures";
 import { saveMark } from "./save-mark";
 
@@ -20,15 +20,11 @@ async function addPage(
   title: string,
   content = "Anfang.",
 ) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
-  );
   const response = await page.request.post(
     `/api/v1/projects/${member.project.id}/pages`,
     {
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-      data: { title, type, content },
+      data: { title, content },
     },
   );
   expect(response.status(), await response.text()).toBe(201);

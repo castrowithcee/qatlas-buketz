@@ -36,7 +36,7 @@ describe("a collection before its pages exist", () => {
     });
     expect(read.get("a")).toMatchObject({
       title: "Start",
-      type: "Konzept",
+      labels: ["Konzept"],
       error: null,
       links: {
         targets: [
@@ -53,7 +53,7 @@ describe("a collection before its pages exist", () => {
     ]);
     expect(read.get("c/doppelt.md")).toMatchObject({
       title: "doppelt",
-      type: null,
+      labels: null,
       notes: null,
     });
     expect(read.get("d/doppelt.md")!.links!.open).toMatchObject([
@@ -88,8 +88,8 @@ describe("a collection before its pages exist", () => {
       "a.md": `---\ntype: "a\\u0000b"\n---\n:ref{page="3f0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10"}`,
       "b.md": `---\ntype: ${"x".repeat(300)}\n---\n`,
     });
-    expect(read.get("a.md")).toMatchObject({ type: null, error: null });
+    expect(read.get("a.md")).toMatchObject({ labels: null, error: null });
     expect(read.get("a.md")!.links!.targets).toEqual([]);
-    expect(read.get("b.md")!.type).toBeNull();
+    expect(read.get("b.md")!.labels).toBeNull();
   });
 });

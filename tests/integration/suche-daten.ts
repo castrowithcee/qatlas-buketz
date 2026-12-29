@@ -173,6 +173,18 @@ COMMIT;`);
   return id;
 }
 
+/** Adds a label to the catalog of a workspace and returns its id. */
+export function addLabel(
+  name: string,
+  workspace: keyof typeof ws = "w1",
+): string {
+  const id = randomUUID();
+  sql(`INSERT INTO app.label (id, workspace_id, name, position, color)
+  SELECT '${id}', '${ws[workspace]}', ${literal(name)}, COALESCE(max(position), 0) + 1, 'gray'
+    FROM app.label WHERE workspace_id = '${ws[workspace]}';`);
+  return id;
+}
+
 export type PageInput = {
   title: string;
   in?: Place;
@@ -186,20 +198,27 @@ export type PageInput = {
   /** Who changed the content after the title, and when. */
   contentBy?: Name;
   contentAt?: string;
+  /** Labels of the workspace of the place. */
+  labels?: string[];
 };
 
-/** Adds a page of the type "Notiz", which every workspace has, and returns its id. */
+/** Adds a page and returns its id. */
 export function addPage(input: PageInput): string {
   const id = randomUUID();
   const place = input.in ?? "a";
   const at = input.changedAt ? literal(input.changedAt) : "now()";
   sql(`BEGIN;
-INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, created_by, created_by_token, created_at)
-  SELECT '${id}', workspace_id, '${places[place]}', ${literal(input.below ?? null)}, 1, ${literal(input.title)}, id,
-         '${accounts[input.by ?? "editor"]}', ${literal(input.byToken ? tokens[input.byToken] : null)}, ${at}
-    FROM app.page_type WHERE workspace_id = '${home(place)}' AND name = 'Notiz';
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, created_by, created_by_token, created_at)
-  SELECT id, workspace_id, 1, title, type_id, created_by, created_by_token, created_at FROM app.page WHERE id = '${id}';
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, created_by, created_by_token, created_at)
+  VALUES ('${id}', '${home(place)}', '${places[place]}', ${literal(input.below ?? null)}, 1, ${literal(input.title)},
+          '${accounts[input.by ?? "editor"]}', ${literal(input.byToken ? tokens[input.byToken] : null)}, ${at});
+INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, created_by, created_by_token, created_at)
+  SELECT id, workspace_id, 1, title, '{}', created_by, created_by_token, created_at FROM app.page WHERE id = '${id}';
+${(input.labels ?? [])
+  .map(
+    (label) =>
+      `INSERT INTO app.page_label (page_id, label_id, workspace_id) VALUES ('${id}', '${label}', '${home(place)}');`,
+  )
+  .join("\n")}
 ${
   input.contentBy
     ? `INSERT INTO app.page_state (page_id, workspace_id, revision, format, state) VALUES ('${id}', '${home(place)}', 0, 1, '\\x0000');

@@ -23,7 +23,6 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const teamspace = randomUUID();
 const foreign = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
 
@@ -111,7 +110,6 @@ const page = (title: string, content = "", parentId?: string) =>
   ok(
     call("POST", `projects/${project}/pages`, "manager", {
       title,
-      type,
       content,
       parentId,
     }),
@@ -210,7 +208,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(teamspace, "teamspace", "reader", "project_viewer"),
     at(foreign, "project", "outsider", "project_manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws.own}', 'Plan', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'kopien ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};`,
   );
@@ -363,10 +360,10 @@ describe("copying what stays", () => {
     await page("other", show(shared));
     const id = randomUUID();
     sql(`WITH added AS (
-      INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-      VALUES ('${id}', '${ws.own}', '${project}', 500, 'alt', '${type}') RETURNING id)
-      INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-      SELECT id, '${ws.own}', 1, 'alt', '${type}', '${show(shared)}' FROM added`);
+      INSERT INTO app.page (id, workspace_id, place_id, position, title)
+      VALUES ('${id}', '${ws.own}', '${project}', 500, 'alt') RETURNING id)
+      INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+      SELECT id, '${ws.own}', 1, 'alt', '${show(shared)}' FROM added`);
     const { files } = await ok<Moved>(moving({ id, version: 1 }, copying));
     expect(files.copied).toBe(1);
     const content = await contentOf({ id });
@@ -382,10 +379,10 @@ describe("copying what stays", () => {
     const [root, other] = [randomUUID(), randomUUID()];
     for (const id of [root, other]) {
       sql(`WITH added AS (
-        INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-        VALUES ('${id}', '${ws.own}', '${project}', 600, 'wartet', '${type}') RETURNING id)
-        INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-        SELECT id, '${ws.own}', 1, 'wartet', '${type}', '${content}' FROM added`);
+        INSERT INTO app.page (id, workspace_id, place_id, position, title)
+        VALUES ('${id}', '${ws.own}', '${project}', 600, 'wartet') RETURNING id)
+        INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+        SELECT id, '${ws.own}', 1, 'wartet', '${content}' FROM added`);
     }
     const it = { id: root, version: 1 };
     const expected = {

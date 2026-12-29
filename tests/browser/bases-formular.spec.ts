@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import {
   addStore,
   frame,
@@ -230,13 +230,9 @@ test("shows a form without sending to somebody who only views", async ({
 });
 
 /** A page of the project with one paragraph, and the cursor in a line of its own below it. */
-async function openPage(page: Page, { project, workspace }: Member) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
+async function openPage(page: Page, { project }: Member) {
   const { id } = await send(page, "POST", `projects/${project.id}/pages`, {
-    ...{ title: "Ablauf", type, content: "Anfang." },
+    ...{ title: "Ablauf", content: "Anfang." },
   });
   const path = `${project.path}/dokumentation/${id}`;
   await page.goto(path);

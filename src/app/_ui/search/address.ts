@@ -119,6 +119,7 @@ export const countText = ({ count, more }: SearchCount) =>
     : count.toLocaleString("de-DE");
 
 export const PERSON = "person";
+export const LABEL = "etikett";
 export const PERIOD = "zeitraum";
 export const STATE = "zustand";
 export const ARCHIVED = "archiviert";
@@ -163,7 +164,7 @@ export type SearchGroup = {
 };
 
 export function searchGroups(
-  { workspaces, places, shared }: SearchChoices,
+  { workspaces, places, shared, labels }: SearchChoices,
   /** Those that the address names, as far as the account may filter by them. */
   people: { id: string; name: string }[],
 ): SearchGroup[] {
@@ -207,6 +208,21 @@ export function searchGroups(
       options: people.map(({ id, name }) => ({ id, name })),
       people: { scope: { kind: "search_filter" } },
     },
+    ...(labels.length > 0
+      ? [
+          {
+            id: LABEL,
+            name: "Etikett",
+            icon: "tag" as const,
+            options: labels.map(({ id, name, active, workspaceId }) => ({
+              id,
+              name,
+              detail: active ? undefined : "deaktiviert",
+              group: workspaceOf(workspaceId),
+            })),
+          },
+        ]
+      : []),
     {
       id: PERIOD,
       name: "Geändert",
@@ -297,6 +313,7 @@ export function searchFilter(
     place: filters.ort?.filter((id) => id !== SHARED),
     shared: filters.ort?.includes(SHARED),
     person: filters.person,
+    label: filters[LABEL],
     kind: kindsOf(tab, deleted),
     from: ago(period?.from),
     until: ago(period?.until),

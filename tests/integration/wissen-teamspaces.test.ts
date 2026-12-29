@@ -523,14 +523,11 @@ describe("reading", () => {
     ]) {
       await refusal(await call("GET", of(rest), as), 404, "not_found");
     }
-    const type = sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
-    );
     for (const [method, rest, body] of [
       ["PATCH", "", { version: 1, name: "x" }],
       ["POST", "/tasks", { title: "x" }],
       ["POST", "/sections", { name: "x" }],
-      ["POST", "/pages", { title: "x", type }],
+      ["POST", "/pages", { title: "x" }],
     ] as const) {
       await refusal(await call(method, of(rest), as, body), 404, "not_found");
     }
@@ -1055,12 +1052,11 @@ describe("what the pages read", () => {
     const elsewhere = randomUUID();
     const add = (id: string, space: string, workspace: string, day: number) =>
       `WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${id}', '${workspace}', '${space}', ${day}, 'x', t.id
-      FROM app.page_type t WHERE t.workspace_id = '${workspace}' LIMIT 1
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
-  SELECT id, workspace_id, 1, title, type_id, '', '${ids.manager}', '2026-03-0${day} 12:30Z' FROM added;`;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    VALUES ('${id}', '${workspace}', '${space}', ${day}, 'x')
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by, created_at)
+  SELECT id, workspace_id, 1, title, '', '${ids.manager}', '2026-03-0${day} 12:30Z' FROM added;`;
     expect(
       admin(
         `${add(pages[0]!, main, ws.own, 6)}

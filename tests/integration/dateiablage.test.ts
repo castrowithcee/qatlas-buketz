@@ -696,14 +696,10 @@ describe("moving", () => {
 
   it("names where the files are used, and hidden places only as a number", async () => {
     const used = file("benutzt");
-    const type = sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
-    );
     const page = (place: string, title: string) =>
       ok<{ id: string }>(
         call("POST", `projects/${place}/pages`, "manager", {
           title,
-          type,
           content: `::file[x]{file="${used}"}`,
         }),
         201,

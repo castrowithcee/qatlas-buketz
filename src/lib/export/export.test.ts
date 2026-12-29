@@ -39,11 +39,16 @@ describe("file names", () => {
 describe("the Markdown file", () => {
   it("has a front matter that no title breaks out of", () => {
     const file = pageFile(
-      { id: "1", title: 'a: "b"\n---\n\u2028\u0085', type: "Notiz" },
+      {
+        id: "1",
+        title: 'a: "b"\n---\n\u2028\u0085',
+        type: "Notiz",
+        labels: ["x", 'a, "b"'],
+      },
       Buffer.from("# Text\n"),
     ).toString();
     expect(file).toBe(
-      '---\ntitle: "a: \\"b\\"\\n---\\n\\u2028\\u0085"\ntype: "Notiz"\nid: "1"\n---\n\n# Text\n',
+      '---\ntitle: "a: \\"b\\"\\n---\\n\\u2028\\u0085"\ntype: "Notiz"\nlabels: ["x", "a, \\"b\\""]\nid: "1"\n---\n\n# Text\n',
     );
   });
 });

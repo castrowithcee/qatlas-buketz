@@ -136,7 +136,9 @@ const sendImage = (page: string, who: Name) =>
 /** All that a restricted page has to keep. */
 const stateOf = (page: string) =>
   sql(
-    `SELECT concat_ws('|', p.title, p.type_id, p.version, p.title_version, p.protection, p.restricted, p.restricted_subpages,
+    `SELECT concat_ws('|', p.title,
+            (SELECT string_agg(l.label_id::text, ',' ORDER BY l.label_id) FROM app.page_label l WHERE l.page_id = p.id),
+            p.version, p.title_version, p.protection, p.restricted, p.restricted_subpages,
             p.place_id, COALESCE(p.parent_id::text, '-'), p.position, p.deleted_at IS NULL, h.revision, h.state_revision,
             (SELECT count(*) FROM app.page_change c WHERE c.page_id = p.id),
             (SELECT max(s.revision) FROM app.page_state s WHERE s.page_id = p.id),
@@ -209,7 +211,7 @@ const viewBody = {
 };
 const settings = { fields: [{ fieldId: field }] };
 const formBody = { baseId: team.base, tableId: table, settings };
-const otherType = randomUUID();
+const otherLabel = randomUUID();
 /** Runs one statement as the runtime role for the account and counts its rows, rolled back. */
 const count = (who: Name, statement: string) =>
   acting(who, `WITH t AS (${statement} RETURNING 1) SELECT count(*) FROM t;`);
@@ -251,7 +253,7 @@ beforeAll(() => {
      VALUES ('${table}', '${team.base}', '${ws.own}', 'Tabelle', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
   VALUES ('${field}', '${ws.own}', '${team.base}', '${table}', 'Name', 'text', 1);
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${otherType}', '${ws.own}', 'Regel', 2);
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${otherLabel}', '${ws.own}', 'Regel', 2, 'gray');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${team.teamspace}', '${ws.own}', 'teamspace', '${ids.friend}', ${role("project_manager")}),
   ('${team.project}', '${ws.own}', 'project', '${ids.friend}', ${role("project_manager")}),
@@ -451,7 +453,8 @@ describe("a restricted page", () => {
     const pages = [{ id, version }];
     const ways: Record<string, (who: Name) => Promise<Response>> = {
       title: (who) => call(who, "PATCH", at, { version, title: "Anders" }),
-      type: (who) => call(who, "PATCH", at, { version, type: otherType }),
+      labels: (who) =>
+        call(who, "PATCH", at, { version, labels: [otherLabel] }),
       replace: (who) =>
         call(who, "PUT", `${at}/content`, { content: "Neu", revision }),
       insert: (who) => append(id, who),
@@ -654,7 +657,7 @@ describe("a restricted page", () => {
       "SELECT set_config('buketz.page_trash', 'on', true) \\g /dev/null\n";
     const ways = [
       change("title = 'x'"),
-      change(`type_id = '${otherType}'`),
+      `INSERT INTO page_label (page_id, label_id, workspace_id) VALUES ('${id}', '${otherLabel}', '${ws.own}');`,
       change("version = version + 1"),
       change("title_version = title_version, titled_at = now()"),
       change("position = 999"),
@@ -668,15 +671,15 @@ describe("a restricted page", () => {
       `UPDATE page SET parent_id = NULL WHERE id = '${child.id}';`,
       `UPDATE page SET protection = 'locked' WHERE id = '${child.id}';`,
       `UPDATE page SET parent_id = '${child.id}' WHERE id = '${free.id}';`,
-      `INSERT INTO page (id, workspace_id, place_id, parent_id, position, title, type_id, created_by)
-         VALUES (gen_random_uuid(), '${ws.own}', '${team.teamspace}', '${id}', 99, 'x', '${otherType}', app.acting_account());`,
-      `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, created_by)
-         SELECT id, workspace_id, app.next_page_version(id), title, type_id, app.acting_account() FROM page WHERE id = '${id}';`,
+      `INSERT INTO page (id, workspace_id, place_id, parent_id, position, title, created_by)
+         VALUES (gen_random_uuid(), '${ws.own}', '${team.teamspace}', '${id}', 99, 'x', app.acting_account());`,
+      `INSERT INTO page_version (page_id, workspace_id, number, title, created_by)
+         SELECT id, workspace_id, app.next_page_version(id), title, app.acting_account() FROM page WHERE id = '${id}';`,
       `INSERT INTO page_change (page_id, workspace_id, revision, yjs_update, blocks, created_by)
          VALUES ('${id}', '${ws.own}', 99, '\\x0000', '{}', app.acting_account());`,
       `INSERT INTO page_state (page_id, workspace_id, revision, format, state) VALUES ('${id}', '${ws.own}', 99, 1, '\\x0000');`,
       `UPDATE page_head SET revision = revision + 1 WHERE page_id = '${id}';`,
-      `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, created_by, reason) VALUES ('${id}', '${ws.own}', 1000, 'x', '${otherType}', app.acting_account(), 'change');`,
+      `INSERT INTO page_version (page_id, workspace_id, number, title, created_by, reason) VALUES ('${id}', '${ws.own}', 1000, 'x', app.acting_account(), 'change');`,
       `UPDATE page_head SET covered_revision = NULL WHERE page_id = '${id}';`,
       // What is derived from the content.
       `INSERT INTO page_content (page_id, workspace_id, revision, content) VALUES ('${low}', '${ws.own}', 0, '{}');`,
@@ -719,8 +722,8 @@ describe("a restricted page", () => {
         change(`restriction_sources = '{${free.id}}'`),
         `UPDATE page SET restricted = true WHERE id = '${free.id}';`,
         `UPDATE page SET leaves_restriction = '${id}' WHERE id = '${free.id}';`,
-        `INSERT INTO page (id, workspace_id, place_id, position, title, type_id, created_by, restricted)
-           VALUES (gen_random_uuid(), '${ws.own}', '${team.teamspace}', 99, 'x', '${otherType}', app.acting_account(), true);`,
+        `INSERT INTO page (id, workspace_id, place_id, position, title, created_by, restricted)
+           VALUES (gen_random_uuid(), '${ws.own}', '${team.teamspace}', 99, 'x', app.acting_account(), true);`,
       ]) {
         expect(acting(who, way), way).toContain("the page is restricted");
       }
@@ -1436,8 +1439,8 @@ describe("the runtime role", () => {
     const added = randomUUID();
     for (const way of [
       `${set}\n${back}`,
-      `INSERT INTO page (id, workspace_id, place_id, restore_parent_id, position, title, type_id, created_by)
-  VALUES ('${added}', '${ws.own}', '${team.teamspace}', '${id}', 99, 'x', '${otherType}', app.acting_account());`,
+      `INSERT INTO page (id, workspace_id, place_id, restore_parent_id, position, title, created_by)
+  VALUES ('${added}', '${ws.own}', '${team.teamspace}', '${id}', 99, 'x', app.acting_account());`,
     ]) {
       expect(acting("colleague", way), way).toContain("the page is restricted");
       expect(acting("member", way), way).not.toContain("ERROR");
@@ -1785,8 +1788,8 @@ INSERT INTO page_change (page_id, workspace_id, revision, yjs_update, blocks, cr
       const closed = new Promise((done) => session.on("close", done));
       session.stdin!.end(`BEGIN;
 SELECT set_config('buketz.acting_account', '${ids.colleague}', true);
-INSERT INTO page (id, workspace_id, place_id, parent_id, position, title, type_id, created_by)
-  SELECT gen_random_uuid(), workspace_id, place_id, id, 9, 'x', type_id, app.acting_account() FROM page WHERE id = '${id}';
+INSERT INTO page (id, workspace_id, place_id, parent_id, position, title, created_by)
+  SELECT gen_random_uuid(), workspace_id, place_id, id, 9, 'x', app.acting_account() FROM page WHERE id = '${id}';
 COMMIT;\n`);
       await closed;
       return out;

@@ -127,10 +127,10 @@ async function usesOf(
 }
 
 const page = (id: string, place: string, title: string) => `
-INSERT INTO app.page (id, workspace_id, place_id, title, type_id, position)
-  SELECT '${id}', ${W}, '${place}', '${title}', t.id, random() * 1000 FROM app.page_type t WHERE t.workspace_id = ${W} LIMIT 1;
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM app.page WHERE id = '${id}';
+INSERT INTO app.page (id, workspace_id, place_id, title, position)
+  VALUES ('${id}', ${W}, '${place}', '${title}', random() * 1000);
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM app.page WHERE id = '${id}';
 INSERT INTO app.page_head (page_id, workspace_id) VALUES ('${id}', ${W}) ON CONFLICT DO NOTHING;`;
 const task = (id: string) => `
 INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id)
@@ -272,8 +272,8 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     "in an earlier version of a page",
     "earlier_version",
     (id) =>
-      `INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, revision, format, blocks)
-         SELECT id, workspace_id, 1000, title, type_id, 'automatic', 1, 1, '{"file": "${id}"}' FROM app.page WHERE id = '${at.page}';`,
+      `INSERT INTO app.page_version (page_id, workspace_id, number, title, reason, revision, format, blocks)
+         SELECT id, workspace_id, 1000, title, 'automatic', 1, 1, '{"file": "${id}"}' FROM app.page WHERE id = '${at.page}';`,
     PAGE,
   ],
   [
@@ -658,8 +658,8 @@ INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, text_va
     const [moved, drawn] = [randomUUID(), randomUUID()];
     admin(`BEGIN;
 ${page(moved, hidden, "Umgezogen")}
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, revision, format, blocks)
-  SELECT id, workspace_id, 1000, title, type_id, 'automatic', 1, 1, '{"file": "${ofPage}"}' FROM app.page WHERE id = '${moved}';
+INSERT INTO app.page_version (page_id, workspace_id, number, title, reason, revision, format, blocks)
+  SELECT id, workspace_id, 1000, title, 'automatic', 1, 1, '{"file": "${ofPage}"}' FROM app.page WHERE id = '${moved}';
 INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${drawn}', ${W}, '${hidden}', 'Umgezogen');
 INSERT INTO app.board_version (board_id, workspace_id, number, board_name, background, grid_enabled, reason, revision, format, elements)
   VALUES ('${drawn}', ${W}, 1000, 'x', '#ffffff', false, 'automatic', 1, 1, '[{"fileId": "${ofBoard}"}]');
@@ -676,8 +676,8 @@ COMMIT;`);
       });
     }
     // A version from after the move.
-    admin(`INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, revision, format, blocks)
-  SELECT id, workspace_id, 1001, title, type_id, 'automatic', 1, 1, '{"file": "${ofPage}"}' FROM app.page WHERE id = '${moved}';`);
+    admin(`INSERT INTO app.page_version (page_id, workspace_id, number, title, reason, revision, format, blocks)
+  SELECT id, workspace_id, 1001, title, 'automatic', 1, 1, '{"file": "${ofPage}"}' FROM app.page WHERE id = '${moved}';`);
     expect(await usesOf(ofPage)).toMatchObject({
       items: [{ title: "Umgezogen", reason: "earlier_version" }],
       elsewhere: false,

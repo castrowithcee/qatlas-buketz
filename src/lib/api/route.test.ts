@@ -60,6 +60,7 @@ const token = {
   via: "token",
   actor: { accountId: ACCOUNT, tokenId: "t" },
   readOnly: false,
+  rights: { delete: true, export: true, import: true },
   limits: NO_TOKEN_LIMITS,
 };
 const readOnlyToken = { ...token, readOnly: true };

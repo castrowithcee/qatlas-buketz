@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import { addLager, addStore, pages, send } from "./apps";
 import { expect, goTo, reload, sql, test, type Member } from "./fixtures";
 import { saveMark } from "./save-mark";
@@ -23,17 +23,9 @@ const fits = (page: Page, width: number) =>
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(width);
 
-async function addPage(
-  page: Page,
-  { project, workspace }: Member,
-  content: string,
-) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
+async function addPage(page: Page, { project }: Member, content: string) {
   const { id } = await send(page, "POST", `projects/${project.id}/pages`, {
-    ...{ title: "Mit App", type, content },
+    ...{ title: "Mit App", content },
   });
   return { id, path: `${project.path}/dokumentation/${id}` };
 }

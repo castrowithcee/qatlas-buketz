@@ -75,7 +75,12 @@ const hit = (
 });
 
 const groups = searchGroups(
-  { workspaces: [{ id: "w", name: "Werk" }], places: [], shared: false },
+  {
+    workspaces: [{ id: "w", name: "Werk" }],
+    places: [],
+    shared: false,
+    labels: [],
+  },
   [],
 ).filter(({ id }) => id !== STATE);
 

@@ -622,9 +622,6 @@ describe("a role of a group in a place", () => {
 
     const created = await call("POST", `/projects/${from}/pages`, "lead", {
       title: `Seite ${run}`,
-      type: sql(
-        `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY id LIMIT 1`,
-      ),
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const readers = await call(

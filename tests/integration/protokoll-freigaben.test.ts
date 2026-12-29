@@ -47,8 +47,6 @@ const places = {
 vi.stubEnv("PUBLIC_URL", "http://buketz.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
 
-let type = "";
-
 beforeAll(() => {
   setUp();
   admin(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES
@@ -61,9 +59,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   ON CONFLICT (place_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id;
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.owner}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';`);
-  type = sql(
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
-  );
 });
 afterAll(tearDown);
 
@@ -89,7 +84,6 @@ async function ran<T extends { status: string }>(
 async function page(title: string, place: string, parentId?: string) {
   const result = await createPage(member(), teamspace(place), {
     title,
-    type,
     parentId,
   });
   if (result.status !== "created") throw new Error(result.status);

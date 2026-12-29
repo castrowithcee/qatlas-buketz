@@ -241,6 +241,7 @@ export const dateiaufraeumenEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: "/api/v1/files/cleanup/delete",
+    right: "delete",
     summary: "Move files that are not needed to the trash",
     description: `Needs the permission to manage and to edit in their places. Each file is checked again: one that something needs stays, unless the sent usesState stands for exactly what needs it now. All others go to the trash as with /api/v1/files/delete. ${PERSONAL} Counts one change for each file.`,
     body: dispensableDeletionSchema,
@@ -249,6 +250,7 @@ export const dateiaufraeumenEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: "/api/v1/files/cleanup/delete-versions",
+    right: "delete",
     summary: "Delete earlier versions of files",
     description:
       "Needs the permission to manage and to edit in their places. For good, not into the trash: the released versions before the current one. The current one stays, and so does a later one that the malware scan has not released, and one that an import still needs. The space is free within an hour or two. Counts one change for each file.",

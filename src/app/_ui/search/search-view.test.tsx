@@ -87,6 +87,7 @@ const groups = searchGroups(
     workspaces: [{ id: "w", name: "Werk" }],
     places: [],
     shared: false,
+    labels: [{ id: "l", name: "Shop", active: true, workspaceId: "w" }],
   },
   [{ id: "a", name: "Anna" }],
 );

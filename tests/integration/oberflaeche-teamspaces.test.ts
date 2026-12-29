@@ -6,6 +6,7 @@ import {
   postForm,
   type Entered,
   type Fields,
+  LEVEL_FIELDS,
 } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
@@ -333,7 +334,10 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
 
 describe("the token page", () => {
   const createToken = (fields: Fields, who: Name = "manager") =>
-    callByName("createTokenAction", "/konto/tokens", cookies[who], fields);
+    callByName("createTokenAction", "/konto/tokens", cookies[who], [
+      ...LEVEL_FIELDS,
+      ...fields,
+    ]);
 
   it("restricts a token to a teamspace and says so", async () => {
     const tokens = "/konto/tokens";

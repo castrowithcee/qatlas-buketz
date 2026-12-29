@@ -58,6 +58,7 @@ import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
 import { PagePath } from "./page-path";
+import { PageProperties } from "./page-properties";
 import { LivePageTitle, PageTitle } from "./page-title";
 import { PageTree, RevealPage } from "./page-tree";
 import { NewPageLink, PageTreeButton } from "./page-tree-panel";
@@ -419,12 +420,8 @@ export async function PlacePage({
                   : undefined
               }
               canLink={canEdit}
-              info={
-                <>
-                  <LastChange {...page.lastChange} />
-                  <p>Typ: {page.typeName}</p>
-                </>
-              }
+              canAddProperty={writesTitle}
+              info={<LastChange {...page.lastChange} />}
             />
           }
           action={
@@ -442,7 +439,7 @@ export async function PlacePage({
           </div>
         </div>
         <div className="col-start-2 row-start-2 flex min-w-0">
-          <article className={PAGE_BODY}>
+          <article className={`group/page ${PAGE_BODY}`}>
             {lock === "locked" && (
               <LockNotice setLock={setLock}>
                 {LOCK_NOTE} {restriction ? EDITORS_UNLOCK : WHO_UNLOCKS}
@@ -460,6 +457,15 @@ export async function PlacePage({
             ) : (
               <TitleHeading value={page.title} />
             )}
+            <PageProperties
+              canChange={writesTitle}
+              accountId={actor.accountId}
+              place={{ kind: place.kind, id: place.id }}
+              pageId={page.id}
+              version={page.version}
+              labels={page.labels}
+              offered={creation.labels}
+            />
             <EditablePage
               key={page.id}
               canEdit={canEdit}
