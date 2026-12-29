@@ -221,8 +221,7 @@ export function listChatHeads(
     const { rows } = await client.query<ChatHead>(
       `SELECT h.channel_id AS "channelId", h.last_seq::float8 AS seq, o.read_position::float8 AS "readPosition"
          FROM chat_head h
-         LEFT JOIN chat_channel_member o
-           ON o.workspace_id = h.workspace_id AND o.channel_id = h.channel_id AND o.user_id = app.acting_account()
+         LEFT JOIN own_chat_channel o ON o.workspace_id = h.workspace_id AND o.channel_id = h.channel_id
         WHERE h.workspace_id = $1`,
       [workspaceId],
     );
@@ -237,6 +236,8 @@ export type ChatReadState = {
   /** Of the last message. */
   lastPosition: number;
   unread: number;
+  /** See ChatChannel. */
+  hidden: boolean;
 };
 
 /** Of these channels, those that the actor is in and may read. */
@@ -248,7 +249,7 @@ export function listChatReadStates(
   if (!mayExist(actor, workspaceId, ...channelIds)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<ChatReadState>(
-      `SELECT c.id AS "channelId", ${READ_COLUMNS} FROM ${CHANNEL_TABLES}
+      `SELECT c.id AS "channelId", ${READ_COLUMNS}, o.hidden FROM ${CHANNEL_TABLES}
         WHERE c.workspace_id = $1 AND c.id = ANY ($2) AND c.deleted_at IS NULL AND o.user_id IS NOT NULL`,
       [workspaceId, channelIds],
     );
@@ -310,8 +311,7 @@ export function listChatNews(
                     ORDER BY m.seq DESC LIMIT 1), 0) AS seq
            FROM unnest($2::uuid[], $3::bigint[]) w (channel_id, seq)
            JOIN chat_head h ON h.channel_id = w.channel_id AND h.workspace_id = $1
-           LEFT JOIN chat_channel_member o
-             ON o.channel_id = h.channel_id AND o.user_id = app.acting_account())
+           LEFT JOIN own_chat_channel o ON o.channel_id = h.channel_id)
        SELECT t.channel_id AS "channelId", t.seq::float8 AS after, t.last_seq::float8 AS last,
               CASE WHEN t.joined THEN
                 (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY e.seq), '[]')

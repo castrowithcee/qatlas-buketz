@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -192,7 +193,10 @@ export function ConversationView({
   /** Opens the thread of a message. A thread has none. */
   onThread?: (threadId: string) => void;
 }) {
-  const { id: channelId } = channel;
+  const { id: channelId, canWrite, guests, place } = channel;
+  /** Where a task from a message goes without a choice. */
+  const ownProject = place?.kind === "project" ? place : null;
+  const isMaking = useRef(false);
   const { status, root, messages, atEnd, newFrom } = state;
   const isReady = status === "ready";
   const today = useToday();
@@ -320,6 +324,30 @@ export function ConversationView({
   const log = () =>
     area.current!.querySelector<HTMLElement>("[data-chat-log]")!;
 
+  const makeTask = useCallback(
+    async (message: ChatMessage, project: { id: string; name: string }) => {
+      if (isMaking.current) return;
+      isMaking.current = true;
+      setSaid(null);
+      try {
+        const { id } = await chat.makeTask(channelId, message.id, project.id);
+        setSaid({
+          tone: "info",
+          text: `Aufgabe in „${project.name}“ angelegt.`,
+          way: {
+            href: taskPath(workspaceId, project.id, id),
+            label: "Aufgabe öffnen",
+          },
+        });
+      } catch (error) {
+        setSaid({ tone: "error", text: taskProblem(error) });
+      } finally {
+        isMaking.current = false;
+      }
+    },
+    [chat, workspaceId, channelId],
+  );
+
   const actions = useMemo<MessageActions>(() => {
     const copy = async (copied: Promise<Said>) => setSaid(await copied);
     const pick: Record<MessageAction, (message: ChatMessage) => void> = {
@@ -369,6 +397,7 @@ export function ConversationView({
       choose: (message, beside) => choose("emoji", message, beside),
       task(message, beside, made) {
         if (made) router.push(made);
+        else if (ownProject) void makeTask(message, ownProject);
         else choose("project", message, beside);
       },
       reactors: ({ id }, emoji) => chat.api.reactors(channelId, id, emoji),
@@ -376,7 +405,16 @@ export function ConversationView({
       resend: conversation.resend,
       discard: conversation.discard,
     };
-  }, [chat, conversation, router, workspaceId, channelId, onThread]);
+  }, [
+    chat,
+    conversation,
+    router,
+    workspaceId,
+    channelId,
+    ownProject,
+    makeTask,
+    onThread,
+  ]);
 
   async function toEnd() {
     log().focus({ preventScroll: true });
@@ -408,25 +446,6 @@ export function ConversationView({
     });
   }
 
-  async function makeTask(
-    message: ChatMessage,
-    project: { id: string; name: string },
-  ) {
-    setSaid(null);
-    try {
-      const { id } = await chat.makeTask(channelId, message.id, project.id);
-      setSaid({
-        tone: "info",
-        text: `Aufgabe in „${project.name}“ angelegt.`,
-        way: {
-          href: taskPath(workspaceId, project.id, id),
-          label: "Aufgabe öffnen",
-        },
-      });
-    } catch (error) {
-      setSaid({ tone: "error", text: taskProblem(error) });
-    }
-  }
   /** Once a choice is closed, the focus is where it was before, unless something else took it. */
   function endChoosing() {
     setChoosing(null);
@@ -441,7 +460,6 @@ export function ConversationView({
       ? choosing!.beside.getBoundingClientRect()
       : choosing!.at;
 
-  const canWrite = channel.joined && !channel.archived;
   const me = useMemo(
     () => ({ id: account.id, name: account.name }),
     [account.id, account.name],
@@ -588,6 +606,13 @@ export function ConversationView({
             <Notice tone={said.tone}>{said.text}</Notice>
           ))}
       </div>
+      {canWrite && guests && (
+        <p className="text-muted mx-3 mb-1.5 flex items-start gap-2 text-sm md:mx-[1.375rem]">
+          <Icon name="users" className="mt-0.5 size-4 shrink-0" />
+          Hier lesen auch Gäste{" "}
+          {place?.kind === "project" ? "des Projekts" : "des Teamspace"} mit.
+        </p>
+      )}
       {canWrite ? (
         <Composer
           workspaceId={workspaceId}
@@ -721,7 +746,15 @@ function ClosedChannel({
       {channel.archived ? (
         <p className="text-muted flex items-center gap-2 text-sm">
           <Icon name="archive" />
-          Dieser Channel ist archiviert. Hier schreibt niemand mehr.
+          {channel.place
+            ? `${channel.place.kind === "project" ? "Das Projekt" : "Der Teamspace"} ist archiviert. Hier schreibt niemand mehr.`
+            : "Dieser Channel ist archiviert. Hier schreibt niemand mehr."}
+        </p>
+      ) : channel.place ? (
+        <p className="text-muted text-sm">
+          Du liest mit. Zum Schreiben brauchst du{" "}
+          {channel.place.kind === "project" ? "im Projekt" : "im Teamspace"} das
+          Recht zu kommentieren.
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

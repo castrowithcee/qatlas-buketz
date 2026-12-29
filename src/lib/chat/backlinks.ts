@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { seesObject } from "@/lib/links/read";
 import { micros } from "@/lib/tasks/sql";
-import { mayExist, type ChatMessage } from "./shared";
+import { mayExist, PLACE_TABLES, type ChatMessage } from "./shared";
 import { CHANNEL_JSON, MESSAGE_JSON, type ChatThread } from "./threads";
 
 /** A message or reply that names something, with its channel. */
@@ -36,7 +36,7 @@ export function listChatBacklinks(
       `SELECT p.key::text AS key,
               json_build_object('id', p.id, 'channel', p.channel, 'message', ${MESSAGE_JSON("p.id")}) AS item
          FROM (SELECT m.id, ${key} AS key, ${CHANNEL_JSON} AS channel
-                 FROM chat_message m JOIN chat_channel c ON c.id = m.channel_id
+                 FROM chat_message m JOIN chat_channel c ON c.id = m.channel_id ${PLACE_TABLES}
                 WHERE m.id IN (SELECT l.message_id FROM chat_message_link l WHERE l.target_id = $1 AND l.kind = '${kind}'
                                UNION ALL
                                SELECT x.id FROM chat_message x WHERE x.task_id = $1)

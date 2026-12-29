@@ -60,8 +60,9 @@ export function taskProblem(error: unknown): string {
   return `Keine Aufgabe angelegt. ${why}`;
 }
 
-export const memberCountText = (count: number) =>
-  count === 1 ? "1 Mitglied" : `${count} Mitglieder`;
+/** Empty for the channel of a place, which has no members. */
+export const memberCountText = (count: number | null) =>
+  count === null ? "" : count === 1 ? "1 Mitglied" : `${count} Mitglieder`;
 
 export const messageCount = (count: number) =>
   count === 1 ? "1 neue Nachricht" : `${count} neue Nachrichten`;

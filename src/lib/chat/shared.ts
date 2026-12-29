@@ -27,18 +27,29 @@ export const personActor = (account: string) =>
 export type ChatChannel = {
   id: string;
   workspaceId: string;
-  kind: ChatChannelKind;
+  /** place: that of a project or teamspace, which only switchPlaceChat makes. */
+  kind: ChatChannelKind | "place";
   /** The one that everybody in the workspace but its guests is in. */
   general: boolean;
   name: string;
   /** Plain text, empty when there is none. */
   description: string;
+  /** Of the channel of a place: whether the place is. */
   archived: boolean;
-  /** Whether the actor is in it. An open one can also be read without. */
+  /** Whose channel it is, null for every other kind. */
+  place: { id: string; kind: "project" | "teamspace"; name: string } | null;
+  /** Of the channel of a place: whether a guest of the workspace sees that place as well. Null for every other kind. */
+  guests: boolean | null;
+  /** Whether the actor is in it. An open one can also be read without. In that of a place is whoever sees the place. */
   joined: boolean;
+  /** Whether the actor may write in it now. */
+  canWrite: boolean;
   /** Whether the actor manages it. */
   canManage: boolean;
-  memberCount: number;
+  /** The actor has taken it out of its list. Only the channel of a place. */
+  hidden: boolean;
+  /** Null for the channel of a place, which has no members of its own. */
+  memberCount: number | null;
   /** The place of the last message, 0 when there is none. */
   lastPosition: number;
   /** The place of the last message that the actor has read, null when it is not in the channel. */
@@ -60,16 +71,32 @@ const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
 export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
        o.read_position::float8 AS "readPosition", ${UNREAD} AS unread`;
 
-/** Columns of the channel c, for the actor whose own membership in it is o. */
+/** Brings the place of the channel c along, for ARCHIVED. */
+export const PLACE_TABLES = `LEFT JOIN project cp ON cp.id = c.place_id
+       LEFT JOIN teamspace ct ON ct.id = c.place_id`;
+/** Whether the channel c is archived, or its place. */
+export const ARCHIVED = `COALESCE(c.archived_at, cp.archived_at, ct.archived_at) IS NOT NULL`;
+/**
+ * Columns of the channel c, for the actor whose own membership in it is o. The rights in the places are
+ * asked for once for all channels, not for each.
+ */
 export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c.is_general AS general, c.name,
-       c.description, c.archived_at IS NOT NULL AS archived, o.user_id IS NOT NULL AS joined,
-       COALESCE(o.manages, false)
-         OR (c.kind = 'open' AND (SELECT app.has_workspace_permission($1, 'workspace_settings.manage'))) AS "canManage",
-       (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) AS "memberCount",
+       c.description, ${ARCHIVED} AS archived,
+       CASE WHEN c.place_id IS NOT NULL THEN json_build_object('id', c.place_id,
+         'kind', CASE WHEN cp.id IS NULL THEN 'teamspace' ELSE 'project' END, 'name', COALESCE(cp.name, ct.name)) END AS place,
+       CASE WHEN c.place_id IS NOT NULL THEN c.place_id IN (SELECT app.places_with_guests($1)) END AS guests,
+       o.user_id IS NOT NULL AS joined, c.id IN (SELECT app.writable_chat_channels()) AS "canWrite",
+       CASE c.kind WHEN 'place' THEN c.place_id IN (SELECT app.places_with_permission('project.manage'))
+         ELSE COALESCE(o.manages, false)
+           OR (c.kind = 'open' AND (SELECT app.has_workspace_permission($1, 'workspace_settings.manage'))) END AS "canManage",
+       COALESCE(o.hidden, false) AS hidden,
+       CASE WHEN c.place_id IS NULL THEN
+         (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) END AS "memberCount",
        ${READ_COLUMNS}, c.version`;
 export const CHANNEL_TABLES = `chat_channel c
        JOIN chat_head h ON h.channel_id = c.id
-       LEFT JOIN chat_channel_member o ON o.channel_id = c.id AND o.user_id = app.acting_account()`;
+       LEFT JOIN own_chat_channel o ON o.channel_id = c.id
+       ${PLACE_TABLES}`;
 
 /** The channel, when it is one of the workspace that the acting account may read. */
 export async function selectChannel(
@@ -232,6 +259,8 @@ export type Closed = {
     | "not_found"
     /** It may read the channel, but is not in it. */
     | "not_joined"
+    /** It sees the place of the channel, but may not comment there. */
+    | "read_only"
     | "archived";
 };
 
