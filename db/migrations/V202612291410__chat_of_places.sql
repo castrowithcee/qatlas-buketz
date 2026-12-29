@@ -418,6 +418,7 @@ BEGIN
       PERFORM app.release_tasks(assignee.id, assignee.tasks);
       released := released || assignee.tasks;
     END LOOP;
+    released := released || ARRAY(SELECT app.release_task_agents(batch));
     PERFORM set_config('buketz.released_tasks', '', true);
     -- In a personal area alone now, so they are back there, and what they block or are part of notices it.
     shown := ARRAY(SELECT DISTINCT tp.task_id FROM app.task_project tp
