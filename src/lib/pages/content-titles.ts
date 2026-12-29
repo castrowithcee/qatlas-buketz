@@ -1,6 +1,12 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  statusMark,
+  type Color,
+  type StatusCategory,
+  type StatusMark,
+} from "@/lib/catalogs/rules";
+import {
   appAddressPath,
   basePath,
   boardPath,
@@ -30,7 +36,7 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
     LEFT JOIN project pr ON pr.id = p.place_id
     LEFT JOIN teamspace ts ON ts.id = p.place_id
     WHERE p.id = ANY ($1::uuid[])`,
-  task: `SELECT t.id, t.title, s.name AS status, t.workspace_id AS workspace,
+  task: `SELECT t.id, t.title, s.name AS status, s.id AS "statusId", s.color AS "statusColor", t.workspace_id AS workspace,
       pr.id AS "placeId", pr.name AS place
     FROM task t
     LEFT JOIN task_status s ON s.id = t.status_id
@@ -85,6 +91,8 @@ const PURGEABLE: Target["kind"][] = [
 export type TargetTitle = Target & {
   title: string | null;
   status?: string;
+  statusColor?: Color;
+  statusMark?: StatusMark;
   place?: string;
   href?: string;
   /** Of a page, project, teamspace, base, app or board that has one. */
@@ -100,6 +108,8 @@ type TitleRow = {
   id: string;
   title: string;
   status?: string | null;
+  statusColor?: Color | null;
+  statusId?: string | null;
   workspace?: string;
   placeId?: string | null;
   placeKind?: PagePlace["kind"] | null;
@@ -136,6 +146,27 @@ function hrefOf(
   return kind === "page" ? pagePath(workspace, place, id) : undefined;
 }
 
+/** The sign of the status of each of these tasks, which follows from the catalog of its workspace. */
+async function selectMarks(client: PoolClient, tasks: TitleRow[]) {
+  const workspaces = [...new Set(tasks.map(({ workspace }) => workspace))];
+  if (workspaces.length === 0) return null;
+  const { rows } = await client.query<{
+    id: string;
+    workspace: string;
+    active: boolean;
+    category: StatusCategory;
+  }>(
+    `SELECT id, workspace_id AS workspace, active, category FROM task_status
+      WHERE workspace_id = ANY ($1::uuid[]) ORDER BY position, id`,
+    [workspaces],
+  );
+  return ({ statusId, workspace }: TitleRow) => {
+    const own = rows.filter((status) => status.workspace === workspace);
+    const status = own.find(({ id }) => id === statusId);
+    return status && statusMark(own, status.id, status.category);
+  };
+}
+
 /**
  * The titles of those objects that the actor may see from a page in the place, one query per kind.
  * Whoever is in the workspace also learns which of the others are gone for good.
@@ -155,6 +186,7 @@ export async function selectTitles(
       statement.includes("$2") ? [ids, placeId] : [ids],
     );
     const titles = new Map(rows.map((row) => [row.id, row]));
+    const markOf = kind === "task" ? await selectMarks(client, rows) : null;
     for (const target of ofKind) {
       const row = titles.get(target.id.toLowerCase());
       if (!row) continue;
@@ -165,6 +197,8 @@ export async function selectTitles(
         ...target,
         title,
         ...(status && { status }),
+        ...(row.statusColor && { statusColor: row.statusColor }),
+        ...(markOf && row.statusId && { statusMark: markOf(row) }),
         ...(place && { place }),
         ...(href && { href }),
         ...(symbol && { symbol }),

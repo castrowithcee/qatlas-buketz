@@ -61,6 +61,18 @@ describe("marks", () => {
     expect(new Set(shapes).size).toBe(5);
   });
 
+  it("shows a status as a label in its colour, sign included", () => {
+    const label = renderToStaticMarkup(
+      <Status name="Gleich" category="open" mark="active" color="pink" />,
+    );
+    expect(label).toContain("--status:var(--ink-pink)");
+    expect(label).toContain("color:var(--ink-pink)");
+    expect(label).not.toContain("text-accent");
+    expect(
+      renderToStaticMarkup(<Status name="Gleich" category="done" />),
+    ).toContain("--status:var(--ink-green)");
+  });
+
   it.each([
     [1, ["open"]],
     [2, ["open", "active"]],

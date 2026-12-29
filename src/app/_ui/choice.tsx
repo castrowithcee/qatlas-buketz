@@ -4,6 +4,7 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
+import type { Color } from "@/lib/catalogs/rules";
 import { StatusSign } from "./status";
 
 /** Look of text inputs, textareas and selects. */
@@ -102,8 +103,13 @@ export function RadioRow({
 /** A checkbox that is a submit button, so that ticking it works without JavaScript. */
 export function CheckButton({
   checked,
+  color,
   ...button
-}: { checked: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: {
+  checked: boolean;
+  /** Of the status of the task; without it the sign has its own tone. */
+  color?: Color;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="submit"
@@ -114,6 +120,7 @@ export function CheckButton({
     >
       <StatusSign
         mark={checked ? "done" : "open"}
+        color={color}
         className="size-[1.125rem]"
       />
     </button>
