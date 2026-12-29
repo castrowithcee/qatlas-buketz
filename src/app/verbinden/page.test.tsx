@@ -43,14 +43,20 @@ vi.mock("@/lib/tokens", () => ({
   }),
 }));
 
+const kept = vi.hoisted(() => ({ blocked: {} as Record<string, string[]> }));
+vi.mock("@/lib/assistants/settings", () => ({
+  listBlockedAssistants: async () => ({ status: "ok", ...kept }),
+}));
+
 const assign = vi.fn();
 beforeEach(() => {
   query.text = "client_id=x&sig=y";
+  kept.blocked = {};
   vi.stubGlobal("location", { assign, reload: vi.fn() });
   vi.mocked(readConnectionRequest).mockResolvedValue({
     status: "ok",
     request: {
-      assistant: { name: "Claude", provider: "Anthropic" },
+      assistant: { name: "Claude", provider: "Anthropic", key: "claude" },
       redirectUri: "http://localhost:4000/callback",
     },
   });
@@ -89,6 +95,22 @@ it("asks with the last workspace and nothing further ticked, and goes to the ass
     }),
   );
   expect(assign).toHaveBeenCalledWith("http://localhost:4000/callback?code=1");
+});
+
+it("neither offers nor ticks a workspace that keeps the assistant out", async () => {
+  kept.blocked = { w2: ["claude"], w1: ["chatgpt"] };
+  await show();
+  const first = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Erster",
+  });
+  const second = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Zweiter",
+  });
+  expect([first.disabled, first.checked]).toEqual([false, true]);
+  expect([second.disabled, second.checked]).toEqual([true, false]);
+  expect(document.body.textContent).toContain(
+    "Dieser Workspace erlaubt Claude nicht.",
+  );
 });
 
 it("says what was refused and lets one try again", async () => {

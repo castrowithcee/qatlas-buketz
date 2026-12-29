@@ -16,6 +16,7 @@ import {
 } from "./actions";
 import { AgentMenu, type AgentRow } from "./agent-forms";
 import { SetUpNotice } from "./set-up-notice";
+import { AGENTS_ID } from "./words";
 import { EditTokenForm, type Offered, type TokenSettings } from "./token-forms";
 
 export type TokenRow = {
@@ -43,6 +44,8 @@ export type ConnectionRow = Omit<
   /** Of the assistant. */
   name: string;
   settings: TokenSettings;
+  /** Workspaces that keep its assistant out. */
+  blocked?: string[];
 };
 
 export function End({ end }: { end: TokenSettings["end"] }) {
@@ -206,7 +209,9 @@ export function TokenTable({
   return (
     <div className="flex flex-col gap-3">
       {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
-      <h2 className="text-base font-semibold">Deine Agents</h2>
+      <h2 id={AGENTS_ID} className="text-base font-semibold">
+        Deine Agents
+      </h2>
       {agents.length === 0 && (
         <p className="text-muted text-sm">Noch keine Agents.</p>
       )}
@@ -291,6 +296,7 @@ export function TokenTable({
         >
           <EditTokenForm
             isConnection
+            blocked={editedConnection.blocked}
             token={editedConnection.settings}
             workspaces={offered.workspaces}
             most={offered.most}
