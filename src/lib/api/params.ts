@@ -58,7 +58,7 @@ export const customFieldsParam = (entries: string) =>
 const FIELD_NAME = /^customFields\.([0-9a-fA-F-]{36})$/;
 export const fieldName = z
   .string()
-  .regex(FIELD_NAME)
+  .regex(FIELD_NAME, "Expected customFields.<fieldId>.")
   .refine((value) => z.uuid().safeParse(value.split(".")[1]).success);
 /** The field a checked customFields.<fieldId> names, or the name as it is. */
 export function fieldOr<T>(name: string): T {

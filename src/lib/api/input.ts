@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { errors } from "./errors";
+import { messageOf } from "./input-message";
 
 /** Validates input against the schema; a failure is a 400 naming the parameter or field. */
 export function parseInput<S extends z.ZodType>(
@@ -7,7 +8,7 @@ export function parseInput<S extends z.ZodType>(
   input: unknown,
   kind: "parameter" | "field",
 ): z.output<S> {
-  const parsed = schema.safeParse(input);
+  const parsed = schema.safeParse(input, { reportInput: true });
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0]!;
   if (issue.code === "unrecognized_keys") {
@@ -15,9 +16,10 @@ export function parseInput<S extends z.ZodType>(
     throw errors.invalidRequest(`Unknown ${kind} '${key}'.`, key);
   }
   const field = issue.path.join(".");
+  const message = messageOf(schema, issue);
   throw field
-    ? errors.invalidRequest(`Invalid '${field}': ${issue.message}`, field)
-    : errors.invalidRequest(issue.message);
+    ? errors.invalidRequest(`Invalid '${field}': ${message}`, field)
+    : errors.invalidRequest(message);
 }
 
 /** Validates the JSON body of a write request. */
