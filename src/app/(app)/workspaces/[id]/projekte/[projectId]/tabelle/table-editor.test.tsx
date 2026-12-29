@@ -20,6 +20,7 @@ import {
 } from "../aufgaben/view-options";
 import type { TableTask } from "./cells";
 import { TaskTable } from "./table";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const server = vi.hoisted(() => ({
   save: vi.fn(),
@@ -236,9 +237,7 @@ describe("a cell", () => {
       // Closed at once, the cell shows how it goes.
       expect(editor()).toBeNull();
       expect(document.activeElement).toBe(cell(id));
-      await waitFor(() =>
-        expect(cell(id).textContent).toContain("Vom Server bestätigt"),
-      );
+      await waitFor(() => expect(saveMark("confirmed", cell(id))).toBeTruthy());
 
       fireEvent.click(cell(id));
       type("");

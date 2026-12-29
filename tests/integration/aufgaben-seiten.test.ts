@@ -217,7 +217,7 @@ describe("editing a task", () => {
       ],
     ] as const) {
       const answer = await save(path, control, entered as Entered, html);
-      expect(answer, control).toContain("Vom Server bestätigt");
+      expect(answer, control).toContain('data-save="confirmed"');
     }
     const changed = await read(task.id);
     expect(changed).toMatchObject({
@@ -279,12 +279,12 @@ describe("editing a task", () => {
     // Another value that nobody touched is no conflict on the same old page.
     const number = { [`field.${field.number}`]: "8" };
     expect(await save(path, `field.${field.number}`, number, html)).toContain(
-      "Vom Server bestätigt",
+      'data-save="confirmed"',
     );
 
     // The form now knows the current title, so that sending it once more is the choice.
     expect(await (await submit(path, again)).text()).toContain(
-      "Vom Server bestätigt",
+      'data-save="confirmed"',
     );
     expect(await read(task.id)).toMatchObject({
       title: "Mein Titel",
@@ -311,7 +311,7 @@ describe("editing a task", () => {
       { description: "Eins, neu.\r\n\r\nZwei." },
       html,
     );
-    expect(joined).toContain("Vom Server bestätigt");
+    expect(joined).toContain('data-save="confirmed"');
     const { description } = await read(task.id);
     expect(description).toBe("Eins, neu.\r\n\r\nZwei, neu.");
 
@@ -326,7 +326,7 @@ describe("editing a task", () => {
     expect((await read(task.id)).description).toBe(description);
     const chosen = valueFormOf(refused, "description");
     expect(await (await submit(path, chosen)).text()).toContain(
-      "Vom Server bestätigt",
+      'data-save="confirmed"',
     );
     expect((await read(task.id)).description).toBe("Eins.\r\n\r\n# Zwei.");
   });

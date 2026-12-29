@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { addLager, addStore, pages, send } from "./apps";
 import { expect, goTo, reload, sql, test, type Member } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
@@ -16,8 +17,7 @@ const wine = (page: Page, name: string) =>
   block(page)
     .getByRole("list", { name: "Weine", exact: true })
     .getByRole("button", { name: new RegExp(`^${name}`) });
-const confirmed = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+const confirmed = (page: Page) => expect(saveMark(page)).toBeAttached();
 const fits = (page: Page, width: number) =>
   expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
