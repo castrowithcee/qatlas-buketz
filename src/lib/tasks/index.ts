@@ -17,6 +17,7 @@ import {
   type Parameter,
 } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { AGENT_SQL, resolveAgent, type TaskAgent } from "./agent";
 import { ATTACHMENT_SQL, type TaskAttachment } from "./attachments";
 import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
@@ -59,6 +60,12 @@ import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
 export * from "./calendar";
+export {
+  ACTING_AGENT_SQL,
+  agentLabel,
+  type OfferedAgent,
+  type TaskAgent,
+} from "./agent";
 export * from "./claim";
 export * from "./comments";
 export * from "./counts";
@@ -139,6 +146,7 @@ export type Task = TaskDependencies &
     milestone: boolean;
     labels: string[];
     assignee: string | null;
+    agent: TaskAgent | null;
     planned: TaskDate | null;
     deadline: TaskDate | null;
     customFields: FieldValues;
@@ -181,6 +189,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   labels: `(SELECT COALESCE(json_agg(l.id ORDER BY l.position, l.id), '[]'::json)
               FROM task_label tl JOIN label l ON l.id = tl.label_id WHERE tl.task_id = t.id)`,
   assignee: "t.assignee_id",
+  agent: AGENT_SQL,
   planned: taskDate("planned"),
   deadline: taskDate("deadline"),
   customFields: fieldValuesSql("task_id", "t.id"),
@@ -449,6 +458,8 @@ type References = {
   type?: string | null;
   labels?: string[];
   assignee?: string | null;
+  /** Id of an own one, or "me" for the one that acts. */
+  agent?: string | null;
 };
 /** Keys that are not set stay as they are. */
 export type TaskChange = Content &
@@ -541,6 +552,20 @@ export async function checkReferences(
   return null;
 }
 
+/**
+ * The lock that app.check_task_agent takes. Before the task is locked, because whoever ends a right of the account
+ * takes it first and then the tasks.
+ */
+async function lockForAgent(
+  client: PoolClient,
+  actor: Actor,
+  agent: string | null | undefined,
+): Promise<void> {
+  if (agent) {
+    await client.query("SELECT app.lock_assignee($1)", [actor.accountId]);
+  }
+}
+
 /** Columns and values of the given content and references, labels aside. */
 export function assignments(change: Content & References): [string, unknown][] {
   const set: [string, unknown][] = [];
@@ -552,6 +577,7 @@ export function assignments(change: Content & References): [string, unknown][] {
   if (change.status !== undefined) set.push(["status_id", change.status]);
   if (change.type !== undefined) set.push(["type_id", change.type]);
   if (change.assignee !== undefined) set.push(["assignee_id", change.assignee]);
+  if (change.agent !== undefined) set.push(["agent_id", change.agent]);
   for (const name of ["planned", "deadline"] as const) {
     const value = change[name];
     if (value === undefined) continue;
@@ -624,6 +650,11 @@ export async function insertTask(
     labels,
   });
   if (refused) return refused;
+  await lockForAgent(client, actor, input.agent);
+  const agent = input.agent
+    ? await resolveAgent(client, input.agent, null, counting)
+    : undefined;
+  if (agent?.status === "invalid") return agent;
   const fields = await checkFieldValues(client, {
     workspaceId,
     projectIds: counting,
@@ -665,6 +696,7 @@ export async function insertTask(
       status,
       type: input.type,
       assignee: input.assignee,
+      agent: agent?.id,
     }),
   ];
   await client.query(
@@ -792,6 +824,7 @@ export async function storeTaskChange(
   }
   if (!UUID.test(taskId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
+    await lockForAgent(client, actor, change.agent);
     if (description !== undefined) {
       // Locks nothing without the right to edit, which the next step answers. Without a version
       // only against its removal, so that writers do not wait for each other here.
@@ -839,6 +872,16 @@ export async function storeTaskChange(
       labels: added,
     });
     if (refused) return refused;
+    const agent =
+      change.agent === undefined
+        ? undefined
+        : await resolveAgent(
+            client,
+            change.agent,
+            before.agent?.id ?? null,
+            projectIds,
+          );
+    if (agent?.status === "invalid") return agent;
     const fields = await checkFieldValues(client, {
       workspaceId,
       projectIds,
@@ -893,7 +936,13 @@ export async function storeTaskChange(
       { column: "task_id", id: taskId },
       fields.changes,
     );
-    const set = assignments({ ...content, status, type, assignee });
+    const set = assignments({
+      ...content,
+      status,
+      type,
+      assignee,
+      agent: agent?.id,
+    });
     let text = before.description;
     let revision = before.descriptionRevision;
     const write = joined?.write;

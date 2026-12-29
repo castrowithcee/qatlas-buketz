@@ -215,11 +215,8 @@ describe("what a message names", () => {
     const channel = await filled("anna", "open", ["ben", "cara"]);
     const seen = await task("Sichtbar");
     const hidden = await task("Geheimer Titel", project.hidden);
-    const type = sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1`,
-    );
     const place = { kind: "project" as const, id: project.open };
-    const page = await createPage(as("anna"), place, { title: "Seite", type });
+    const page = await createPage(as("anna"), place, { title: "Seite" });
     const board = await createBoard(as("anna"), place, { name: "Tafel" });
     const base = await createBase(as("anna"), ws.own, { name: "Lager" });
     if (page.status !== "created" || board.status !== "created") {

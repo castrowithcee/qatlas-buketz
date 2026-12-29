@@ -77,6 +77,7 @@ const groups = searchGroups({
   workspaces: [{ id: "w", name: "Werk" }],
   places: [],
   shared: false,
+  agents: [],
   people: [],
   labels: [],
 }).filter(({ id }) => id !== STATE);

@@ -10,6 +10,7 @@ import {
   type RequiredField,
 } from "@/lib/fields";
 import { EXTERNAL_SQL, strongestRoleSql } from "@/lib/places";
+import { releaseAgents } from "./agent";
 import type { DependentTask } from "./dependencies";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
@@ -358,7 +359,7 @@ type Left = {
 
 /**
  * Takes the tasks out of the project, under the locks of lockTasks with their assignees. An
- * assignee who may no longer edit one is no longer assigned. changed are further tasks whose version
+ * assignee who may no longer edit one is no longer assigned, and neither is an agent. changed are further tasks whose version
  * counts along, entering those that just came from personal areas into the team.
  */
 async function leaveProject(
@@ -405,6 +406,10 @@ async function leaveProject(
     ),
     ids,
   );
+  // Without the one that they left, and with the rights that others give now.
+  const cleared = await releaseAgents(client, [
+    ...new Set([...ids, ...entering]),
+  ]);
   // First for the project they left: who reads a task through another one keeps it.
   await recordRemovedTasks(
     client,
@@ -413,7 +418,11 @@ async function leaveProject(
     left.rows.filter(({ id }) => known.includes(id)),
   );
   await recordLostTasks(client);
-  return { released, counted, shared: ids.filter((id) => !known.includes(id)) };
+  return {
+    released,
+    counted: [...new Set([...counted, ...cleared])],
+    shared: ids.filter((id) => !known.includes(id)),
+  };
 }
 
 export type NewReader = {
@@ -600,6 +609,7 @@ export function addTaskToProject(
       if (!ends.personal) {
         const released = await selectReleased(client, entering, null);
         await countTasks(client, ends.workspaceId, added, released);
+        await releaseAgents(client, entering);
       }
     }
     const task = (await selectTask(client, ends.taskId)) as Task;

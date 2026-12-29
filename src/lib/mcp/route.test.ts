@@ -1,0 +1,339 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Consumption, Counter, Place } from "@/lib/rate-limit/counting";
+import { DEFAULT_LIMIT_VALUES, NO_TOKEN_LIMITS } from "@/lib/rate-limit/values";
+
+vi.stubEnv("PUBLIC_URL", "https://app.test");
+vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+vi.stubEnv("HTML_PREVIEW_URL", "");
+const authenticateRequest = vi.fn();
+vi.mock("@/lib/api/auth", () => ({ authenticateRequest }));
+vi.mock("@/lib/shares/domain-serving", () => ({
+  listDomainNames: async () => new Set(),
+}));
+const consumeLimits =
+  vi.fn<(counters: Counter[], places?: Place[]) => Promise<Consumption>>();
+vi.mock("@/lib/rate-limit/counting", async (original) => ({
+  ...(await original<typeof import("@/lib/rate-limit/counting")>()),
+  consumeLimits,
+  limitValues: async () => DEFAULT_LIMIT_VALUES,
+}));
+vi.mock("@/lib/db", () => ({ withApiPool: (run: () => unknown) => run() }));
+vi.mock("@/lib/tokens", () => ({
+  hasBearerCredential: (headers: Headers) =>
+    headers.get("authorization")?.startsWith("Bearer ") ?? false,
+}));
+const log = vi.fn();
+vi.mock("@/lib/log", () => ({ log, errorFields: () => ({ error: "Error" }) }));
+const readInstructions = vi.fn();
+vi.mock("./operations", () => ({
+  OPERATIONS: {
+    readInstructions: {
+      method: "GET",
+      path: "/api/v1/me/instructions",
+      load: async () => {
+        const { apiRoute } = await import("@/lib/api/route");
+        return apiRoute({ access: "any" }, () => readInstructions());
+      },
+    },
+  },
+}));
+const { answerMcp } = await import("./route");
+
+const MODERN = "2026-07-28";
+const OLDER = [
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+  "2024-10-07",
+];
+const token = {
+  via: "token",
+  actor: { accountId: "a", tokenId: "t" },
+  readOnly: true,
+  limits: NO_TOKEN_LIMITS,
+};
+
+type Message = { method: string; params?: Record<string, unknown> };
+function post(
+  message: Message | Message[],
+  { version = MODERN, headers = {} as Record<string, string> } = {},
+) {
+  const isModern = version >= MODERN;
+  const complete = ({ method, params }: Message, index: number) => ({
+    jsonrpc: "2.0",
+    ...(method.startsWith("notifications/") ? {} : { id: index + 1 }),
+    method,
+    params: {
+      ...params,
+      ...(isModern && {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": version,
+          "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      }),
+    },
+  });
+  return answerMcp(
+    new Request("http://app:3000/mcp", {
+      method: "POST",
+      headers: {
+        host: "app.test",
+        Authorization: "Bearer t",
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": version,
+        ...(isModern &&
+          !Array.isArray(message) && {
+            "Mcp-Method": message.method,
+            ...(message.params?.name
+              ? { "Mcp-Name": String(message.params.name) }
+              : {}),
+          }),
+        ...headers,
+      },
+      body: JSON.stringify(
+        Array.isArray(message) ? message.map(complete) : complete(message, 0),
+      ),
+    }),
+  );
+}
+const callTool = (name = "get_instructions", input: object = {}) => ({
+  ...{ method: "tools/call", params: { name, arguments: input } },
+});
+const LIST: Message = { method: "tools/list" };
+/** The messages of an answer, which older versions get as events. */
+async function messagesOf(response: Response) {
+  const text = await response.text();
+  return response.headers.get("content-type")?.startsWith("text/event-stream")
+    ? text
+        .split("\n")
+        .filter((line) => line.startsWith("data: ") && line.length > 6)
+        .map((line) => JSON.parse(line.slice(6)))
+    : [JSON.parse(text)].flat();
+}
+/** What was counted for the token, by name. */
+const counted = () =>
+  consumeLimits.mock.calls.flatMap(([counters]) =>
+    counters
+      .filter(({ key }) => key.startsWith("token:"))
+      .map(({ key, cost }) => `${key.split(":").at(-1)} ${cost}`),
+  );
+const refuseAll = async (counters: Counter[]) => ({
+  allowed: false,
+  available: counters.map(() => 0),
+  free: [],
+  release: async () => {},
+});
+
+beforeEach(() => {
+  log.mockClear();
+  authenticateRequest.mockReset().mockResolvedValue(token);
+  readInstructions
+    .mockReset()
+    .mockImplementation(() =>
+      Response.json({ instructions: [{ text: "Hi" }] }),
+    );
+  consumeLimits
+    .mockReset()
+    .mockImplementation(async (counters, places = []) => ({
+      allowed: true,
+      available: counters.map(({ capacity }) => capacity),
+      free: places.map(() => 1),
+      release: async () => {},
+    }));
+});
+
+describe("each version of the protocol", () => {
+  it.each(OLDER)(
+    "%s begins with initialize and calls tools",
+    async (version) => {
+      const params = {
+        protocolVersion: version,
+        capabilities: {},
+        clientInfo: { name: "t", version: "1" },
+      };
+      const started = await post({ method: "initialize", params }, { version });
+      expect(started.status).toBe(200);
+      expect(started.headers.get("mcp-session-id")).toBeNull();
+      expect(started.headers.get("cache-control")).toBe("no-store");
+      const [{ result }] = await messagesOf(started);
+      expect(result.protocolVersion).toBe(version);
+      expect(result.capabilities).toEqual({ tools: { listChanged: false } });
+      expect(result.instructions).toContain("buketz-data");
+      const noted = await post(
+        { method: "notifications/initialized" },
+        { version },
+      );
+      expect(noted.status).toBe(202);
+
+      const [listed] = await messagesOf(await post(LIST, { version }));
+      expect(listed.result.tools.length).toBeGreaterThan(5);
+      const [called] = await messagesOf(await post(callTool(), { version }));
+      expect(called.result.isError).toBeUndefined();
+      expect(called.result.content[0].text).toContain("{text}:\n  Hi");
+    },
+  );
+
+  it(`${MODERN} needs no beginning and answers with JSON`, async () => {
+    const discovered = await post({ method: "server/discover" });
+    expect(discovered.status).toBe(200);
+    const [{ result }] = await messagesOf(discovered);
+    expect(result.supportedVersions).toContain(MODERN);
+
+    const [listed] = await messagesOf(await post(LIST));
+    expect(listed.result.tools[0]).toMatchObject({
+      name: "get_instructions",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+      inputSchema: { type: "object", additionalProperties: false },
+    });
+    const response = await post(callTool());
+    expect(response.headers.get("content-type")).toContain("application/json");
+    const [called] = await messagesOf(response);
+    expect(called.result.content[0].text).toContain("<buketz-instructions-");
+  });
+
+  it("that is unknown is refused with the ones there are", async () => {
+    const response = await post(LIST, { version: "2099-01-01" });
+    expect(response.status).toBe(400);
+    const [{ error }] = await messagesOf(response);
+    expect(error.data.supported).toEqual([MODERN]);
+  });
+
+  it("has no stream to listen on", async () => {
+    const response = await post({
+      method: "subscriptions/listen",
+      params: { notifications: { toolsListChanged: true } },
+    });
+    expect((await messagesOf(response))[0].error).toBeDefined();
+    for (const method of ["GET", "DELETE"]) {
+      const { status, headers } = await answerMcp(
+        new Request("http://app.test/mcp", {
+          method,
+          headers: { host: "app.test", Authorization: "Bearer t" },
+        }),
+      );
+      expect(status).toBe(405);
+      expect(headers.get("allow")).toBe("POST");
+    }
+  });
+});
+
+describe("who may call", () => {
+  it("is only a token, never a session, and nobody is led elsewhere", async () => {
+    authenticateRequest.mockResolvedValue(null);
+    for (const headers of [
+      { Authorization: "Bearer wrong" },
+      { Authorization: "", Cookie: "buketz.session_token=x" },
+    ] as Record<string, string>[]) {
+      const response = await post(callTool(), { headers });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toBe("Bearer");
+      expect(response.headers.get("location")).toBeNull();
+      expect(await response.json()).toMatchObject({
+        ...{ jsonrpc: "2.0", id: null },
+        error: { data: { code: "unauthenticated" } },
+      });
+    }
+    expect(authenticateRequest).toHaveBeenCalledTimes(1);
+    expect(consumeLimits.mock.calls.map(([[counter]]) => counter!.key)).toEqual(
+      Array(2).fill(expect.stringMatching(/^address:/)),
+    );
+    expect(readInstructions).not.toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain("wrong");
+  });
+
+  it("is refused under another host and from the page of somebody else", async () => {
+    for (const headers of [
+      { Origin: "https://evil.test" },
+      { Origin: "null" },
+      { Origin: "http://app.test" },
+      { host: "evil.test" },
+      { host: "app.test.evil.test" },
+      { host: "app.test", "X-Forwarded-Host": "evil.test" },
+      { host: "app.test", "X-Forwarded-Host": "app.test, evil.test" },
+      { host: "" },
+    ] as Record<string, string>[]) {
+      const response = await post(callTool(), { headers });
+      expect(response.status, JSON.stringify(headers)).toBe(403);
+    }
+    expect(authenticateRequest).not.toHaveBeenCalled();
+
+    for (const headers of [
+      { Origin: "https://app.test" },
+      { host: "APP.test.:443" },
+      { host: "app:3000", "X-Forwarded-Host": "app.test" },
+    ] as Record<string, string>[]) {
+      const response = await post(callTool(), { headers });
+      expect(response.status, JSON.stringify(headers)).toBe(200);
+    }
+  });
+});
+
+describe("a request", () => {
+  it("counts once, where a tool calls the API there", async () => {
+    for (const [message, costs] of [
+      [callTool(), ["requests 1"]],
+      [LIST, ["requests 1"]],
+      [callTool("none"), ["requests 1"]],
+      [callTool("get_instructions", { nope: 1 }), ["requests 1"]],
+      [callTool("get_task", { task: "../me" }), ["requests 1"]],
+    ] as [Message, string[]][]) {
+      consumeLimits.mockClear();
+      await post(message);
+      expect(counted(), JSON.stringify(message)).toEqual(costs);
+    }
+    consumeLimits.mockClear();
+    await post([LIST, callTool(), callTool("none"), LIST], {
+      version: "2025-03-26",
+    });
+    expect(counted()).toEqual(["requests 2", "requests 1", "requests 1"]);
+    consumeLimits.mockClear();
+    await answerMcp(
+      new Request("http://app.test/mcp", {
+        method: "POST",
+        headers: { host: "app.test", Authorization: "Bearer t" },
+        body: "{",
+      }),
+    );
+    expect(counted()).toEqual(["requests 1"]);
+  });
+
+  it("beyond the limit gets 429, and from a tool what the API says", async () => {
+    consumeLimits.mockImplementation(refuseAll);
+    for (const message of [LIST, callTool("none")]) {
+      const response = await post(message);
+      expect(response.status).toBe(429);
+      expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    }
+    const response = await post(callTool());
+    expect(response.status).toBe(200);
+    const [{ result }] = await messagesOf(response);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(
+      /^Error rate_limited\. Wait \d+ sec/,
+    );
+    expect(readInstructions).not.toHaveBeenCalled();
+  });
+
+  it("that is too large is refused, counted", async () => {
+    const response = await post(
+      callTool("get_instructions", { x: "x".repeat(5_000_000) }),
+    );
+    expect(response.status).toBe(413);
+    expect(counted()).toEqual(["requests 1"]);
+  });
+
+  it("tells and logs nothing of what went wrong inside", async () => {
+    authenticateRequest.mockRejectedValue(new Error("db.internal:5432"));
+    const response = await post(callTool());
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("5432");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("5432");
+    expect(log).toHaveBeenCalledWith("error", expect.any(String), {
+      ...{ method: "POST", route: "unknown", status: 500, code: "internal" },
+      ...{ durationMs: expect.any(Number), fault: { error: "Error" } },
+    });
+  });
+});

@@ -422,7 +422,7 @@ async function mayBeListed(
 const BOARD_FONT = /^\/excalidraw\/fonts\/[^/]+\/[^/]+\.woff2$/;
 
 /**
- * First gate for every route except /api/v1, whose handlers authenticate themselves: a session
+ * First gate for every route except /api/v1 and /mcp, whose handlers authenticate themselves: a session
  * validated against the database, not just a cookie that is present. Pages and operations check
  * again on their own (see src/lib/auth/page.ts). It also counts every request against its limit, as
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
@@ -491,7 +491,8 @@ export async function proxy(request: NextRequest): Promise<Response> {
 
   if (kind === "api-v1") {
     // Not a gate: a Bearer token is no cookie. Every handler there authenticates through
-    // apiRoute (src/lib/api/route.ts), which also answers 401 in the API error format.
+    // apiRoute (src/lib/api/route.ts), which also answers 401 in the API error format, and
+    // the MCP endpoint does it itself (src/lib/mcp/route.ts).
     const response = NextResponse.next();
     response.headers.set("Cache-Control", "no-store");
     return response;

@@ -24,6 +24,8 @@ export type SearchChoices = {
   shared: boolean;
   /** Who has access to one of these places, by name. */
   people: { id: string; name: string }[];
+  /** The own agents, by name. */
+  agents: { id: string; name: string }[];
   /** Of the workspaces with one of these places, inactive ones too, in the order of the catalog. */
   labels: { id: string; name: string; active: boolean; workspaceId: string }[];
 };
@@ -66,6 +68,11 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
                                        WHERE p.kind <> 'personal' AND p.area_id IS NULL))
         ORDER BY lower(u.name), u.id`,
     );
+    const agents = await client.query<{ id: string; name: string }>(
+      `SELECT a.id, a.name FROM agent a WHERE a.user_id = $1 AND a.deleted_at IS NULL
+        ORDER BY lower(a.name), a.id`,
+      [actor.accountId],
+    );
     const labels = await client.query<SearchChoices["labels"][number]>(
       `SELECT l.id, l.name, l.active, l.workspace_id AS "workspaceId"
          FROM label l JOIN workspace w ON w.id = l.workspace_id
@@ -81,6 +88,7 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
       places: places.rows,
       shared: shared.rows[0]!.any,
       people: people.rows,
+      agents: agents.rows,
       labels: labels.rows,
     };
   });
