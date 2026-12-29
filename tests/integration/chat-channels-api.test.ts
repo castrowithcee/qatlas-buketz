@@ -132,6 +132,7 @@ describe("channels over the API", () => {
       joined: true,
       canManage: true,
       memberCount: 1,
+      lastPosition: 0,
       readPosition: 0,
       unread: 0,
       version: 1,

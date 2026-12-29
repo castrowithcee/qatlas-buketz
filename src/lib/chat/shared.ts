@@ -30,6 +30,8 @@ export type ChatChannel = {
   /** Whether the actor manages it. */
   canManage: boolean;
   memberCount: number;
+  /** The place of the last message, 0 when there is none. */
+  lastPosition: number;
   /** The place of the last message that the actor has read, null when it is not in the channel. */
   readPosition: number | null;
   /** Messages of others after it that are not deleted, null when the actor is not in the channel. */
@@ -45,6 +47,9 @@ const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
            - (SELECT count(*) FROM chat_message x
                WHERE x.channel_id = c.id AND x.position > o.read_position AND x.deleted_at IS NULL
                  AND x.created_by = o.user_id))::float8 END`;
+/** How far the account of the membership o has read, as part of a query of CHANNEL_TABLES. */
+export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
+       o.read_position::float8 AS "readPosition", ${UNREAD} AS unread`;
 
 /** Columns of the channel c, for the actor whose own membership in it is o. */
 export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c.is_general AS general, c.name,
@@ -52,7 +57,7 @@ export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c
        COALESCE(o.manages, false)
          OR (c.kind = 'open' AND (SELECT app.has_workspace_permission($1, 'workspace_settings.manage'))) AS "canManage",
        (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) AS "memberCount",
-       o.read_position::float8 AS "readPosition", ${UNREAD} AS unread, c.version`;
+       ${READ_COLUMNS}, c.version`;
 export const CHANNEL_TABLES = `chat_channel c
        JOIN chat_head h ON h.channel_id = c.id
        LEFT JOIN chat_channel_member o ON o.channel_id = c.id AND o.user_id = app.acting_account()`;

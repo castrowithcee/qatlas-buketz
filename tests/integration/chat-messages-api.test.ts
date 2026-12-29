@@ -181,7 +181,7 @@ describe("messages over the API", () => {
       call("PUT", `${at}/read`, as("anna"), { position: 2 }),
       200,
     );
-    expect(read.body).toEqual({ unread: 0, readPosition: 2 });
+    expect(read.body).toEqual({ unread: 0, readPosition: 2, lastPosition: 2 });
     const listed = await expectStatus(
       call("GET", `${CHANNELS}?joined=true&fields=id,unread`, as("ben")),
       200,
@@ -292,6 +292,38 @@ describe("messages over the API", () => {
     }
     const now = await expectStatus(get(`${at}/messages/changes`, {}), 200);
     expect(now.body).toMatchObject({ data: [], hasMore: false });
+  });
+
+  it("begins before a position, which finds a message and pages forwards", async () => {
+    const at = await channel("open");
+    for (const body of ["1", "2", "3", "4", "5"]) {
+      await expectStatus(write(at, "anna", body), 201);
+    }
+    const get = (query: Record<string, string>) =>
+      call(
+        "GET",
+        `${at}/messages?${new URLSearchParams({ fields: "body", limit: "2", ...query })}`,
+        as("ben"),
+      );
+    const texts = async (query: Record<string, string>) =>
+      (await expectStatus(get(query), 200)).body.data.map(
+        ({ body }: { body: string }) => body,
+      );
+    expect(await texts({ before: "4" })).toEqual(["3", "2"]);
+    // The two after the third one, and what is there behind the end.
+    expect(await texts({ before: "6" })).toEqual(["5", "4"]);
+    expect(await texts({ before: "8" })).toEqual(["5", "4"]);
+    expect(await texts({ before: "1" })).toEqual([]);
+    const { nextCursor } = (await get({ before: "4" })).body;
+    expect(await texts({ cursor: nextCursor })).toEqual(["1"]);
+    for (const query of [
+      { before: "4", cursor: nextCursor },
+      { before: "0" },
+      { before: "x" },
+    ] as Record<string, string>[]) {
+      const refused = await expectStatus(get(query), 400, "invalid_request");
+      expect(refused.body.error.field).toBe("before");
+    }
   });
 
   it("answers for a private channel like for one that does not exist, and a token never", async () => {

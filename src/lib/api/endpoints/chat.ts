@@ -38,6 +38,9 @@ export const chatChannelSchema = z.object({
       "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace.",
   }),
   memberCount: z.int(),
+  lastPosition: z.int().meta({
+    description: "Position of the last message, 0 when there is none.",
+  }),
   readPosition: z.int().nullable().meta({
     description:
       "Up to which position the account has read the messages, 0 for none. null when it is not in the channel.",
@@ -163,11 +166,19 @@ const writtenChatMessageSchema = z.object(messageShape).meta({
     "The message without its text, because answers to writes are kept for a day.",
 });
 export const CHAT_MESSAGE_FIELDS = Object.keys(chatMessageSchema.shape);
-export const chatMessageListQuerySchema = listQuery(
-  CHAT_MESSAGE_FIELDS,
-  CHAT_MESSAGE_FIELDS,
-);
-const { cursor: after, ...listParams } = chatMessageListQuerySchema.shape;
+const messageList = listQuery(CHAT_MESSAGE_FIELDS, CHAT_MESSAGE_FIELDS);
+export const chatMessageListQuerySchema = messageList
+  .extend({
+    before: z.coerce.number().int().min(1).optional().meta({
+      description:
+        "Only messages before this position, instead of cursor. As positions have no gap, this finds the place of a known message and pages forwards as well: before = position + limit + 1 gives those after the position. When the first one is not right before it, the channel ends there.",
+    }),
+  })
+  .refine(
+    ({ before, cursor }) => before === undefined || cursor === undefined,
+    { message: "Name either before or cursor.", path: ["before"] },
+  );
+const { cursor: after, ...listParams } = messageList.shape;
 export const chatMessageChangesQuerySchema = z.strictObject({
   after: after.meta({
     description:
@@ -453,11 +464,15 @@ export const chatEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${CHANNEL}/read`,
     summary: "Mark the messages of a chat channel as read",
-    description: `Personal: nobody else learns of it. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
+    description: `Personal: nobody else learns of it, only the other streams of the account. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatReadSchema,
     responses: {
-      200: chatChannelSchema.pick({ readPosition: true, unread: true }),
+      200: chatChannelSchema.pick({
+        readPosition: true,
+        lastPosition: true,
+        unread: true,
+      }),
     },
   },
 ];

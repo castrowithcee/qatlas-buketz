@@ -38,6 +38,8 @@ type Sleeper = {
   wake: () => void;
   /** Something happened in a channel of the chat, null after notifications may have been lost. */
   chat: (channelId: string | null) => void;
+  /** The account has read in the channel. */
+  chatRead: (channelId: string) => void;
 };
 
 const sleeping = new Map<string, Set<Sleeper>>();
@@ -45,6 +47,8 @@ let stopListening: (() => void) | undefined;
 let shuttingDown = false;
 /** Where the database tells of the chat: the ids of the workspace and the channel. */
 const CHAT = "buketz_chat";
+/** Where it tells that somebody has read there: the ids of the account and the channel. */
+const CHAT_READS = "buketz_chat_reads";
 
 function wakeAll(): void {
   for (const sleepers of sleeping.values()) {
@@ -65,11 +69,12 @@ function shutDown(): void {
 /** Tells the sleeper of every notification that names one of the ids. Returns how to stop that. */
 function subscribe(ids: string[], sleeper: Sleeper): () => void {
   if (!stopListening) {
-    stopListening = listen(["buketz_streams", CHAT], {
+    stopListening = listen(["buketz_streams", CHAT, CHAT_READS], {
       notify: (payload, channel) => {
         const [id, chatChannelId] = payload.split(" ");
         sleeping.get(id!)?.forEach((other) => {
           if (channel === CHAT) other.chat(chatChannelId!);
+          else if (channel === CHAT_READS) other.chatRead(chatChannelId!);
           else other.wake();
         });
       },
@@ -198,6 +203,9 @@ async function* follow(
     chat: (channelId) => {
       if (channelId === null) chat?.missed();
       else if (chat?.tell(channelId)) resume();
+    },
+    chatRead(channelId) {
+      if (chat?.tellRead(channelId)) resume();
     },
   });
   signal.addEventListener("abort", wake);

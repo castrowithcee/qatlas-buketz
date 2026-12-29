@@ -40,6 +40,7 @@ describe("a token", () => {
       expect(await answer).toEqual({ status: "not_found" });
     }
     expect(await chat.listChatHeads(agent, ws)).toEqual([]);
+    expect(await chat.listChatReadStates(agent, ws, [id])).toEqual([]);
     expect(withActingAccount).not.toHaveBeenCalled();
   });
 });
