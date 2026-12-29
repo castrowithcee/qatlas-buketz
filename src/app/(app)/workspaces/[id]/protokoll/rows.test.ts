@@ -336,7 +336,10 @@ describe("toLogRow", () => {
     const before = { readOnly: false, places: null };
     // The side from before the levels says what it left out.
     expect(
-      settingsChange(content({ kind: "token", before, after: narrowed })),
+      settingsChange(
+        content({ kind: "token", before, after: narrowed }),
+        "UTC",
+      ),
     ).toEqual({
       before:
         "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nStufen: Projekte: Verwalten, Wissen: Verwalten, Bases: Verwalten\nOhne Zusatzrecht: Nichts",
@@ -347,8 +350,21 @@ describe("toLogRow", () => {
       told("tokens", "token", { title: "Nachtlauf", after: narrowed })[1],
     ).toContain("Stufen: Projekte: Lesen");
     expect(
-      settingsChange(content({ kind: "token", before: narrowed }))?.before,
+      settingsChange(content({ kind: "token", before: narrowed }), "UTC")
+        ?.before,
     ).toContain("Ohne Zusatzrecht: Exportieren, Importieren");
+    const ending = { ...before, expiresAt: "2027-03-31T21:59:59.999+00:00" };
+    expect(
+      settingsChange(
+        content({ kind: "token", before, after: ending }),
+        "Europe/Berlin",
+      ),
+    ).toEqual({
+      before:
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nGültig: Unbegrenzt",
+      after:
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nGültig: Bis 31.03.2027, 23:59",
+    });
     expect(
       told("settings", "workspace", {
         title: "Werk",

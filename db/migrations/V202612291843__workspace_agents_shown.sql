@@ -305,7 +305,7 @@ $$;
 
 -- Members, guests and those who were active are people. The tokens of agents of the workspace count as agents.
 
--- As before (V202612290458).
+-- As before (V202612291512).
 CREATE OR REPLACE FUNCTION app.refresh_workspace_usage(ws uuid) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -369,7 +369,7 @@ BEGIN
         FROM app.api_token t
         JOIN app.workspace_member m ON m.workspace_id = ws AND m.user_id = t.user_id
         JOIN app.auth_user a ON a.id = t.user_id AND a.locked_at IS NULL
-       WHERE t.revoked_at IS NULL
+       WHERE app.token_is_live(t.revoked_at, t.expires_at)
          AND (t.workspace_ids IS NULL OR ws = ANY (t.workspace_ids) OR EXISTS (
            SELECT 1 FROM app.place pl
             WHERE pl.id = ANY (t.project_ids) AND pl.workspace_id = ws
@@ -468,10 +468,10 @@ AS $$
    WHERE m.workspace_id = ws AND app.may_manage_agents(ws)
      AND EXISTS (
        SELECT 1 FROM app.api_token t
-        WHERE t.agent_id = a.id AND t.revoked_at IS NULL
+        WHERE t.agent_id = a.id AND app.token_is_live(t.revoked_at, t.expires_at)
           AND (t.workspace_ids IS NULL OR ws = ANY (t.workspace_ids))
              AND EXISTS (SELECT 1 FROM app.role_permission rp WHERE rp.role_id = m.role_id)
-        OR t.agent_id = a.id AND t.revoked_at IS NULL AND EXISTS (
+        OR t.agent_id = a.id AND app.token_is_live(t.revoked_at, t.expires_at) AND EXISTS (
           SELECT 1 FROM app.place pl
            WHERE pl.workspace_id = ws AND NOT app.is_private_place(pl.id) AND NOT app.is_place_trashed(pl.id)
              AND (t.workspace_ids IS NULL OR ws = ANY (t.workspace_ids) OR pl.id = ANY (t.project_ids))

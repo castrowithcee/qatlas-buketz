@@ -20,6 +20,7 @@ export function SettingsList({
 }
 
 export function SettingsRow({
+  id,
   icon,
   title,
   action,
@@ -27,6 +28,8 @@ export function SettingsRow({
   href,
   children,
 }: {
+  /** As the target of a link into the page. */
+  id?: string;
   /** Decorative, before the title. */
   icon?: ReactNode;
   title: string;
@@ -41,6 +44,7 @@ export function SettingsRow({
 }) {
   return (
     <li
+      id={id}
       className={`flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-2 ${href ? "hover:bg-raise relative" : ""}`}
     >
       {icon && (

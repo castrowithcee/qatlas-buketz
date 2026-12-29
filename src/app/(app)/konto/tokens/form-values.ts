@@ -1,3 +1,4 @@
+import type { TokenExpiry } from "@/lib/tokens/expiry";
 import {
   TOKEN_AREAS,
   TOKEN_RIGHTS,
@@ -32,6 +33,14 @@ export const enteredLimits = (form: FormData) => ({
   changes: enteredLimit(form, "changes"),
   concurrent: enteredLimit(form, "concurrent"),
 });
+
+/** Undefined: as it is, or the default of a new token. The operation refuses what is no choice. */
+export function enteredExpiry(form: FormData): TokenExpiry | undefined {
+  const choice = form.get("expiry");
+  if (choice === null || choice === "keep") return undefined;
+  if (choice === "date") return { until: String(form.get("until") ?? "") };
+  return String(choice) as TokenExpiry;
+}
 
 /** What stays in a form after a refusal, by the names of its inputs without the empty ones. */
 export function enteredIn(form: FormData): Record<string, string[]> {

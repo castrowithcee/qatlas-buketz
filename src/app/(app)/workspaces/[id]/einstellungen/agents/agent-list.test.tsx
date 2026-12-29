@@ -29,6 +29,7 @@ const agent: AgentRow = {
         followsAgent: false,
         limits: { requests: null, changes: null, concurrent: null },
         places: [],
+        end: { date: "01.02.2027", isOver: true },
       },
       prefix: "bk_…",
       rights: "Lesen und schreiben",
@@ -49,6 +50,7 @@ it("says what an agent reaches, what its token misses and that nobody is respons
       people={[{ id: "me", name: "Ich" }]}
       agents={[agent]}
       most={{ requests: 10, changes: 10, concurrent: 10 }}
+      today="2027-02-03"
     />,
   );
   expect(screen.getByText("Niemand ist verantwortlich.")).toBeTruthy();
@@ -56,5 +58,6 @@ it("says what an agent reaches, what its token misses and that nobody is respons
     screen.getByRole("button", { name: "Verantwortliche Person wählen" }),
   ).toBeTruthy();
   expect(screen.getByText("Katalog")).toBeTruthy();
+  expect(screen.getByText("Abgelaufen am 01.02.2027")).toBeTruthy();
   expect(screen.getByText("Erreicht 1 Ort des Agent nicht.")).toBeTruthy();
 });

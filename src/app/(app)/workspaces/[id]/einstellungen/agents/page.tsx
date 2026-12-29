@@ -9,6 +9,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getInstanceSetting } from "@/lib/instance-settings";
+import { todayIn } from "@/lib/tasks/calendar-days";
 import { listMembers } from "@/lib/workspaces/members";
 import { Avatar } from "@/app/_ui/actor";
 import { AppPage } from "@/app/_ui/app-page";
@@ -47,6 +48,11 @@ export default async function WorkspaceAgentsPage({
     timeStyle: "short",
     timeZone,
   });
+  const day = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone,
+  });
+  const now = new Date();
   const agents = await Promise.all(
     result.agents.map(async (agent) => {
       const [tokens, instructions] = await Promise.all([
@@ -85,6 +91,10 @@ export default async function WorkspaceAgentsPage({
               rights: token.rights,
               followsAgent: token.followsAgent,
               limits: token.limits,
+              end: token.expiresAt && {
+                date: day.format(token.expiresAt),
+                isOver: token.expiresAt <= now,
+              },
               places,
             },
             prefix: `${token.prefix}…`,
@@ -115,7 +125,12 @@ export default async function WorkspaceAgentsPage({
         Ein Agent des Workspace gehört keiner Person und hat eigene Rollen. Eine
         Person ist für ihn verantwortlich.
       </p>
-      <WorkspaceAgentList {...shared} agents={agents} most={most} />
+      <WorkspaceAgentList
+        {...shared}
+        agents={agents}
+        most={most}
+        today={todayIn(timeZone, now)}
+      />
       {others.status === "ok" && others.agents.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">Agents von Mitgliedern</h2>

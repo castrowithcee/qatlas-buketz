@@ -31,6 +31,7 @@ import {
   type TokenPlace,
   type TokenSettings,
 } from "./token-forms";
+import { End } from "../../../../konto/tokens/token-table";
 
 export type Person = { id: string; name: string };
 
@@ -153,11 +154,14 @@ type Open =
 function Agent({
   agent,
   most,
+  today,
   onNotice,
   ...shared
 }: Shared & {
   agent: AgentRow;
   most: Record<keyof TokenLimits, number>;
+  /** In the time zone of the account. */
+  today: string;
   onNotice: (notice: NoticeState | null) => void;
 }) {
   const { workspaceId } = shared;
@@ -180,6 +184,7 @@ function Agent({
     agentId: agent.id,
     places: agent.places,
     most,
+    today,
     onDone: close,
   };
   return (
@@ -297,7 +302,11 @@ function Agent({
             {`Zuletzt genutzt: ${token.used}${token.issuedBy ? ` · Erstellt von ${token.issuedBy}` : ""} · Beginnt mit `}
             <code>{token.prefix}</code>
           </span>
-          {token.revoked && <span>{`Widerrufen ${token.revoked}`}</span>}
+          {token.revoked ? (
+            <span>{`Widerrufen ${token.revoked}`}</span>
+          ) : (
+            <End end={token.settings.end} />
+          )}
         </SettingsRow>
       ))}
       {open?.kind === "edit" && (
@@ -380,10 +389,13 @@ function Agent({
 export function WorkspaceAgentList({
   agents,
   most,
+  today,
   ...shared
 }: Shared & {
   agents: AgentRow[];
   most: Record<keyof TokenLimits, number>;
+  /** In the time zone of the account. */
+  today: string;
 }) {
   // Above the list: what was deleted takes its row with it.
   const [notice, setNotice] = useState<NoticeState | null>(null);
@@ -398,7 +410,7 @@ export function WorkspaceAgentList({
         <Agent
           key={agent.id}
           {...shared}
-          {...{ agent, most }}
+          {...{ agent, most, today }}
           onNotice={setNotice}
         />
       ))}

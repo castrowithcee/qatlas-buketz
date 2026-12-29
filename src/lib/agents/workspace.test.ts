@@ -171,6 +171,8 @@ describe("a token of an agent of a workspace", () => {
     expect(values.slice(12)).toEqual([
       ...["edit", "edit", "edit"],
       ...[true, false, false],
+      // The end that a new token gets by default.
+      expect.any(String),
     ]);
     expect(values[5]).toBe(false);
   });

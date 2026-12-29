@@ -1,4 +1,5 @@
 import {
+  apiTokenPath,
   baseAppsPath,
   baseCommentPath,
   baseEntryPath,
@@ -26,7 +27,10 @@ import type { NotificationEvent } from "./rules";
 /** What a notification says and where it leads, the same in the app and on a phone. */
 
 export const EVENT_LABELS: Record<
-  Exclude<NotificationEvent, "mention" | "deadline_near" | "deadline_overdue">,
+  Exclude<
+    NotificationEvent,
+    "mention" | "deadline_near" | "deadline_overdue" | "token_expiry"
+  >,
   string
 > = {
   assignment: "Dir zugewiesen",
@@ -213,6 +217,13 @@ export function notificationText(
   item: Notification,
   timeZone: string = DEFAULT_TIME_ZONE,
 ): string {
+  if (item.apiToken) {
+    const { name, expiresAt, workspaceAgent } = item.apiToken;
+    const whose = workspaceAgent
+      ? `Das Token „${name}“ des Agents „${workspaceAgent.name}“`
+      : `Dein Token „${name}“`;
+    return `${whose} läuft am ${dayOf(expiresAt, timeZone)} ab`;
+  }
   if (item.alert) return alertText(item.alert, item.actor !== null);
   if (item.domain) {
     const { hostname } = item.domain;
@@ -269,7 +280,7 @@ export const isReadWithComment = (item: Notification): boolean =>
 
 function entryTarget(item: Notification): string {
   const entry = [
-    item.workspaceId,
+    item.workspaceId!,
     item.baseId!,
     item.baseTableId!,
     item.baseEntryId!,
@@ -285,9 +296,16 @@ function entryTarget(item: Notification): string {
 
 /** The object it is about. */
 export function notificationTarget(item: Notification): string {
+  if (item.apiToken) {
+    const { id, workspaceAgent } = item.apiToken;
+    return workspaceAgent
+      ? workspaceAgentsPath(workspaceAgent.workspaceId)
+      : apiTokenPath(id);
+  }
   if (item.baseEntryId) return entryTarget(item);
-  const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
-    item;
+  const { projectId, teamspaceId, personalId, taskId, pageId } = item;
+  // Only the end of a token has none.
+  const workspaceId = item.workspaceId!;
   if (item.alert) {
     return `${workspaceLogPath(workspaceId)}?vorgang=${item.alert.lineId}`;
   }

@@ -6,10 +6,11 @@ import type { TokenLimits } from "@/lib/rate-limit/values";
 import {
   ACCESS_NAMES,
   accessValues,
+  hasRoom,
   isStillSignedIn,
   LEVELS,
   lockAccountTokens,
-  MAX_ACTIVE_TOKENS,
+  readExpiry,
   readInput,
   RIGHTS,
   selectScopeOptions,
@@ -17,10 +18,12 @@ import {
   UUID,
   type ApiTokenSummary,
   type InputRefusal,
+  type TokenExpiry,
   type TokenGain,
   type TokenLevels,
   type TokenRightsHeld,
 } from "@/lib/tokens";
+import { DEFAULT_TOKEN_EXPIRY } from "@/lib/tokens/expiry";
 import { gainKey, gainsOf, type TokenRights } from "@/lib/tokens/gains";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { agentManager, type ManagementRefusal } from "./workspace";
@@ -149,6 +152,8 @@ export type AgentTokenInput = {
   /** Places in which the agent has a role. null: all of them, also later ones, as far as the rule allows. */
   placeIds: string[] | null;
   limits?: TokenLimits;
+  /** As for the token of a person: the default for a new one, and a changed one keeps its end. */
+  expiry?: TokenExpiry;
 };
 
 export type CreateAgentTokenResult =
@@ -174,21 +179,24 @@ export async function createAgentToken(
     workspaceId,
     agentId,
     async (client, accountId, { actor }) => {
-      const active = await client.query<{ count: string }>(
-        "SELECT count(*) FROM api_token WHERE user_id = $1 AND revoked_at IS NULL",
-        [accountId],
-      );
-      if (Number(active.rows[0]!.count) >= MAX_ACTIVE_TOKENS) {
+      if (!(await hasRoom(client, accountId))) {
         return { status: "limit_reached" };
       }
+      // In the time zone of whoever creates it, the agent has none.
+      const ends = await readExpiry(
+        client,
+        actor.accountId,
+        input.expiry ?? DEFAULT_TOKEN_EXPIRY,
+      );
+      if (ends === undefined) return { status: "invalid_expiry" };
       const places = await choosePlaces(client, accountId, input.placeIds);
       if ("status" in places) return places;
       const { rows } = await client.query<AgentTokenSummary>(
         `INSERT INTO api_token AS t
            (user_id, agent_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, excludes_personal,
-            request_limit, change_limit, concurrency_limit, issued_by, follows_agent, ${ACCESS_NAMES})
+            request_limit, change_limit, concurrency_limit, issued_by, follows_agent, ${ACCESS_NAMES}, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, '{}', $7::uuid[], true, $8, $9, $10, $11, $12,
-                 $13, $14, $15, $16, $17, $18)
+                 $13, $14, $15, $16, $17, $18, $19)
          RETURNING ${COLUMNS}`,
         [
           accountId,
@@ -204,6 +212,7 @@ export async function createAgentToken(
           actor.accountId,
           input.placeIds === null,
           ...accessValues(read.access),
+          ends?.toISOString() ?? null,
         ],
       );
       return { status: "created", token: value.token, summary: rows[0]! };
@@ -229,12 +238,14 @@ export type ChangeAgentTokenResult =
         | "agent_not_found"
         | PlaceRefusal
         | "not_found"
-        | "version_conflict";
+        | "version_conflict"
+        /** The token is over and would be valid again beside too many others. */
+        | "limit_reached";
     };
 
 /**
- * Replaces the name of a valid token and all that restricts it. What it reaches already stays, unless the input leaves it
- * out: a higher level, another right or the right to write again is judged anew for every place.
+ * Replaces the name of a token that is not revoked and all that restricts it. What it reaches already stays, unless the input leaves it
+ * out: a higher level, another right, the right to write again or a later end is judged anew for every place.
  */
 export async function changeAgentToken(
   headers: Headers,
@@ -253,9 +264,13 @@ export async function changeAgentToken(
       agentId,
       async (client, accountId, { actor }) => {
         const found = await client.query<
-          TokenRights & { version: number; placeIds: string[] }
+          TokenRights & {
+            version: number;
+            isLive: boolean;
+            placeIds: string[];
+          }
         >(
-          `SELECT version, read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
+          `SELECT version, app.token_is_live(revoked_at, expires_at) AS "isLive", read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
                   true AS "excludesPersonal",
                   workspace_ids AS "workspaceIds", project_ids AS "placeIds",
                   json_build_object('requests', request_limit, 'changes', change_limit,
@@ -267,6 +282,14 @@ export async function changeAgentToken(
         if (!before) return { status: "not_found" };
         if (before.version !== input.version) {
           return { status: "version_conflict" };
+        }
+        let ends: Date | null | undefined;
+        if (input.expiry !== undefined) {
+          ends = await readExpiry(client, actor.accountId, input.expiry);
+          if (ends === undefined) return { status: "invalid_expiry" };
+          if (!before.isLive && !(await hasRoom(client, accountId))) {
+            return { status: "limit_reached" };
+          }
         }
         const places = await choosePlaces(client, accountId, input.placeIds, {
           tokenId,
@@ -291,7 +314,8 @@ export async function changeAgentToken(
           `UPDATE api_token AS t
               SET label = $3, read_only = $4, project_ids = $5::uuid[], follows_agent = $6,
                   request_limit = $7, change_limit = $8, concurrency_limit = $9,
-                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15)
+                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15),
+                  expires_at = CASE WHEN $16 THEN $17::timestamptz ELSE t.expires_at END
             WHERE t.id = $1 AND t.user_id = $2
            RETURNING ${COLUMNS}`,
           [
@@ -305,6 +329,8 @@ export async function changeAgentToken(
             read.limits.changes,
             read.limits.concurrent,
             ...accessValues(read.access),
+            ends !== undefined,
+            ends?.toISOString() ?? null,
           ],
         );
         return { status: "changed", summary: rows[0]! };

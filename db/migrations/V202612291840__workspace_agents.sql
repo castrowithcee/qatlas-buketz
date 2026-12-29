@@ -557,7 +557,7 @@ ALTER TABLE app.notification
     events <@ ARRAY['mention', 'assignment', 'comment', 'status', 'new_task', 'page_change', 'deadline_near',
                     'deadline_overdue', 'automation', 'inspection', 'inspection_rule', 'area_deletion',
                     'domain_lost', 'domain_ended', 'workspace_deleted', 'workspace_restored', 'app_limit',
-                    'mass_action', 'agent_unattended']
+                    'mass_action', 'token_expiry', 'agent_unattended']
     AND event = ANY (events)),
   ADD CONSTRAINT notification_agent_check CHECK ((agent_id IS NOT NULL) = (event = 'agent_unattended'));
 CREATE INDEX notification_agent_id_idx ON app.notification (agent_id) WHERE agent_id IS NOT NULL;

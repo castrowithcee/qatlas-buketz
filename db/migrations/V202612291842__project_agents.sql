@@ -106,7 +106,7 @@ CREATE FUNCTION app.is_agent_connected(of_agent uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT EXISTS (SELECT 1 FROM app.api_token k WHERE k.agent_id = a.id AND k.revoked_at IS NULL)
+  SELECT EXISTS (SELECT 1 FROM app.api_token k WHERE k.agent_id = a.id AND app.token_is_live(k.revoked_at, k.expires_at))
     FROM app.agent a
    WHERE a.id = of_agent
      AND (a.workspace_id IS NULL AND a.user_id = app.acting_account()

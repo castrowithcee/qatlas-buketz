@@ -27,6 +27,7 @@ import {
 import { listAccessPeople, listAccessPlaces } from "@/lib/access";
 import { listAgentsForExport } from "@/lib/agents/export";
 import { listMemberAgents } from "@/lib/agents/members";
+import type { TokenExpiry } from "@/lib/tokens/expiry";
 import { listAuditContents, listAuditLines } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { TokenLevel } from "@/lib/tokens/levels";
@@ -714,6 +715,39 @@ UPDATE app.place_member SET role_id = '${own}' WHERE place_id = '${team.project}
       }),
     ).toMatchObject({ status: "changed" });
     expect(reach(token)).toBe("project");
+    // It lasts 90 days. A later end would open the places for longer, an earlier one only takes.
+    const until = (expiry: TokenExpiry) =>
+      changeAgentToken(as("owner"), ws.own, agent.id, token.tokenId, {
+        ...{ ...wish, ...reading, version: 2 },
+        expiry,
+      });
+    expect(await until("never")).toEqual({ status: "beyond_rights" });
+    expect(await until("7d")).toMatchObject({ status: "changed" });
+  });
+
+  it("tells who manages the agent before it ends, and is refused afterwards", async () => {
+    const agent = await newAgent();
+    const token = await newToken(agent, "owner", { expiry: "30d" });
+    sql(`SELECT app.tell_token_expiry(now() + interval '25 days')`);
+    expect(
+      sql(
+        `SELECT string_agg(account_id::text, ' ' ORDER BY account_id) FROM app.notification WHERE api_token_id = '${token.tokenId}'`,
+      ),
+    ).toBe([ids.owner, ids.admin].sort().join(" "));
+    const { items } = await listNotifications(actor("owner"), {
+      limit: 100,
+      after: null,
+    });
+    expect(
+      items.find(({ apiToken }) => apiToken?.id === token.tokenId),
+    ).toMatchObject({
+      apiToken: { name: "Server", workspaceAgent: { workspaceId: ws.own } },
+    });
+    expect(await status(call(token, "GET", "/me"))).toBe(200);
+    sql(
+      `UPDATE app.api_token SET expires_at = now() WHERE id = '${token.tokenId}'`,
+    );
+    expect(await status(call(token, "GET", "/me"))).toBe(401);
   });
 
   it("nor when it gets a higher level or another right, which narrowing does not ask for", async () => {

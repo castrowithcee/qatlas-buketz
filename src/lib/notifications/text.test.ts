@@ -36,6 +36,7 @@ const item = (
   publicApp: null,
   workspaceAgent: null,
   alert: null,
+  apiToken: null,
   inspection: {
     id: "i",
     kind: "opened",
@@ -299,5 +300,51 @@ describe("a notification about much in a short time", () => {
     );
     expect(body).toContain("1.027 Inhalte gelöscht");
     expect(body).not.toContain("Katalog");
+  });
+});
+
+describe("a notification about a token that ends", () => {
+  const ending: Notification = {
+    ...item({}, null),
+    event: "token_expiry",
+    events: ["token_expiry"],
+    workspaceId: null,
+    inspection: null,
+    apiToken: {
+      id: "t",
+      name: "Laptop",
+      expiresAt: "2026-07-01T11:59:59Z",
+      workspaceAgent: null,
+    },
+  };
+
+  it("names the token and the day in the zone of the account", () => {
+    expect(notificationText(ending)).toBe(
+      "Dein Token „Laptop“ läuft am 01.07.2026 ab",
+    );
+    expect(notificationText(ending, "Pacific/Auckland")).toBe(
+      "Dein Token „Laptop“ läuft am 01.07.2026 ab",
+    );
+    expect(pushMessage(ending, "Pacific/Kiritimati").body).toBe(
+      "Dein Token „Laptop“ läuft am 02.07.2026 ab",
+    );
+  });
+
+  it("names the agent of a workspace and leads to its agents", () => {
+    const its = {
+      ...ending,
+      apiToken: {
+        ...ending.apiToken!,
+        workspaceAgent: { name: "Martina", workspaceId: "w" },
+      },
+    };
+    expect(notificationText(its)).toBe(
+      "Das Token „Laptop“ des Agents „Martina“ läuft am 01.07.2026 ab",
+    );
+    expect(notificationTarget(its)).toBe("/workspaces/w/einstellungen/agents");
+  });
+
+  it("leads to that token", () => {
+    expect(notificationTarget(ending)).toBe("/konto/tokens#token-t");
   });
 });

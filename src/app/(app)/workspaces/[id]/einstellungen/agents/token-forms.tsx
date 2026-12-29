@@ -9,7 +9,13 @@ import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { SecretOnce } from "@/app/_ui/secret-once";
+import { DEFAULT_TOKEN_EXPIRY } from "@/lib/tokens/expiry";
 import type { TokenAccess } from "@/lib/tokens/levels";
+import {
+  expiryError,
+  ExpiryField,
+  type TokenEnd,
+} from "../../../../konto/tokens/expiry-field";
 import {
   AccessFields,
   accessValues,
@@ -35,6 +41,7 @@ export type TokenSettings = TokenAccess & {
   followsAgent: boolean;
   places: TokenPlace[];
   limits: TokenLimits;
+  end: TokenEnd;
 };
 
 type Shared = {
@@ -43,6 +50,8 @@ type Shared = {
   /** The places in which the agent has a role. */
   places: TokenPlace[];
   most: Record<keyof TokenLimits, number>;
+  /** In the time zone of the account. */
+  today: string;
   onDone: () => void;
 };
 
@@ -53,12 +62,17 @@ function Fields({
   places,
   most,
   stored,
+  today,
+  end,
   refusal,
 }: {
   shown: Values;
   places: TokenPlace[];
   most: Shared["most"];
   stored?: TokenLimits;
+  today: string;
+  /** Of a token that exists. */
+  end?: TokenEnd;
   refusal: { message: string; invalid?: string[] } | null;
 }) {
   const chosen = (name: string, value: string) => ({
@@ -78,6 +92,12 @@ function Fields({
         autoComplete="off"
         maxLength={TOKEN_NAME_MAX_LENGTH}
         required
+      />
+      <ExpiryField
+        value={shown.expiry![0]!}
+        until={shown.until![0]}
+        {...{ today, end }}
+        error={expiryError(refusal)}
       />
       <AccessFields {...{ shown, refusal }} workspaceAgent />
       <fieldset className="group/scope border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
@@ -108,7 +128,7 @@ function Fields({
         {scopeRefused && <Notice tone="error">{refusal!.message}</Notice>}
       </fieldset>
       <LimitFields {...{ shown, most, stored, refusal }} />
-      {refusal && !scopeRefused && !levelsRefused && (
+      {refusal && !scopeRefused && !levelsRefused && !expiryError(refusal) && (
         <div id="token-error">
           <Notice tone="error">{refusal.message}</Notice>
         </div>
@@ -127,10 +147,15 @@ function Hidden({ workspaceId, agentId }: Shared) {
 }
 
 export function CreateAgentTokenForm(props: Shared) {
-  const { places, most, onDone } = props;
+  const { places, most, today, onDone } = props;
   const [state, action, pending] = useActionState(createTokenAction, null);
   const { shown, form } = useDraft(
-    { ...EMPTY, ...accessValues(NEW_ACCESS), scope: ["all"] },
+    {
+      ...EMPTY,
+      expiry: [DEFAULT_TOKEN_EXPIRY as string],
+      ...accessValues(NEW_ACCESS),
+      scope: ["all"],
+    },
     {
       answer: state,
       unsaved:
@@ -161,7 +186,7 @@ export function CreateAgentTokenForm(props: Shared) {
   return (
     <form {...form} action={action} className="flex flex-col gap-4">
       <Hidden {...props} />
-      <Fields {...{ shown, places, most }} refusal={state} />
+      <Fields {...{ shown, places, most, today }} refusal={state} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={onDone}>Abbrechen</Button>
         <SubmitButton busy={pending}>Anlegen</SubmitButton>
@@ -174,6 +199,7 @@ function valuesOf(token: TokenSettings): Values {
   return {
     ...EMPTY,
     name: [token.name],
+    expiry: ["keep"],
     ...accessValues(token),
     scope: [token.followsAgent ? "all" : "some"],
     place: token.places.map(({ id }) => id),
@@ -189,7 +215,7 @@ function valuesOf(token: TokenSettings): Values {
 export function EditAgentTokenForm(
   props: Shared & { token: TokenSettings; onSaved: () => void },
 ) {
-  const { token, places, most, onDone, onSaved } = props;
+  const { token, places, most, today, onDone, onSaved } = props;
   const [state, action, pending] = useActionState(
     async (_previous: TokenState, data: FormData) => {
       const refused = await changeTokenAction(data);
@@ -227,7 +253,8 @@ export function EditAgentTokenForm(
         <input type="hidden" name="tokenId" value={token.id} />
         <input type="hidden" name="version" value={token.version} />
         <Fields
-          {...{ shown, most }}
+          {...{ shown, most, today }}
+          end={token.end}
           places={offered}
           stored={token.limits}
           refusal={refused && !refused.gains ? refused : null}

@@ -22,6 +22,7 @@ import {
 import { gainKey } from "@/lib/tokens/gains";
 import {
   enteredAccess,
+  enteredExpiry,
   enteredIn,
   enteredLimits,
 } from "../../../../konto/tokens/form-values";
@@ -139,6 +140,7 @@ const TOKEN_MESSAGES: Record<
   ...REFUSALS,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
+  invalid_expiry: "Wähle ein Ablaufdatum, das heute ist oder später liegt.",
   invalid_levels: "Die Stufe eines Bereichs gibt es nicht. Lade die Seite neu.",
   no_access: "Gib dem Token in mindestens einem Bereich Zugriff.",
   invalid_limits:
@@ -146,7 +148,7 @@ const TOKEN_MESSAGES: Record<
   invalid_scope:
     "Die Auswahl enthält einen Ort, an dem der Agent keine Rolle mehr hat. Lade die Seite neu.",
   beyond_rights:
-    "An einem Ort darfst du weniger als der Agent. Wähle den Ort ab oder bitte einen Owner darum.",
+    "An einem Ort darfst du oder wer das Token erstellt hat weniger als der Agent. Wähle den Ort ab oder bitte einen Owner um ein neues Token.",
   agent_not_found: GONE,
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
@@ -158,6 +160,7 @@ const TOKEN_MESSAGES: Record<
 function readToken(form: FormData): AgentTokenInput {
   return {
     name: String(form.get("name") ?? ""),
+    expiry: enteredExpiry(form),
     ...enteredAccess(form),
     // The boxes stay ticked behind "all"; they are hidden then and do not count.
     placeIds:
@@ -178,7 +181,10 @@ const refusalOf = (
       ? ["scope"]
       : status === "no_access" || status === "invalid_levels"
         ? ["levels"]
-        : undefined),
+        : status === "invalid_expiry" ||
+            (status === "limit_reached" && form.has("tokenId"))
+          ? ["expiry"]
+          : undefined),
   entered: enteredIn(form),
 });
 

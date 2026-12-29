@@ -3,7 +3,7 @@
 --
 -- Such a token names every place that it reaches. It reaches one only as long as whoever created it (issued_by) held
 -- every right of the agent there when the token got the place, and again whenever the role of the agent there got
--- stronger. Whoever extends the token needs these rights as well.
+-- stronger. Whoever extends the token needs these rights as well, and a later end counts as more too.
 --
 -- So a role in another place adds that place only to the tokens whose creator has the rights there, and a stronger role
 -- takes the place out of all others. What becomes of the creator later, or of whoever is responsible, changes nothing:
@@ -62,7 +62,7 @@ DECLARE
   -- The levels and rights may only narrow without that look, which the condition below holds.
   harmless CONSTANT text[] := '{label,name,version,last_used_at,revoked_at,request_limit,change_limit,concurrency_limit,
                                 project_ids,follows_agent,read_only,issued_by,projects_level,knowledge_level,bases_level,
-                                can_delete,can_export,can_import}';
+                                can_delete,can_export,can_import,expires_at,expires_set_at}';
   ranked   CONSTANT text[] := '{none,read,comment,edit,manage}';
   acting   CONSTANT uuid := app.acting_account();
   judged   uuid[] := NEW.project_ids;
@@ -85,7 +85,8 @@ BEGIN
      AND array_position(ranked, NEW.projects_level) <= array_position(ranked, OLD.projects_level)
      AND array_position(ranked, NEW.knowledge_level) <= array_position(ranked, OLD.knowledge_level)
      AND array_position(ranked, NEW.bases_level) <= array_position(ranked, OLD.bases_level)
-     AND NEW.can_delete <= OLD.can_delete AND NEW.can_export <= OLD.can_export AND NEW.can_import <= OLD.can_import THEN
+     AND NEW.can_delete <= OLD.can_delete AND NEW.can_export <= OLD.can_export AND NEW.can_import <= OLD.can_import
+     AND COALESCE(NEW.expires_at, 'infinity') <= COALESCE(OLD.expires_at, 'infinity') THEN
     judged := ARRAY(SELECT unnest(NEW.project_ids) EXCEPT SELECT unnest(OLD.project_ids));
   END IF;
   IF EXISTS (SELECT 1 FROM unnest(judged) p (id)
@@ -240,3 +241,47 @@ CREATE TRIGGER role_permission_agent_tokens AFTER INSERT ON app.role_permission
 
 REVOKE EXECUTE ON FUNCTION app.holds_rights_of_agent(uuid, uuid, uuid), app.check_agent_token(),
   app.fit_agent_tokens(uuid, uuid, boolean), app.follow_agent_role() FROM PUBLIC;
+
+-- ------------------------------------------------------------------------------------- before a token ends
+
+-- As before (V202612291527) for the token of a person. The virtual account of an agent reads nothing, so whoever manages
+-- the agent is told.
+CREATE OR REPLACE FUNCTION app.tell_token_expiry(moment timestamptz) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM app.only_for_worker();
+  WITH due AS (
+    SELECT t.id, t.expires_at FROM app.api_token t
+      JOIN app.auth_user u ON u.id = t.user_id AND u.locked_at IS NULL AND u.deleted_at IS NULL
+     WHERE app.token_is_live(t.revoked_at, t.expires_at) AND t.expires_at > moment
+       AND t.expires_at <= moment + CASE WHEN t.expires_at - t.expires_set_at <= interval '169 hours'
+                                         THEN interval '24 hours' ELSE interval '168 hours' END
+  ), fresh AS (
+    INSERT INTO app.token_expiry_told (token_id, expires_at)
+    SELECT d.id, d.expires_at FROM due d ORDER BY d.id
+    ON CONFLICT DO NOTHING
+    RETURNING token_id, expires_at
+  )
+  INSERT INTO app.notification (account_id, event, events, api_token_id, token_expires_at, created_at)
+  SELECT who.id, 'token_expiry', ARRAY['token_expiry'], t.id, f.expires_at, moment
+    FROM fresh f JOIN app.api_token t ON t.id = f.token_id
+    JOIN app.agent a ON a.id = t.agent_id
+   CROSS JOIN LATERAL (
+     SELECT t.user_id AS id WHERE a.workspace_id IS NULL
+     UNION ALL
+     SELECT m.user_id FROM app.workspace_member m JOIN app.auth_user u ON u.id = m.user_id
+      WHERE m.workspace_id = a.workspace_id AND app.role_has_permission(m.role_id, 'members.manage')
+        AND u.locked_at IS NULL AND NOT app.is_workspace_deleted(a.workspace_id)
+        AND EXISTS (SELECT 1 FROM app.auth_two_factor f2 WHERE f2.user_id = u.id AND f2.verified)) who
+   ORDER BY who.id;
+END;
+$$;
+-- Not to somebody who manages the agent no longer.
+ALTER POLICY notification_token_expiry_select ON app.notification
+  USING (account_id = (SELECT app.acting_account()) AND (SELECT app.acting_token()) IS NULL
+         AND api_token_id IS NOT NULL AND EXISTS (SELECT 1 FROM app.api_token t WHERE t.id = api_token_id));
+ALTER POLICY notification_token_expiry_update ON app.notification
+  USING (account_id = (SELECT app.acting_account()) AND (SELECT app.acting_token()) IS NULL
+         AND api_token_id IS NOT NULL AND EXISTS (SELECT 1 FROM app.api_token t WHERE t.id = api_token_id));
