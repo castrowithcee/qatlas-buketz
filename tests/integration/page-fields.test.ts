@@ -566,6 +566,157 @@ describe("a page that goes elsewhere", () => {
   });
 });
 
+describe("the search", () => {
+  type Hit = {
+    id: string;
+    title: string;
+    section: { id: string; text: string } | null;
+    excerpt: { text: string } | null;
+  };
+  const find = async (q: string, who?: Who, more = "") =>
+    (
+      await get<Listing<Hit>>(
+        `/search?q=${encodeURIComponent(q)}&workspace=${ws.own}${more}`,
+        who,
+      )
+    ).data;
+  const found = async (q: string, who?: Who, more?: string) =>
+    (await find(q, who, more)).map(({ id }) => id);
+
+  it("finds a page by values of every type, where the page is seen", async () => {
+    const [option, several] = [randomUUID(), randomUUID()];
+    const choice = newField("single_select", "Vogel", project, {
+      [option]: "Zebrafink",
+    });
+    const choices = newField("multi_select", "Vögel", null, {
+      [several]: "Rohrdommel",
+    });
+    const page = await create({
+      ...{ [field.text]: "Kesselflicker am Werk", [field.number]: 48213.5 },
+      ...{ [field.date]: "1987-03-17", [field.checkbox]: true },
+      ...{ [choice]: option, [choices]: [several] },
+      [field.person]: ids.leaver,
+    });
+    const words = [
+      ...["Kesselflicker", '"am Werk"', "48213,5", "48213.5", "17.03.1987"],
+      ...["Zebrafink", "Rohrdommel"],
+    ];
+    for (const word of words) {
+      expect(await found(word), word).toEqual([page.id]);
+      for (const who of ["plain", "owner", "outsider"] as const) {
+        expect(await found(word, who), `${who} ${word}`).toEqual([]);
+      }
+    }
+    expect(await found("Konto leaver", "manager", "&kind=page")).toContain(
+      page.id,
+    );
+    expect((await find("Zebrafink"))[0]).toMatchObject({
+      section: { id: "customFields", text: "Eigenschaften" },
+    });
+
+    // Another name of an option, and a value that goes.
+    sql(
+      `UPDATE app.field_option SET name = 'Goldammer' WHERE id = '${option}'`,
+    );
+    expect(await found("Goldammer")).toEqual([page.id]);
+    expect(await found("Zebrafink")).toEqual([]);
+    const next = await changed(page, { [field.text]: null });
+    expect(await found("Kesselflicker")).toEqual([]);
+
+    // The field stays behind, its value does not, and nothing tells where it is from.
+    const moved = await move(next, { projectId: target });
+    const [hit] = await find("Goldammer", "plain");
+    expect(hit).toMatchObject({ id: page.id });
+    expect(JSON.stringify(hit)).not.toContain(project);
+    expect(await found("Goldammer", "member")).toEqual([]);
+
+    await ok(
+      await call("DELETE", `/pages/${page.id}`, "manager", undefined, {
+        "If-Match": `"${moved.version}"`,
+      }),
+    );
+    expect(await found("Goldammer")).toEqual([]);
+    expect(await found("Goldammer", "manager", "&state=deleted")).toEqual([
+      page.id,
+    ]);
+    for (const who of ["plain", "member"] as const) {
+      expect(await found("Goldammer", who, "&state=deleted")).toEqual([]);
+    }
+  });
+
+  it("does not find a page by them for whoever only has a share of it", async () => {
+    const page = await create(
+      { [field.text]: "Scherenschleifer" },
+      { title: "Nachtigall", content: "Buchfink" },
+    );
+    admin(`INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id)
+  VALUES ('${randomUUID()}', '${page.id}', '${project}', '${ws.own}', '${ids.plain}', ${role("project_viewer")});`);
+    await waitFor(
+      () => found("Buchfink", "plain"),
+      (hits) => hits.length === 1,
+      60_000,
+      200,
+    );
+    expect(await found("Scherenschleifer")).toEqual([page.id]);
+    expect(await found("Scherenschleifer", "plain")).toEqual([]);
+    expect(await found("contains:cherenschleif", "plain")).toEqual([]);
+    // Nor does it tell that there is one.
+    for (const q of [
+      "Nachtigall !Scherenschleifer",
+      "Nachtigall | Scherenschleifer",
+    ]) {
+      const hits = await find(q, "plain");
+      expect(hits, q).toMatchObject([{ id: page.id, title: "Nachtigall" }]);
+      expect(JSON.stringify(hits)).not.toContain("Scherenschleifer");
+    }
+  });
+});
+
+describe("the exports", () => {
+  it("name the values, also of a field the page has left behind", async () => {
+    const page = await create({
+      ...{ [own]: inner, [field.person]: ids.leaver },
+      ...{ [field.multi_select]: [one, two], [field.checkbox]: false },
+    });
+    await move(page, { projectId: target });
+    const markdown = await call("GET", `/pages/${page.id}/export`, "plain");
+    expect(markdown.status).toBe(200);
+    expect(await markdown.text()).toContain(`fields:
+  - name: "Eigenes"
+    type: "single_select"
+    value: "Intern"
+  - name: "Feld checkbox"
+    type: "checkbox"
+    value: false
+  - name: "Feld multi_select"
+    type: "multi_select"
+    value: ["Eins", "Zwei"]
+  - name: "Feld person"
+    type: "person"
+    value: "Konto leaver"
+---
+`);
+    const { pages } = await get<{
+      pages: (Page & {
+        formerFields: { id: string; name: string }[];
+        versions: { customFields: Values }[] | null;
+      })[];
+    }>(`/workspaces/${ws.own}/export`);
+    const found = pages.find(({ id }) => id === page.id)!;
+    expect(found.customFields).toEqual({
+      ...{ [own]: inner, [field.checkbox]: false },
+      [field.multi_select]: [one, two],
+      [field.person]: { id: ids.leaver, name: "Konto leaver" },
+    });
+    expect(found.formerFields).toEqual([
+      {
+        ...{ id: own, name: "Eigenes", type: "single_select" },
+        options: [{ id: inner, name: "Intern" }],
+      },
+    ]);
+  });
+});
+
 describe("the conversion of a field", () => {
   type Preview = {
     state: string;

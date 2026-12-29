@@ -1,7 +1,12 @@
 import type { PoolClient } from "pg";
+import {
+  selectSelectableFields,
+  type FieldValues,
+  type SelectableField,
+} from "@/lib/fields";
 import { FILE_WITH_VERSION } from "@/lib/files/shown";
 import { legacyLabelsSql, typeSql } from "@/lib/pages/page-types";
-import { PAGE_LABEL_IDS, isPageOf } from "@/lib/pages/read";
+import { PAGE_FIELD_VALUES, PAGE_LABEL_IDS, isPageOf } from "@/lib/pages/read";
 import type { PageLinks } from "./analyze";
 import {
   compareFile,
@@ -17,6 +22,12 @@ import {
   type UnresolvedLink,
   type WrittenPage,
 } from "./compare";
+import {
+  mapFields,
+  wantedFields,
+  type DroppedField,
+  type SourceField,
+} from "./fields";
 import {
   PageImportFailure,
   whileCurrent,
@@ -43,7 +54,9 @@ type Context = {
   labels: ReadonlyMap<string, string | null>;
   /** Deprecated: for pages that would get none. */
   defaultLabel: string | null;
-  /** Whether the labels were decided before. */
+  /** Those that the pages of the place can get values of. */
+  fields: SelectableField[];
+  /** Whether the labels and the values of fields were decided before. */
   isDecided: boolean;
   standings: ReadonlyMap<number, Standing>;
   /** Pages and files of the collection by their key in a link. */
@@ -60,6 +73,10 @@ type StoredItem = {
   /** Those of the last preview, and its page type. */
   labels: string[] | null;
   type: string | null;
+  sourceFields: SourceField[] | null;
+  /** Likewise those of the last preview. */
+  customFields: FieldValues | null;
+  droppedFields: DroppedField[] | null;
   hasError: boolean;
   noteCount: number;
   links: PageLinks | null;
@@ -70,6 +87,7 @@ export type CurrentObject = {
   title: string;
   version: number;
   labels: string[];
+  customFields: FieldValues;
   /** Deprecated, see page-types.ts. */
   type: string | null;
   parentId: string | null;
@@ -88,6 +106,10 @@ export type ComparedItem = {
   current: CurrentObject | undefined;
   /** Those it gets, null for a file and when the source says nothing about them. */
   labels: string[] | null;
+  /** The values it gets by field id, null for one to empty. Null when the source says nothing about any. */
+  customFields: FieldValues | null;
+  /** What of the values has no counterpart. */
+  droppedFields: DroppedField[];
   changes: Difference[];
   /** Whether it is a page that still waits for the content of an interrupted import. */
   isUnfilled: boolean;
@@ -160,6 +182,7 @@ const prepare = (
         ).map(({ source, target }) => [source, target]),
       ),
       defaultLabel,
+      fields: isExecuted ? [] : await selectSelectableFields(client, place),
       isDecided: isExecuted,
       standings: standingsOf(
         rows.map(({ knownId, trashed, ...row }) => ({
@@ -187,7 +210,8 @@ const selectItems = async (
     await client.query<StoredItem>(
       `SELECT t.number, t.kind, t.parent_number AS parent, t.title, t.sha256,
               ${SOURCE_LABELS_SQL} AS "sourceLabels", ${RESULT_LABELS_SQL} AS labels,
-              t.result->>'type' AS type,
+              t.result->>'type' AS type, t.source_fields AS "sourceFields",
+              t.result->'customFields' AS "customFields", t.result->'droppedFields' AS "droppedFields",
               t.error IS NOT NULL AS "hasError",
               COALESCE(jsonb_array_length(t.notes->'items')
                        + (t.notes->>'omitted')::integer, 0) AS "noteCount",
@@ -197,6 +221,7 @@ const selectItems = async (
                 'labels', ARRAY(SELECT l.id FROM label l
                                  WHERE l.id = ANY (COALESCE(o.label_ids, ${legacyLabelsSql("o.type_id")}))
                                  ORDER BY l.id),
+                'customFields', o.field_values,
                 'revision', o.revision, 'sha256', o.sha256, 'links', o.links) END AS written
          FROM page_import_item t
          LEFT JOIN page_import_origin o
@@ -215,13 +240,14 @@ export async function selectCurrent(
   const pages = await client.query<CurrentObject>(
     `SELECT p.id, p.title, p.version, ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type, p.parent_id AS "parentId",
             ARRAY(SELECT x.label_id FROM page_label x WHERE x.page_id = p.id ORDER BY 1)::text[] AS labels,
+            ${PAGE_FIELD_VALUES} AS "customFields",
             h.revision, NULL AS sha256
        FROM page p JOIN page_head h ON h.page_id = p.id WHERE p.id = ANY ($1::uuid[])`,
     [ids],
   );
   const files = await client.query<CurrentObject>(
     `SELECT f.id, v.name AS title, v.number AS version, NULL AS type, NULL AS "parentId",
-            '{}'::text[] AS labels,
+            '{}'::text[] AS labels, '{}'::json AS "customFields",
             NULL::integer AS revision, v.sha256
        FROM ${FILE_WITH_VERSION} WHERE f.id = ANY ($1::uuid[])`,
     [ids],
@@ -258,7 +284,8 @@ async function comparePart(
   };
 
   return items.map((item): ComparedItem => {
-    const { number, kind, links, written, hasError, sourceLabels } = item;
+    const { number, kind, links, written, hasError } = item;
+    const { sourceLabels, sourceFields } = item;
     const standing = standings.get(number)!;
     const objectId = idOf(number);
     const now = objectId === null ? undefined : current.get(objectId);
@@ -268,6 +295,15 @@ async function comparePart(
         : context.isDecided
           ? item.labels
           : labelsFor(sourceLabels, context);
+    const mapped =
+      sourceFields && !context.isDecided
+        ? mapFields(sourceFields, context.fields)
+        : null;
+    const customFields = mapped
+      ? wantedFields(mapped, now?.customFields ?? {}, context.fields)
+      : context.isDecided
+        ? item.customFields
+        : null;
     const above =
       item.parent === null ? undefined : standings.get(item.parent)!;
     let changes: Difference[] = [];
@@ -278,6 +314,7 @@ async function comparePart(
               {
                 title: item.title,
                 labels,
+                customFields,
                 sha256: item.sha256,
                 parentId: above
                   ? "id" in above
@@ -310,6 +347,11 @@ async function comparePart(
       objectId,
       current: now,
       labels,
+      customFields,
+      droppedFields:
+        mapped?.dropped ??
+        (context.isDecided ? item.droppedFields : null) ??
+        [],
       changes,
       isUnfilled:
         kind === "page" &&

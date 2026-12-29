@@ -221,6 +221,8 @@ type PageInput = {
   type?: string;
   /** Without them it is an archive from before pages had labels. */
   labels?: string[];
+  /** Without them likewise, for custom fields. */
+  fields?: PageArchiveManifest["pages"][number]["fields"];
 };
 type FileInput = { name: string; content: Buffer | string; origin?: string };
 type Entries = Record<string, string | Buffer>;
@@ -241,7 +243,8 @@ function archiveOf(
     exportedAt: new Date().toISOString(),
     source: { kind: "tree", title: pages[0]!.title },
     pages: pages.map((page, i) => {
-      const { title, parent, content = [], origin, type, labels } = page;
+      const { title, parent, content = [], origin, type } = page;
+      const { labels, fields } = page;
       const id = `page-${i + 1}`;
       entries[`pages/${id}/content.json`] = JSON.stringify({
         formatVersion: 1,
@@ -259,6 +262,7 @@ function archiveOf(
         title,
         type: type ?? "Plan",
         ...(labels && { labels }),
+        ...(fields && { fields }),
         content: `pages/${id}/content.json`,
         markdown: `pages/${id}/page.md`,
         html: `pages/${id}/page.html`,
@@ -630,6 +634,237 @@ describe("the labels of an archive", () => {
     own = await step(own, "preview");
     await execute(own);
     expect(labelsOf("Zugeordnet")).toBe("Team");
+  });
+});
+
+describe("the values of custom fields in an archive", () => {
+  type FieldInput = NonNullable<PageInput["fields"]>[number];
+  const place = `projects/${project.labels}`;
+  const fields = {
+    date: randomUUID(),
+    choice: randomUUID(),
+    several: randomUUID(),
+    person: randomUUID(),
+    own: randomUUID(),
+    elsewhere: randomUUID(),
+    archived: randomUUID(),
+  };
+  const [high, low, gone] = [randomUUID(), randomUUID(), randomUUID()];
+  const [near, far] = [randomUUID(), randomUUID()];
+  const value = (
+    name: string,
+    type: string,
+    value: FieldInput["value"],
+  ): FieldInput => ({ name, type, value });
+  const valuesOf = async (id: string) =>
+    ok<{ version: number; customFields: Record<string, unknown> }>(
+      await send("GET", `/pages/${id}`),
+    );
+  type Preview = {
+    outcome: string;
+    objectId: string | null;
+    customFields: Record<string, unknown> | null;
+    droppedFields: { name: string; reason: string; options: string[] }[];
+    changes: { field: string; changedInBuketz: boolean }[];
+  };
+  const previewOf = async ({ id }: Import) =>
+    (
+      await ok<Listed<Preview>>(
+        await send(
+          "GET",
+          `${path(id)}/preview?fields=outcome,objectId,customFields,droppedFields,changes`,
+        ),
+      )
+    ).data[0]!;
+  const counted = () =>
+    sql(`SELECT (SELECT count(*) FROM app.field_definition WHERE workspace_id = '${ws.own}')
+      || ' ' || (SELECT count(*) FROM app.field_option WHERE workspace_id = '${ws.own}')`);
+
+  beforeAll(() => {
+    const field = (
+      id: string,
+      name: string,
+      type: string,
+      of: string | null = null,
+      archived = false,
+    ) =>
+      `('${id}', '${ws.own}', ${of ? `'${of}'` : "NULL"}, '${name}', '${type}', ${archived})`;
+    const option = (id: string, of: string, name: string, active = true) =>
+      `('${id}', '${ws.own}', '${of}', '${name}', 'gray', 1, ${active})`;
+    admin(`INSERT INTO app.field_definition (id, workspace_id, project_id, name, type, archived) VALUES
+  ${[
+    field(fields.date, "Gültig ab", "date"),
+    field(fields.choice, "Stufe", "single_select"),
+    field(fields.several, "Orte", "multi_select"),
+    field(fields.person, "Freigegeben von", "person"),
+    field(fields.own, "Nur hier", "text", project.labels),
+    field(fields.elsewhere, "Nur dort", "text", project.copy),
+    field(fields.archived, "Alt", "text", null, true),
+  ].join(",")};
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position, active) VALUES
+  ${[
+    option(high, fields.choice, "Hoch"),
+    option(low, fields.choice, "Tief"),
+    option(gone, fields.choice, "Weg", false),
+    option(near, fields.several, "Nah"),
+    option(far, fields.several, "Fern"),
+  ].join(",")};`);
+  });
+
+  it("go to the fields and options of the same name, and nothing new comes for the others", async () => {
+    const before = counted();
+    const own = await prepare(
+      archiveOf([
+        {
+          title: "Werte",
+          labels: [],
+          fields: [
+            value("gültig ab", "date", "2026-03-17"),
+            value("Stufe", "single_select", "Hoch"),
+            value("Orte", "multi_select", ["Fern", "Nirgends", "Nah"]),
+            value("Nur hier", "text", "da"),
+            value("Nur dort", "text", "x"),
+            value("Alt", "text", "x"),
+            value("Stufe", "text", "Hoch"),
+            value("Freigegeben von", "person", null),
+            value("Von morgen", "later", 1),
+          ],
+        },
+      ]),
+      place,
+    );
+    expect(own.summary).toMatchObject({ unmappedFields: 1 });
+    const customFields = {
+      [fields.date]: "2026-03-17",
+      [fields.choice]: high,
+      [fields.several]: [far, near],
+      [fields.own]: "da",
+    };
+    const { droppedFields, ...item } = await previewOf(own);
+    expect(item).toMatchObject({ outcome: "new", customFields });
+    expect(droppedFields.map(({ name, reason }) => [name, reason])).toEqual([
+      ["Orte", "no_option"],
+      ["Nur dort", "no_field"],
+      ["Alt", "no_field"],
+      ["Stufe", "no_field"],
+      ["Freigegeben von", "person"],
+      ["Von morgen", "no_field"],
+    ]);
+    expect(droppedFields[0]!.options).toEqual(["Nirgends"]);
+
+    const done = await execute(own);
+    expect(done.execution).toMatchObject({ created: 1, problems: 0 });
+    expect(done.reconciliation).toMatchObject({ pages: { different: 0 } });
+    const id = (await itemsOf(done, "execution")).get("Werte")!.objectId!;
+    expect((await valuesOf(id)).customFields).toEqual(customFields);
+    expect(counted()).toBe(before);
+  });
+
+  it("go out without people, and come in again without a difference", async () => {
+    const { id } = await ok<{ id: string }>(
+      await send("POST", `/${place}/pages`, "manager", {
+        title: "Hinaus",
+        customFields: {
+          ...{ [fields.date]: "2026-01-01", [fields.choice]: low },
+          ...{ [fields.person]: ids.colleague, [fields.own]: 'a: "b"\n---' },
+        },
+      }),
+      201,
+    );
+    const out = await exported(`/pages/${id}/export/archive`);
+    expect(out.manifest.pages[0]!.fields).toEqual([
+      value("Freigegeben von", "person", null),
+      value("Gültig ab", "date", "2026-01-01"),
+      value("Nur hier", "text", 'a: "b"\n---'),
+      value("Stufe", "single_select", "Tief"),
+    ]);
+    const markdown = out.entries.get("pages/page-1/page.md")!.toString();
+    expect(markdown).toContain('  - name: "Stufe"');
+    expect(markdown + JSON.stringify(out.manifest)).not.toContain(
+      ids.colleague,
+    );
+    const done = await execute(await prepare(out.archive, place));
+    const copy = (await itemsOf(done, "execution")).get("Hinaus")!.objectId!;
+    expect((await valuesOf(copy)).customFields).toEqual({
+      ...{ [fields.date]: "2026-01-01", [fields.choice]: low },
+      [fields.own]: 'a: "b"\n---',
+    });
+    const again = await prepare(out.archive, place);
+    expect(again.summary).toMatchObject({ pages: { same: 1, different: 0 } });
+  });
+
+  it("overwrite what the archive tells of, and an older archive tells of none", async () => {
+    const origin = randomUUID();
+    const page = (more: Partial<PageInput>) =>
+      archiveOf([{ title: "Wieder", origin, labels: [], ...more }]);
+    const start = page({
+      fields: [
+        value("Gültig ab", "date", "2026-01-01"),
+        value("Freigegeben von", "person", null),
+      ],
+    });
+    const done = await execute(await prepare(start, place));
+    const id = (await itemsOf(done, "execution")).get("Wieder")!.objectId!;
+    await ok(
+      await send("PATCH", `/pages/${id}`, "editor", {
+        version: (await valuesOf(id)).version,
+        customFields: {
+          ...{ [fields.date]: "2026-02-02", [fields.own]: "dazu" },
+          [fields.person]: ids.colleague,
+        },
+      }),
+    );
+
+    expect(await previewOf(await prepare(page({}), place))).toMatchObject({
+      ...{ outcome: "same", customFields: null, droppedFields: [] },
+    });
+    const own = await prepare(start, place, "manager");
+    const { data } = await ok<Listed<Preview>>(
+      await send(
+        "GET",
+        `${path(own.id)}/preview?fields=outcome,changes`,
+        "manager",
+      ),
+    );
+    expect(data).toMatchObject([
+      {
+        outcome: "different",
+        changes: [{ field: "customFields", changedInBuketz: true }],
+      },
+    ]);
+    // The person stays: the archive does not say who it was.
+    const written = await execute(own, "manager", "different");
+    expect(written.execution).toMatchObject({ overwritten: 1, problems: 0 });
+    expect((await valuesOf(id)).customFields).toEqual({
+      ...{ [fields.date]: "2026-01-01", [fields.person]: ids.colleague },
+    });
+  });
+
+  it("do not come where they can no longer be chosen since the preview", async () => {
+    const own = await prepare(
+      archiveOf([
+        {
+          title: "Inzwischen",
+          labels: [],
+          fields: [
+            value("Stufe", "single_select", "Tief"),
+            value("Nur hier", "text", "bleibt"),
+          ],
+        },
+      ]),
+      place,
+    );
+    sql(`UPDATE app.field_option SET active = false WHERE id = '${low}'`);
+    const done = await execute(own);
+    sql(`UPDATE app.field_option SET active = true WHERE id = '${low}'`);
+    const item = (await itemsOf(done, "execution")).get("Inzwischen")!;
+    expect(item).toMatchObject({
+      result: "created",
+      problems: [{ code: "invalid_value", field: "customFields" }],
+    });
+    expect((await valuesOf(item.objectId!)).customFields).toEqual({
+      [fields.own]: "bleibt",
+    });
   });
 });
 

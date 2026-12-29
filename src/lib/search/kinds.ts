@@ -2,7 +2,8 @@
  * The kinds of objects that can be found. Each one registers in the database (app.search_kind and
  * app.search_source_<kind>, see the migration of the search), the names here have to be the same. A
  * kind with a trash registers that there as well (app.search_kind.has_trash and
- * app.search_trash_source_<kind>).
+ * app.search_trash_source_<kind>). Only there is shared_page: the entry of a page with values of fields for whoever only
+ * has a share of it, which the search gives as a page.
  */
 export const SEARCH_KINDS = [
   "task",

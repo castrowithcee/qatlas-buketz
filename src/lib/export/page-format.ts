@@ -36,6 +36,10 @@ export const PAGE_ARCHIVE_MISSING = [
   "unavailable",
 ] as const;
 
+/** The database stores no other. */
+const storable = z
+  .string()
+  .refine((text) => !text.includes("\0") && text.isWellFormed());
 const pageId = z.string().regex(/^page-[1-9]\d{0,6}$/);
 const fileId = z.string().regex(/^file-[1-9]\d{0,6}$/);
 const pagePath = (name: string) =>
@@ -62,6 +66,27 @@ export const pageArchiveManifestSchema = z.object({
       type: z.string(),
       /** Names of the labels. Missing in archives from before pages had labels, only then type counts. */
       labels: z.array(z.string()).optional(),
+      /**
+       * The values of the custom fields. Missing in archives from before pages had them, and only then the archive says
+       * nothing about them. An option is its name, several are a list.
+       */
+      fields: z
+        .array(
+          z.object({
+            name: storable,
+            /** Not only those of today: a type that comes later must not make the archive unreadable. */
+            type: storable,
+            /** null: there is one, but the archive leaves it out, as it does with every person. */
+            value: z.union([
+              storable,
+              z.number(),
+              z.boolean(),
+              z.array(storable),
+              z.null(),
+            ]),
+          }),
+        )
+        .optional(),
       /** null: the stored content is broken, markdown and html are null then too. */
       content: pagePath("content\\.json").nullable(),
       /** Also null when the content is of a newer block format. */

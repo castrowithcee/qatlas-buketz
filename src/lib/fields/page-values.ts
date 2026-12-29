@@ -25,7 +25,7 @@ type Client = Pick<PoolClient, "query">;
  * Shows the queries in fn the fields that these pages have values of, also one of a project that the actor does not
  * see, as far as it sees the page. fn must not pass on the project of a field.
  */
-async function withPageFields<T>(
+export async function withPageFields<T>(
   client: Client,
   pageIds: string[],
   fn: () => Promise<T>,
@@ -238,6 +238,73 @@ export async function selectUnselectableFields(
                      WHERE v.definition_id = f.id AND p.id = ANY ($1::uuid[]) AND p.place_id = f.project_id)
       ORDER BY lower(f.name), f.id`,
     [pageIds, targetId],
+  );
+  return rows;
+}
+
+/** A value with the names of the options and of the person in the place of their ids. */
+export type NamedFieldValue = {
+  name: string;
+  type: FieldType;
+  value: FieldValue;
+};
+
+/** The values of these pages by the id of the page, ordered by the name of the field. A page without any is left out. */
+export async function selectNamedValues(
+  client: Client,
+  pageIds: string[],
+): Promise<Map<string, NamedFieldValue[]>> {
+  const { rows } = await withPageFields(client, pageIds, () =>
+    client.query<{ pageId: string; values: NamedFieldValue[] }>(
+      `SELECT v.page_id AS "pageId", json_agg(json_build_object('name', f.name, 'type', f.type, 'value',
+                CASE f.type
+                  WHEN 'single_select' THEN (
+                    SELECT to_json(o.name) FROM field_option o WHERE o.id = v.option_id)
+                  WHEN 'multi_select' THEN (
+                    SELECT json_agg(o.name ORDER BY o.position, o.id)
+                      FROM field_option o WHERE o.definition_id = f.id AND o.id = ANY (v.option_ids))
+                  WHEN 'person' THEN (SELECT to_json(u.name) FROM auth_user u WHERE u.id = v.account_id)
+                  ELSE COALESCE(to_json(v.text_value), to_json(v.number_value), to_json(v.date_value),
+                                to_json(v.boolean_value)) END)
+                ORDER BY lower(f.name), f.id) AS values
+         FROM field_value v JOIN field_definition f ON f.id = v.definition_id
+        WHERE v.page_id = ANY ($1::uuid[])
+        GROUP BY v.page_id`,
+      [pageIds],
+    ),
+  );
+  return new Map(rows.map(({ pageId, values }) => [pageId, values]));
+}
+
+/** The values of one page, empty when the actor does not see it. */
+export const listNamedPageValues = (
+  actor: Actor,
+  pageId: string,
+): Promise<NamedFieldValue[]> =>
+  withActingAccount(
+    actor,
+    async (client) =>
+      (await selectNamedValues(client, [pageId])).get(pageId) ?? [],
+  );
+
+/** A field that a page can get a new value of, with the options that can be chosen. */
+export type SelectableField = Pick<PageField, "id" | "name" | "type"> & {
+  options: { id: string; name: string }[];
+};
+
+/** Those of all pages in the place. */
+export async function selectSelectableFields(
+  client: Client,
+  { workspaceId, placeId }: Pick<PageValuesAt, "workspaceId" | "placeId">,
+): Promise<SelectableField[]> {
+  const { rows } = await client.query<SelectableField>(
+    `SELECT f.id, f.name, f.type,
+            (SELECT COALESCE(json_agg(json_build_object('id', o.id, 'name', o.name) ORDER BY o.position, o.id), '[]'::json)
+               FROM field_option o WHERE o.definition_id = f.id AND o.active) AS options
+       FROM field_definition f
+      WHERE f.workspace_id = $1 AND NOT f.archived AND ${IS_OF_PLACE}
+      ORDER BY lower(f.name), f.id`,
+    [workspaceId, placeId],
   );
   return rows;
 }

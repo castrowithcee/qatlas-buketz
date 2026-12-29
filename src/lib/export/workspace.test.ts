@@ -263,6 +263,8 @@ const pageOf = (n: number, place: object) => ({
   title: `S${n}`,
   labels: [id(9)],
   type: id(9),
+  customFields: { [id(6)]: person, [id(8)]: ["a"] },
+  formerFields: [{ id: id(8), name: "Alt", type: "multi_select", options: [] }],
   protection: "none",
   links: [
     { direction: "incoming", origin: "description", kind: "task", id: id(20) },
@@ -305,6 +307,7 @@ vi.mock("@/lib/pages", () => ({
     title: "S",
     labels: [id(9)],
     type: id(9),
+    customFields: { [id(6)]: person },
     reason: "automatic",
     name: null,
     format: 1,

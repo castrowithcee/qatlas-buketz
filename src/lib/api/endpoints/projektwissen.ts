@@ -1129,7 +1129,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     right: "export",
     summary: "Download a page as a Markdown file",
     description:
-      "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
+      "Needs project.view in the place of the page. Title, type, labels, id and the values of the custom fields as front matter, then the current content.",
     params: pageParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },

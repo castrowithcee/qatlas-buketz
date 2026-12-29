@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import type { FieldValues } from "@/lib/fields";
 import {
   detectContentType,
   registerKeys,
@@ -21,6 +22,7 @@ import { EXECUTION_SHOWN_SQL } from "../job";
 import { nextPart, PART } from "../plan";
 import type { PreviewOutcome } from "../rules";
 import type { LinkTarget } from "./analyze";
+import { differingFields } from "./fields";
 import {
   isUnfilled,
   type Difference,
@@ -189,6 +191,8 @@ export type Item = {
   labels: string[] | null;
   /** Deprecated, what counts in such a preview. */
   type: string | null;
+  /** Null when the source says nothing about them. */
+  customFields: FieldValues | null;
   changes: Difference[];
   isUnfilled: boolean;
   blockedBy: PagePreviewItem["blockedBy"];
@@ -331,7 +335,8 @@ async function selectPart(
               'storageKey', c.storage_key, 'size', c.size, 'sha256', c.sha256) END AS content,
             t.symbol, CASE WHEN s.storage_key IS NOT NULL THEN json_build_object(
               'storageKey', s.storage_key, 'size', s.size, 'sha256', s.sha256) END AS "symbolImage",
-            t.outcome, t.result->'labels' AS labels, t.result->>'type' AS type, COALESCE(t.result->'changes', '[]') AS changes,
+            t.outcome, t.result->'labels' AS labels, t.result->>'type' AS type,
+            t.result->'customFields' AS "customFields", COALESCE(t.result->'changes', '[]') AS changes,
             COALESCE((t.result->>'isUnfilled')::boolean, false) AS "isUnfilled",
             t.result->>'blockedBy' AS "blockedBy", t.result->>'objectId' AS "objectId",
             t.result->>'parentId' AS "seenParentId", t.object_version AS version,
@@ -444,7 +449,7 @@ export async function selectOrigin(
             ARRAY(SELECT l.id FROM label l
                    WHERE l.id = ANY (COALESCE(o.label_ids, ${legacyLabelsSql("o.type_id")}))
                    ORDER BY l.id)::text[] AS labels,
-            parent_id AS "parentId", revision, sha256, links
+            field_values AS "customFields", parent_id AS "parentId", revision, sha256, links
        FROM page_import_origin o
       WHERE place_id = $1 AND source = $2 AND kind = $3 AND path = $4`,
     [place.placeId, place.source, kind, path],
@@ -547,6 +552,8 @@ async function addPage(
       title,
       labels: item.labels ?? undefined,
       type: item.type,
+      // What cannot be chosen any more since the preview stays out, and is told below.
+      copiedFields: item.customFields ?? undefined,
       parentId: parent.id,
     },
   );
@@ -564,8 +571,9 @@ async function addPage(
   // Without a checksum: that comes with the content.
   await client.query(
     `INSERT INTO page_import_origin
-       (workspace_id, place_id, source, kind, path, page_id, title, type_id, parent_id, revision, label_ids)
-     VALUES ($1, $2, $3, 'page', $4, $5, $6, $7, $8, $9, $10)`,
+       (workspace_id, place_id, source, kind, path, page_id, title, type_id, parent_id, revision, label_ids,
+        field_values)
+     VALUES ($1, $2, $3, 'page', $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       place.workspaceId,
       place.placeId,
@@ -577,6 +585,7 @@ async function addPage(
       parentId,
       revision,
       created.page.labels,
+      JSON.stringify(created.page.customFields),
     ],
   );
   if (item.symbol) {
@@ -588,17 +597,23 @@ async function addPage(
     executed: "created",
     version,
     revision,
-    problems: hasError ? [problem("content_error", "content")] : [],
+    problems: [
+      ...(hasError ? [problem("content_error", "content")] : []),
+      ...(differingFields(item.customFields ?? {}, created.page.customFields)
+        .length > 0
+        ? [problem("invalid_value", "customFields")]
+        : []),
+    ],
   };
 }
 
 export const updatePageOrigin = (
   { client, place }: Run,
   path: string,
-  written: Pick<WrittenPage, "title" | "labels" | "parentId">,
+  written: Pick<WrittenPage, "title" | "labels" | "customFields" | "parentId">,
 ) =>
   client.query(
-    `UPDATE page_import_origin SET title = $4, label_ids = $5::uuid[], parent_id = $6, updated_at = now(),
+    `UPDATE page_import_origin SET title = $4, label_ids = $5::uuid[], parent_id = $6, field_values = $7, updated_at = now(),
             type_id = ${typeSql("page_import_origin.workspace_id", "$5::uuid[]")}
       WHERE place_id = $1 AND source = $2 AND kind = 'page' AND path = $3`,
     [
@@ -608,6 +623,7 @@ export const updatePageOrigin = (
       written.title,
       written.labels,
       written.parentId,
+      JSON.stringify(written.customFields),
     ],
   );
 
@@ -738,6 +754,8 @@ export type PageExecutionItem = Pick<
   | "title"
   | "sourceLabels"
   | "labels"
+  | "customFields"
+  | "droppedFields"
   | "sourceType"
   | "type"
   | "error"

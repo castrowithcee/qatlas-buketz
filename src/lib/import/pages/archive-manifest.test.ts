@@ -60,6 +60,27 @@ describe("the manifest of an archive of pages", () => {
     });
   });
 
+  it("takes values of fields, also of a type it does not know", () => {
+    const withFields = (fields: unknown) =>
+      read(manifest({ pages: [{ ...page(1), fields }] }));
+    const fields = [
+      { name: "Gültig ab", type: "date", value: "2026-01-01" },
+      { name: "Wahl", type: "multi_select", value: ["a"] },
+      { name: "Von", type: "person", value: null },
+      { name: "Neu", type: "later", value: 1 },
+    ];
+    expect(withFields(fields)).toMatchObject({
+      status: "ok",
+      manifest: { pages: [{ fields }] },
+    });
+    for (const value of ["a\0", "\ud800", {}, [1]]) {
+      expect(withFields([{ name: "A", type: "text", value }])).toEqual({
+        status: "refused",
+        error: "archive_invalid",
+      });
+    }
+  });
+
   it.each([
     ["nothing readable", readManifest(Uint8Array.of(0xff, 0x7b))],
     ["another file of this name", read({ name: "App", icons: [] })],

@@ -120,6 +120,7 @@ async function readPages(
       title,
       type,
       labels,
+      fields,
       symbol,
     }: PageArchiveManifest["pages"][number],
     { json, ...read }: ArchivePage,
@@ -133,6 +134,7 @@ async function readPages(
     sha256: json === null ? null : contents.get(path)!.sha256,
     title: normalizePageTitle(title)!,
     labels: labelsOf(type, labels),
+    fields,
     symbol,
     ...read,
   });

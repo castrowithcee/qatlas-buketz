@@ -290,6 +290,25 @@ const exportedPageSchema = pageSchema
     }),
     ...placeShape,
     symbol: symbolField,
+    customFields: z.record(z.uuid(), valueWithPerson).meta({
+      description:
+        "Values of the custom fields by field id, also of archived ones. An account is an object with id and name, an option its id. A field that is missing here is empty.",
+    }),
+    formerFields: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: z.string(),
+          type: fieldSchema.shape.type,
+          options: z
+            .array(z.object({ id: z.uuid(), name: z.string() }))
+            .nullable(),
+        }),
+      )
+      .meta({
+        description:
+          "The fields in customFields that belong to a project the page has left, which the list of fields does not always hold. options is null for a type without options.",
+      }),
     links: z.array(linkSchema.omit({ title: true, shortId: true })).meta({
       description:
         "What the page is linked with, in both directions, as far as the account sees the other end. Those of the text follow a change of it after a few seconds.",
@@ -300,7 +319,13 @@ const exportedPageSchema = pageSchema
     ...contentShape,
     versions: z
       .array(
-        pageVersionSchema.omit({ customFields: true }).extend(contentShape),
+        pageVersionSchema.extend({
+          ...contentShape,
+          customFields: z.record(z.uuid(), valueWithPerson).meta({
+            description:
+              "The values that the page had, by field id. An account is an object with id and name, or its id alone for a field of a project the account does not see.",
+          }),
+        }),
       )
       .nullable()
       .meta({

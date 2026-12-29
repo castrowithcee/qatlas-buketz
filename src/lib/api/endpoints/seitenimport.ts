@@ -13,10 +13,12 @@ import {
   SOURCE_MAX_LENGTH,
   TYPE_MAX_LENGTH,
 } from "@/lib/import/pages/rules";
+import { DROPPED_FIELD_REASONS } from "@/lib/import/pages/fields";
 import { PREVIEW_OUTCOMES, RECONCILED_OUTCOMES } from "@/lib/import/rules";
 import { CONTENT_MAX_BYTES } from "@/lib/pages/rules";
 import { MAX_ENTRY_BYTES, MAX_INPUT_BYTES } from "@/lib/reader/protocol";
 import { versionField, type Endpoint } from "../contract";
+import { valueField } from "../custom-fields";
 import { listQuery } from "../query";
 import { teamspaceParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
@@ -162,6 +164,10 @@ export const pageImportSchema = z.object({
       unmappedTypes: z.int().meta({
         description:
           "Pages with a label without a counterpart, which is left out.",
+      }),
+      unmappedFields: z.int().optional().meta({
+        description:
+          "Pages with a value of a custom field without a counterpart, which is left out. See droppedFields in the preview. Missing in a preview from before pages had custom fields.",
       }),
     })
     .nullable()
@@ -347,6 +353,30 @@ const previewItemShape = {
     description:
       "Ids of the labels it gets. null for a file, and when the source says nothing about labels: a new page gets none then, and one that is there keeps its own.",
   }),
+  customFields: z.record(z.uuid(), valueField).nullable().meta({
+    description:
+      "Values of custom fields that a new page gets, or that one that is there gets instead of its own, by field id. null as a value: the field is emptied. Fields and options of an archive of pages go to those of the same name, a field also needs the same type, and a page can have those of the workspace and of its project. A field that is there but not named here keeps its value. null for a file, and when the source says nothing about any.",
+  }),
+  droppedFields: z
+    .array(
+      z.object({
+        name: z.string().meta({
+          description: "As the source names the field. Untrusted content.",
+        }),
+        reason: z.enum(DROPPED_FIELD_REASONS).meta({
+          description:
+            "person: an archive names no people, so the value of such a field is not in it. no_field: no field that is not archived, or several, have this name and type. no_option: the field has no active option of the names in options, or several. invalid: the value cannot be read.",
+        }),
+        options: z.array(z.string()).meta({
+          description:
+            "Only with no_option: the names of those that are missing. The others of a field with several still count. Untrusted content.",
+        }),
+      }),
+    )
+    .meta({
+      description:
+        "Values that the source names and that are left out. The import creates no fields and no options.",
+    }),
   sourceType: z.string().nullable().meta({
     deprecated: true,
     description: "Use sourceLabels. The first of them.",
@@ -373,11 +403,11 @@ const previewItemShape = {
       z.object({
         field: z.enum(PAGE_IMPORT_CHANGES).meta({
           description:
-            "title is the name of a file. parent is the page above. content tells of any change of the text or the bytes. type is deprecated and only appears in imports from before pages had labels, which have labels instead.",
+            "title is the name of a file. parent is the page above. content tells of any change of the text or the bytes. type is deprecated and only appears in imports from before pages had labels, which have labels instead. customFields are those of the values that differ.",
         }),
         oldValue: z.string().nullable().meta({
           description:
-            "In Buketz: a title, the id of a page, or the ids of labels, joined with commas. null for a content, for the top of the place and for no label.",
+            "In Buketz: a title, the id of a page, the ids of labels, joined with commas, or the differing values of custom fields as a JSON object by field id, null for an empty one. null for a content, for the top of the place and for no label.",
         }),
         newValue: z.string().nullable().meta({
           description:
@@ -520,6 +550,7 @@ export const pageExecutionSchema = z.strictObject({
 
 const { number, kind, path, parent, title } = previewItemShape;
 const { sourceLabels, labels, sourceType, type } = previewItemShape;
+const { customFields, droppedFields } = previewItemShape;
 const { error, notes, noteCount } = previewItemShape;
 const executionItemShape = {
   number,
@@ -529,6 +560,8 @@ const executionItemShape = {
   title,
   sourceLabels,
   labels,
+  customFields,
+  droppedFields,
   sourceType,
   type,
   result: z.enum(PAGE_EXECUTION_RESULTS).nullable().meta({
@@ -543,7 +576,7 @@ const executionItemShape = {
       z.object({
         code: z.enum(PAGE_PROBLEM_CODES).meta({
           description:
-            "content_error: the content cannot be taken over, see error if the preview knew it already. content_missing: it is not in the storage any more. parent_trashed, parent_missing: the page above is in the trash or was not created. cycle: it would lie below itself. invalid_type: the type is not active any more. invalid_title: the title or name cannot be used. trashed: the page came into the trash meanwhile. conflict: somebody changed it since the preview, and that stays. restricted: only certain people may change the page or add pages below the one above it. locked: the page is locked against changes, and that stays. forbidden: the account no longer manages the place and may not overwrite. unavailable: the file cannot be taken over at the moment, a later import may do it. stale_preview: it is no longer what the preview saw, begin a new import.",
+            "content_error: the content cannot be taken over, see error if the preview knew it already. content_missing: it is not in the storage any more. parent_trashed, parent_missing: the page above is in the trash or was not created. cycle: it would lie below itself. invalid_type: the type or a label is not active any more. invalid_value: a value of a custom field cannot be chosen any more since the preview, the others count. invalid_title: the title or name cannot be used. trashed: the page came into the trash meanwhile. conflict: somebody changed it since the preview, and that stays. restricted: only certain people may change the page or add pages below the one above it. locked: the page is locked against changes, and that stays. forbidden: the account no longer manages the place and may not overwrite. unavailable: the file cannot be taken over at the moment, a later import may do it. stale_preview: it is no longer what the preview saw, begin a new import.",
         }),
         field: z.enum(PAGE_IMPORT_CHANGES).nullable().meta({
           description: "The part that it concerns, null for all of it.",
@@ -730,7 +763,7 @@ export const seitenimportEndpoints: Endpoint[] = [
     method: "GET",
     path: `${IMPORT}/mapping`,
     summary: "The labels that an import names",
-    description: `Every label that the pages of the source name, once, with what it is in Buketz: those of labels in the front matter or in an archive of pages, without them its type as one label. A name goes to the only label of the same name until somebody decides otherwise, and one without a counterpart is left out. The import creates no labels. parentId and keepOriginals are fields of the import. 409 until it was read. ${ownOnly}`,
+    description: `Every label that the pages of the source name, once, with what it is in Buketz: those of labels in the front matter or in an archive of pages, without them its type as one label. A name goes to the only label of the same name until somebody decides otherwise, and one without a counterpart is left out. The import creates no labels. Values of custom fields in an archive of pages follow the names alone, see customFields and droppedFields in the preview. parentId and keepOriginals are fields of the import. 409 until it was read. ${ownOnly}`,
     params: pageImportParamsSchema,
     query: importLabelListQuerySchema,
     responses: {
