@@ -14,6 +14,7 @@ import { FormSheet } from "@/app/_ui/form-sheet";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
 import { accountAction, type AccountState } from "./actions";
+import { useFieldError } from "@/app/_ui/field-error";
 
 export type AccountRow = {
   id: string;
@@ -88,6 +89,7 @@ function menuOf({ status, secondFactor, own }: AccountRow): MenuItem[] {
 export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
   // Above the table: a row may be gone after its action.
   const [notice, setNotice] = useState<AccountState>(null);
+  const confirmed = useFieldError();
   const [asked, setAsked] = useState<{
     account: AccountRow;
     intent: "lock" | "delete";
@@ -211,9 +213,10 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
             unter „Gelöschtes Konto“. Persönliche Bereiche werden nach der Frist
             des jeweiligen Workspace gelöscht.
           </p>
-          <Check name="irreversible" required>
+          <Check name="irreversible" required {...confirmed.control}>
             Ich will {asked.account.name} endgültig löschen
           </Check>
+          {confirmed.error}
         </FormSheet>
       )}
     </>

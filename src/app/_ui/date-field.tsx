@@ -14,6 +14,7 @@ import {
 import { CARRIER_CLASS, useCarrier } from "./carrier";
 import { controlClass } from "./control-class";
 import { DatePopover, outOfBounds, type DateRules } from "./date-popover";
+import { FieldError } from "./field-error";
 import { Icon } from "./icons";
 import { shownDate } from "./read-date";
 import { useScript } from "./use-script";
@@ -73,15 +74,7 @@ export function CarrierFrame({
         </label>
       )}
       <div className="relative flex min-w-0">{children}</div>
-      {problem && (
-        <span
-          id={`${id}-problem`}
-          role="alert"
-          className="text-negative text-[0.8125rem]"
-        >
-          {problem}
-        </span>
-      )}
+      {problem && <FieldError id={`${id}-problem`}>{problem}</FieldError>}
     </div>
   );
 }

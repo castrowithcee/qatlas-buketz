@@ -20,6 +20,7 @@ import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
 import { reloadPlace } from "./page-tree-store";
 import { PlacePicker } from "./place-picker";
 import { Sign } from "./symbol";
+import { useFieldError } from "./field-error";
 
 /** The sheets of the page menu. What was entered stays through every refusal. */
 
@@ -142,6 +143,7 @@ export function ParentSheet({
   const [error, setError] = useState<string>();
   // The way to the chosen page, itself last; none for the top level.
   const [way, setWay] = useState<string[]>([]);
+  const chosen = useFieldError();
   return (
     <FormSheet
       title={`„${page.title}“ umhängen`}
@@ -160,7 +162,7 @@ export function ParentSheet({
         reloadPlace(place.id);
       }}
     >
-      <fieldset className="min-w-0">
+      <fieldset className="min-w-0" {...chosen.control}>
         <legend className="mb-1">
           Die Seite und ihre Unterseiten liegen danach am Ende von:
         </legend>
@@ -176,6 +178,7 @@ export function ParentSheet({
           above={[]}
           onChoose={setWay}
         />
+        {chosen.error}
       </fieldset>
     </FormSheet>
   );

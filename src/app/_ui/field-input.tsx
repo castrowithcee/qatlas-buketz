@@ -1,8 +1,11 @@
+"use client";
+
 import type { FieldValue } from "@/lib/fields";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { Check, controlClass, Select } from "./choice";
 import type { PeopleScope } from "@/lib/people/rules";
 import { DateField } from "./date-field";
+import { useFieldError } from "./field-error";
 import { personOptions, valueOptions, type ValueChoice } from "./value-options";
 
 export type FieldChoice = ValueChoice;
@@ -69,6 +72,7 @@ export function FieldInput({
   const invalid = errorId
     ? { "aria-invalid": true, "aria-describedby": errorId }
     : {};
+  const field = useFieldError(invalid);
 
   if (type === "multi_select") {
     return (
@@ -145,30 +149,33 @@ export function FieldInput({
     );
   }
   return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
-      {type === "text" || type === "long_text" ? (
-        <textarea
-          name={name}
-          required={required}
-          {...invalid}
-          rows={rows}
-          maxLength={maxLength}
-          {...bound}
-          className={controlClass}
-        />
-      ) : (
-        <input
-          name={name}
-          required={required}
-          {...invalid}
-          type={type}
-          step={type === "number" ? "any" : undefined}
-          {...bound}
-          autoComplete="off"
-          className={controlClass}
-        />
-      )}
-    </label>
+    <div className="flex min-w-0 flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
+        {type === "text" || type === "long_text" ? (
+          <textarea
+            name={name}
+            required={required}
+            {...field.control}
+            rows={rows}
+            maxLength={maxLength}
+            {...bound}
+            className={controlClass}
+          />
+        ) : (
+          <input
+            name={name}
+            required={required}
+            {...field.control}
+            type={type}
+            step={type === "number" ? "any" : undefined}
+            {...bound}
+            autoComplete="off"
+            className={controlClass}
+          />
+        )}
+      </label>
+      {field.error}
+    </div>
   );
 }
