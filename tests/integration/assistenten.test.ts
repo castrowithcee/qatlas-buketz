@@ -220,7 +220,7 @@ describe("signing in", () => {
     expect(await readConnectionRequest(by("guest"), asked.request)).toEqual({
       status: "ok",
       request: {
-        assistant: { name: "Claude", provider: "Anthropic" },
+        assistant: { key: "claude", name: "Claude", provider: "Anthropic" },
         redirectUri: asked.redirectUri,
       },
     });
@@ -604,7 +604,11 @@ describe("a workspace that keeps a provider out", () => {
   };
 
   beforeAll(() => {
-    admin(`UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';
+    // The new password of an earlier test has ended the session of the colleague.
+    admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+      SELECT id, now() + interval '1 hour', id, now(), id FROM app.auth_user WHERE id = '${ids.colleague}'
+      ON CONFLICT (id) DO NOTHING;
+    UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';
     INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.owner}', true);
     INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
       VALUES ('${ws.other}', '${ids.colleague}', ${role("member")});
