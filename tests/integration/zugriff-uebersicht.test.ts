@@ -404,6 +404,7 @@ describe("the access to a place", () => {
       base: null,
       personCount: 9,
       guestCount: 1,
+      agentCount: 0,
       public: false,
       canManage: true,
     });

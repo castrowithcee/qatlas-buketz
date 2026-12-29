@@ -962,6 +962,13 @@ describe("an agent of the workspace where it shows", () => {
     expect(people.map(({ id }) => id)).not.toContain(agent.account);
     const choices = await getProjectChoices(actor("member"), ws.own);
     expect(choices!.people.map(({ id }) => id)).not.toContain(agent.account);
+    // The chat of a place says when guests read along. The only guest here has no place.
+    expect(
+      acting(
+        "member",
+        `SELECT count(*) FROM app.places_with_guests('${ws.own}') p WHERE p = '${team.project}';`,
+      ),
+    ).toBe("0");
     const group = randomUUID();
     sql(
       `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${group}')`,
