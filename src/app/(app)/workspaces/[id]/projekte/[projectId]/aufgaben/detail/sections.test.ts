@@ -11,6 +11,7 @@ describe("TASK_SECTIONS", () => {
       "DependenciesSection",
       "LinksSection",
       "EntriesSection",
+      "ChatSection",
       "AttachmentsSection",
       "AddSection",
       "ProjectsSection",

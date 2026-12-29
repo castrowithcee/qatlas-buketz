@@ -584,6 +584,8 @@ INSERT INTO app.chat_thread (id, channel_id, last_position, replies, last_reply_
 INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, created_by, body) VALUES (gen_random_uuid(), '${channel}', '${message}', 1, 2, '${ids.u}', 'C, D');
 INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${message}', '${ids.u}', '${channel}');
 INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${message}', '👍', '${ids.u}', '${channel}');
+INSERT INTO app.chat_message_link (message_id, kind, target_id, channel_id, place, by_short_id) VALUES
+  ('${message}', 'task', '${task}', '${channel}', 1, false), ('${message}', 'page', '${parentPage}', '${channel}', 2, false);
 UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${channel}';`,
     );
     expect(said).not.toContain("ERROR");
@@ -681,7 +683,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
       forgetRequests();
       // Webhooks, access to apps, deleted places and the chat are only for a person.
       const who: Record<string, string> =
-        /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|threads)/.test(
+        /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|threads|messages)/.test(
           path,
         )
           ? { Cookie: cookies.u }
