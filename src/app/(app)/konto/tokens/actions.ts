@@ -81,9 +81,10 @@ export async function createTokenAction(
   const allWorkspaces = form.get("scope") === "all";
   const listed = (name: string) =>
     allWorkspaces ? [] : form.getAll(name).map(String);
+  const agentId = form.get("agentId");
   const result = await createApiToken(await headers(), {
     name: String(form.get("name") ?? ""),
-    agentId: String(form.get("agentId") ?? ""),
+    agentId: agentId === null ? undefined : String(agentId),
     readOnly: form.has("readOnly"),
     allWorkspaces,
     workspaceIds: listed("workspace"),
