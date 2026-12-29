@@ -13,6 +13,7 @@ import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
 import { loadInstructions } from "@/app/_ui/instructions/load";
 import { NewAgentButton } from "./agent-forms";
+import { ConnectAssistant } from "./connect-assistant";
 import { StartSentence } from "./start-sentence";
 import { TokenTable } from "./token-table";
 import { GONE } from "./words";
@@ -145,6 +146,7 @@ export default async function TokensPage() {
         </Notice>
       )}
       <StartSentence origin={readAuthEnv().publicUrl.origin} />
+      <ConnectAssistant origin={readAuthEnv().publicUrl.origin} />
     </AppPage>
   );
 }

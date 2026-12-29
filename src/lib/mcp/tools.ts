@@ -3,19 +3,17 @@ import { z } from "zod";
 import { compactEntries } from "@/lib/api/entry-toon";
 import { bytesOf, LIST_BYTES, MAX_BYTES } from "./answer";
 import { ApiRefusal, type Api, type List } from "./api";
+import { filled, id, idList, task, taskFilters, type Row } from "./params";
 import { defineTool, type Tool } from "./tool";
+import { WRITE_TOOLS } from "./write-tools";
 
 /**
  * The tools of the MCP endpoint, one for each thing an assistant wants to do and not one for each endpoint. A new one
  * is an entry of TOOLS, what it calls stands in operations.ts.
  */
 
-type Row = Record<string, unknown>;
 type Named = { id: string; name: string };
 
-const id = (description: string) => z.uuid().meta({ description });
-const idList = (description: string) =>
-  z.array(z.uuid()).min(1).max(50).optional().meta({ description });
 const day = (description: string) =>
   z.iso.date().optional().meta({ description });
 const cursor = z
@@ -28,19 +26,6 @@ const limit = z.int().min(1).max(100).default(25).meta({
   description:
     "Results at once, 1 to 100. The answer holds fewer when they are long.",
 });
-const task = z
-  .union([z.uuid(), z.string().regex(/^[A-Za-z0-9]{2,6}-[1-9]\d{0,8}$/)])
-  .meta({ description: "Id of the task, or its short id such as WEB-12." });
-
-const isEmpty = (value: unknown) =>
-  value === null ||
-  value === "" ||
-  (typeof value === "object" && Object.keys(value!).length === 0);
-/** Without what holds nothing. */
-const filled = (row: Row): Row =>
-  Object.fromEntries(
-    Object.entries(row).filter(([, value]) => !isEmpty(value)),
-  );
 const EMPTY_LEFT_OUT = "Fields without a value are left out.";
 
 const goOn = (cursor: string | null) =>
@@ -397,7 +382,7 @@ const getTask = defineTool({
   name: "get_task",
   title: "Read a task",
   effect: "read",
-  description: `Reads one task with its description (Markdown), dates, dependencies, subtasks, links, attachments and its newest ${COMMENTS} comments. ${EMPTY_LEFT_OUT} status, type, labels and customFields are ids that describe_workspace names, statusCategory says whether the task is open, done or discarded. claim tells who works on it at the moment.`,
+  description: `Reads one task with its description (Markdown), dates, dependencies, subtasks, links, attachments and its newest ${COMMENTS} comments. ${EMPTY_LEFT_OUT} status, type, labels and customFields are ids that describe_workspace names, statusCategory says whether the task is open, done or discarded. claim tells who works on it at the moment. version and descriptionRevision are what update_task needs.`,
   input: z.strictObject({
     task,
     commentsCursor: cursor.meta({
@@ -438,20 +423,7 @@ const getNextTask = defineTool({
   title: "Look at the next task to work on",
   effect: "read",
   description: `Shows the task that is most urgent to work on, without comments. It looks for an open task that nothing blocks, that nobody has claimed and that you may edit: the highest priority first, then the earliest deadline. It changes nothing, so somebody else can get the same one. Use it when your user asks what to do next or wants you to work through tasks. ${EMPTY_LEFT_OUT}`,
-  input: z.strictObject({
-    projects: idList("Only tasks of these projects."),
-    types: idList("Only tasks of these types."),
-    labels: idList("Only tasks with one of these labels."),
-    assignees: z
-      .array(z.union([z.enum(["me", "none"]), z.uuid()]))
-      .min(1)
-      .max(50)
-      .optional()
-      .meta({
-        description:
-          "Only tasks assigned to these accounts: me for that of your user, none for nobody, or an account id.",
-      }),
-  }),
+  input: z.strictObject(taskFilters),
   run: async (api, { projects, types, labels, assignees }) => {
     const { task, instructions } = await api.read<{
       task: Row | null;
@@ -487,7 +459,7 @@ const readPage = defineTool({
   title: "Read a page",
   effect: "read",
   description:
-    "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. A page that is only shared with you has no sections and comes in parts instead.",
+    "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. A page that is only shared with you has no sections and comes in parts instead. revision is what update_page needs: take the one of the answer that held the text you change, and read again if the parts of an answer name different ones.",
   input: z.strictObject({
     page: id("Id of the page."),
     section: z.string().min(1).max(100).optional().meta({
@@ -498,26 +470,40 @@ const readPage = defineTool({
   run: async (api, { page, section }) => {
     const params = { pageId: page };
     const readContent = () =>
-      api.readText("readPageContent", { params, query: { section } });
-    if (section !== undefined) return { text: await readContent() };
+      api.readRevised("readPageContent", { params, query: { section } });
+    if (section !== undefined) {
+      const { text, revision } = await readContent();
+      return {
+        text,
+        hint:
+          revision === null
+            ? undefined
+            : `The revision of the page is ${revision}.`,
+      };
+    }
 
     let isShared = false;
-    const text = await readContent().catch((error: unknown) => {
-      if (refusalStatus(error) !== 404) throw error;
-      isShared = true;
-      return api.readText("readSharedPageContent", { params });
-    });
+    const { text, revision } = await readContent().catch(
+      async (error: unknown) => {
+        if (refusalStatus(error) !== 404) throw error;
+        isShared = true;
+        const text = await api.readText("readSharedPageContent", { params });
+        return { text, revision: null };
+      },
+    );
     if (isShared) {
       const { title, updatedOn } = await api.read("readSharedPage", { params });
       return { head: encode({ page: { title, updatedOn } }), text };
     }
-    const about = await api.read("readPage", {
+    const read = await api.read("readPage", {
       params,
       query: {
         fields:
           "title,type,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn",
       },
     });
+    // Of the content itself: a later one would let a change drop what was written in between.
+    const about = { ...read, ...(revision !== null && { revision }) };
     if (bytesOf(text) <= SHORT_PAGE_BYTES) {
       return { head: encode({ page: filled(about) }), text };
     }
@@ -613,7 +599,7 @@ const queryBaseEntries = defineTool({
   title: "Query the entries of a table",
   effect: "read",
   description:
-    "Reads the entries of a table of a base, filtered and sorted. Fields and options are named by id, see describe_base. data is a table with a row for each entry, whose values stand in columns named by field id. What fits no cell, such as lists and links, stands in apart by field id and number of the row, from 0. Name the fields you need, that keeps the answer short. With entry you get this one alone, with its description.",
+    "Reads the entries of a table of a base, filtered and sorted. Fields and options are named by id, see describe_base. data is a table with a row for each entry, whose values stand in columns named by field id. What fits no cell, such as lists and links, stands in apart by field id and number of the row, from 0. Name the fields you need, that keeps the answer short. Each entry has the version that update_base_entry needs. With entry you get this one alone, with its description and descriptionRevision.",
   input: z.strictObject({
     base: baseId,
     table: id("Id of the table."),
@@ -658,7 +644,11 @@ const queryBaseEntries = defineTool({
             filter: filter && JSON.stringify(filter),
             sort: sort?.map(({ field }) => `values.${field}`),
             order: sort?.map(({ order }) => order),
-            fields: fields && ["id", ...fields.map((id) => `values.${id}`)],
+            fields: fields && [
+              "id",
+              "version",
+              ...fields.map((id) => `values.${id}`),
+            ],
             limit,
             cursor: input.cursor,
           },
@@ -683,4 +673,5 @@ export const TOOLS: Tool[] = [
   readPage,
   describeBase,
   queryBaseEntries,
+  ...WRITE_TOOLS,
 ];

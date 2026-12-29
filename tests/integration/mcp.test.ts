@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { request } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
@@ -17,16 +16,13 @@ import {
   ws,
   type Name,
 } from "./ort-loeschen-daten";
+import { MODERN, mcpClient, messageOf, rpc, send, split } from "./mcp-client";
 import { baseUrl } from "./stack";
 
 // The MCP endpoint as assistants use it: every version of the protocol, who gets in, what a token sees through each
 // tool, the limits, answers that are too long and content that poses as an order.
 
-const MODERN = "2026-07-28";
 const OLDER = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-/** Below 25000 tokens however the text is made, see src/lib/mcp/answer.ts. */
-const MAX_BYTES = 30_000;
-
 type Spec = {
   of: Name;
   readOnly?: true;
@@ -69,120 +65,7 @@ const line = (n: number) => `Zeile ${n}: äöü ${"wort ".repeat(12)}`;
 const LONG = Array.from({ length: 1_100 }, (_, n) => line(n)).join("\n");
 const SECTIONS = ["Anfang", "Mitte", "Schluss"];
 
-type Answer = {
-  status: number;
-  headers: Record<string, string | string[] | undefined>;
-  text: string;
-};
-/** Over node:http, because fetch sets Host itself. */
-const send = (
-  headers: Record<string, string>,
-  body: string | null,
-  method = "POST",
-) =>
-  new Promise<Answer>((resolve, reject) => {
-    const { hostname, port } = new URL(baseUrl);
-    const sent = request({
-      ...{ hostname, port, path: "/mcp", method },
-      headers: {
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json",
-        ...headers,
-      },
-    });
-    sent.on("error", reject);
-    sent.on("response", (response) => {
-      const parts: Buffer[] = [];
-      response.on("data", (part: Buffer) => parts.push(part));
-      response.on("error", reject);
-      response.on("end", () =>
-        resolve({
-          status: response.statusCode!,
-          headers: response.headers,
-          text: Buffer.concat(parts).toString("utf8"),
-        }),
-      );
-    });
-    sent.end(body ?? undefined);
-  });
-
-const as = (token: Token) => ({
-  Authorization: `Bearer ${tokens[token].token}`,
-});
-function rpc(
-  headers: Record<string, string>,
-  method: string,
-  params: Record<string, unknown> = {},
-  version = MODERN,
-): Promise<Answer> {
-  const isModern = version === MODERN;
-  const isNote = method.startsWith("notifications/");
-  return send(
-    {
-      "MCP-Protocol-Version": version,
-      ...(isModern && { "Mcp-Method": method }),
-      ...(isModern && params.name ? { "Mcp-Name": String(params.name) } : {}),
-      ...headers,
-    },
-    JSON.stringify({
-      ...{ jsonrpc: "2.0", ...(isNote ? {} : { id: 1 }), method },
-      params: {
-        ...params,
-        ...(isModern && {
-          _meta: {
-            "io.modelcontextprotocol/protocolVersion": version,
-            "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" },
-            "io.modelcontextprotocol/clientCapabilities": {},
-          },
-        }),
-      },
-    }),
-  );
-}
-/** The one message of an answer, which older versions get as an event. */
-function messageOf({ headers, text }: Answer) {
-  const isStream = String(headers["content-type"]).startsWith("text/event-");
-  const data = isStream
-    ? text
-        .split("\n")
-        .find((it) => it.startsWith("data: {"))!
-        .slice(6)
-    : text;
-  return JSON.parse(data);
-}
-async function tool(
-  token: Token,
-  name: string,
-  input: object = {},
-  version?: string,
-): Promise<{ text: string; isError: boolean }> {
-  const params = { name, arguments: input };
-  const answer = await rpc(as(token), "tools/call", params, version);
-  expect(answer.status, answer.text).toBe(200);
-  const { result, error } = messageOf(answer);
-  expect(error).toBeUndefined();
-  const { text } = result.content[0];
-  expect(Buffer.byteLength(text), name).toBeLessThan(MAX_BYTES);
-  return { text, isError: result.isError === true };
-}
-async function good(...called: Parameters<typeof tool>): Promise<string> {
-  const { text, isError } = await tool(...called);
-  expect(isError, text).toBe(false);
-  return text;
-}
-/** What stands between the tags, and what the server says behind them. */
-function split(text: string): { inside: string; behind: string } {
-  const tag = /^<(buketz-(?:data|instructions)-[0-9a-f]{16})>$/m.exec(
-    text,
-  )![1]!;
-  const start = text.indexOf(`<${tag}>\n`) + tag.length + 3;
-  const end = text.indexOf(`\n</${tag}>`);
-  expect(text.indexOf(`</${tag}>`, end + 2)).toBe(-1);
-  return {
-    inside: text.slice(start, end),
-    behind: text.slice(end + tag.length + 4).trim(),
-  };
-}
+const { as, tool, good } = mcpClient(tokens);
 /** The same tool until nothing is left, as an assistant follows the offsets. */
 async function whole(token: Token, name: string, input: object) {
   const parts: string[] = [];
@@ -302,7 +185,7 @@ describe("each version of the protocol", () => {
       );
       expect(noted.status).toBe(202);
       const listed = await rpc(as("member"), "tools/list", {}, version);
-      expect(messageOf(listed).result.tools).toHaveLength(9);
+      expect(messageOf(listed).result.tools).toHaveLength(18);
       expect(
         await good("member", "get_task", { task: task.open.shortId }, version),
       ).toContain("Zwei Schichten");
@@ -314,9 +197,23 @@ describe("each version of the protocol", () => {
     expect(answer.status).toBe(200);
     expect(messageOf(answer).result.supportedVersions).toContain(MODERN);
     const listed = await rpc(as("member"), "tools/list");
-    for (const { annotations } of messageOf(listed).result.tools) {
-      expect(annotations.readOnlyHint).toBe(true);
-    }
+    const reading = messageOf(listed)
+      .result.tools.filter(
+        (it: { annotations: { readOnlyHint: boolean } }) =>
+          it.annotations.readOnlyHint,
+      )
+      .map(({ name }: { name: string }) => name);
+    expect(reading).toEqual([
+      "get_instructions",
+      "list_places",
+      "describe_workspace",
+      "search",
+      "get_task",
+      "get_next_task",
+      "read_page",
+      "describe_base",
+      "query_base_entries",
+    ]);
     expect(await good("member", "get_task", { task: task.open.id })).toContain(
       "Zwei Schichten",
     );

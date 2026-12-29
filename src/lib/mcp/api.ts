@@ -25,6 +25,11 @@ export type Api = {
     call?: Call,
   ) => Promise<T>;
   readText: (name: OperationName, call?: Call) => Promise<string>;
+  /** A text with the revision that its ETag names, null without one. */
+  readRevised: (
+    name: OperationName,
+    call?: Call,
+  ) => Promise<{ text: string; revision: number | null }>;
   /** Every page of a list that is short by its nature, more tells that there is still something behind it. */
   readAll: <T = Record<string, unknown>>(
     name: OperationName,
@@ -98,6 +103,14 @@ export function createApi(
   return {
     read,
     readText: async (name, call) => (await send(name, call)).text(),
+    readRevised: async (name, call) => {
+      const response = await send(name, call);
+      const tag = response.headers.get("etag")?.replaceAll('"', "");
+      return {
+        text: await response.text(),
+        revision: tag ? Number(tag) : null,
+      };
+    },
     readAll: async <T>(name: OperationName, call: Call = {}) => {
       const data: T[] = [];
       let cursor: string | undefined;

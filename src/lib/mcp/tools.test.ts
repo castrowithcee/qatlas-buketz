@@ -22,7 +22,11 @@ vi.mock("./operations", async (original) => {
   const { OPERATIONS } = await original<typeof import("./operations")>();
   const route = (name: string) => async (request: Request) => {
     const { pathname, searchParams } = new URL(request.url);
-    const { endpoint, params } = findEndpoint(endpoints, "GET", pathname)!;
+    const { endpoint, params } = findEndpoint(
+      endpoints,
+      request.method,
+      pathname,
+    )!;
     const query = Object.fromEntries(searchParams);
     endpoint.params?.parse(params);
     (endpoint.query ?? z.strictObject({})).parse(query);
@@ -49,6 +53,7 @@ async function run(
   name: string,
   input: object,
   given: Answers,
+  method?: "PATCH",
 ): Promise<Output> {
   answers.now = given;
   calls.length = 0;
@@ -57,7 +62,12 @@ async function run(
     headers: { Authorization: "Bearer t" },
   });
   const checked = inputOf(tool).parse(input) as Record<string, unknown>;
-  return tool.run(createApi(request, { onCall: () => {} }), checked);
+  const { idempotencyKey, ...args } = checked as { idempotencyKey?: string };
+  if (method) expect(tool.effect).not.toBe("read");
+  return tool.run(
+    createApi(request, { onCall: () => {}, idempotencyKey }),
+    args,
+  );
 }
 const list = (data: object[], nextCursor: string | null = null) => ({
   ...{ data, nextCursor },
@@ -78,7 +88,8 @@ describe("the tools", () => {
       // Claude Code cuts what is longer.
       expect(tool.description.length, tool.name).toBeLessThan(2048);
       expect(annotationsOf(tool)).toEqual({
-        ...{ readOnlyHint: true, destructiveHint: false },
+        readOnlyHint: tool.effect === "read",
+        destructiveHint: tool.effect === "destructive",
         ...{ idempotentHint: true, openWorldHint: false },
       });
       const { properties, additionalProperties } = z.toJSONSchema(
@@ -90,7 +101,9 @@ describe("the tools", () => {
         const { description } = property as { description?: string };
         expect(description, `${tool.name}.${name}`).toBeTruthy();
       }
-      expect(Object.keys(properties!)).toContain("offset");
+      expect(Object.keys(properties!)).toContain(
+        tool.effect === "read" ? "offset" : "idempotencyKey",
+      );
     }
     expect(INSTRUCTIONS.length).toBeLessThan(2048);
   });
@@ -197,7 +210,7 @@ describe("a list", () => {
           expect(JSON.parse(query.filter!)).toEqual(filter);
           expect(query).toMatchObject({
             ...{ sort: `values.${a},values.${b}`, order: "desc,asc" },
-            fields: `id,values.${a}`,
+            fields: `id,version,values.${a}`,
           });
           return list([
             { id: b, name: "Eins", values: { [a]: 1 } },
@@ -425,5 +438,65 @@ describe("a call", () => {
     await vi.advanceTimersByTimeAsync(55_000);
     expect((await answer).content[0]!.text).toMatch(/^Error timeout\./);
     vi.useRealTimers();
+  });
+});
+
+describe("a change", () => {
+  it("makes one call with what was read and answers briefly", async () => {
+    const changed = await run(
+      "update_task",
+      {
+        ...{ task: a, version: 3, idempotencyKey: "key-12345" },
+        description: { text: "Neu", revision: 2 },
+      },
+      {
+        changeTask: () => ({
+          ...{ id: a, shortId: "WEB-1", version: 4, descriptionRevision: 3 },
+          ...{ title: "Geheim", openSubtasks: 0 },
+        }),
+      },
+      "PATCH",
+    );
+    expect(calls).toEqual(["changeTask"]);
+    expect(changed.text).toContain("version: 4");
+    expect(changed.text).not.toContain("Geheim");
+  });
+
+  it("demands the version or revision that was read", () => {
+    const takes = (name: string, input: object) =>
+      inputOf(toolOf(name)).safeParse({
+        idempotencyKey: "key-12345",
+        ...input,
+      }).success;
+    const entry = { base: a, table: b, entry: b };
+    expect(takes("update_task", { task: a, title: "x" })).toBe(false);
+    expect(
+      takes("update_task", { task: a, version: 1, description: { text: "x" } }),
+    ).toBe(false);
+    expect(takes("update_page", { page: a, content: "x" })).toBe(false);
+    expect(takes("update_base_entry", { ...entry, values: {} })).toBe(false);
+    expect(takes("update_base_entry", { ...entry, version: 1 })).toBe(true);
+  });
+
+  it("claims the named task or the next one, never both", async () => {
+    const input = { idempotencyKey: "key-12345", task: a, projects: [b] };
+    await expect(run("claim_task", input, {})).rejects.toBeInstanceOf(
+      ApiRefusal,
+    );
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("a section", () => {
+  it("names the revision of exactly what it shows", async () => {
+    const tagged = () => new Response("# Zwei", { headers: { ETag: '"7"' } });
+    const output = await run(
+      "read_page",
+      { page: a, section: "s2" },
+      { readPageContent: tagged },
+    );
+    expect(output).toEqual({
+      ...{ text: "# Zwei", hint: "The revision of the page is 7." },
+    });
   });
 });

@@ -20,6 +20,16 @@ const get = (path: string, load: () => Promise<Handlers>): Operation => ({
   load: async () => (await load()).GET,
 });
 
+const change = <M extends Exclude<Endpoint["method"], "GET">>(
+  method: M,
+  path: string,
+  load: () => Promise<Record<M, ApiRoute>>,
+): Operation => ({
+  method,
+  path,
+  load: async () => (await load())[method],
+});
+
 const WORKSPACE = "/api/v1/workspaces/{workspaceId}";
 const TASK = "/api/v1/tasks/{taskId}";
 const PAGE = "/api/v1/pages/{pageId}";
@@ -100,6 +110,67 @@ export const OPERATIONS = {
     () => import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/route"),
   ),
   readEntry: get(
+    `${TABLE}/entries/{entryId}`,
+    () =>
+      import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
+  ),
+  createTask: change(
+    "POST",
+    "/api/v1/projects/{projectId}/tasks",
+    () => import("@/app/api/v1/projects/[projectId]/tasks/route"),
+  ),
+  changeTask: change(
+    "PATCH",
+    TASK,
+    () => import("@/app/api/v1/tasks/[taskId]/route"),
+  ),
+  addComment: change(
+    "POST",
+    `${TASK}/comments`,
+    () => import("@/app/api/v1/tasks/[taskId]/comments/route"),
+  ),
+  claimTask: change(
+    "POST",
+    `${TASK}/claim`,
+    () => import("@/app/api/v1/tasks/[taskId]/claim/route"),
+  ),
+  releaseClaim: change(
+    "DELETE",
+    `${TASK}/claim`,
+    () => import("@/app/api/v1/tasks/[taskId]/claim/route"),
+  ),
+  claimNextTask: change(
+    "POST",
+    "/api/v1/next-task",
+    () => import("@/app/api/v1/next-task/route"),
+  ),
+  createProjectPage: change(
+    "POST",
+    "/api/v1/projects/{projectId}/pages",
+    () => import("@/app/api/v1/projects/[projectId]/pages/route"),
+  ),
+  createTeamspacePage: change(
+    "POST",
+    "/api/v1/teamspaces/{teamspaceId}/pages",
+    () => import("@/app/api/v1/teamspaces/[teamspaceId]/pages/route"),
+  ),
+  createPersonalPage: change(
+    "POST",
+    "/api/v1/personal-areas/{personalId}/pages",
+    () => import("@/app/api/v1/personal-areas/[personalId]/pages/route"),
+  ),
+  replacePageContent: change(
+    "PUT",
+    `${PAGE}/content`,
+    () => import("@/app/api/v1/pages/[pageId]/content/route"),
+  ),
+  createEntry: change(
+    "POST",
+    `${TABLE}/entries`,
+    () => import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/route"),
+  ),
+  changeEntry: change(
+    "PATCH",
     `${TABLE}/entries/{entryId}`,
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
