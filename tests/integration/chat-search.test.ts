@@ -425,9 +425,63 @@ describe("a message", () => {
 
     admin(`INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body)
   SELECT gen_random_uuid(), '${channel}', n, n, '${ids.anna}', '${word}' FROM generate_series(1000, ${1000 + SEARCH_MAX_COUNT}) n;`);
-    for (const text of [word, ""]) {
+    for (const text of [word, "", "!fehlt"]) {
       const { counts } = await find("anna", text, { channel: [channel] });
       expect(counts!.message).toEqual({ count: SEARCH_MAX_COUNT, more: true });
+    }
+    // Then beside the tasks they are only counted, and the last ones come once there is room for them.
+    const other = await written("anna", channel, "ganz anders");
+    const last = await written("anna", channel, `${word} zuletzt`);
+    const found: string[] = [];
+    let after: SearchCursor | null = null;
+    for (const limit of [1, 3, 2]) {
+      const page: SearchPage = await find("anna", word, {}, after, limit);
+      expect(page.items).toHaveLength(limit);
+      if (!after) {
+        expect(page.counts).toMatchObject({
+          task: { count: 2, more: false },
+          message: { count: SEARCH_MAX_COUNT, more: true },
+        });
+      }
+      found.push(...page.items.map(({ id }) => id));
+      after = page.next;
+    }
+    const all = sql(
+      `SELECT string_agg(id::text, ' ' ORDER BY created_at DESC, id DESC) FROM app.chat_message WHERE channel_id = '${channel}'`,
+    ).split(" ");
+    expect(all.slice(0, 2)).toEqual([last, other]);
+    const hits = all.filter((id) => id !== other);
+    expect(found).toEqual([...tasks, ...hits.slice(0, 4)]);
+    const first = await find("anna", word, {}, null, 3);
+    expect(first.items.map(({ id }) => id)).toEqual([...tasks, last]);
+    const inside = { channel: [channel] };
+    expect(await messages("anna", word, inside)).toEqual(hits.slice(0, 50));
+    expect(await messages("anna", "!fehlt", inside)).toEqual(all.slice(0, 50));
+    expect(await messages("anna", `${word} !zuletzt`, inside)).toEqual(
+      hits.slice(1, 51),
+    );
+    // Only few are left, however many rows there are.
+    const left = await find("anna", `!${word}`, inside);
+    expect(left.items.map(({ id }) => id)).toEqual([other]);
+    expect(left.counts!.message).toEqual({ count: 1, more: false });
+
+    // None of the ways to so many hits leaves the channels that somebody reads.
+    const open = await filled("anna", "open");
+    const shown = await written("anna", open, `${word} offen`);
+    for (const text of [word, `${word} !zuletzt`, `!anders ${word}`]) {
+      for (const filter of [{}, { kind: ["message" as const] }]) {
+        const { items, counts } = await find("owner", text, filter);
+        const own = items.filter(({ kind }) => kind === "message");
+        expect(
+          own.map(({ id }) => id),
+          text,
+        ).toEqual([shown]);
+        expect(counts!.message, text).toEqual({ count: 1, more: false });
+      }
+    }
+    const rest = await find("owner", "!fehlt", { kind: ["message"] });
+    for (const { message } of rest.items) {
+      expect(message!.channel.id).not.toBe(channel);
     }
   });
 });

@@ -43,9 +43,9 @@ CREATE FUNCTION app.chat_search_plain(body text) RETURNS text
 AS $$ SELECT ' ' || app.search_clean(app.chat_search_text(body)) || ' ' $$;
 
 -- The lexemes of an entry as in app.search_entry.words, only in the index and not in the row, which stays short. The
--- workspace is among them for its synonyms. So much more expensive than reading a row that no plan makes them anew.
+-- workspace is among them for its synonyms. So much more expensive than reading a row that a plan hardly ever makes them anew.
 CREATE FUNCTION app.chat_search_words(plain text, space uuid) RETURNS tsvector
-  LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE COST 10000
+  LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE COST 100000
   SET search_path = pg_catalog, pg_temp
 AS $$ SELECT app.search_vector(btrim(plain)) || array_to_tsvector(ARRAY['ꞌꞌ' || space::text]) $$;
 
@@ -170,6 +170,8 @@ SELECT app.request_chat_search_rebuild();
 --   from, until calendar dates in UTC, both included
 --   archived    whether the channel or its place is archived
 --   counts      true for the number of all, at most one more than max_count
+--   brief       with counts, true for no hits when there are more than max_count. To find the last ones of so many takes
+--               many times as long as to know that there are so many
 --   after       {at, id} of the last hit
 CREATE FUNCTION app.search_messages(request jsonb) RETURNS jsonb
   LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -182,6 +184,9 @@ AS $$
 DECLARE
   nothing   CONSTANT jsonb := '{"hits": [], "count": 0, "marks": []}';
   max_count CONSTANT integer := 1000;
+  -- Rows that are read to count the hits of a frequent word, and of what leaves out others, which makes the words anew.
+  max_tested  CONSTANT integer := 15000;
+  max_renewed CONSTANT integer := 3000;
   -- The rows that match a query, from the index.
   matching  CONSTANT text := 'app.chat_search_words(%1$s.plain, %1$s.workspace_id) @@ %2$L';
   one_of    CONSTANT text := 'e.message_id IN (SELECT x.message_id FROM app.chat_search_entry x WHERE %s)';
@@ -217,6 +222,19 @@ DECLARE
   excluded  tsquery;
   marks     tsquery; -- every word that makes a hit, each by itself
   filters   text := '';
+  times     text := '';
+  narrowed  text; -- all but the terms
+
+  -- What makes a row a hit for certain and needs no index. NULL if the terms are not that simple.
+  sure      text := '';
+  positive  boolean := false; -- there is something to find, not only to leave out
+  leaves    boolean;          -- of the words that the index has, there are only some to leave out
+  portion   numeric := 0;     -- of such rows among the last ones of a few channels
+  is_many   boolean := false; -- more than max_count for certain
+  is_brief  boolean := coalesce(request @> '{"brief": true, "counts": true}', false);
+  source    text := 'app.chat_search_entry';
+  newest    uuid[];
+  settings  text[];
   later     text := ''; -- only what comes after the last hit
   matched   text;
   result    jsonb;
@@ -237,10 +255,16 @@ BEGIN
     filters := filters || format(' AND e.person_id = ANY (%L::uuid[])', app.search_ids(request -> 'people'));
   END IF;
   IF request ? 'from' THEN
-    filters := filters || format(' AND e.created_at >= %L::timestamp AT TIME ZONE ''UTC''', (request ->> 'from')::date);
+    times := times || format(' AND e.created_at >= %L::timestamp AT TIME ZONE ''UTC''', (request ->> 'from')::date);
   END IF;
   IF request ? 'until' THEN
-    filters := filters || format(' AND e.created_at < %L::timestamp AT TIME ZONE ''UTC''', (request ->> 'until')::date + 1);
+    times := times || format(' AND e.created_at < %L::timestamp AT TIME ZONE ''UTC''', (request ->> 'until')::date + 1);
+  END IF;
+  filters := filters || times;
+  narrowed := filters;
+  IF request ? 'after' THEN
+    later := format(' AND (e.created_at, e.message_id) < (%L::timestamptz, %L::uuid)',
+                    request -> 'after' ->> 'at', request -> 'after' ->> 'id');
   END IF;
 
   IF request ? 'groups' THEN
@@ -327,6 +351,12 @@ BEGIN
     i := 1;
     WHILE i <= n LOOP
       IF alone[i] THEN
+        -- Whoever has the word itself has one of its forms.
+        IF likes[i] IS NOT NULL OR forms[i] IS NOT NULL THEN
+          sure := sure || format(' AND %s(%s)', CASE WHEN nots[i] THEN 'NOT ' ELSE '' END,
+                                 coalesce(likes[i], format('e.plain LIKE %L', '% ' || cleans[i] || ' %')));
+          positive := positive OR NOT nots[i];
+        END IF;
         IF nots[i] AND likes[i] IS NOT NULL THEN
           filters := filters || format(' AND NOT (%s)', likes[i]);
         ELSIF nots[i] THEN
@@ -337,6 +367,7 @@ BEGIN
         END IF;
         i := i + 1;
       ELSE
+        sure := NULL;
         q := NULL;
         ok := true; -- One query says it all.
         either := '{}';
@@ -356,32 +387,92 @@ BEGIN
         i := j;
       END IF;
     END LOOP;
-    IF excluded IS NOT NULL AND needed IS NOT NULL THEN
-      needed := needed && !!excluded;
-    ELSIF excluded IS NOT NULL THEN
-      filters := filters || ' AND NOT ' || format(one_of, format(matching, 'x', excluded));
+
+    -- How frequent it is where the account reads. Only the way to the hits depends on that, not what they are.
+    IF positive AND sure IS NOT NULL THEN
+      EXECUTE format($sql$
+        SELECT coalesce(avg((true %s)::integer), 0)
+          FROM (SELECT u.id FROM unnest($1) u (id) LIMIT 50) c
+         CROSS JOIN LATERAL (
+           SELECT e.plain FROM app.chat_search_entry e WHERE e.channel_id = c.id %s
+            ORDER BY e.created_at DESC, e.message_id DESC LIMIT 10) e
+      $sql$, sure, times) INTO portion USING channels;
     END IF;
-    IF needed IS NOT NULL THEN
+    leaves := excluded IS NOT NULL AND needed IS NULL;
+    IF excluded IS NOT NULL THEN
+      sure := sure || ' AND NOT ' || format(matching, 'e', excluded);
+      -- Every row has its workspace, so that the index has something to begin with.
+      IF leaves THEN
+        needed := (SELECT string_agg(app.search_lexeme('ꞌꞌ' || s.id)::text, '|')::tsquery FROM unnest(spaces) s (id));
+      END IF;
+      needed := needed && !!excluded;
+    END IF;
+
+    -- The index gathers all rows of a word before the first one is read. Of a frequent one a few rows tell enough.
+    IF request -> 'counts' = 'true' AND sure IS NOT NULL AND (portion >= 0.1 OR NOT positive) THEN
+      EXECUTE format($sql$
+        SELECT count(*) > $2
+          FROM (SELECT 1
+                  FROM (SELECT e.plain, e.workspace_id FROM app.chat_search_entry e
+                         WHERE e.channel_id = ANY ($1) %s LIMIT $3) e
+                 WHERE true %s LIMIT $2 + 1) x
+      $sql$, narrowed, sure) INTO is_many USING channels, max_count,
+              CASE WHEN excluded IS NULL THEN max_tested ELSE max_renewed END;
+      IF is_many AND is_brief THEN
+        RETURN jsonb_build_object('hits', '[]'::jsonb, 'count', max_count + 1, 'marks', '[]'::jsonb);
+      END IF;
+    END IF;
+    IF (is_many OR request -> 'counts' IS DISTINCT FROM 'true') AND NOT request ? 'people'
+       AND sure IS NOT NULL AND (portion >= 0.5 OR NOT positive) THEN
+      -- NULL if there are too few hits among the last rows.
+      EXECUTE format($sql$
+        WITH tail AS MATERIALIZED (
+          SELECT l.* FROM unnest($1) c (id)
+           CROSS JOIN LATERAL (
+             SELECT e.message_id, e.created_at FROM app.chat_search_entry e WHERE e.channel_id = c.id %s %s
+              ORDER BY e.created_at DESC, e.message_id DESC LIMIT $3) l
+           ORDER BY l.created_at DESC, l.message_id DESC LIMIT $3
+        ), hit AS MATERIALIZED (
+          SELECT e.message_id, e.created_at
+            FROM tail t
+           CROSS JOIN LATERAL (SELECT x.* FROM app.chat_search_entry x WHERE x.message_id = t.message_id OFFSET 0) e
+           WHERE true %s %s)
+        SELECT CASE WHEN (SELECT count(*) FROM hit) >= $2 OR (SELECT count(*) FROM tail) < $3 THEN
+                 ARRAY(SELECT h.message_id FROM hit h ORDER BY h.created_at DESC, h.message_id DESC LIMIT $2) END
+      $sql$, narrowed, later, filters, coalesce('AND ' || format(matching, 'e', needed), ''))
+        INTO newest USING channels, (request ->> 'limit')::integer, 4 * (request ->> 'limit')::integer;
+    END IF;
+
+    IF needed IS NOT NULL AND (leaves OR portion >= 0.9) THEN
+      -- When nearly every row matches, the planner sees no use in the index and makes the words of each row anew. By
+      -- itself and without a sequential scan there is no other way than the index.
+      source := '(SELECT x.* FROM app.chat_search_entry x WHERE ' || format(matching, 'x', needed) || ' OFFSET 0)';
+    ELSIF needed IS NOT NULL THEN
       filters := filters || ' AND ' || format(matching, 'e', needed);
     END IF;
   END IF;
 
-  IF request ? 'after' THEN
-    later := format(' AND (e.created_at, e.message_id) < (%L::timestamptz, %L::uuid)',
-                    request -> 'after' ->> 'at', request -> 'after' ->> 'id');
-  END IF;
-  IF request ?| ARRAY['groups', 'people'] THEN
+  IF newest IS NOT NULL THEN
+    matched := $sql$
+      page AS (
+        SELECT e.message_id, e.created_at FROM app.chat_search_entry e WHERE e.message_id = ANY ($6)
+      ), counted AS (
+        SELECT 1 FROM generate_series(1, $3))
+    $sql$;
+  ELSIF request ?| ARRAY['groups', 'people'] THEN
     -- All of them once, for the page and the count. The planner would rather read messages from the last one on until
-    -- enough of them match, which is slow for a rare word.
+    -- enough of them match, which is slow for a rare word. In brief only as many as it takes to count them.
     matched := format($sql$
       m AS MATERIALIZED (
-        SELECT e.message_id, e.created_at FROM app.chat_search_entry e WHERE e.channel_id = ANY ($1) %s
+        SELECT e.message_id, e.created_at FROM %s e WHERE e.channel_id = ANY ($1) %s %s
       ), page AS (
         SELECT e.message_id, e.created_at FROM m e WHERE true %s
-         ORDER BY e.created_at DESC, e.message_id DESC LIMIT $2
+         ORDER BY e.created_at DESC, e.message_id DESC LIMIT %s
       ), counted AS (
         SELECT 1 FROM m LIMIT $3)
-    $sql$, filters, later);
+    $sql$, source, filters, CASE WHEN is_brief THEN 'LIMIT $3' ELSE '' END, later,
+           CASE WHEN is_brief THEN format('CASE WHEN (SELECT count(*) FROM m) <= %s THEN $2 ELSE 0 END', max_count)
+                ELSE '$2' END);
   ELSE
     -- The last ones of each channel, however many it has.
     matched := format($sql$
@@ -394,6 +485,14 @@ BEGIN
       ), counted AS (
         SELECT 1 FROM app.chat_search_entry e WHERE e.channel_id = ANY ($1) %1$s LIMIT $3)
     $sql$, filters, later);
+  END IF;
+  settings := ARRAY[current_setting('enable_seqscan'), current_setting('max_parallel_workers_per_gather')];
+  IF source <> 'app.chat_search_entry' THEN
+    PERFORM set_config('enable_seqscan', 'off', true);
+  END IF;
+  IF is_brief AND needed IS NOT NULL THEN
+    -- Workers take longer to start than so few rows to read, and the search for everything else runs beside.
+    PERFORM set_config('max_parallel_workers_per_gather', '0', true);
   END IF;
   EXECUTE 'WITH ' || matched || $sql$
     SELECT jsonb_build_object(
@@ -411,7 +510,10 @@ BEGIN
   $sql$ INTO result
     USING channels, (request ->> 'limit')::integer,
           CASE WHEN request -> 'counts' = 'true' THEN max_count + 1 ELSE 0 END, marks,
-          ARRAY(SELECT DISTINCT left(app.unaccent(m[1]), 1) FROM regexp_matches(marks::text, '''ꞌ?([^'']+)', 'g') m);
+          ARRAY(SELECT DISTINCT left(app.unaccent(m[1]), 1) FROM regexp_matches(marks::text, '''ꞌ?([^'']+)', 'g') m),
+          newest;
+  PERFORM set_config('enable_seqscan', settings[1], true),
+          set_config('max_parallel_workers_per_gather', settings[2], true);
   RETURN result;
 END;
 $$;

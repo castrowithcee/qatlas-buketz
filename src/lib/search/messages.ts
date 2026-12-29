@@ -11,6 +11,7 @@ import {
   matchPatterns,
 } from "./excerpt";
 import type { SearchCursor, SearchFilter, SearchHit } from "./index";
+import { SEARCH_MAX_COUNT } from "./kinds";
 import type { ParsedSearch } from "./language";
 
 /**
@@ -37,6 +38,8 @@ export type MessagePage = {
   hasMore: boolean;
   /** Of all, one more than SEARCH_MAX_COUNT when there are more. 0 unless asked for. */
   count: number;
+  /** Only with isBrief: there are more than SEARCH_MAX_COUNT, and which are the last ones was not looked for. */
+  isCut: boolean;
 };
 
 /** Whether nothing is asked for that a message does not have, such as a title or a trash. */
@@ -63,11 +66,13 @@ export async function searchMessages(
     limit: number;
     after: MessageKey | null;
     counts: boolean;
+    /** With counts and beside other kinds, whose search must not wait: see isCut. */
+    isBrief: boolean;
   },
 ): Promise<MessagePage> {
-  const { parsed, filter, limit, after, counts } = input;
+  const { parsed, filter, limit, after, counts, isBrief } = input;
   if (parsed.notes.includes("no_terms") || !fitsMessages(filter)) {
-    return { items: [], hasMore: false, count: 0 };
+    return { items: [], hasMore: false, count: 0, isCut: false };
   }
   const ids = (values: string[] | undefined) =>
     values?.filter((value) => UUID.test(value));
@@ -82,6 +87,7 @@ export async function searchMessages(
     until: filter.until,
     archived: filter.archived,
     counts,
+    brief: isBrief || undefined,
     // One extra hit tells whether another page follows.
     limit: limit && limit + 1,
     after: after ? { at: after.at, id: after.id } : undefined,
@@ -96,6 +102,7 @@ export async function searchMessages(
       items: await readHits(client, keys, matchPatterns(parsed, marks)),
       hasMore: hits.length > limit,
       count,
+      isCut: isBrief && count > SEARCH_MAX_COUNT && hits.length === 0,
     };
   });
 }

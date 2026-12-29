@@ -374,30 +374,29 @@ export async function search(
     isInMessages ||
     filter.channel !== undefined ||
     (wantsMessages && filter.kind?.length === 1);
-  const readMessages = (limit: number, counts: boolean) =>
+  const readMessages = (limit: number, counts: boolean, isBrief: boolean) =>
     searchMessages(actor, {
       parsed,
       filter,
       limit,
       after: isInMessages ? after : null,
       counts,
+      isBrief,
     });
-  // At the same time, so that nobody waits longer for everything else. Next to it messages are only counted, which is
-  // much less than to find the last ones of a common word.
+  // At the same time, so that nobody waits longer for everything else.
   const [objects, early] = await Promise.all([
     isInMessages || filter.channel ? NO_OBJECTS : searchObjects(actor, input),
     counts || isOnlyMessages
-      ? readMessages(isOnlyMessages && wantsMessages ? limit : 0, counts)
+      ? readMessages(wantsMessages ? limit : 0, counts, !isOnlyMessages)
       : null,
   ]);
   const room = limit - objects.items.length;
-  const isEmpty = counts && early!.count === 0;
   const messages: MessagePage | null =
     objects.next || !wantsMessages
       ? null
-      : isOnlyMessages || isEmpty
+      : early && !early.isCut
         ? early
-        : await readMessages(Math.max(room, 1), false);
+        : await readMessages(Math.max(room, 1), false, false);
   const shown = messages?.items.slice(0, room) ?? [];
   const last = shown.at(-1);
   const hasMore =
