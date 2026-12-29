@@ -58,6 +58,10 @@ INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${i
 INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${id("reply")}', '👍', '${member}', '${id("channel")}');
 INSERT INTO app.chat_message_link (message_id, kind, target_id, channel_id, place, by_short_id) VALUES ('${id("reply")}', 'page', '${id("page")}', '${id("channel")}', 1, false);
 INSERT INTO app.chat_message_mention (message_id, user_id, channel_id) VALUES ('${id("reply")}', '${member}', '${id("channel")}');
+INSERT INTO app.file (id, workspace_id, channel_id, name, version) VALUES ('${id("chat file")}', '${ws}', '${id("channel")}', 'Vertraulich.pdf', 1);
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at) VALUES
+  ('${id("chat file")}', '${ws}', 1, 'Vertraulich.pdf', 'application/pdf', 4, ${sha}, '${key("chat file")}', 'clean', now());
+INSERT INTO app.chat_message_file (file_id, channel_id, message_id, place) VALUES ('${id("chat file")}', '${id("channel")}', '${id("message")}', 1);
 UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');
 INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${id("conversation")}', '${ws}', 'direct');
 INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id) VALUES

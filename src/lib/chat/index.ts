@@ -10,6 +10,7 @@
 export * from "./backlinks";
 export * from "./channels";
 export * from "./direct";
+export * from "./files";
 export * from "./link-targets";
 export * from "./members";
 export * from "./message-task";
@@ -23,6 +24,7 @@ export * from "./trash";
 export type {
   ChatChannel,
   ChatCursor,
+  ChatFile,
   ChatLink,
   ChatMessage,
   ChatPerson,

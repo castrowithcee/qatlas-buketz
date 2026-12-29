@@ -108,6 +108,16 @@ export function UsageView({
           },
         ]
       : []),
+    ...(storage.chatBytes > 0
+      ? [
+          {
+            id: "chat",
+            name: "Chat",
+            size: fileSize(storage.chatBytes),
+            note: "Dateien in Nachrichten aller Channels, als eine Summe.",
+          },
+        ]
+      : []),
     {
       id: "trash",
       name: "Papierkorb",

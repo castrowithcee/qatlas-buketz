@@ -4,7 +4,7 @@ import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { MentionTextarea, type SearchPeople } from "../editor/mention-field";
 import { Avatar } from "../actor";
 import { Button } from "../button";
-import type { IconName } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { hitPath } from "../search/hit";
 import { PeopleContext } from "../people-search";
 import { recentPeople, rememberPerson } from "../picked-people";
@@ -95,6 +95,14 @@ const findObjects = async (
       : [];
   });
 
+export type AttachWay = "file" | "photos" | "camera";
+const ATTACH_WAYS: { way: AttachWay; icon: IconName; label: string }[] = [
+  { way: "file", icon: "paperclip", label: "Datei anhängen" },
+  // Only where there is a camera that takes them.
+  { way: "photos", icon: "image", label: "Fotos anhängen" },
+  { way: "camera", icon: "camera", label: "Foto aufnehmen" },
+];
+
 /** Opens a list and, pressed again, closes it. */
 function FindButton({
   icon,
@@ -144,6 +152,7 @@ export function MessageField({
   ref,
   onSend,
   onEscape,
+  onAttach,
 }: {
   label: string;
   placeholder?: string;
@@ -154,6 +163,8 @@ export function MessageField({
   ref: RefObject<HTMLTextAreaElement | null>;
   onSend: () => void;
   onEscape?: () => void;
+  /** Lets files be chosen. Without it none can be attached. */
+  onAttach?: (way: AttachWay) => void;
 }) {
   const searchPeople = useMentionSearch(channelId);
   const { accountId } = useContext(PeopleContext)!;
@@ -186,6 +197,7 @@ export function MessageField({
     ref.current!.focus();
     ref.current!.setSelectionRange(start.length, start.length);
   }
+  const linkLabel = onAttach ? "Anhängen oder verlinken" : "Verlinken";
   const anchor = () => finding!.button.getBoundingClientRect();
   function close() {
     setFinding(null);
@@ -200,7 +212,7 @@ export function MessageField({
     <>
       <FindButton
         icon="plus"
-        label="Verlinken"
+        label={linkLabel}
         {...opens("object")}
         onClose={close}
       />
@@ -254,7 +266,22 @@ export function MessageField({
       {finding?.what === "object" && (
         <FindPopover
           key="object"
-          label="Verlinken"
+          label={linkLabel}
+          actions={
+            onAttach &&
+            ATTACH_WAYS.slice(0, isTouch() ? undefined : 1).map(
+              ({ way, icon, label }) => ({
+                id: way,
+                look: (
+                  <FoundLook
+                    sign={<Icon name={icon} className="text-muted size-4" />}
+                    name={label}
+                  />
+                ),
+                act: () => onAttach(way),
+              }),
+            )
+          }
           placeholder="Aufgabe, Seite, Datei, Base oder Board suchen"
           none={{
             found: "Nichts gefunden.",
@@ -295,4 +322,4 @@ export function MessageField({
 
 /** The frame of a field for messages. It shows the focus of the text in it. */
 export const fieldBox =
-  "border-control bg-bg rounded-box has-[textarea:focus]:border-accent has-[textarea:focus]:ring-accent flex items-end gap-0.5 border p-[0.3125rem] has-[textarea:focus]:ring-1";
+  "border-control bg-bg rounded-box has-[textarea:focus]:border-accent has-[textarea:focus]:ring-accent flex flex-wrap items-end gap-0.5 border p-[0.3125rem] has-[textarea:focus]:ring-1";
