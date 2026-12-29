@@ -295,7 +295,9 @@ export function HolderSign({ icon }: { icon: IconName }) {
 function detailOf(holder: ShareHolder): string {
   switch (holder.kind) {
     case "account":
-      return holder.external ? `${holder.email}, Gast, extern` : holder.email;
+      return [holder.email, holder.external && "Gast, extern"]
+        .filter(Boolean)
+        .join(", ");
     case "group":
       if (holder.memberCount === null) return "";
       return holder.memberCount === 1

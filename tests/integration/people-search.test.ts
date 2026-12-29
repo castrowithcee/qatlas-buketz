@@ -15,6 +15,7 @@ import {
 } from "@/lib/people";
 import { searchPeople } from "@/lib/search";
 import { listOutsidePeople } from "@/lib/tasks/view";
+import { listPlaceMembersPage } from "@/lib/places";
 import { listMembers, type MembersQuery } from "@/lib/workspaces/members";
 import { baseUrl } from "./stack";
 import {
@@ -334,6 +335,22 @@ UPDATE app.place_member SET role_id = ${role(key)} WHERE place_id = '${place.pro
       ]);
       expect(await find(actor("guest"), scope, mail)).toEqual([]);
       expect(await find(actor("guest"), scope, "friend")).toEqual([]);
+      // Nor does the list of its own place tell an address, or find by one.
+      const listed = (who: Name, search?: string) =>
+        listPlaceMembersPage("project", actor(who), place.project, {
+          limit: 100,
+          after: null,
+          search,
+        });
+      const direct = sql(
+        `SELECT email FROM app.auth_user WHERE id = '${ids.direct}'`,
+      );
+      const { items } = (await listed("guest"))!;
+      expect(items.map(({ email }) => email)).toEqual(items.map(() => null));
+      expect((await listed("guest", direct))!.items).toEqual([]);
+      expect((await listed("owner", direct))!.items).toMatchObject([
+        { userId: ids.direct, email: direct },
+      ]);
     } finally {
       set("project_viewer");
     }

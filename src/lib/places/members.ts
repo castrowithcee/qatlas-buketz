@@ -47,7 +47,7 @@ export type PlaceMemberGroup = {
 export type PlaceMember = {
   userId: string;
   name: string;
-  /** Null unless a signed-in person manages the place: addresses are not shown to every member. */
+  /** Null unless a signed-in person who is no guest manages the place: addresses are not shown to every member. */
   email: string | null;
   /** The strongest role, own or through a group: the one that counts. */
   roleId: string;
@@ -105,6 +105,20 @@ const MEMBERS_SQL = `FROM place pl
                        UNION ALL
                        SELECT app.area_owner($1))`;
 
+/** A guest learns no addresses, also where it manages the place. Nor does a token. */
+async function seesEmails(
+  client: PoolClient,
+  actor: Actor,
+  placeId: string,
+): Promise<boolean> {
+  if (actor.tokenId !== undefined) return false;
+  const { rows } = await client.query<{ full: boolean }>(
+    "SELECT app.is_full_member(workspace_id, $2) AS full FROM place WHERE id = $1",
+    [placeId, actor.accountId],
+  );
+  return rows[0]?.full ?? false;
+}
+
 const foundSql = (words: string) =>
   `(${words}::text[] = '{}' OR (SELECT m.rank FROM ${matchSql(words, "u.name", MEMBER_BESIDE)} m) < ${NO_MATCH})`;
 
@@ -139,8 +153,12 @@ export function listPlaceMembersPage(
       return null;
     }
     const showsEmail =
-      actor.tokenId === undefined &&
-      (await clientHasPlacePermission(client, kind, placeId, "project.manage"));
+      (await clientHasPlacePermission(
+        client,
+        kind,
+        placeId,
+        "project.manage",
+      )) && (await seesEmails(client, actor, placeId));
     // One extra row tells whether another page follows.
     const { rows } = await client.query<PlaceMember & { sortName: string }>(
       `SELECT ${MEMBER_COLUMNS}, lower(u.name) AS "sortName",
@@ -207,7 +225,11 @@ export function getPlaceMemberSummary(
                       JOIN auth_user u ON u.id = gm.user_id
                      WHERE pg.place_id = $1 AND pg.responsible
                      ORDER BY lower(u.name), u.id) AS leads`,
-      [placeId, canManage && actor.tokenId === undefined, searchWords(search)],
+      [
+        placeId,
+        canManage && (await seesEmails(client, actor, placeId)),
+        searchWords(search),
+      ],
     );
     return { ...rows[0]!, canManage };
   });
