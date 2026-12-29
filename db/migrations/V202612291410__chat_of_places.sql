@@ -94,6 +94,25 @@ AS $$
                            WHERE m.channel_id = c.id AND m.user_id = app.acting_account() AND m.manages) END)
 $$;
 
+-- As before, and whoever sees the place, also while the channel is switched off.
+CREATE OR REPLACE FUNCTION app.chat_channel_readers(channel uuid) RETURNS uuid[]
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT COALESCE(array_agg(r.user_id ORDER BY r.user_id), '{}')
+    FROM (SELECT p.user_id
+            FROM (SELECT wm.user_id, c.kind, m.user_id IS NOT NULL AS is_in, m.invited,
+                         EXISTS (SELECT 1 FROM app.role_permission rp WHERE rp.role_id = wm.role_id) AS is_full
+                    FROM app.chat_channel c
+                    JOIN app.workspace_member wm ON wm.workspace_id = c.workspace_id
+                    LEFT JOIN app.chat_channel_member m ON m.channel_id = c.id AND m.user_id = wm.user_id
+                   WHERE c.id = channel) p
+           WHERE (p.kind = 'open' AND p.is_full) OR (p.is_in AND (p.is_full OR p.invited))
+          UNION ALL
+          SELECT a.id FROM app.chat_channel c CROSS JOIN LATERAL app.accounts_with_permission(c.place_id, 'project.view') a (id)
+           WHERE c.id = channel AND c.place_id IS NOT NULL) r
+$$;
+
 -- The places of the workspace that a guest of it sees as well, of those that the acting account sees.
 CREATE FUNCTION app.places_with_guests(ws uuid) RETURNS SETOF uuid
   LANGUAGE sql STABLE SECURITY DEFINER COST 1 ROWS 10
@@ -236,7 +255,7 @@ BEGIN
   END IF;
   UPDATE app.chat_channel c SET disabled_at = CASE WHEN NOT turn_on THEN clock_timestamp() END WHERE c.id = target.id;
   IF NOT turn_on THEN
-    readers := ARRAY(SELECT a.id FROM app.accounts_with_permission(p, 'project.view') a (id) ORDER BY a.id);
+    readers := app.chat_channel_readers(target.id);
     PERFORM app.append_chat_access(target.workspace_id, 'access_lost',
                                    array_fill(target.id, ARRAY[cardinality(readers)]), readers);
   END IF;
