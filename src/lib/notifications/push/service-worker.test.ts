@@ -14,6 +14,9 @@ function start(windows: object[] = []) {
       void listeners.set(type, listener),
     skipWaiting: vi.fn(),
     registration: { showNotification: vi.fn() },
+    navigator: {
+      setAppBadge: vi.fn<(count: number) => Promise<void>>(async () => {}),
+    },
     clients: {
       claim: vi.fn(),
       matchAll: vi.fn(async () => windows),
@@ -68,6 +71,30 @@ describe("the service worker", () => {
       tag: "n1",
       icon: "/icon/192",
       data: { url: "/hinweise/n1" },
+    });
+  });
+
+  it("puts the number on the symbol of the app where that is possible", async () => {
+    const push = async (
+      badge: unknown,
+      change: (self: { navigator: object }) => void = () => {},
+    ) => {
+      const { self, dispatch } = start();
+      change(self);
+      await dispatch("push", { data: { json: () => ({ badge }) } });
+      expect(self.registration.showNotification).toHaveBeenCalled();
+      return self.navigator.setAppBadge?.mock.calls;
+    };
+    expect(await push(3)).toEqual([[3]]);
+    expect(await push(0)).toEqual([[0]]);
+    for (const none of [undefined, "3", -1, 1.5]) {
+      expect(await push(none), String(none)).toEqual([]);
+    }
+    await push(3, (self) => void (self.navigator = {}));
+    await push(3, (self) => {
+      self.navigator = {
+        setAppBadge: vi.fn().mockRejectedValue(new Error("refused")),
+      };
     });
   });
 

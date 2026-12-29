@@ -31,6 +31,8 @@ export type ReadState = {
   unread: number;
   /** Told by the stream. */
   hidden?: boolean;
+  notify?: ChatChannel["notify"];
+  counts?: boolean;
 };
 /** The message that a thread hangs on, with how far the account has read its replies. */
 export type ChatThread = Omit<Thread, "message"> & { message: ChatMessage };
@@ -100,6 +102,8 @@ const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "lastPosition",
   "readPosition",
   "unread",
+  "notify",
+  "counts",
   "version",
 ];
 
@@ -480,7 +484,7 @@ export function chatApi(workspaceId: string) {
     threadStates() {
       const query = new URLSearchParams({
         limit: String(THREAD_STATES),
-        fields: "id,channel,readPosition,lastPosition,unread",
+        fields: "id,channel,readPosition,lastPosition,unread,counts",
       });
       return ask<{
         data: Omit<ChatThread, "message">[];

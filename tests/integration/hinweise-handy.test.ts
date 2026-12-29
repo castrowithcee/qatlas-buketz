@@ -323,7 +323,7 @@ DELETE FROM app.auth_user WHERE id IN (${accounts});`,
 describe("the settings", () => {
   const BOTH = [
     ...["mention", "assignment", "deadline_near", "automation"],
-    "token_expiry",
+    ...["token_expiry", "chat_direct", "chat_mention", "chat_reply"],
   ];
   const defaults = NOTIFICATION_EVENTS.map((event) => ({
     event,
@@ -600,6 +600,7 @@ describe("a notification", () => {
         title: "Konto anna",
         body: "Dir zugewiesen: „Dach decken“",
         url: `/hinweise/${id}`,
+        badge: 1,
       },
     ]);
     const { headers } = (await phone.received())[0]!;
@@ -776,6 +777,7 @@ INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, 
           /^hat innerhalb von \d Minuten 22 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
         ),
         url: expect.stringMatching(/^\/hinweise\//),
+        badge: 1,
       });
       const { url, id } = message as { url: string; id: string };
       const line = sql(

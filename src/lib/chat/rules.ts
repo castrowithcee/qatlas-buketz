@@ -21,6 +21,13 @@ export const CHAT_CHANNEL_ARCHIVE_FILTERS = [
 export type ChatChannelArchiveFilter =
   (typeof CHAT_CHANNEL_ARCHIVE_FILTERS)[number];
 
+/**
+ * What of a channel somebody is told: also every message on the phone, only what concerns the account, or nothing at
+ * all. As in the database.
+ */
+export const CHAT_NOTIFY_LEVELS = ["all", "mentions", "muted"] as const;
+export type ChatNotifyLevel = (typeof CHAT_NOTIFY_LEVELS)[number];
+
 /** So many names of those who take part come with a message that has a thread. */
 export const CHAT_THREAD_PEOPLE_SHOWN = 5;
 /** So many names come with each emoji of a message. */

@@ -8,7 +8,7 @@ import { notificationText } from "../text";
  * state of the same notification takes the place of the older one.
  */
 export type PushMessage = {
-  /** Of the notification. */
+  /** Of the notification, or of the channel or thread of the chat: of each of these a phone shows only the last one. */
   id: string;
   /** Who acted, or the name of the app when the account may not know. */
   title: string;
@@ -16,6 +16,8 @@ export type PushMessage = {
   body: string;
   /** Path on this instance to open on a tap, see openNotificationPath. */
   url: string;
+  /** What the symbol of the app shows from now on, see countBadge. */
+  badge?: number;
 };
 
 /**
@@ -38,7 +40,7 @@ export function pushMessage(
   timeZone?: string,
 ): PushMessage {
   return {
-    id: item.id,
+    id: item.chat ? (item.chat.threadId ?? item.chat.channelId) : item.id,
     title: item.actor ? clip(actorLabel(item.actor)) : "Buketz",
     body: notificationText(
       {
@@ -62,6 +64,10 @@ export function pushMessage(
         },
         baseEntryName: clipped(item.baseEntryName),
         baseName: clipped(item.baseName),
+        chat: item.chat && {
+          ...item.chat,
+          channelName: clip(item.chat.channelName),
+        },
         deadlines:
           item.deadlines?.map((entry) => ({
             ...entry,
@@ -75,7 +81,7 @@ export function pushMessage(
 }
 
 const HOUR_S = 3600;
-const DAY_S = 24 * HOUR_S;
+export const DAY_S = 24 * HOUR_S;
 
 /** Seconds for which it is worth telling: "due in an hour" is wrong after that hour. */
 export const pushLifetime = ({ deadlines }: Notification): number =>

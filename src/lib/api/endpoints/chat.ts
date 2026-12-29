@@ -7,6 +7,7 @@ import {
   CHAT_LINK_KINDS,
   CHAT_LINK_TARGETS_MAX,
   CHAT_LINKS_MAX,
+  CHAT_NOTIFY_LEVELS,
   CHAT_REACTION_PEOPLE_SHOWN,
   CHAT_REACTIONS_MAX,
   CHAT_THREAD_PEOPLE_SHOWN,
@@ -35,6 +36,11 @@ const MENTIONABLE = `${CHANNEL}/mentionable`;
 const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
   description:
     "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either.",
+});
+
+const notify = z.enum(CHAT_NOTIFY_LEVELS).meta({
+  description:
+    "all: also every message of the channel, only on the phone. mentions: only mentions, and replies in threads the account takes part in. muted: nothing at all, not even a mention. In a direct conversation, where every message and reply counts as a direct message, only all and muted.",
 });
 
 const chatPersonSchema = z.object({
@@ -114,6 +120,14 @@ export const chatChannelSchema = z.object({
   unread: z.int().nullable().meta({
     description:
       "How many messages of others came after that, deleted ones left out. null when the account is not in the channel.",
+  }),
+  notify: notify.nullable().meta({
+    description:
+      "What of it the account is told, mentions unless it chose otherwise, in a direct conversation all. null when the account is not in the channel.",
+  }),
+  counts: z.boolean().meta({
+    description:
+      "Whether what is unread here belongs in the number at the chat, unless it is hidden or archived: not when the channel is muted, and in a direct conversation not when the account wants to see no direct messages in the app.",
   }),
   version: z.int().meta({
     description:
@@ -197,6 +211,7 @@ export const chatChannelRestorationSchema = z.strictObject({
 });
 
 export const chatHiddenSchema = z.strictObject({ hidden: z.boolean() });
+export const chatNotifySchema = z.strictObject({ notify });
 export const placeChatSchema = z.object({
   channel: chatChannelSchema.nullable().meta({
     description: "null while the place has none that is switched on.",
@@ -353,7 +368,7 @@ export const chatMessageChangesQuerySchema = z.strictObject({
   ...listParams,
 });
 const messageBody = z.string().meta({
-  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread, but is not notified. What the text names comes back in links.`,
+  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread and is told of it, see PUT ${CHANNEL}/notifications. What the text names comes back in links.`,
 });
 export const chatMessageCreationSchema = z.strictObject({
   id: z.uuid().meta({
@@ -406,6 +421,10 @@ const readState = {
   unread: z.int().nullable().meta({
     description:
       "How many replies of others came after that, deleted ones left out. null like readPosition.",
+  }),
+  counts: z.boolean().meta({
+    description:
+      "Whether they belong in the number at the chat, unless the channel is archived: not when the channel is muted, when the account wants to see no replies in the app, or in a direct conversation no direct messages, or when it takes no part.",
   }),
 };
 const threadReadSchema = z.object(readState);
@@ -848,6 +867,15 @@ export const chatEndpoints: Endpoint[] = [
     errors: [409],
   },
   {
+    method: "PUT",
+    path: `${CHANNEL}/notifications`,
+    summary: "Choose what of a chat channel the account is told",
+    description: `Personal: nobody else learns of it, and it ends with being in the channel. The events chat_mention, chat_direct and chat_reply in the settings of the notifications say where the account is told of them. Muted, the channel and its threads tell nothing and do not count at the chat. The other streams of the account get chat_read. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatNotifySchema,
+    responses: { 204: null },
+  },
+  {
     method: "GET",
     path: CONVERSATIONS,
     summary: "The direct conversations of the account",
@@ -860,7 +888,7 @@ export const chatEndpoints: Endpoint[] = [
         nextCursor,
         unread: z.int().meta({
           description:
-            "All unread messages in the direct conversations of the account, not only of this page, hidden ones left out.",
+            "All unread messages in the direct conversations of the account that count, not only of this page, hidden ones left out.",
         }),
       }),
     },
@@ -926,7 +954,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: REPLIES,
     summary: "Reply to a message of a chat channel",
-    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, and so do whoever wrote the message and whoever the reply mentions. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${IN_PERSON}`,
+    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, and so do whoever wrote the message and whoever the reply mentions, in a direct conversation always both. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     body: chatMessageCreationSchema,
     responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
@@ -962,7 +990,7 @@ export const chatEndpoints: Endpoint[] = [
         nextCursor,
         unread: z.int().meta({
           description:
-            "All unread replies in the threads of the account, not only of this page, those in archived channels left out.",
+            "All unread replies in the threads of the account that count, not only of this page, those in archived channels left out.",
         }),
       }),
     },

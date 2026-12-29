@@ -1,5 +1,5 @@
 import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Outcome } from "@/lib/webhooks/send";
 import { pushBrowser } from "./test-browser";
 import type { Notification } from "../index";
@@ -7,16 +7,26 @@ import { judgeAnswer } from "./answer";
 import { announcePushKey, deliverPush } from "./deliver";
 import { pushDeviceName, pushEndpoint } from "./devices";
 import { pushContact, readPushKey } from "./key";
+import { DEFAULT_QUIET_HOURS } from "../quiet-hours-rules";
 import { pushMessage } from "./message";
 
-const { query, send, getNotification, getNotificationSettings, log } =
-  vi.hoisted(() => ({
-    query: vi.fn(),
-    send: vi.fn(),
-    getNotification: vi.fn(),
-    getNotificationSettings: vi.fn(),
-    log: vi.fn(),
-  }));
+const {
+  query,
+  send,
+  getNotification,
+  getNotificationSettings,
+  getQuietHours,
+  countBadge,
+  log,
+} = vi.hoisted(() => ({
+  query: vi.fn(),
+  send: vi.fn(),
+  getNotification: vi.fn(),
+  getNotificationSettings: vi.fn(),
+  getQuietHours: vi.fn(),
+  countBadge: vi.fn(),
+  log: vi.fn(),
+}));
 vi.mock("@/lib/db", () => ({ query }));
 vi.mock("@/lib/log", () => ({ log }));
 vi.mock("@/lib/webhooks/send", () => ({ send }));
@@ -24,6 +34,8 @@ vi.mock("@/lib/instance-settings", () => ({
   getInstanceSetting: async () => [],
 }));
 vi.mock("../index", () => ({ getNotification, getNotificationSettings }));
+vi.mock("../badge", () => ({ countBadge }));
+vi.mock("../quiet-hours", () => ({ getQuietHours }));
 
 const newKey = () => randomBytes(32).toString("hex");
 const item: Notification = {
@@ -61,6 +73,7 @@ const item: Notification = {
   workspaceAgent: null,
   apiToken: null,
   alert: null,
+  chat: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,
@@ -270,7 +283,13 @@ describe("the worker", () => {
       { event: "assignment", inApp: true, onPhone: true },
     ]);
     send.mockResolvedValue({ responseStatus: 201, durationMs: 1, error: null });
+    getQuietHours.mockResolvedValue({
+      ...DEFAULT_QUIET_HOURS,
+      timeZone: "Europe/Berlin",
+    });
+    countBadge.mockResolvedValue(7);
   });
+  afterEach(() => void vi.useRealTimers());
 
   it("sends it encrypted and signed for the address of the service", async () => {
     await deliverPush(job, false);
@@ -280,7 +299,7 @@ describe("the worker", () => {
       Buffer,
     ];
     expect(address).toBe(endpoint);
-    expect(browser.read(body)).toEqual(pushMessage(item));
+    expect(browser.read(body)).toEqual({ ...pushMessage(item), badge: 7 });
     expect(() => pushBrowser().read(body)).toThrow();
     expect(headers).toMatchObject({
       "content-encoding": "aes128gcm",
@@ -320,6 +339,72 @@ describe("the worker", () => {
       sub: "https://buketz.example",
     });
     expect(calls("give_up_push")).toEqual([]);
+  });
+
+  it("tells of the chat by the conversation, and when that was", async () => {
+    const chat = {
+      ...{ channelId: "c-1", kind: "open" as const, channelName: "Technik" },
+      ...{ threadId: null, messageId: "m" },
+    };
+    const note: Notification = {
+      ...{ ...item, event: "chat_mention", events: ["chat_mention"] },
+      ...{ projectId: null, projectName: null, taskId: null },
+      ...{ taskTitle: null, taskShortId: null, chat },
+    };
+    getNotification.mockResolvedValueOnce(note);
+    await deliverPush(job, false);
+    expect(send.mock.calls[0]![1]).toMatchObject({ topic: "c1" });
+    expect(browser.read(send.mock.calls[0]![2])).toMatchObject({
+      id: "c-1",
+      body: "hat dich in „Technik“ erwähnt",
+      url: `/hinweise/${item.id}`,
+    });
+    expect(calls("note_chat_push")).toEqual([[expect.any(String), [item.id]]]);
+
+    getNotification.mockResolvedValueOnce({
+      ...note,
+      chat: { ...chat, threadId: "t-1" },
+    });
+    send.mockResolvedValueOnce({ responseStatus: 503, error: "status" });
+    await deliverPush(job, false);
+    expect(send.mock.calls[1]![1]).toMatchObject({ topic: "t1" });
+    expect(calls("note_chat_push")).toHaveLength(1);
+  });
+
+  it("waits for the end of the quiet hours and then sends once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    getQuietHours.mockResolvedValue({
+      ...{ enabled: true, days: [6, 7], from: "00:00", until: "00:00" },
+      timeZone: "Europe/Berlin",
+    });
+    // On a Saturday.
+    const at = "2026-01-17T09:00:00.000Z";
+    vi.setSystemTime("2026-01-17T09:00:15Z");
+    await deliverPush({ ...job, at, tries: 1 }, false);
+    expect(send).not.toHaveBeenCalled();
+    expect(countBadge).not.toHaveBeenCalled();
+    const [, [type, key, payload, seconds]] = calls("INSERT INTO job")[0]!;
+    expect([type, key, seconds]).toEqual([
+      "notifications.push",
+      `${item.id}:d`,
+      14 * 3600 - 15,
+    ]);
+    // The attempts and the time are those of before.
+    expect(JSON.parse(payload)).toEqual({ ...job, at, tries: 1 });
+
+    // Two days later it is as good as new.
+    vi.setSystemTime("2026-01-18T23:00:01Z");
+    await deliverPush({ ...job, at }, false);
+    expect(send).toHaveBeenCalledOnce();
+    expect(Number(send.mock.calls[0]![1].ttl)).toBeGreaterThan(86_000);
+    // But not what was only worth telling for an hour.
+    getNotification.mockResolvedValueOnce({
+      ...item,
+      deadlines: [{ taskId: "t", shortId: "A-1", title: "Dach", kind: "hour" }],
+    });
+    await deliverPush({ ...job, at }, false);
+    expect(send).toHaveBeenCalledOnce();
+    expect(calls("give_up_push")).toHaveLength(1);
   });
 
   it("stays below 4 KB with the longest titles", async () => {

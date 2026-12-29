@@ -21,6 +21,7 @@ import type {
   ReadChatThreadResult,
   RestoreChatChannelResult,
   SwitchPlaceChatResult,
+  SetChatNotifyResult,
   SetChatReactionResult,
   WriteChatReplyResult,
 } from "@/lib/chat";
@@ -45,6 +46,8 @@ export const toAnswer = ({
   lastPosition,
   readPosition,
   unread,
+  notify,
+  counts,
   version,
 }: ChatChannel) => ({
   id,
@@ -64,6 +67,8 @@ export const toAnswer = ({
   lastPosition,
   readPosition,
   unread,
+  notify,
+  counts,
   version,
 });
 
@@ -133,6 +138,7 @@ type Refusal = Exclude<
   | DeleteChatMessageResult
   | ReadChatChannelResult
   | HideChatChannelResult
+  | SetChatNotifyResult
   | SwitchPlaceChatResult
   | OpenChatConversationResult
   | ReadChatThreadResult
@@ -150,6 +156,7 @@ type Refusal = Exclude<
       | "existing"
       | "read"
       | "hidden"
+      | "set"
       | "switched"
       | "opened";
   }
@@ -208,6 +215,11 @@ export function throwChatRefusal(result: Refusal): never {
         "Only the channel of a project or teamspace and a direct conversation can be hidden.",
         undefined,
         "Leave the channel instead.",
+      );
+    case "no_mentions_only":
+      throw errors.invalidRequest(
+        "Of a direct conversation the account is told everything or nothing.",
+        "notify",
       );
     case "personal_place":
       throw errors.conflict(

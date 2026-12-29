@@ -83,6 +83,7 @@ export function fakeChat(filled = 0) {
       ({ position, author, deletedAt }) =>
         position > readPosition && author.account!.id !== ME && !deletedAt,
     ).length,
+    counts: true,
   });
   const state = () => stateOf(null, readPosition);
   const channel = (): ChatChannel => ({
@@ -99,6 +100,7 @@ export function fakeChat(filled = 0) {
     canManage: false,
     hidden: false,
     memberCount: 2,
+    notify: about.kind === "direct" ? "all" : "mentions",
     version: 1,
     ...state(),
     ...about,
@@ -119,6 +121,7 @@ export function fakeChat(filled = 0) {
           readPosition: null,
           lastPosition: inPlace(threadId).length,
           unread: null,
+          counts: false,
         }
       : stateOf(threadId, read);
   }

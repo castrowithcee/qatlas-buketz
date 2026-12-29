@@ -239,7 +239,14 @@ export function createChat(
           else if (!message) one.said(said);
         });
       },
-      chatRead: list.readState,
+      chatRead(channelId, state) {
+        const before = list.snapshot().byId.get(channelId);
+        list.readState(channelId, state);
+        // Whether those in the channel count, only the server knows.
+        if (state.notify && before && before.notify !== state.notify) {
+          threads.refresh();
+        }
+      },
       chatReply(channelId, threadId, said) {
         const { message } = said;
         if (message) {
