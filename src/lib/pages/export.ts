@@ -285,6 +285,8 @@ export type PlacePage = {
   labels: string[];
   /** Deprecated: name of the page type, see page-types.ts. */
   type: string;
+  /** Without who is responsible: an archive names no people. */
+  review: { days: number | null; dueOn: string } | null;
 };
 
 /** Where a page lies, for its archive. Null unless it is one the actor sees in a project or teamspace. */
@@ -318,7 +320,9 @@ export function listPlacePagesForExport(
       `SELECT p.id, p.parent_id AS "parentId", p.title,
               ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type,
               (SELECT COALESCE(json_agg(l.name ORDER BY l.position, l.id), '[]'::json)
-                 FROM label l WHERE l.id = ANY (${PAGE_LABEL_IDS})) AS labels
+                 FROM label l WHERE l.id = ANY (${PAGE_LABEL_IDS})) AS labels,
+              (SELECT json_build_object('days', r.days, 'dueOn', to_char(r.due_on, 'YYYY-MM-DD'))
+                 FROM page_review r WHERE r.page_id = p.id AND r.due_on IS NOT NULL) AS review
          FROM page p
         WHERE p.place_id = $1 AND p.deleted_at IS NULL
         ORDER BY p.position, p.id`,

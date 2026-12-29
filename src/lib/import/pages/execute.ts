@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import type { ArchivedReview } from "@/lib/export/page-format";
 import {
   detectContentType,
   registerKeys,
@@ -9,7 +10,12 @@ import {
   SNIFFED_BYTES,
   type UploadTarget,
 } from "@/lib/files";
-import { createPage, readPageState, type PageState } from "@/lib/pages";
+import {
+  addPageReview,
+  createPage,
+  readPageState,
+  type PageState,
+} from "@/lib/pages";
 import { legacyLabelsSql, typeSql } from "@/lib/pages/page-types";
 import { ConversionError } from "@/lib/pages/collab";
 import { isPageOf, UUID } from "@/lib/pages/read";
@@ -183,6 +189,7 @@ export type Item = {
   content: StoredContent | null;
   symbol: ArchivedSymbol | null;
   symbolImage: StoredContent | null;
+  review: ArchivedReview | null;
 
   outcome: PreviewOutcome;
   /** Null when the source says nothing about them, and in a preview from before pages had labels. */
@@ -330,7 +337,7 @@ async function selectPart(
             CASE WHEN c.storage_key IS NOT NULL THEN json_build_object(
               'storageKey', c.storage_key, 'size', c.size, 'sha256', c.sha256) END AS content,
             t.symbol, CASE WHEN s.storage_key IS NOT NULL THEN json_build_object(
-              'storageKey', s.storage_key, 'size', s.size, 'sha256', s.sha256) END AS "symbolImage",
+              'storageKey', s.storage_key, 'size', s.size, 'sha256', s.sha256) END AS "symbolImage", t.review,
             t.outcome, t.result->'labels' AS labels, t.result->>'type' AS type, COALESCE(t.result->'changes', '[]') AS changes,
             COALESCE((t.result->>'isUnfilled')::boolean, false) AS "isUnfilled",
             t.result->>'blockedBy' AS "blockedBy", t.result->>'objectId' AS "objectId",
@@ -582,6 +589,7 @@ async function addPage(
   if (item.symbol) {
     await addSymbol(actor, { kind: "page", id }, item.symbol, image);
   }
+  if (item.review) await addPageReview(actor, id, item.review);
   return {
     number,
     step: item.sha256 !== null && !hasError ? "content" : "done",

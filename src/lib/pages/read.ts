@@ -9,6 +9,8 @@ import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Claim } from "@/lib/tasks";
 import { labelsOfTypes, typeSql } from "./page-types";
+import { pageReviewSql } from "./review-sql";
+import type { PageReview } from "./review-rules";
 import type { PageProtection } from "./rules";
 
 /**
@@ -68,6 +70,8 @@ type PageFields = Page & {
   // Only read when they are asked for.
   lastChange: LastChange;
   symbol: PageSymbol | null;
+  /** Null while nobody is to check it. */
+  review: PageReview | null;
 };
 export type PageField = keyof PageFields;
 
@@ -157,9 +161,10 @@ const FIELD_SQL: Record<PageField, string> = {
   updatedAt: forPast("p.titled_at", instant("p.titled_at")),
   lastChange: lastChangeSql("'UTC'"),
   symbol: pageSymbolSql("p.id"),
+  review: pageReviewSql,
 };
 export const PAGE_FIELDS = (Object.keys(FIELD_SQL) as PageField[]).filter(
-  (field) => field !== "lastChange" && field !== "symbol",
+  (field) => !["lastChange", "symbol", "review"].includes(field),
 );
 
 const columns = (fields: readonly PageField[]) =>

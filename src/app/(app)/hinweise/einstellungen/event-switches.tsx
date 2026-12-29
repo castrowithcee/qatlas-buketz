@@ -21,6 +21,7 @@ const LABELS: Record<NotificationEvent, string> = {
   deadline_overdue: "Deadline überschritten",
   automation: "Hinweis einer Regel",
   token_expiry: "Ein eigenes Token läuft bald ab",
+  page_review: "Seite erneut prüfen",
 };
 
 const CHANNELS = {

@@ -36,6 +36,7 @@ const deadlines = (titles: string[]): Notification => ({
   domain: null,
   publicApp: null,
   apiToken: null,
+  review: null,
   alert: null,
   createdOn: "2090-05-09",
   createdAt: null,

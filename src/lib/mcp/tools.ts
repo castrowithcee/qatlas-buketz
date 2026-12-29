@@ -498,7 +498,7 @@ const readPage = defineTool({
       params,
       query: {
         fields:
-          "title,labels,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn",
+          "title,labels,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn,review",
       },
     });
     // Of the content itself: a later one would let a change drop what was written in between.
