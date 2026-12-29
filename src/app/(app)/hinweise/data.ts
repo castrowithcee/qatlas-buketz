@@ -2,6 +2,7 @@ import type { ActorRef } from "@/app/_ui/actor";
 import type { ObjectSymbol } from "@/app/_ui/symbol";
 import type { WatchTarget } from "@/app/_ui/watch";
 import { getTimeZone } from "@/lib/accounts/time-zone";
+import { listMutableAuditAlerts } from "@/lib/audit/alerts";
 import type { Actor } from "@/lib/auth/actor";
 import {
   listNotifications,
@@ -46,6 +47,8 @@ export type NotificationItem = {
   deadline: boolean;
   /** Set for much deleted, moved or exported in a short time: it has a sign of its own. */
   massAction?: true;
+  /** Set when the reader may turn off the notifications of this kind of action for the token. */
+  mute?: { workspaceId: string; alertId: string };
   /** What to watch or mute, null when it is about several tasks. */
   watch: WatchTarget | null;
 };
@@ -118,6 +121,24 @@ export const toItem = (
   };
 };
 
+/** The alerts of tokens among these whose token the actor can mute. */
+async function mutableAlerts(actor: Actor, items: Notification[]) {
+  const byWorkspace = new Map<string, string[]>();
+  for (const { workspaceId, alert } of items) {
+    if (!workspaceId || alert?.actor.type !== "token") continue;
+    byWorkspace.set(workspaceId, [
+      ...(byWorkspace.get(workspaceId) ?? []),
+      alert.id,
+    ]);
+  }
+  const found = await Promise.all(
+    [...byWorkspace].map(([workspaceId, ids]) =>
+      listMutableAuditAlerts(actor, workspaceId, ids),
+    ),
+  );
+  return new Set(found.flatMap((ids) => [...ids]));
+}
+
 /** A page of the notifications, the newest first. */
 export async function notificationPage(
   actor: Actor,
@@ -132,8 +153,17 @@ export async function notificationPage(
     actor,
     page.items.flatMap(({ pageId }) => pageId ?? []),
   );
+  const mutable = await mutableAlerts(actor, page.items);
   return {
-    items: page.items.map((item) => toItem(item, timeZone, symbolOf)),
+    items: page.items.map((item) => {
+      const shown = toItem(item, timeZone, symbolOf);
+      return item.alert && mutable.has(item.alert.id)
+        ? {
+            ...shown,
+            mute: { workspaceId: item.workspaceId!, alertId: item.alert.id },
+          }
+        : shown;
+    }),
     next: page.next ? `${page.next.at}_${page.next.id}` : null,
     today: dayIn(timeZone, new Date()),
   };

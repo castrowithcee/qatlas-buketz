@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import { actorLabel, Avatar } from "@/app/_ui/actor";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
@@ -19,6 +19,11 @@ import {
   removeAction,
   restoreNotificationAction,
 } from "./actions";
+import { muteAlertAction } from "@/app/(app)/workspaces/[id]/protokoll/alert-actions";
+import {
+  MUTE_LABEL,
+  MUTED,
+} from "@/app/(app)/workspaces/[id]/protokoll/alert-text";
 import type { NotificationItem } from "./data";
 
 const FAILED = "Das hat nicht geklappt. Versuche es noch einmal.";
@@ -103,10 +108,27 @@ export function NotificationRow({
     });
   }
 
+  const [muted, setMuted] = useState(false);
+  async function mute({
+    workspaceId,
+    alertId,
+  }: {
+    workspaceId: string;
+    alertId: string;
+  }) {
+    const done = await muteAlertAction(workspaceId, alertId).catch(() => false);
+    if (!done) return tell("error", FAILED);
+    setMuted(true);
+    tell("info", MUTED);
+  }
+
   const read = unread ? "Als gelesen markieren" : "Als ungelesen markieren";
   const items: MenuItem[] = [
     { id: "open", label: "Öffnen", icon: "forward" },
     { id: "read", label: read, icon: "check" },
+    ...(item.mute && !muted
+      ? [{ id: "mute", label: MUTE_LABEL, icon: "bellOff" as const }]
+      : []),
     {
       id: "remove",
       label: "Entfernen",
@@ -119,6 +141,7 @@ export function NotificationRow({
     if (watch.select(id)) return;
     if (id === "read") void toggle();
     else if (id === "remove") void remove();
+    else if (id === "mute") void mute(item.mute!);
     else {
       open();
       router.push(item.href);
