@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const TOKEN_ID = "7d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e11";
 
+const AGENT_ID = "8d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e15";
+
 const calls: { text: string; values: unknown[] }[] = [];
 let respond: (text: string) => { rows: unknown[]; rowCount?: number } = () => ({
   rows: [],
@@ -159,6 +161,8 @@ describe("createApiToken", () => {
       null,
       null,
       null,
+      // Without an agent, the database gives it one of its own.
+      null,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
@@ -182,6 +186,7 @@ describe("createApiToken", () => {
       [],
       [PROJECT, TEAMSPACE, BASE, PERSONAL],
       false,
+      null,
       null,
       null,
       null,
@@ -219,7 +224,7 @@ describe("createApiToken", () => {
     const limits = { requests: 30, changes: null, concurrent: 2 };
     await tokens.createApiToken(signedIn, { ...input("Agent"), limits });
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
-    expect(insert.values.slice(8)).toEqual([30, null, 2]);
+    expect(insert.values.slice(8)).toEqual([30, null, 2, null]);
 
     calls.length = 0;
     for (const wrong of [0, -1, 1.5, 10_000_000]) {
@@ -231,6 +236,27 @@ describe("createApiToken", () => {
       ).toEqual({ status: "invalid_limits", limits: ["requests"] });
     }
     expect(calls).toEqual([]);
+  });
+
+  it("adds a token to an agent of the account only", async () => {
+    const asked = { ...input("Laptop"), agentId: AGENT_ID };
+    respond = creating;
+    await tokens.createApiToken(signedIn, asked);
+    const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
+    expect(insert.values[11]).toBe(AGENT_ID);
+    const lookup = calls.find((c) => c.text.includes("FROM agent"))!;
+    expect(lookup.values).toEqual([AGENT_ID, ACCOUNT]);
+
+    calls.length = 0;
+    respond = (text) =>
+      text.includes("FROM agent") ? { rows: [] } : creating(text);
+    expect(await tokens.createApiToken(signedIn, asked)).toEqual({
+      status: "agent_not_found",
+    });
+    expect(
+      await tokens.createApiToken(signedIn, { ...asked, agentId: "nope" }),
+    ).toEqual({ status: "agent_not_found" });
+    expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
   });
 
   it("rejects an invalid name without touching the database", async () => {

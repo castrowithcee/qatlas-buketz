@@ -15,7 +15,7 @@ import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { OwnTexts, type OwnText } from "@/app/_ui/own-text";
 import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
-import { SaveLook } from "@/app/_ui/save-state";
+import { SaveLook, RESTORED_TEXT, useRestored } from "@/app/_ui/save-state";
 import { discardUnsent, useSaved, useUnsent } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
 import { ButtonCell } from "./button-cell";
@@ -164,7 +164,7 @@ export function ValueHost({
   );
 }
 
-/** Tells a screen reader that the value it left was saved. */
+/** Tells a screen reader that the value it left is saved after all. */
 function Confirmation({ cell: { entry, field } }: { cell: OpenCell }) {
   const { place } = useSource();
   const { state } = useSaved<Texts>({
@@ -173,10 +173,10 @@ function Confirmation({ cell: { entry, field } }: { cell: OpenCell }) {
     version: 0,
     pinned: true,
   });
+  const { restored } = useRestored(state === "failed", state === "confirmed");
   return (
     <p role="status" className="sr-only">
-      {state === "confirmed" &&
-        `„${field.name}“ von „${entry.name}“: Vom Server bestätigt.`}
+      {restored && `„${field.name}“ von „${entry.name}“: ${RESTORED_TEXT}`}
     </p>
   );
 }

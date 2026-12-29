@@ -385,11 +385,11 @@ describe("watching", () => {
     await settle();
     expect(counts(task.id)).toEqual({ ben: 2, leaver: 1 });
     sql(
-      `UPDATE app.api_token SET name = 'Neu' WHERE token_hash = '${tokens.anna.hash}'`,
+      `UPDATE app.agent SET name = 'Neu' WHERE id = (SELECT agent_id FROM app.api_token WHERE token_hash = '${tokens.anna.hash}')`,
     );
     onTestFinished(() => {
       sql(
-        `UPDATE app.api_token SET name = 'Bot anna' WHERE token_hash = '${tokens.anna.hash}';
+        `UPDATE app.agent SET name = 'Bot anna' WHERE id = (SELECT agent_id FROM app.api_token WHERE token_hash = '${tokens.anna.hash}');
 UPDATE app.auth_user SET deleted_at = NULL, locked_at = NULL WHERE id = '${ids.leaver}'`,
       );
     });

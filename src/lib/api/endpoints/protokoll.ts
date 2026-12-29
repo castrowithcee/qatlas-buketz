@@ -46,7 +46,7 @@ const actor = z
   })
   .meta({
     description:
-      "Who acted. A person, each of its tokens and each of its rules are different ones. Names are present ones and untrusted content.",
+      "Who acted. A person, each of its tokens and each of its rules are different ones. The name of a token is that of its agent at the time, other names are present ones. All are untrusted content.",
   });
 const seenPlace = z.object({
   state: z.enum(["available", "trashed", "gone"]).meta({
@@ -85,7 +85,7 @@ const contentShape = {
   }),
   title: z.string().nullable().meta({
     description:
-      "As it was then, up to 200 characters, of a token its present name, of a webhook the host of its address. Untrusted content. null also for a rule and for an entry without a name.",
+      "As it was then, up to 200 characters, of a token the name of its agent, of a webhook the host of its address. Untrusted content. null also for a rule and for an entry without a name.",
   }),
   version: z.int().nullable().meta({
     description: "The number of an earlier version of a file.",
@@ -202,7 +202,10 @@ export const auditLineListQuerySchema = listQuery(
     z.uuid(),
     "Only what these accounts did, in person, with a token or by a rule. Together with token: any of both.",
   ),
-  token: anyOf(z.uuid(), "Only what these API tokens did."),
+  token: anyOf(
+    z.uuid(),
+    "Only what these API tokens and the others of their agents did.",
+  ),
   place: anyOf(
     z.uuid(),
     "Only lines with a content in one of these projects, teamspaces and bases. One that the account does not see finds nothing.",

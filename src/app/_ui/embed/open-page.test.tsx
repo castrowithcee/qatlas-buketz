@@ -20,6 +20,7 @@ import { PageTitles } from "../editor/titles";
 import { EditablePage } from "../editable-page";
 import { offerUndo, UndoHost } from "../undo";
 import { describeEmbed, embedDropped } from "./embed";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 // Something is dragged from the frame of the app onto a page that is open for writing here, while
 // somebody else writes on it, too.
@@ -152,7 +153,7 @@ async function open(canEdit = true) {
   );
   if (canEdit) {
     await soon(() => expect(field().textContent).toContain("Zwei"));
-    await soon(() => screen.getByText("Vom Server bestätigt"));
+    await soon(() => saveMark("confirmed"));
   }
   return view;
 }
