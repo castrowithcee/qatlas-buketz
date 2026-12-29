@@ -3,10 +3,12 @@ import type {
   ChangeChatChannelResult,
   ChangeChatManagerResult,
   ChangeChatMessageResult,
+  ChatBacklink,
   ChatChannel,
   ChatMessage,
   ChatThread,
   CreateChatChannelResult,
+  CreateChatTaskResult,
   DeleteChatChannelResult,
   DeleteChatMessageResult,
   EndChatMembershipResult,
@@ -78,6 +80,8 @@ export const toWriteAnswer = ({
   revision,
   thread,
   reactions,
+  links,
+  mentions,
 }: ChatMessage) => ({
   id,
   threadId,
@@ -90,13 +94,18 @@ export const toWriteAnswer = ({
   revision,
   thread,
   reactions,
+  links,
+  mentions,
 });
 export const toMessageAnswer = (message: ChatMessage) => ({
   ...toWriteAnswer(message),
   body: message.body,
 });
 
-export const toThreadAnswer = (thread: ChatThread) => ({
+/** A thread, or a message that names something, with its channel. */
+export const toThreadAnswer = <T extends ChatThread | ChatBacklink>(
+  thread: T,
+) => ({
   ...thread,
   message: toMessageAnswer(thread.message),
 });
@@ -117,7 +126,8 @@ type Refusal = Exclude<
   | HideChatChannelResult
   | SwitchPlaceChatResult
   | ReadChatThreadResult
-  | SetChatReactionResult,
+  | SetChatReactionResult
+  | CreateChatTaskResult,
   {
     status:
       | "created"
@@ -222,6 +232,24 @@ export function throwChatRefusal(result: Refusal): never {
         "The message is deleted.",
         undefined,
         "Write a new message instead.",
+      );
+    case "task_exists":
+      throw errors.taskExists(result.taskId);
+    case "project_not_found":
+      throw errors.invalidRequest(
+        "There is no such project in this workspace.",
+        "projectId",
+      );
+    case "project_forbidden":
+      throw errors.forbidden(
+        "The account may not add tasks to this project.",
+        "Choose another project or ask somebody who manages this one.",
+      );
+    case "invalid":
+      throw errors.conflict(
+        `The project takes no task without more values: ${result.message}`,
+        "projectId",
+        "Create the task in the project by hand.",
       );
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);

@@ -365,6 +365,9 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/bases/{baseId}/files/search": () => ["name=e"],
   "/api/v1/workspaces/{workspaceId}/chat-channels/{channelId}/candidates":
     () => ["search=e"],
+  "/api/v1/workspaces/{workspaceId}/chat-links": () => [
+    `targets=page:${page.shared},file:${file.plan}`,
+  ],
   "/api/v1/workspaces/{workspaceId}/file-cleanup": () => CLEANUPS,
   "/api/v1/projects/{projectId}/file-cleanup": () => CLEANUPS,
   "/api/v1/teamspaces/{teamspaceId}/file-cleanup": () => CLEANUPS,

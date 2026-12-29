@@ -71,6 +71,23 @@ export function parseAnyAddress(
   return match(href, instance, [...OWN_FORMS, BOARD_FORM]);
 }
 
+/** See basePath. The address of one of its tables names the base as well. */
+const BASE_FORM: ["base", RegExp] = [
+  "base",
+  new RegExp(
+    `^/workspaces/${ID}/bases/(${ID})(?:/tabellen(?:/${ID})?)?/?$`,
+    "i",
+  ),
+];
+
+/** As parseAnyAddress, and the bases, for what a message of the chat names. */
+export function parseChatAddress(
+  href: string,
+  instance: URL,
+): LinkTarget | OwnTarget | { kind: "base"; id: string } | null {
+  return match(href, instance, [...OWN_FORMS, BOARD_FORM, BASE_FORM]);
+}
+
 function match<K extends string>(
   href: string,
   instance: URL,

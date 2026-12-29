@@ -84,7 +84,7 @@ export async function notifyMentions(
 }
 
 /** Where somebody is mentioned. The project stands for a task that does not exist yet. */
-export type MentionPlace = { kind: WatchedKind; id: string };
+export type MentionPlace = { kind: WatchedKind | "chat_channel"; id: string };
 
 /** The accounts that may be mentioned at $1. */
 const MENTIONABLE_SQL: Record<MentionPlace["kind"], string> = {
@@ -93,6 +93,7 @@ const MENTIONABLE_SQL: Record<MentionPlace["kind"], string> = {
           WHERE p.id = $1`,
   project: "SELECT app.accounts_with_permission($1, 'project.view')",
   base_entry: "SELECT app.mentionable_at_base_entry($1)",
+  chat_channel: "SELECT app.mentionable_in_chat($1)",
 };
 
 /**
@@ -117,8 +118,8 @@ export async function getMentionNames(
 }
 
 /**
- * Whom the actor can mention in a task, on a page or at an entry of a base, by name, optionally only names that contain a
- * text. Null when it does not see the object.
+ * Whom the actor can mention in a task, on a page, at an entry of a base or in a channel of the chat, by name,
+ * optionally only names that contain a text. Null when it does not see the object.
  */
 export function listMentionable(
   actor: Actor,
