@@ -17,6 +17,8 @@ export type { CopyRefusal, PageFiles } from "./move-files";
 export * from "./page-types";
 export * from "./protection";
 export * from "./read";
+export * from "./review";
+export * from "./review-rules";
 export * from "./rules";
 export * from "./teamspace-use";
 export * from "./trash";

@@ -22,6 +22,7 @@ const LABELS: Record<NotificationEvent, string> = {
   automation: "Hinweis einer Regel",
   token_expiry:
     "Ein Token von dir oder einem Agent des Workspace läuft bald ab",
+  page_review: "Seite erneut prüfen",
   chat_direct: "Direktnachricht",
   chat_mention: "Erwähnung im Chat",
   chat_reply: "Antwort in einem Thread, an dem ich beteiligt bin",

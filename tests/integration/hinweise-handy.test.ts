@@ -323,7 +323,8 @@ DELETE FROM app.auth_user WHERE id IN (${accounts});`,
 describe("the settings", () => {
   const BOTH = [
     ...["mention", "assignment", "deadline_near", "automation"],
-    ...["token_expiry", "chat_direct", "chat_mention", "chat_reply"],
+    ...["token_expiry", "page_review"],
+    ...["chat_direct", "chat_mention", "chat_reply"],
   ];
   const defaults = NOTIFICATION_EVENTS.map((event) => ({
     event,

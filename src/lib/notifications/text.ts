@@ -30,7 +30,11 @@ import type {
   Notification,
 } from "./index";
 import type { InspectionRule } from "@/lib/inspection/rules";
-import { MAX_UNREAD_COUNT, type NotificationEvent } from "./rules";
+import {
+  MAX_UNREAD_COUNT,
+  type NotificationEvent,
+  type ReviewKind,
+} from "./rules";
 
 /** What a notification says and where it leads, the same in the app and on a phone. */
 
@@ -41,6 +45,7 @@ export const EVENT_LABELS: Record<
     | "deadline_near"
     | "deadline_overdue"
     | "token_expiry"
+    | "page_review"
     | "chat_direct"
     | "chat_mention"
     | "chat_reply"
@@ -58,6 +63,10 @@ export const DEADLINE_LABELS = {
   tomorrow: "Morgen fällig",
   hour: "In einer Stunde fällig",
   overdue: "Deadline überschritten",
+};
+export const REVIEW_LABELS: Record<ReviewKind, string> = {
+  soon: "Bald erneut zu prüfen",
+  due: "Erneut zu prüfen",
 };
 /** How many titles one notification names. */
 const TITLES = 3;
@@ -305,6 +314,14 @@ export function notificationText(
       : `Du wurdest in ${title} erwähnt`;
   }
   if (item.deadlines) return deadlineText(item.deadlines, item.count);
+  if (item.review) {
+    const { kind, dueOn, standsIn } = item.review;
+    // A calendar date, the same in every zone.
+    const text = `${REVIEW_LABELS[kind]}: ${title}, fällig am ${dayOf(dueOn, "UTC")}`;
+    return standsIn
+      ? `${text}. Die verantwortliche Person hat keinen Zugriff mehr`
+      : text;
+  }
   const what = item.events
     .flatMap((event) =>
       event in EVENT_LABELS

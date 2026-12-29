@@ -38,6 +38,7 @@ const item = (
   alert: null,
   chat: null,
   apiToken: null,
+  review: null,
   inspection: {
     id: "i",
     kind: "opened",
@@ -347,6 +348,39 @@ describe("a notification about a token that ends", () => {
 
   it("leads to that token", () => {
     expect(notificationTarget(ending)).toBe("/konto/tokens#token-t");
+  });
+});
+
+describe("a notification about a page to check again", () => {
+  const due: Notification = {
+    ...item({}, null),
+    event: "page_review",
+    events: ["page_review"],
+    inspection: null,
+    projectId: "p",
+    pageId: "s",
+    pageTitle: "Preisliste",
+    review: { kind: "due", dueOn: "2027-01-05", isOpen: true, standsIn: false },
+  };
+
+  it("names the page and the day, which no time zone moves", () => {
+    const text = "Erneut zu prüfen: „Preisliste“, fällig am 05.01.2027";
+    expect(notificationText(due, "Pacific/Pago_Pago")).toBe(text);
+    expect(pushMessage(due).body).toBe(text);
+    expect(
+      notificationText({ ...due, review: { ...due.review!, kind: "soon" } }),
+    ).toBe("Bald erneut zu prüfen: „Preisliste“, fällig am 05.01.2027");
+    expect(notificationTarget(due)).toBe(
+      "/workspaces/w/projekte/p/dokumentation/s",
+    );
+  });
+
+  it("says why somebody else is told", () => {
+    expect(
+      notificationText({ ...due, review: { ...due.review!, standsIn: true } }),
+    ).toBe(
+      "Erneut zu prüfen: „Preisliste“, fällig am 05.01.2027. Die verantwortliche Person hat keinen Zugriff mehr",
+    );
   });
 });
 

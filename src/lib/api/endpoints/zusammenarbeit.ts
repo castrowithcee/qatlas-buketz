@@ -12,6 +12,7 @@ import {
   NOTIFICATION_DAYS,
   NOTIFICATION_EVENTS,
   PUSH_DEVICE_NAME_MAX_LENGTH,
+  REVIEW_KINDS,
   WATCH_STATES,
   WORKSPACE_EVENTS,
 } from "@/lib/notifications/rules";
@@ -45,7 +46,7 @@ const notificationShape = {
   id: z.uuid(),
   event: toldEvent.meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base. mass_action: somebody deleted, moved or exported much in a short time, as the audit log of the workspace shows. Only for a signed-in owner of the workspace, until an owner has checked it. token_expiry: an API token of the account ends soon, seven days before, one day before when it got its end at most seven days ahead. Of a token of an agent of the workspace those are told who manage it. Only for a signed-in person, never for a token. agent_unattended: whoever was responsible for an agent of the workspace has left it. Only for a signed-in owner of the workspace. chat_mention: a message of the chat mentions this account. Only for a signed-in person. chat_direct, chat_reply and chat_message, a direct message, a reply in a thread the account takes part in and a message of a channel of which it wants to hear everything, only go to phones and never show here.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base. mass_action: somebody deleted, moved or exported much in a short time, as the audit log of the workspace shows. Only for a signed-in owner of the workspace, until an owner has checked it. token_expiry: an API token of the account ends soon, seven days before, one day before when it got its end at most seven days ahead. Of a token of an agent of the workspace those are told who manage it. Only for a signed-in person, never for a token. agent_unattended: whoever was responsible for an agent of the workspace has left it. Only for a signed-in owner of the workspace. page_review: a page is to be checked again, told on the day itself and, when that lay more than 14 days ahead, also a week before. For the person responsible for that, or while that one does not see the page for those who manage its place. chat_mention: a message of the chat mentions this account. Only for a signed-in person. chat_direct, chat_reply and chat_message, a direct message, a reply in a thread the account takes part in and a message of a channel of which it wants to hear everything, only go to phones and never show here.",
   }),
   events: z.array(toldEvent).meta({
     description: "Everything that happened, each kind once.",
@@ -75,6 +76,18 @@ const notificationShape = {
     .meta({
       description:
         "Only for token_expiry, null otherwise: the token and the end that was told, ISO 8601 in UTC.",
+    }),
+  review: z
+    .object({
+      kind: z.enum(REVIEW_KINDS),
+      dueOn: z.string(),
+      isOpen: z.boolean(),
+      standsIn: z.boolean(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Only for page_review, null otherwise, with the page in pageId. kind: soon a week before, due on the day itself or later when that was missed. dueOn: the day that was told, YYYY-MM-DD. isOpen: whether that day still counts, not once the page was checked or got another one. standsIn: whether it was told to those who manage the place, because the person responsible does not see the page.",
     }),
   projectId: z.uuid().nullable().meta({
     description:

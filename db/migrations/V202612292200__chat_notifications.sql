@@ -26,14 +26,15 @@ ALTER TABLE app.notification
   ADD COLUMN pushed_at       timestamptz,
   DROP CONSTRAINT notification_object_check,
   ADD CONSTRAINT notification_object_check CHECK (
-    num_nonnulls(task_id, page_id, project_id, workspace_id, base_entry_id, api_token_id, chat_channel_id) = 1),
+    num_nonnulls(task_id, page_id, project_id, workspace_id, base_entry_id, api_token_id, review_page_id,
+                 chat_channel_id) = 1),
   DROP CONSTRAINT notification_event_check,
   ADD CONSTRAINT notification_event_check CHECK (
     events <@ ARRAY['mention', 'assignment', 'comment', 'status', 'new_task', 'page_change', 'deadline_near',
                     'deadline_overdue', 'automation', 'inspection', 'inspection_rule', 'area_deletion',
                     'domain_lost', 'domain_ended', 'workspace_deleted', 'workspace_restored', 'app_limit',
-                    'mass_action', 'token_expiry', 'agent_unattended', 'chat_direct', 'chat_mention', 'chat_reply',
-                    'chat_message']
+                    'mass_action', 'token_expiry', 'agent_unattended', 'page_review', 'chat_direct', 'chat_mention',
+                    'chat_reply', 'chat_message']
     AND event = ANY (events)),
   ADD CONSTRAINT notification_chat_check CHECK (
     CASE WHEN chat_channel_id IS NOT NULL
@@ -65,7 +66,7 @@ CREATE OR REPLACE FUNCTION app.notification_default(what text, OUT in_app boolea
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT true, what IN ('mention', 'assignment', 'deadline_near', 'automation', 'inspection',
-                       'workspace_deleted', 'workspace_restored', 'mass_action', 'token_expiry',
+                       'workspace_deleted', 'workspace_restored', 'mass_action', 'token_expiry', 'page_review',
                        'chat_direct', 'chat_mention', 'chat_reply', 'chat_message')
 $$;
 -- Every message of a channel is chosen at the channel.

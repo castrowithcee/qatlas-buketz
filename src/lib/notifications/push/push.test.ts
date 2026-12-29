@@ -72,6 +72,7 @@ const item: Notification = {
   publicApp: null,
   workspaceAgent: null,
   apiToken: null,
+  review: null,
   alert: null,
   chat: null,
   createdOn: "2090-05-09",
