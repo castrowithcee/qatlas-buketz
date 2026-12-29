@@ -6,7 +6,10 @@ import { DEFAULT_LIMIT_VALUES, NO_TOKEN_LIMITS } from "@/lib/rate-limit/values";
 
 const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const authenticateRequest = vi.fn();
-vi.mock("./auth", () => ({ authenticateRequest }));
+const authenticationError = vi.fn(async () =>
+  (await import("./errors")).errors.unauthenticated(),
+);
+vi.mock("./auth", () => ({ authenticateRequest, authenticationError }));
 const listDomainNames = vi.fn(async () => new Set(["docs.kunde.test"]));
 vi.mock("@/lib/shares/domain-serving", () => ({ listDomainNames }));
 vi.stubEnv("PUBLIC_URL", "http://app.test");
@@ -106,6 +109,14 @@ describe("apiRoute", () => {
       next: expect.any(String),
     });
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("tells of an expired token instead", async () => {
+    authenticateRequest.mockResolvedValue(null);
+    authenticationError.mockResolvedValueOnce(errors.tokenExpired());
+    const response = await call(apiRoute({ access: "any" }, ok));
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe("token_expired");
   });
 
   it("limits callers it does not know by address, and only those", async () => {
@@ -591,6 +602,7 @@ describe("error format", () => {
     const all = [
       errors.invalidRequest("m", "f"),
       errors.unauthenticated(),
+      errors.tokenExpired(),
       errors.forbidden(),
       errors.notFound(),
       errors.conflict("m"),
@@ -599,7 +611,7 @@ describe("error format", () => {
       errors.rateLimited(7.2),
     ];
     expect(all.map((e) => e.init.status)).toEqual([
-      400, 401, 403, 404, 409, 409, 422, 429,
+      400, 401, 401, 403, 404, 409, 409, 422, 429,
     ]);
     for (const e of all) {
       const response = errorResponse(e.init);

@@ -116,6 +116,7 @@ describe("GET /api/v1/me", () => {
         rights: { delete: true, export: true, import: true },
         scope: null,
         excludesPersonal: false,
+        expiresAt: null,
       },
       agent: { id: expect.any(String), name: `ok ${run}`, description: "" },
     });

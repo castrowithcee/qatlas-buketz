@@ -67,6 +67,7 @@ const SAVE_MESSAGES: Record<
   token_not_allowed: TOKEN_DENIED,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
+  invalid_expiry: "Wähle ein Ablaufdatum, das heute ist oder später liegt.",
   invalid_levels: "Die Stufe eines Bereichs gibt es nicht. Lade die Seite neu.",
   no_access: "Gib dem Token in mindestens einem Bereich Zugriff.",
   invalid_limits:
