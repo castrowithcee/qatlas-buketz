@@ -1,6 +1,7 @@
 "use server";
 
 import type { HistoryFilter, HistoryPart } from "@/app/_ui/history/items";
+import { getProject } from "@/lib/projects";
 import type { CommentTarget } from "./comment-actions";
 import { taskHistory } from "./detail/history-data";
 import { taskWithHistory } from "./detail/history-access";
@@ -15,5 +16,13 @@ export async function olderHistoryAction(
   const actor = await sessionActor();
   const data =
     actor && (await taskWithHistory(actor, workspaceId, projectId, taskId));
-  return data ? taskHistory(actor, data.task.id, filter, String(after)) : null;
+  if (!data) return null;
+  const project = await getProject(actor, projectId);
+  return taskHistory(
+    actor,
+    data.task.id,
+    filter,
+    String(after),
+    !project?.hidesShortIds,
+  );
 }

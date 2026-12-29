@@ -12,6 +12,7 @@ afterEach(cleanup);
 
 const node = (id: string, parentId: string, more = {}): SubtaskNode => ({
   id,
+  shortId: `BAD-${id}`,
   parentId,
   title: `Titel ${id}`,
   statusCategory: "open",
@@ -108,7 +109,12 @@ describe("a card", () => {
   it("shows progress and a visible parent", () => {
     const html = card(
       task({
-        parent: { id: "up", title: "Oben", statusCategory: "open" },
+        parent: {
+          id: "up",
+          shortId: "BAD-1",
+          title: "Oben",
+          statusCategory: "open",
+        },
         parentProjectId: "q",
         hiddenSubtasks: 2,
         openSubtasks: 1,

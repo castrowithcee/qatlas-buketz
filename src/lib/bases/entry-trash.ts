@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChanges } from "@/lib/sync";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import { holdTable } from "./entries";
 import { calculateWritten } from "./formula-results";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
@@ -179,6 +180,8 @@ export type TakenLink = {
   kind: "entry" | "task" | "project" | "page";
   id: string;
   name: string | null;
+  /** Of a task alone. */
+  shortId: string | null;
 };
 export type RestoredBaseEntry =
   | {
@@ -275,7 +278,7 @@ async function selectTaken(
   if (taken.length === 0) return new Map();
   const { rows } = await client.query<TakenLink>(
     `SELECT DISTINCT ON (f.id, o.id) json_build_object('id', f.id, 'name', f.name) AS field,
-            o.kind, o.id, o.name
+            o.kind, o.id, o.name, CASE WHEN o.kind = 'task' THEN ${shortIdSql("o.id")} END AS "shortId"
        FROM jsonb_to_recordset($1::jsonb) x (field uuid, other uuid)
        JOIN base_field f ON f.id = x.field
       CROSS JOIN LATERAL (

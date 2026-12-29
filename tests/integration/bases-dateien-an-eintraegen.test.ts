@@ -1043,6 +1043,7 @@ describe("a file", () => {
           kind: "entry",
           id,
           title: name,
+          shortId: null,
           placeKind: "base",
           placeId: base,
           placeName: "Geräte",

@@ -16,7 +16,7 @@ import {
 import { WEBHOOK_URL_MAX_LENGTH } from "@/lib/webhooks/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { actorSchema, taskParamsSchema } from "./aufgaben";
+import { actorSchema, shortIdField, taskParamsSchema } from "./aufgaben";
 import { baseEntryParamsSchema } from "./base-entries";
 import { pageParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
@@ -69,6 +69,10 @@ const notificationShape = {
       "The task it is about, null otherwise. Without a task, a page, an entry of a base and deadlines it is about the project.",
   }),
   taskTitle: z.string().nullable(),
+  taskShortId: z.string().nullable().meta({
+    description:
+      "The short id of that task as the account sees it now, such as WEB-12.",
+  }),
   pageId: z.uuid().nullable().meta({
     description: "The page it is about, null otherwise.",
   }),
@@ -98,6 +102,7 @@ const notificationShape = {
     .array(
       z.object({
         taskId: z.uuid(),
+        shortId: shortIdField,
         title: z.string(),
         kind: z.enum(DEADLINE_KINDS),
       }),
@@ -128,6 +133,7 @@ export const NOTIFICATION_CORE_FIELDS = [
   "projectName",
   "taskId",
   "taskTitle",
+  "taskShortId",
   "pageId",
   "pageTitle",
   "baseEntryId",

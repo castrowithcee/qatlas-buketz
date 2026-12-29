@@ -38,7 +38,7 @@ const UNREACHABLE =
  * The hits for what is typed, over the API: server actions run one after another and could not be
  * given up. Every new term gives up the request before it, whose answer is then never shown.
  */
-function useHits(term: string) {
+function useHits(term: string, projectId: string | undefined) {
   const [answer, setAnswer] = useState<Answer>();
   const [failed, setFailed] = useState<{ term: string; text: string }>();
   useEffect(() => {
@@ -50,6 +50,7 @@ function useHits(term: string) {
         archived: "false",
         kind: SHOWN_KINDS.join(","),
         ...(term && { q: term }),
+        ...(projectId && { project: projectId }),
       });
       const response = await fetch(`${API_V1_PREFIX}search?${query}`, {
         signal,
@@ -79,7 +80,7 @@ function useHits(term: string) {
       clearTimeout(timer);
       request.abort();
     };
-  }, [term]);
+  }, [term, projectId]);
   const problem = failed?.term === term ? failed.text : undefined;
   return {
     /** The last ones that came, which may belong to an earlier term. */
@@ -97,9 +98,12 @@ const isPlainClick = (event: MouseEvent) =>
   !event.altKey;
 
 export function QuickSearch({
+  projectId,
   withWorkspace,
   onClose,
 }: {
+  /** Where it was opened, so that a number alone opens a task of it. */
+  projectId?: string;
   /** Whether there is more than one workspace to tell apart. */
   withWorkspace: boolean;
   onClose: () => void;
@@ -108,7 +112,7 @@ export function QuickSearch({
   const listId = useId();
   const [text, setText] = useState("");
   const term = text.trim();
-  const { answer, fresh, problem } = useHits(term);
+  const { answer, fresh, problem } = useHits(term, projectId);
   const [chosen, setChosen] = useState<{ answer?: Answer; at: number }>({
     at: 0,
   });

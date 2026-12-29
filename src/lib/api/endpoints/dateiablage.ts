@@ -10,7 +10,12 @@ import { COPY_MAX_BYTES, COPY_MAX_FILES } from "@/lib/pages/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { findingSchema, scanStatusSchema } from "./aufgaben";
-import { fileParamsSchema, fileSchema, historyOnly } from "./dateien";
+import {
+  fileParamsSchema,
+  fileSchema,
+  fileUsageSchema,
+  historyOnly,
+} from "./dateien";
 import {
   countTargets,
   LEAVES_AREA,
@@ -280,6 +285,7 @@ export const fileMovePreviewSchema = z.object({
           kind: z.enum(["board", "entry", "page", "task"]),
           id: z.uuid(),
           title: z.string(),
+          shortId: fileUsageSchema.shape.shortId,
         }),
       ),
       total: z.int(),

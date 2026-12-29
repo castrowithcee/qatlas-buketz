@@ -33,6 +33,7 @@ import {
 } from "@/lib/places";
 import { clearSymbolColor } from "@/lib/symbols/project-color";
 import { recordChange } from "@/lib/sync";
+import { normalizeProjectCode } from "./code";
 import {
   checkDetails,
   type ProjectDetail,
@@ -43,6 +44,7 @@ import type { ProjectHistoryAccess } from "./history-access";
 import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
 
+export * from "./code";
 export * from "./details";
 export * from "./export";
 export * from "./handover";
@@ -81,6 +83,10 @@ export type Project = ProjectDetails & {
   /** The personal area it lies in until it is handed over. Null for a project of the team. */
   personalAreaId: string | null;
   name: string;
+  /** Starts the short ids of its tasks, like WEB in WEB-12. */
+  code: string;
+  /** Whether the pages leave out the short ids of its tasks. */
+  hidesShortIds: boolean;
   archived: boolean;
   /** Values of the fields of the project itself, not of its tasks. */
   customFields: FieldValues;
@@ -171,6 +177,7 @@ export function recordProject(
 }
 
 export const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
+       p.code, p.hides_short_ids AS "hidesShortIds",
        (SELECT pl.area_id FROM place pl WHERE pl.id = p.id) AS "personalAreaId",
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
@@ -276,6 +283,9 @@ export type ProjectChange = ProjectDetailsChange & {
   /** The version the change is based on. */
   version: number;
   name?: string;
+  /** The former one stays reserved for the project and goes on leading to its tasks. */
+  code?: string;
+  hidesShortIds?: boolean;
   /** Archiving an archived project keeps its first archive time. */
   archived?: true;
   sharing?: ProjectSharing;
@@ -293,6 +303,9 @@ export type ChangeProjectResult =
         | "not_found"
         | "forbidden"
         | "invalid_name"
+        | "invalid_code"
+        /** Another project has it or had it, which may be one that the actor does not see. */
+        | "code_unavailable"
         /** No active project status of the workspace, and not the one it has. */
         | "invalid_status"
         /** No member of the project. */
@@ -319,8 +332,8 @@ const DETAIL_COLUMNS: Record<ProjectDetail, string> = {
 const DETAILS = Object.keys(DETAIL_COLUMNS) as ProjectDetail[];
 
 /**
- * Renames, archives, sets who shares the tasks, who sees the history, the responsible group, the details and the values
- * of the fields of the project itself.
+ * Renames, archives, sets the code and whether short ids are shown, who shares the tasks, who sees the
+ * history, the responsible group, the details and the values of the fields of the project itself.
  * Values alone need project.edit, everything else project.manage, which is "structure and members".
  * To an account that is no member the project does not exist.
  */
@@ -332,6 +345,9 @@ export async function changeProject(
   const name =
     change.name === undefined ? undefined : normalizeProjectName(change.name);
   if (name === null) return { status: "invalid_name" };
+  const code =
+    change.code === undefined ? undefined : normalizeProjectCode(change.code);
+  if (code === null) return { status: "invalid_code" };
   if (!UUID.test(projectId)) return { status: "not_found" };
   const checked = checkDetails(change);
   if ("invalid" in checked) {
@@ -344,6 +360,8 @@ export async function changeProject(
   const valuesOnly =
     change.customFields !== undefined &&
     name === undefined &&
+    code === undefined &&
+    change.hidesShortIds === undefined &&
     change.archived === undefined &&
     change.sharing === undefined &&
     change.historyAccess === undefined &&
@@ -418,6 +436,14 @@ export async function changeProject(
     if (start && target && target < start) {
       return { status: "invalid_period" as const };
     }
+    // The last refusal: a code that is reserved stays reserved.
+    if (code !== undefined && code !== before.code) {
+      const { rows } = await client.query<{ reserved: boolean }>(
+        "SELECT app.reserve_project_code($1, $2) AS reserved",
+        [projectId, code],
+      );
+      if (!rows[0]!.reserved) return { status: "code_unavailable" as const };
+    }
     await writeFieldValues(
       client,
       before.workspaceId,
@@ -432,8 +458,10 @@ export async function changeProject(
                                    ELSE archived_at END,
                 version = version + $4::integer,
                 sharing = COALESCE($5::text, sharing),
-                history_access = COALESCE($6::text, history_access)${details
-                  .map((key, i) => `, ${DETAIL_COLUMNS[key]} = $${i + 7}`)
+                history_access = COALESCE($6::text, history_access),
+                code = COALESCE($7::text, code),
+                hides_short_ids = COALESCE($8::boolean, hides_short_ids)${details
+                  .map((key, i) => `, ${DETAIL_COLUMNS[key]} = $${i + 9}`)
                   .join("")}
           WHERE id = $1`,
         [
@@ -445,6 +473,8 @@ export async function changeProject(
           fields.changes.length > 0 || responsible === "change" ? 1 : 0,
           change.sharing ?? null,
           change.historyAccess ?? null,
+          code ?? null,
+          change.hidesShortIds ?? null,
           ...details.map((key) =>
             key === "webLinks"
               ? JSON.stringify(checked.change.webLinks)
@@ -475,7 +505,10 @@ export async function changeProject(
 export type WorkspaceProjects = {
   workspaceName: string;
   /** `canManage`: whether the account may rename and archive it. */
-  projects: (Pick<Project, "id" | "name" | "archived" | "version"> & {
+  projects: (Pick<
+    Project,
+    "id" | "name" | "code" | "hidesShortIds" | "archived" | "version"
+  > & {
     canManage: boolean;
     canEdit: boolean;
   })[];
@@ -502,7 +535,8 @@ export function getWorkspaceProjects(
     if (!workspace.rows[0]) return null;
     const projects = await client.query<WorkspaceProjects["projects"][number]>(
       // Read on every page for all projects, so without what is asked for each of them.
-      `SELECT p.id, p.name, p.version, p.archived_at IS NOT NULL AS archived,
+      `SELECT p.id, p.name, p.code, p.hides_short_ids AS "hidesShortIds", p.version,
+              p.archived_at IS NOT NULL AS archived,
               p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
               p.archived_at IS NULL
                 AND p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"

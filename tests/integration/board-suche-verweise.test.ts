@@ -491,6 +491,7 @@ describe("links by hand", () => {
       kind: "page",
       id: plan.id,
       title: "Seite",
+      shortId: null,
     });
     expect(
       await ok(link(`/tasks/${work.id}`, "board", board.id)),

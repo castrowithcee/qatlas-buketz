@@ -13,6 +13,7 @@ import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
 import { RemoveAction } from "@/app/_ui/row-actions";
 import { sectionClass } from "@/app/_ui/section";
+import { ShortId } from "@/app/_ui/short-id";
 import type { DependentTask, HiddenDependencies } from "@/lib/tasks";
 import type { CommentTarget } from "../comment-actions";
 import {
@@ -113,6 +114,7 @@ export function DependencyList({
               className="group/row flex flex-wrap items-center gap-2"
             >
               <span className="min-w-0 flex-1 basis-40 break-words">
+                <ShortId copy id={other.shortId} className="me-1.5" />
                 {other.href ? (
                   <Link
                     href={other.href}
@@ -155,6 +157,7 @@ export function DependencyList({
   const hit = (other: SearchHit) => (
     <li key={other.id} className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 flex-1 basis-40 break-words">
+        <ShortId id={other.shortId} />
         {other.title}
         {other.statusCategory === "open" ? "" : " (abgeschlossen)"}
       </span>

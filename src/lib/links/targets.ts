@@ -16,6 +16,8 @@ export type TargetHit<K extends FoundKind = TargetKind> = {
   kind: K;
   id: string;
   title: string;
+  /** Of a task. */
+  shortId: string | null;
   symbol: PageSymbol | null;
   /** Name of the project or teamspace, of a base its own. */
   place: string;
@@ -113,6 +115,7 @@ export async function findLinkTargets<K extends FoundKind>(
     kind: hit.kind as K,
     id: hit.id,
     title: hit.title,
+    shortId: hit.shortId,
     symbol: hit.symbol,
     place: hit.place!.name,
     restricted: restricted.has(hit.id),

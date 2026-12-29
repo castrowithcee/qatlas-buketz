@@ -351,6 +351,7 @@ describe("the tasks", () => {
       );
     expect(rest).toEqual({
       id: task.full,
+      shortId: "OFF-1",
       title: "Voll",
       description: '# Jetziger Text\n"x"',
       status: catalog("task_status"),

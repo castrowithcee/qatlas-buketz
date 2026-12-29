@@ -43,7 +43,7 @@ export type ExportedBoard = {
   /** Only in an export of the own personal area, null for a board of a project there. */
   personalId?: string | null;
   name: string;
-  links: Omit<Link, "title">[];
+  links: Omit<Link, "title" | "shortId">[];
   /** Number of further ones. */
   hiddenLinks: number;
   createdOn: string;

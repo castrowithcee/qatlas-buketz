@@ -20,9 +20,11 @@ import {
 import { withActingAccount } from "@/lib/db";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
+import { selectByShortId, toResolved } from "@/lib/tasks/short-id";
 import type { Target } from "./collab";
-import { listTargets } from "./collab/targets";
+import { listShortIds, listTargets } from "./collab/targets";
 import { markdownToPage } from "./format/read";
+import { MAX_SHORT_IDS, mayHaveShortId } from "./format/short-ids";
 import { UUID, type PagePlace } from "./read";
 
 /**
@@ -168,16 +170,68 @@ async function selectMarks(client: PoolClient, tasks: TitleRow[]) {
 }
 
 /**
+ * The tasks that short ids in a text of the workspace lead to, each under what was written. Left out alike are one
+ * without a task, one whose task the actor does not see or cannot open, and one that fits several.
+ */
+async function selectShortIdTitles(
+  client: PoolClient,
+  placeId: string,
+  shortIds: string[],
+  workspaceId?: string,
+): Promise<TargetTitle[]> {
+  const asked = shortIds.slice(0, MAX_SHORT_IDS);
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT COALESCE($2::uuid, (SELECT workspace_id FROM place WHERE id = $1)) AS id",
+    [placeId, workspaceId ?? null],
+  );
+  // Without one they would be looked up in all workspaces.
+  const workspace = rows[0]?.id;
+  if (!workspace) return [];
+  const found = await selectByShortId(client, asked, {
+    workspaceId: workspace,
+  });
+  const tasks = asked.flatMap((id) => {
+    const resolved = toResolved(found.get(id));
+    return resolved.status === "found"
+      ? [{ id, taskId: resolved.task.taskId }]
+      : [];
+  });
+  if (tasks.length === 0) return [];
+  const titles = await selectTitles(
+    client,
+    placeId,
+    [...new Set(tasks.map(({ taskId }) => taskId))].map((id) => ({
+      kind: "task",
+      id,
+    })),
+  );
+  const byTask = new Map(titles.map((it) => [it.id, it]));
+  return tasks.flatMap(({ id, taskId }) => {
+    const task = byTask.get(taskId);
+    return task?.title && task.href ? [{ ...task, kind: "short_id", id }] : [];
+  });
+}
+
+/**
  * The titles of those objects that the actor may see from a page in the place, one query per kind.
- * Whoever is in the workspace also learns which of the others are gone for good.
+ * Whoever is in the workspace also learns which of the others are gone for good. `workspaceId`: of the place, for
+ * whoever may not see the place itself.
  */
 export async function selectTitles(
   client: PoolClient,
   placeId: string,
   targets: Target[],
+  workspaceId?: string,
 ): Promise<TargetTitle[]> {
   const result: TargetTitle[] = [];
   for (const [kind, ofKind] of Map.groupBy(targets, ({ kind }) => kind)) {
+    if (kind === "short_id") {
+      const shortIds = ofKind.map(({ id }) => id);
+      result.push(
+        ...(await selectShortIdTitles(client, placeId, shortIds, workspaceId)),
+      );
+      continue;
+    }
     const ids = ofKind.map(({ id }) => id).filter((id) => UUID.test(id));
     const statement = TITLE_SQL[kind];
     if (!statement || ids.length === 0) continue;
@@ -223,16 +277,16 @@ export async function selectTitles(
   return result;
 }
 
-/** What Markdown texts, such as descriptions, refer to and whom they mention. */
+/** What Markdown texts, such as descriptions, refer to and whom they mention, with the short ids in them. */
 export function targetsInTexts(texts: string[]): Target[] {
   const content = texts
-    // Parsing is only worth it where a reference or mention can be.
-    .filter((text) => /:(ref|mention)/.test(text))
+    // Parsing is only worth it where one of them can be.
+    .filter((text) => /:(ref|mention)/.test(text) || mayHaveShortId(text))
     .flatMap((text) => {
       const read = markdownToPage(text, "text");
       return read.ok ? (read.page.content ?? []) : [];
     });
-  return listTargets(content);
+  return [...listTargets(content), ...listShortIds(content)];
 }
 
 /** Keeps files that a content is about to name in their place until the transaction ends. */

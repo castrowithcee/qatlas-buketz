@@ -226,6 +226,7 @@ export const LOST_VALUE_FIELDS = [
   "target",
   "id",
   "name",
+  "shortId",
   "value",
   "text",
 ] as const;
@@ -235,6 +236,9 @@ const lostValueSchema = z.object({
     .meta({ description: "What has the value." }),
   id: z.uuid().meta({ description: "Id of the task or project." }),
   name: z.string().meta({ description: "Title of the task or name." }),
+  shortId: z.string().nullable().meta({
+    description: "Of a task its short id, such as WEB-12. null for a project.",
+  }),
   value: valueField.meta({ description: "The value that would be emptied." }),
   text: z.string().meta({ description: "The value as people read it." }),
 });

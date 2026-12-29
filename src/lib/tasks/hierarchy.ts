@@ -13,6 +13,7 @@ import {
   type TaskChange,
 } from "./index";
 import { recordNamedTasks, recordTask } from "./record";
+import { shortIdSql } from "./short-id";
 
 /**
  * Tasks below other tasks. The hierarchy says nothing about projects: a subtask may be in others
@@ -77,7 +78,7 @@ export function listSubtasksBelow(
          UNION
          SELECT h.task_id FROM below b JOIN task_parent h ON h.parent_id = b.id
        )
-       SELECT o.id, o.title, os.category AS "statusCategory", h.parent_id AS "parentId",
+       SELECT o.id, ${shortIdSql("o.id")} AS "shortId", o.title, os.category AS "statusCategory", h.parent_id AS "parentId",
               app.count_hidden_subtasks(o.id) AS "hiddenSubtasks",
               app.count_open_subtasks(o.id) AS "openSubtasks",
               (SELECT tp.project_id FROM task_project tp

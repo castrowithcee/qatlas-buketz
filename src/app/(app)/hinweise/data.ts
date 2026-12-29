@@ -24,6 +24,8 @@ export type NotificationItem = {
   /** Null when the account may not know who it was. */
   actor: ActorRef | null;
   text: string;
+  /** Of the task it is about. */
+  taskShortId: string | null;
   /** Of the page it is about, for its symbol. */
   page: { id: string; symbol: ObjectSymbol | null } | null;
   /** Where it happened, or what it is about. */
@@ -31,7 +33,7 @@ export type NotificationItem = {
   /** Where it happened, if it names one. */
   project: string | null;
   /** What it tells of one by one, empty when there is nothing to unfold. */
-  parts: string[];
+  parts: { shortId?: string; text: string }[];
   /** The day in the zone of the account, only that of UTC when it may not know the time. */
   day: string;
   /** The time in that zone, null like the actor. */
@@ -57,16 +59,17 @@ export const dayIn = (timeZone: string, instant: Date) =>
     day: "2-digit",
   }).format(instant);
 
-function partsOf(item: Notification): string[] {
+function partsOf(item: Notification): NotificationItem["parts"] {
   if (item.count < 2) return [];
   if (item.deadlines) {
-    return item.deadlines.map(
-      ({ title, kind }) => `${DEADLINE_LABELS[kind]}: „${title}“`,
-    );
+    return item.deadlines.map(({ shortId, title, kind }) => ({
+      shortId,
+      text: `${DEADLINE_LABELS[kind]}: „${title}“`,
+    }));
   }
   return item.events.flatMap((event) =>
     event in EVENT_LABELS
-      ? [EVENT_LABELS[event as keyof typeof EVENT_LABELS]]
+      ? [{ text: EVENT_LABELS[event as keyof typeof EVENT_LABELS] }]
       : [],
   );
 }
@@ -90,6 +93,7 @@ export const toItem = (
     id: item.id,
     actor: item.actor,
     text: notificationText(item, timeZone),
+    taskShortId: item.taskShortId,
     page: item.pageId
       ? { id: item.pageId, symbol: symbolOf(item.pageId) }
       : null,

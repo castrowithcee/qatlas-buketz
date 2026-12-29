@@ -470,6 +470,8 @@ describe("project operations", () => {
         workspaceId: ws.w1,
         personalAreaId: null,
         name: "Alpha",
+        code: expect.stringMatching(/^ALP/),
+        hidesShortIds: false,
         archived: false,
         version: 1,
         customFields: {},

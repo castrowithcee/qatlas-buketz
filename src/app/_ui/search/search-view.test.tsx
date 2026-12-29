@@ -64,6 +64,7 @@ afterEach(() => {
 const hit = (title: string, kind: SearchKind = "task"): ShownHit => ({
   kind,
   id: title,
+  shortId: null,
   title,
   titleMatches: [],
   symbol: null,

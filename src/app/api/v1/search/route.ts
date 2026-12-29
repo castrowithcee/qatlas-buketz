@@ -22,6 +22,7 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
     limit,
     cursor,
     fields: requested,
+    project: projectId,
     state,
     workspace,
     place,
@@ -40,6 +41,7 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
   const fields = selectFields(requested, SEARCH_CORE_FIELDS);
   const page = await search(auth.actor, {
     text: q ?? "",
+    projectId,
     filter: {
       deleted: state === "deleted",
       workspace,

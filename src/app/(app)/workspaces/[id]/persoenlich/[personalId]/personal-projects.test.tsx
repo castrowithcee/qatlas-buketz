@@ -20,6 +20,8 @@ afterEach(cleanup);
 const project: OwnProject = {
   id: "p",
   name: "Garten",
+  code: "GAR",
+  hidesShortIds: false,
   color: null,
   statusId: null,
   targetDate: null,

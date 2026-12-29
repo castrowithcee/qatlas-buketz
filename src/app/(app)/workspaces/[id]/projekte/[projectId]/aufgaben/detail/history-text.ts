@@ -44,11 +44,15 @@ export function dateText(value: unknown): string {
 
 export function historyText(
   { field, oldValue, newValue }: HistoryEntry,
-  { names, fieldTypes }: HistoryNames,
+  { names, fieldTypes, shortIds }: HistoryNames,
+  /** Off where the project hides short ids. */
+  showIds = true,
 ): string {
   const name = (id: unknown) => {
     const found = typeof id === "string" ? names[id] : undefined;
-    return found === undefined ? GONE : quoted(found);
+    if (found === undefined) return GONE;
+    const short = showIds ? shortIds[id as string] : undefined;
+    return short ? `${short} ${quoted(found)}` : quoted(found);
   };
   const change = (subject: string, show: (value: unknown) => string) => {
     const shown = (value: unknown) =>
