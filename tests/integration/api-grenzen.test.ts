@@ -566,10 +566,8 @@ SELECT 'changed ' || count(*) FROM changed;`;
     expect(asAccount(ids.agent, read)).toBe("read 1");
   });
 
-  it("stay as they were created, also for the account and the token itself", () => {
-    expect(asAccount(ids.agent, widen)).toContain(
-      "the restriction of a token cannot change",
-    );
+  it("are changed by the account in person, not by the token itself", () => {
+    expect(asAccount(ids.agent, widen)).toBe("changed 1");
     expect(asAccount(ids.agent, widen, id)).toBe("changed 0");
     expect(
       asAccount(

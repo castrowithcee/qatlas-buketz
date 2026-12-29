@@ -11,10 +11,9 @@ import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
 import { NewAgentButton } from "./agent-forms";
 import { TokenTable } from "./token-table";
+import { GONE } from "./words";
 
 export const metadata: Metadata = { title: "Agents und Tokens – Buketz" };
-
-const GONE = "nicht mehr erreichbar";
 
 /** Null for a token without a restriction. */
 function scopeText(scope: TokenScope | null): string | null {
@@ -110,6 +109,15 @@ export default async function TokensPage() {
             created: date.format(token.createdAt),
             used: token.lastUsedAt ? date.format(token.lastUsedAt) : "nie",
             revoked: token.revokedAt && date.format(token.revokedAt),
+            settings: {
+              id: token.id,
+              name: token.name,
+              version: token.version,
+              readOnly: token.readOnly,
+              excludesPersonal: token.excludesPersonal,
+              scope: token.scope,
+              limits: token.limits,
+            },
           }))}
         />
       ) : (
