@@ -34,6 +34,17 @@ export type MyTaskSetup = {
   people: { id: string; name: string }[];
 };
 
+/** SQL that selects "id", the account and whom the person fields of its tasks in the projects name. */
+export const namedInTasksSql = (projectIds: string, account: string) =>
+  `SELECT ${account}::uuid AS id
+   UNION
+   SELECT v.account_id
+     FROM task t
+     JOIN task_project tp ON tp.task_id = t.id AND tp.project_id = ANY (${projectIds}::uuid[])
+     JOIN project_field b ON b.project_id = tp.project_id AND b.target = 'task'
+     JOIN field_value v ON v.task_id = t.id AND v.definition_id = b.definition_id
+    WHERE t.assignee_id = ${account} AND v.account_id IS NOT NULL`;
+
 /** Null when the actor is no member of the workspace. */
 export function getMyTaskSetup(
   actor: Actor,
@@ -74,16 +85,7 @@ export function getMyTaskSetup(
       [ids],
     );
     const people = await client.query<{ id: string; name: string }>(
-      `SELECT id, name FROM auth_user WHERE id = $2
-       UNION
-       SELECT u.id, u.name
-         FROM task t
-         JOIN task_project tp ON tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[])
-         JOIN project_field b
-           ON b.project_id = tp.project_id AND b.target = 'task'
-         JOIN field_value v ON v.task_id = t.id AND v.definition_id = b.definition_id
-         JOIN auth_user u ON u.id = v.account_id
-        WHERE t.assignee_id = $2`,
+      `SELECT u.id, u.name FROM auth_user u WHERE u.id IN (${namedInTasksSql("$1", "$2")})`,
       [ids, actor.accountId],
     );
     return {

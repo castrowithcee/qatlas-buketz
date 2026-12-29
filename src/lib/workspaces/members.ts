@@ -11,6 +11,9 @@ import {
 } from "@/lib/invitations/limit";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
+import { isSearchable, type PeopleCursor } from "@/lib/people/rules";
+import type { Pool } from "@/lib/people/scopes";
+import { afterSql, foundSql, groupsSql, statement } from "@/lib/people/search";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { isLastManagerError } from "@/lib/places";
 import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
@@ -46,6 +49,8 @@ export type WorkspaceMember = {
   isOwner: boolean;
   /** Whether the acting account may change the role and end the membership: not of an owner, unless it is one. */
   canChange: boolean;
+  /** Those that the acting account sees, by name. */
+  groups: { id: string; name: string }[];
 };
 export type WorkspaceInvitation = {
   id: string;
@@ -57,11 +62,27 @@ export type WorkspaceInvitation = {
   canChange: boolean;
 };
 
+/** What narrows the list down. All of it has to match. */
+export type MembersQuery = {
+  /** What somebody typed: every word has to be in the name, the address or the name of a group. */
+  text?: string;
+  roleId?: string;
+  /** One of the groups that the acting account sees. */
+  groupId?: string;
+  limit: number;
+  after?: PeopleCursor | null;
+};
+
 export type ListMembersResult =
   | {
       status: "ok";
       workspaceName: string;
+      /** By name, with a text the best match first. */
       members: WorkspaceMember[];
+      /** Where the next page starts; null on the last page. */
+      next: PeopleCursor | null;
+      /** How many match on all pages. */
+      total: number;
       /** Roles the acting account can assign here, the one with the fewest permissions first. */
       roles: WorkspaceRole[];
       invitations: WorkspaceInvitation[];
@@ -71,6 +92,7 @@ export type ListMembersResult =
 export async function listMembers(
   headers: Headers,
   workspaceId: string,
+  query: MembersQuery = { limit: 50 },
 ): Promise<ListMembersResult> {
   const check = await checkWorkspacePermission(
     headers,
@@ -94,17 +116,7 @@ export async function listMembers(
       "SELECT name FROM workspace WHERE id = $1",
       [workspaceId],
     );
-    const members = await client.query<WorkspaceMember>(
-      `SELECT m.user_id AS "userId", u.name, u.email, m.role_id AS "roleId", r.name AS "roleName",
-              app.role_has_permission(m.role_id, 'places.manage') AS "isOwner",
-              app.may_change_holder(m.workspace_id, m.role_id) AS "canChange"
-         FROM workspace_member m
-         JOIN auth_user u ON u.id = m.user_id
-         JOIN role r ON r.id = m.role_id
-        WHERE m.workspace_id = $1
-        ORDER BY lower(u.email), m.user_id`,
-      [workspaceId],
-    );
+    const found = await selectMembers(client, workspaceId, query);
     const roles = await client.query<WorkspaceRole>(
       `SELECT ${OFFERED_ROLE_COLUMNS}, app.role_has_permission(r.id, 'places.manage') AS "isOwner"
          FROM role r
@@ -129,11 +141,107 @@ export async function listMembers(
     return {
       status: "ok" as const,
       workspaceName: workspace.rows[0]?.name ?? "",
-      members: members.rows,
+      ...found,
       roles: roles.rows,
       invitations: invitations.rows,
     };
   });
+}
+
+async function selectMembers(
+  client: PoolClient,
+  workspaceId: string,
+  { text = "", roleId, groupId, limit, after }: MembersQuery,
+): Promise<{
+  members: WorkspaceMember[];
+  next: PeopleCursor | null;
+  total: number;
+}> {
+  const filters = [roleId, groupId].filter((id) => id !== undefined);
+  if (!isSearchable(text) || !filters.every((id) => UUID.test(id))) {
+    return { members: [], next: null, total: 0 };
+  }
+  const { values, arg } = statement();
+  const ws = `${arg(workspaceId)}::uuid`;
+  const accounts = [
+    `SELECT app.workspace_accounts(${ws}) AS id`,
+    ...(roleId === undefined
+      ? []
+      : [
+          `SELECT user_id FROM workspace_member WHERE workspace_id = ${ws} AND role_id = ${arg(roleId)}::uuid`,
+        ]),
+    ...(groupId === undefined
+      ? []
+      : [
+          `SELECT user_id FROM account_group_member WHERE workspace_id = ${ws} AND group_id = ${arg(groupId)}::uuid`,
+        ]),
+  ].join(" INTERSECT ");
+  const pool: Pool = {
+    workspaceIds: [workspaceId],
+    accounts,
+    email: "all",
+    withLocked: true,
+  };
+  // The total stands in a row of its own when the page is empty.
+  const { rows } = await client.query<
+    { total: number } & (
+      (WorkspaceMember & { rank: number; sort: string }) | { userId: null }
+    )
+  >(
+    `WITH ${foundSql(pool, { text }, arg)}
+     SELECT t.total, s.*
+       FROM (SELECT count(*)::integer AS total FROM found) t
+       LEFT JOIN (
+         SELECT p.id AS "userId", p.name, p.email, m.role_id AS "roleId", r.name AS "roleName",
+                app.role_has_permission(m.role_id, 'places.manage') AS "isOwner",
+                app.may_change_holder(m.workspace_id, m.role_id) AS "canChange",
+                ${groupsSql("p.id", `ARRAY[${ws}]`)} AS groups, p.rank, p.sort
+           FROM (${afterSql(after, arg)} LIMIT ${arg(limit + 1)}) p
+           JOIN workspace_member m ON m.workspace_id = ${ws} AND m.user_id = p.id
+           JOIN role r ON r.id = m.role_id) s ON true
+      ORDER BY s.rank, s.sort, s."userId"`,
+    values,
+  );
+  const members = rows.flatMap((row) => (row.userId === null ? [] : [row]));
+  const last = members.length > limit ? members[limit - 1] : undefined;
+  return {
+    members: members.slice(0, limit).map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      email: row.email,
+      roleId: row.roleId,
+      roleName: row.roleName,
+      isOwner: row.isOwner,
+      canChange: row.canChange,
+      groups: row.groups,
+    })),
+    next: last ? { rank: last.rank, name: last.sort, id: last.userId } : null,
+    total: rows[0]!.total,
+  };
+}
+
+/** The role of a member now, null for whoever is none. */
+export async function getMemberRole(
+  headers: Headers,
+  workspaceId: string,
+  userId: string,
+): Promise<{ status: "ok"; roleId: string | null } | { status: Denied }> {
+  const check = await checkWorkspacePermission(
+    headers,
+    workspaceId,
+    "members.manage",
+  );
+  if (!check.ok) return { status: check.reason };
+  if (!UUID.test(userId)) return { status: "ok", roleId: null };
+  const { rows } = await withActingAccount(
+    accountActor(check.session.user.id),
+    (client) =>
+      client.query<{ roleId: string }>(
+        `SELECT role_id AS "roleId" FROM workspace_member WHERE workspace_id = $1 AND user_id = $2`,
+        [workspaceId, userId],
+      ),
+  );
+  return { status: "ok", roleId: rows[0]?.roleId ?? null };
 }
 
 export function addedMailText(

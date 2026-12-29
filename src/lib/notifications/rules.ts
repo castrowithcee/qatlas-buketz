@@ -80,7 +80,6 @@ export const MAX_MENTIONS = 50;
 export const NOTIFICATION_DAYS = 90;
 /** Where counting stops: more unread notifications than this are reported as this many. */
 export const MAX_UNREAD_COUNT = 100;
-export const PERSON_NAME_MAX_LENGTH = 200;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

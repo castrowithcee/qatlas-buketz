@@ -1,6 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { AdministrationDenied } from "@/lib/permissions";
+import { matchSql, NO_MATCH } from "@/lib/people/match";
+import { searchWords } from "@/lib/people/rules";
 import { EXTERNAL_SQL, isLastManagerError } from "@/lib/places";
 import {
   groupAdministrationDenied,
@@ -41,10 +43,12 @@ export function listGroupMembers(
   actor: Actor,
   workspaceId: string,
   groupId: string,
-  input: { limit: number | null; after: GroupCursor | null } = {
-    limit: null,
-    after: null,
-  },
+  input: {
+    limit: number | null;
+    after: GroupCursor | null;
+    /** What somebody typed. Every word has to be in the name or in an address that is shown. */
+    search?: string;
+  } = { limit: null, after: null },
 ): Promise<GroupMemberPage | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await selectGroup(client, workspaceId, groupId))) return null;
@@ -58,7 +62,8 @@ export function listGroupMembers(
          FROM account_group_member gm
          JOIN workspace_member wm ON wm.workspace_id = gm.workspace_id AND wm.user_id = gm.user_id
          JOIN auth_user u ON u.id = gm.user_id
-        WHERE gm.group_id = $1
+        CROSS JOIN ${matchSql("$6", "u.name", "CASE WHEN $2::boolean THEN u.email END")} m
+        WHERE gm.group_id = $1 AND m.rank IS DISTINCT FROM ${NO_MATCH}
           AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
         ORDER BY lower(u.name), u.id
         LIMIT $5`,
@@ -68,6 +73,7 @@ export function listGroupMembers(
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit === null ? null : input.limit + 1,
+        searchWords(input.search ?? ""),
       ],
     );
     const { items, next } = pageOf(rows, input.limit);

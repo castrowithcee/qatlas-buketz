@@ -22,6 +22,21 @@ export type ProjectChoices = {
   }[];
 };
 
+/** SQL that selects "id", the accounts that the projects of the team in the workspace name as people. */
+export const projectPeopleSql = (workspaceId: string) =>
+  `WITH own AS MATERIALIZED (SELECT id, lead_id FROM project
+                              WHERE workspace_id = ${workspaceId} AND ${IS_TEAM_PROJECT})
+   SELECT m.user_id AS id FROM own JOIN place_member m ON m.place_id = own.id
+   UNION
+   SELECT gm.user_id FROM own
+     JOIN place_group pg ON pg.place_id = own.id
+     JOIN account_group_member gm ON gm.group_id = pg.group_id
+   UNION
+   SELECT lead_id FROM own WHERE lead_id IS NOT NULL
+   UNION
+   SELECT v.account_id FROM own JOIN field_value v ON v.project_id = own.id
+    WHERE v.account_id IS NOT NULL`;
+
 /**
  * Read as sets over all projects of the workspace; row level security decides which those are. Null
  * when the actor is no member of the workspace.
@@ -38,22 +53,8 @@ export function getProjectChoices(
     );
     if (!member.rows[0]!.allowed) return null;
     const people = await client.query<ProjectLead>(
-      `WITH own AS MATERIALIZED (SELECT id, lead_id FROM project
-                                WHERE workspace_id = $1 AND ${IS_TEAM_PROJECT})
-       SELECT u.id, u.name
-         FROM auth_user u
-        WHERE u.id IN (
-              SELECT m.user_id FROM own JOIN place_member m ON m.place_id = own.id
-              UNION
-              SELECT gm.user_id FROM own
-                JOIN place_group pg ON pg.place_id = own.id
-                JOIN account_group_member gm ON gm.group_id = pg.group_id
-              UNION
-              SELECT lead_id FROM own WHERE lead_id IS NOT NULL
-              UNION
-              SELECT v.account_id FROM own
-                JOIN field_value v ON v.project_id = own.id
-               WHERE v.account_id IS NOT NULL)
+      `SELECT u.id, u.name FROM auth_user u
+        WHERE u.id IN (${projectPeopleSql("$1")})
         ORDER BY lower(u.name), u.id`,
       [workspaceId],
     );

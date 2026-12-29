@@ -32,6 +32,7 @@ import {
   orNone,
 } from "../params";
 import { listQuery } from "../query";
+import { peopleSearch } from "./people-search";
 
 export const accountSchema = z.object({
   id: z.uuid(),
@@ -517,7 +518,9 @@ export const GROUP_MEMBER_CORE_FIELDS = ["id", "name"] as const;
 export const groupMemberListQuerySchema = listQuery(
   GROUP_MEMBER_FIELDS,
   GROUP_MEMBER_CORE_FIELDS,
-);
+).extend({
+  q: peopleSearch(" or, where it is shown, in their address of e-mail"),
+});
 export const groupMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });

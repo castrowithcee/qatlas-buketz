@@ -3,6 +3,8 @@ import { normalizeEmail } from "@/lib/auth/email";
 import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import { groupNamesSql, matchSql, NO_MATCH } from "@/lib/people/match";
+import { searchWords } from "@/lib/people/rules";
 import { isLastManagerError } from "./last-manager";
 import {
   EXTERNAL_SQL,
@@ -96,6 +98,9 @@ const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "r
                  JOIN role r ON r.id = pg.role_id
                 WHERE pg.place_id = $1 AND gm.user_id = u.id) AS groups`;
 
+/** What is searched besides the name; $2 tells whether the address is shown. */
+const MEMBER_BESIDE = `concat_ws(' ', ${groupNamesSql("u.id", "pl.workspace_id")}, CASE WHEN $2::boolean THEN u.email END)`;
+
 const MEMBERS_SQL = `FROM place pl
          JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
          JOIN auth_user u ON u.id = wm.user_id
@@ -164,7 +169,12 @@ export function listPlaceMembersPage(
   kind: PlaceKind,
   actor: Actor,
   placeId: string,
-  input: { limit: number; after: PlaceMemberCursor | null },
+  input: {
+    limit: number;
+    after: PlaceMemberCursor | null;
+    /** What somebody typed. Every word has to be in the name, in that of a group or in an address that is shown. */
+    search?: string;
+  },
 ): Promise<PlaceMemberPage | null> {
   if (!UUID.test(placeId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
@@ -183,6 +193,7 @@ export function listPlaceMembersPage(
       `SELECT ${MEMBER_COLUMNS}, lower(u.name) AS "sortName",
               CASE WHEN $2::boolean THEN u.email END AS email
          ${MEMBERS_SQL}
+          AND ($6::text[] = '{}' OR (SELECT m.rank FROM ${matchSql("$6", "u.name", MEMBER_BESIDE)} m) < ${NO_MATCH})
           AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
         ORDER BY lower(u.name), u.id
         LIMIT $5`,
@@ -192,6 +203,7 @@ export function listPlaceMembersPage(
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
+        searchWords(input.search ?? ""),
       ],
     );
     const roles = await client.query<PlaceRole>(ROLES_SQL, [placeId]);

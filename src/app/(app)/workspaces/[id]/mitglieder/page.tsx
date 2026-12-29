@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getMemberAccessCounts } from "@/lib/access";
 import { listMembers } from "@/lib/workspaces/members";
 import { AppPage } from "@/app/_ui/app-page";
+import { buttonClass } from "@/app/_ui/button";
 import { InspectionBars } from "@/app/_ui/inspection/bars";
 import { loadInspections } from "@/app/_ui/inspection/data";
 import { currentActor } from "../../../own-workspaces";
@@ -19,29 +21,36 @@ const date = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
 });
 
-async function readMembers(workspaceId: string) {
+const PAGE = 50;
+const SHOWN_PARAM = "anzahl";
+
+async function readMembers(workspaceId: string, limit: number) {
   // Before reading, so that an answer from after it counts as newer.
   const readAt = Date.now();
   return {
     readAt,
-    result: await listMembers(await headers(), workspaceId),
+    result: await listMembers(await headers(), workspaceId, { limit }),
   };
 }
 
 export default async function MembersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ [SHOWN_PARAM]?: string | string[] }>;
 }) {
   const { id } = await params;
+  const asked = Number((await searchParams)[SHOWN_PARAM]);
+  const shown = Number.isInteger(asked) ? Math.max(PAGE, asked) : PAGE;
   const session = await requireSession();
-  const { readAt, result } = await readMembers(id);
+  const { readAt, result } = await readMembers(id, Math.min(shown, 100_000));
   if (result.status === "unauthenticated") redirect(SIGN_IN_PATH);
   if (result.status === "totp_required") redirect(TOTP_SETUP_PATH);
   // Without the permission the page does not exist for this account.
   if (result.status !== "ok") notFound();
 
-  const { members, roles, invitations } = result;
+  const { members, next, total, roles, invitations } = result;
   const actor = await currentActor();
   const inspections = actor && (await loadInspections(actor, id));
   const access = actor && (await getMemberAccessCounts(actor, id));
@@ -87,6 +96,18 @@ export default async function MembersPage({
             }),
           )}
         />
+        {next && (
+          <p className="text-muted mt-3 flex items-center gap-3 text-sm">
+            {members.length} von {total} Mitgliedern
+            <Link
+              href={`?${SHOWN_PARAM}=${members.length + PAGE}`}
+              scroll={false}
+              className={buttonClass("quiet")}
+            >
+              Weitere Mitglieder laden
+            </Link>
+          </p>
+        )}
       </div>
     </AppPage>
   );
