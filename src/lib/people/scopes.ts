@@ -428,7 +428,8 @@ export async function resolveScope(
       const { workspaceId, channelId } = scope;
       const channel =
         isPerson && (await selectChannel(client, workspaceId, channelId));
-      if (!channel) return null;
+      // Whoever sees a place is in its channel, and nobody else.
+      if (!channel || channel.place) return null;
       const [own] = await select<{ full: boolean }>(
         client,
         "SELECT app.is_full_member($1, $2) AS full",

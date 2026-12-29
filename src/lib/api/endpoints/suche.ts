@@ -214,6 +214,10 @@ export const searchQuerySchema = listQuery(
   ),
   status: anyOf(z.uuid(), "Only tasks with this status."),
   label: anyOf(z.uuid(), "Only tasks and pages with one of these labels."),
+  agent: anyOf(
+    z.union([z.literal("me"), z.uuid()]),
+    "Only tasks for this agent: me for that of the token. A session has no agent, so me finds nothing.",
+  ),
   pageType: anyOf(
     z.uuid(),
     "Use label. Only pages of these page types: those with the label of the type, for the type of pages without a label those without any.",

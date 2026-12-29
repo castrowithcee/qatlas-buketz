@@ -6,7 +6,10 @@ vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 vi.stubEnv("HTML_PREVIEW_URL", "");
 const authenticateRequest = vi.fn();
-vi.mock("@/lib/api/auth", () => ({ authenticateRequest }));
+const authenticationError = vi.fn(async () =>
+  (await import("@/lib/api/errors")).errors.unauthenticated(),
+);
+vi.mock("@/lib/api/auth", () => ({ authenticateRequest, authenticationError }));
 vi.mock("@/lib/shares/domain-serving", () => ({
   listDomainNames: async () => new Set(),
 }));
@@ -242,6 +245,17 @@ describe("who may call", () => {
     );
     expect(readInstructions).not.toHaveBeenCalled();
     expect(JSON.stringify(log.mock.calls)).not.toContain("wrong");
+  });
+
+  it("learns when its token has expired", async () => {
+    const { errors } = await import("@/lib/api/errors");
+    authenticateRequest.mockResolvedValue(null);
+    authenticationError.mockResolvedValueOnce(errors.tokenExpired());
+    const response = await post(callTool());
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({
+      error: { data: { code: "token_expired" } },
+    });
   });
 
   it("is refused under another host and from the page of somebody else", async () => {

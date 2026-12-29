@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import type { TaskAgent } from "./agent";
 import type { Task } from "./index";
 import { entryActor, instant, type EntryActor } from "./sql";
 
@@ -16,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type HistoryChange = {
   /** created, deleted, restored, claim, projects, attachments, parent, subtasks, a field of the task, or customFields.<field id>. */
   field: string;
-  /** In the form the task carries it, a description only as { length }. Null for nothing. */
+  /** In the form the task carries it, a description only as { length } and an agent stored by its id. Null for nothing. */
   oldValue: unknown;
   newValue: unknown;
 };
@@ -36,7 +37,7 @@ const PLAIN_FIELDS = [
 type Tracked = Pick<
   Task,
   (typeof PLAIN_FIELDS)[number] | "description" | "customFields"
->;
+> & { agent: Pick<TaskAgent, "id"> | null };
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -48,6 +49,7 @@ export function historyOf(before: Tracked, after: Tracked): HistoryChange[] {
     if (!same(oldValue, newValue)) changes.push({ field, oldValue, newValue });
   };
   for (const field of PLAIN_FIELDS) add(field, before[field], after[field]);
+  add("agent", before.agent?.id ?? null, after.agent?.id ?? null);
   if (before.description !== after.description) {
     changes.push({
       field: "description",
@@ -125,10 +127,15 @@ export type ListHistoryResult =
   | { status: "ok"; items: HistoryEntry[]; next: string | null }
   | { status: "not_found" | "forbidden" | "invalid_cursor" };
 
+/** An agent with the name it has now, as nobody else could look it up. */
+const shownValue = (value: string) =>
+  `CASE WHEN h.field = 'agent' AND ${value} IS NOT NULL
+        THEN to_jsonb(app.shown_agent((${value} #>> '{}')::uuid, h.task_id)) ELSE ${value} END`;
+
 /** SQL for the HistoryEntry of a row of HISTORY_FROM. */
 export const HISTORY_COLUMNS = `h.id, h.field, ${entryActor("h")} AS actor,
-  CASE WHEN NOT v.hidden THEN h.old_value END AS "oldValue",
-  CASE WHEN NOT v.hidden THEN h.new_value END AS "newValue",
+  CASE WHEN NOT v.hidden THEN ${shownValue("h.old_value")} END AS "oldValue",
+  CASE WHEN NOT v.hidden THEN ${shownValue("h.new_value")} END AS "newValue",
   v.hidden, ${instant("h.created_at")} AS "createdAt",
   CASE WHEN h.automation_id IS NOT NULL THEN
     (SELECT json_build_object('id', r.id, 'projectId', r.place_id)

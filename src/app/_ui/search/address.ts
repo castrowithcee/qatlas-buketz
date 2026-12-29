@@ -164,7 +164,7 @@ export type SearchGroup = {
 };
 
 export function searchGroups(
-  { workspaces, places, shared, labels }: SearchChoices,
+  { workspaces, places, shared, agents, labels }: SearchChoices,
   /** Those that the address names, as far as the account may filter by them. */
   people: { id: string; name: string }[],
 ): SearchGroup[] {
@@ -208,6 +208,16 @@ export function searchGroups(
       options: people.map(({ id, name }) => ({ id, name })),
       people: { scope: { kind: "search_filter" } },
     },
+    ...(agents.length > 0
+      ? [
+          {
+            id: "agent",
+            name: "Agent",
+            icon: "agent" as const,
+            options: agents,
+          },
+        ]
+      : []),
     ...(labels.length > 0
       ? [
           {
@@ -313,6 +323,7 @@ export function searchFilter(
     place: filters.ort?.filter((id) => id !== SHARED),
     shared: filters.ort?.includes(SHARED),
     person: filters.person,
+    agent: filters.agent,
     label: filters[LABEL],
     kind: kindsOf(tab, deleted),
     from: ago(period?.from),

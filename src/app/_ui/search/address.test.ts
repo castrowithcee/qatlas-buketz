@@ -40,6 +40,7 @@ const choices: SearchChoices = {
     },
   ],
   shared: false,
+  agents: [],
   labels: [
     { id: "l1", name: "Shop", active: true, workspaceId: "w1" },
     { id: "l2", name: "Shop", active: false, workspaceId: "w2" },

@@ -189,6 +189,7 @@ describe("create, read and change", () => {
       milestone: false,
       labels: [],
       assignee: null,
+      agent: null,
       planned: null,
       deadline: null,
       customFields: {},

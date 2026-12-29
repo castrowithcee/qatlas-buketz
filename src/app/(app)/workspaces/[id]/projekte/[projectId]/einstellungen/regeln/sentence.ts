@@ -82,6 +82,7 @@ export function ruleFields(input: {
       ...fixed("assignee", "Zuständig", "person", input.people, true),
       people: { kind: "assignees", at: input.peopleAt },
     },
+    fixed("agent", "Agent", null, [], true),
     fixed("planned", "Termin", null, [], true),
     fixed("deadline", "Deadline", null, [], true),
     ...input.custom.map((field) => ({

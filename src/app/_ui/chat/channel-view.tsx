@@ -10,7 +10,12 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { chatChannelPath, chatPath } from "@/lib/auth/routes";
+import {
+  chatChannelPath,
+  chatPath,
+  placeChatPath,
+  placeHomePath,
+} from "@/lib/auth/routes";
 import { Button, buttonClass } from "../button";
 import { Icon } from "../icons";
 import { isPlainClick } from "../item-view";
@@ -59,6 +64,7 @@ export function ChannelView({
   channel: first,
   messageId = null,
   onLeave,
+  inPlace = false,
 }: {
   workspaceId: string;
   account: ChatAccount;
@@ -68,6 +74,8 @@ export function ChannelView({
   messageId?: string | null;
   /** What leads on once the channel is gone, for a page that has no address of its own for it. */
   onLeave?: () => void;
+  /** Below the head of its project or teamspace, which already names where it is. */
+  inPlace?: boolean;
 }) {
   const chat = chatOf(workspaceId, account.id);
   const list = useSyncExternalStore(
@@ -84,7 +92,12 @@ export function ChannelView({
     chat.open(channel, { messageId: wanted }),
   );
   useShowOpened(first.id);
-  const thread = useThreadAddress(workspaceId, first.id);
+  const { place } = first;
+  const path =
+    inPlace && place
+      ? placeChatPath(workspaceId, place)
+      : chatChannelPath(workspaceId, first.id);
+  const thread = useThreadAddress(path);
   const { threadId } = thread;
   const isPhone = useMedia(PHONE);
   const hasNoRoom = useMedia(NO_ROOM_BESIDE);
@@ -99,18 +112,34 @@ export function ChannelView({
         workspaceId={workspaceId}
         channelId={first.id}
         onLeave={onLeave}
+        inPlace={inPlace}
       />
     );
   }
+  const menu = (
+    <ChannelMenu
+      chat={chat}
+      channel={channel}
+      accountId={account.id}
+      isMember={isMember(list)}
+      onProblem={setProblem}
+      onGone={() => {
+        chat.drop(channel.id);
+        if (onLeave) onLeave();
+        else router.push(chatPath(workspaceId));
+      }}
+    />
+  );
   return (
     <>
       {isPhone && threadId ? (
         <ChatHead
           key="thread"
+          level={inPlace ? 2 : 1}
           title="Thread"
           detail={`In ${channel.name}`}
           back={{
-            href: chatChannelPath(workspaceId, channel.id),
+            href: path,
             label: "Zurück zum Channel",
             onClick(event) {
               if (!isPlainClick(event)) return;
@@ -119,6 +148,12 @@ export function ChannelView({
             },
           }}
         />
+      ) : inPlace ? (
+        <div className="border-line col-span-full row-start-1 flex min-h-12 items-center gap-2 border-b px-4 py-1 md:px-6">
+          <Icon name="hash" className="text-muted size-[1.125rem] shrink-0" />
+          <h2 className="min-w-0 truncate font-semibold">{channel.name}</h2>
+          {menu}
+        </div>
       ) : (
         <ChatHead
           key="channel"
@@ -134,19 +169,21 @@ export function ChannelView({
             label: "Zurück zu den Channels",
           }}
           detail={channel.description || memberCountText(channel.memberCount)}
-          menu={
-            <ChannelMenu
-              chat={chat}
-              channel={channel}
-              accountId={account.id}
-              isMember={isMember(list)}
-              onProblem={setProblem}
-              onGone={() => {
-                chat.drop(channel.id);
-                if (onLeave) onLeave();
-                else router.push(chatPath(workspaceId));
-              }}
-            />
+          menu={menu}
+          action={
+            place && (
+              <Link
+                href={placeHomePath(workspaceId, place)}
+                className={buttonClass("secondary", "compact")}
+              >
+                <Icon
+                  name={place.kind === "project" ? "projects" : "knowledge"}
+                />
+                <span className="max-md:sr-only">
+                  {place.kind === "project" ? "Zum Projekt" : "Zum Teamspace"}
+                </span>
+              </Link>
+            )
           }
         />
       )}
@@ -214,11 +251,13 @@ function GoneChannel({
   workspaceId,
   channelId,
   onLeave,
+  inPlace,
 }: {
   chat: WorkspaceChat;
   workspaceId: string;
   channelId: string;
   onLeave?: () => void;
+  inPlace: boolean;
 }) {
   const [texts, setTexts] = useState<OwnText[]>([]);
   useEffect(() => {
@@ -244,10 +283,15 @@ function GoneChannel({
   );
   return (
     <>
-      <ChatHead
-        title={UNAVAILABLE}
-        back={{ href: chatPath(workspaceId), label: "Zurück zu den Channels" }}
-      />
+      {!inPlace && (
+        <ChatHead
+          title={UNAVAILABLE}
+          back={{
+            href: chatPath(workspaceId),
+            label: "Zurück zu den Channels",
+          }}
+        />
+      )}
       <div
         className={`${CHAT_CONTENT} flex flex-col gap-4 overflow-y-auto p-4 md:p-6`}
       >

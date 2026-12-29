@@ -4,6 +4,11 @@ import type { ValueChoice } from "@/app/_ui/value-options";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import type { PeopleAt, PeopleScope } from "@/lib/people/rules";
 import {
+  agentLabel,
+  type OfferedAgent,
+  type TaskAgent,
+} from "@/lib/tasks/agent";
+import {
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   TITLE_MAX_LENGTH,
@@ -21,6 +26,25 @@ export const DEFAULT_TIME_ZONE = "Europe/Berlin";
 export type Values = Record<string, string[]>;
 
 export type Choice = ValueChoice;
+/** An agent as the views and the inputs know it; `name` also says whose it is. */
+export type AgentEntry = ValueChoice & {
+  agent: string;
+  person: string;
+  selectable: boolean;
+  connected?: boolean;
+};
+
+export const agentEntry = (
+  agent: TaskAgent & Partial<Pick<OfferedAgent, "selectable" | "connected">>,
+): AgentEntry => ({
+  id: agent.id,
+  name: agentLabel(agent),
+  agent: agent.name,
+  person: agent.account.name,
+  selectable: agent.selectable ?? false,
+  connected: agent.connected,
+});
+
 export type Control = {
   name: string;
   label: string;
@@ -28,6 +52,8 @@ export type Control = {
   choices?: Choice[];
   /** Of a person: from whom to choose. The choices are then only those whose names are known. */
   people?: PeopleScope;
+  /** Of the control of the agent, the same as its choices. */
+  agents?: AgentEntry[];
   /** A choice without an empty entry, a line that must be filled. */
   required?: boolean;
   maxLength?: number;
@@ -107,6 +133,7 @@ type ShownTask = {
   milestone: boolean;
   labels: string[];
   assignee: string | null;
+  agent?: TaskAgent | null;
   planned: TaskDate | null;
   deadline: TaskDate | null;
   customFields: Record<string, FieldValue>;
@@ -130,6 +157,7 @@ export type FormSource = {
   people: Choice[];
   /** What tells who can be chosen. */
   peopleAt: PeopleAt;
+  agents?: AgentEntry[];
   fields: ShownField[];
 };
 
@@ -204,6 +232,7 @@ export function controlsOf(source: FormSource): Control[] {
       choices: people,
       people: { kind: "assignees", at },
     },
+    ...agentControls(source),
     { name: "planned", label: "Geplant", kind: "moment" },
     { name: "deadline", label: "Deadline", kind: "moment" },
   ];
@@ -223,6 +252,28 @@ export function controlsOf(source: FormSource): Control[] {
     });
   }
   return controls;
+}
+
+/** None while there is nothing to choose and nothing entered. */
+function agentControls({ task, agents = [] }: FormSource): Control[] {
+  const entered = task?.agent;
+  const offered = agents.filter(
+    ({ id, selectable }) => selectable || id === entered?.id,
+  );
+  if (entered && !offered.some(({ id }) => id === entered.id)) {
+    offered.push(agentEntry(entered));
+  }
+  return offered.length === 0
+    ? []
+    : [
+        {
+          name: "agent",
+          label: "Agent",
+          kind: "choice",
+          choices: offered,
+          agents: offered,
+        },
+      ];
 }
 
 function fieldControl(
@@ -321,6 +372,7 @@ export function valuesOf(source: FormSource, controls: Control[]): Values {
     milestone: [String(task?.milestone ?? false)],
     labels: task?.labels ?? [],
     assignee: texts(task?.assignee ?? null),
+    agent: texts(task?.agent?.id ?? null),
     ...dateValues("planned", task?.planned ?? null),
     ...dateValues("deadline", task?.deadline ?? null),
   };
@@ -405,6 +457,7 @@ export type FormChange = {
   milestone?: boolean;
   labels?: string[];
   assignee?: string | null;
+  agent?: string | null;
   planned?: TaskDate | null;
   deadline?: TaskDate | null;
   customFields?: Record<string, unknown>;
@@ -441,6 +494,7 @@ export function toChange(
         break;
       case "type":
       case "assignee":
+      case "agent":
         change[name] = one;
         break;
       case "labels":

@@ -1,4 +1,5 @@
 import { generateRequestDetails } from "web-push";
+import { getTimeZone } from "@/lib/accounts/time-zone";
 import { accountActor } from "@/lib/auth/actor";
 import { query } from "@/lib/db";
 import { getInstanceSetting } from "@/lib/instance-settings";
@@ -120,9 +121,11 @@ async function push(job: PushJob): Promise<unknown> {
   const lifetime = Math.floor(pushLifetime(item) - age);
   if (lifetime <= 0) return giveUp(job);
 
+  const timeZone = item.apiToken ? await getTimeZone(actor) : undefined;
+
   const { headers, body } = generateRequestDetails(
     { endpoint, keys: target },
-    JSON.stringify(pushMessage(item)),
+    JSON.stringify(pushMessage(item, timeZone)),
     {
       vapidDetails: signer,
       TTL: lifetime,

@@ -23,6 +23,8 @@ export type SearchChoices = {
   }[];
   /** Whether pages are shared with the actor that it finds in none of them. */
   shared: boolean;
+  /** The own agents, by name. */
+  agents: { id: string; name: string }[];
   /** Of the workspaces with one of these places, inactive ones too, in the order of the catalog. */
   labels: { id: string; name: string; active: boolean; workspaceId: string }[];
 };
@@ -52,6 +54,11 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
          FROM place p JOIN search_entry e ON e.kind = p.kind AND e.object_id = p.id
         ORDER BY lower(${placeNameSql("p", "e")}), p.id`,
     );
+    const agents = await client.query<{ id: string; name: string }>(
+      `SELECT a.id, a.name FROM agent a WHERE a.user_id = $1 AND a.deleted_at IS NULL
+        ORDER BY lower(a.name), a.id`,
+      [actor.accountId],
+    );
     const labels = await client.query<SearchChoices["labels"][number]>(
       `SELECT l.id, l.name, l.active, l.workspace_id AS "workspaceId"
          FROM label l JOIN workspace w ON w.id = l.workspace_id
@@ -66,6 +73,7 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
       workspaces,
       places: places.rows,
       shared: shared.rows[0]!.any,
+      agents: agents.rows,
       labels: labels.rows,
     };
   });

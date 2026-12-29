@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useRef, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { FieldDescription } from "@/app/_ui/field-description";
 import { NoScriptSubmit } from "@/app/_ui/form";
+import { Avatar } from "@/app/_ui/actor";
+import { Icon } from "@/app/_ui/icons";
 import type { Option } from "@/app/_ui/option";
 import { OptionPopover } from "@/app/_ui/option-popover";
 import { PeoplePopover } from "@/app/_ui/people-popover";
@@ -33,6 +36,7 @@ export function ValueForm({
   collapsed: boolean;
   late?: string;
 }) {
+  const router = useRouter();
   const fill = useFillSheet();
   const place = useInPlace(task, control, fill.open);
   const { trigger, editing } = place;
@@ -142,15 +146,16 @@ export function ValueForm({
             trigger.current!.lastElementChild!.getBoundingClientRect()
           }
           onClose={closeList}
-          onPick={(id) =>
+          onPick={(id) => {
+            if (id === NEW_AGENT) return router.push(TOKENS_PATH);
             place.choose({
               [control.name]: chosenAfter(
                 control,
                 place.value[control.name] ?? [],
                 id,
               ),
-            })
-          }
+            });
+          }}
         />
       )}
       {fill.sheet}
@@ -186,16 +191,46 @@ export function ChoiceList({
   ) : (
     <OptionPopover
       {...list}
-      options={choiceOptions(control, statuses)}
+      options={choiceOptions(control, statuses, chosen)}
       chosen={ids}
       multiple={kind === "choices"}
     />
   );
 }
 
+/** Not a value of the list of agents: it leads to where one is made. */
+export const NEW_AGENT = "new";
+export const TOKENS_PATH = "/konto/tokens";
+
+/** The own agents, the way to take the entered one out and the way to a new one. */
+function agentOptions(
+  agents: NonNullable<Control["agents"]>,
+  isEntered: boolean,
+): Option[] {
+  return [
+    ...agents
+      .filter(({ selectable }) => selectable)
+      .map(({ id, agent, connected }) => ({
+        id,
+        name: agent,
+        sign: <Avatar name="" agent />,
+        detail: connected === false ? "Noch nicht verbunden" : undefined,
+        group: "Deine Agents",
+      })),
+    ...(isEntered ? [{ id: "", name: "Kein Agent" }] : []),
+    { id: NEW_AGENT, name: "Agent anlegen", sign: <Icon name="plus" /> },
+  ];
+}
+
 /** The choices of a control as the entries of a list, each looking like the value it sets. */
-function choiceOptions(control: Control, statuses: StatusEntry[]): Option[] {
-  const { choices = [], kind, required } = control;
+function choiceOptions(
+  control: Control,
+  statuses: StatusEntry[],
+  /** What is chosen now. */
+  chosen: readonly string[] = [],
+): Option[] {
+  const { choices = [], kind, required, agents } = control;
+  if (agents) return agentOptions(agents, chosen.length > 0);
   if (choices.length === 0) {
     return [{ id: "", name: "Nichts zur Auswahl", disabled: true }];
   }

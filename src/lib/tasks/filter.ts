@@ -7,6 +7,7 @@ import {
   type FieldFilter,
   type Parameter,
 } from "@/lib/fields";
+import { ACTING_AGENT, ACTING_AGENT_SQL } from "./agent";
 import { IS_CLAIMED_SQL } from "./claim";
 import { DEPENDENCY_SQL } from "./dependencies";
 import type { InvalidTask } from "./index";
@@ -23,6 +24,8 @@ export type TaskFilter = {
   type?: (string | null)[];
   label?: (string | null)[];
   assignee?: (string | null)[];
+  /** Ids of agents, also of others, or "me" for the one that acts. */
+  agent?: (string | null)[];
   priority?: Priority[];
   /** until is a calendar date (YYYY-MM-DD) in UTC, including that day. */
   deadline?: "overdue" | "none" | { until: string };
@@ -87,6 +90,23 @@ const anyOrNoneSql = (
           ${accepted.includes(null) ? `OR ${column} IS NULL` : ""})`
     : "";
 
+/** An unknown id finds nothing, and so does "me" in a session. */
+function agentSql(
+  accepted: (string | null)[] | undefined,
+  parameter: Parameter,
+): string {
+  if (!accepted) return "";
+  const ids = accepted.filter((id) => id !== null && id !== ACTING_AGENT);
+  const any = [
+    ...(ids.length > 0 ? [`t.agent_id = ANY (${parameter(ids)}::uuid[])`] : []),
+    ...(accepted.includes(ACTING_AGENT)
+      ? [`t.agent_id = ${ACTING_AGENT_SQL}`]
+      : []),
+    ...(accepted.includes(null) ? ["t.agent_id IS NULL"] : []),
+  ];
+  return `AND (${any.join(" OR ")})`;
+}
+
 /** Where the conditions read what does not stand at the task itself. */
 type Source = {
   labels: string;
@@ -145,6 +165,7 @@ function conditionsSql(
               : ""
           }
           ${anyOrNoneSql("t.assignee_id", filter.assignee, parameter)}
+          ${agentSql(filter.agent, parameter)}
           ${filter.deadline ? deadlineSql(filter.deadline, parameter) : ""}
           ${filter.due ? `AND ${DUE_GROUP_SQL} = ANY (${parameter(filter.due)}::text[])` : ""}
           ${filter.blocked === undefined ? "" : `AND ${source.blocked} = ${parameter(filter.blocked)}`}

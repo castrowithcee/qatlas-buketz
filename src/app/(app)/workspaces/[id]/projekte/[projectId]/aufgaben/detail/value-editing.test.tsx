@@ -20,6 +20,8 @@ import { saveMark } from "@/app/_ui/test-save-mark";
 
 const server = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("../actions", () => ({ saveValueAction: server.save }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // happy-dom has no popover API.
 beforeAll(() => {
@@ -797,5 +799,60 @@ describe("the description of a field", () => {
     );
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+  });
+});
+
+describe("the agent of a task", () => {
+  const entry = (id: string, selectable = true, connected = true) => ({
+    id,
+    name: `${id} (Nora)`,
+    agent: id,
+    person: "Nora",
+    selectable,
+    connected,
+  });
+  const agentControl = (...agents: ReturnType<typeof entry>[]): Control => ({
+    name: "agent",
+    label: "Agent",
+    kind: "choice",
+    choices: agents,
+    agents,
+  });
+  const names = () =>
+    listed()
+      .getAllByRole("option", { hidden: true })
+      .map((one) => one.textContent);
+
+  it("offers the own ones and the way to a new one, and saves the choice at once", async () => {
+    const reply = answers();
+    const control = agentControl(entry("Helfer"), entry("Neu", true, false));
+    render(list(taskWith({ agent: ["Helfer"] }), [control]));
+    expect(line("agent").textContent).toContain("Helfer für Nora");
+
+    await open("agent");
+    expect(listed().getByText("Deine Agents")).toBeDefined();
+    expect(names()).toEqual([
+      "Helfer",
+      "NeuNoch nicht verbunden",
+      "Kein Agent",
+      "Agent anlegen",
+    ]);
+    choose("Kein Agent");
+    expect(sent()).toMatchObject({ control: ["agent"] });
+    await reply(0, saved({ agent: [] }));
+  });
+
+  it("shows another one and lets it only be taken out", async () => {
+    render(
+      list(taskWith({ agent: ["Fremd"] }), [
+        agentControl(entry("Fremd", false)),
+      ]),
+    );
+    expect(line("agent").textContent).toContain("Fremd für Nora");
+    await open("agent");
+    expect(names()).toEqual(["Kein Agent", "Agent anlegen"]);
+    choose("Agent anlegen");
+    expect(router.push).toHaveBeenCalledWith("/konto/tokens");
+    expect(server.save).not.toHaveBeenCalled();
   });
 });

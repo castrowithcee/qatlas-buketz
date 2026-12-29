@@ -65,6 +65,7 @@ const fitsPeople = (filter: SearchFilter) =>
     filter.person,
     filter.status,
     filter.label,
+    filter.agent,
     filter.pageType,
     filter.page,
     filter.from,

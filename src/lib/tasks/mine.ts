@@ -2,6 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { Color } from "@/lib/catalogs/rules";
 import type { FieldOption, FieldType } from "@/lib/fields";
+import { selectViewAgents, type OfferedAgent } from "./agent";
 
 /** What the page with the tasks of an account needs of the projects, each read as a set. */
 
@@ -29,6 +30,8 @@ export type MyTaskSetup = {
   /** The visible projects of the workspace that are not archived, by name. */
   projects: MyTaskProject[];
   fields: MyTaskField[];
+  /** Those of the own tasks and the own ones to enter, see selectViewAgents. */
+  agents: OfferedAgent[];
 };
 
 /** SQL that selects "id", the account and whom the person fields of its tasks in the projects name. */
@@ -81,7 +84,9 @@ export function getMyTaskSetup(
         ORDER BY b.position, lower(f.name), f.id`,
       [ids],
     );
+    const agents = await selectViewAgents(client, ids, actor.accountId);
     return {
+      agents,
       projects: found.rows.map((project) => ({
         ...project,
         fieldIds: bound.rows

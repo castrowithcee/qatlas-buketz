@@ -13,6 +13,12 @@ export function placeName(place: AuditPlace): string {
   return place.name ?? "Gelöschter Ort";
 }
 
+/** As day and time of the clock in the time zone. */
+export function momentText(at: string, timeZone: string): string {
+  const { date, time } = toLocalTime(at, timeZone);
+  return `${date.split("-").reverse().join(".")}, ${time}`;
+}
+
 type Value = Record<string, unknown>;
 
 /** What is public, from the state that the audit log keeps of it. */
@@ -39,13 +45,12 @@ function publicState(state: Value, timeZone: string): string {
         .join(", ");
     case "guests": {
       const end =
-        typeof state.expiresAt === "string"
-          ? toLocalTime(state.expiresAt, timeZone)
-          : null;
+        typeof state.expiresAt === "string" &&
+        momentText(state.expiresAt, timeZone);
       return [
         "Link für Gäste",
         state.mayDraw ? "Zeichnen erlaubt" : "nur ansehen",
-        end && `bis ${end.date.split("-").reverse().join(".")}, ${end.time}`,
+        end && `bis ${end}`,
       ]
         .filter(Boolean)
         .join(", ");
@@ -88,7 +93,7 @@ export function changeOf(
   const { kind, before, after, from, to } = content;
   if (action === "exported") return undefined;
   if (isAboutPeople(action)) return peopleChange(content, action);
-  if (isAboutSettings(action, kind)) return settingsChange(content);
+  if (isAboutSettings(action, kind)) return settingsChange(content, timeZone);
   if (!before && !after) {
     if (!from || !to) return undefined;
     const names = (places: AuditPlace[]) =>

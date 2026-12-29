@@ -5,6 +5,7 @@ import { pageCreation } from "@/app/_ui/place-pages";
 import { ShortIdProject } from "@/app/_ui/short-id";
 import { TabNav } from "@/app/_ui/tab-nav";
 import { projectPath } from "@/lib/auth/routes";
+import { getPlaceChat } from "@/lib/chat";
 import { ownProjects } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
 import { TaskPane } from "./aufgaben/detail/task-pane";
@@ -26,9 +27,10 @@ export default async function ProjectLayout({
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
   // For the main action; an archived project has none.
-  const [loaded, pages] = await Promise.all([
+  const [loaded, pages, chat] = await Promise.all([
     loadViewSource(actor, id, projectId),
     pageCreation(actor, "project", projectId),
+    getPlaceChat(actor, { kind: "project", id: projectId }),
   ]);
   const areaId = project.personalAreaId;
   const personal = areaId
@@ -80,7 +82,9 @@ export default async function ProjectLayout({
             <TabNav
               label="Projektbereiche"
               className="px-4 md:px-6"
-              items={PROJECT_AREAS.map(({ title, path, icon }) => ({
+              items={PROJECT_AREAS.filter(
+                ({ isChat }) => !isChat || chat?.channel,
+              ).map(({ title, path, icon }) => ({
                 title,
                 icon,
                 href: path(id, projectId),

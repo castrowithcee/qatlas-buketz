@@ -25,6 +25,7 @@ const FIELDS = [
   "priority",
   "labels",
   "assignee",
+  "agent",
   "planned",
   "deadline",
   "milestone",

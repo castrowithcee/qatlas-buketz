@@ -24,6 +24,7 @@ import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
 import { announcePushKey } from "@/lib/notifications/push/deliver";
 import { PUSH_JOB } from "@/lib/notifications/push/job";
+import { tellTokenExpiry } from "@/lib/notifications/token-expiry";
 import {
   claimNext,
   complete,
@@ -318,6 +319,7 @@ async function main(): Promise<void> {
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
     maintainSearchIndex(),
     watchDates("deadline reminders", tellDeadlines),
+    watchDates("reminders of tokens that end", tellTokenExpiry),
     watchDates("dates of rules", raiseDueAutomations),
     carryOut("carrying out rules", carryOutNextRun),
     carryOut("bases on public pages", makeNextPublicBase),

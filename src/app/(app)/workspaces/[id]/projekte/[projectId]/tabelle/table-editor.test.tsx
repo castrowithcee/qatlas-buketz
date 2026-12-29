@@ -119,7 +119,7 @@ const taskOf = (id: string, more: Partial<TableTask> = {}) =>
 
 const find = finderOf([
   { id: "me", name: "Anna" },
-  { id: "new", name: "Bela" },
+  { id: "bela", name: "Bela" },
 ]);
 const table = (
   groups: Record<string, TableTask[]>,
@@ -329,7 +329,7 @@ describe("a cell", () => {
     ["typ", "type", "Typ", "Fehler", "bug", "Fehler"],
     ["zustaendig", "assignee", "Zuständig", "AAnna", "me", "Anna"],
     // Somebody whom nothing on the page has named.
-    ["zustaendig", "assignee", "Zuständig", "BBela", "new", "Bela"],
+    ["zustaendig", "assignee", "Zuständig", "BBela", "bela", "Bela"],
     ["prioritaet", "priority", "Priorität", "Hoch", "high", "Hoch"],
     ["feld.checkbox", "field.checkbox", "F-checkbox", "Nein", "false", "Nein"],
     [

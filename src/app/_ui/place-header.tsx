@@ -53,7 +53,7 @@ const KIND_NAMES = {
  */
 function usePlaceView(
   kind: Kind,
-): "pages" | "boards" | "files" | "page" | "settings" | "tasks" {
+): "pages" | "boards" | "files" | "page" | "settings" | "tasks" | "chat" {
   // Not from the address, which names a task that lies beside the page.
   const [area, below] = useSelectedLayoutSegments();
   if (area === (kind === "project" ? "dokumentation" : "seiten")) {
@@ -62,6 +62,7 @@ function usePlaceView(
   if (area === "boards") return below === undefined ? "boards" : "page";
   if (area === "dateien") return below === undefined ? "files" : "page";
   if (area === "einstellungen") return "settings";
+  if (area === "chat") return "chat";
   return kind === "project" ? "tasks" : "pages";
 }
 
@@ -247,7 +248,8 @@ export function PlaceHeader({
           </>
         }
         action={
-          view === "files" || view === "settings" ? (
+          view === "chat" ? undefined : view === "files" ||
+            view === "settings" ? (
             <PlaceActionSlot />
           ) : view === "tasks" || kind === "base" ? (
             action

@@ -39,6 +39,7 @@ export const GET = apiRoute(
       after: query.cursor ? decodeCursor(query.cursor, chatCursorSchema) : null,
       joined: query.joined && query.joined === "true",
       archive: query.archive,
+      hidden: query.hidden === "true",
     });
     if (!page) throw errors.notFound();
     return listResponse(

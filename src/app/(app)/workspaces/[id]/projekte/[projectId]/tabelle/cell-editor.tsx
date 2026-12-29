@@ -1,12 +1,18 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { isUnreadable } from "@/app/_ui/carrier";
 import type { Fill } from "../aufgaben/actions";
 import { ControlInput, TimeZones } from "../aufgaben/control-input";
 import { isChoice, useInPlace } from "../aufgaben/detail/use-in-place";
 import { useTaskValue } from "../aufgaben/detail/use-task-value";
-import { ChoiceList, chosenAfter } from "../aufgaben/detail/value-form";
+import {
+  ChoiceList,
+  chosenAfter,
+  NEW_AGENT,
+  TOKENS_PATH,
+} from "../aufgaben/detail/value-form";
 import type { StatusEntry } from "../aufgaben/detail/value-text";
 import { timeZones } from "../aufgaben/time-zones";
 import type { OpenCell } from "./table-editor";
@@ -54,6 +60,7 @@ function CellList({
   onIncomplete: (fill: Fill) => void;
 }) {
   const { task, control } = cell;
+  const router = useRouter();
   const value = useTaskValue(task, control, true, onIncomplete);
   const chosen = value.value[control.name] ?? [];
   const listId = useId();
@@ -75,6 +82,7 @@ function CellList({
         onClose(list?.contains(document.activeElement) ? "cell" : null);
       }}
       onPick={(id) => {
+        if (id === NEW_AGENT) return router.push(TOKENS_PATH);
         value.edit({ [control.name]: chosenAfter(control, chosen, id) });
         value.save();
       }}

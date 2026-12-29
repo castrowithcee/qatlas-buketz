@@ -8,7 +8,13 @@ import { getProjectFields, getRequiredFields } from "@/lib/fields";
 import { getTaskView } from "@/lib/tasks";
 import { readProject } from "../project";
 import { defaultPeople } from "./list-data";
-import { controlsOf, quickAddOf, valuesOf, withDuties } from "./values";
+import {
+  agentEntry,
+  controlsOf,
+  quickAddOf,
+  valuesOf,
+  withDuties,
+} from "./values";
 
 /** Whoever sends an action; without a session it ends at the sign in. */
 export async function sessionActor(): Promise<Actor> {
@@ -62,6 +68,7 @@ export async function loadTaskForm(
       : await defaultPeople(actor, projectId, fields),
     peopleAt:
       taskId === null ? { placeIds: [projectId] } : { projectId, taskId },
+    agents: view.agents.map(agentEntry),
     fields: [...fields, ...further],
   };
   const controls = withDuties(

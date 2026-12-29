@@ -32,37 +32,44 @@ function clip(text: string): string {
 }
 const clipped = (text: string | null) => text && clip(text);
 
-export function pushMessage(item: Notification): PushMessage {
+/** timeZone: of the account, for a text that names a day. */
+export function pushMessage(
+  item: Notification,
+  timeZone?: string,
+): PushMessage {
   return {
     id: item.id,
     title: item.actor ? clip(actorLabel(item.actor)) : "Buketz",
-    body: notificationText({
-      ...item,
-      taskTitle: clipped(item.taskTitle),
-      pageTitle: clipped(item.pageTitle),
-      projectName: clipped(item.projectName),
-      // A reason is told in the app and by mail, not on a locked screen.
-      inspection: item.inspection && { ...item.inspection, reason: null },
-      workspace: item.workspace && {
-        ...item.workspace,
-        name: clip(item.workspace.name),
+    body: notificationText(
+      {
+        ...item,
+        taskTitle: clipped(item.taskTitle),
+        pageTitle: clipped(item.pageTitle),
+        projectName: clipped(item.projectName),
+        // A reason is told in the app and by mail, not on a locked screen.
+        inspection: item.inspection && { ...item.inspection, reason: null },
+        workspace: item.workspace && {
+          ...item.workspace,
+          name: clip(item.workspace.name),
+        },
+        // The name of a deleted place is the title of something deleted, which a locked screen does not show.
+        alert: item.alert && {
+          ...item.alert,
+          place:
+            item.alert.place?.state === "available"
+              ? { ...item.alert.place, name: clip(item.alert.place.name) }
+              : null,
+        },
+        baseEntryName: clipped(item.baseEntryName),
+        baseName: clipped(item.baseName),
+        deadlines:
+          item.deadlines?.map((entry) => ({
+            ...entry,
+            title: clip(entry.title),
+          })) ?? null,
       },
-      // The name of a deleted place is the title of something deleted, which a locked screen does not show.
-      alert: item.alert && {
-        ...item.alert,
-        place:
-          item.alert.place?.state === "available"
-            ? { ...item.alert.place, name: clip(item.alert.place.name) }
-            : null,
-      },
-      baseEntryName: clipped(item.baseEntryName),
-      baseName: clipped(item.baseName),
-      deadlines:
-        item.deadlines?.map((entry) => ({
-          ...entry,
-          title: clip(entry.title),
-        })) ?? null,
-    }),
+      timeZone,
+    ),
     url: openNotificationPath(item.id),
   };
 }

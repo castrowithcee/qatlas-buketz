@@ -128,6 +128,10 @@ export const meSchema = accountSchema.extend({
         description:
           "Whether the token leaves out every personal area and the projects and bases in it.",
       }),
+      expiresAt: z.iso.datetime().nullable().meta({
+        description:
+          "From then on the token answers 401 token_expired, until its account gives it a later date. null for a token without an end.",
+      }),
     })
     .nullable()
     .meta({ description: "The calling token, null for a session." }),

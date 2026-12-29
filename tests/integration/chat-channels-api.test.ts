@@ -129,8 +129,12 @@ describe("channels over the API", () => {
       general: false,
       description: "",
       archived: false,
+      place: null,
+      guests: null,
       joined: true,
+      canWrite: true,
       canManage: true,
+      hidden: false,
       memberCount: 1,
       lastPosition: 0,
       readPosition: 0,
@@ -376,5 +380,84 @@ describe("channels over the API", () => {
     ]);
     await expectStatus(call("GET", `${CHANNELS}?joined=x`, as("ben")), 400);
     expect((await call("GET", CHANNELS, as("guest"))).body.data).toEqual([]);
+  });
+
+  it("switches that of a project on and off, and hides it", async () => {
+    const project = randomUUID();
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws}', 'Umzug');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${project}', '${ws}', 'project', m.id::uuid, r.id
+    FROM (VALUES ('${ids.anna}', 'project_manager'), ('${ids.guest}', 'project_viewer')) m (id, key)
+    JOIN app.role r ON r.key = m.key AND r.workspace_id IS NULL;`);
+    /** Its address is not one below the workspace. */
+    const chat = (
+      method: string,
+      who: Credential,
+      body?: object,
+      kind = "projects",
+    ) => call(method, `/../../${kind}/${project}/chat-channel`, who, body);
+    const off = { channel: null, switchedOff: null };
+    expect((await expectStatus(chat("GET", as("anna")), 200)).body).toEqual({
+      ...off,
+      canSwitch: true,
+    });
+    for (const who of [bearer("anna"), bearer("ben")]) {
+      for (const [method, body] of [["GET"], ["PUT", { enabled: true }]] as [
+        string,
+        object?,
+      ][]) {
+        await expectStatus(chat(method, who, body), 403, "token_not_allowed");
+      }
+    }
+    await expectStatus(chat("GET", as("ben")), 404);
+    await expectStatus(chat("GET", as("anna"), undefined, "teamspaces"), 404);
+    await expectStatus(chat("PUT", as("ben"), { enabled: true }), 404);
+    await expectStatus(chat("PUT", as("guest"), { enabled: true }), 403);
+    await expectStatus(chat("PUT", as("anna"), {}), 400);
+    const { body } = await expectStatus(
+      chat("PUT", as("anna"), { enabled: true }),
+      200,
+    );
+    expect(body).toMatchObject({
+      channel: {
+        name: "Umzug",
+        kind: "place",
+        place: { id: project, kind: "project", name: "Umzug" },
+        guests: true,
+      },
+      canSwitch: true,
+    });
+    const channel = `${CHANNELS}/${body.channel.id}`;
+    const say = (n: Name) =>
+      call("POST", `${channel}/messages`, as(n), {
+        id: randomUUID(),
+        body: "Hallo",
+      });
+    const listed = async (query: string) =>
+      (await call("GET", `${CHANNELS}?${query}`, as("guest"))).body.data.map(
+        ({ id }: { id: string }) => id,
+      );
+    expect(await listed("limit=100")).toEqual([]);
+    await expectStatus(say("anna"), 201);
+    await expectStatus(say("guest"), 403);
+    expect(await listed("limit=100")).toEqual([body.channel.id]);
+    const hide = (at: string, hidden: unknown) =>
+      call("PUT", `${at}/hidden`, as("guest"), { hidden });
+    await expectStatus(hide(channel, "x"), 400);
+    await expectStatus(hide(channel, true), 204);
+    expect(await listed("limit=100")).toEqual([]);
+    expect(await listed("hidden=true")).toEqual([body.channel.id]);
+    await expectStatus(hide(`${CHANNELS}/${randomUUID()}`, true), 404);
+    await expectStatus(call("POST", `${channel}/join`, as("guest")), 409);
+    await expectStatus(
+      call("DELETE", channel, as("anna"), undefined, { "If-Match": "1" }),
+      409,
+    );
+    await expectStatus(chat("PUT", as("anna"), { enabled: false }), 200);
+    await expectStatus(call("GET", channel, as("anna")), 404);
+    expect((await chat("GET", as("guest"))).body).toEqual({
+      ...off,
+      canSwitch: false,
+    });
   });
 });

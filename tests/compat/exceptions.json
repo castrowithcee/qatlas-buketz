@@ -3,5 +3,20 @@
     "operation": "GET /api/v1/bases/{baseId}/apps/{appId}/access",
     "change": "the response property `data/items/holder/oneOf[subschema #1]/email` became nullable for the status `200`",
     "reason": "A guest of the workspace who manages a base learns no addresses of others. For everybody else the address stays."
+  },
+  {
+    "operation": "GET /api/v1/notifications",
+    "change": "the response property `data/items/workspaceId` became nullable for the status `200`",
+    "reason": "Only the new event token_expiry has null: a token may reach several workspaces or none, so its end is told to the account. A call with a token never gets it."
+  },
+  {
+    "operation": "GET /api/v1/notifications",
+    "change": "response property `data/items/workspaceId` list-of-types was widened by adding types `null` to media type `application/json` of response `200`",
+    "reason": "Only the new event token_expiry has null: a token may reach several workspaces or none, so its end is told to the account. A call with a token never gets it."
+  },
+  {
+    "operation": "GET /api/v1/notifications",
+    "change": "the `data/items/workspaceId` response's property pattern `^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$` was removed for the status `200`",
+    "reason": "Only the new event token_expiry has null: a token may reach several workspaces or none, so its end is told to the account. A call with a token never gets it."
   }
 ]

@@ -128,7 +128,7 @@ export const persoenlichEndpoints: Endpoint[] = [
     path: OWN_EXPORT,
     right: "export",
     summary: "Export the own personal area with its projects and bases",
-    description: `Starts an export that is made in the background, one per account and workspace. 409 while one is pending. A former one is deleted with its archive. It holds the projects and bases of the area too. It is made with the token that started it and ends when that is revoked. ${FOR_THE_OWNER}`,
+    description: `Starts an export that is made in the background, one per account and workspace. 409 while one is pending. A former one is deleted with its archive. It holds the projects and bases of the area too. It is made with the token that started it and ends when that is revoked or expires. ${FOR_THE_OWNER}`,
     params: workspaceParamsSchema,
     limit: "exports",
     responses: { 201: personalExportSchema },

@@ -330,6 +330,8 @@ export function EditedRow({
   );
 }
 
+const NO_CONTROL: Control = { name: "agent", label: "Agent", kind: "choice" };
+
 /** A cell that opens its input. `children` is the value the page was rendered with. */
 export function EditedCell({
   column,
@@ -340,7 +342,9 @@ export function EditedCell({
 }) {
   const { openId, open } = useContext(EditingContext)!;
   const { task, controls, title, row } = useContext(RowContext)!;
-  const control = controls.find(({ name }) => name === controlName(column))!;
+  // Only the agent can be without an input: nothing to choose and nothing entered.
+  const found = controls.find(({ name }) => name === controlName(column));
+  const control = found ?? NO_CONTROL;
   const rendered = valuesOfControl(control, task.values);
   const saved = useSaved({
     key: saveKey(task, control.name),
@@ -354,6 +358,17 @@ export function EditedCell({
     control.name === "assignee" || control.field?.type === "person"
       ? shown[control.name]?.[0]
       : undefined;
+  if (!found) {
+    return (
+      <div
+        data-cell={id}
+        tabIndex={-1}
+        className="flex min-h-8 items-center focus-visible:-outline-offset-2"
+      >
+        {children}
+      </div>
+    );
+  }
   return (
     <button
       type="button"

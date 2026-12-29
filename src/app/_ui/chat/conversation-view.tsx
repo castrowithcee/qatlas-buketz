@@ -414,7 +414,7 @@ export function ConversationView({
     });
   }
 
-  const canWrite = channel.joined && !channel.archived;
+  const { canWrite, guests, place } = channel;
   const me = useMemo(
     () => ({ id: account.id, name: account.name }),
     [account.id, account.name],
@@ -529,6 +529,13 @@ export function ConversationView({
         {problem && <Notice tone="error">{problem}</Notice>}
         {said && <Notice tone={said.tone}>{said.text}</Notice>}
       </div>
+      {canWrite && guests && (
+        <p className="text-muted mx-3 mb-1.5 flex items-start gap-2 text-sm md:mx-[1.375rem]">
+          <Icon name="users" className="mt-0.5 size-4 shrink-0" />
+          Hier lesen auch Gäste{" "}
+          {place?.kind === "project" ? "des Projekts" : "des Teamspace"} mit.
+        </p>
+      )}
       {canWrite ? (
         <Composer
           chat={chat}
@@ -667,7 +674,15 @@ function ClosedChannel({
       {channel.archived ? (
         <p className="text-muted flex items-center gap-2 text-sm">
           <Icon name="archive" />
-          Dieser Channel ist archiviert. Hier schreibt niemand mehr.
+          {channel.place
+            ? `${channel.place.kind === "project" ? "Das Projekt" : "Der Teamspace"} ist archiviert. Hier schreibt niemand mehr.`
+            : "Dieser Channel ist archiviert. Hier schreibt niemand mehr."}
+        </p>
+      ) : channel.place ? (
+        <p className="text-muted text-sm">
+          Du liest mit. Zum Schreiben brauchst du{" "}
+          {channel.place.kind === "project" ? "im Projekt" : "im Teamspace"} das
+          Recht zu kommentieren.
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
