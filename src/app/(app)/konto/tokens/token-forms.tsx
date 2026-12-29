@@ -2,12 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import type { ScopeOption, TokenScope } from "@/lib/tokens";
-import {
-  isReadOnlyFromBefore,
-  TOKEN_AREAS,
-  TOKEN_RIGHTS,
-  type TokenAccess,
-} from "@/lib/tokens/levels";
+import { isReadOnlyFromBefore, type TokenAccess } from "@/lib/tokens/levels";
 import { DEFAULT_TOKEN_EXPIRY } from "@/lib/tokens/expiry";
 import { Button } from "@/app/_ui/button";
 import { pathnameOf, useLastPages } from "@/app/_ui/app-return";
@@ -24,9 +19,11 @@ import {
   createTokenAction,
   type ChangeTokenState,
 } from "./actions";
-import { ExpiryField, type TokenEnd } from "./expiry-field";
+import { expiryError, ExpiryField, type TokenEnd } from "./expiry-field";
 import {
+  accessValues,
   EMPTY,
+  NEW_ACCESS,
   TokenFields,
   type Held,
   type TokenValues,
@@ -74,11 +71,7 @@ export function CreateTokenForm({
   const initial: TokenValues = {
     ...EMPTY,
     expiry: [DEFAULT_TOKEN_EXPIRY as string],
-    ...accessValues({
-      readOnly: false,
-      levels: { projects: "edit", knowledge: "edit", bases: "edit" },
-      rights: { delete: true, export: false, import: false, automate: false },
-    }),
+    ...accessValues(NEW_ACCESS),
     scope: workspaces.length > 0 ? ["some"] : [],
     workspace: workspaces.filter(({ id }) => id === from).map(({ id }) => id),
   };
@@ -137,30 +130,6 @@ export function CreateTokenForm({
       </div>
     </form>
   );
-}
-
-const expiryError = (
-  refusal: { message: string; invalid?: string[] } | null,
-) => (refusal?.invalid?.includes("expiry") ? refusal.message : null);
-
-function accessValues(access: TokenAccess): TokenValues {
-  // Choosing levels for such a token starts from reading, so that nothing is widened by accident.
-  const kept = isReadOnlyFromBefore(access);
-  return {
-    access: kept ? ["keep"] : [],
-    ...Object.fromEntries(
-      TOKEN_AREAS.map((area) => [
-        `level.${area}`,
-        [kept ? "read" : access.levels[area]],
-      ]),
-    ),
-    ...Object.fromEntries(
-      TOKEN_RIGHTS.map((right) => [
-        `right.${right}`,
-        access.rights[right] ? ["1"] : [],
-      ]),
-    ),
-  };
 }
 
 /** What a token is now. */

@@ -30,14 +30,14 @@ export const GET = apiRoute(
       pageInput(query),
     );
     if (result.status !== "ok") return throwAccessRefusal(result.status);
-    const { items, next, total, hidesPlaces } = result;
+    const { items, next, total, agents, hidesPlaces } = result;
     return accessResponse(
       request,
       query,
       ACCESS_PERSON_CORE_FIELDS,
       items,
       next,
-      { total, hidesPlaces },
+      { total, agents, hidesPlaces },
     );
   },
 );

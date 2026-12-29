@@ -21,6 +21,8 @@ export type AccessEntry = {
   lowering: string;
   /** Of the role of a group. */
   version?: number;
+  /** No person, but an agent of the workspace. */
+  agent?: boolean;
 };
 
 const HERE = {
@@ -73,11 +75,15 @@ export function memberEntry(
   const through = groups.map((group) => `„${group.name}“`).join(", ");
   // Only the owner of a personal area has a role without a membership, in it and in its projects.
   const isOwner = ownRoleId === null && groups.length === 0;
+  const released =
+    place === "project" ? " Aus dessen Aufgaben wird er ausgetragen." : "";
   return {
     kind: "user",
     id: member.userId,
     name,
+    ...(member.agent && { agent: true }),
     details: [
+      ...(member.agent ? ["Agent des Workspace"] : []),
       ...(member.userId === selfId ? ["Das bist du"] : []),
       ...(member.email ? [member.email] : []),
       ...(member.external ? ["Gast, extern"] : []),
@@ -94,10 +100,14 @@ export function memberEntry(
     roleId: ownRoleId,
     roleName: isOwner ? "Eigentümer" : member.roleName,
     roles,
-    removing: through
-      ? `${name} verliert die eigene Rolle. Über ${through} bleibt der Zugriff auf ${HERE[place]} bestehen.${tasks}`
-      : `${name} verliert den Zugriff auf ${HERE[place]}.${place === "project" ? " Auch die Zuständigkeit für Aufgaben endet." : ""}`,
-    lowering: `${name} darf hier dann weniger${through ? `, soweit nicht ${through} mehr erlaubt` : ""}.${tasks}`,
+    removing: member.agent
+      ? `${name} verliert den Zugriff auf ${HERE[place]}.${released}`
+      : through
+        ? `${name} verliert die eigene Rolle. Über ${through} bleibt der Zugriff auf ${HERE[place]} bestehen.${tasks}`
+        : `${name} verliert den Zugriff auf ${HERE[place]}.${place === "project" ? " Auch die Zuständigkeit für Aufgaben endet." : ""}`,
+    lowering: member.agent
+      ? `${name} darf hier dann weniger.${released}`
+      : `${name} darf hier dann weniger${through ? `, soweit nicht ${through} mehr erlaubt` : ""}.${tasks}`,
   };
 }
 

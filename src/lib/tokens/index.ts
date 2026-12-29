@@ -28,7 +28,8 @@ import {
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
- * API tokens of an account, each of one of its agents (src/lib/agents). The connection of an assistant is one without a
+ * API tokens of an account, each of one of its agents (src/lib/agents). Those of the agents of a workspace are in
+ * src/lib/agents/workspace-tokens.ts. The connection of an assistant is one without a
  * value, see src/lib/assistants, and left out by what is for tokens here. Creating, listing, changing and
  * revoking them is account management: only a signed-in human may do it, never a token, so an agent
  * cannot widen its own access. Every operation here takes the request headers and accepts a session
@@ -112,9 +113,9 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "exclud
     'personal', ${scopedPlaces("personal", "pl.kind = 'personal'", "app.personal_name(p.id)")}
   ) END AS scope`;
 
-const LEVELS = `json_build_object('projects', t.projects_level, 'knowledge', t.knowledge_level,
+export const LEVELS = `json_build_object('projects', t.projects_level, 'knowledge', t.knowledge_level,
                     'bases', t.bases_level)`;
-const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export, 'import', t.can_import,
+export const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export, 'import', t.can_import,
                     'automate', t.can_automate)`;
 
 export const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
@@ -173,7 +174,7 @@ const PERSONAL_MARK = `, 'personal',
                 (SELECT pl.area_id IS NOT NULL FROM place pl WHERE pl.id = p.id)`;
 
 // Filters by membership: an instance admin may read every workspace row.
-async function selectScopeOptions(
+export async function selectScopeOptions(
   client: PoolClient,
   accountId: string,
 ): Promise<ScopeOption[]> {
@@ -253,7 +254,9 @@ export type InputRefusal =
   /** Names those that are wrong. */
   | { status: "invalid_limits"; limits: string[] };
 
-function readInput(input: TokenInput):
+export function readInput(
+  input: AccessInput & Pick<TokenInput, "name" | "limits">,
+):
   | {
       ok: true;
       name: string | null;
@@ -276,7 +279,7 @@ function readInput(input: TokenInput):
 }
 
 /** In the order of ACCESS_NAMES. */
-const accessValues = ({ levels, rights }: TokenAccess) => [
+export const accessValues = ({ levels, rights }: TokenAccess) => [
   levels.projects,
   levels.knowledge,
   levels.bases,
@@ -285,11 +288,11 @@ const accessValues = ({ levels, rights }: TokenAccess) => [
   rights.import,
   rights.automate,
 ];
-const ACCESS_NAMES =
+export const ACCESS_NAMES =
   "projects_level, knowledge_level, bases_level, can_delete, can_export, can_import, can_automate";
 
 /** False once a new password has ended the session while this waited for lockAccountTokens. */
-async function isStillSignedIn(
+export async function isStillSignedIn(
   client: PoolClient,
   session: Session,
 ): Promise<boolean> {
@@ -301,7 +304,7 @@ async function isStillSignedIn(
 }
 
 /** Whether the account may have another valid token. Only under lockAccountTokens. */
-async function hasRoom(
+export async function hasRoom(
   client: PoolClient,
   accountId: string,
 ): Promise<boolean> {
@@ -314,7 +317,7 @@ async function hasRoom(
 }
 
 /** As tokenEnd, in the time zone of the account. */
-const readExpiry = async (
+export const readExpiry = async (
   client: PoolClient,
   accountId: string,
   expiry: TokenExpiry,
@@ -644,7 +647,8 @@ export async function revokeToken(
 export type ActingToken = {
   id: string;
   name: string;
-  agent: { id: string; name: string; description: string };
+  /** workspace: an agent of the workspace, which belongs to no person. */
+  agent: { id: string; name: string; description: string; workspace?: true };
   readOnly: boolean;
   levels: TokenLevels;
   rights: TokenRightsHeld;
@@ -662,7 +666,8 @@ export async function getActingToken(
     const result = await client.query<ActingToken>(
       `SELECT t.id, t.label AS name, ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS},
               t.expires_at AS "expiresAt",
-              json_build_object('id', a.id, 'name', a.name, 'description', a.description) AS agent
+              json_strip_nulls(json_build_object('id', a.id, 'name', a.name, 'description', a.description,
+                'workspace', CASE WHEN a.workspace_id IS NOT NULL THEN true END)) AS agent
          FROM api_token t JOIN agent a ON a.id = t.agent_id WHERE t.id = $1`,
       [actor.tokenId],
     );

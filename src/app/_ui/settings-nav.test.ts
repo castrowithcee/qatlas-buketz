@@ -57,7 +57,7 @@ describe("workspaceGroups", () => {
       [undefined, "Übersicht", "Protokoll"],
       [
         PEOPLE,
-        ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe"],
+        ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe", "Agents"],
         ...["Öffentliche Freigaben", "Persönliche Bereiche"],
       ],
       [
@@ -76,7 +76,7 @@ describe("workspaceGroups", () => {
   it("keeps the areas of owners from an admin", () => {
     expect(listed(EVERY)).toEqual([
       [undefined, "Übersicht", "Protokoll"],
-      [PEOPLE, ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe"]],
+      [PEOPLE, ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe", "Agents"]],
       [
         SETTINGS,
         ...[
@@ -99,7 +99,7 @@ describe("workspaceGroups", () => {
     ],
     [
       "canManageMembers",
-      [[PEOPLE, "Mitglieder", "Gruppen?", "Zugriffe"], READ],
+      [[PEOPLE, "Mitglieder", "Gruppen?", "Zugriffe", "Agents"], READ],
       "/workspaces/w/mitglieder",
     ],
     [

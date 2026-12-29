@@ -4,10 +4,12 @@
 -- Both keep the token. A webhook tells no more than the token could read, and a rule touches no task that the token
 -- does not reach. For that its restriction counts on, whether it is still valid or not.
 
--- A connection of an assistant reaches none of them.
+-- They run for a person, so the token of an agent of a workspace has no such right. A connection of an assistant does
+-- not reach them.
 ALTER TABLE app.api_token
   ADD COLUMN can_automate boolean NOT NULL DEFAULT false,
-  ADD CONSTRAINT api_token_connection_automate_check CHECK (client_id IS NULL OR NOT can_automate);
+  ADD CONSTRAINT api_token_automate_check
+    CHECK (NOT can_automate OR client_id IS NULL AND follows_agent IS NULL);
 GRANT UPDATE (can_automate) ON app.api_token TO buketz_app;
 
 DROP FUNCTION app.find_api_token(text);

@@ -22,8 +22,11 @@ export type TokenLevels = Record<TokenArea, TokenLevel>;
 /** Apply to all areas, each only as far as its level and the account go. */
 export const TOKEN_RIGHTS = ["delete", "export", "import", "automate"] as const;
 export type TokenRight = (typeof TOKEN_RIGHTS)[number];
-/** Those that a connection of an assistant can have: it reaches no webhooks and rules. */
-export const CONNECTION_RIGHTS = TOKEN_RIGHTS.filter(
+/**
+ * Those that every token can have. Webhooks and rules run for a person, so the token of an agent of a workspace sets up
+ * none, and a connection of an assistant does not reach them.
+ */
+export const COMMON_RIGHTS = TOKEN_RIGHTS.filter(
   (right) => right !== "automate",
 );
 export type TokenRightsHeld = Record<TokenRight, boolean>;

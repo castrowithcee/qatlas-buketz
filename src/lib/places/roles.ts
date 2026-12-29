@@ -35,7 +35,8 @@ export const OFFERED_ROLE_ORDER = `(SELECT count(*) FROM role_permission rp WHER
 
 /**
  * SQL telling whether the workspace_member "wm" is a guest. A label for lists and confirmations,
- * not an access check.
+ * not an access check. An agent of the workspace holds the role of a guest, but is none.
  */
 export const EXTERNAL_SQL = `EXISTS (SELECT 1 FROM role wr WHERE wr.id = wm.role_id
-                                AND wr.workspace_id IS NULL AND wr.key = 'guest')`;
+                                AND wr.workspace_id IS NULL AND wr.key = 'guest'
+                                AND NOT app.is_agent_account(wm.user_id))`;

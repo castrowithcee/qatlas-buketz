@@ -107,7 +107,7 @@ export function listGroupMemberCandidates(
       `SELECT u.id AS "userId", u.name, u.email
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id
-        WHERE wm.workspace_id = $1
+        WHERE wm.workspace_id = $1 AND NOT u.is_agent
           AND NOT EXISTS (SELECT 1 FROM account_group_member gm
                            WHERE gm.group_id = $2 AND gm.user_id = u.id)
         ORDER BY lower(u.email), u.id`,
@@ -159,7 +159,7 @@ export function addGroupMember(
     if (!fill.rows[0]!.allowed) return { status: "group_not_assignable" };
     if (!UUID.test(userId)) return { status: "not_workspace_member" };
     const member = await client.query(
-      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)",
       [workspaceId, userId],
     );
     if (member.rowCount === 0) return { status: "not_workspace_member" };

@@ -192,7 +192,11 @@ export async function addAccessAction(
     notice: {
       tone: "info",
       message:
-        holder.kind === "group" ? "Gruppe hinzugefügt." : "Person hinzugefügt.",
+        holder.kind === "group"
+          ? "Gruppe hinzugefügt."
+          : form.has("agent")
+            ? "Agent hinzugefügt."
+            : "Person hinzugefügt.",
     },
   };
 }

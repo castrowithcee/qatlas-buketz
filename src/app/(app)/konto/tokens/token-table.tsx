@@ -44,7 +44,8 @@ export type ConnectionRow = Omit<
   name: string;
   settings: TokenSettings;
 };
-function End({ end }: { end: TokenSettings["end"] }) {
+
+export function End({ end }: { end: TokenSettings["end"] }) {
   if (!end?.isOver) {
     return <span>{end ? `Gültig bis ${end.date}` : "Unbegrenzt gültig"}</span>;
   }

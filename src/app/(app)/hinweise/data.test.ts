@@ -35,6 +35,7 @@ const deadlines = (titles: string[]): Notification => ({
   workspace: null,
   domain: null,
   publicApp: null,
+  workspaceAgent: null,
   apiToken: null,
   alert: null,
   createdOn: "2090-05-09",

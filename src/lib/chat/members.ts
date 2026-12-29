@@ -198,7 +198,7 @@ export function inviteToChatChannel(
         `SELECT m.user_id IS NOT NULL AS joined
            FROM workspace_member wm
            LEFT JOIN chat_channel_member m ON m.channel_id = $3 AND m.user_id = wm.user_id
-          WHERE wm.workspace_id = $1 AND wm.user_id = $2`,
+          WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND NOT app.is_agent_account(wm.user_id)`,
         [workspaceId, userId, channelId],
       );
       if (!found.rows[0]) return { status: "not_workspace_member" };
@@ -255,7 +255,7 @@ export function findChatChannelCandidates(
       `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL
-        WHERE wm.workspace_id = $1 AND strpos(lower(u.name), lower($3)) > 0
+        WHERE wm.workspace_id = $1 AND NOT u.is_agent AND strpos(lower(u.name), lower($3)) > 0
           AND NOT EXISTS (SELECT 1 FROM chat_channel_member m
                            WHERE m.channel_id = $2 AND m.user_id = u.id)
         ORDER BY lower(u.name), u.id

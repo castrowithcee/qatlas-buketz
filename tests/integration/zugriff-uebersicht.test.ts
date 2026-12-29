@@ -383,6 +383,7 @@ describe("the access to a place", () => {
     expect(items.find(({ id }) => id === ids.both)).toEqual({
       id: ids.both,
       name: "Konto both",
+      agent: false,
       external: false,
       locked: false,
       role: roles.editor,
@@ -403,6 +404,7 @@ describe("the access to a place", () => {
       base: null,
       personCount: 9,
       guestCount: 1,
+      agentCount: 0,
       public: false,
       canManage: true,
     });

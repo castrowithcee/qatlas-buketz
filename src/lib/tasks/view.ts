@@ -2,7 +2,11 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { projectTaskAccounts, valueAccounts } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { selectOwnAgents, selectViewAgents, type OfferedAgent } from "./agent";
+import {
+  selectAssignableAgents,
+  selectViewAgents,
+  type OfferedAgent,
+} from "./agent";
 import { HIDDEN_FIELDS_SQL, selectTask, type Task } from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,7 +24,7 @@ export type TaskView = {
   canEdit: boolean;
   /** Everybody who sees the project, owners of the workspace too, and whom the task refers to, by name. */
   people: Person[];
-  /** The own agents that can be entered. */
+  /** The agents that can be entered. */
   agents: OfferedAgent[];
   /** Of the custom fields of the project the ones that do not count for the task. */
   hiddenFields: string[];
@@ -100,7 +104,7 @@ export function getTaskView(
       add(assignee.rows);
       add(await valueAccounts(client, { column: "task_id", id: task.id }));
     }
-    const agents = canEdit ? await selectOwnAgents(client, places) : [];
+    const agents = canEdit ? await selectAssignableAgents(client, places) : [];
     return { task, canEdit, people, agents, hiddenFields };
   });
 }

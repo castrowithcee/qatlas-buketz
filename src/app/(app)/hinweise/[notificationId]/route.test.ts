@@ -44,7 +44,12 @@ it("leads to a token, which belongs to no workspace", async () => {
   getNotification.mockResolvedValue({
     ...item,
     ...{ workspaceId: null, projectId: null, taskId: null },
-    apiToken: { id: "k", name: "Laptop", expiresAt: "2027-01-05T15:00:00Z" },
+    apiToken: {
+      id: "k",
+      name: "Laptop",
+      expiresAt: "2027-01-05T15:00:00Z",
+      workspaceAgent: null,
+    },
   });
   expect((await open()).headers.get("location")).toBe("/konto/tokens#token-k");
   expect(markNotificationRead).toHaveBeenCalledWith({ accountId: "a" }, "n");
