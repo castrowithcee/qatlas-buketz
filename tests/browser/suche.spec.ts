@@ -48,7 +48,7 @@ test("finds and opens a task with Strg+K alone", async ({ page, member }) => {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 
-test("finds a person with Strg+K alone and opens the common project", async ({
+test("finds a person with Strg+K alone and opens the conversation", async ({
   page,
   member,
   colleague,
@@ -68,9 +68,12 @@ test("finds a person with Strg+K alone and opens the common project", async ({
   await expect(option).toContainText(colleague.name);
   await expect(option).toContainText("Mitglied");
   await expect(option).toContainText(member.project.name);
+  await expect(option).toContainText("Nachricht schreiben");
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(member.project.path));
+  await expect(
+    page.getByRole("textbox", { name: `Nachricht an ${colleague.name}` }),
+  ).toBeFocused();
 });
 
 test("filters by a person who is searched for", async ({

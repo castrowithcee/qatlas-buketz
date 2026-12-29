@@ -20,6 +20,7 @@ import {
 import type { ChatChannel, ChatMessage } from "./api";
 import { ChannelView } from "./channel-view";
 import { ChatFrame } from "./chat-frame";
+import { ChatPerson } from "./chat-person";
 import { ChatStart } from "./chat-start";
 import { ThreadsView } from "./threads-view";
 import { READ_MS } from "./reads";
@@ -28,7 +29,7 @@ import { CHANNEL, FakeSource, fakeChat, ME } from "./test-chat";
 import { createChat, type WorkspaceChat } from "./workspace-chat";
 
 const location = vi.hoisted(() => ({ pathname: "/workspaces/w/chat/c" }));
-const router = vi.hoisted(() => ({ push: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => router,
@@ -91,6 +92,7 @@ afterEach(() => {
   sessionStorage.clear();
   document.cookie = "buketz-chat-projects=; Path=/; Max-Age=0";
   router.push.mockClear();
+  router.replace.mockClear();
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -996,14 +998,35 @@ describe("the list of channels", () => {
     expect(names()).toHaveLength(51);
     expect(names().at(-1)).toBe("k199");
     expect(nav().getByText(/149 weitere/)).toBeTruthy();
-    const search = nav().getByRole("searchbox", { name: "Channel suchen" });
-    write("K12", search as HTMLTextAreaElement);
-    expect(names()).toHaveLength(10);
-    fireEvent.keyDown(search, { key: "Escape" });
-    expect((search as HTMLInputElement).value).toBe("");
-    write("K12", search as HTMLTextAreaElement);
-    fireEvent.keyDown(search, { key: "Enter" });
+    type("K12");
+    expect(options()).toHaveLength(10);
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(search().value).toBe("");
+    expect(names()).toHaveLength(51);
+    type("K12");
+    // At once, whatever the server says about people.
+    fireEvent.keyDown(search(), { key: "Enter" });
     expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat/k120");
+    expect(search().value).toBe("");
+  });
+
+  it("shows the direct conversations below, with what is new there", async () => {
+    const server = fakeChat(2);
+    direct(server);
+    // So that nothing is read.
+    isFocused = false;
+    await start(server);
+    render(view(server.channel()));
+    await wait();
+    const below = within(
+      nav().getByRole("list", { name: "Direktnachrichten" }),
+    );
+    expect(
+      below.getByRole("link", { name: "Anna Muster , 2 ungelesen" }),
+    ).toBeTruthy();
+    expect(nav().queryByRole("button", { name: "Mehr anzeigen" })).toBeNull();
+    // Further channels are none.
+    expect(nav().getByText(/^Noch keine\./)).toBeTruthy();
   });
 
   it("opens the general one beside it without another address, and on a phone none", async () => {
@@ -1019,6 +1042,243 @@ describe("the list of channels", () => {
     cleanup();
     await list([], null);
     expect(screen.getByText("Noch keine Channels")).toBeTruthy();
+    // A guest without a channel can write to somebody all the same.
+    expect(
+      nav().getByRole("button", { name: "Nachricht schreiben" }),
+    ).toBeTruthy();
+  });
+});
+
+/** The channel of the server is the direct conversation with Anna. */
+const direct = (server: Server, more: Partial<ChatChannel> = {}) =>
+  server.become({
+    kind: "direct",
+    name: "Anna Muster",
+    person: { id: ANNA, name: "Anna Muster", deleted: false },
+    memberCount: null,
+    ...more,
+  });
+const search = () =>
+  screen.getByRole<HTMLInputElement>("combobox", {
+    name: "Person oder Channel suchen",
+  });
+const type = (value: string) => {
+  fireEvent.change(search(), { target: { value } });
+};
+const key = (name: string) => fireEvent.keyDown(search(), { key: name });
+const options = () => screen.queryAllByRole("option");
+const selected = () =>
+  document.getElementById(search().getAttribute("aria-activedescendant")!)
+    ?.textContent;
+const TYPED = 150;
+
+describe("finding somebody in the chat", () => {
+  const id = (n: number) =>
+    `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+  const people = [
+    { id: id(1), name: "Anna Berger", groups: [{ id: "g", name: "Verkauf" }] },
+    { id: id(2), name: "Anna Becker" },
+    { id: id(3), name: "Ben Teamer" },
+  ];
+  const person = (n: number) => `/workspaces/w/chat/mit/${id(n)}`;
+  const ask = finderOf(people);
+  /** Every question waits until the test answers it. */
+  let asked: { text: string; answer: () => Promise<void> }[] = [];
+  beforeEach(async () => {
+    asked = [];
+    find.mockImplementation(
+      (scope, input) =>
+        new Promise((resolve) => {
+          asked.push({
+            text: input.text,
+            answer: () => act(async () => resolve(await ask(scope, input))),
+          });
+        }),
+    );
+    await open(fakeChat(1));
+  });
+  afterEach(() => {
+    find.mockImplementation(finderOf([{ id: ANNA, name: "Anna Muster" }]));
+  });
+
+  it("asks for whom one can write to, and marks the best one", async () => {
+    type("ann");
+    await wait(TYPED);
+    expect(find).toHaveBeenLastCalledWith(
+      { kind: "chat_direct", workspaceId: "w" },
+      { text: "ann", recent: [] },
+    );
+    await asked[0]!.answer();
+    expect(screen.getByRole("group", { name: "Personen" })).toBeTruthy();
+    expect(search().getAttribute("aria-expanded")).toBe("true");
+    expect(selected()).toContain("Anna Berger");
+    expect(selected()).toContain("Verkauf");
+    expect(screen.getByText("2 Treffer").getAttribute("role")).toBe("status");
+    key("ArrowDown");
+    key("ArrowDown");
+    expect(selected()).toContain("Anna Becker");
+    key("Enter");
+    expect(router.push.mock.calls).toEqual([[person(2)]]);
+    expect(options()).toHaveLength(0);
+  });
+
+  it("opens with an early Enter whoever belongs to what was typed", async () => {
+    type("ben");
+    await wait(TYPED);
+    await asked[0]!.answer();
+    type("anna be");
+    // Ben still stands there.
+    expect(selected()).toContain("Ben Teamer");
+    key("ArrowDown");
+    key("Enter");
+    expect(router.push).not.toHaveBeenCalled();
+    await wait(TYPED);
+    await asked[1]!.answer();
+    await wait();
+    expect(router.push.mock.calls).toEqual([[person(1)]]);
+  });
+
+  it("never lets an earlier answer win, and forgets Enter when more is typed", async () => {
+    type("ben");
+    await wait(TYPED);
+    key("Enter");
+    type("bec");
+    await wait(TYPED);
+    await asked[0]!.answer();
+    expect(options()).toHaveLength(0);
+    await asked[1]!.answer();
+    expect(options()).toHaveLength(1);
+    await asked[0]!.answer();
+    await wait();
+    expect(selected()).toContain("Anna Becker");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("has a channel first when its name begins like that, otherwise a person", async () => {
+    type("team");
+    expect(selected()).toBe("Team");
+    await wait(TYPED);
+    await asked[0]!.answer();
+    expect(options().map(({ textContent }) => textContent)).toEqual([
+      "Team",
+      "BTBen Teamer",
+    ]);
+    type("eam");
+    await wait(TYPED);
+    await asked[1]!.answer();
+    expect(options().map(({ textContent }) => textContent)).toEqual([
+      "BTBen Teamer",
+      "Team",
+    ]);
+  });
+
+  it("says when there is nobody, and when they could not be loaded", async () => {
+    type("xyz");
+    await wait(TYPED);
+    expect(screen.getByText("Wird geladen…")).toBeTruthy();
+    await asked[0]!.answer();
+    expect(screen.getByText("Nichts gefunden")).toBeTruthy();
+    find.mockRejectedValueOnce(new Error("offline"));
+    type("eam");
+    key("Enter");
+    await wait(TYPED);
+    expect(screen.getByText(/Personen wurden nicht geladen/)).toBeTruthy();
+    // It would have been somebody else.
+    expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("a direct conversation", () => {
+  it("shows the person, and can only be hidden", async () => {
+    const server = fakeChat(1);
+    direct(server);
+    await open(server);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Anna Muster",
+    );
+    expect(field().placeholder).toBe("Nachricht an Anna Muster");
+    const menu = within(
+      screen.getByRole("menu", { name: "Menü der Unterhaltung", hidden: true }),
+    );
+    expect(
+      menu
+        .getAllByRole("menuitem", { hidden: true })
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Ausblenden"]);
+    fireEvent.click(menu.getByRole("menuitem", { hidden: true }));
+    await wait(300);
+    expect(server.api.hide).toHaveBeenCalledWith(CHANNEL, true);
+    expect(menu.getByRole("menuitem", { hidden: true }).textContent).toBe(
+      "Einblenden",
+    );
+    const listed = () =>
+      within(
+        screen.getByRole("list", { name: "Direktnachrichten" }),
+      ).queryAllByRole("link");
+    expect(listed()).toHaveLength(0);
+    server.become({ hidden: false });
+    say(server, server.write("anna", "Bin wieder da"));
+    expect(listed()).toHaveLength(1);
+  });
+
+  it("gives a short reason in place of the field, and nothing about anybody's rights", async () => {
+    const server = fakeChat(1);
+    direct(server, { canWrite: false });
+    await open(server);
+    expect(screen.queryByRole("textbox", { name: /^Nachricht an/ })).toBeNull();
+    expect(
+      screen.getByText("Du kannst dieser Person gerade nicht schreiben."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Beitreten" })).toBeNull();
+    cleanup();
+    const gone = fakeChat(1);
+    direct(gone, {
+      canWrite: false,
+      name: "Gelöschtes Konto",
+      person: { id: ANNA, name: "Gelöschtes Konto", deleted: true },
+    });
+    await open(gone);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Gelöschtes Konto",
+    );
+    expect(screen.getByText(/Dieses Konto gibt es nicht mehr/)).toBeTruthy();
+  });
+
+  it("opens by the person, with the focus in the field", async () => {
+    const server = fakeChat();
+    direct(server);
+    await start(server);
+    location.pathname = `/workspaces/w/chat/mit/${ANNA}`;
+    const page = <ChatPerson workspaceId="w" accountId={ME} personId={ANNA} />;
+    const { rerender } = render(page);
+    await wait();
+    expect(server.api.converse).toHaveBeenCalledWith(ANNA);
+    expect(router.replace).toHaveBeenCalledWith(`/workspaces/w/chat/c`);
+    rerender(view(server.channel()));
+    await wait();
+    expect(document.activeElement).toBe(field());
+    // Only that once.
+    cleanup();
+    render(view(server.channel()));
+    await wait();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("does not open with whom one cannot write to, and tries again after a failure", async () => {
+    const server = fakeChat();
+    await start(server);
+    server.fail("converse", 503);
+    render(<ChatPerson workspaceId="w" accountId={ME} personId={ANNA} />);
+    await wait();
+    expect(screen.getByText(/lässt sich gerade nicht öffnen/)).toBeTruthy();
+    server.fail("converse", 404);
+    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    await wait();
+    expect(
+      screen.getByText("Du kannst dieser Person gerade nicht schreiben."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 

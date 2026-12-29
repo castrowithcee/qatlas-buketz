@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { selectManaged } from "@/lib/apps/access";
 import type { Actor } from "@/lib/auth/actor";
 import { deniedFor } from "@/lib/bases/history-shared";
-import { selectChannel } from "@/lib/chat/shared";
+import { fixedMembers, selectChannel } from "@/lib/chat/shared";
 import { groupAdministrationDenied } from "@/lib/groups/shared";
 import type { MentionPlace } from "@/lib/notifications/mentions";
 import { seesObject } from "@/lib/notifications/watch";
@@ -38,6 +38,8 @@ export type Pool = {
   email: "none" | "typed" | "all";
   /** Also accounts that are locked: what is chosen by exists already. */
   withLocked?: true;
+  /** Also found by a short form of the name, see matchSql. */
+  short?: true;
   /** Also agents of the workspace: only to name what is shown anyway, never to choose or find one. */
   withAgents?: true;
 };
@@ -150,6 +152,20 @@ export async function knownIn(
 
 const everybody = (workspaceId: string, arg: Arg) =>
   `SELECT app.workspace_accounts(${arg(workspaceId)}::uuid) AS id`;
+
+/** Whom the actor can write a direct message in the workspace, never for a token. Nobody for whoever is not in it. */
+export const writableIn = (
+  actor: Actor,
+  workspaceId: string,
+  arg: Arg,
+): Pool | null =>
+  actor.tokenId === undefined
+    ? {
+        workspaceIds: [workspaceId],
+        accounts: `SELECT app.direct_chat_people(${arg(workspaceId)}::uuid) AS id`,
+        email: "none",
+      }
+    : null;
 
 /** Whoever manages the members sees their addresses, in person and with a confirmed TOTP. */
 export const seesAddresses = async (
@@ -450,8 +466,7 @@ export async function resolveScope(
       const { workspaceId, channelId } = scope;
       const channel =
         isPerson && (await selectChannel(client, workspaceId, channelId));
-      // Whoever sees a place is in its channel, and nobody else.
-      if (!channel || channel.place) return null;
+      if (!channel || fixedMembers(channel)) return null;
       const [own] = await select<{ full: boolean }>(
         client,
         "SELECT app.is_full_member($1, $2) AS full",
@@ -467,6 +482,12 @@ export async function resolveScope(
                    (SELECT user_id FROM chat_channel_member WHERE channel_id = ${arg(channelId)}::uuid)`,
         email: "none",
       };
+    }
+    case "chat_direct": {
+      const { workspaceId } = scope;
+      if (!(await isMember(client, workspaceId))) return null;
+      const pool = writableIn(actor, workspaceId, arg);
+      return pool && { ...pool, short: true };
     }
     case "inspection": {
       const { workspaceId } = scope;

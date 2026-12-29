@@ -20,6 +20,7 @@ describe("a token", () => {
       chat.getChatMessage(agent, ws, id, id),
       chat.listChatReplies(agent, ws, id, id, { limit: 10, before: null }),
       chat.listChatThreads(agent, ws, page),
+      chat.listChatConversations(agent, ws, page),
       chat.getChatThread(agent, ws, id, id),
       chat.listChatReactions(agent, ws, id, id, page),
       chat.listChatBacklinks(agent, "task", id, page),
@@ -51,6 +52,7 @@ describe("a token", () => {
       chat.createTaskFromChatMessage(agent, ws, id, id, id),
       chat.hideChatChannel(agent, ws, id, true),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),
+      chat.openChatConversation(agent, ws, id),
     ]) {
       expect(await answer).toEqual({ status: "not_found" });
     }
@@ -58,6 +60,7 @@ describe("a token", () => {
     expect(await chat.listChatReadStates(agent, ws, [id])).toEqual([]);
     expect(await chat.listChatThreadStates(agent, ws, [id])).toEqual([]);
     expect(await chat.listChatThreadsRead(agent, ws, 1)).toEqual([]);
+    expect(await chat.listRecentChatPeople(agent, ws, 1)).toEqual([]);
     expect(withActingAccount).not.toHaveBeenCalled();
   });
 });

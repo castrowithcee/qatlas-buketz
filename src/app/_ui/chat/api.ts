@@ -18,7 +18,10 @@ import type { ShownHit } from "../search/hit";
  * given up, so a page that loads would hold up what a person writes.
  */
 
-export type ChatChannel = Omit<Channel, "workspaceId">;
+export type ChatChannel = Omit<Channel, "workspaceId"> & {
+  /** Of a direct conversation, as far as it is known. Null while there is no message. */
+  lastMessageAt?: string | null;
+};
 export type ChatMessage = Omit<Message, "seq">;
 /** What a write answers: the text is only with whoever sent it. */
 export type WrittenMessage = Omit<ChatMessage, "body">;
@@ -68,6 +71,7 @@ export const isStatus = (error: unknown, status: number) =>
 
 const ANSWER_TIMEOUT_MS = 20_000;
 const CHANNELS_PER_PAGE = 100;
+const CONVERSATIONS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
 export const MEMBERS_PER_PAGE = 50;
 const TRASHED_PER_PAGE = 50;
@@ -86,6 +90,7 @@ const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "description",
   "archived",
   "place",
+  "person",
   "guests",
   "joined",
   "canWrite",
@@ -147,6 +152,7 @@ export type ChatApi = ReturnType<typeof chatApi>;
 
 export function chatApi(workspaceId: string) {
   const channels = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-channels`;
+  const conversations = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-conversations`;
   const threads = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-threads`;
   const messages = (channelId: string) => `${channels}/${channelId}/messages`;
   /** Of the channel, or the replies in one of its threads. */
@@ -285,6 +291,32 @@ export function chatApi(workspaceId: string) {
       } while (cursor);
       return all;
     },
+    /** So many of the direct conversations, those with the latest messages, and what is unread in all of them. */
+    async conversations(count: number) {
+      const all: ChatChannel[] = [];
+      let cursor: string | null = null;
+      let unread = 0;
+      do {
+        const query = new URLSearchParams({
+          limit: String(Math.min(count - all.length, CONVERSATIONS_PER_PAGE)),
+          fields: [...CHANNEL_FIELDS, "lastMessageAt"].join(),
+          ...(cursor && { cursor }),
+        });
+        const page: {
+          data: ChatChannel[];
+          nextCursor: string | null;
+          unread: number;
+        } = await ask(`${conversations}?${query}`);
+        if (!cursor) unread = page.unread;
+        all.push(...page.data);
+        cursor = page.nextCursor;
+      } while (cursor && all.length < count);
+      return { conversations: all, hasMore: cursor !== null, unread };
+    },
+    /** The direct conversation with somebody, a new one when there is none. */
+    converse: (accountId: string) =>
+      send<ChatChannel>("PUT", `${conversations}/${accountId}`),
+    /** Also a direct conversation. */
     channel: (channelId: string) =>
       ask<ChatChannel>(`${channels}/${channelId}`),
     hide: (channelId: string, hidden: boolean) =>

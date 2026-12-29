@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { normalizeEmail } from "@/lib/auth/email";
+import { listRecentChatPeople } from "@/lib/chat/direct";
 import { withActingAccount } from "@/lib/db";
 import { EXTERNAL_SQL } from "@/lib/places/roles";
 import { matchSql, NO_MATCH, plainName } from "./match";
@@ -99,7 +100,7 @@ export function foundSql(
          FROM pool p
          JOIN auth_user u ON u.id = p.id
          LEFT JOIN grouped gr ON gr.user_id = u.id
-        CROSS JOIN ${matchSql(arg(words), "u.name", beside)} m
+        CROSS JOIN ${matchSql(arg(words), "u.name", beside, pool.short)} m
         WHERE ${conditions.join(" AND ")})`;
 }
 
@@ -162,15 +163,20 @@ export async function selectPeople(
 }
 
 /** Whoever can be chosen in the scope and matches, the best first. Null when the actor may not choose there. */
-export function findPeople(
+export async function findPeople(
   actor: Actor,
   scope: PeopleScope,
   { recent = [], ...query }: PeopleQuery & Pick<Order, "byName">,
 ): Promise<PeoplePage | null> {
-  return inScope(actor, scope, {
-    ...query,
-    recent: recent.filter((id) => UUID.test(id)).slice(0, RECENT_PEOPLE_MAX),
-  });
+  const isOwnOrder =
+    scope.kind === "chat_direct" && !query.text?.trim() && !query.after;
+  const last = isOwnOrder
+    ? (
+        await listRecentChatPeople(actor, scope.workspaceId, RECENT_PEOPLE_MAX)
+      ).map(({ id }) => id)
+    : recent.filter((id) => UUID.test(id)).slice(0, RECENT_PEOPLE_MAX);
+  const page = await inScope(actor, scope, { ...query, recent: last });
+  return page && isOwnOrder ? { ...page, recent: last } : page;
 }
 
 /**

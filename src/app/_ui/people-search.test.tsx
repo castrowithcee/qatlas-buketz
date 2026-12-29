@@ -224,6 +224,21 @@ describe("a choice of people", () => {
     expect(screen.getByRole("group", { name: "Alle Personen" })).toBeTruthy();
   });
 
+  it("goes by the server where that knows who came last", async () => {
+    const answer = finderOf(PEOPLE);
+    const recent = [id(2)];
+    const find = vi.fn<FindPeople>(async (asked, input) => ({
+      ...(await answer(asked, { ...input, recent })),
+      recent,
+    }));
+    render(field(find));
+    await open();
+    await listed([ALL[0]!, ALL[1]!, ALL[3]!, ALL[2]!, ALL[4]!]);
+    expect(screen.getByRole("group", { name: "Zuletzt" }).textContent).toBe(
+      "ZuletztBKBela Kern Extern",
+    );
+  });
+
   it("works without the storage of the browser, or with something else in it", async () => {
     localStorage.setItem("buketz:people:me:", '{"no":"list"}');
     const find = vi.fn(finderOf(PEOPLE));

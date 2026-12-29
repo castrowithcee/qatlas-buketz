@@ -109,10 +109,14 @@ function Channels({
   const [problem, setProblem] = useState<string | null>(null);
   const { channels, cursor, isStarted } = loaded;
 
-  const wanted = channels.filter((channel) =>
-    hidden
-      ? channel.hidden
-      : channel.archived === archived && (archived || channel.kind === "open"),
+  // Something changed in a direct conversation as well, but it is no channel to browse.
+  const wanted = channels.filter(
+    (channel) =>
+      channel.kind !== "direct" &&
+      (hidden
+        ? channel.hidden
+        : channel.archived === archived &&
+          (archived || channel.kind === "open")),
   );
   const found = findOptions(wanted, query);
   const isSearching = query.trim() !== "";
