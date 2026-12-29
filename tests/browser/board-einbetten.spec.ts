@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, reload, test, type Member } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
@@ -71,7 +72,7 @@ test("embeds boards from the slash menu, and what they show follows them", async
     .getByRole("button", { name: "Neues Board „Skizze“ anlegen" })
     .click();
   await expect(preview(page, "Skizze")).toBeVisible();
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
   const content = await page.request.get(`/api/v1/pages/${id}/content`);
   const text = await content.text();
   expect(text.match(/^::board\[(Ablauf|Skizze)\]/gm)).toHaveLength(2);
@@ -116,7 +117,7 @@ test("loads a board only near the view, and shows those of a task on a phone", a
     name: "Vorschau von Ablauf",
   });
   await expect(inEditor).toBeAttached();
-  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+  await expect(saveMark(page)).toBeAttached();
   expect(loaded).toBe(0);
   await inEditor.scrollIntoViewIfNeeded();
   await expect.poll(() => loaded).toBeGreaterThan(0);

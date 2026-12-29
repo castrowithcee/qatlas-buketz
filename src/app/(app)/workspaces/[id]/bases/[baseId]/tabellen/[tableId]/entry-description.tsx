@@ -17,7 +17,7 @@ import { MarkdownField } from "@/app/_ui/editor/markdown-field";
 import { mentionsFrom } from "@/app/_ui/editor/mention-search";
 import { findFrom } from "@/app/_ui/editor/reference-search";
 import { Notice } from "@/app/_ui/form";
-import { SaveBar, SaveLook } from "@/app/_ui/save-state";
+import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { sectionHeading } from "@/app/_ui/section";
 import { discardUnsent, useSave, useSaved } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
@@ -224,7 +224,7 @@ function EditedText({
         head={
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Heading />
-            <SaveLook state={sending ? "saving" : (state ?? "confirmed")} />
+            <SaveMark state={sending ? "saving" : (state ?? "confirmed")} />
           </div>
         }
         until={

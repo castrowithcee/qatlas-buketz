@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { devices, type Page } from "@playwright/test";
 import { baseUrl, psql, psqlSession, waitFor } from "../integration/stack";
 import { expect, goTo, hydrated, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 type Member = {
   userId: string;
@@ -37,8 +38,7 @@ const addPage = (page: Page, member: Member, title: string, content: string) =>
 const contentOf = async (page: Page, id: string) =>
   (await page.request.get(`/api/v1/pages/${id}/content`)).text();
 
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 const bell = (page: Page) =>
   page
     .getByRole("navigation", { name: "Hauptnavigation" })

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { expect, type Member } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 /** What the tests of boards do on the drawing surface and over the API. */
 
@@ -16,8 +17,7 @@ export const surface = (page: Page, name = "Neues Board") =>
   page.getByRole("region", { name: `Zeichenfläche ${name}` });
 export const canvas = (page: Page, name?: string) =>
   surface(page, name).locator("canvas.interactive");
-export const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+export const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 /** The key for shortcuts on the system that the browser says it runs on. */
 export const modifier = async (page: Page) =>
