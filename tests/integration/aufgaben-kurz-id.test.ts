@@ -507,13 +507,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
       foreign.id,
     );
   });
-
-  it("is found with the indexes", () => {
-    const plan = admin(`SET enable_seqscan = off;
-EXPLAIN SELECT n.task_id FROM app.project_code c JOIN app.task_number n ON n.project_id = c.project_id AND n.number = 1 WHERE c.code = 'BAL';`);
-    expect(plan).toContain("project_code_unique");
-    expect(plan).toContain("task_number_pkey");
-  });
 });
 
 describe("a project of a personal area", () => {

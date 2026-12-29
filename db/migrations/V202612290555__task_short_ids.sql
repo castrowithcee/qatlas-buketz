@@ -169,8 +169,9 @@ BEGIN
                      AND NOT EXISTS (SELECT 1 FROM app.task_number n WHERE n.task_id = a.task_id)
                      AND NOT EXISTS (
                        SELECT 1 FROM app.task_project o
-                        WHERE o.task_id = a.task_id AND o.project_id NOT IN (
-                          SELECT x.project_id FROM added x WHERE x.task_id = a.task_id)) AS is_origin
+                        WHERE o.task_id = a.task_id
+                          -- Not asked by the task, which would read all that were added for each of them.
+                          AND (o.task_id, o.project_id) NOT IN (SELECT x.task_id, x.project_id FROM added x)) AS is_origin
               FROM added a JOIN app.place pl ON pl.id = a.project_id
              WHERE NOT EXISTS (SELECT 1 FROM app.task_number n
                                 WHERE n.task_id = a.task_id AND n.project_id = a.project_id)
