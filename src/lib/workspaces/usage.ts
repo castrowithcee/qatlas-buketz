@@ -32,8 +32,10 @@ export type WorkspaceUsage = {
     hiddenPlacesBytes: number;
     /** Deleted files and places of the team. */
     trashBytes: number;
-    /** Of the team, but of no place. */
+    /** Of the team, but of no place and not of the chat. */
     otherBytes: number;
+    /** All files of the chat. */
+    chatBytes: number;
     /** Personal areas with what is in them and their trash, in steps of 100 MB, as old as activity. */
     personalBytes: number | null;
     /** The most that the workspace may store, as it is now. Null without a limit. */

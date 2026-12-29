@@ -851,7 +851,11 @@ const workspaceUsageSchema = z.object({
           description: "Deleted files and deleted places of the team.",
         }),
         otherBytes: bytes.meta({
-          description: "Of the team, but of no place.",
+          description: "Of the team, but of no place and not of the chat.",
+        }),
+        chatBytes: bytes.meta({
+          description:
+            "The files of the chat together, also those of private channels. Nothing tells of which.",
         }),
         personalBytes: bytes.nullable().meta({
           description: `All personal areas together, with their trash. In steps of 100 MB (104857600 bytes), renewed every week, ${fewPeople}. Then totalBytes does not contain it.`,

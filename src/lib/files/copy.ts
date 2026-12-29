@@ -5,6 +5,7 @@ import { withActingAccount } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { getStorage } from "@/lib/storage";
 import { recordFileChange } from "@/lib/sync";
+import { withChatFiles } from "./in-chat";
 import {
   discardContents,
   registerContents,
@@ -56,22 +57,28 @@ export async function selectCopyable(
 
 /**
  * Copies the contents of the current versions for files in the place. Whoever calls it passes the
- * copies on to releaseCopies or discardCopies. Throws a CopyError when the storage fails.
+ * copies on to releaseCopies or discardCopies. Throws a CopyError when the storage fails. inChat: they are files of the
+ * chat.
  */
 export async function copyContents(
   actor: Actor,
   placeId: string,
   fileIds: string[],
+  { inChat = false } = {},
 ): Promise<FileCopy[]> {
   if (fileIds.length === 0) return [];
   const begun = await withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<
-      Omit<FileCopy, "id" | "storageKey"> & { key: string; size: number }
-    >(
-      `SELECT f.id AS source, v.number AS version, v.sha256, v.storage_key AS key,
-              v.size::double precision AS size FROM ${RELEASED}`,
-      [fileIds],
-    );
+    const select = () =>
+      client.query<
+        Omit<FileCopy, "id" | "storageKey"> & { key: string; size: number }
+      >(
+        `SELECT f.id AS source, v.number AS version, v.sha256, v.storage_key AS key,
+                v.size::double precision AS size FROM ${RELEASED}`,
+        [fileIds],
+      );
+    const { rows } = inChat
+      ? await withChatFiles(client, select)
+      : await select();
     const keys = await registerContents(
       client,
       actor,

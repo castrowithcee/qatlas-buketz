@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { getStorage, type ByteRange } from "@/lib/storage";
+import { withChatFiles } from "./in-chat";
 import {
   FILE_GUEST,
   FILE_WITH_VERSION,
@@ -241,25 +242,28 @@ export type DownloadResult =
   /** Only told to whoever uploaded it, for everybody else the file does not exist. */
   | { status: "blocked"; threat: string };
 
-/** The version of a file that the actor sees, for its download. */
+/** The version of a file that the actor sees, for its download. Also of a file of the chat, for whoever reads its message. */
 export async function getDownload(
   actor: Actor,
   fileId: string,
 ): Promise<DownloadResult> {
   if (!UUID.test(fileId)) return { status: "not_found" };
   const file = await withActingAccount(actor, async (client) => {
-    const result = await client.query<
-      Omit<DownloadableFile, "open"> & {
-        scanStatus: ScanStatus;
-        storageKey: string;
-        threat: string | null;
-      }
-    >(
-      `SELECT ${columns(["name", "contentType", "version", "size", "scanStatus"])}, v.storage_key AS "storageKey", v.threat
-         FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
-      [fileId],
-    );
-    return result.rows[0];
+    const select = async () => {
+      const result = await client.query<
+        Omit<DownloadableFile, "open"> & {
+          scanStatus: ScanStatus;
+          storageKey: string;
+          threat: string | null;
+        }
+      >(
+        `SELECT ${columns(["name", "contentType", "version", "size", "scanStatus"])}, v.storage_key AS "storageKey", v.threat
+           FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
+        [fileId],
+      );
+      return result.rows[0];
+    };
+    return (await select()) ?? withChatFiles(client, select);
   });
   if (!file) return { status: "not_found" };
   const { storageKey, threat, ...info } = file;
