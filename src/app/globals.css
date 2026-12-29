@@ -369,6 +369,17 @@ body {
     & [data-block="table"] {
       overflow-x: auto;
     }
+    /* Room for what adds rows and columns. */
+    &.ProseMirror [data-block="table"] {
+      margin-block: 1.5rem;
+
+      @media (max-width: 47.99rem), (pointer: coarse) {
+        margin-bottom: 3rem;
+      }
+    }
+    & [data-growth] {
+      background: var(--accent-soft);
+    }
     & table {
       min-width: 100%;
       border-collapse: collapse;

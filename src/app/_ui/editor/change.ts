@@ -1,5 +1,10 @@
 import { Extension } from "@tiptap/core";
-import { Plugin, type EditorState, type Transaction } from "@tiptap/pm/state";
+import {
+  Plugin,
+  Selection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
 
@@ -10,9 +15,20 @@ import { yUndoPluginKey } from "@tiptap/y-tiptap";
 export type Change = (tr: Transaction) => boolean;
 
 const STEP = "pageStep";
+const BREAK = "pageBreak";
 
 /** A step of its own for undo, however close to it something else is written. */
-export const asStep = (tr: Transaction) => tr.setMeta(STEP, true);
+export const asStep = (
+  tr: Transaction,
+  part: "all" | "start" | "end" = "all",
+) => tr.setMeta(STEP, part);
+
+/**
+ * The shared document only sees how the page was before and after a change, and guesses the way between. With a break
+ * it sees the page as it is here, too. For undo it stays one step.
+ */
+export const breakHere = (tr: Transaction) =>
+  tr.setMeta(BREAK, tr.steps.length);
 
 export const canChange = (state: EditorState, change: Change): boolean =>
   change(state.tr);
@@ -21,7 +37,20 @@ export const canChange = (state: EditorState, change: Change): boolean =>
 export function applyChange(view: EditorView, change: Change): boolean {
   const { tr } = view.state;
   if (!view.editable || !change(tr)) return false;
-  view.dispatch(asStep(tr).scrollIntoView());
+  const half = tr.getMeta(BREAK) as number | undefined;
+  if (half === undefined) {
+    view.dispatch(asStep(tr).scrollIntoView());
+    return true;
+  }
+  const start = view.state.tr;
+  for (const step of tr.steps.slice(0, half)) start.step(step);
+  view.dispatch(asStep(start, "start"));
+  // Refused, and the author knows.
+  if (view.state.doc === tr.before) return true;
+  const end = view.state.tr;
+  for (const step of tr.steps.slice(half)) end.step(step);
+  end.setSelection(Selection.fromJSON(end.doc, tr.selection.toJSON()));
+  view.dispatch(asStep(end, "end").scrollIntoView());
   return true;
 }
 
@@ -36,12 +65,13 @@ export const UndoSteps = Extension.create({
       new Plugin({
         filterTransaction(tr, state) {
           const event = tr.getMeta("uiEvent");
+          const step = tr.getMeta(STEP);
           if (
             tr.docChanged &&
-            (tr.getMeta(STEP) || ["paste", "drop", "cut"].includes(event))
+            (step || ["paste", "drop", "cut"].includes(event))
           ) {
-            separate(state);
-            isStep = true;
+            if (step !== "end") separate(state);
+            isStep = step !== "start";
           }
           return true;
         },

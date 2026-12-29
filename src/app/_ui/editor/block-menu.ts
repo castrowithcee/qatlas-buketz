@@ -57,6 +57,10 @@ export type MenuEntry = {
   checked?: boolean;
   /** With `checked`: on or off by itself. */
   toggle?: boolean;
+  /** A line before it. */
+  separated?: boolean;
+  /** Destroys something. */
+  danger?: boolean;
   /** What it does. */
   change?: Change;
   /** Leads to more entries instead. */
@@ -145,18 +149,47 @@ function tableEntries(state: EditorState): MenuEntry[] {
       label: "Zeile",
       icon: "table",
       entries: () => [
-        { id: "row-above", label: "Zeile darüber", change: addRow(-1) },
-        { id: "row-below", label: "Zeile darunter", change: addRow(1) },
-        { id: "row-up", label: "Nach oben verschieben", change: moveRow(-1) },
-        { id: "row-down", label: "Nach unten verschieben", change: moveRow(1) },
+        {
+          id: "row-above",
+          label: "Zeile darüber",
+          icon: "up",
+          change: addRow(-1),
+        },
+        {
+          id: "row-below",
+          label: "Zeile darunter",
+          icon: "down",
+          change: addRow(1),
+        },
+        {
+          id: "row-up",
+          label: "Nach oben verschieben",
+          icon: "up",
+          separated: true,
+          change: moveRow(-1),
+        },
+        {
+          id: "row-down",
+          label: "Nach unten verschieben",
+          icon: "down",
+          change: moveRow(1),
+        },
         {
           id: "row-header",
           label: "Erste Zeile ist Kopfzeile",
+          separated: true,
           checked: hasHeaderRow(table),
           toggle: true,
           change: toggleHeaderRow,
         },
-        { id: "row-delete", label: "Zeile löschen", change: deleteRow },
+        {
+          id: "row-delete",
+          label: "Zeile löschen",
+          icon: "trash",
+          separated: true,
+          danger: true,
+          change: deleteRow,
+        },
       ],
     },
     {
@@ -164,21 +197,35 @@ function tableEntries(state: EditorState): MenuEntry[] {
       label: "Spalte der Tabelle",
       icon: "columns",
       entries: () => [
-        { id: "column-left", label: "Spalte links", change: addColumn(-1) },
-        { id: "column-right", label: "Spalte rechts", change: addColumn(1) },
+        {
+          id: "column-left",
+          label: "Spalte links",
+          icon: "insertLeft",
+          change: addColumn(-1),
+        },
+        {
+          id: "column-right",
+          label: "Spalte rechts",
+          icon: "insertRight",
+          change: addColumn(1),
+        },
         {
           id: "column-back",
           label: "Nach links verschieben",
+          icon: "insertLeft",
+          separated: true,
           change: moveColumn(-1),
         },
         {
           id: "column-forth",
           label: "Nach rechts verschieben",
+          icon: "insertRight",
           change: moveColumn(1),
         },
         {
           id: "column-header",
           label: "Erste Spalte ist Kopfspalte",
+          separated: true,
           checked: hasHeaderColumn(table),
           toggle: true,
           change: toggleHeaderColumn,
@@ -206,7 +253,14 @@ function tableEntries(state: EditorState): MenuEntry[] {
               setColumnWidth,
             ),
         },
-        { id: "column-delete", label: "Spalte löschen", change: deleteColumn },
+        {
+          id: "column-delete",
+          label: "Spalte löschen",
+          icon: "trash",
+          separated: true,
+          danger: true,
+          change: deleteColumn,
+        },
       ],
     },
   ];
