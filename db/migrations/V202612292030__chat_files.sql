@@ -610,7 +610,7 @@ BEGIN
   SELECT count(*) FILTER (WHERE r.key IS DISTINCT FROM 'guest'), count(*) FILTER (WHERE r.key = 'guest')
     INTO told.members, told.guests
     FROM app.workspace_member m LEFT JOIN app.role r ON r.id = m.role_id AND r.workspace_id IS NULL
-   WHERE m.workspace_id = ws;
+   WHERE m.workspace_id = ws AND NOT app.is_agent_account(m.user_id);
   SELECT count(*) FILTER (WHERE p.archived_at IS NULL), count(p.archived_at)
     INTO told.projects, told.archived_projects
     FROM app.project p JOIN app.place pl ON pl.id = p.id
@@ -648,7 +648,7 @@ BEGIN
               SELECT e.account_id, e.size FROM app.personal_export e WHERE e.workspace_id = ws) p
        WHERE p.bytes > 0);
     told.agents := (
-      SELECT app.told_number(count(DISTINCT t.agent_id), count(DISTINCT t.user_id), 5)
+      SELECT app.told_number(count(DISTINCT t.agent_id), count(DISTINCT t.user_id) FILTER (WHERE NOT a.is_agent), 5)
         FROM app.api_token t
         JOIN app.workspace_member m ON m.workspace_id = ws AND m.user_id = t.user_id
         JOIN app.auth_user a ON a.id = t.user_id AND a.locked_at IS NULL
@@ -662,6 +662,7 @@ BEGIN
         FROM app.team_work(ws, told.first_day::timestamp AT TIME ZONE 'UTC', today::timestamp AT TIME ZONE 'UTC') w
     ), active AS (
       SELECT app.told_number(count(DISTINCT w.account_id), count(DISTINCT w.account_id), 5) AS members FROM work w
+         WHERE NOT app.is_agent_account(w.account_id)
     ), completed AS (
       -- Those that are still done.
       SELECT app.told_number(count(DISTINCT w.object_id), count(DISTINCT w.account_id), 5) AS tasks
