@@ -334,6 +334,36 @@ export async function openBeside(page: Page, path: string) {
   return other;
 }
 
+/**
+ * Adds a page with a button for it, which `press` uses, and gives it its title. Returns the address
+ * of the page.
+ */
+export async function addPage(
+  page: Page,
+  press: () => Promise<void>,
+  title: string,
+) {
+  await press();
+  await expect(page).toHaveURL(/\/(seiten|dokumentation)\/[0-9a-f-]{36}$/);
+  // The cursor is in the empty title.
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveText("");
+  await page.keyboard.type(title);
+  await page.keyboard.press("Enter");
+  // The head is drawn by the server, so it has the title once that is stored.
+  await expect(
+    page
+      .locator("[data-single-page]")
+      .getByRole("button", { name: `Aktionen für ${title}`, exact: true }),
+  ).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
+/** The button for a new top page in the pages of a place, given by its id. */
+export const newPageButton = (page: Page, placeId: string) =>
+  page.getByRole("main").locator(`[data-new-page="${placeId}"]`).first();
+
 /** After a change: WebKit takes back a navigation that meets the refresh of the view, so it is tried again. */
 export const goTo = (page: Page, path: string) =>
   expect(async () => {

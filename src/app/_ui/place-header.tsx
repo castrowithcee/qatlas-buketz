@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import {
   usePathname,
   useRouter,
   useSelectedLayoutSegments,
 } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { newPagePath } from "@/lib/auth/routes";
 import { NewBoardButton } from "./boards/new-board";
 import { buttonClass } from "./button";
 import { Chip } from "./chip";
@@ -20,6 +18,7 @@ import { HANDOVER, HandoverSheet } from "./handover";
 import { Icon } from "./icons";
 import { useOwnPlaces } from "./own-places";
 import { Menu } from "./menu";
+import { NewPageButton } from "./new-page";
 import { PageHeader } from "./page-header";
 import { useLockWindow } from "./lock";
 import { PlaceActionSlot } from "./place-action";
@@ -263,14 +262,16 @@ export function PlaceHeader({
           ) : (
             view === "pages" &&
             canAddPages && (
-              <Link
-                href={newPagePath(workspaceId, { kind, id: place.id })}
+              <NewPageButton
+                workspaceId={workspaceId}
+                place={{ kind, id: place.id }}
                 title="Seite anlegen"
+                onRefused={(message) => tell("error", message)}
                 className={buttonClass("primary", "compact")}
               >
                 <Icon name="plus" />
                 <span className="max-md:sr-only">Seite</span>
-              </Link>
+              </NewPageButton>
             )
           )
         }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import { deletionTimes } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/papierkorb/trash-data";
@@ -10,7 +10,6 @@ import { canCreatePageBase } from "@/lib/bases";
 import { maxFileBytes } from "@/lib/files/upload";
 import {
   historyPath,
-  newPagePath,
   pageImportPath,
   pagePath,
   placePagesPath,
@@ -33,7 +32,6 @@ import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { EntrySection } from "./entry-section";
-import { Notice } from "./form";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
 import { LiveAppsInHtml } from "./apps/embed/live-apps";
@@ -44,20 +42,18 @@ import { LockMark, LockNotice, LockScope, RestrictionNotice } from "./lock";
 import type { LockPeople } from "./lock-people";
 import { boardsIn, PageBodyView } from "./page-content";
 import { Chip } from "./chip";
-import { PageCommands, PageHeadMark, PageMenu } from "./page-commands";
-import { NewPageForm } from "./page-form";
+import {
+  NewPageHere,
+  PageCommands,
+  PageHeadMark,
+  PageMenu,
+} from "./page-commands";
 import {
   changePageLockAction,
   loadPageEditorsAction,
   setPageLockAction,
 } from "./page-lock-actions";
-import {
-  EDITORS_UNLOCK,
-  LOCK_NOTE,
-  lockOf,
-  PAGE_BELOW_RESTRICTED,
-  WHO_UNLOCKS,
-} from "./page-locked";
+import { EDITORS_UNLOCK, LOCK_NOTE, lockOf, WHO_UNLOCKS } from "./page-locked";
 import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
@@ -161,13 +157,14 @@ export async function PlacePages({
             action={
               canCreate && (
                 <div className="flex flex-wrap gap-2">
-                  <Link
-                    href={newPagePath(workspaceId, place)}
+                  <NewPageHere
+                    workspaceId={workspaceId}
+                    place={place}
                     className={buttonClass("primary")}
                   >
                     <Icon name="plus" />
                     Erste Seite anlegen
-                  </Link>
+                  </NewPageHere>
                   {furtherLinks}
                 </div>
               )
@@ -521,44 +518,23 @@ export async function PlacePage({
   );
 }
 
-/** The form for a new page, at the top or below the page named in the address. */
-export async function NewPlacePage({
+/**
+ * The address of the former form for a new page: it leads to the parent it names, if the reader
+ * sees that page, else to the pages of the place. Opening an address creates nothing.
+ */
+export async function leaveNewPageAddress({
   actor,
   workspaceId,
   place,
   parentId,
-}: Where & { parentId: string | string[] | undefined }) {
-  const creation = await pageCreation(actor, place.kind, place.id);
-  if (!creation?.canCreate) notFound();
+}: Where & { parentId: string | string[] | undefined }): Promise<never> {
   const parent =
-    parentId === undefined
-      ? null
-      : await getPageView(actor, place, String(parentId));
-  if (parentId !== undefined && !parent) notFound();
-  return (
-    <>
-      <PageHead
-        workspaceId={workspaceId}
-        place={place}
-        pages={parent ? [...parent.ancestors, parent] : []}
-        title={parent ? "Neue Unterseite" : "Neue Seite"}
-      />
-      <section className={PAGE_BODY}>
-        <TitleHeading value={parent ? "Neue Unterseite" : "Neue Seite"} />
-        {parent?.mayAddBelow === false ? (
-          <Notice>{PAGE_BELOW_RESTRICTED}</Notice>
-        ) : (
-          <NewPageForm
-            workspaceId={workspaceId}
-            place={place}
-            parentId={parent?.id ?? null}
-            ancestorIds={
-              parent ? [...parent.ancestors, parent].map(({ id }) => id) : []
-            }
-            types={creation.types}
-          />
-        )}
-      </section>
-    </>
+    typeof parentId === "string"
+      ? await getPageView(actor, place, parentId)
+      : null;
+  redirect(
+    parent
+      ? pagePath(workspaceId, place, parent.id)
+      : placePagesPath(workspaceId, place),
   );
 }

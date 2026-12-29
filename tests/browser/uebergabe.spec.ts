@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { choosePlace, expect, goTo, hydrated, sql, test } from "./fixtures";
+import {
+  addPage,
+  choosePlace,
+  expect,
+  goTo,
+  hydrated,
+  newPageButton,
+  sql,
+  test,
+} from "./fixtures";
 
 /** A teamspace that the members of the workspace may edit. */
 function addTeamspace(workspace: string) {
@@ -18,14 +27,11 @@ async function openArea(page: Page, workspace: string) {
   return new URL(page.url()).pathname;
 }
 
-async function addPage(page: Page, area: string, name: string) {
-  await goTo(page, `${area}/seiten/neu`);
-  const title = page.getByLabel("Titel", { exact: true });
-  await hydrated(title);
-  await title.fill(name);
-  await title.press("Enter");
-  await expect(page).toHaveURL(/\/seiten\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+async function addToArea(page: Page, area: string, name: string) {
+  await goTo(page, area);
+  const add = newPageButton(page, area.split("/").at(-1)!);
+  await hydrated(add);
+  await addPage(page, () => add.click(), name);
 }
 
 const overflow = (page: Page) =>
@@ -35,7 +41,7 @@ test("hands over a page after its preview", async ({ page, member }) => {
   addTeamspace(member.workspace.id);
   await member.signIn();
   const area = await openArea(page, member.workspace.id);
-  await addPage(page, area, "Notiz");
+  await addToArea(page, area, "Notiz");
 
   const menu = page
     .getByRole("list", { name: "Seiten" })
@@ -100,8 +106,8 @@ test("hands over two pages at once on a phone", async ({ page, member }) => {
   await member.signIn();
   await page.setViewportSize({ width: 375, height: 812 });
   const area = await openArea(page, member.workspace.id);
-  await addPage(page, area, "Erste");
-  await addPage(page, area, "Zweite");
+  await addToArea(page, area, "Erste");
+  await addToArea(page, area, "Zweite");
 
   await goTo(page, area);
   const menu = page.getByRole("button", {

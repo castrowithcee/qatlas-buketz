@@ -2,12 +2,12 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { z } from "zod";
 import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
-import { pagePath, placePagesPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { pagePath, placePagesPath } from "@/lib/auth/routes";
 import { discardCopies } from "@/lib/files";
 import {
   changePage,
@@ -39,6 +39,7 @@ import {
   type PageView,
   type PlaceMoveRefusal,
 } from "@/lib/pages";
+import { UNTITLED_PAGE } from "@/lib/pages/rules";
 import { ConversionError } from "@/lib/pages/collab";
 import {
   publicThrough,
@@ -63,14 +64,6 @@ import { STORAGE_LIMIT_MESSAGE } from "./storage-limit-text";
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
 // treat an id of another kind as unknown.
 
-export type NewPageState = {
-  /** Counts the refusals, so that the form is filled again with what was entered. */
-  attempt: number;
-  message: string;
-  title: string;
-  type: string;
-} | null;
-
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const placeOf = (form: FormData): PagePlace =>
@@ -93,37 +86,60 @@ const INVALID: Record<string, string> = {
     "Die Seite, unter der die neue liegen soll, gibt es hier nicht mehr.",
 };
 
+const NEW_PAGE = z.object({
+  workspaceId: z.guid(),
+  place: z.object({
+    kind: z.enum(["project", "teamspace", "personal"]),
+    id: z.guid(),
+  }),
+  /** Null for a top page of the place. */
+  parentId: z.guid().nullable(),
+});
+
+export type NewPageAnswer =
+  | { status: "created"; pageId: string; href: string }
+  | { status: "refused"; message: string };
+
+/** Creates a page without a title, of the first type of the workspace. */
 export async function createPageAction(
-  previous: NewPageState,
-  form: FormData,
-): Promise<NewPageState> {
+  input: z.infer<typeof NEW_PAGE>,
+): Promise<NewPageAnswer> {
   const actor = await getSessionActor(await headers());
-  if (!actor) redirect(SIGN_IN_PATH);
-  const place = placeOf(form);
-  const workspaceId = field(form, "workspaceId");
-  const entered = { title: field(form, "title"), type: field(form, "type") };
-  const refused = (message: string): NewPageState => ({
-    attempt: (previous?.attempt ?? 0) + 1,
-    message,
-    ...entered,
-  });
+  const no = (message: string) => ({ status: "refused" as const, message });
+  if (!actor) return no(SIGNED_OUT);
+  const parsed = NEW_PAGE.safeParse(input);
+  if (!parsed.success) {
+    return no("Die Anfrage ist unvollständig. Lade die Seite neu.");
+  }
+  const { workspaceId, place, parentId } = parsed.data;
   const creation = await getPageCreation(actor, place);
-  if (creation?.workspaceId !== workspaceId) return refused(REFUSED.not_found);
+  if (creation?.workspaceId !== workspaceId) return no(REFUSED.not_found);
   const result = await createPage(actor, place, {
-    ...entered,
-    parentId: field(form, "parentId") || null,
+    title: UNTITLED_PAGE,
+    type: creation.types[0]?.id ?? "",
+    parentId,
   });
   switch (result.status) {
-    case "created":
+    case "created": {
       refresh();
-      redirect(pagePath(workspaceId, place, result.page.id));
+      const pageId = result.page.id;
+      return {
+        status: "created",
+        pageId,
+        href: pagePath(workspaceId, place, pageId),
+      };
+    }
     case "invalid":
-      return refused(INVALID[result.field] ?? INVALID.title!);
+      return no(
+        result.field === "type"
+          ? "Hier gibt es keinen Seitentyp, mit dem sich eine Seite anlegen lässt."
+          : (INVALID[result.field] ?? INVALID.title!),
+      );
     // Only a page with content can name one.
     case "unknown_target":
-      return refused(REFUSED.not_found);
+      return no(REFUSED.not_found);
     default:
-      return refused(REFUSED[result.status]);
+      return no(REFUSED[result.status]);
   }
 }
 

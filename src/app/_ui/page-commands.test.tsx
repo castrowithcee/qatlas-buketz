@@ -38,6 +38,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 const pageAction = vi.hoisted(() => vi.fn());
+const createPageAction = vi.hoisted(() => vi.fn());
 vi.mock("./share-actions", () => ({
   loadSharesAction: async () => ({
     tone: "info",
@@ -45,7 +46,7 @@ vi.mock("./share-actions", () => ({
     list: { shares: [], roles: [], groups: [], takesGroups: true },
   }),
 }));
-vi.mock("./page-actions", () => ({ pageAction }));
+vi.mock("./page-actions", () => ({ createPageAction, pageAction }));
 
 type Stored = {
   id: string;
@@ -363,12 +364,28 @@ describe("the menu of a page", () => {
     expect(saved).toEqual([archive, `${archive}?subpages=true`]);
   });
 
-  it("leads to the form for a subpage", async () => {
+  it("creates a subpage at once and says why none came", async () => {
+    createPageAction.mockResolvedValueOnce({
+      status: "refused",
+      message: "Dafür fehlt dir die Berechtigung.",
+    });
     await show(page("a"));
     await choose("a", "Unterseite anlegen");
-    expect(router.push).toHaveBeenCalledWith(
-      `/workspaces/w/wissen/${place.id}/seiten/neu?unter=${run}a`,
+    expect(createPageAction).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: "w",
+      place: { kind: place.kind, id: place.id },
+      parentId: `${run}a`,
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Dafür fehlt dir die Berechtigung.",
     );
+    createPageAction.mockResolvedValueOnce({
+      status: "created",
+      pageId: "n",
+      href: "/pages/n",
+    });
+    await choose("a", "Unterseite anlegen");
+    expect(router.push).toHaveBeenCalledWith("/pages/n");
   });
 
   it("moves one step and names the place in the order", async () => {

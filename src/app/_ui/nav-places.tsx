@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import {
   basePath,
   baseTablePath,
-  newPagePath,
   pagePath,
   projectPath,
   sharedPagesPath,
@@ -12,10 +12,11 @@ import {
 } from "@/lib/auth/routes";
 import { DragArea, DragHandle, dropZone } from "./drag";
 import { Icon } from "./icons";
+import { Notice } from "./form";
 import { FollowPages } from "./live-place";
 import { currentPlace, within, type NavWorkspace } from "./nav-entries";
 import { PageCommands } from "./page-commands";
-import { AddPageLink, PageTree, TreeRow } from "./page-tree";
+import { AddPageButton, PageTree, TreeRow } from "./page-tree";
 import { INDENTED } from "./page-tree-part";
 import { toggleNode, usePageTrees } from "./page-tree-store";
 import { PersonalMark } from "./personal-head";
@@ -121,6 +122,11 @@ export function TeamspaceLinks({
 }) {
   const { open } = usePageTrees();
   const marks = usePublicMarks();
+  /** Why the teamspace took no new page. */
+  const [refused, setRefused] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const shared = workspace.hasShared && (
     <SharedPagesLink workspaceId={workspace.id} pathname={pathname} />
   );
@@ -146,11 +152,9 @@ export function TeamspaceLinks({
           const { id, name, canEdit, canManage } = teamspace;
           const place = { kind: "teamspace", id } as const;
           const href = teamspacePath(workspace.id, id);
-          const newPage = newPagePath(workspace.id, place);
           // In the open tree the page itself is marked.
           const onPage =
             open.has(id) &&
-            pathname !== newPage &&
             pathname.startsWith(pagePath(workspace.id, place, ""));
           return (
             <li key={id} {...(canEdit && dropZone({ ...place, name }))}>
@@ -170,14 +174,19 @@ export function TeamspaceLinks({
                   <>
                     {rows.teamspaceMenu(teamspace)}
                     {canEdit && (
-                      <AddPageLink
-                        href={newPage}
+                      <AddPageButton
+                        workspaceId={workspace.id}
+                        place={place}
                         label={`Seite in ${name} anlegen`}
+                        onRefused={(message) => setRefused({ id, message })}
                       />
                     )}
                   </>
                 }
               />
+              {refused?.id === id && (
+                <Notice tone="error">{refused.message}</Notice>
+              )}
               {open.has(id) && (
                 <PageCommands
                   workspaceId={workspace.id}

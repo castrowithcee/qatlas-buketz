@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, openBeside, test } from "./fixtures";
+import {
+  addPage,
+  expect,
+  hydrated,
+  newPageButton,
+  openBeside,
+  test,
+} from "./fixtures";
 
 const heading = (page: Page) =>
   page.getByRole("heading", { name: "Verlauf", exact: true });
@@ -168,11 +175,10 @@ test("shows what was done with a page and saves its state under a name", async (
 }) => {
   const title = `Seite ${member.workspace.name}`;
   await member.signIn();
-  await page.goto(`${member.project.path}/dokumentation/neu`);
-  const add = page.getByRole("button", { name: "Seite anlegen" });
+  await page.goto(`${member.project.path}/dokumentation`);
+  const add = newPageButton(page, member.project.id);
   await hydrated(add);
-  await page.getByLabel("Titel", { exact: true }).fill(title);
-  await add.click();
+  await addPage(page, () => add.click(), title);
   const menu = page
     .locator("[data-single-page]")
     .getByRole("button", { name: `Aktionen für ${title}`, exact: true });
