@@ -1,9 +1,9 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import type { PageReview } from "@/lib/pages/review-rules";
 import type { IconName } from "./icons";
 import { Menu } from "./menu";
-import type { PageReview } from "@/lib/pages/review-rules";
 import { LABELS, PageLabels, type LabelsOfPage } from "./page-labels";
 import { ADDS_PROPERTY, type PropertyState } from "./page-property";
 import { PageReviewProperty, REVIEW } from "./page-review";
