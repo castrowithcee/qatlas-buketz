@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import { expect, goTo, test } from "./fixtures";
 import { saveMark } from "./save-mark";
 
@@ -10,15 +10,11 @@ test("names a task on a page, which the task then shows", async ({
   const title = `Verweisziel ${member.workspace.name}`;
   const task = member.addTask(title);
   await member.signIn();
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
-  );
   const response = await page.request.post(
     `/api/v1/projects/${member.project.id}/pages`,
     {
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-      data: { title: "Verweise", type, content: "Anfang." },
+      data: { title: "Verweise", content: "Anfang." },
     },
   );
   expect(response.status(), await response.text()).toBe(201);

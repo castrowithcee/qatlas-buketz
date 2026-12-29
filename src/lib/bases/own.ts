@@ -81,10 +81,8 @@ export function listOwnBases(
   return withActingAccount(actor, async (client) => {
     if (!(await isMember(client, workspaceId))) return null;
     const access = await client.query<{ canCreate: boolean }>(
-      `SELECT app.has_workspace_permission($1, 'personal.use')
-                AND NOT EXISTS (SELECT 1 FROM api_token t
-                                 WHERE t.id = $2 AND (t.excludes_personal OR t.read_only)) AS "canCreate"`,
-      [workspaceId, actor.tokenId ?? null],
+      `SELECT app.may_create_own($1, 'base') AS "canCreate"`,
+      [workspaceId],
     );
     const { rows } = await client.query<OwnBase>(
       `SELECT ${WORKSPACE_BASE_COLUMNS}, pl.area_id AS "personalAreaId",

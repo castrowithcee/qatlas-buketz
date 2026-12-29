@@ -9,7 +9,15 @@ import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { SecretOnce } from "@/app/_ui/secret-once";
-import { LimitFields } from "../../../../konto/tokens/token-fields";
+import type { TokenAccess } from "@/lib/tokens/levels";
+import {
+  AccessFields,
+  accessValues,
+  EMPTY as SHARED_EMPTY,
+  LimitFields,
+  NEW_ACCESS,
+  type TokenValues as Values,
+} from "../../../../konto/tokens/token-fields";
 import { LIMIT_FIELDS } from "../../../../konto/tokens/words";
 import {
   changeTokenAction,
@@ -20,11 +28,10 @@ import {
 export type TokenPlace = { id: string; name: string };
 
 /** What a token is now. */
-export type TokenSettings = {
+export type TokenSettings = TokenAccess & {
   id: string;
   name: string;
   version: number;
-  readOnly: boolean;
   followsAgent: boolean;
   places: TokenPlace[];
   limits: TokenLimits;
@@ -39,17 +46,7 @@ type Shared = {
   onDone: () => void;
 };
 
-type Values = Record<string, string[]>;
-
-const EMPTY: Values = Object.fromEntries(
-  [
-    "name",
-    "readOnly",
-    "scope",
-    "place",
-    ...LIMIT_FIELDS.map(([name]) => name),
-  ].map((name) => [name, []]),
-);
+const EMPTY: Values = { ...SHARED_EMPTY, place: [] };
 
 function Fields({
   shown,
@@ -70,6 +67,7 @@ function Fields({
     defaultChecked: shown[name]!.includes(value),
   });
   const scopeRefused = refusal?.invalid?.includes("scope");
+  const levelsRefused = refusal?.invalid?.includes("levels");
   return (
     <>
       <Field
@@ -81,7 +79,7 @@ function Fields({
         maxLength={TOKEN_NAME_MAX_LENGTH}
         required
       />
-      <Check {...chosen("readOnly", "1")}>Nur lesen</Check>
+      <AccessFields {...{ shown, refusal }} workspaceAgent />
       <fieldset className="group/scope border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
         <legend className="px-1 text-sm">Gilt für</legend>
         <RadioRow
@@ -110,7 +108,7 @@ function Fields({
         {scopeRefused && <Notice tone="error">{refusal!.message}</Notice>}
       </fieldset>
       <LimitFields {...{ shown, most, stored, refusal }} />
-      {refusal && !scopeRefused && (
+      {refusal && !scopeRefused && !levelsRefused && (
         <div id="token-error">
           <Notice tone="error">{refusal.message}</Notice>
         </div>
@@ -132,7 +130,7 @@ export function CreateAgentTokenForm(props: Shared) {
   const { places, most, onDone } = props;
   const [state, action, pending] = useActionState(createTokenAction, null);
   const { shown, form } = useDraft(
-    { ...EMPTY, scope: ["all"] },
+    { ...EMPTY, ...accessValues(NEW_ACCESS), scope: ["all"] },
     {
       answer: state,
       unsaved:
@@ -176,7 +174,7 @@ function valuesOf(token: TokenSettings): Values {
   return {
     ...EMPTY,
     name: [token.name],
-    readOnly: token.readOnly ? ["1"] : [],
+    ...accessValues(token),
     scope: [token.followsAgent ? "all" : "some"],
     place: token.places.map(({ id }) => id),
     ...Object.fromEntries(

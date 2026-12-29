@@ -83,10 +83,15 @@ const work: string = randomUUID();
 const race: string = randomUUID();
 
 type Agent = { id: string; tokenId: string; token: string; actor: Actor };
+/** Everything but editing in projects. */
+const COMMENTS = {
+  levels: { projects: "comment", knowledge: "manage", bases: "manage" },
+  rights: { delete: true, export: true, import: true },
+} as const;
 const scopeOf = (
   more: Partial<CreateApiTokenInput>,
 ): Omit<CreateApiTokenInput, "name"> => ({
-  readOnly: false,
+  readOnly: more.levels ? undefined : false,
   allWorkspaces: !more.projectIds && !more.workspaceIds,
   ...{ workspaceIds: [], projectIds: [], teamspaceIds: [], baseIds: [] },
   ...more,
@@ -345,10 +350,11 @@ describe("entering an agent", () => {
   it("needs a token of the agent that may edit there, once it has a valid one", async () => {
     const task = await newTask(actor("member"));
     const reads = await newAgent("member", "Liest", { readOnly: true });
+    const comments = await newAgent("member", "Kommentiert", COMMENTS);
     const elsewhere = await newAgent("member", "Woanders", {
       projectIds: [second],
     });
-    for (const agent of [reads.id, elsewhere.id]) {
+    for (const agent of [reads.id, comments.id, elsewhere.id]) {
       expect(await enter(actor("member"), task.id, agent)).toMatchObject(
         refused,
       );
@@ -440,8 +446,8 @@ DELETE FROM app.place_member WHERE place_id = '${second}' AND user_id = '${ids.o
     await loses([task.id], async () =>
       expect(
         await changeApiToken(as("member"), spare.tokenId, {
-          ...{ name: "Liest", version: 2 },
-          ...scopeOf({ projectIds: [team.project], readOnly: true }),
+          ...{ name: "Kommentiert", version: 2 },
+          ...scopeOf({ projectIds: [team.project], ...COMMENTS }),
         }),
       ).toMatchObject({ status: "changed" }),
     );

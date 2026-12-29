@@ -13,7 +13,7 @@ import {
   passwordMailKey,
 } from "@/lib/accounts/password-mail";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { callByName } from "./forms";
+import { callByName, LEVEL_FIELDS } from "./forms";
 import { withProof } from "./sign-in";
 import {
   baseUrl,
@@ -445,6 +445,7 @@ describe("the API tokens", () => {
         callByName("createTokenAction", "/konto/tokens", creates.cookie, [
           ["name", "Agent"],
           ["scope", "all"],
+          ...LEVEL_FIELDS,
         ]),
       ", revoke_tokens = true",
     );

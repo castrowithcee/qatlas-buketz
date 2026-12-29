@@ -4,16 +4,22 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import {
+  ACCESS_NAMES,
+  accessValues,
   isStillSignedIn,
+  LEVELS,
   lockAccountTokens,
   MAX_ACTIVE_TOKENS,
   readInput,
+  RIGHTS,
   selectScopeOptions,
   SUMMARY_COLUMNS,
   UUID,
   type ApiTokenSummary,
   type InputRefusal,
   type TokenGain,
+  type TokenLevels,
+  type TokenRightsHeld,
 } from "@/lib/tokens";
 import { gainKey, gainsOf, type TokenRights } from "@/lib/tokens/gains";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -137,7 +143,9 @@ const isBeyondRights = (error: unknown) =>
 
 export type AgentTokenInput = {
   name: string;
-  readOnly: boolean;
+  levels: TokenLevels;
+  /** By default as for a new token of a person. */
+  rights?: TokenRightsHeld;
   /** Places in which the agent has a role. null: all of them, also later ones, as far as the rule allows. */
   placeIds: string[] | null;
   limits?: TokenLimits;
@@ -178,8 +186,9 @@ export async function createAgentToken(
       const { rows } = await client.query<AgentTokenSummary>(
         `INSERT INTO api_token AS t
            (user_id, agent_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, excludes_personal,
-            request_limit, change_limit, concurrency_limit, issued_by, follows_agent)
-         VALUES ($1, $2, $3, $4, $5, $6, '{}', $7::uuid[], true, $8, $9, $10, $11, $12)
+            request_limit, change_limit, concurrency_limit, issued_by, follows_agent, ${ACCESS_NAMES})
+         VALUES ($1, $2, $3, $4, $5, $6, '{}', $7::uuid[], true, $8, $9, $10, $11, $12,
+                 $13, $14, $15, $16, $17, $18)
          RETURNING ${COLUMNS}`,
         [
           accountId,
@@ -187,13 +196,14 @@ export async function createAgentToken(
           read.name,
           value.hash,
           value.displayPrefix,
-          input.readOnly,
+          read.access.readOnly,
           places.placeIds,
           read.limits.requests,
           read.limits.changes,
           read.limits.concurrent,
           actor.accountId,
           input.placeIds === null,
+          ...accessValues(read.access),
         ],
       );
       return { status: "created", token: value.token, summary: rows[0]! };
@@ -224,7 +234,7 @@ export type ChangeAgentTokenResult =
 
 /**
  * Replaces the name of a valid token and all that restricts it. What it reaches already stays, unless the input leaves it
- * out: only the right to write again is judged anew for every place.
+ * out: a higher level, another right or the right to write again is judged anew for every place.
  */
 export async function changeAgentToken(
   headers: Headers,
@@ -245,11 +255,12 @@ export async function changeAgentToken(
         const found = await client.query<
           TokenRights & { version: number; placeIds: string[] }
         >(
-          `SELECT version, read_only AS "readOnly", true AS "excludesPersonal",
+          `SELECT version, read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
+                  true AS "excludesPersonal",
                   workspace_ids AS "workspaceIds", project_ids AS "placeIds",
                   json_build_object('requests', request_limit, 'changes', change_limit,
                                     'concurrent', concurrency_limit) AS limits
-             FROM api_token WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE`,
+             FROM api_token t WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE`,
           [tokenId, accountId],
         );
         const before = found.rows[0];
@@ -268,7 +279,7 @@ export async function changeAgentToken(
           {
             workspaceIds: [],
             placeIds: places.placeIds,
-            readOnly: input.readOnly,
+            ...read.access,
             excludesPersonal: true,
             limits: read.limits,
           },
@@ -279,19 +290,21 @@ export async function changeAgentToken(
         const { rows } = await client.query<AgentTokenSummary>(
           `UPDATE api_token AS t
               SET label = $3, read_only = $4, project_ids = $5::uuid[], follows_agent = $6,
-                  request_limit = $7, change_limit = $8, concurrency_limit = $9
+                  request_limit = $7, change_limit = $8, concurrency_limit = $9,
+                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15)
             WHERE t.id = $1 AND t.user_id = $2
            RETURNING ${COLUMNS}`,
           [
             tokenId,
             accountId,
             read.name,
-            input.readOnly,
+            read.access.readOnly,
             places.placeIds,
             input.placeIds === null,
             read.limits.requests,
             read.limits.changes,
             read.limits.concurrent,
+            ...accessValues(read.access),
           ],
         );
         return { status: "changed", summary: rows[0]! };

@@ -30,10 +30,6 @@ const addPage = (page: Page, member: Member, title: string, content: string) =>
   add(page, member, "pages", {
     title,
     content,
-    type: psql(
-      "postgres",
-      `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
-    ),
   });
 const contentOf = async (page: Page, id: string) =>
   (await page.request.get(`/api/v1/pages/${id}/content`)).text();

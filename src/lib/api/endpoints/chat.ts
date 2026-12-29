@@ -304,6 +304,7 @@ export const chatEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: CHANNEL,
+    right: "delete",
     summary: "Move a chat channel to the trash",
     description: `${MANAGED} It is gone for everybody at once. Until its time in the trash is over whoever managed it can restore it, an open one also whoever may manage the settings of the workspace. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
@@ -474,6 +475,7 @@ export const chatEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: MESSAGE,
+    right: "delete",
     summary: "Delete a message",
     description: `For whoever wrote it and whoever manages the channel. Its text is gone at once and for good, the message stays as deleted. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,

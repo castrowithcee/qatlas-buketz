@@ -21,7 +21,7 @@ export type ScopeOption = {
 
 /**
  * As stored at the token: workspaces reachable as a whole and single places, of whatever kind. Both
- * null: not restricted. app.token_covers_place and its neighbours read it the same way.
+ * null: not restricted. app.acting_token_covers and its neighbours read it the same way.
  */
 export type StoredScope =
   | { workspaceIds: null; placeIds: null }

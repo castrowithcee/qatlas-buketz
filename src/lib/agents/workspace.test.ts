@@ -45,7 +45,11 @@ const {
 
 const signedIn = new Headers({ cookie: "x=1" });
 const input = { name: "Martina", responsibleId: PERSON };
-const token = { name: "Server", readOnly: false, placeIds: null };
+const token = {
+  name: "Server",
+  levels: { projects: "edit", knowledge: "edit", bases: "edit" } as const,
+  placeIds: null,
+};
 const NO_LIMITS = { requests: null, changes: null, concurrent: null };
 
 beforeEach(() => {
@@ -80,6 +84,8 @@ beforeEach(() => {
         {
           version: 3,
           readOnly: false,
+          levels: { projects: "edit", knowledge: "edit", bases: "edit" },
+          rights: { delete: true, export: false, import: false },
           excludesPersonal: true,
           workspaceIds: [],
           placeIds: [LEFT],
@@ -160,7 +166,28 @@ describe("a token of an agent of a workspace", () => {
     expect(values.slice(0, 3)).toEqual([VIRTUAL, AGENT, "Server"]);
     // Only what the creator may do as well, and later ones by the same rule.
     expect(values[6]).toEqual([OPEN]);
-    expect(values.slice(-2)).toEqual([ACCOUNT, true]);
+    expect(values.slice(10, 12)).toEqual([ACCOUNT, true]);
+    // The levels and rights, as for a token of a person.
+    expect(values.slice(12)).toEqual([
+      ...["edit", "edit", "edit"],
+      ...[true, false, false],
+    ]);
+    expect(values[5]).toBe(false);
+  });
+
+  it("needs access in one of the areas", async () => {
+    const none = {
+      projects: "none",
+      knowledge: "none",
+      bases: "none",
+    } as const;
+    expect(
+      await createAgentToken(signedIn, WORKSPACE, AGENT, {
+        ...token,
+        levels: none,
+      }),
+    ).toEqual({ status: "no_access" });
+    expect(calls).toEqual([]);
   });
 
   it("gets no place in which its creator may do less, and tells nothing of a hidden one", async () => {

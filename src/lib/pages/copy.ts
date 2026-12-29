@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { selectActive } from "@/lib/catalogs";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import {
   areCurrent,
@@ -33,19 +34,24 @@ import type { Page } from "./format/types";
 import { visitTargets } from "./format/visit-targets";
 import { selectSubtree } from "./move";
 import { selectTopmost } from "./move-many";
-import { isPageOf, UUID, type PagePlace } from "./read";
+import {
+  isPageOf,
+  labelsSql,
+  PAGE_LABEL_IDS,
+  UUID,
+  type PagePlace,
+} from "./read";
 import {
   COPY_MAX_BYTES,
   COPY_MAX_FILES,
   COPY_MAX_PAGES,
   PAGE_MOVE_MAX_NAMED,
 } from "./rules";
-import { getPageCreation } from "./view";
 import { createPage, mayAddBelow } from "./write";
 
 /**
  * Copying pages into a place, each with everything below it, all or nothing. A copy is new work of the
- * actor with title, type, symbol and current content. Versions, history, shares and protection stay with
+ * actor with title, labels, symbol and current content. Versions, history, shares and protection stay with
  * the original. The files that the pages show are copied too, everything else they point to stays the
  * same, and what the actor does not see becomes a text. Needs project.view where the pages are and
  * project.edit in the target. Reading, converting and copying comes in front of the transaction.
@@ -79,7 +85,7 @@ type Original = {
   /** Among the pages, null for one that was named. */
   parentId: string | null;
   title: string;
-  type: string;
+  labels: string[];
 };
 /** Each behind its parent and those in front of it. */
 type Plan = { status: "ok"; workspaceId: string; pages: Original[] };
@@ -116,8 +122,9 @@ async function selectPlan(
   const all = roots.flatMap(({ id }) => below.get(id)!);
   if (all.length > COPY_MAX_PAGES) return { status: "too_many_pages" };
   const { rows } = await client.query<Original>(
-    `SELECT id, place_id AS "placeId", parent_id AS "parentId", title, type_id AS type
-       FROM page WHERE id = ANY ($1::uuid[]) ORDER BY position, id`,
+    `SELECT p.id, p.place_id AS "placeId", p.parent_id AS "parentId", p.title,
+            ${labelsSql(PAGE_LABEL_IDS)} AS labels
+       FROM page p WHERE p.id = ANY ($1::uuid[]) ORDER BY p.position, p.id`,
     [all],
   );
   const children = Map.groupBy(rows, ({ parentId }) => parentId);
@@ -225,7 +232,11 @@ export async function preparePagesCopy(
   ) {
     return { status: "too_much_to_copy" };
   }
-  const types = (await getPageCreation(actor, target))?.types ?? [];
+  const active = await withActingAccount(actor, (client) =>
+    selectActive(client, "labels", plan.workspaceId, [
+      ...new Set(plan.pages.flatMap(({ labels }) => labels)),
+    ]),
+  );
   let files: FileCopy[];
   try {
     files = await copyContents(
@@ -252,9 +263,7 @@ export async function preparePagesCopy(
       pages.push({
         ...original,
         // One that is not in use any more takes no new page.
-        type: types.some(({ id }) => id === original.type)
-          ? original.type
-          : (types[0]?.id ?? ""),
+        labels: original.labels.filter((id) => active.has(id)),
         content: prepared.content,
         symbol: await getSymbolForExport(actor, original.id),
       });
@@ -313,9 +322,9 @@ export function copyPages(
     await releaseCopies(client, files, target.id);
     const copyOf = new Map<string, string>();
     for (const page of pages) {
-      const { title, type, content, symbol } = page;
+      const { title, labels, content, symbol } = page;
       const created = await createPage(actor, target, {
-        ...{ title, type, content },
+        ...{ title, labels, content },
         parentId: page.parentId === null ? parentId : copyOf.get(page.parentId),
       });
       // It pointed to something that has gone since.

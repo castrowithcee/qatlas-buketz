@@ -11,7 +11,7 @@ import {
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
 import { gainKey } from "@/lib/tokens/gains";
-import { enteredIn, enteredLimits } from "./form-values";
+import { enteredAccess, enteredIn, enteredLimits } from "./form-values";
 import { gainText } from "./words";
 
 export type CreateTokenState =
@@ -26,7 +26,7 @@ export type CreateTokenState =
       tone: "error";
       message: string;
       token?: undefined;
-      /** Names of the limits the message is about, or "scope". */
+      /** Names of the limits the message is about, or "scope" or "levels". */
       invalid?: string[];
       /** What stays in the form, by the names of its inputs without the empty ones. */
       entered: Record<string, string[]>;
@@ -61,6 +61,8 @@ const SAVE_MESSAGES: Record<
   token_not_allowed: TOKEN_DENIED,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
+  invalid_levels: "Die Stufe eines Bereichs gibt es nicht. Lade die Seite neu.",
+  no_access: "Gib dem Token in mindestens einem Bereich Zugriff.",
   invalid_limits:
     "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
@@ -97,7 +99,6 @@ function readForm(form: FormData) {
     allWorkspaces ? [] : form.getAll(name).map(String);
   return {
     name: String(form.get("name") ?? ""),
-    readOnly: form.has("readOnly"),
     allWorkspaces,
     workspaceIds: listed("workspace"),
     projectIds: listed("project"),
@@ -132,7 +133,9 @@ function refusalOf(
         ? result.limits
         : result.status.endsWith("_scope")
           ? ["scope"]
-          : undefined,
+          : result.status === "no_access" || result.status === "invalid_levels"
+            ? ["levels"]
+            : undefined,
     entered: enteredIn(form),
   };
 }
@@ -144,6 +147,7 @@ export async function createTokenAction(
   const agentId = form.get("agentId");
   const result = await createApiToken(await headers(), {
     ...readForm(form),
+    ...enteredAccess(form),
     agentId: agentId === null ? undefined : String(agentId),
   });
   if (result.status !== "created") {
@@ -165,6 +169,10 @@ export async function changeTokenAction(
     String(form.get("tokenId") ?? ""),
     {
       ...readForm(form),
+      // Only the form of a token that already only reads offers to keep that.
+      ...(form.get("access") === "keep"
+        ? { readOnly: true }
+        : enteredAccess(form)),
       version: Number(form.get("version")),
       confirmed: form.getAll("confirmed").map(String),
     },

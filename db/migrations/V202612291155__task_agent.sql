@@ -11,7 +11,7 @@ CREATE INDEX task_agent_id_idx ON app.task (agent_id) WHERE agent_id IS NOT NULL
 
 -- ------------------------------------------------------------------------------------- what an agent may do
 
--- Whether one of its valid tokens writes in the place, or it has none. As app.acting_token_covers. Internal, like the
+-- Whether one of its valid tokens may edit in the project, or it has none. As app.acting_token_covers. Internal, like the
 -- next one.
 CREATE FUNCTION app.agent_covers(of_agent uuid, p uuid, ws uuid) RETURNS boolean
   LANGUAGE sql STABLE
@@ -20,6 +20,7 @@ AS $$
   SELECT EXISTS (
     SELECT 1 FROM app.api_token k
      WHERE k.agent_id = of_agent AND k.revoked_at IS NULL AND NOT k.read_only
+       AND k.projects_level IN ('edit', 'manage')
        AND (k.workspace_ids IS NULL OR ws = ANY (k.workspace_ids) OR p = ANY (k.project_ids))
        AND NOT (k.excludes_personal AND app.is_private_place(p)))
     OR NOT EXISTS (SELECT 1 FROM app.api_token k WHERE k.agent_id = of_agent AND k.revoked_at IS NULL)
@@ -243,7 +244,8 @@ CREATE TRIGGER api_token_agent_released AFTER UPDATE ON app.api_token
   FOR EACH ROW WHEN (
     OLD.revoked_at IS DISTINCT FROM NEW.revoked_at OR OLD.read_only IS DISTINCT FROM NEW.read_only
     OR OLD.workspace_ids IS DISTINCT FROM NEW.workspace_ids OR OLD.project_ids IS DISTINCT FROM NEW.project_ids
-    OR OLD.excludes_personal IS DISTINCT FROM NEW.excludes_personal OR OLD.token_hash IS DISTINCT FROM NEW.token_hash)
+    OR OLD.excludes_personal IS DISTINCT FROM NEW.excludes_personal
+    OR OLD.projects_level IS DISTINCT FROM NEW.projects_level OR OLD.token_hash IS DISTINCT FROM NEW.token_hash)
   EXECUTE FUNCTION app.release_token_tasks();
 CREATE TRIGGER agent_released AFTER UPDATE ON app.agent
   FOR EACH ROW WHEN (OLD.deleted_at IS DISTINCT FROM NEW.deleted_at)
@@ -257,7 +259,8 @@ CREATE CONSTRAINT TRIGGER api_token_released AFTER UPDATE ON app.api_token
   FOR EACH ROW WHEN (
     OLD.revoked_at IS DISTINCT FROM NEW.revoked_at OR OLD.read_only IS DISTINCT FROM NEW.read_only
     OR OLD.workspace_ids IS DISTINCT FROM NEW.workspace_ids OR OLD.project_ids IS DISTINCT FROM NEW.project_ids
-    OR OLD.excludes_personal IS DISTINCT FROM NEW.excludes_personal OR OLD.token_hash IS DISTINCT FROM NEW.token_hash)
+    OR OLD.excludes_personal IS DISTINCT FROM NEW.excludes_personal
+    OR OLD.projects_level IS DISTINCT FROM NEW.projects_level OR OLD.token_hash IS DISTINCT FROM NEW.token_hash)
   EXECUTE FUNCTION app.record_released_tasks();
 CREATE CONSTRAINT TRIGGER agent_recorded AFTER UPDATE ON app.agent
   DEFERRABLE INITIALLY DEFERRED

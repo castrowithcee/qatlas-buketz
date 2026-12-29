@@ -9,6 +9,13 @@ import {
 } from "@/lib/rate-limit/values";
 import type { PoolClient } from "pg";
 import { gainKey, gainsOf, type TokenGain, type TokenRights } from "./gains";
+import {
+  resolveAccess,
+  type AccessInput,
+  type TokenAccess,
+  type TokenLevels,
+  type TokenRightsHeld,
+} from "./levels";
 import { normalizeTokenName } from "./name";
 import {
   resolveScope,
@@ -27,6 +34,7 @@ import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
  */
 
 export type { TokenGain } from "./gains";
+export type { TokenLevels, TokenRightsHeld } from "./levels";
 export type { ScopeOption } from "./scope";
 
 /** Active tokens per account; a bound against runaway creation, not a security limit. */
@@ -60,7 +68,10 @@ export type ApiTokenSummary = {
   name: string;
   /** Of a deleted one too, then the token is revoked. */
   agent: { id: string; name: string };
+  /** Without levels below manage: a token from before them, see TokenAccess. */
   readOnly: boolean;
+  levels: TokenLevels;
+  rights: TokenRightsHeld;
   /** Null: everything the account reaches. */
   scope: TokenScope | null;
   /** Leaves out every personal area, also one that arises later. */
@@ -96,11 +107,16 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "exclud
     'personal', ${scopedPlaces("personal", "pl.kind = 'personal'", "app.personal_name(p.id)")}
   ) END AS scope`;
 
+export const LEVELS = `json_build_object('projects', t.projects_level, 'knowledge', t.knowledge_level,
+                    'bases', t.bases_level)`;
+export const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export, 'import', t.can_import)`;
+
 export const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
   t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", t.version,
   json_build_object('requests', t.request_limit, 'changes', t.change_limit,
-                    'concurrent', t.concurrency_limit) AS limits, ${SCOPE_COLUMNS}`;
+                    'concurrent', t.concurrency_limit) AS limits,
+  ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS}`;
 
 export type Denied = "unauthenticated" | "token_not_allowed";
 
@@ -182,9 +198,8 @@ export async function listScopeOptions(
   }));
 }
 
-type TokenInput = {
+type TokenInput = AccessInput & {
   name: string;
-  readOnly: boolean;
   /**
    * Every workspace, also later ones. Without it the token is restricted to what the lists below name,
    * and they must name something. Not together with any of them.
@@ -211,15 +226,20 @@ export type CreateApiTokenInput = TokenInput & {
 };
 
 export type InputRefusal =
-  | { status: "invalid_name" }
+  /** no_access: in no area at all. */
+  | { status: "invalid_name" | "invalid_levels" | "no_access" }
   /** Names those that are wrong. */
   | { status: "invalid_limits"; limits: string[] };
 
 export function readInput(
-  input: Pick<TokenInput, "name" | "limits">,
-): { ok: true; name: string; limits: TokenLimits } | InputRefusal {
+  input: AccessInput & Pick<TokenInput, "name" | "limits">,
+):
+  | { ok: true; name: string; access: TokenAccess; limits: TokenLimits }
+  | InputRefusal {
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
+  const access = resolveAccess(input);
+  if (typeof access === "string") return { status: access };
   const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
   if (!limits.success) {
     return {
@@ -227,8 +247,20 @@ export function readInput(
       limits: limits.error.issues.map(({ path }) => String(path[0])),
     };
   }
-  return { ok: true, name, limits: limits.data };
+  return { ok: true, name, access, limits: limits.data };
 }
+
+/** In the order of ACCESS_NAMES. */
+export const accessValues = ({ levels, rights }: TokenAccess) => [
+  levels.projects,
+  levels.knowledge,
+  levels.bases,
+  rights.delete,
+  rights.export,
+  rights.import,
+];
+export const ACCESS_NAMES =
+  "projects_level, knowledge_level, bases_level, can_delete, can_export, can_import";
 
 /** False once a new password has ended the session while this waited for lockAccountTokens. */
 export async function isStillSignedIn(
@@ -280,7 +312,7 @@ export async function createApiToken(
   if (!who.ok) return { status: who.reason };
   const read = readInput(input);
   if (!("ok" in read)) return read;
-  const { name, limits } = read;
+  const { name, access, limits } = read;
   const { agentId } = input;
   if (agentId !== undefined && !UUID.test(agentId)) {
     return { status: "agent_not_found" };
@@ -316,15 +348,15 @@ export async function createApiToken(
       // app.give_token_agent makes the name the label and puts that of the agent in its place.
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
-          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12)
+          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES})
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,
         name,
         value.hash,
         value.displayPrefix,
-        input.readOnly,
+        access.readOnly,
         scope.workspaceIds,
         scope.placeIds,
         input.excludesPersonal ?? false,
@@ -332,6 +364,7 @@ export async function createApiToken(
         limits.changes,
         limits.concurrent,
         agentId ?? null,
+        ...accessValues(access),
       ],
     );
     return {
@@ -399,7 +432,7 @@ export async function changeApiToken(
   if (!UUID.test(tokenId)) return { status: "not_found" };
   const read = readInput(input);
   if (!("ok" in read)) return read;
-  const { name, limits } = read;
+  const { name, access, limits } = read;
   const { accountId } = who.actor;
   return withActingAccount<ChangeApiTokenResult>(who.actor, async (client) => {
     await lockAccountTokens(client, accountId);
@@ -407,11 +440,11 @@ export async function changeApiToken(
       return { status: "unauthenticated" };
     }
     const found = await client.query<TokenRights & { version: number }>(
-      `SELECT version, read_only AS "readOnly", excludes_personal AS "excludesPersonal",
-              workspace_ids AS "workspaceIds", project_ids AS "placeIds",
+      `SELECT version, read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
+              excludes_personal AS "excludesPersonal", workspace_ids AS "workspaceIds", project_ids AS "placeIds",
               json_build_object('requests', request_limit, 'changes', change_limit,
                                 'concurrent', concurrency_limit) AS limits
-         FROM api_token WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE`,
+         FROM api_token t WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE`,
       [tokenId, accountId],
     );
     const before = found.rows[0];
@@ -426,7 +459,7 @@ export async function changeApiToken(
     if (typeof scope === "string") return { status: scope };
     const after: TokenRights = {
       ...scope,
-      readOnly: input.readOnly,
+      ...access,
       excludesPersonal: input.excludesPersonal ?? false,
       limits,
     };
@@ -437,7 +470,8 @@ export async function changeApiToken(
     const changed = await client.query<ApiTokenSummary>(
       `UPDATE api_token AS t
           SET label = $3, read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
-              excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10
+              excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10,
+              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16)
         WHERE t.id = $1 AND t.user_id = $2
        RETURNING ${SUMMARY_COLUMNS}`,
       [
@@ -451,6 +485,7 @@ export async function changeApiToken(
         limits.requests,
         limits.changes,
         limits.concurrent,
+        ...accessValues(access),
       ],
     );
     return { status: "changed", summary: changed.rows[0]! };
@@ -499,6 +534,8 @@ export type ActingToken = {
   /** workspace: an agent of the workspace, which belongs to no person. */
   agent: { id: string; name: string; description: string; workspace?: true };
   readOnly: boolean;
+  levels: TokenLevels;
+  rights: TokenRightsHeld;
   scope: TokenScope | null;
   excludesPersonal: boolean;
 };
@@ -510,7 +547,7 @@ export async function getActingToken(
   if (actor.tokenId === undefined) return null;
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ActingToken>(
-      `SELECT t.id, t.label AS name, ${SCOPE_COLUMNS},
+      `SELECT t.id, t.label AS name, ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS},
               json_strip_nulls(json_build_object('id', a.id, 'name', a.name, 'description', a.description,
                 'workspace', CASE WHEN a.workspace_id IS NOT NULL THEN true END)) AS agent
          FROM api_token t JOIN agent a ON a.id = t.agent_id WHERE t.id = $1`,
@@ -521,23 +558,30 @@ export async function getActingToken(
 }
 
 /**
- * The actor behind a presented token, whether it may only read and its own limits, or null for an
+ * The actor behind a presented token, whether it may only read, its rights and its own limits, or null for an
  * unknown, malformed or revoked one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
-export async function authenticateApiToken(
-  presented: string,
-): Promise<{ actor: Actor; readOnly: boolean; limits: TokenLimits } | null> {
+export async function authenticateApiToken(presented: string): Promise<{
+  actor: Actor;
+  readOnly: boolean;
+  rights: TokenRightsHeld;
+  limits: TokenLimits;
+} | null> {
   if (!isApiTokenFormat(presented)) return null;
   const found = await query<{
     user_id: string;
     token_id: string;
     read_only: boolean;
+    can_delete: boolean;
+    can_export: boolean;
+    can_import: boolean;
     request_limit: number | null;
     change_limit: number | null;
     concurrency_limit: number | null;
   }>(
-    `SELECT user_id, token_id, read_only, request_limit, change_limit, concurrency_limit
+    `SELECT user_id, token_id, read_only, can_delete, can_export, can_import,
+            request_limit, change_limit, concurrency_limit
        FROM app.find_api_token($1)`,
     [hashApiToken(presented)],
   );
@@ -547,6 +591,11 @@ export async function authenticateApiToken(
   return {
     actor: { accountId: row.user_id, tokenId: row.token_id },
     readOnly: row.read_only,
+    rights: {
+      delete: row.can_delete,
+      export: row.can_export,
+      import: row.can_import,
+    },
     limits: {
       requests: row.request_limit,
       changes: row.change_limit,

@@ -45,7 +45,7 @@ export async function PreviewSection({
   actor,
   job,
   at,
-  pageTypes,
+  labels,
   canOverwrite,
   isArchived,
   filter,
@@ -54,7 +54,7 @@ export async function PreviewSection({
   actor: Actor;
   job: PageImport;
   at: JobRef;
-  pageTypes: { id: string; name: string }[];
+  labels: { id: string; name: string }[];
   canOverwrite: boolean;
   isArchived: boolean;
   filter: string;
@@ -71,8 +71,8 @@ export async function PreviewSection({
       "path",
       "parent",
       "title",
-      "sourceType",
-      "type",
+      "sourceLabels",
+      "labels",
       "outcome",
       "changes",
       "changedInBuketz",
@@ -88,7 +88,7 @@ export async function PreviewSection({
   // It ended since the page was read.
   if (page.status !== "ok" || !job.summary) notFound();
   const items = page.items as PagePreviewItem[];
-  const names = await valueNames(actor, at.place, items, pageTypes);
+  const names = await valueNames(actor, at.place, items, labels);
   const href = (params: Record<string, string>) => {
     const text = new URLSearchParams(params).toString();
     return text ? `${at.path}?${text}` : at.path;
@@ -152,7 +152,7 @@ export async function PreviewSection({
             : ["Davon zu Aufgaben", summary.issueLinks],
           ["Hinweise der Umwandlung", summary.notes],
           ["Seiten und Dateien mit Fehler", summary.errors],
-          ["Seiten mit unbekanntem Typ", summary.unmappedTypes],
+          ["Seiten mit unbekanntem Etikett", summary.unmappedTypes],
         ]}
       />
       <Skipped skipped={job.skipped} />
@@ -217,14 +217,14 @@ function depthsOf(items: PagePreviewItem[], isArchive: boolean) {
   return depths;
 }
 
-/** What the ids of types and parent pages in the differences are called. */
+/** What the ids of labels and parent pages in the differences are called. */
 async function valueNames(
   actor: Actor,
   place: PagePlace,
   items: PagePreviewItem[],
-  pageTypes: { id: string; name: string }[],
+  labels: { id: string; name: string }[],
 ) {
-  const names = new Map(pageTypes.map(({ id, name }) => [id, name]));
+  const names = new Map(labels.map(({ id, name }) => [id, name]));
   const parents = new Set(
     items.flatMap(({ changes }) =>
       changes
@@ -258,16 +258,20 @@ function Row({
         ? field === "parent"
           ? topLevel
           : "Keine"
-        : (names.get(String(value)) ?? "Unbekannt");
+        : String(value)
+            .split(",")
+            .map((id) => names.get(id) ?? "Unbekannt")
+            .join(", ");
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <h4 className="font-semibold [overflow-wrap:anywhere]">{item.title}</h4>
       <p className="text-muted [overflow-wrap:anywhere]">
         {what}, {OUTCOME_LABELS[item.outcome]}
-        {item.sourceType && `, Typ in der Quelle: ${item.sourceType}`}
-        {item.kind === "page" &&
-          item.type &&
-          `, wird ${names.get(item.type) ?? "Seitentyp"}`}
+        {item.sourceLabels.length > 0 &&
+          `, Etiketten in der Quelle: ${item.sourceLabels.join(", ")}`}
+        {item.labels &&
+          item.labels.length > 0 &&
+          `, bekommt ${valueText("labels", item.labels.join(","))}`}
       </p>
       {!isArchive && (
         <p className="text-muted [overflow-wrap:anywhere]">{item.path}</p>

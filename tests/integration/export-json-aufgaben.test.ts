@@ -147,13 +147,12 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_va
   ('${ws}', '${task.full}', '${field.hidden}', 'text', 'Verborgener Wert');
 
 BEGIN;
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-  SELECT p.id::uuid, '${ws}', p.place::uuid, 1, p.title, t.id
-    FROM app.page_type t, (VALUES ('${page.open}', '${project.open}', 'Seite'),
-                                  ('${page.hidden}', '${project.hidden}', 'Verborgene Seite')) p (id, place, title)
-   WHERE t.workspace_id = '${ws}';
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM app.page WHERE workspace_id = '${ws}';
+INSERT INTO app.page (id, workspace_id, place_id, position, title)
+  SELECT p.id::uuid, '${ws}', p.place::uuid, 1, p.title
+    FROM (VALUES ('${page.open}', '${project.open}', 'Seite'),
+                                  ('${page.hidden}', '${project.hidden}', 'Verborgene Seite')) p (id, place, title);
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM app.page WHERE workspace_id = '${ws}';
 INSERT INTO app.file (id, workspace_id, project_id, name) VALUES
   ('${file.open}', '${ws}', '${project.open}', 'Plan.txt'),
   ('${file.hidden}', '${ws}', '${project.hidden}', 'Verborgene Datei.txt');

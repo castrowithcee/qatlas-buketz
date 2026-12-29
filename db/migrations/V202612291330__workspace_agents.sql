@@ -235,9 +235,7 @@ $$;
 
 -- The same for guests: those of a workspace and, for an instance admin, those of the instance.
 CREATE OR REPLACE FUNCTION app.external_accounts(ws uuid) RETURNS SETOF uuid
-  LANGUAGE sql STABLE
-  SET search_path = pg_catalog, pg_temp
-AS $$
+  LANGUAGE sql STABLE AS $$
   SELECT m.user_id FROM app.workspace_member m
     JOIN app.role r ON r.id = m.role_id AND r.workspace_id IS NULL AND r.key = 'guest'
     JOIN app.auth_user u ON u.id = m.user_id AND NOT u.is_agent

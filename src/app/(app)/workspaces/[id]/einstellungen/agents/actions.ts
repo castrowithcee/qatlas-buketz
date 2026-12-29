@@ -20,7 +20,11 @@ import {
   type DeleteWorkspaceAgentResult,
 } from "@/lib/agents/workspace";
 import { gainKey } from "@/lib/tokens/gains";
-import { enteredIn, enteredLimits } from "../../../../konto/tokens/form-values";
+import {
+  enteredAccess,
+  enteredIn,
+  enteredLimits,
+} from "../../../../konto/tokens/form-values";
 import { gainText } from "../../../../konto/tokens/words";
 
 export type Notice = { tone: "info" | "error"; message: string };
@@ -77,11 +81,17 @@ export async function saveAgentAction(form: FormData): Promise<SaveState> {
     name: String(form.get("name") ?? ""),
     description: String(form.get("description") ?? ""),
   };
+  // Only an agent that lost the responsible person offers "Niemand".
+  if (agentId && !responsibleId) {
+    return {
+      message: "Wähle eine verantwortliche Person.",
+      entered: enteredIn(form),
+    };
+  }
   const result = agentId
     ? await changeWorkspaceAgent(await headers(), workspaceId, agentId, {
         ...input,
-        // "Niemand" leaves it as it is.
-        responsibleId: responsibleId || undefined,
+        responsibleId,
       })
     : await createWorkspaceAgent(await headers(), workspaceId, {
         ...input,
@@ -129,6 +139,8 @@ const TOKEN_MESSAGES: Record<
   ...REFUSALS,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
+  invalid_levels: "Die Stufe eines Bereichs gibt es nicht. Lade die Seite neu.",
+  no_access: "Gib dem Token in mindestens einem Bereich Zugriff.",
   invalid_limits:
     "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
@@ -146,7 +158,7 @@ const TOKEN_MESSAGES: Record<
 function readToken(form: FormData): AgentTokenInput {
   return {
     name: String(form.get("name") ?? ""),
-    readOnly: form.has("readOnly"),
+    ...enteredAccess(form),
     // The boxes stay ticked behind "all"; they are hidden then and do not count.
     placeIds:
       form.get("scope") === "all" ? null : form.getAll("place").map(String),
@@ -164,7 +176,9 @@ const refusalOf = (
     invalid ??
     (status === "invalid_scope" || status === "beyond_rights"
       ? ["scope"]
-      : undefined),
+      : status === "no_access" || status === "invalid_levels"
+        ? ["levels"]
+        : undefined),
   entered: enteredIn(form),
 });
 

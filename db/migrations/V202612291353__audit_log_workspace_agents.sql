@@ -284,8 +284,9 @@ AS $$
      AND (w.is_whole OR cardinality(s.places) > 0 OR t.follows_agent IS NOT NULL)
 $$;
 
--- As before (V202612270846).
-CREATE OR REPLACE FUNCTION app.audit_token() RETURNS trigger
+-- As before (V202612291104).
+CREATE OR REPLACE FUNCTION app.audit_token()
+  RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
@@ -306,7 +307,7 @@ BEGIN
     RETURN NULL;
   END IF;
   FOR reached IN SELECT * FROM app.audit_token_reach(NEW) LOOP
-    scope := jsonb_build_object('readOnly', NEW.read_only, 'places', to_jsonb(reached.places));
+    scope := app.audit_token_state(NEW, reached.places);
     PERFORM app.write_audit('tokens', 'token', false, NULL,
       ARRAY[ROW(reached.workspace_id, NULL, NEW.id, NULL, NEW.name, NULL, NULL)::app.audit_object],
       CASE WHEN TG_OP = 'UPDATE' THEN scope END,

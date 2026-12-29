@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gainKey, gainsOf, type TokenRights } from "./gains";
+import { resolveAccess, type AccessInput, type TokenAccess } from "./levels";
 import type { ScopeOption } from "./scope";
 
 const place = (id: string, personal = false) => ({
@@ -16,9 +17,10 @@ const options: ScopeOption[] = [
     personal: [],
   },
 ];
+const access = (input: AccessInput) => resolveAccess(input) as TokenAccess;
 const all: TokenRights = {
-  ...{ workspaceIds: null, placeIds: null },
-  ...{ readOnly: false, excludesPersonal: false },
+  ...{ workspaceIds: null, placeIds: null, excludesPersonal: false },
+  ...access({ readOnly: false }),
   limits: { requests: null, changes: null, concurrent: null },
 };
 const only = (workspaceIds: string[], placeIds: string[] = []) => ({
@@ -34,11 +36,12 @@ const limited = (requests: number | null) => ({
 
 describe("gainsOf", () => {
   it("finds nothing in less, or in the same", () => {
-    const strict = { ...only(["A"]), readOnly: true, excludesPersonal: true };
+    const readOnly = access({ readOnly: true });
+    const strict = { ...only(["A"]), ...readOnly, excludesPersonal: true };
     for (const [before, after] of [
       [all, all],
       [all, only(["A", "B"])],
-      [all, { ...all, readOnly: true, excludesPersonal: true }],
+      [all, { ...all, ...readOnly, excludesPersonal: true }],
       [only(["A", "B"]), only(["B"], ["a1", "m1"])],
       [only([], ["a1", "t1"]), only([], ["t1"])],
       // Out of reach of the account, and kept.
@@ -52,8 +55,58 @@ describe("gainsOf", () => {
   });
 
   it("names writing and the personal areas", () => {
-    const strict = { ...all, readOnly: true, excludesPersonal: true };
-    expect(keys(strict, all)).toEqual(["write", "personal"]);
+    const strict = {
+      ...{ ...all, ...access({ readOnly: true }) },
+      excludesPersonal: true,
+    };
+    expect(keys(strict, all)).toEqual([
+      "write",
+      "right:delete",
+      "right:import",
+      "personal",
+    ]);
+  });
+
+  it("names every level and right that is raised", () => {
+    const reads = {
+      projects: "read",
+      knowledge: "none",
+      bases: "edit",
+    } as const;
+    const some = { ...all, ...access({ levels: reads }) };
+    const more = {
+      levels: { ...reads, knowledge: "read", bases: "comment" },
+      rights: { delete: false, export: true, import: false },
+    } as const;
+    expect(keys(some, { ...all, ...access(more) })).toEqual([
+      "level:knowledge:read",
+      "right:export",
+    ]);
+    // A token from before them already reads everything, and more.
+    const old = { ...all, ...access({ readOnly: true }) };
+    expect(keys(old, some)).toEqual(["write", "right:delete"]);
+    expect(keys(some, old)).toEqual([
+      "level:projects:manage",
+      "level:knowledge:manage",
+      "level:bases:manage",
+      "right:export",
+    ]);
+    const readsAll = access({
+      levels: { projects: "read", knowledge: "read", bases: "read" },
+      rights: { delete: false, export: false, import: false },
+    });
+    expect(
+      keys(
+        { ...all, ...readsAll },
+        {
+          ...all,
+          ...access({
+            levels: { projects: "edit", knowledge: "read", bases: "read" },
+            rights: readsAll.rights,
+          }),
+        },
+      ),
+    ).toEqual(["level:projects:edit"]);
   });
 
   it("names every workspace and place that is added", () => {

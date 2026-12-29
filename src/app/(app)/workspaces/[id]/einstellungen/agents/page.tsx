@@ -14,6 +14,7 @@ import { Avatar } from "@/app/_ui/actor";
 import { AppPage } from "@/app/_ui/app-page";
 import { loadInstructions } from "@/app/_ui/instructions/load";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
+import { accessText } from "../../../../konto/tokens/words";
 import { KIND_ICONS } from "../../zugriffe/view";
 import { NewWorkspaceAgentButton, WorkspaceAgentList } from "./agent-list";
 
@@ -80,12 +81,14 @@ export default async function WorkspaceAgentsPage({
               name: token.name,
               version: token.version,
               readOnly: token.readOnly,
+              levels: token.levels,
+              rights: token.rights,
               followsAgent: token.followsAgent,
               limits: token.limits,
               places,
             },
             prefix: `${token.prefix}…`,
-            rights: token.readOnly ? "Nur lesen" : "Lesen und schreiben",
+            rights: accessText(token),
             scope: token.followsAgent
               ? "Alle Orte, auch künftige"
               : places.map(({ name }) => name).join(", ") || "Noch kein Ort",

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import { expect, goTo, hydrated, sql, test } from "./fixtures";
 
 type Member = {
@@ -11,20 +11,16 @@ type Member = {
 /** Adds a page to the project of the member and returns its id. */
 async function addPage(
   page: Page,
-  { project, workspace }: Member,
+  { project }: Member,
   title: string,
   content: string,
   parentId?: string,
 ): Promise<string> {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
   const response = await page.request.post(
     `/api/v1/projects/${project.id}/pages`,
     {
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-      data: { title, type, content, parentId },
+      data: { title, content, parentId },
     },
   );
   expect(response.status(), await response.text()).toBe(201);

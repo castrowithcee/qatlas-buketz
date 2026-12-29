@@ -80,7 +80,7 @@ export async function changeSharedPage(
         client,
         actor,
         { id: pageId, workspaceId },
-        { ...before, title },
+        { title, content: before.content },
       );
       if (isAgent) await saveVersion(client, pageId, null, "agent");
       await recordPage(client, workspaceId, placeId, pageId);

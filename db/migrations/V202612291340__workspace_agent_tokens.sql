@@ -59,8 +59,11 @@ CREATE FUNCTION app.check_agent_token() RETURNS trigger
 AS $$
 DECLARE
   -- What may change without a new look at every place: everything else could widen the token, also what is added later.
+  -- The levels and rights may only narrow without that look, which the condition below holds.
   harmless CONSTANT text[] := '{label,name,version,last_used_at,revoked_at,request_limit,change_limit,concurrency_limit,
-                                project_ids,follows_agent,read_only,issued_by}';
+                                project_ids,follows_agent,read_only,issued_by,projects_level,knowledge_level,bases_level,
+                                can_delete,can_export,can_import}';
+  ranked   CONSTANT text[] := '{none,read,comment,edit,manage}';
   acting   CONSTANT uuid := app.acting_account();
   judged   uuid[] := NEW.project_ids;
 BEGIN
@@ -78,7 +81,11 @@ BEGIN
   END IF;
   PERFORM app.lock_assignee(NEW.user_id);
   IF TG_OP = 'UPDATE' AND to_jsonb(NEW) - harmless = to_jsonb(OLD) - harmless
-     AND (NEW.read_only OR NOT OLD.read_only) THEN
+     AND (NEW.read_only OR NOT OLD.read_only)
+     AND array_position(ranked, NEW.projects_level) <= array_position(ranked, OLD.projects_level)
+     AND array_position(ranked, NEW.knowledge_level) <= array_position(ranked, OLD.knowledge_level)
+     AND array_position(ranked, NEW.bases_level) <= array_position(ranked, OLD.bases_level)
+     AND NEW.can_delete <= OLD.can_delete AND NEW.can_export <= OLD.can_export AND NEW.can_import <= OLD.can_import THEN
     judged := ARRAY(SELECT unnest(NEW.project_ids) EXCEPT SELECT unnest(OLD.project_ids));
   END IF;
   IF EXISTS (SELECT 1 FROM unnest(judged) p (id)

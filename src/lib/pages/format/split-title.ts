@@ -43,6 +43,30 @@ export function frontMatterValue(block: string, key: string): string | null {
   return /^(?:~|null)$/i.test(plain) ? null : plain;
 }
 
+/** A list of the front matter, which may also be a single value. Null without the key. */
+export function frontMatterList(block: string, key: string): string[] | null {
+  const found = new RegExp(
+    `^${key}[ \\t]*:(.*)$((?:\\n[ \\t]*-[ \\t].*)*)`,
+    "m",
+  ).exec(block);
+  if (!found) return null;
+  const inline = found[1]!.trim();
+  const flow = /^\[(.*)\](?:[ \t]+#.*)?$/.exec(inline);
+  // shortcut: no list in brackets over several lines, it counts as not said.
+  if (!flow && inline.startsWith("[")) return null;
+  const tokens = flow
+    ? (flow[1]!.match(/"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,\s"'][^,]*/g) ?? [])
+    : inline && !inline.startsWith("#")
+      ? [inline]
+      : found[2]!
+          .split("\n")
+          .slice(1)
+          .map((line) => line.replace(/^[ \t]*-/, ""));
+  return tokens.flatMap(
+    (token) => frontMatterValue(`x: ${token.trim()}`, "x") ?? [],
+  );
+}
+
 function textOf(node: Nodes): string {
   if (node.type === "text" || node.type === "inlineCode") return node.value;
   if (node.type === "image") return node.alt ?? "";

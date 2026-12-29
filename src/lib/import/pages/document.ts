@@ -2,6 +2,7 @@
 
 import {
   FRONT_MATTER,
+  frontMatterList,
   frontMatterValue,
   splitTitle,
   type SplitResult,
@@ -13,8 +14,11 @@ export type DocumentResult =
   | {
       ok: true;
       title: string;
-      /** `type` or `typ` of the front matter as written, for the mapping to the catalog. */
-      type: string | null;
+      /**
+       * `labels` of the front matter as written, without it `type` or `typ` as the one label. Null when it names
+       * neither. For the mapping to the catalog.
+       */
+      labels: string[] | null;
       /** With the rest of the front matter in a closed section at the start. */
       markdown: string;
     }
@@ -48,6 +52,7 @@ export function readDocument(
   if (named && split.title === named.trim().replace(/\s+/g, " ")) {
     rest = rest.replace(/^title[ \t]*:.*\n/m, "");
   }
+  const listed = front ? frontMatterList(front, "labels") : null;
   const type =
     front &&
     (frontMatterValue(front, "type") ?? frontMatterValue(front, "typ"));
@@ -56,7 +61,7 @@ export function readDocument(
     ok: true,
     // A folder with a README is named after the folder, which `name` is then.
     title: split.title ?? titleFromName(page.name),
-    type: type?.trim() || null,
+    labels: listed ?? (type?.trim() ? [type.trim()] : null),
     markdown: rest.trim() === "" ? body : frontMatterSection(rest) + body,
   };
 }

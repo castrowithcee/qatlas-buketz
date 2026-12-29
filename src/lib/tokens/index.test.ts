@@ -45,6 +45,9 @@ const input = (name: string) => ({
   teamspaceIds: [] as string[],
   baseIds: [] as string[],
 });
+/** As the token stores them: the levels, and the rights to delete, export and import. */
+const WRITES = ["manage", "manage", "manage", true, true, true];
+const READS = ["manage", "manage", "manage", false, true, false];
 const creating = (text: string) => {
   if (text.includes("count(*)")) return { rows: [{ count: "0" }] };
   if (text.includes("FROM workspace w\n      WHERE")) {
@@ -170,6 +173,7 @@ describe("createApiToken", () => {
       null,
       // Without an agent, the database gives it one of its own.
       null,
+      ...WRITES,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
@@ -197,6 +201,7 @@ describe("createApiToken", () => {
       null,
       null,
       null,
+      ...READS,
     ]);
 
     calls.length = 0;
@@ -239,12 +244,39 @@ describe("createApiToken", () => {
     expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
   });
 
+  it("stores the level of each area, and refuses none at all", async () => {
+    respond = creating;
+    const asked = {
+      ...{ ...input("Agent"), readOnly: undefined },
+      levels: { projects: "read", knowledge: "none", bases: "read" } as const,
+    };
+    await tokens.createApiToken(signedIn, asked);
+    const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
+    // Its levels alone make it one that only reads.
+    expect(insert.values[4]).toBe(true);
+    expect(insert.values.slice(12)).toEqual([
+      ...["read", "none", "read"],
+      ...[true, false, false],
+    ]);
+
+    calls.length = 0;
+    const levels = {
+      projects: "none",
+      knowledge: "none",
+      bases: "none",
+    } as const;
+    expect(await tokens.createApiToken(signedIn, { ...asked, levels })).toEqual(
+      { status: "no_access" },
+    );
+    expect(calls).toEqual([]);
+  });
+
   it("stores its own limits and refuses what is none", async () => {
     respond = creating;
     const limits = { requests: 30, changes: null, concurrent: 2 };
     await tokens.createApiToken(signedIn, { ...input("Agent"), limits });
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
-    expect(insert.values.slice(8)).toEqual([30, null, 2, null]);
+    expect(insert.values.slice(8, 12)).toEqual([30, null, 2, null]);
 
     calls.length = 0;
     for (const wrong of [0, -1, 1.5, 10_000_000]) {
@@ -298,6 +330,8 @@ describe("createApiToken", () => {
 describe("changeApiToken", () => {
   const now = {
     ...{ version: 3, readOnly: true, excludesPersonal: false },
+    levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+    rights: { delete: false, export: true, import: false },
     ...{ workspaceIds: [] as string[], placeIds: [PROJECT, AGENT_ID] },
     limits: { requests: 30, changes: null, concurrent: null },
   };
@@ -315,10 +349,13 @@ describe("changeApiToken", () => {
       ...{ ...same, readOnly: false, teamspaceIds: [TEAMSPACE] },
       limits: { ...now.limits, requests: 40 },
     };
-    const keys = ["write", `place:${TEAMSPACE}`, "limit:requests:40"];
+    const keys = [
+      ...["write", "right:delete", "right:import"],
+      ...[`place:${TEAMSPACE}`, "limit:requests:40"],
+    ];
     const asked = await tokens.changeApiToken(signedIn, TOKEN_ID, more);
     if (asked.status !== "needs_confirmation") throw new Error(asked.status);
-    expect(asked.gains).toHaveLength(3);
+    expect(asked.gains).toHaveLength(keys.length);
     for (let left = 0; left < keys.length; left++) {
       const confirmed = keys.toSpliced(left, 1);
       expect(
@@ -336,6 +373,7 @@ describe("changeApiToken", () => {
     expect(update()!.values).toEqual([
       ...[TOKEN_ID, ACCOUNT, "Agent", false],
       ...[[], [PROJECT, TEAMSPACE, AGENT_ID], false, 40, null, null],
+      ...WRITES,
     ]);
   });
 
@@ -422,6 +460,9 @@ describe("authenticateApiToken", () => {
     user_id: ACCOUNT,
     token_id: TOKEN_ID,
     read_only: true,
+    can_delete: false,
+    can_export: true,
+    can_import: false,
     request_limit: 30,
     change_limit: null,
     concurrency_limit: 2,
@@ -435,6 +476,7 @@ describe("authenticateApiToken", () => {
     expect(await tokens.authenticateApiToken(token)).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      rights: { delete: false, export: true, import: false },
       limits,
     });
     expect(query).toHaveBeenCalledWith(
@@ -469,6 +511,7 @@ describe("authenticateApiToken", () => {
     ).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      rights: { delete: false, export: true, import: false },
       limits,
     });
   });

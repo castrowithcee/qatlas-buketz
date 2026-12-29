@@ -22,7 +22,7 @@ export type SharedPage = {
   title: string;
   /** Of the title, for a change of it. See sharedTitleVersion. */
   version: number;
-  /** Of the last change of title, type or content, as calendar date in UTC. */
+  /** Of the last change of title, labels or content, as calendar date in UTC. */
   updatedOn: string;
   /** Whether the share allows it, and a restriction does not keep the actor from it. A locked page is not
    * changed all the same. */

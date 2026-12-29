@@ -9,6 +9,7 @@ import { personSql } from "@/lib/tasks/sql";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Claim } from "@/lib/tasks";
+import { labelsOfTypes, typeSql } from "./page-types";
 import type { PageProtection } from "./rules";
 
 /**
@@ -31,6 +32,9 @@ export type Page = {
   /** Null for a top page of its place. */
   parentId: string | null;
   title: string;
+  /** Of the catalog of the workspace, in its order, inactive ones too. */
+  labels: string[];
+  /** Deprecated, see page-types.ts. */
   type: string;
   /** Whether it can be changed, see protection.ts. */
   protection: PageProtection;
@@ -88,7 +92,7 @@ export const LAST_CHANGED_AT = `GREATEST(p.titled_at,
   (SELECT COALESCE(c.created_at, s.created_at) FROM ${LAST_CONTENT} WHERE h.page_id = p.id))`;
 
 /**
- * The last change of a page `p` as JSON. Title and type have an entry with who set them, the content
+ * The last change of a page `p` as JSON. Title and labels have an entry with who set them, the content
  * the log of its changes. Where the actor does not see the latest change, its checkpoint still says
  * when it was made. `zone`: the time zone of the date as SQL.
  */
@@ -122,6 +126,14 @@ export const lastChangeSql = (zone: string) => `(
 export const PROTECTION = `CASE WHEN p.restricted AND NOT (p.protection = 'locked' AND app.may_change_page(p.id))
   THEN 'restricted' ELSE p.protection END`;
 
+/** The labels of a page `p` as an array. */
+export const PAGE_LABEL_IDS =
+  "ARRAY(SELECT x.label_id FROM page_label x WHERE x.page_id = p.id)";
+/** An array of labels as JSON in the order of the catalog. Whoever does not see the catalog gets them all the same. */
+export const labelsSql = (labelIds: string) => `(
+  SELECT COALESCE(json_agg(x.id ORDER BY l.position, x.id), '[]'::json)
+    FROM unnest(${labelIds}) x (id) LEFT JOIN label l ON l.id = x.id)`;
+
 const FIELD_SQL: Record<PageField, string> = {
   id: "p.id",
   projectId: "CASE WHEN pl.kind = 'project' THEN p.place_id END",
@@ -129,7 +141,8 @@ const FIELD_SQL: Record<PageField, string> = {
   personalId: "CASE WHEN pl.kind = 'personal' THEN p.place_id END",
   parentId: "p.parent_id",
   title: "p.title",
-  type: "p.type_id",
+  labels: labelsSql(PAGE_LABEL_IDS),
+  type: typeSql("p.workspace_id", PAGE_LABEL_IDS),
   protection: PROTECTION,
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
@@ -179,6 +192,14 @@ export function getPage(
   );
 }
 
+/** Whether a page `p` has one of the labels, or none at all where null is among them. `ids`: the others as SQL. */
+function hasLabelSql(labels: (string | null)[], ids: string): string {
+  const has = (which: string) =>
+    `EXISTS (SELECT 1 FROM page_label x WHERE x.page_id = p.id AND ${which})`;
+  const any = has(`x.label_id = ANY (${ids}::uuid[])`);
+  return labels.includes(null) ? `(NOT ${has("true")} OR ${any})` : any;
+}
+
 /** Sort key of the last entry of a part of a level. */
 export type PageCursor = { position: string; id: string };
 
@@ -199,7 +220,9 @@ export function listPages(
   place: PagePlace,
   input: {
     parentId?: string | null;
-    /** Only pages of one of these types. */
+    /** Only pages with one of these labels, null for those without any. */
+    labels?: (string | null)[];
+    /** Deprecated, see page-types.ts: only pages of one of these types. */
     types?: string[];
     limit: number;
     after: PageCursor | null;
@@ -221,6 +244,10 @@ export function listPages(
     if (parentId !== null && !(await isPageOf(client, place.id, parentId))) {
       return { status: "unknown_parent" as const };
     }
+    const filters = input.labels ? [input.labels] : [];
+    if (input.types) {
+      filters.push(await labelsOfTypes(client, place.id, input.types));
+    }
     // Two conditions, so that each uses its partial index.
     const level =
       parentId === null
@@ -236,16 +263,16 @@ export function listPages(
               (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)}) f) AS json
          FROM ${TABLES}
         WHERE ${level}
-          AND ($2::uuid[] IS NULL OR p.type_id = ANY ($2::uuid[]))
-          AND ($3::numeric IS NULL OR (p.position, p.id) > ($3::numeric, $4::uuid))
+          AND ($2::numeric IS NULL OR (p.position, p.id) > ($2::numeric, $3::uuid))
+          ${filters.map((labels, i) => `AND ${hasLabelSql(labels, `$${i + 5}`)}`).join(" ")}
         ORDER BY p.position, p.id
-        LIMIT $5`,
+        LIMIT $4`,
       [
         parentId ?? place.id,
-        input.types ?? null,
         input.after?.position ?? null,
         input.after?.id ?? null,
         input.limit + 1,
+        ...filters.map((labels) => labels.filter((id) => id !== null)),
       ],
     );
     const items = result.rows.slice(0, input.limit);

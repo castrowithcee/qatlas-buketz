@@ -14,12 +14,16 @@ import {
   selectRevision,
   VERSION_COLUMNS,
   VERSION_HAS_CONTENT,
+  VERSION_LABELS,
+  VERSION_TYPE,
   versionIsSeen,
+  versionLabelIds,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
 import { checkEditable, lockEditable } from "./content-write";
 import type { Heading } from "./format/html";
-import { UUID } from "./read";
+import { typeSql } from "./page-types";
+import { labelsSql, UUID } from "./read";
 import {
   PAGE_TITLE_MAX_LENGTH,
   normalizePageTitle,
@@ -29,13 +33,16 @@ import { saveVersion, type PageState } from "./version-save";
 
 /**
  * The versions of a page for who may see the history of its place. Nobody changes one afterwards.
- * An entry that only tells of a new title or type has no content and is none.
+ * An entry that only tells of a new title or labels has no content and is none.
  */
 
 export type PageVersion = {
   /** Rises with every version, with gaps. Not the version of the page. */
   number: number;
   title: string;
+  /** In the order of the catalog, inactive ones too. */
+  labels: string[];
+  /** Deprecated, see page-types.ts. */
   type: string;
   reason: (typeof VERSION_REASONS)[number];
   /** Only of a version that somebody asked for. */
@@ -112,13 +119,13 @@ export function listPageVersions(
   });
 }
 
-/** A version, or an entry without content, which only tells of a new page, title or type. */
+/** A version, or an entry without content, which only tells of a new page, title or labels. */
 export type PageHistoryEntry = PageVersion & {
   hasContent: boolean;
   /** Whether the page began with it. */
   isFirst: boolean;
-  /** Title and type of the entry before, null for the first one and when the actor may not see that. */
-  before: { title: string; type: string } | null;
+  /** Of the entry before, null for the first one and when the actor may not see that. */
+  before: Pick<PageVersion, "title" | "labels" | "type"> | null;
 };
 
 export type ListPageHistoryResult =
@@ -126,7 +133,7 @@ export type ListPageHistoryResult =
 
 /**
  * Everything stored about the changes of a page, the newest first. after is the number of an entry.
- * An entry with content that also has another title or type is about both.
+ * An entry with content that also has another title or other labels is about both.
  */
 export function listPageHistory(
   actor: Actor,
@@ -142,7 +149,7 @@ export function listPageHistory(
   const about = {
     content: `(${VERSION_HAS_CONTENT} OR e.number IS NULL)`,
     // An entry without content is about them, also where the one before is hidden.
-    details: `(b.title <> v.title OR b.type_id <> v.type_id
+    details: `(b.title <> v.title OR b.number IS NOT NULL AND ${versionLabelIds("b")} <> ${versionLabelIds("v")}
                OR NOT ${VERSION_HAS_CONTENT} AND e.number IS NOT NULL AND b.number IS NULL)`,
   };
   return withActingAccount(actor, async (client) => {
@@ -152,7 +159,8 @@ export function listPageHistory(
       `SELECT ${VERSION_COLUMNS}, ${VERSION_HAS_CONTENT} AS "hasContent",
               e.number IS NULL AS "isFirst",
               CASE WHEN b.number IS NOT NULL
-                   THEN json_build_object('title', b.title, 'type', b.type_id) END AS before
+                   THEN json_build_object('title', b.title, 'labels', ${labelsSql(versionLabelIds("b"))},
+                     'type', ${typeSql("b.workspace_id", versionLabelIds("b"))}) END AS before
          FROM page_version v
         CROSS JOIN LATERAL (SELECT app.page_entry_before(v.page_id, v.number) AS number) e
          LEFT JOIN page_version b ON b.page_id = v.page_id AND b.number = e.number AND ${versionIsSeen("b")}
@@ -171,9 +179,7 @@ export function listPageHistory(
   });
 }
 
-export type StoredVersion = {
-  title: string;
-  type: string;
+export type StoredVersion = Pick<PageVersion, "title" | "labels" | "type"> & {
   source: Source | StoredPage;
 };
 
@@ -186,11 +192,12 @@ export async function selectVersion(
   const { rows } = await client.query<{
     id: string;
     title: string;
+    labels: string[];
     type: string;
     markdown: string | null;
     json: string | null;
   }>(
-    `SELECT v.page_id AS id, v.title, v.type_id AS type, v.content AS markdown,
+    `SELECT v.page_id AS id, v.title, ${VERSION_LABELS}, ${VERSION_TYPE}, v.content AS markdown,
             v.blocks::text AS json
        FROM page_version v
       WHERE v.page_id = $1 AND v.number = $2 AND ${VERSION_HAS_CONTENT}
@@ -198,10 +205,10 @@ export async function selectVersion(
     [pageId, number],
   );
   if (!rows[0]) return null;
-  const { id, title, type, markdown, json } = rows[0];
+  const { id, title, labels, type, markdown, json } = rows[0];
   const source: Source | StoredPage =
     json === null ? { format: 0, pageId: id, markdown: markdown! } : { json };
-  return { title, type, source };
+  return { title, labels, type, source };
 }
 
 /**
@@ -268,10 +275,10 @@ export async function comparePageVersions(
   });
   if (found.status !== "ok") return found;
   const open = async (number: number, version: StoredVersion) => {
-    const { title, type, source } = version;
+    const { title, labels, type, source } = version;
     const opened = await openPage(source);
     if (!opened.ok) throw new Error("The stored page cannot be read");
-    const side: VersionSide = { number, title, type };
+    const side: VersionSide = { number, title, labels, type };
     const { page, targets } = opened;
     return { side, targets, stored: { page, isMarkdown: !("json" in source) } };
   };

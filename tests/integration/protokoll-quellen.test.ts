@@ -47,9 +47,6 @@ const newTask = (title: string, project = at.project) =>
 const newPage = (title: string, more: object = {}) =>
   post<Item>(`/teamspaces/${at.teamspace}/pages`, {
     title,
-    type: sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' ORDER BY position, id LIMIT 1`,
-    ),
     ...more,
   });
 const newBoard = (name: string) =>

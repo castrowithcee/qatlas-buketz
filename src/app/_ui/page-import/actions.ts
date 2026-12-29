@@ -120,7 +120,7 @@ export async function mappingAction(
         return error(
           changed.field === "parentId"
             ? "Die gewählte Oberseite gibt es hier nicht mehr. Wähle eine andere."
-            : "Ein gewählter Seitentyp ist nicht mehr aktiv. Wähle einen anderen.",
+            : "Ein gewähltes Etikett ist nicht mehr aktiv. Wähle ein anderes.",
         );
       case "version_conflict":
         return error(CONFLICT);

@@ -44,20 +44,12 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) 
   };
 }
 
-async function addPage(
-  page: Page,
-  { project, workspace }: Member,
-  content: string,
-) {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
-  );
+async function addPage(page: Page, { project }: Member, content: string) {
   const response = await page.request.post(
     `/api/v1/projects/${project.id}/pages`,
     {
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-      data: { title: "Mit Base", type, content },
+      data: { title: "Mit Base", content },
     },
   );
   expect(response.ok(), await response.text()).toBe(true);

@@ -261,6 +261,7 @@ export const baseTrashEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: TABLE,
+    right: "delete",
     summary: "Move a table to the trash",
     description: `${RULE.table} Its fields, entries and saved views go along. A link field of another table that leads to it stays without links, and formulas and lookups that read it are unavailable. ${TRASH}`,
     params: baseFieldTableParamsSchema,
@@ -296,6 +297,7 @@ export const baseTrashEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: FIELD,
+    right: "delete",
     summary: "Move a field to the trash",
     description: `${RULE.field} Its values go along, and with a link field that of the other side. Formulas and lookups that read it stay and are unavailable. The first field names the entries and answers 409 name_field: put another one in front first. ${TRASH}`,
     params: baseFieldParamsSchema,
@@ -330,6 +332,7 @@ export const baseTrashEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: ENTRY,
+    right: "delete",
     summary: "Move an entry to the trash",
     operationKey: true,
     description: `${RULE.entry} Its comments go along, the files that it names stay where they are. At the entries that it is linked with, these links are gone meanwhile. Needs the current version, an older one answers 409 version_conflict. ${TRASH}`,
@@ -351,6 +354,7 @@ export const baseTrashEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${ENTRIES}/delete`,
+    right: "delete",
     summary: "Move many entries to the trash",
     operationKey: true,
     description: `${RULE.entry} ${MANY}`,

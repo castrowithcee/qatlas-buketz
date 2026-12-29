@@ -27,10 +27,11 @@ import { PageComparisonView } from "./page-comparison";
 import { PageBodyView } from "./page-content";
 import {
   pageHistory,
-  typeNames,
+  labelNames,
+  labelsText,
   versionOption,
   versionOptions,
-  type TypeName,
+  type LabelName,
 } from "./page-history-data";
 import { lockOf } from "./page-locked";
 import { PageTreeButton } from "./page-tree-panel";
@@ -107,13 +108,13 @@ export async function PlacePageHistory({
         );
   const to = sides && (await get(sides.to!));
   const from = sides?.from === undefined ? null : await get(sides.from);
-  const typeName = await typeNames(actor, creation.workspaceId);
+  const labelName = await labelNames(actor, creation.workspaceId);
   const view = sides ? viewOf(query, sides) : "to";
   const isCurrent = (version: PageVersion) =>
     version.number === newest &&
     version.revision === page.revision &&
     version.title === page.title &&
-    version.type === page.type;
+    version.labels.join() === page.labels.map(({ id }) => id).join();
   const restore = (version: PageVersion, label: string) => (
     <RestoreForm
       // Another choice begins anew, but not what the same address shows after a change.
@@ -124,7 +125,7 @@ export async function PlacePageHistory({
         number: version.number,
         name: `${versionName(version)}, ${versionTime(version)}`,
         revision: page.revision,
-        changes: restoreChanges(version, page, creation.types),
+        changes: restoreChanges(version, page, creation.labels),
       }}
     />
   );
@@ -184,7 +185,7 @@ export async function PlacePageHistory({
                   pageId={page.id}
                   from={from}
                   to={to}
-                  typeName={typeName}
+                  labelName={labelName}
                   unchanged={query.alles === "1"}
                   toggle={(all) =>
                     historyHref(historyPath(href), filter, {
@@ -200,7 +201,8 @@ export async function PlacePageHistory({
                     Titel dieser Fassung: {shown.title}
                   </p>
                   <p className="text-muted text-sm wrap-anywhere">
-                    Typ dieser Fassung: {typeName(shown.type)}
+                    Etiketten dieser Fassung:{" "}
+                    {shown.labels.map(labelName).join(", ") || "Keine"}
                   </p>
                   <Content
                     actor={actor}
@@ -232,22 +234,31 @@ export async function PlacePageHistory({
   );
 }
 
-/** What comes back beside the content. A type that is not active any more cannot. */
+/** What comes back beside the content. A label that is not active any more cannot, unless the page still has it. */
 function restoreChanges(
   version: PageVersion,
   page: PageView,
-  types: { id: string; name: string }[],
+  active: { id: string; name: string }[],
 ): string[] {
   const changes: string[] = [];
   if (version.title !== page.title) {
     changes.push(`Sie heißt dann wieder „${version.title}“.`);
   }
-  if (version.type !== page.type) {
-    const active = types.find(({ id }) => id === version.type);
+  const known = new Map(
+    [...active, ...page.labels].map(({ id, name }) => [id, name]),
+  );
+  const back = version.labels.filter((id) => known.has(id));
+  const keepsAll = back.length === 0 && version.labels.length > 0;
+  if (!keepsAll && back.join() !== page.labels.map(({ id }) => id).join()) {
     changes.push(
-      active
-        ? `Sie bekommt wieder den Typ „${active.name}“.`
-        : `Der Typ dieser Fassung ist nicht mehr in Gebrauch. Die Seite behält den Typ „${page.typeName}“.`,
+      back.length === 0
+        ? "Sie hat dann keine Etiketten mehr."
+        : `Sie hat dann ${labelsText(back.map((id) => known.get(id)!))}.`,
+    );
+  }
+  if (back.length < version.labels.length) {
+    changes.push(
+      "Etiketten dieser Fassung, die nicht mehr in Gebrauch sind, kommen nicht zurück.",
     );
   }
   return changes;
@@ -297,7 +308,7 @@ async function Compared({
   from,
   to,
   unchanged,
-  typeName,
+  labelName,
   toggle,
 }: {
   actor: Actor;
@@ -306,7 +317,7 @@ async function Compared({
   to: PageVersion;
   /** Whether what is the same is shown, too. */
   unchanged: boolean;
-  typeName: TypeName;
+  labelName: LabelName;
   toggle: (all: boolean) => string;
 }) {
   let result;
@@ -327,7 +338,7 @@ async function Compared({
         Verglichen mit: {versionName(from)}, {versionTime(from)}. Neues ist
         unterstrichen, Entferntes durchgestrichen.
       </p>
-      <PageComparisonView comparison={comparison} typeName={typeName} />
+      <PageComparisonView comparison={comparison} labelName={labelName} />
       <Link
         replace
         scroll={false}

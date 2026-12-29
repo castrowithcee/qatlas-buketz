@@ -1,4 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
+import type { Color } from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
 import {
   clientHasPlacePermission,
@@ -27,8 +28,8 @@ export type PageCreation = {
   isArchived: boolean;
   /** Whether the actor manages the place and so may share single pages of it. */
   canShare: boolean;
-  /** The active page types in their order. */
-  types: { id: string; name: string }[];
+  /** The active labels in their order. */
+  labels: { id: string; name: string; color: Color }[];
 };
 
 /** What adding a page to the place needs; null when the actor does not see the place. */
@@ -50,9 +51,9 @@ export function getPageCreation(
       `SELECT pl.workspace_id AS "workspaceId",
               EXISTS (SELECT 1 FROM project x WHERE x.id = pl.id AND x.archived_at IS NOT NULL)
                 OR EXISTS (SELECT 1 FROM teamspace x WHERE x.id = pl.id AND x.archived_at IS NOT NULL) AS archived,
-              (SELECT COALESCE(json_agg(json_build_object('id', t.id, 'name', t.name)
-                                        ORDER BY t.position, t.id), '[]'::json)
-                 FROM page_type t WHERE t.workspace_id = pl.workspace_id AND t.active) AS types
+              (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color)
+                                        ORDER BY l.position, l.id), '[]'::json)
+                 FROM label l WHERE l.workspace_id = pl.workspace_id AND l.active) AS labels
          FROM place pl WHERE pl.id = $1`,
       [place.id],
     );
@@ -69,8 +70,8 @@ export function getPageCreation(
 export type PageView = {
   id: string;
   title: string;
-  type: string;
-  typeName: string;
+  /** In the order of the catalog, inactive ones too. */
+  labels: { id: string; name: string; color: Color; active: boolean }[];
   protection: PageProtection;
   /** Whether no restriction, also of a page above, keeps the actor from changing it. Says nothing of its rights. */
   mayChange: boolean;
@@ -105,7 +106,11 @@ export function getPageView(
          UNION ALL
          SELECT p.id, p.parent_id, p.title, up.height + 1 FROM page p JOIN up ON p.id = up.parent_id
        )
-       SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", ${PROTECTION} AS protection, p.version,
+       SELECT p.id, p.title,
+              (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color, 'active', l.active)
+                                        ORDER BY l.position, l.id), '[]'::json)
+                 FROM page_label x JOIN label l ON l.id = x.label_id WHERE x.page_id = p.id) AS labels,
+              ${PROTECTION} AS protection, p.version,
               app.may_change_page(p.id) AS "mayChange", app.may_add_below_page(p.id) AS "mayAddBelow",
               app.restricting_page(p.id) IS NULL OR app.has_place_permission(p.place_id, 'project.manage') AS "mayLeave",
               h.revision,
@@ -115,8 +120,7 @@ export function getPageView(
                  FROM up WHERE up.height > 0) AS ancestors,
               ${lastChangeSql("$4")} AS "lastChange",
               p.place_id IN (SELECT app.places_with_permission('project.history')) AS "seesHistory"
-         FROM page p JOIN page_type t ON t.id = p.type_id
-         JOIN place pl ON pl.id = p.place_id
+         FROM page p JOIN place pl ON pl.id = p.place_id
          JOIN page_head h ON h.page_id = p.id
         WHERE p.id = $1 AND pl.id = $2 AND pl.kind = $3`,
       [pageId, place.id, place.kind, timeZone],

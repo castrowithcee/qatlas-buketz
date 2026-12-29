@@ -1,13 +1,22 @@
 "use client";
 
-import { Check, RadioRow } from "@/app/_ui/choice";
+import { Check, RadioRow, Select } from "@/app/_ui/choice";
 import { Field, Notice } from "@/app/_ui/form";
 import { Disclosure } from "@/app/_ui/section";
 import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import type { ScopeOption } from "@/lib/tokens";
+import {
+  isReadOnlyFromBefore,
+  TOKEN_AREAS,
+  TOKEN_LEVELS,
+  TOKEN_RIGHT_SWITCHES,
+  TOKEN_RIGHTS,
+  type TokenAccess,
+  type TokenArea,
+} from "@/lib/tokens/levels";
 import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
-import { LIMIT_FIELDS } from "./words";
+import { AREAS, LEVELS, LIMIT_FIELDS, READ_ONLY_FROM_BEFORE } from "./words";
 
 const archivedText = ({ archived }: { archived: boolean }) =>
   archived ? " (archiviert)" : "";
@@ -17,7 +26,9 @@ export type TokenValues = Record<string, string[]>;
 export const EMPTY: TokenValues = Object.fromEntries(
   [
     "name",
-    "readOnly",
+    "access",
+    ...TOKEN_AREAS.map((area) => `level.${area}`),
+    ...TOKEN_RIGHTS.map((right) => `right.${right}`),
     "scope",
     "workspace",
     "project",
@@ -29,6 +40,44 @@ export const EMPTY: TokenValues = Object.fromEntries(
   ].map((name) => [name, []]),
 );
 
+/** What the inputs of AccessFields show of a token. */
+export function accessValues(access: TokenAccess): TokenValues {
+  // Choosing levels for such a token starts from reading, so that nothing is widened by accident.
+  const kept = isReadOnlyFromBefore(access);
+  return {
+    access: kept ? ["keep"] : [],
+    ...Object.fromEntries(
+      TOKEN_AREAS.map((area) => [
+        `level.${area}`,
+        [kept ? "read" : access.levels[area]],
+      ]),
+    ),
+    ...Object.fromEntries(
+      TOKEN_RIGHTS.map((right) => [
+        `right.${right}`,
+        access.rights[right] ? ["1"] : [],
+      ]),
+    ),
+  };
+}
+
+/** What a new token starts with. */
+export const NEW_ACCESS: TokenAccess = {
+  readOnly: false,
+  levels: { projects: "edit", knowledge: "edit", bases: "edit" },
+  rights: { delete: true, export: false, import: false },
+};
+
+const AREA_HINTS: Record<TokenArea, string> = {
+  projects: "Projekte samt ihren Seiten, Dateien und Boards.",
+  knowledge: "Teamspaces und persönliche Bereiche.",
+  bases: "Bases samt ihren Apps.",
+};
+const LEVEL_OPTIONS = TOKEN_LEVELS.map((id) => ({
+  id,
+  name: id === "none" ? "Kein Zugriff" : LEVELS[id],
+}));
+
 /** Something in the restriction of a token that is not offered any more. name: of its input. */
 export type Held = { name: string; id: string; label: string };
 
@@ -39,6 +88,7 @@ export function TokenFields({
   held = [],
   most,
   stored,
+  readOnlyFromBefore = false,
   refusal,
 }: {
   shown: TokenValues;
@@ -48,7 +98,9 @@ export function TokenFields({
   most: Record<keyof TokenLimits, number>;
   /** The present limits of the token. */
   stored?: TokenLimits;
-  /** invalid: names of the limits the message is about, or "scope". */
+  /** The present state of the token, which can be kept but not chosen anew. */
+  readOnlyFromBefore?: boolean;
+  /** invalid: names of the limits the message is about, or "scope" or "levels". */
   refusal: { message: string; invalid?: string[] } | null;
 }) {
   const chosen = (name: string, value: string) => ({
@@ -61,6 +113,7 @@ export function TokenFields({
   const described = scopeRefused
     ? { "aria-invalid": true, "aria-describedby": "token-scope-error" }
     : {};
+  const levelsRefused = refusal?.invalid?.includes("levels");
   return (
     <>
       <Field
@@ -72,9 +125,9 @@ export function TokenFields({
         maxLength={TOKEN_NAME_MAX_LENGTH}
         required
       />
+      <AccessFields {...{ shown, readOnlyFromBefore, refusal }} />
       <fieldset className="flex min-w-0 flex-col">
         <legend className="text-sm">Umfang</legend>
-        <Check {...chosen("readOnly", "1")}>Nur lesen</Check>
         <Check {...chosen("excludesPersonal", "1")}>
           Ohne persönliche Bereiche
         </Check>
@@ -214,12 +267,93 @@ export function TokenFields({
         )}
       </fieldset>
       <LimitFields {...{ shown, most, stored, refusal }} />
-      {refusal && !scopeRefused && (
+      {refusal && !scopeRefused && !levelsRefused && (
         <div id="token-error">
           <Notice tone="error">{refusal.message}</Notice>
         </div>
       )}
     </>
+  );
+}
+
+/** The levels by area and the further rights. */
+export function AccessFields({
+  shown,
+  readOnlyFromBefore = false,
+  workspaceAgent = false,
+  refusal,
+}: Pick<
+  Parameters<typeof TokenFields>[0],
+  "shown" | "readOnlyFromBefore" | "refusal"
+> & {
+  /** The token is one of an agent of the workspace, which reaches no personal area. */
+  workspaceAgent?: boolean;
+}) {
+  const chosen = (name: string, value: string) => ({
+    name,
+    value,
+    defaultChecked: shown[name]!.includes(value),
+  });
+  const levelsRefused = refusal?.invalid?.includes("levels");
+  return (
+    <fieldset className="group/access border-line rounded-box flex min-w-0 flex-col gap-3 border p-3">
+      <legend className="px-1 text-sm">Rechte</legend>
+      {readOnlyFromBefore && (
+        <div className="flex flex-col gap-1">
+          <RadioRow
+            {...chosen("access", "keep")}
+            label={READ_ONLY_FROM_BEFORE}
+            detail="Liest alles, was du darfst, auch das Protokoll, und ändert nichts. Neu wählen lässt sich das nicht."
+          />
+          <RadioRow
+            {...chosen("access", "levels")}
+            label="Stufen wählen"
+            detail="Ersetzt den bisherigen Stand."
+          />
+        </div>
+      )}
+      <div className="group/levels flex flex-col gap-3 group-has-[input[value=keep]:checked]/access:hidden">
+        <p className="text-muted text-sm">
+          {workspaceAgent
+            ? "Keine Stufe gibt mehr, als der Agent selbst darf."
+            : "Keine Stufe gibt mehr, als du selbst darfst. Um in einem Bereich einen neuen Ort anzulegen, braucht es dort „Verwalten“. Was den ganzen Workspace betrifft, etwa Kataloge und Einstellungen, braucht „Verwalten“ in allen drei Bereichen."}
+        </p>
+        {TOKEN_AREAS.map((area) => (
+          <div key={area} className="flex flex-col gap-1">
+            <Select
+              label={AREAS[area]}
+              name={`level.${area}`}
+              options={LEVEL_OPTIONS}
+              defaultValue={shown[`level.${area}`]![0]}
+              aria-invalid={levelsRefused || undefined}
+              aria-describedby={`token-level-${area}-hint${levelsRefused ? " token-levels-error" : ""}`}
+            />
+            <p id={`token-level-${area}-hint`} className="text-muted text-sm">
+              {workspaceAgent && area === "knowledge"
+                ? "Teamspaces."
+                : AREA_HINTS[area]}
+            </p>
+          </div>
+        ))}
+        {levelsRefused && (
+          <div id="token-levels-error">
+            <Notice tone="error">{refusal!.message}</Notice>
+          </div>
+        )}
+        <div className="flex flex-col">
+          {TOKEN_RIGHTS.map((right) => (
+            <Check key={right} {...chosen(`right.${right}`, "1")}>
+              {TOKEN_RIGHT_SWITCHES[right]}
+            </Check>
+          ))}
+          <p className="text-muted pl-8 text-sm group-has-[option:is([value=comment],[value=edit],[value=manage]):checked]/levels:hidden">
+            „{TOKEN_RIGHT_SWITCHES.delete}“ und „{TOKEN_RIGHT_SWITCHES.import}“
+            wirken erst, wenn ein Bereich mehr als „Lesen“ hat. Deine
+            Einstellung bleibt gespeichert.
+          </p>
+        </div>
+      </div>
+    </fieldset>
   );
 }
 

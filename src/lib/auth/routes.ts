@@ -78,12 +78,7 @@ export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }
 /** The pages the catalogs of a workspace are spread over. */
-export const CATALOG_AREAS = [
-  "status",
-  "etiketten",
-  "seitentypen",
-  "synonyme",
-] as const;
+export const CATALOG_AREAS = ["status", "etiketten", "synonyme"] as const;
 export type CatalogArea = (typeof CATALOG_AREAS)[number];
 /** Without an area: the address that leads on to one, old anchors included. */
 export function workspaceCatalogsPath(
@@ -99,10 +94,10 @@ export function workspaceFieldsPath(workspaceId: string): string {
 export function workspaceSettingsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/einstellungen`;
 }
-/** What agents are told about how to work here. */
 export function workspaceAgentsPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/agents`;
 }
+/** What agents are told about how to work here. */
 export function workspaceInstructionsPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/anweisungen`;
 }

@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import type { ScopeOption, TokenScope } from "@/lib/tokens";
+import { isReadOnlyFromBefore, type TokenAccess } from "@/lib/tokens/levels";
 import { Button } from "@/app/_ui/button";
 import { pathnameOf, useLastPages } from "@/app/_ui/app-return";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
@@ -17,7 +18,9 @@ import {
   type ChangeTokenState,
 } from "./actions";
 import {
+  accessValues,
   EMPTY,
+  NEW_ACCESS,
   TokenFields,
   type Held,
   type TokenValues,
@@ -61,6 +64,7 @@ export function CreateTokenForm({
   // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
   const initial: TokenValues = {
     ...EMPTY,
+    ...accessValues(NEW_ACCESS),
     scope: workspaces.length > 0 ? ["some"] : [],
     workspace: workspaces.filter(({ id }) => id === from).map(({ id }) => id),
   };
@@ -114,11 +118,10 @@ export function CreateTokenForm({
 }
 
 /** What a token is now. */
-export type TokenSettings = {
+export type TokenSettings = TokenAccess & {
   id: string;
   name: string;
   version: number;
-  readOnly: boolean;
   excludesPersonal: boolean;
   scope: TokenScope | null;
   limits: TokenLimits;
@@ -140,7 +143,7 @@ function valuesOf(token: TokenSettings): TokenValues {
   return {
     version: [String(token.version)],
     name: [token.name],
-    readOnly: token.readOnly ? ["1"] : [],
+    ...accessValues(token),
     excludesPersonal: token.excludesPersonal ? ["1"] : [],
     scope: [token.scope ? "some" : "all"],
     workspace: whole,
@@ -237,6 +240,7 @@ export function EditTokenForm({
           {...{ shown, workspaces, most }}
           held={heldOf(token.scope, workspaces)}
           stored={token.limits}
+          readOnlyFromBefore={isReadOnlyFromBefore(token)}
           refusal={state && !state.gains ? state : null}
         />
         <div className="flex flex-wrap justify-end gap-2">

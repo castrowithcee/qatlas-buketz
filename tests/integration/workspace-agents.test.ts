@@ -29,6 +29,7 @@ import { listAgentsForExport } from "@/lib/agents/export";
 import { listMemberAgents } from "@/lib/agents/members";
 import { listAuditLines } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
+import type { TokenLevel } from "@/lib/tokens/levels";
 import { addGroupMember, listGroupMemberCandidates } from "@/lib/groups";
 import { getInstructions, saveInstructions } from "@/lib/instructions";
 import { listNotifications } from "@/lib/notifications";
@@ -108,9 +109,15 @@ vi.mock("@/lib/auth/server", () => ({
   sendPasswordResetByAdmin: vi.fn(),
 }));
 
+const inEveryArea = (level: TokenLevel) => ({
+  projects: level,
+  knowledge: level,
+  bases: level,
+});
 const EVERYTHING: AgentTokenInput = {
   name: "Server",
-  readOnly: false,
+  levels: inEveryArea("manage"),
+  rights: { delete: true, export: true, import: true },
   placeIds: null,
 };
 type Place = readonly ["project" | "teamspace" | "base", string];
@@ -679,12 +686,15 @@ UPDATE app.place_member SET role_id = '${own}' WHERE place_id = '${team.project}
     const agent = await newAgent();
     await give(agent, "project_editor");
     setRole("admin", "project_editor", team.project);
-    const token = await newToken(agent, "admin", { readOnly: true });
+    const reading = { levels: inEveryArea("read") };
+    const token = await newToken(agent, "admin", reading);
     expect(reach(token)).toBe("project");
     setRole("admin", "project_viewer", team.project);
     const wish = {
       ...{ ...EVERYTHING, placeIds: [team.project], version: 1 },
-      confirmed: ["write"],
+      confirmed: ["projects", "knowledge", "bases"].map(
+        (area) => `level:${area}:manage`,
+      ),
     };
     expect(
       await changeAgentToken(
@@ -699,9 +709,32 @@ UPDATE app.place_member SET role_id = '${own}' WHERE place_id = '${team.project}
     expect(
       await changeAgentToken(as("owner"), ws.own, agent.id, token.tokenId, {
         ...wish,
-        readOnly: true,
+        ...reading,
       }),
     ).toMatchObject({ status: "changed" });
+    expect(reach(token)).toBe("project");
+  });
+
+  it("nor when it gets a higher level or another right, which narrowing does not ask for", async () => {
+    const agent = await newAgent();
+    await give(agent, "project_editor");
+    setRole("admin", "project_editor", team.project);
+    const token = await newToken(agent, "admin", {
+      levels: inEveryArea("edit"),
+      rights: { delete: true, export: false, import: false },
+    });
+    setRole("admin", "project_viewer", team.project);
+    const set = (column: string, value: string) =>
+      acting(
+        "owner",
+        `UPDATE app.api_token SET ${column} = ${value} WHERE id = '${token.tokenId}';`,
+      );
+    expect(set("projects_level", "'manage'")).toMatch(
+      /more than its creator may do/,
+    );
+    expect(set("can_export", "true")).toMatch(/more than its creator may do/);
+    expect(set("can_delete", "false")).not.toMatch(/ERROR/);
+    expect(set("projects_level", "'comment'")).not.toMatch(/ERROR/);
     expect(reach(token)).toBe("project");
   });
 
@@ -841,6 +874,26 @@ describe("an agent for the tasks of a project", () => {
     expect(await enter(actor("colleague"), other.id, agent.id)).toMatchObject({
       status: "invalid",
     });
+  });
+
+  it("is not to be chosen once its token only comments", async () => {
+    const agent = await newAgent();
+    await give(agent, "project_editor");
+    await setProjectAgent(actor("member"), team.project, agent.id, true);
+    const token = await newToken(agent);
+    const task = await newTask();
+    await enter(actor("colleague"), task.id, agent.id);
+    expect((await read(task.id)).agent?.id).toBe(agent.id);
+    expect(
+      await changeAgentToken(as("owner"), ws.own, agent.id, token.tokenId, {
+        ...EVERYTHING,
+        levels: inEveryArea("comment"),
+        version: 1,
+      }),
+    ).toMatchObject({ status: "changed" });
+    expect((await read(task.id)).agent).toBeNull();
+    await enter(actor("colleague"), task.id, agent.id);
+    expect((await read(task.id)).agent).toBeNull();
   });
 
   it("goes with its right in the project", async () => {

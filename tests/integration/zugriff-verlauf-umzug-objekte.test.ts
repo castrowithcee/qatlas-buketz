@@ -27,7 +27,6 @@ const foreign = randomUUID();
 const first = randomUUID();
 const second = randomUUID();
 const personal = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const admin = (text: string) => {
   const out = psqlSession("postgres", text);
@@ -225,8 +224,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(second, "teamspace", "mover", "manager"),
     at(foreign, "project", "outsider", "manager", ws.other),
   ].join(",")};
-INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${personal}', '${ws.own}', '${ids.mover}');
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);`);
+INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${personal}', '${ws.own}', '${ids.mover}');`);
 });
 
 afterAll(() => {
@@ -428,7 +426,6 @@ describe("a file moved without the right to its history", () => {
     const page = await ok(
       send("POST", `projects/${project}/pages`, "keeper", {
         title: "Zeigt eine Datei",
-        type,
         content: `::file[x]{file="${onPage}"}`,
       }),
       201,
