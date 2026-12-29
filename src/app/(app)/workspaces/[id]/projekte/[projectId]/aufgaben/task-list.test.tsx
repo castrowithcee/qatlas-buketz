@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import type { ListGroup, ListTask } from "./list-data";
 import type { TaskPlace } from "./place";
@@ -389,7 +390,7 @@ describe("the menu of a task", () => {
     show([group("s1", "Planung", "s1", [task("a", { deadline })])]);
     await choose("Termin ändern");
     const sheet = within(screen.getByRole("dialog"));
-    const date = sheet.getByLabelText<HTMLInputElement>("Deadline: Datum");
+    const date = dateInputOf(sheet.getByLabelText("Deadline: Datum"));
     const time = sheet.getByLabelText<HTMLInputElement>(/^Deadline: Uhrzeit/);
     expect([date.value, time.value]).toEqual(["2026-12-24", "17:30"]);
     fireEvent.change(date, { target: { value: "2026-12-30" } });
@@ -451,7 +452,7 @@ describe("the menu of a task", () => {
     };
     show([group("s1", "Planung", "s1", [task("a", { deadline })])]);
     await choose("Termin ändern");
-    const date = screen.getByLabelText("Deadline: Datum");
+    const date = dateInputOf(screen.getByLabelText("Deadline: Datum"));
     fireEvent.change(date, { target: { value: "" } });
     actions.saveValueAction.mockResolvedValueOnce({
       status: "saved",
