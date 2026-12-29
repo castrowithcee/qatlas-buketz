@@ -16,8 +16,6 @@ import { TaskDragArea } from "./project-move";
 
 type Arrange = {
   state: ArrangeState;
-  /** The action for a visible form. */
-  action: (form: FormData) => void;
   pending: boolean;
   projectId: string;
   send: (fields: Record<string, string | number>) => void;
@@ -86,13 +84,9 @@ export function ArrangeProvider({
   };
   const drop = ({ item, list, after }: Drop) =>
     move(item, { section: list, after: ordered ? (after ?? FRONT) : END });
-  // A failed creation is shown beside its form.
-  const failed =
-    state && !state.ok && state.intent !== "create-section"
-      ? state.message
-      : null;
+  const failed = state && !state.ok ? state.message : null;
   return (
-    <Context value={{ state, action, pending, projectId, send, move }}>
+    <Context value={{ state, pending, projectId, send, move }}>
       {/* Carries the action reference, so that every change can also be posted without script. */}
       <form action={action} hidden data-arrange>
         <input type="hidden" name="projectId" value={projectId} />

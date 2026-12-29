@@ -253,8 +253,7 @@ const sectionOf = (name: string) => {
   return { sectionId: id!, version: version! };
 };
 async function createSection(name: string) {
-  const form = hidden(await page(), 'value="create-section"');
-  expect(await submit(form, { name })).toContain(
+  expect(await arrange({ intent: "create-section", name })).toContain(
     `Abschnitt „${name}“ angelegt.`,
   );
   return sectionOf(name).sectionId;
@@ -299,6 +298,16 @@ async function moveOf(taskId: string, into: string | null, after: string) {
 
 // Sections and tasks of these cases carry their own names, so that each run starts afresh.
 describe("the sections of the list", () => {
+  it("are not created without a name", async () => {
+    const before = sections();
+    for (const name of [" ", "x".repeat(101)]) {
+      expect(await arrange({ intent: "create-section", name })).toContain(
+        "Der Name fehlt oder ist zu lang.",
+      );
+    }
+    expect(sections()).toBe(before);
+  });
+
   it("are created, renamed, moved and removed, and their tasks stay", async () => {
     const tag = randomBytes(3).toString("hex");
     const first = await createSection(`A-${tag}`);
@@ -373,7 +382,6 @@ describe("moving a task", () => {
 describe("readers and commenters", () => {
   it("cannot change sections or the order, and the actions refuse them", async () => {
     const form = await arrangeForm();
-    const create = hidden(await page(), 'value="create-section"');
     const own = sectionOf("Planung");
     const move = await moveOf(existing, null, "end");
     const state = () =>
@@ -384,21 +392,24 @@ describe("readers and commenters", () => {
           (SELECT string_agg(concat_ws(' ', task_id, section_id, position), ',' ORDER BY task_id) FROM app.task_project WHERE project_id = '${project}'))`,
       );
     const before = state();
+    const newSection = />Abschnitt<\/button>/;
+    expect(await page()).toMatch(newSection);
     for (const who of ["reader", "commenter"] as const) {
       const html = await page(who);
       expect(html).not.toContain("data-arrange");
       expect(html).not.toContain("data-drag-item");
       expect(html).not.toContain("Aktionen für Vorhanden");
-      expect(html).not.toContain("Neuer Abschnitt");
+      expect(html).not.toMatch(newSection);
       expect(html).not.toContain("Abschnitt Planung bearbeiten");
-      for (const entered of [
+      const attempts: Record<string, string>[] = [
         move,
+        { intent: "create-section", name: "Verboten" },
         { intent: "rename-section", ...own, name: "Verboten" },
         { intent: "remove-section", ...own },
-      ]) {
+      ];
+      for (const entered of attempts) {
         expect(await arrange(entered, form, who)).not.toContain("verschoben.");
       }
-      await submit(create, { name: "Verboten" }, who);
     }
     expect(state()).toBe(before);
   });

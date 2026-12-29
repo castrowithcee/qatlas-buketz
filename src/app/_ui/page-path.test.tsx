@@ -41,3 +41,24 @@ describe("PagePath", () => {
     expect(router.push).toHaveBeenCalledWith("/Zwei");
   });
 });
+
+describe("PagePath with the shown page", () => {
+  it("ends with it as text, and a phone keeps the first step alone", () => {
+    render(
+      <PagePath
+        steps={[
+          { name: "Relaunch", href: "/r" },
+          { name: "Angebot", href: "/a" },
+        ]}
+        current="Preise"
+      />,
+    );
+    expect(links()).toEqual(["Relaunch", "Angebot"]);
+    const items = screen.getAllByRole("listitem");
+    expect(items.at(-1)!.getAttribute("aria-current")).toBe("page");
+    expect(items.at(-1)!.textContent).toBe("Preise");
+    expect(items[0]!.className).not.toContain("max-md:hidden");
+    expect(items[1]!.className).toContain("max-md:hidden");
+    expect(screen.getByRole("navigation").className).not.toContain("hidden");
+  });
+});
