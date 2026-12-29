@@ -3,6 +3,7 @@ import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { expandEntries } from "../expand-entries";
 import { changeCursorAt } from "./change-cursor";
 import { idOf } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -706,7 +707,13 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
         expect(byFormat.headers.get("content-type")).toContain("text/toon");
         expect(byFormat.headers.get("cache-control")).toBe("no-store");
         // The cursor of the changes is another one each time.
-        expect(decode(await byFormat.text())).toEqual(
+        const decoded = decode(await byFormat.text());
+        // The entries of a table of a base have a TOON form of their own.
+        expect(
+          /\/tables\/[^/]+\/entries$/.test(path)
+            ? expandEntries(decoded)
+            : decoded,
+        ).toEqual(
           path.endsWith("/changes")
             ? { ...json, nextCursor: expect.any(String) }
             : json,
@@ -723,7 +730,11 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
       const json = await page(url);
       const toon = await get(`${url}&format=toon`, bearer(tok.u.token));
       expect(toon.headers.get("content-type")).toContain("text/toon");
-      expect(decode(await toon.text()), path).toEqual(json);
+      const decoded = decode(await toon.text());
+      expect(
+        path.startsWith("entries?") ? expandEntries(decoded) : decoded,
+        path,
+      ).toEqual(json);
       expectMatches(
         responseSchema(
           `/api/v1/bases/{baseId}/tables/{tableId}/${path.split("?")[0]}`,
