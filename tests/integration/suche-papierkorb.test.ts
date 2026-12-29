@@ -16,6 +16,7 @@ import { baseUrl, psqlSession } from "./stack";
 import {
   accounts,
   addComment,
+  addLabel,
   addFile,
   addPage,
   addTask,
@@ -136,6 +137,7 @@ describe("the search in the trash", () => {
     "a" | "below" | "b" | "both" | "c" | "x" | "page" | "subpage" | "expired",
     string
   >;
+  let note = "";
   const word = (value: string) => [
     {
       type: "paragraph",
@@ -151,7 +153,9 @@ describe("the search in the trash", () => {
     ids.c = addTask({ title: "Fund c", in: ["c"] });
     ids.x = addTask({ title: "Fund x geheim", in: ["x"], by: "outsider" });
     ids.expired = addTask({ title: "Fund abgelaufen" });
+    note = addLabel("Notiz");
     ids.page = addPage({
+      labels: [note],
       title: "Fund Wissen",
       in: "t",
       content: word("Seitentext"),
@@ -318,7 +322,8 @@ describe("the search in the trash", () => {
     expect(page).toMatchObject({
       kind: "page",
       id: ids.page,
-      pageType: { name: "Notiz" },
+      labels: [{ id: note, name: "Notiz" }],
+      pageType: { id: note, name: "Notiz" },
       place: { id: places.t, kind: "teamspace", name: "Handbuch" },
       deletion: { below: 1, daysLeft: 29, version: 1 },
     });
@@ -370,6 +375,9 @@ describe("the search in the trash", () => {
     ]);
     expect(await filtered({ archived: true })).toEqual([]);
     expect(await filtered({ archived: false })).toHaveLength(7);
+    for (const name of ["label", "pageType"]) {
+      expect(await filtered({ [name]: [note] }), name).toEqual(["Fund Wissen"]);
+    }
     for (const name of ["place", "page", "status", "label", "pageType"]) {
       expect(await filtered({ [name]: [randomUUID()] }), name).toEqual([]);
     }

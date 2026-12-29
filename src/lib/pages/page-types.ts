@@ -114,6 +114,31 @@ export async function labelsOfTypes(
   return [...found.values()].map(({ label }) => label);
 }
 
+/**
+ * These types in all workspaces at once, as a filter of the search: the labels they became, and the workspaces whose
+ * type of pages without a label is among them. Unknown ones are left out.
+ */
+export async function searchedTypes(
+  client: PoolClient,
+  types: string[],
+): Promise<{ typeLabels: string[]; untypedIn: string[] }> {
+  const { rows } = await client.query<{
+    label: string | null;
+    workspaceId: string;
+  }>(
+    `SELECT t.label_id AS label, t.workspace_id AS "workspaceId" FROM page_type t WHERE t.id = ANY ($1::uuid[])
+      UNION ALL
+     SELECT l.id, l.workspace_id FROM label l WHERE l.id = ANY ($1::uuid[])`,
+    [types.filter((id) => UUID.test(id))],
+  );
+  return {
+    typeLabels: rows.flatMap(({ label }) => label ?? []),
+    untypedIn: rows.flatMap((row) =>
+      row.label === null ? row.workspaceId : [],
+    ),
+  };
+}
+
 /** The types of a workspace like a catalog; null when the actor is no member or its token does not reach it. */
 export function listPageTypes(
   actor: Actor,

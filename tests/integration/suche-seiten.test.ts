@@ -4,10 +4,10 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psqlSession, waitFor } from "./stack";
 import {
   accounts,
+  addLabel,
   addPage,
   addTask,
   find,
-  home,
   places,
   setContent,
   setUp,
@@ -264,23 +264,75 @@ COMMIT;`).split("\n");
     );
   });
 
-  it("filters by the type", async () => {
-    const typeOf = (workspace: string) =>
-      sql(
-        `SELECT id FROM app.page_type WHERE workspace_id = '${workspace}' AND name = 'Notiz';`,
-      );
-    const type = typeOf(home("a"));
-    addTask({ title: "Aufgabe", description: "Fundwort" });
-    expect(await titles("Fundwort", "viewer", { pageType: [type] })).toEqual([
-      ...inA,
+  const label = (page: string, id: string) =>
+    sql(`INSERT INTO app.page_label (page_id, label_id, workspace_id)
+  SELECT id, workspace_id, '${id}' FROM app.page WHERE id = '${page}';`);
+  const unlabel = (page: string) =>
+    sql(`DELETE FROM app.page_label WHERE page_id = '${page}';`);
+  /** A page type as it was before labels, the one without a label for null. */
+  const addType = (name: string, of: string | null) => {
+    const id = randomUUID();
+    sql(`BEGIN;
+SET LOCAL session_replication_role = replica;
+INSERT INTO app.page_type (id, workspace_id, name, position, label_id)
+  VALUES ('${id}', '${ws.w1}', '${name}', 1, ${of ? `'${of}'` : "NULL"});
+COMMIT;`);
+    return id;
+  };
+
+  it("filters tasks and pages by label and by the type it once was", async () => {
+    const red = addLabel("Rot");
+    const foreign = addLabel("Fremd", "other");
+    const plain = addType("Ohne", null);
+    const former = addType("Rot", red);
+    const task = addTask({ title: "Aufgabe", description: "Fundwort" });
+    sql(
+      `INSERT INTO app.task_label (task_id, label_id, workspace_id) VALUES ('${task}', '${red}', '${ws.w1}');`,
+    );
+    label(ids.top, red);
+    label(ids.t, red);
+    label(ids.b, red);
+    label(ids.x, foreign);
+    const of = (filter: object) => titles("Fundwort", "viewer", filter);
+
+    expect(await of({ label: [red] })).toEqual(["Aufgabe", "Oben", "Wissen"]);
+    // The hidden page does not count.
+    expect(
+      (await find("Fundwort", "viewer", { label: [red] })).counts!.page,
+    ).toEqual({ count: 2, more: false });
+    expect(await of({ pageType: [former] })).toEqual(["Oben", "Wissen"]);
+    expect(await of({ pageType: [red] })).toEqual(["Oben", "Wissen"]);
+    expect(await of({ pageType: [plain] })).toEqual([
+      "Daneben",
+      "Mitte",
+      "Unten",
+    ]);
+    // A label is no status.
+    expect(await of({ status: [red] })).toEqual([]);
+    const hit = await only("Fundwort", "viewer", {
+      page: [ids.top],
+      label: [red],
+    });
+    expect(hit.labels).toEqual([{ id: red, name: "Rot" }]);
+    expect(hit.pageType).toEqual({ id: former, name: "Rot" });
+    expect(
+      await only("Fundwort", "viewer", { page: [ids.leaf] }),
+    ).toMatchObject({ labels: [], pageType: { id: plain, name: "Ohne" } });
+
+    // Names are read with the hit, and another label counts at once.
+    sql(`UPDATE app.label SET name = 'Signal' WHERE id = '${red}';`);
+    unlabel(ids.top);
+    label(ids.beside, red);
+    expect(await of({ label: [red] })).toEqual([
+      "Aufgabe",
+      "Daneben",
       "Wissen",
     ]);
-    // A type is no status.
-    expect(await titles("Fundwort", "viewer", { status: [type] })).toEqual([]);
-    const hit = await only("Fundwort", "viewer", { page: [ids.leaf] });
-    expect(hit.pageType).toEqual({ id: type, name: "Notiz" });
+    expect(
+      (await only("Fundwort", "viewer", { page: [ids.beside] })).labels,
+    ).toEqual([{ id: red, name: "Signal" }]);
 
-    // A hidden page, one in the trash and a type of others are like ones that do not exist.
+    // A hidden page, one in the trash and a label of others are like ones that do not exist.
     const unknown = randomUUID();
     const gone = addPage({ title: "Weg", content: [p("Fundwort")] });
     sql(`UPDATE app.page SET deleted_at = now() WHERE id = '${gone}';`);
@@ -289,13 +341,55 @@ COMMIT;`).split("\n");
         await find("Fundwort", "viewer", { page: [unknown] }),
       );
     }
-    const foreign = await find("Fundwort", "viewer", {
-      pageType: [typeOf(ws.other)],
+    for (const name of ["label", "pageType"]) {
+      const found = await find("Fundwort", "viewer", { [name]: [foreign] });
+      expect(found, name).toEqual(
+        await find("Fundwort", "viewer", { [name]: [unknown] }),
+      );
+      expect(found.items, name).toEqual([]);
+    }
+  });
+
+  it("a page that is only shared tells no label and matches no filter for one", async () => {
+    const blue = addLabel("Blau");
+    const plain = addType("Schlicht", null);
+    const shared = addPage({
+      title: "Geteilt",
+      in: "b",
+      content: [p("Teilwort")],
+      labels: [blue],
     });
-    expect(foreign).toEqual(
-      await find("Fundwort", "viewer", { pageType: [unknown] }),
-    );
-    expect(foreign.items).toEqual([]);
+    const bare = addPage({
+      title: "Geteilt ohne",
+      in: "b",
+      content: [p("Teilwort")],
+    });
+    for (const page of [shared, bare]) {
+      sql(`INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id)
+  SELECT '${randomUUID()}', '${page}', '${places.b}', '${ws.w1}', '${accounts.viewer}', id
+    FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';`);
+    }
+    const found = (await find("Teilwort", "viewer")).items;
+    expect(found.map(({ title }) => title).sort()).toEqual([
+      "Geteilt",
+      "Geteilt ohne",
+    ]);
+    for (const hit of found) {
+      expect(hit).toMatchObject({ labels: null, pageType: null, place: null });
+    }
+    for (const filter of [
+      { label: [blue] },
+      { label: [blue], shared: true },
+      { pageType: [blue] },
+      { pageType: [plain] },
+    ]) {
+      const result = await find("Teilwort", "viewer", filter);
+      expect(result.items, JSON.stringify(filter)).toEqual([]);
+      expect(result.counts!.page.count).toBe(0);
+    }
+    expect(await titles("Teilwort", "editor", { label: [blue] })).toEqual([
+      "Geteilt",
+    ]);
   });
 
   it("the trash takes a page out at once, also above and below others", async () => {
@@ -473,13 +567,17 @@ describe("over the API", () => {
     expect(data, q).toHaveLength(1);
     return data[0]!;
   };
-  let type = "";
-  const create = (title: string, content: string, parentId?: string) =>
+  const create = (
+    title: string,
+    content: string,
+    parentId?: string,
+    labels?: string[],
+  ) =>
     call("POST", `projects/${places.a}/pages`, {
       title,
-      type,
       content,
       parentId,
+      labels,
     });
   const trash = async (page: { id: string; version: number }) => {
     const response = await fetch(new URL(`/api/v1/pages/${page.id}`, baseUrl), {
@@ -494,10 +592,8 @@ describe("over the API", () => {
   };
 
   beforeAll(() => {
-    type =
-      sql(`INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
-  ${names.map((n) => `('${accounts[n]}', 'seiten ${n} ${run}', '${token[n].hash}', '${token[n].displayPrefix}')`).join(",")};
-SELECT id FROM app.page_type WHERE workspace_id = '${ws.w1}' AND name = 'Notiz';`);
+    sql(`INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
+  ${names.map((n) => `('${accounts[n]}', 'seiten ${n} ${run}', '${token[n].hash}', '${token[n].displayPrefix}')`).join(",")};`);
   });
   afterAll(() => {
     sql(`DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
@@ -558,6 +654,21 @@ DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_
       projectId: places.a,
     });
     expect(await found("Fahrkarte", "viewer")).toEqual(["Fahrplan"]);
+  });
+
+  it("filters by label and follows another label at once", async () => {
+    const green = addLabel("Grün");
+    const page = await create("Etikettseite", "", undefined, [green]);
+    const query = `&label=${green}`;
+    expect(await found("", "viewer", query)).toEqual(["Etikettseite"]);
+    expect(
+      (await hits("Etikettseite", "viewer", "&fields=id,title,labels"))[0],
+    ).toMatchObject({ labels: [{ id: green, name: "Grün" }] });
+    await call("PATCH", `pages/${page.id}`, {
+      version: page.version,
+      labels: [],
+    });
+    expect(await found("", "viewer", query)).toEqual([]);
   });
 
   it("finds what was written right before the page went into the trash and came back", async () => {
