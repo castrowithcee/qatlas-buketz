@@ -11,6 +11,9 @@ export const plattformHandlers: JobHandlers = {
   "public_forms.cleanup": async () => {
     await query("SELECT app.delete_old_public_form_counts()");
   },
+  "assistants.cleanup": async () => {
+    await query("SELECT app.tidy_assistant_connections()");
+  },
   "rate_limits.cleanup": async () => {
     await query("SELECT app.delete_unused_rate_limits()");
   },

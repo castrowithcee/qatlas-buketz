@@ -3,6 +3,8 @@ import { expect, it, vi } from "vitest";
 const isApiTokenExpired = vi.fn(async () => true);
 vi.mock("@/lib/tokens", () => ({
   isApiTokenExpired,
+  bearerCredential: (headers: Headers) =>
+    headers.get("authorization")!.trim().slice("bearer".length).trim(),
   hasBearerCredential: (headers: Headers) => headers.has("authorization"),
 }));
 vi.mock("@/lib/auth/access", () => ({ getSessionFor: vi.fn() }));

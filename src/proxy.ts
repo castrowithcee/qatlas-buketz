@@ -10,6 +10,7 @@ import {
   appAddressIn,
   appSignInRoute,
   classifyPath,
+  CONNECT_ASSISTANT_PATH,
   domainRoutePath,
   HTML_PAGES_PREFIX,
   INVITATION_PREFIX,
@@ -21,6 +22,7 @@ import {
   isPublicContentPath,
   isPublicFormPath,
   isTurnstileKeysPath,
+  PAGE_QUERY_HEADER,
   publicAppRoute,
   readDomainPath,
   readPublicSharePath,
@@ -78,6 +80,11 @@ const appPolicy = (usesTurnstile = false) => [
   "base-uri 'self'",
   "frame-ancestors 'self'",
 ];
+/** For the page that gives an assistant access: not even a page of the app may frame it. */
+const connectPolicy = () =>
+  appPolicy().map((rule) =>
+    rule.startsWith("frame-ancestors") ? "frame-ancestors 'none'" : rule,
+  );
 /** The same for a public page: nothing from elsewhere, and it stands in no other page. */
 const PUBLIC_POLICY = [
   "default-src 'none'",
@@ -131,6 +138,8 @@ function renderPage(
     ...rules,
   ].join("; ");
   headers.set("Content-Security-Policy", policy);
+  // Always, so that nobody else can say what it is.
+  headers.set(PAGE_QUERY_HEADER, request.nextUrl.search.slice(1));
   const init = { request: { headers } };
   const response = route
     ? NextResponse.rewrite(route, init)
@@ -469,7 +478,10 @@ export async function proxy(request: NextRequest): Promise<Response> {
     const usesTurnstile =
       pathname === SIGN_IN_PATH && (await mayUseTurnstile(hasSignInKeys(null)));
     const response = renderPage(request, appPolicy(usesTurnstile));
-    if (pathname.startsWith(INVITATION_PREFIX)) {
+    // The query of a sign-in of an assistant is signed, so it is kept like a token.
+    const isForAssistant =
+      pathname === SIGN_IN_PATH && request.nextUrl.searchParams.has("sig");
+    if (pathname.startsWith(INVITATION_PREFIX) || isForAssistant) {
       // The path carries a one-time token: keep it out of caches and Referer headers.
       response.headers.set("Cache-Control", "no-store");
       response.headers.set("Referrer-Policy", "no-referrer");
@@ -518,6 +530,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     }
   }
   if (app?.isPublic) return passPublicApp(request, app.route, app.address!);
+  const isConnectPage = pathname === CONNECT_ASSISTANT_PATH;
   let response: Response;
   if (refusal) {
     response = tooManyRequests(request.headers, refusal);
@@ -533,13 +546,20 @@ export async function proxy(request: NextRequest): Promise<Response> {
     // Next.js sends no header of a handler that is set here already.
     response =
       kind === "page" && !isAppSeenAsData(pathname)
-        ? renderPage(request, appPolicy(isTurnstileKeysPath(pathname)))
+        ? renderPage(
+            request,
+            isConnectPage
+              ? connectPolicy()
+              : appPolicy(isTurnstileKeysPath(pathname)),
+          )
         : NextResponse.next();
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });
   } else {
+    // The sign-in gets the request of the assistant along, which it checks before it leads back.
+    const query = isConnectPage ? request.nextUrl.search : "";
     response = NextResponse.redirect(
-      new URL(signInPathFor(pathname), request.url),
+      new URL(signInPathFor(pathname) + query, request.url),
     );
   }
   for (const cookie of authHeaders.getSetCookie()) {
@@ -549,6 +569,10 @@ export async function proxy(request: NextRequest): Promise<Response> {
   // symbol is kept apart by its cookie and says for itself how long it holds.
   if (!isSignedIn || refusal || !isSymbolImagePath(pathname)) {
     response.headers.set("Cache-Control", "private, no-store");
+  }
+  if (isConnectPage) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Frame-Options", "DENY");
   }
   return response;
 }

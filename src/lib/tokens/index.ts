@@ -28,7 +28,8 @@ import {
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
- * API tokens of an account, each of one of its agents (src/lib/agents). Creating, listing, changing and
+ * API tokens of an account, each of one of its agents (src/lib/agents). The connection of an assistant is one without a
+ * value, see src/lib/assistants, and left out by what is for tokens here. Creating, listing, changing and
  * revoking them is account management: only a signed-in human may do it, never a token, so an agent
  * cannot widen its own access. Every operation here takes the request headers and accepts a session
  * cookie only. A Bearer header is rejected even when a cookie comes along.
@@ -115,7 +116,7 @@ const LEVELS = `json_build_object('projects', t.projects_level, 'knowledge', t.k
                     'bases', t.bases_level)`;
 const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export, 'import', t.can_import)`;
 
-const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
+export const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
   t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt",
   t.expires_at AS "expiresAt", t.version,
@@ -132,6 +133,10 @@ export const UUID =
 export function hasBearerCredential(headers: Headers): boolean {
   return /^\s*bearer(\s|$)/i.test(headers.get("authorization") ?? "");
 }
+
+/** What stands behind the scheme, for headers with a Bearer credential. */
+export const bearerCredential = (headers: Headers) =>
+  headers.get("authorization")!.trim().slice("bearer".length).trim();
 
 /** Who manages the agents and tokens of the account: the person in a session, never a token. */
 export async function humanAccount(
@@ -203,8 +208,13 @@ export async function listScopeOptions(
   }));
 }
 
-type TokenInput = AccessInput & {
-  name: string;
+/** Whether a statement is about the connection of an assistant, given as this parameter, or about a token. */
+const isConnection = (parameter: string) =>
+  `(client_id IS NOT NULL) = ${parameter}`;
+
+export type TokenInput = AccessInput & {
+  /** Null leaves it as it is. */
+  name: string | null;
   /**
    * Every workspace, also later ones. Without it the token is restricted to what the lists below name,
    * and they must name something. Not together with any of them.
@@ -228,11 +238,12 @@ type TokenInput = AccessInput & {
 };
 
 export type CreateApiTokenInput = TokenInput & {
+  name: string;
   /** Of the account. Without one the token gets an agent of its own with its name, numbered when that is taken. */
   agentId?: string;
 };
 
-type InputRefusal =
+export type InputRefusal =
   /** no_access: in no area at all. invalid_expiry: no day, or one that is over. */
   | {
       status:
@@ -241,13 +252,16 @@ type InputRefusal =
   /** Names those that are wrong. */
   | { status: "invalid_limits"; limits: string[] };
 
-function readInput(
-  input: TokenInput,
-):
-  | { ok: true; name: string; access: TokenAccess; limits: TokenLimits }
+function readInput(input: TokenInput):
+  | {
+      ok: true;
+      name: string | null;
+      access: TokenAccess;
+      limits: TokenLimits;
+    }
   | InputRefusal {
-  const name = normalizeTokenName(input.name);
-  if (!name) return { status: "invalid_name" };
+  const name = input.name === null ? null : normalizeTokenName(input.name);
+  if (input.name !== null && !name) return { status: "invalid_name" };
   const access = resolveAccess(input);
   if (typeof access === "string") return { status: access };
   const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
@@ -324,12 +338,86 @@ function chooseScope(
   return scope;
 }
 
-export type CreateApiTokenResult =
-  | { status: "created"; token: string; summary: ApiTokenSummary }
+type AddRefusal =
   | InputRefusal
-  | {
-      status: Denied | ScopeRefusal | "limit_reached" | "agent_not_found";
-    };
+  | { status: Denied | ScopeRefusal | "limit_reached" }
+  | { status: "agent_not_found" };
+
+/**
+ * Adds a token of the signed-in account, or a connection. `agentOf` runs where nobody else changes the tokens of the
+ * account: null for an agent of its own, undefined refuses.
+ */
+export async function addToken(
+  headers: Headers,
+  input: TokenInput & { name: string },
+  key: { hash: string; prefix: string; clientId: string | null },
+  agentOf: (
+    client: PoolClient,
+    accountId: string,
+  ) => Promise<string | null | undefined>,
+): Promise<{ status: "created"; summary: ApiTokenSummary } | AddRefusal> {
+  const who = await humanAccount(headers);
+  if (!who.ok) return { status: who.reason };
+  const read = readInput(input);
+  if (!("ok" in read)) return read;
+  const { name, access, limits } = read;
+  const { accountId } = who.actor;
+  return withActingAccount(who.actor, async (client) => {
+    // Two parallel creations cannot both pass the limit.
+    await lockAccountTokens(client, accountId);
+    if (!(await isStillSignedIn(client, who.session))) {
+      return { status: "unauthenticated" as const };
+    }
+    const agentId = await agentOf(client, accountId);
+    if (agentId === undefined) return { status: "agent_not_found" as const };
+    if (!(await hasRoom(client, accountId))) {
+      return { status: "limit_reached" as const };
+    }
+    // A connection ends when nobody uses it.
+    const ends =
+      key.clientId === null
+        ? await readExpiry(
+            client,
+            accountId,
+            input.expiry ?? DEFAULT_TOKEN_EXPIRY,
+          )
+        : null;
+    if (ends === undefined) return { status: "invalid_expiry" as const };
+    const options = await selectScopeOptions(client, accountId);
+    const scope = chooseScope(options, input);
+    if (typeof scope === "string") return { status: scope };
+    const inserted = await client.query<ApiTokenSummary>(
+      // app.give_token_agent makes the name the label and puts that of the agent in its place.
+      `INSERT INTO api_token AS t
+         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
+          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
+          client_id, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       RETURNING ${SUMMARY_COLUMNS}`,
+      [
+        accountId,
+        name,
+        key.hash,
+        key.prefix,
+        access.readOnly,
+        scope.workspaceIds,
+        scope.placeIds,
+        input.excludesPersonal ?? false,
+        limits.requests,
+        limits.changes,
+        limits.concurrent,
+        agentId,
+        ...accessValues(access),
+        key.clientId,
+        ends?.toISOString() ?? null,
+      ],
+    );
+    return { status: "created" as const, summary: inserted.rows[0]! };
+  });
+}
+
+export type CreateApiTokenResult =
+  { status: "created"; token: string; summary: ApiTokenSummary } | AddRefusal;
 
 /**
  * Creates a token for the signed-in account. The returned plain value is the only copy.
@@ -338,75 +426,23 @@ export async function createApiToken(
   headers: Headers,
   input: CreateApiTokenInput,
 ): Promise<CreateApiTokenResult> {
-  const who = await humanAccount(headers);
-  if (!who.ok) return { status: who.reason };
-  const read = readInput(input);
-  if (!("ok" in read)) return read;
-  const { name, access, limits } = read;
   const { agentId } = input;
-  if (agentId !== undefined && !UUID.test(agentId)) {
-    return { status: "agent_not_found" };
-  }
-
-  const value = createApiTokenValue();
-  return withActingAccount(who.actor, async (client) => {
-    // Two parallel creations cannot both pass the limit.
-    await lockAccountTokens(client, who.actor.accountId);
-    if (!(await isStillSignedIn(client, who.session))) {
-      return { status: "unauthenticated" as const };
-    }
-    if (agentId !== undefined) {
-      const agent = await client.query(
+  const { token, hash, displayPrefix: prefix } = createApiTokenValue();
+  const added = await addToken(
+    headers,
+    input,
+    { hash, prefix, clientId: null },
+    async (client, accountId) => {
+      if (agentId === undefined) return null;
+      if (!UUID.test(agentId)) return undefined;
+      const { rows } = await client.query(
         "SELECT 1 FROM agent WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL",
-        [agentId, who.actor.accountId],
+        [agentId, accountId],
       );
-      if (agent.rows.length === 0) {
-        return { status: "agent_not_found" as const };
-      }
-    }
-    if (!(await hasRoom(client, who.actor.accountId))) {
-      return { status: "limit_reached" as const };
-    }
-    const ends = await readExpiry(
-      client,
-      who.actor.accountId,
-      input.expiry ?? DEFAULT_TOKEN_EXPIRY,
-    );
-    if (ends === undefined) return { status: "invalid_expiry" as const };
-    const options = await selectScopeOptions(client, who.actor.accountId);
-    const scope = chooseScope(options, input);
-    if (typeof scope === "string") return { status: scope };
-    const inserted = await client.query<ApiTokenSummary>(
-      // app.give_token_agent makes the name the label and puts that of the agent in its place.
-      `INSERT INTO api_token AS t
-         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
-          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
-          expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-       RETURNING ${SUMMARY_COLUMNS}`,
-      [
-        who.actor.accountId,
-        name,
-        value.hash,
-        value.displayPrefix,
-        access.readOnly,
-        scope.workspaceIds,
-        scope.placeIds,
-        input.excludesPersonal ?? false,
-        limits.requests,
-        limits.changes,
-        limits.concurrent,
-        agentId ?? null,
-        ...accessValues(access),
-        ends?.toISOString() ?? null,
-      ],
-    );
-    return {
-      status: "created" as const,
-      token: value.token,
-      summary: inserted.rows[0]!,
-    };
-  });
+      return rows.length > 0 ? agentId : undefined;
+    },
+  );
+  return added.status === "created" ? { ...added, token } : added;
 }
 
 export type ListApiTokensResult =
@@ -422,7 +458,7 @@ export async function listApiTokens(
     const result = await client.query<ApiTokenSummary>(
       `SELECT ${SUMMARY_COLUMNS}
          FROM api_token t
-        WHERE t.user_id = $1
+        WHERE t.user_id = $1 AND t.client_id IS NULL
         ORDER BY t.created_at DESC, t.id`,
       [who.actor.accountId],
     );
@@ -431,6 +467,11 @@ export async function listApiTokens(
 }
 
 export type ChangeApiTokenInput = TokenInput & {
+  name: string;
+} & Based;
+
+/** What a change relies on. */
+export type Based = {
   /** The one that the input is based on. */
   version: number;
   /** The gains that the person has confirmed, by gainKey. */
@@ -459,10 +500,18 @@ export type ChangeApiTokenResult =
  * confirmed, except time. What the token names and the account no longer reaches stays when the input names it, by
  * whatever kind.
  */
-export async function changeApiToken(
+export const changeApiToken = (
   headers: Headers,
   tokenId: string,
   input: ChangeApiTokenInput,
+) => changeToken(headers, tokenId, input, false);
+
+/** The same for a connection as well. */
+export async function changeToken(
+  headers: Headers,
+  tokenId: string,
+  input: TokenInput & Based,
+  connection: boolean,
 ): Promise<ChangeApiTokenResult> {
   const who = await humanAccount(headers);
   if (!who.ok) return { status: who.reason };
@@ -484,11 +533,14 @@ export async function changeApiToken(
               excludes_personal AS "excludesPersonal", workspace_ids AS "workspaceIds", project_ids AS "placeIds",
               json_build_object('requests', request_limit, 'changes', change_limit,
                                 'concurrent', concurrency_limit) AS limits
-         FROM api_token t WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE`,
-      [tokenId, accountId],
+         FROM api_token t
+        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND ${isConnection("$3")} FOR UPDATE`,
+      [tokenId, accountId, connection],
     );
     const before = found.rows[0];
-    if (!before) return { status: await missing(client, accountId, tokenId) };
+    if (!before) {
+      return { status: await missing(client, accountId, tokenId, connection) };
+    }
     if (before.version !== input.version) return { status: "version_conflict" };
     let ends: Date | null | undefined;
     if (input.expiry !== undefined) {
@@ -517,7 +569,7 @@ export async function changeApiToken(
     }
     const changed = await client.query<ApiTokenSummary>(
       `UPDATE api_token AS t
-          SET label = $3, read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
+          SET label = COALESCE($3, t.label), read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
               excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10,
               (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16),
               expires_at = CASE WHEN $17 THEN $18::timestamptz ELSE t.expires_at END
@@ -548,10 +600,11 @@ async function missing(
   client: PoolClient,
   accountId: string,
   tokenId: string,
+  connection: boolean,
 ): Promise<"already_revoked" | "not_found"> {
   const known = await client.query(
-    "SELECT 1 FROM api_token WHERE id = $1 AND user_id = $2",
-    [tokenId, accountId],
+    `SELECT 1 FROM api_token WHERE id = $1 AND user_id = $2 AND ${isConnection("$3")}`,
+    [tokenId, accountId, connection],
   );
   return known.rowCount === 1 ? "already_revoked" : "not_found";
 }
@@ -561,9 +614,14 @@ export type RevokeApiTokenResult = {
 };
 
 /** Revokes one of the signed-in account's tokens; it stops working with the next request. */
-export async function revokeApiToken(
+export const revokeApiToken = (headers: Headers, tokenId: string) =>
+  revokeToken(headers, tokenId, false);
+
+/** The same for a connection as well. */
+export async function revokeToken(
   headers: Headers,
   tokenId: string,
+  connection: boolean,
 ): Promise<RevokeApiTokenResult> {
   const who = await humanAccount(headers);
   if (!who.ok) return { status: who.reason };
@@ -571,11 +629,13 @@ export async function revokeApiToken(
   return withActingAccount(who.actor, async (client) => {
     const revoked = await client.query(
       `UPDATE api_token SET revoked_at = now()
-        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
-      [tokenId, who.actor.accountId],
+        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND ${isConnection("$3")}`,
+      [tokenId, who.actor.accountId, connection],
     );
     if (revoked.rowCount === 1) return { status: "revoked" as const };
-    return { status: await missing(client, who.actor.accountId, tokenId) };
+    return {
+      status: await missing(client, who.actor.accountId, tokenId, connection),
+    };
   });
 }
 

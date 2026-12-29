@@ -45,7 +45,7 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     pattern: /^\/api\/auth(\/|$)/,
     limit:
-      "requests per session or address, failed attempts in src/lib/auth/attempts.ts",
+      "requests per session or address, failed attempts in src/lib/auth/attempts.ts, documents of assistants per minute in the CIMD plugin",
     by: "handler",
     calls: "countSessionCheck(",
   },
@@ -65,6 +65,11 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     pattern: /^\/anmelden\/schutz$/,
     limit:
       "requests per address, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",
+    by: "proxy",
+  },
+  {
+    pattern: /^\/\.well-known\//,
+    limit: "requests per address",
     by: "proxy",
   },
   {

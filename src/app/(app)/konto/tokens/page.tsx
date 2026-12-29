@@ -7,8 +7,14 @@ import { requireSession } from "@/lib/auth/page";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { listAgents } from "@/lib/agents";
+import { listConnections } from "@/lib/assistants";
 import { todayIn } from "@/lib/tasks/calendar-days";
-import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
+import {
+  listApiTokens,
+  listScopeOptions,
+  type ApiTokenSummary,
+  type TokenScope,
+} from "@/lib/tokens";
 import { AppPage } from "@/app/_ui/app-page";
 import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
@@ -62,13 +68,15 @@ export default async function TokensPage() {
   const requestHeaders = await headers();
   const lastWorkspaceId =
     (await cookies()).get(WORKSPACE_COOKIE)?.value ?? null;
-  const [agents, result, options, most, timeZone] = await Promise.all([
-    listAgents(requestHeaders),
-    listApiTokens(requestHeaders),
-    listScopeOptions(requestHeaders),
-    getInstanceSetting("api.limits"),
-    getTimeZone({ accountId: session.user.id }),
-  ]);
+  const [agents, result, connected, options, most, timeZone] =
+    await Promise.all([
+      listAgents(requestHeaders),
+      listApiTokens(requestHeaders),
+      listConnections(requestHeaders),
+      listScopeOptions(requestHeaders),
+      getInstanceSetting("api.limits"),
+      getTimeZone({ accountId: session.user.id }),
+    ]);
   const actor = await getSessionActor(requestHeaders);
   const instructions = new Map(
     agents.status === "ok" && actor
@@ -93,6 +101,31 @@ export default async function TokensPage() {
     timeZone,
   });
   const now = new Date();
+  /** What a token and a connection show alike. */
+  const rowOf = (token: ApiTokenSummary) => ({
+    id: token.id,
+    agent: token.agent,
+    scope: scopeText(token.scope),
+    rights: `${accessText(token)}${token.excludesPersonal ? " · Ohne persönliche Bereiche" : ""}`,
+    created: date.format(token.createdAt),
+    used: token.lastUsedAt ? date.format(token.lastUsedAt) : "nie",
+    revoked: token.revokedAt && date.format(token.revokedAt),
+  });
+  const settingsOf = (token: ApiTokenSummary) => ({
+    id: token.id,
+    name: token.name,
+    version: token.version,
+    readOnly: token.readOnly,
+    levels: token.levels,
+    rights: token.rights,
+    excludesPersonal: token.excludesPersonal,
+    scope: token.scope,
+    limits: token.limits,
+    end: token.expiresAt && {
+      date: day.format(token.expiresAt),
+      isOver: token.expiresAt <= now,
+    },
+  });
   return (
     <AppPage title="Agents und Tokens" action={<NewAgentButton />}>
       <p className="text-muted text-sm">
@@ -105,7 +138,9 @@ export default async function TokensPage() {
           Deine Workspaces konnten nicht geladen werden.
         </Notice>
       )}
-      {agents.status === "ok" && result.status === "ok" ? (
+      {agents.status === "ok" &&
+      result.status === "ok" &&
+      connected.status === "ok" ? (
         <TokenTable
           agents={agents.agents.map(({ id, name, description }) => ({
             id,
@@ -125,32 +160,20 @@ export default async function TokensPage() {
                 }
               : null
           }
-          tokens={result.tokens.map((token) => ({
-            id: token.id,
-            name: token.name,
-            agent: token.agent,
-            prefix: `${token.prefix}…`,
-            scope: scopeText(token.scope),
-            rights: `${accessText(token)}${token.excludesPersonal ? " · Ohne persönliche Bereiche" : ""}`,
-            limits: limitsText(token.limits),
-            created: date.format(token.createdAt),
-            used: token.lastUsedAt ? date.format(token.lastUsedAt) : "nie",
-            revoked: token.revokedAt && date.format(token.revokedAt),
+          connections={connected.connections.map((connection) => ({
+            ...rowOf(connection),
+            name: connection.assistant?.name ?? "Unbekannter Assistent",
             settings: {
-              id: token.id,
-              name: token.name,
-              version: token.version,
-              readOnly: token.readOnly,
-              levels: token.levels,
-              rights: token.rights,
-              excludesPersonal: token.excludesPersonal,
-              scope: token.scope,
-              limits: token.limits,
-              end: token.expiresAt && {
-                date: day.format(token.expiresAt),
-                isOver: token.expiresAt <= now,
-              },
+              ...settingsOf(connection),
+              name: connection.assistant?.name ?? "Unbekannter Assistent",
             },
+          }))}
+          tokens={result.tokens.map((token) => ({
+            ...rowOf(token),
+            name: token.name,
+            prefix: `${token.prefix}…`,
+            limits: limitsText(token.limits),
+            settings: settingsOf(token),
           }))}
         />
       ) : (
