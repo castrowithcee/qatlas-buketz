@@ -2,10 +2,26 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import tailwind from "@tailwindcss/postcss";
 import { test as base, type Page } from "@playwright/test";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import postcss from "postcss";
 
 const ADDRESS = "https://component.test/";
+
+/** There is no server on the page. Its actions are never called, but components import them. */
+const withoutServer: Plugin = {
+  name: "without-server",
+  setup: ({ onLoad }) =>
+    onLoad({ filter: /\/src\/app\/.*\.tsx?$/ }, ({ path: file }) => {
+      const source = readFileSync(file, "utf8");
+      if (!source.startsWith('"use server"')) return;
+      const names = source.matchAll(/^export async function (\w+)/gm);
+      return {
+        contents: [...names]
+          .map(([, name]) => `export async function ${name}() {}`)
+          .join("\n"),
+      };
+    }),
+};
 
 /** Tests a component on a page of its own, whose script is `entry`. Needs neither the app nor an account. */
 export const componentTest = (
@@ -24,6 +40,8 @@ export const componentTest = (
             jsx: "automatic",
             define: { "process.env.NODE_ENV": '"production"' },
             write: false,
+            loader: { ".svg": "dataurl" },
+            plugins: [withoutServer],
           }),
           postcss([tailwind()]).process(readFileSync(css, "utf8"), {
             from: css,

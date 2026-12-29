@@ -158,7 +158,7 @@ export type AuditContent = {
    *
    * Of settings only what changed, before empty when none of it had a value to tell, and of a
    * webhook or rule all of it where the other side is null: workspace {name, trashDays, historyDays, chatDays
-   * (null: unlimited), chatDaysFrom (from when on a shorter one counts), publicShares, publicApps, boardGuests, botProtection, symbolIcon,
+   * (null: unlimited), chatDaysFrom (from when on a shorter one counts), publicShares, publicApps, boardGuests, blockedAssistants, botProtection, symbolIcon,
    * symbolColor}, places {name, archived, code, hidesShortIds, historyAccess,
    * sharing, protection, timeZone}, app {botProtection, alwaysAtSignIn}, webhook {host, events,
    * allTables, paused}, automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
