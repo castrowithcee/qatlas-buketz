@@ -205,7 +205,7 @@ REVOKE EXECUTE ON FUNCTION app.show_direct_chat(uuid, uuid) FROM PUBLIC;
 -- The direct conversation of the acting account with somebody, a new one when there is none. Null when it can neither
 -- write to that person nor reads one with it already, whatever the reason. The answer does not tell whether the other one
 -- has opened it before.
-CREATE FUNCTION app.open_direct_chat(ws uuid, person uuid) RETURNS uuid
+CREATE FUNCTION app.open_direct_chat(ws uuid, whom uuid) RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
@@ -214,26 +214,26 @@ DECLARE
   channel uuid;
 BEGIN
   SELECT m.channel_id INTO channel FROM app.chat_direct_member m
-   WHERE m.user_id = me AND m.workspace_id = ws AND m.other_id = person
+   WHERE m.user_id = me AND m.workspace_id = ws AND m.other_id = whom
      AND m.channel_id IN (SELECT app.readable_chat_channels());
   IF FOUND THEN
     RETURN channel;
   END IF;
   -- So that neither of them leaves the workspace meanwhile.
   PERFORM 1 FROM app.workspace_member wm
-    WHERE wm.workspace_id = ws AND wm.user_id IN (me, person) ORDER BY wm.user_id FOR KEY SHARE;
-  IF NOT EXISTS (SELECT 1 FROM app.direct_chat_people(ws, ARRAY[person])) THEN
+    WHERE wm.workspace_id = ws AND wm.user_id IN (me, whom) ORDER BY wm.user_id FOR KEY SHARE;
+  IF NOT EXISTS (SELECT 1 FROM app.direct_chat_people(ws, ARRAY[whom])) THEN
     RETURN NULL;
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended(
-    'direct-chat:' || ws || ' ' || LEAST(me, person) || ' ' || GREATEST(me, person), 0));
+    'direct-chat:' || ws || ' ' || LEAST(me, whom) || ' ' || GREATEST(me, whom), 0));
   -- A statement of its own sees what the other one did who held it before.
   SELECT m.channel_id INTO channel FROM app.chat_direct_member m
-   WHERE m.user_id = me AND m.workspace_id = ws AND m.other_id = person;
+   WHERE m.user_id = me AND m.workspace_id = ws AND m.other_id = whom;
   IF NOT FOUND THEN
     INSERT INTO app.chat_channel (workspace_id, kind) VALUES (ws, 'direct') RETURNING id INTO channel;
     INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id)
-      VALUES (channel, ws, me, person), (channel, ws, person, me);
+      VALUES (channel, ws, me, whom), (channel, ws, whom, me);
   END IF;
   PERFORM app.show_direct_chat(channel, me);
   RETURN channel;
