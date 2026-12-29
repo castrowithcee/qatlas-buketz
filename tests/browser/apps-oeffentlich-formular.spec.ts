@@ -113,6 +113,8 @@ for (const width of [1280, 375]) {
       sheet.getByRole("combobox", { name: "App" }),
       "Weinprobe",
     );
+    // On a phone the sheet moves once more when they are counted.
+    await expect(sheet).toContainText("2 Einträge kommen in den Papierkorb.");
     await chooseOption(
       sheet.getByRole("combobox", { name: "Zeitraum" }),
       "Letzte Stunde",
