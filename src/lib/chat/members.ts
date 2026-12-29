@@ -188,7 +188,7 @@ export function inviteToChatChannel(
         `SELECT m.user_id IS NOT NULL AS joined
            FROM workspace_member wm
            LEFT JOIN chat_channel_member m ON m.channel_id = $3 AND m.user_id = wm.user_id
-          WHERE wm.workspace_id = $1 AND wm.user_id = $2`,
+          WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND NOT app.is_agent_account(wm.user_id)`,
         [workspaceId, userId, channelId],
       );
       if (!found.rows[0]) return { status: "not_workspace_member" };

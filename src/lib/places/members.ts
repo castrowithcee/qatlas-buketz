@@ -18,6 +18,9 @@ import {
  * enforces it with a composite foreign key). Changes serialize per place; the database keeps the
  * last manager of a place, under the same lock.
  *
+ * An agent of the workspace (src/lib/agents) gets a role like everybody else, by the account it acts as, but never
+ * through a token and never in a personal area.
+ *
  * The lists also name who has a role only through a group (src/lib/groups). Every change here
  * concerns the membership of its own alone.
  *
@@ -45,7 +48,7 @@ export type PlaceMemberGroup = {
 export type PlaceMember = {
   userId: string;
   name: string;
-  /** Empty unless the actor manages the place: addresses are not shown to every member. */
+  /** Empty unless the actor manages the place: addresses are not shown to every member. An agent has none. */
   email: string;
   /** The strongest role, own or through a group: the one that counts. */
   roleId: string;
@@ -130,7 +133,7 @@ export function listPlaceMembers(
     );
     const members = await client.query<PlaceMember>(
       `SELECT ${MEMBER_COLUMNS},
-              CASE WHEN $2::boolean THEN u.email ELSE '' END AS email
+              CASE WHEN $2::boolean AND NOT u.is_agent THEN u.email ELSE '' END AS email
          ${MEMBERS_SQL}
         ORDER BY lower(u.name), lower(u.email), u.id`,
       [placeId, canManage],
@@ -150,7 +153,7 @@ export type PlaceMemberCursor = { name: string; id: string };
 
 export type PlaceMemberPage = {
   items: (Omit<PlaceMember, "email"> & {
-    /** Null unless a signed-in person manages the place. */
+    /** Null unless a signed-in person manages the place, and for an agent, which has none. */
     email: string | null;
   })[];
   /** Where the next page starts; null on the last page. */
@@ -181,7 +184,7 @@ export function listPlaceMembersPage(
       PlaceMemberPage["items"][number] & { sortName: string }
     >(
       `SELECT ${MEMBER_COLUMNS}, lower(u.name) AS "sortName",
-              CASE WHEN $2::boolean THEN u.email END AS email
+              CASE WHEN $2::boolean AND NOT u.is_agent THEN u.email END AS email
          ${MEMBERS_SQL}
           AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
         ORDER BY lower(u.name), u.id
@@ -350,12 +353,19 @@ export function addPlaceMember(
       [input.roleId, placeId],
     );
     if (role.rowCount === 0) return { status: "invalid_role" as const };
-    const member = await client.query(
-      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
-      [workspaceId, input.userId],
+    const member = await client.query<{ agent: boolean; private: boolean }>(
+      `SELECT app.is_agent_account(wm.user_id) AS agent, pl.kind = 'personal' OR pl.area_id IS NOT NULL AS private
+         FROM workspace_member wm JOIN place pl ON pl.id = $3
+        WHERE wm.workspace_id = $1 AND wm.user_id = $2`,
+      [workspaceId, input.userId, placeId],
     );
-    if (member.rowCount === 0)
-      return { status: "not_workspace_member" as const };
+    if (!member.rows[0]) return { status: "not_workspace_member" as const };
+    if (member.rows[0].agent) {
+      if (member.rows[0].private) {
+        return { status: "not_workspace_member" as const };
+      }
+      if (actor.tokenId !== undefined) return { status: "forbidden" as const };
+    }
     const owner = await client.query(
       "SELECT 1 WHERE app.area_owner($1) = $2::uuid",
       [placeId, input.userId],
@@ -439,11 +449,14 @@ async function changeMember(
         return { status: "invalid_role" as const };
       }
     }
-    const member = await client.query(
-      "SELECT 1 FROM place_member WHERE place_id = $1 AND user_id = $2",
+    const member = await client.query<{ agent: boolean }>(
+      "SELECT app.is_agent_account(user_id) AS agent FROM place_member WHERE place_id = $1 AND user_id = $2",
       [placeId, userId],
     );
-    if (member.rowCount === 0) return { status: "unknown_member" as const };
+    if (!member.rows[0]) return { status: "unknown_member" as const };
+    if (member.rows[0].agent && actor.tokenId !== undefined) {
+      return { status: "forbidden" as const };
+    }
     if (roleId === null) {
       await client.query(
         "DELETE FROM place_member WHERE place_id = $1 AND user_id = $2",

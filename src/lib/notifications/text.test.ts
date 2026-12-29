@@ -34,6 +34,7 @@ const item = (
   deadlines: null,
   domain: null,
   publicApp: null,
+  workspaceAgent: null,
   alert: null,
   inspection: {
     id: "i",
@@ -206,6 +207,18 @@ it("says which public app soon takes nothing more and leads to the apps of its b
   };
   expect(notificationText(near)).toContain("„Weinprobe“ nimmt heute bald");
   expect(notificationTarget(near)).toBe("/workspaces/w/bases/b/apps");
+});
+
+it("says which agent of the workspace nobody is responsible for any more", () => {
+  const unattended: Notification = {
+    ...item({}, null),
+    event: "agent_unattended",
+    events: ["agent_unattended"],
+    inspection: null,
+    workspaceAgent: { id: "a", name: "Martina" },
+  };
+  expect(notificationText(unattended)).toContain("„Martina“");
+  expect(notificationTarget(unattended)).toBe("/workspaces/w/mitglieder");
 });
 
 describe("a notification about much in a short time", () => {

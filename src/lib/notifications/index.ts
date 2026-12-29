@@ -90,6 +90,8 @@ export type Notification = {
   domain: { hostname: string } | null;
   /** Only of a public app that will soon take no more entries. */
   publicApp: { id: string; name: string; baseId: string } | null;
+  /** Only of an agent of the workspace that nobody is responsible for any more. */
+  workspaceAgent: { id: string; name: string } | null;
   /** Only of an alert of the audit log: the last one of this actor and action that no owner has checked. */
   alert: NotifiedAlert | null;
   /** The day of the last event in UTC. */
@@ -165,7 +167,7 @@ export function listNotifications(
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.audit_series IS NOT NULL THEN ${ALERT_ACTOR}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
-                   WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
+                   WHEN COALESCE(n.public_domain_id, n.public_app_id, n.agent_id) IS NOT NULL THEN NULL
                    WHEN n.event IN ('deadline_near', 'deadline_overdue') THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
@@ -174,6 +176,7 @@ export function listNotifications(
               COALESCE(CASE WHEN pl.kind = 'teamspace' THEN pl.id END, ps.teamspace_id) AS "teamspaceId",
               CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
               CASE WHEN pa.id IS NOT NULL THEN json_build_object('id', pa.id, 'name', pa.name, 'baseId', pa.base_id) END AS "publicApp",
+              CASE WHEN wa.id IS NOT NULL THEN json_build_object('id', wa.id, 'name', wa.name) END AS "workspaceAgent",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle",
               ${shortIdSql("t.id")} AS "taskShortId", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
@@ -222,6 +225,7 @@ export function listNotifications(
          LEFT JOIN public_domain pd ON pd.id = n.public_domain_id
          LEFT JOIN public_share ps ON ps.id = pd.share_id
          LEFT JOIN base_app pa ON pa.id = n.public_app_id
+         LEFT JOIN agent wa ON wa.id = n.agent_id
          LEFT JOIN base_comment bc ON bc.id = n.base_comment_id
          LEFT JOIN base_entry e ON e.id = n.base_entry_id
          LEFT JOIN base b ON b.id = e.base_id

@@ -45,13 +45,16 @@ export const DOMAIN_EVENTS = ["domain_lost", "domain_ended"] as const;
 export const PUBLIC_APP_EVENTS = ["app_limit"] as const;
 /** The same for much that somebody deleted, moved or exported in a short time. For the owners of the workspace. */
 export const AUDIT_EVENTS = ["mass_action"] as const;
+/** The same for an agent of the workspace whose responsible person has left. For the owners of the workspace. */
+export const AGENT_EVENTS = ["agent_unattended"] as const;
 export type ToldEvent =
   | NotificationEvent
   | (typeof INSPECTION_EVENTS)[number]
   | (typeof WORKSPACE_EVENTS)[number]
   | (typeof DOMAIN_EVENTS)[number]
   | (typeof PUBLIC_APP_EVENTS)[number]
-  | (typeof AUDIT_EVENTS)[number];
+  | (typeof AUDIT_EVENTS)[number]
+  | (typeof AGENT_EVENTS)[number];
 
 /** Where an account wants to hear of an event. The defaults are in app.notification_default. */
 export type NotificationSetting<Event = NotificationEvent> = {

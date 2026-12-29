@@ -5,6 +5,7 @@ import {
   commentPath,
   HOME_PATH,
   inspectionPath,
+  workspaceMembersPath,
   LAST_COMMENT,
   myTasksPath,
   NOTIFICATION_PARAM,
@@ -222,6 +223,9 @@ export function notificationText(
   if (item.publicApp) {
     return `Die öffentliche App „${item.publicApp.name}“ nimmt heute bald keine Einträge mehr an, weil die Tagesgrenze fast erreicht ist`;
   }
+  if (item.workspaceAgent) {
+    return `Die verantwortliche Person des Agents „${item.workspaceAgent.name}“ ist nicht mehr im Workspace. Er arbeitet weiter, bis du etwas änderst`;
+  }
   if (item.inspection) {
     return inspectionText(item.inspection, item.actor !== null, timeZone);
   }
@@ -289,6 +293,7 @@ export function notificationTarget(item: Notification): string {
   }
   if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
   if (item.publicApp) return baseAppsPath(workspaceId, item.publicApp.baseId);
+  if (item.workspaceAgent) return workspaceMembersPath(workspaceId);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
   // Nothing of a deleted one opens.
   if (item.event === "workspace_deleted") return HOME_PATH;

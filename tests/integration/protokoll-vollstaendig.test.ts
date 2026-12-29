@@ -74,6 +74,15 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "chat_channel_member",
   ),
   ...because(
+    "told with the membership, the roles and the tokens of the agent",
+    "agent",
+  ),
+  ...because(
+    "whom one can choose there, which gives no right",
+    "project_agent",
+  ),
+  ...because("an answer that is kept for a day", "idempotency_key"),
+  ...because(
     "what is said in a channel is nobody's business outside of it",
     "chat_message chat_head",
   ),

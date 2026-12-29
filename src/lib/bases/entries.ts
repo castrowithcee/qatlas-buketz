@@ -217,7 +217,7 @@ export async function loadRules(
     }
   }
   const accounts = await client.query<{ id: string }>(
-    "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = ANY ($2::uuid[])",
+    "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = ANY ($2::uuid[]) AND NOT app.is_agent_account(user_id)",
     [
       workspaceId,
       [...named].filter((id) => typeof id === "string" && UUID.test(id)),

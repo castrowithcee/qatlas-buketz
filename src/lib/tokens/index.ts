@@ -19,7 +19,8 @@ import {
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
- * API tokens of an account, each of one of its agents (src/lib/agents). Creating, listing, changing and
+ * API tokens of an account, each of one of its agents (src/lib/agents). Those of the agents of a workspace are in
+ * src/lib/agents/workspace-tokens.ts. Creating, listing, changing and
  * revoking them is account management: only a signed-in human may do it, never a token, so an agent
  * cannot widen its own access. Every operation here takes the request headers and accepts a session
  * cookie only. A Bearer header is rejected even when a cookie comes along.
@@ -95,7 +96,7 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "exclud
     'personal', ${scopedPlaces("personal", "pl.kind = 'personal'", "app.personal_name(p.id)")}
   ) END AS scope`;
 
-const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
+export const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
   t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", t.version,
   json_build_object('requests', t.request_limit, 'changes', t.change_limit,
@@ -145,7 +146,7 @@ const PERSONAL_MARK = `, 'personal',
                 (SELECT pl.area_id IS NOT NULL FROM place pl WHERE pl.id = p.id)`;
 
 // Filters by membership: an instance admin may read every workspace row.
-async function selectScopeOptions(
+export async function selectScopeOptions(
   client: PoolClient,
   accountId: string,
 ): Promise<ScopeOption[]> {
@@ -209,13 +210,13 @@ export type CreateApiTokenInput = TokenInput & {
   agentId?: string;
 };
 
-type InputRefusal =
+export type InputRefusal =
   | { status: "invalid_name" }
   /** Names those that are wrong. */
   | { status: "invalid_limits"; limits: string[] };
 
-function readInput(
-  input: TokenInput,
+export function readInput(
+  input: Pick<TokenInput, "name" | "limits">,
 ): { ok: true; name: string; limits: TokenLimits } | InputRefusal {
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
@@ -230,7 +231,7 @@ function readInput(
 }
 
 /** False once a new password has ended the session while this waited for lockAccountTokens. */
-async function isStillSignedIn(
+export async function isStillSignedIn(
   client: PoolClient,
   session: Session,
 ): Promise<boolean> {
