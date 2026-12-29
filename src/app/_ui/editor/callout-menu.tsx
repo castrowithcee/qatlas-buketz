@@ -16,11 +16,12 @@ import { applyChange } from "./change";
 import { EntryLabel } from "./entry-label";
 import { useEditorValue } from "./use-editor";
 
-const ICON = "aside[data-block=callout] > button[data-part=icon]";
+const ICON_PART = "button[data-part=icon]";
+const ICON = `aside[data-block=callout] > ${ICON_PART}`;
 
 /** The menu behind the icon of a callout. It leaves the cursor where it is. */
 export function CalloutMenu({ editor }: { editor: Editor }) {
-  const [icon, setIcon] = useState<HTMLElement | null>(null);
+  const [id, setId] = useState<string | null>(null);
   useEffect(() => {
     const { view } = editor;
     const { dom } = view;
@@ -36,7 +37,7 @@ export function CalloutMenu({ editor }: { editor: Editor }) {
     };
     const open = (event: Event) => {
       const found = iconOf(event);
-      if (found) setIcon(found);
+      if (found) setId(idAt(view, found));
     };
     dom.addEventListener("mousedown", keep, true);
     dom.addEventListener("keydown", keep, true);
@@ -48,46 +49,55 @@ export function CalloutMenu({ editor }: { editor: Editor }) {
     };
   }, [editor]);
   return (
-    icon && (
+    id && (
       <OpenCalloutMenu
+        key={id}
         editor={editor}
-        icon={icon}
-        onDone={() => setIcon(null)}
+        id={id}
+        onDone={() => setId(null)}
       />
     )
   );
 }
 
-/** The callout of this icon, wherever it has moved to. */
+/** The callout with this id, wherever it has moved to. Its elements are new ones as soon as somebody changes it. */
 const calloutOf =
-  (view: EditorView, icon: HTMLElement): FindBlocks =>
+  (id: string): FindBlocks =>
   ({ doc }) => {
-    const content = icon.parentElement?.querySelector(
-      ":scope > [data-content]",
-    );
-    if (!content?.isConnected) return null;
-    const pos = view.posAtDOM(content, 0) - 1;
-    const node = doc.nodeAt(pos);
-    return node?.type.name === "callout"
-      ? blocksBetween(doc, pos, pos + node.nodeSize)
-      : null;
+    let found: ReturnType<FindBlocks> = null;
+    doc.descendants((node, pos) => {
+      if (!found && node.type.name === "callout" && node.attrs.id === id) {
+        found = blocksBetween(doc, pos, pos + node.nodeSize);
+      }
+      return !found && !node.isTextblock;
+    });
+    return found;
   };
+
+/** Of the callout around this icon. */
+function idAt(view: EditorView, icon: HTMLElement): string | null {
+  const content = icon.parentElement!.querySelector(":scope > [data-content]")!;
+  const id = view.state.doc.resolve(view.posAtDOM(content, 0)).parent.attrs.id;
+  return typeof id === "string" ? id : null;
+}
 
 function OpenCalloutMenu({
   editor,
-  icon,
+  id,
   onDone,
 }: {
   editor: Editor;
-  icon: HTMLElement;
+  id: string;
   onDone: () => void;
 }) {
   const { view } = editor;
   const popover = useRef<HTMLDivElement>(null);
   const [isColor, setColor] = useState(false);
   const state = useEditorValue(editor, (it) => it);
-  const find = calloutOf(view, icon);
-  const callout = find(state)?.parent.maybeChild(find(state)!.startIndex);
+  const find = calloutOf(id);
+  const blocks = find(state);
+  const callout = blocks?.parent.child(blocks.startIndex);
+  const isGone = !callout;
 
   function leave() {
     onDone();
@@ -98,6 +108,10 @@ function OpenCalloutMenu({
     popover.current!.showPopover();
     focusMenu(popover.current!);
   }, []);
+  // Somebody else has removed it.
+  useEffect(() => {
+    if (isGone) popover.current!.hidePopover();
+  }, [isGone]);
 
   const entries: MenuEntry[] = !callout
     ? []
@@ -132,7 +146,11 @@ function OpenCalloutMenu({
       ref={popover}
       label={isColor ? "Farbe des Hinweises" : "Art des Hinweises"}
       items={items}
-      anchor={() => icon.getBoundingClientRect()}
+      anchor={() => {
+        const dom = blocks && view.nodeDOM(blocks.start);
+        const icon = dom instanceof HTMLElement && dom.querySelector(ICON_PART);
+        return (icon || view.dom).getBoundingClientRect();
+      }}
       onSelect={({ id }) => {
         if (id === "color" || id === "back") return setColor(id === "color");
         const change = entries.find((it) => it.id === id)?.change;

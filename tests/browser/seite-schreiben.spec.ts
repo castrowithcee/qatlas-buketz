@@ -382,7 +382,8 @@ test.describe("on a phone", () => {
     const { path, markdown } = await addPage(page, member, "Eins.\n\nZwei.");
     await page.goto(path);
     const bar = page.getByRole("toolbar", { name: "Seite bearbeiten" });
-    const tool = (name: string) => bar.getByRole("button", { name });
+    const tool = (name: string) =>
+      bar.getByRole("button", { name, exact: true });
     await expect(field(page)).toContainText("Zwei.");
     await expect(bar).toBeHidden();
     await field(page).getByText("Zwei.").tap();

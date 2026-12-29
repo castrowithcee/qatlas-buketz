@@ -197,6 +197,19 @@ describe("the icon of a callout", () => {
   });
 });
 
+it("keeps the menu of a callout that somebody else changes", () => {
+  const editor = open(block("callout", "callout", { kind: "note" }, p("Text")));
+  act(() => {
+    fireEvent.click(
+      screen.getByRole("button", { name: /Art und Farbe ändern/ }),
+    );
+  });
+  const { view } = editor;
+  act(() => view.dispatch(view.state.tr.setNodeAttribute(0, "icon", "🚀")));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Kritisch" }));
+  expect(editor.outline()).toBe('callout[kind=danger,icon=🚀](p("Text"))');
+});
+
 describe("the menu of a block", () => {
   const choose = (name: string) =>
     fireEvent.click(
