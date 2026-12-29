@@ -114,7 +114,9 @@ export type DeleteChatChannelResult =
         | "not_found"
         | "forbidden"
         /** The one that everybody is in is never deleted. */
-        | "general";
+        | "general"
+        /** It is deleted with its place, which can also switch it off. */
+        | "of_place";
     }
   | VersionConflict;
 
@@ -132,6 +134,7 @@ export function deleteChatChannel(
     async (client, channel) => {
       if (!channel.canManage) return { status: "forbidden" };
       if (channel.general) return { status: "general" };
+      if (channel.place) return { status: "of_place" };
       const conflict = versionConflict(channel, version);
       if (conflict) return conflict;
       // Also tells everybody who read it.

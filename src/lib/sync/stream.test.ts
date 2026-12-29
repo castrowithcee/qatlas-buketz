@@ -96,6 +96,7 @@ const readState = (channelId: string) => ({
   readPosition: readUpTo[channelId] ?? 0,
   lastPosition: written[channelId]!.length,
   unread: 0,
+  hidden: false,
 });
 /** How far it has read in threads, all of them in the last seconds. */
 let threadsRead: Record<string, number>;

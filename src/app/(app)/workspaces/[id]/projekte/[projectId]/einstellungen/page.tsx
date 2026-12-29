@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
 import { DeleteSetting } from "@/app/_ui/delete-place";
+import { PlaceChatSetting } from "@/app/_ui/chat/place-chat-setting";
 import { linksText } from "@/app/_ui/link-text";
 import {
   LinksSetting,
@@ -17,6 +18,7 @@ import {
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
 } from "@/lib/projects";
+import { getPlaceChat } from "@/lib/chat";
 import { targetsInTexts } from "@/lib/pages/content-titles";
 import { readProjectTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../aufgaben/markdown";
@@ -70,9 +72,10 @@ export default async function ProjectSettingsPage({
       </section>
     );
   }
-  const [workspace, leads] = await Promise.all([
+  const [workspace, leads, chat] = await Promise.all([
     getWorkspaceCatalogs(actor, id),
     listProjectLeadCandidates(actor, projectId),
+    getPlaceChat(actor, { kind: "project", id: projectId }),
   ]);
   const place = {
     accountId: actor.accountId,
@@ -198,6 +201,15 @@ export default async function ProjectSettingsPage({
           }}
         />
       </section>
+      {chat?.canSwitch && (
+        <PlaceChatSetting
+          workspaceId={id}
+          place={place.place}
+          archived={project.archived}
+          on={chat.channel !== null}
+          wasOn={chat.switchedOff !== null}
+        />
+      )}
       <section className="flex flex-col gap-2.5">
         <h2 className={heading}>Projekt abschließen</h2>
         <ArchiveSetting

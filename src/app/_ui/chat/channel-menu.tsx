@@ -28,13 +28,23 @@ export function ChannelMenu({
   onProblem: (text: string | null) => void;
 }) {
   const [open, setOpen] = useState<Open>(null);
-  const { id, kind, general, archived, joined, canManage } = channel;
+  const { id, kind, general, archived, joined, canManage, hidden } = channel;
+  // Its members, archive and end follow from the place.
+  const isPlace = kind === "place";
   const items: MenuItem[] = [
     ...(canManage
       ? [{ id: "settings", label: "Einstellungen", icon: "settings" as const }]
       : []),
-    { id: "members", label: "Mitglieder", icon: "users" },
-    ...(canManage && !general
+    ...(isPlace
+      ? [
+          {
+            id: "hide",
+            label: hidden ? "Einblenden" : "Ausblenden",
+            icon: hidden ? ("eye" as const) : ("eyeOff" as const),
+          },
+        ]
+      : [{ id: "members", label: "Mitglieder", icon: "users" as const }]),
+    ...(canManage && !general && !isPlace
       ? [
           {
             id: "archive",
@@ -43,10 +53,10 @@ export function ChannelMenu({
           },
         ]
       : []),
-    ...(joined && !general
+    ...(joined && !general && !isPlace
       ? [{ id: "leave", label: "Verlassen", icon: "signOut" as const }]
       : []),
-    ...(canManage && !general
+    ...(canManage && !general && !isPlace
       ? [
           {
             id: "delete",
@@ -81,6 +91,13 @@ export function ChannelMenu({
   }
 
   async function select(picked: string) {
+    if (picked === "hide") {
+      await change(async () => {
+        await chat.api.hide(id, !hidden);
+        chat.show({ ...channel, hidden: !hidden });
+      });
+      return;
+    }
     if (picked !== "archive") return setOpen(picked as Open);
     await change(async () =>
       chat.show(
