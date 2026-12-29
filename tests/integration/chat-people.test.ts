@@ -93,17 +93,19 @@ beforeAll(() => {
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   const email = (n: Name) =>
     n === "agent" ? `agent:${ids[n]}` : `${n}-chatpeople-${run}@buketz.test`;
-  admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled, locked_at) VALUES
-  ${keys.map((n) => `('${ids[n]}', '${names[n]}', '${email(n)}', true, true, ${n === "locked" ? "now()" : "NULL"})`).join(",")};
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled, locked_at, is_agent) VALUES
+  ${keys.map((n) => `('${ids[n]}', '${names[n]}', '${email(n)}', ${n !== "agent"}, ${n !== "agent"}, ${n === "locked" ? "now()" : "NULL"}, ${n === "agent"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('x', 'x', '${ids.owner}', true);
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'ChatPeople 1 ${run}'), ('${ws.other}', 'ChatPeople 2 ${run}'), ('${ws.large}', 'ChatPeople 3 ${run}');
+INSERT INTO app.agent (user_id, workspace_id, name) VALUES ('${ids.agent}', '${ws.own}', '${names.agent}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
     member(ws.own, "owner", "owner"),
-    ...(["anna", "ben", "cara", "locked", "agent"] as const).map((n) =>
+    ...(["anna", "ben", "cara", "locked"] as const).map((n) =>
       member(ws.own, n, "member"),
     ),
     member(ws.own, "guest", "guest"),
+    member(ws.own, "agent", "guest"),
     member(ws.own, "other", "guest"),
     member(ws.other, "outsider", "owner"),
     member(ws.other, "anna", "member"),
@@ -112,6 +114,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', 'Umzug');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${project}', '${ws.own}', 'project', '${ids.anna}', ${role("project_editor")}),
+  ('${project}', '${ws.own}', 'project', '${ids.agent}', ${role("project_editor")}),
   ('${project}', '${ws.own}', 'project', '${ids.guest}', ${role("project_viewer")});
 INSERT INTO app.chat_channel (id, workspace_id, kind, name) VALUES ('${channel}', '${ws.own}', 'private', 'Runde');
 INSERT INTO app.chat_channel_member (channel_id, workspace_id, user_id, manages, invited) VALUES

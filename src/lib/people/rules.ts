@@ -50,6 +50,8 @@ export type PeopleScope =
   | { kind: "app_eyes"; appId: string }
   /** Who can take over projects or bases of a personal area. */
   | { kind: "handover"; workspaceId: string }
+  /** Who can be responsible for an agent of the workspace. */
+  | { kind: "agent_responsible"; workspaceId: string }
   /** Whom a channel can take in. */
   | { kind: "chat_channel"; workspaceId: string; channelId: string }
   /** To whom the actor can write a direct message. The last ones are those it has written with. */

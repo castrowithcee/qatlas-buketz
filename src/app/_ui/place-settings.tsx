@@ -18,6 +18,7 @@ type PlaceSetting = {
 const PLACE_SETTINGS: readonly PlaceSetting[] = [
   { title: "Allgemein", page: "" },
   { title: "Personen und Gruppen", page: "/personen" },
+  { title: "Agents", page: "/agents", only: ["project"], needs: "manage" },
   { title: "Felder", page: "/felder", only: ["project"] },
   { title: "Anweisungen", page: "/anweisungen", only: ["project"] },
   { title: "Regeln", page: "/regeln", only: ["project"], needs: "manage" },
@@ -76,8 +77,11 @@ export async function PlaceSettings({
         isBelow
         className="px-4 md:px-6"
         items={PLACE_SETTINGS.filter(
-          ({ only, needs }) =>
-            (!only || only.includes(place.kind)) && (!needs || may[needs]),
+          ({ only, needs, page }) =>
+            (!only || only.includes(place.kind)) &&
+            (!needs || may[needs]) &&
+            // No agent of the workspace reaches a personal area.
+            !(peopleOnly && page === "/agents"),
         ).map(({ title, page }) => ({
           title: peopleOnly && page === "/personen" ? "Personen" : title,
           href: placeSettingsPath(workspaceId, place, page),

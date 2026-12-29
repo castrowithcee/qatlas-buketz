@@ -43,7 +43,13 @@ import { withActingAccount } from "@/lib/db";
 import { listChanges } from "@/lib/sync";
 import { createTask } from "@/lib/tasks";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { databaseSession, isWaiting, psql, psqlSession } from "./stack";
+import {
+  baseUrl,
+  databaseSession,
+  isWaiting,
+  psql,
+  psqlSession,
+} from "./stack";
 
 // Direct conversations: who can open, read and write in one, and that nobody else learns of it.
 // Operations run against the runtime role through psql-db.ts, accounts and places are made with SQL.
@@ -207,6 +213,8 @@ const FORBIDDEN = { status: "forbidden" };
 const READ_ONLY = { status: "read_only" };
 
 beforeAll(() => {
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
@@ -231,6 +239,7 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
 });
 
 afterAll(() => {
+  vi.unstubAllEnvs();
   admin(`DELETE FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 DELETE FROM app.auth_user WHERE id IN (${list([...Object.values(ids), ...passing])});`);
 });
@@ -537,11 +546,13 @@ describe("a direct conversation", () => {
     admin(`UPDATE app.auth_user SET locked_at = now() WHERE id = '${locked}';`);
     const deleted = someone("Gelöscht");
     expect(account("delete", deleted)).toBe("deleted");
-    // As the account of an agent of the workspace looks.
-    const virtual = someone("Agent");
-    admin(
-      `UPDATE app.auth_user SET email = 'agent:' || id, email_verified = false WHERE id = '${virtual}';`,
-    );
+    // An agent of the workspace, in a project with her.
+    const virtual = randomUUID();
+    passing.push(virtual);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified, is_agent) VALUES ('${virtual}', 'Agent', 'agent:${virtual}', false, true);
+INSERT INTO app.agent (user_id, workspace_id, name) VALUES ('${virtual}', '${ws.own}', 'Agent ${virtual}');`);
+    join(virtual, "guest");
+    project(ids.anna, virtual);
     for (const person of [
       ids.anna,
       locked,

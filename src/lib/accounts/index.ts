@@ -7,7 +7,8 @@ export type Account = { id: string; name: string; email: string };
 export function getAccount(actor: Actor): Promise<Account | null> {
   return withActingAccount(actor, async (client) => {
     const result = await client.query<Account>(
-      "SELECT id, name, email FROM auth_user WHERE id = $1",
+      // An agent of a workspace has no address.
+      "SELECT id, name, CASE WHEN is_agent THEN '' ELSE email END AS email FROM auth_user WHERE id = $1",
       [actor.accountId],
     );
     return result.rows[0] ?? null;

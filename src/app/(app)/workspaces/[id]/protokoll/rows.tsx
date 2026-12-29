@@ -153,7 +153,7 @@ function channel({ actor, channel }: AuditLine): string | null {
     return `${way}, durch eine Regel für ${account?.name}`;
   }
   return token
-    ? `${way}, über den Agent „${token.name}“ von ${account?.name}`
+    ? `${way}, über den Agent „${token.name}“ ${account?.workspaceAgent ? "des Workspace" : `von ${account?.name}`}`
     : `${way}, angemeldet als ${account?.name}`;
 }
 

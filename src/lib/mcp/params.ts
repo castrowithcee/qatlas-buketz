@@ -25,6 +25,15 @@ export const taskFilters = {
       description:
         "Only tasks assigned to these accounts: me for that of your user, none for nobody, or an account id.",
     }),
+  agents: z
+    .array(z.enum(["me", "none"]))
+    .min(1)
+    .max(2)
+    .optional()
+    .meta({
+      description:
+        "me: only tasks that are for you, none: only those without an agent. Default both. Those for another agent never come.",
+    }),
 };
 
 const isEmpty = (value: unknown) =>

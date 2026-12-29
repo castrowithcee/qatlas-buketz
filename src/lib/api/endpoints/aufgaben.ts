@@ -142,7 +142,14 @@ export const actorSchema = z
       .nullable()
       .meta({ description: "Present name of the agent." }),
     account: z
-      .object({ id: z.uuid(), name: z.string() })
+      .object({
+        id: z.uuid(),
+        name: z.string(),
+        workspaceAgent: z.literal(true).optional().meta({
+          description:
+            "It is an agent of the workspace, which belongs to no person. tokenName is its name then.",
+        }),
+      })
       .nullable()
       .meta({ description: "A deleted account is called 'Gelöschtes Konto'." }),
   })
@@ -276,6 +283,10 @@ const taskShape = {
       account: z
         .object({ id: z.uuid(), name: z.string() })
         .meta({ description: "Whose agent it is." }),
+      workspace: z.literal(true).optional().meta({
+        description:
+          "An agent of the workspace, which belongs to no person: account is the virtual one that it acts as.",
+      }),
     })
     .nullable()
     .meta({

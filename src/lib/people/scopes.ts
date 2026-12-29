@@ -40,6 +40,8 @@ export type Pool = {
   withLocked?: true;
   /** Also found by a short form of the name, see matchSql. */
   short?: true;
+  /** Also agents of the workspace: only to name what is shown anyway, never to choose or find one. */
+  withAgents?: true;
 };
 
 /** Adds a value to those of the query and gives its parameter. */
@@ -449,6 +451,16 @@ export async function resolveScope(
         return null;
       }
       return newcomers(client, actor, workspaceId, arg);
+    }
+    case "agent_responsible": {
+      const { workspaceId } = scope;
+      // Whoever manages the agents of the workspace, which is the same right as for its members.
+      if (!(await seesAddresses(client, actor, workspaceId))) return null;
+      return {
+        workspaceIds: [workspaceId],
+        accounts: everybody(workspaceId, arg),
+        email: "all",
+      };
     }
     case "chat_channel": {
       const { workspaceId, channelId } = scope;

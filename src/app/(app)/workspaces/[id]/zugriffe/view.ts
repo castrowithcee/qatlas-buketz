@@ -46,6 +46,7 @@ const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString("de-DE")} ${n === 1 ? one : many}`;
 
 export const personCount = (n: number) => count(n, "Person", "Personen");
+export const agentCount = (n: number) => count(n, "Agent", "Agents");
 export const guestCount = (n: number) => count(n, "Gast", "Gäste");
 
 /** Apps count as places, pages that are shared on their own stand beside them. */

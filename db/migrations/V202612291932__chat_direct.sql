@@ -50,8 +50,7 @@ AS $$
   WITH people AS MATERIALIZED (
     SELECT wm.user_id, EXISTS (SELECT 1 FROM app.role_permission rp WHERE rp.role_id = wm.role_id) AS is_full
       FROM app.workspace_member wm
-      -- The account of an agent has 'agent:' and its id in place of an address, which no person can have.
-      JOIN app.auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL AND u.email !~ '^agent:'
+      JOIN app.auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL AND NOT u.is_agent
      WHERE wm.workspace_id = ws AND app.acting_token() IS NULL AND app.is_workspace_member(ws)
        AND (among IS NULL OR wm.user_id = ANY (among) OR wm.user_id = app.acting_account())
   ), pair AS (

@@ -49,6 +49,7 @@ it("offers a reader what can be read, and an editor what needs the right to edit
 it("offers a manager everything the kind of place has, and marks the open one", async () => {
   const all = await tabs("project", "project.edit", "project.manage");
   expect(all).toContain("Webhooks");
+  expect(all).toContain("Agents");
   expect(document.querySelector("[aria-current]")!.textContent).toBe(
     "Aufgaben importieren",
   );

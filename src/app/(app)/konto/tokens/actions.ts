@@ -11,15 +11,13 @@ import {
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
 import { changeConnection, endConnection } from "@/lib/assistants";
-import type { TokenExpiry } from "@/lib/tokens/expiry";
 import { gainKey } from "@/lib/tokens/gains";
 import {
-  TOKEN_AREAS,
-  TOKEN_RIGHTS,
-  type AccessInput,
-  type TokenLevels,
-  type TokenRightsHeld,
-} from "@/lib/tokens/levels";
+  enteredAccess,
+  enteredExpiry,
+  enteredIn,
+  enteredLimits,
+} from "./form-values";
 import { gainText } from "./words";
 
 export type CreateTokenState =
@@ -109,32 +107,6 @@ const CONNECTION_MESSAGES: Partial<typeof SAVE_MESSAGES> = {
     "Die Verbindung wurde inzwischen geändert, deine Änderung ist nicht gespeichert. Schließe das Formular und öffne es neu, um den neuen Stand zu sehen.",
 };
 
-/** Empty: the value of the instance. */
-function enteredLimit(form: FormData, name: string): number | null {
-  const text = String(form.get(name) ?? "").trim();
-  return text === "" ? null : Number(text);
-}
-
-/** resolveAccess refuses a level that does not exist, a missing one included. */
-function enteredAccess(form: FormData): AccessInput {
-  return {
-    levels: Object.fromEntries(
-      TOKEN_AREAS.map((area) => [area, String(form.get(`level.${area}`))]),
-    ) as TokenLevels,
-    rights: Object.fromEntries(
-      TOKEN_RIGHTS.map((right) => [right, form.has(`right.${right}`)]),
-    ) as TokenRightsHeld,
-  };
-}
-
-/** Undefined: as it is, or the default of a new token. The operation refuses what is no choice. */
-function enteredExpiry(form: FormData): TokenExpiry | undefined {
-  const choice = form.get("expiry");
-  if (choice === null || choice === "keep") return undefined;
-  if (choice === "date") return { until: String(form.get("until") ?? "") };
-  return String(choice) as TokenExpiry;
-}
-
 /** What both forms send. */
 function readForm(form: FormData) {
   // The boxes stay ticked behind "all"; they are hidden then and do not count.
@@ -151,23 +123,8 @@ function readForm(form: FormData) {
     baseIds: listed("base"),
     personalIds: listed("personal"),
     excludesPersonal: form.has("excludesPersonal"),
-    limits: {
-      requests: enteredLimit(form, "requests"),
-      changes: enteredLimit(form, "changes"),
-      concurrent: enteredLimit(form, "concurrent"),
-    },
+    limits: enteredLimits(form),
   };
-}
-
-function enteredIn(form: FormData): Record<string, string[]> {
-  const entered: Record<string, string[]> = {};
-  for (const [name, value] of form) {
-    if (typeof value !== "string" || value === "" || name.startsWith("$")) {
-      continue;
-    }
-    (entered[name] ??= []).push(value);
-  }
-  return entered;
 }
 
 function refusalOf(
