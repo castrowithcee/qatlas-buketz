@@ -180,7 +180,7 @@ describe("an app in its block", () => {
     expect(await screen.findByText("App: Keine Berechtigung")).toBeTruthy();
     expect(container.innerHTML).not.toContain("Lager");
     expect(container.innerHTML).not.toContain(APP);
-    expect(onHidden).toHaveBeenCalled();
+    await waitFor(() => expect(onHidden).toHaveBeenCalled());
     app = opened();
     act(() => void nextRound());
     expect(await screen.findByText("Willkommen im Lager")).toBeTruthy();
