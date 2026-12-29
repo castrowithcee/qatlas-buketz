@@ -19,6 +19,8 @@ import {
   type PeopleScope,
 } from "@/lib/people/rules";
 import { Avatar } from "./actor";
+import { groupChoice } from "./holder-choice";
+import { Icon } from "./icons";
 import type { MenuItem } from "./menu";
 import { findOptions, type Lookup, type Option } from "./option";
 import {
@@ -34,7 +36,7 @@ export type FindPeople = (
   input: { text: string; recent: string[]; after?: PeopleCursor },
 ) => Promise<PeoplePage>;
 
-const PeopleContext = createContext<{
+export const PeopleContext = createContext<{
   accountId: string;
   find: FindPeople;
 } | null>(null);
@@ -60,7 +62,28 @@ export type PeopleChoice = {
   known?: readonly PersonName[];
   /** Can be chosen as well, but the search does not find them. */
   outside?: readonly PersonName[];
+  /** What else can be chosen, such as groups. It comes behind the people, unless they only match by it. */
+  besides?: readonly Option[];
+  /**
+   * An address that finds nobody can be chosen as it was typed, and this stands beside it. Its id is the address. What
+   * becomes of it is up to the server.
+   */
+  address?: string;
 };
+
+/** Leave for the server to judge what an address is. */
+const ADDRESS = /^[^\s@]+@[^\s@]+$/;
+
+/** Groups as what can be chosen besides people. */
+export const groupOptions = (
+  groups: readonly { id: string; name: string }[],
+): Option[] =>
+  groups.map(({ id, name }) => ({
+    id: groupChoice(id),
+    name,
+    sign: <Icon name="users" className="text-muted mx-[0.1875rem]" />,
+    group: "Gruppen",
+  }));
 
 const SEARCH_DELAY_MS = 150;
 /** So much is still to scroll when the next ones are fetched. */
@@ -192,7 +215,8 @@ export function usePeopleSearch(
   const isPending = key !== null && answer?.text !== text;
   const options = choice
     ? arranged({
-        choice,
+        // Not before the people, whose place they would take.
+        choice: answer ? choice : { ...choice, besides: [] },
         fixed,
         chosen,
         people,
@@ -224,6 +248,7 @@ export function usePeopleSearch(
       more: next && !isPending ? () => void more() : undefined,
     },
     note(id) {
+      if (ADDRESS.test(id)) noteName({ id, name: id });
       const person = people.find((one) => one.id === id);
       if (!person || !accountId) return;
       noteName(person);
@@ -235,7 +260,7 @@ export function usePeopleSearch(
 const cleaned = (text: string) => text.trim().slice(0, PEOPLE_TEXT_MAX_LENGTH);
 
 function arranged({
-  choice: { known = [], outside = [] },
+  choice: { known = [], outside = [], besides = [], address },
   fixed,
   chosen,
   people,
@@ -251,7 +276,7 @@ function arranged({
   recent: string[];
   me: string | undefined;
 }): Option[] {
-  const listed = new Set([...fixed, ...people].map(({ id }) => id));
+  const listed = new Set([...fixed, ...besides, ...people].map(({ id }) => id));
   const others = outside.filter(({ id }) => !listed.has(id));
   const named = (person: PersonName) => ({
     ...personOption(person),
@@ -263,11 +288,26 @@ function arranged({
       name.toLowerCase().startsWith(start),
     );
     const isWhole = ({ name }: Option) => name.length === text.length;
+    const found = findOptions(besides, text);
+    const wholes = found.filter(isWhole);
+    const parts = found.filter((one) => !isWhole(one));
+    // The best match is first, so without a name there nobody was found by one.
+    const isByName =
+      findOptions(
+        people.slice(0, 1).map(({ id, name }) => ({ id, name })),
+        text,
+      ).length > 0;
     return [
       ...hits.filter(isWhole),
+      ...wholes,
+      ...(isByName ? [] : parts),
       ...people.map(personOption),
+      ...(isByName ? parts : []),
       ...hits.filter((one) => !isWhole(one)),
       ...findOptions(others, text).map(named),
+      ...(address !== undefined && people.length === 0 && ADDRESS.test(text)
+        ? [{ id: text, name: text, detail: address }]
+        : []),
     ];
   }
   const isRecent = (id: string) => id !== me && recent.includes(id);
@@ -291,6 +331,7 @@ function arranged({
         }),
     })),
     ...others.filter(({ id }) => !missing.includes(id)).map(named),
+    ...besides,
   ];
 }
 

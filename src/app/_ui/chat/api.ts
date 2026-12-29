@@ -28,7 +28,6 @@ export type ChatMember = {
   external: boolean;
   manages: boolean;
 };
-export type ChatCandidate = Omit<ChatMember, "manages">;
 export type { TrashedChatChannel };
 
 export class ChatError extends Error {
@@ -173,13 +172,6 @@ export function chatApi(workspaceId: string) {
       send<null>("PATCH", member(channelId, accountId), { manages }),
     removeMember: (channelId: string, accountId: string) =>
       send<null>("DELETE", member(channelId, accountId)),
-    async candidates(channelId: string, search: string) {
-      const query = new URLSearchParams({ search });
-      const answer = await ask<{ data: ChatCandidate[] }>(
-        `${channels}/${channelId}/candidates?${query}`,
-      );
-      return answer.data;
-    },
     /** All that the account is in, sorted by name. */
     async channels(): Promise<ChatChannel[]> {
       const all: ChatChannel[] = [];

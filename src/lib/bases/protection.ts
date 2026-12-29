@@ -145,27 +145,25 @@ async function refuseManaging(
     : { status: "forbidden" };
 }
 
-/** Whom the actor can put on the list: the people and groups that may edit in the base, as far as it sees them. */
-export function listBaseEditorCandidates(
+/**
+ * The groups that the actor can put on the list: those that may edit in the base, as far as it sees them. The people are
+ * searched for, see src/lib/people.
+ */
+export function listBaseEditorGroups(
   actor: Actor,
   baseId: string,
-): Promise<{ status: "ok"; candidates: BaseEditor[] } | ProtectRefusal> {
+): Promise<{ status: "ok"; groups: BaseEditor[] } | ProtectRefusal> {
   return withActingAccount(actor, async (client) => {
     const refused = await refuseManaging(client, actor, baseId);
     if (refused) return refused;
-    const { rows } = await client.query<{
-      accounts: string[];
-      groups: string[];
-    }>(
-      `SELECT COALESCE(array_agg(user_id) FILTER (WHERE user_id IS NOT NULL), '{}') AS accounts,
-              COALESCE(array_agg(group_id) FILTER (WHERE group_id IS NOT NULL), '{}') AS groups
-         FROM app.base_editor_candidates($1)`,
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT group_id AS id FROM app.base_editor_candidates($1) WHERE group_id IS NOT NULL",
       [baseId],
     );
-    const { accounts, groups } = rows[0]!;
+    const ids = rows.map(({ id }) => id);
     return {
       status: "ok" as const,
-      candidates: await selectNames(client, accounts, groups),
+      groups: await selectNames(client, [], ids),
     };
   });
 }
@@ -181,8 +179,8 @@ const selectVersion = async (client: PoolClient, baseId: string) =>
 export type RestrictBaseResult =
   | ProtectBaseResult
   /**
-   * One of those named is not among listBaseEditorCandidates. Nothing was changed, and it is not told which
-   * one or why: the actor may not know of it.
+   * One of those named may not edit the base. Nothing was changed, and it is not told which one or why: the actor
+   * may not know of it.
    */
   | { status: "unknown_editor" }
   | { status: "too_many" };

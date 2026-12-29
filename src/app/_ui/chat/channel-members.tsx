@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { controlClass } from "../control-class";
 import { Notice } from "../form";
 import { Menu } from "../menu";
 import { findOptions } from "../option";
+import { PeopleButton } from "../people-button";
 import { Sheet } from "../sheet";
-import type { ChatCandidate, ChatChannel, ChatMember } from "./api";
+import type { ChatChannel, ChatMember } from "./api";
 import { channelProblem, memberCountText } from "./chat-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
 /** More are found with the search. */
 const LISTED = 50;
-const SEARCH_MS = 300;
 
 const LAST_MANAGER =
   "Ein privater Channel braucht eine Verwaltung. Mach zuerst jemand anderen zum Verwalter.";
@@ -68,16 +67,24 @@ export function ChannelMembers({
     <Sheet title="Mitglieder" onClose={onClose}>
       {problem && <Notice tone="error">{problem}</Notice>}
       {mayInvite && (
-        <Invite
-          chat={chat}
-          channelId={channel.id}
-          onInvite={({ id }) =>
-            act(
+        <PeopleButton
+          people={{
+            scope: {
+              kind: "chat_channel",
+              workspaceId: chat.workspaceId,
+              channelId: channel.id,
+            },
+          }}
+          icon="userPlus"
+          onPick={(id) =>
+            void act(
               chat.api.invite(channel.id, id),
               "Die Person ist schon im Channel, oder er ist archiviert.",
             )
           }
-        />
+        >
+          Person einladen
+        </PeopleButton>
       )}
       <input
         type="search"
@@ -162,81 +169,5 @@ export function ChannelMembers({
         </ConfirmSheet>
       )}
     </Sheet>
-  );
-}
-
-/** Finds somebody of the workspace who is not in the channel by typing. */
-function Invite({
-  chat,
-  channelId,
-  onInvite,
-}: {
-  chat: WorkspaceChat;
-  channelId: string;
-  onInvite: (person: ChatCandidate) => Promise<void>;
-}) {
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<{
-    of: string;
-    people: ChatCandidate[];
-    problem?: string;
-  } | null>(null);
-  const wanted = query.trim();
-  useEffect(() => {
-    if (!wanted) return;
-    let isLeft = false;
-    const timer = setTimeout(() => {
-      chat.api.candidates(channelId, wanted).then(
-        (people) => !isLeft && setFound({ of: wanted, people }),
-        (error: unknown) =>
-          !isLeft &&
-          setFound({
-            of: wanted,
-            people: [],
-            problem: channelProblem(error),
-          }),
-      );
-    }, SEARCH_MS);
-    return () => {
-      isLeft = true;
-      clearTimeout(timer);
-    };
-  }, [chat, channelId, wanted]);
-  const result = wanted && found?.of === wanted ? found : null;
-  return (
-    <div className="flex flex-col gap-1">
-      <input
-        type="search"
-        aria-label="Person einladen"
-        placeholder="Person einladen: Namen tippen"
-        autoComplete="off"
-        value={query}
-        className={controlClass}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {result && (
-        <ul aria-label="Gefundene Personen">
-          {result.people.map((person) => (
-            <li key={person.id}>
-              <Button
-                look="quiet"
-                icon="plus"
-                className="w-full justify-start!"
-                onClick={() => {
-                  setQuery("");
-                  void onInvite(person);
-                }}
-              >
-                {`${person.name}${person.external ? ", Gast" : ""} einladen`}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p role="status" className="text-muted text-sm empty:hidden">
-        {result?.problem ??
-          (result?.people.length === 0 ? "Niemand gefunden." : "")}
-      </p>
-    </div>
   );
 }

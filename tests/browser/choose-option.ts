@@ -80,3 +80,20 @@ export async function typePerson(
   await expect(control).toBeFocused();
   await expect(control).toContainText(name);
 }
+
+/**
+ * Adds a person or group from the list that a button opens, or an address that nobody has. By keyboard alone. `typed` has
+ * to find that one first.
+ */
+export async function addPerson(button: Locator, typed: string) {
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.focus();
+  const { keyboard } = button.page();
+  await keyboard.press("Enter");
+  const list = await listOf(button);
+  await expect(list.getByRole("searchbox")).toBeFocused();
+  await keyboard.type(typed);
+  // It waits for the first hit.
+  await keyboard.press("Enter");
+  await expect(list).toBeHidden();
+}

@@ -6,6 +6,7 @@ import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/auf
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { INVITATION_DAYS } from "@/lib/invitations";
+import { checkPeople } from "@/lib/people";
 import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import {
   changeShare,
@@ -22,8 +23,10 @@ import {
 import {
   AMBIGUOUS_GROUP,
   INVITE_REFUSED,
+  UNKNOWN_CHOICE,
   UNKNOWN_GROUP_NAME,
 } from "./invite-text";
+import { readHolder } from "./holder-choice";
 import type { SharingAnswer } from "./share-parts";
 
 // The shares of a page, for its sheet. Nothing here refreshes: no view shows them.
@@ -32,8 +35,8 @@ export type ShareList = Omit<
   Extract<ListPageSharesResult, { status: "ok" }>,
   "status"
 > & {
-  /** Names of the groups that have no share of the page yet. */
-  groups: string[];
+  /** The groups that have no share of the page yet. */
+  groups: { id: string; name: string }[];
 };
 export type ShareAnswer = SharingAnswer<ShareList>;
 
@@ -52,7 +55,7 @@ async function read(actor: Actor, pageId: string): Promise<ShareList | null> {
     roles: shares.roles,
     takesGroups: shares.takesGroups,
     canInvite: shares.canInvite,
-    groups: groups.map(({ name }) => name),
+    groups: groups.map(({ id, name }) => ({ id, name })),
   };
 }
 
@@ -94,13 +97,13 @@ const REFUSED: Record<
 
 const INPUT = z.object({
   pageId: z.guid(),
-  /** An address or the name of a group. */
+  /** Who was chosen, see HolderChoice. As text an address or the name of a group. */
   who: z.string().max(500),
   roleId: z.guid(),
   subpages: z.boolean(),
 });
 
-/** Shares with a group by its name or a person by the address, whom it invites if nobody has it. */
+/** Shares with the group or person that was chosen, or with whoever has the address, and invites if nobody has it. */
 export async function sharePageAction(
   input: z.infer<typeof INPUT>,
 ): Promise<ShareAnswer> {
@@ -109,14 +112,17 @@ export async function sharePageAction(
   const parsed = INPUT.safeParse(input);
   if (!parsed.success) return invalid;
   const { pageId, roleId, subpages } = parsed.data;
-  const who = parsed.data.who.trim();
+  const chosen = readHolder(parsed.data.who);
+  const who = chosen.kind === "typed" ? chosen.text : "";
   const say = (tone: ShareAnswer["tone"], message: string) =>
     answer(actor, pageId, tone, message);
 
   const candidates = await listShareGroupCandidates(actor, pageId);
   if (!candidates) return say("error", PAGE_GONE);
-  const [group, another] = candidates.filter(
-    ({ name }) => name.toLowerCase() === who.toLowerCase(),
+  const [group, another] = candidates.filter(({ id, name }) =>
+    chosen.kind === "group"
+      ? id === chosen.id
+      : who !== "" && name.toLowerCase() === who.toLowerCase(),
   );
   // Names are not unique, and the wrong group must not get access.
   if (another) return say("error", AMBIGUOUS_GROUP);
@@ -132,14 +138,25 @@ export async function sharePageAction(
         )
       : say("error", REFUSED[result.status]);
   }
-  if (!who.includes("@")) {
+  if (chosen.kind === "group") return say("error", UNKNOWN_CHOICE);
+  if (chosen.kind === "typed" && !who.includes("@")) {
     return say(
       "error",
       candidates.length > 0 ? UNKNOWN_GROUP_NAME : REFUSED.invalid_email,
     );
   }
 
-  const found = await findShareCandidate(actor, pageId, who);
+  // Only whom a search finds: otherwise an id would tell a name.
+  const [person] =
+    chosen.kind === "user"
+      ? await checkPeople(actor, { kind: "page_share", pageId }, [chosen.id])
+      : [];
+  if (chosen.kind === "user" && !person) return say("error", UNKNOWN_CHOICE);
+  const found = await findShareCandidate(
+    actor,
+    pageId,
+    person ? { accountId: person.id } : who,
+  );
   if (found.status !== "ok" && found.status !== "not_workspace_member") {
     return say("error", REFUSED[found.status]);
   }

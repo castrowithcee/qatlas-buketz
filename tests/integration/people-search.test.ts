@@ -607,6 +607,15 @@ describe("the list of the members", () => {
     expect(names(await list({ groupId: group.editors }))).toEqual(
       ["both", "grouped", "twice"].sort(),
     );
+    // A role of the list is offered as a filter, also one that the acting account cannot give.
+    const { allRoles, roles, members } = await list({ limit: 200 });
+    const offered = allRoles.map(({ id }) => id);
+    expect(offered).toEqual(
+      expect.arrayContaining([
+        ...members.map((member) => member.roleId),
+        ...roles.map(({ id }) => id),
+      ]),
+    );
     const both = await list({
       groupId: group.editors,
       roleId: roleId("member"),

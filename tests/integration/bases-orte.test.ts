@@ -21,7 +21,7 @@ import {
   listNewPlaceGroups,
   listPlaceGroups,
 } from "@/lib/groups";
-import { listPlaceMembers } from "@/lib/places";
+import { getPlaceMemberSummary, listPlaceMembersPage } from "@/lib/places";
 import { getProject } from "@/lib/projects";
 import { listChanges } from "@/lib/sync";
 import { getTeamspace } from "@/lib/teamspaces";
@@ -371,11 +371,12 @@ SELECT count(*) FROM app.place WHERE id = '${id}';`,
     expect(
       await createBaseTable(actor("manager"), teamspace, { name: "X" }),
     ).toEqual({ status: "not_found" });
-    expect(await listPlaceMembers("base", actor("manager"), teamspace)).toEqual(
-      {
-        status: "forbidden",
-      },
-    );
+    expect(
+      await listPlaceMembersPage("base", actor("manager"), teamspace, {
+        limit: 100,
+        after: null,
+      }),
+    ).toBeNull();
     expect(
       acting(
         "manager",
@@ -529,9 +530,14 @@ describe("reading", () => {
         await listBaseTables(who, base, { limit: 10, after: null }),
         n,
       ).toBeNull();
-      expect(await listPlaceMembers("base", who, base), n).toEqual({
-        status: "forbidden",
-      });
+      expect(
+        await listPlaceMembersPage("base", who, base, {
+          limit: 100,
+          after: null,
+        }),
+        n,
+      ).toBeNull();
+      expect(await getPlaceMemberSummary("base", who, base), n).toBeNull();
       expect(await listPlaceGroups("base", who, base), n).toEqual({
         status: "forbidden",
       });
@@ -734,10 +740,21 @@ describe("people and groups", () => {
         roleId: roles.viewer,
       }),
     ).toEqual({ status: "not_workspace_member" });
-    expect(await listPlaceMembers("base", actor("joiner"), id)).toMatchObject({
-      status: "ok",
+    expect(
+      await listPlaceMembersPage("base", actor("joiner"), id, {
+        limit: 100,
+        after: null,
+      }),
+    ).toMatchObject({
+      items: [
+        { userId: ids.joiner, email: null },
+        { userId: ids.manager, email: null },
+      ],
+    });
+    expect(await getPlaceMemberSummary("base", actor("joiner"), id)).toEqual({
+      total: 2,
+      leads: [],
       canManage: false,
-      members: [{ userId: ids.joiner }, { userId: ids.manager }],
     });
     expect(await removeBaseMember(as, id, ids.manager)).toEqual({
       status: "last_manager",

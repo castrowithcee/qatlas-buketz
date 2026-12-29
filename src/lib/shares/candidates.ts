@@ -10,7 +10,6 @@ import { takesGroups } from "./manage";
 export type ShareCandidate = {
   accountId: string;
   name: string;
-  email: string;
   /** Guest of the workspace. Display only. */
   external: boolean;
   /** Sees the page in its place already. */
@@ -28,24 +27,28 @@ export type FindShareCandidateResult =
         | "not_workspace_member";
     };
 
-/** The member of the workspace with an address, as in src/lib/places nobody searches by name. */
+/**
+ * The member of the workspace with an address, or behind an id that a search has found. One from outside is checked first,
+ * see checkPeople.
+ */
 export function findShareCandidate(
   actor: Actor,
   pageId: string,
-  rawEmail: string,
+  who: string | { accountId: string },
 ): Promise<FindShareCandidateResult> {
-  const email = normalizeEmail(rawEmail);
+  const accountId = typeof who === "string" ? null : who.accountId;
+  const email = typeof who === "string" ? normalizeEmail(who) : null;
   return withActingAccount<FindShareCandidateResult>(actor, async (client) => {
     const page = await selectManagedPage(client, actor, pageId);
     if (page.status !== "ok") return page;
-    if (!email) return { status: "invalid_email" };
+    if (!email && !accountId) return { status: "invalid_email" };
     const { rows } = await client.query<ShareCandidate & { already: boolean }>(
-      `SELECT u.id AS "accountId", u.name, u.email, ${EXTERNAL_SQL} AS external,
+      `SELECT u.id AS "accountId", u.name, ${EXTERNAL_SQL} AS external,
               u.id IN (SELECT app.accounts_with_permission($2, 'project.view')) AS "seesPlace",
               EXISTS (SELECT 1 FROM page_share s WHERE s.page_id = $3 AND s.user_id = u.id) AS already
          FROM workspace_member wm JOIN auth_user u ON u.id = wm.user_id
-        WHERE wm.workspace_id = $1 AND u.email = $4`,
-      [page.workspaceId, page.placeId, page.id, email],
+        WHERE wm.workspace_id = $1 AND (u.email = $4 OR u.id = $5::uuid)`,
+      [page.workspaceId, page.placeId, page.id, email, accountId],
     );
     if (!rows[0]) return { status: "not_workspace_member" };
     const { already, ...candidate } = rows[0];

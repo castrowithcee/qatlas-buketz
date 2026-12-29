@@ -12,12 +12,6 @@ import {
   type PreviewScope,
 } from "@/lib/link-previews";
 import { URL_MAX_LENGTH } from "@/lib/link-previews/protocol";
-import {
-  listMentionable,
-  type MentionablePerson,
-  type MentionPlace,
-} from "@/lib/notifications";
-import { WATCHED_KINDS } from "@/lib/notifications/rules";
 import { readEntryTargetTitles } from "@/lib/bases";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
@@ -92,29 +86,10 @@ export async function loadEntryTitlesAction(
   return load(readEntryTargetTitles, entryId, targets);
 }
 
-const SUGGESTIONS = 8;
-
-/** Whom a text offers after "@". */
-export async function mentionableAction(
-  place: MentionPlace,
-  name: string,
-): Promise<MentionablePerson[]> {
-  const actor = await getSessionActor(await headers());
-  const at = MENTION_SCOPE.safeParse(place);
-  if (!actor || !at.success) return [];
-  const page = await listMentionable(actor, at.data, {
-    name: String(name),
-    limit: SUGGESTIONS,
-    after: null,
-  });
-  return page?.items ?? [];
-}
-
 const SCOPE = z.object({
   kind: z.enum(["page", "task", "project"]),
   id: z.string().max(64),
 });
-const MENTION_SCOPE = SCOPE.extend({ kind: z.enum(WATCHED_KINDS) });
 const PREVIEW_SCOPE = SCOPE.extend({
   kind: z.enum([...SCOPE.shape.kind.options, "workspace"]),
 });

@@ -52,7 +52,7 @@ describe("MentionMenu", () => {
     const editor = open(search);
     act(() => editor.type("Hallo @b"));
     await wait();
-    expect(search).toHaveBeenCalledWith("b");
+    expect(search).toHaveBeenCalledWith("b", []);
     const options = screen.getAllByRole("option");
     expect(options.map((it) => it.textContent)).toEqual(["Anna", "Ben"]);
     for (const key of ["ArrowDown", "Enter"]) {

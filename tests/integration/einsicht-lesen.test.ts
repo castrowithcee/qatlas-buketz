@@ -563,12 +563,14 @@ describe("reading", () => {
         createdBy: null,
       },
     });
+    // Only those whom the task names, not everybody in its project.
+    expect(found!.people).toEqual([]);
     expect(
       await listInspectedComments(owner, inspection, task.own, {
         ...everything,
         descending: false,
       }),
-    ).toMatchObject({ items: [{ body: inside.comment }] });
+    ).toMatchObject({ items: [{ body: inside.comment }], mentions: {} });
     expect(await getInspectedFile(owner, inspection, file.plan)).toMatchObject({
       file: { name: "Plan.txt", addedAt: null },
       preview: { text: inside.plan, isCut: false },

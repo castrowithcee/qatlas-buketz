@@ -99,3 +99,23 @@ AS $$
        AND (app.account_has_place_permission(account, x.place_id, 'project.edit')
          OR EXISTS (SELECT 1 FROM app.account_shared_pages(account, 'project.edit') s WHERE s.page_id = x.page_id)))
 $$;
+
+-- What the members of a page of the list have access to, in place of that of everybody.
+DROP FUNCTION app.read_access_counts(uuid);
+CREATE FUNCTION app.read_access_counts(ws uuid, accounts uuid[]) RETURNS jsonb
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  seen uuid[] := app.reviewed_places(ws);
+BEGIN
+  RETURN (
+    SELECT COALESCE(jsonb_object_agg(c.user_id, jsonb_build_object(
+             'placeCount', c.place_count, 'appCount', c.app_count, 'pageCount', c.page_count)), '{}')
+      FROM app.access_counts(
+             ARRAY(SELECT m.user_id FROM app.workspace_member m WHERE m.workspace_id = ws AND m.user_id = ANY (accounts)),
+             seen) c);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.read_access_counts(uuid, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.read_access_counts(uuid, uuid[]) TO buketz_app;

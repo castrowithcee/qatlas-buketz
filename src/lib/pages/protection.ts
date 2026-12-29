@@ -155,29 +155,24 @@ async function selectNames(
 }
 
 /**
- * Whom the actor can put on the list: the people and groups that may edit in the place or through a share
- * of the page, as far as the actor sees them. Needs what setting the list needs.
+ * The groups that the actor can put on the list: those that may edit in the place or through a share of the page, as
+ * far as the actor sees them. The people are searched for, see src/lib/people. Needs what setting the list needs.
  */
-export function listPageEditorCandidates(
+export function listPageEditorGroups(
   actor: Actor,
   pageId: string,
-): Promise<{ status: "ok"; candidates: PageEditor[] } | ManageRefusal> {
+): Promise<{ status: "ok"; groups: PageEditor[] } | ManageRefusal> {
   return withActingAccount(actor, async (client) => {
     const page = await selectManagedPage(client, actor, pageId);
     if (page.status !== "ok") return page;
-    const { rows } = await client.query<{
-      accounts: string[];
-      groups: string[];
-    }>(
-      `SELECT COALESCE(array_agg(user_id) FILTER (WHERE user_id IS NOT NULL), '{}') AS accounts,
-              COALESCE(array_agg(group_id) FILTER (WHERE group_id IS NOT NULL), '{}') AS groups
-         FROM app.page_editor_candidates($1)`,
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT group_id AS id FROM app.page_editor_candidates($1) WHERE group_id IS NOT NULL",
       [pageId],
     );
-    const { accounts, groups } = rows[0]!;
+    const ids = rows.map(({ id }) => id);
     return {
       status: "ok" as const,
-      candidates: await selectNames(client, accounts, groups),
+      groups: await selectNames(client, [], ids),
     };
   });
 }
@@ -185,8 +180,8 @@ export function listPageEditorCandidates(
 export type RestrictPageResult =
   | ProtectPageResult
   /**
-   * One of those named is not among listPageEditorCandidates. Nothing was changed, and it is not told
-   * which one or why: the actor may not know of it.
+   * One of those named may not edit the page. Nothing was changed, and it is not told which one or why: the actor
+   * may not know of it.
    */
   | { status: "unknown_editor" }
   | { status: "too_many" };

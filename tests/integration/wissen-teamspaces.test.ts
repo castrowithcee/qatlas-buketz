@@ -4,14 +4,14 @@ import { accountActor } from "@/lib/auth/actor";
 import {
   getProject,
   getWorkspaceProjects,
-  listProjectMembers,
+  listProjectMembersPage,
 } from "@/lib/projects";
 import {
   changeTeamspace,
   findTeamspaceCandidate,
   getTeamspace,
   getWorkspaceTeamspaces,
-  listTeamspaceMembers,
+  listTeamspaceMembersPage,
 } from "@/lib/teamspaces";
 import { listTeamspaceUse } from "@/lib/pages";
 import { listScopeOptions } from "@/lib/tokens";
@@ -551,9 +551,12 @@ describe("reading", () => {
     );
     expect(idsOf(projects)).toEqual([project]);
     expect(await getProject(accountActor(ids.manager), main)).toBeNull();
-    expect(await listProjectMembers(accountActor(ids.manager), main)).toEqual({
-      status: "forbidden",
-    });
+    expect(
+      await listProjectMembersPage(accountActor(ids.manager), main, {
+        limit: 100,
+        after: null,
+      }),
+    ).toBeNull();
   });
 });
 
@@ -1106,18 +1109,15 @@ ${add(elsewhere, abroad, ws.other, 7)}`,
   it("shows the members, and who can be added to the managers alone", async () => {
     const as = (n: Name) => accountActor(ids[n]);
     expect(await getTeamspace(as("reader"), main)).toMatchObject({ id: main });
-    expect(await listTeamspaceMembers(as("manager"), main)).toMatchObject({
-      status: "ok",
-      canManage: true,
-      members: [
-        { userId: ids.manager },
-        { userId: ids.reader, external: false },
-      ],
+    const list = (n: Name) =>
+      listTeamspaceMembersPage(as(n), main, { limit: 100, after: null });
+    expect(await list("manager")).toMatchObject({
+      items: [{ userId: ids.manager }, { userId: ids.reader, external: false }],
     });
-    expect(await listTeamspaceMembers(as("reader"), main)).toMatchObject({
-      status: "ok",
-      canManage: false,
-    });
+    expect((await list("reader"))!.items.map(({ email }) => email)).toEqual([
+      null,
+      null,
+    ]);
     const find = (n: Name, wanted: Name) =>
       findTeamspaceCandidate(
         as(n),
@@ -1142,9 +1142,7 @@ ${add(elsewhere, abroad, ws.other, 7)}`,
       expect(await find(n, "guest"), n).toEqual({ status: "forbidden" });
       if (n !== "reader") {
         expect(await getTeamspace(as(n), main), n).toBeNull();
-        expect(await listTeamspaceMembers(as(n), main), n).toEqual({
-          status: "forbidden",
-        });
+        expect(await list(n), n).toBeNull();
       }
     }
   });

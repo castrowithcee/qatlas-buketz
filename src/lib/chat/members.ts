@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { findPeople } from "@/lib/people";
 import { EXTERNAL_SQL } from "@/lib/places";
 import {
   pageOf,
@@ -210,48 +211,39 @@ export type ChatChannelCandidate = {
 };
 
 /**
- * Members of the workspace by a part of their name who are not in the channel, for whoever may
- * invite them, without locked and deleted accounts. Never for a guest, also one who manages the
- * channel: it does not learn of the others.
+ * Members of the workspace who are not in the channel, for whoever may invite them, see the scope "chat_channel" in
+ * src/lib/people. Never for a guest, also one who manages the channel: it does not learn of the others.
  */
-export function findChatChannelCandidates(
+export async function findChatChannelCandidates(
   actor: Actor,
   workspaceId: string,
   channelId: string,
-  input: { search: string; limit: number },
+  { search, limit }: { search: string; limit: number },
 ): Promise<
   | { status: "ok"; candidates: ChatChannelCandidate[] }
   | { status: "not_found" | "forbidden" }
 > {
-  if (
-    actor.tokenId !== undefined ||
-    !UUID.test(workspaceId) ||
-    !UUID.test(channelId)
-  ) {
-    return Promise.resolve({ status: "not_found" });
+  const found = await findPeople(
+    actor,
+    { kind: "chat_channel", workspaceId, channelId },
+    { text: search, limit },
+  );
+  if (found) {
+    return {
+      status: "ok",
+      candidates: found.items.map(({ id, name, external }) => ({
+        ...{ id, name, external },
+      })),
+    };
   }
-  return withActingAccount(actor, async (client) => {
-    const channel = await selectChannel(client, workspaceId, channelId);
-    if (!channel) return { status: "not_found" as const };
-    const { rows } = await client.query<{ full: boolean }>(
-      "SELECT app.is_full_member($1, $2) AS full",
-      [workspaceId, actor.accountId],
-    );
-    const may = channel.kind === "private" ? channel.canManage : channel.joined;
-    if (!may || !rows[0]!.full) return { status: "forbidden" as const };
-    const found = await client.query<ChatChannelCandidate>(
-      `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external
-         FROM workspace_member wm
-         JOIN auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL
-        WHERE wm.workspace_id = $1 AND strpos(lower(u.name), lower($3)) > 0
-          AND NOT EXISTS (SELECT 1 FROM chat_channel_member m
-                           WHERE m.channel_id = $2 AND m.user_id = u.id)
-        ORDER BY lower(u.name), u.id
-        LIMIT $4`,
-      [workspaceId, channelId, input.search, input.limit],
-    );
-    return { status: "ok" as const, candidates: found.rows };
-  });
+  const isThere =
+    actor.tokenId === undefined &&
+    UUID.test(workspaceId) &&
+    UUID.test(channelId) &&
+    (await withActingAccount(actor, (client) =>
+      selectChannel(client, workspaceId, channelId),
+    ));
+  return { status: isThere ? "forbidden" : "not_found" };
 }
 
 export type ChangeChatManagerResult =

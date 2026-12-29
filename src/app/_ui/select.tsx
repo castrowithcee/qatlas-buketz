@@ -254,7 +254,12 @@ export function Select({
       )}
       {open !== null &&
         (people ? (
-          <PeoplePopover {...list} people={people} fixed={fixed} />
+          <PeoplePopover
+            {...list}
+            people={people}
+            // Nothing is no answer there, and would only stand in front of them.
+            fixed={required ? options : fixed}
+          />
         ) : (
           <OptionPopover {...list} options={entries} />
         ))}
@@ -265,14 +270,14 @@ export function Select({
 /** The entries of the native select: the fixed ones, and those of the people that count or did. */
 function withPeople(
   fixed: readonly Option[],
-  { known = [] }: PeopleChoice,
+  { known = [], besides = [] }: PeopleChoice,
   chosen: unknown[],
 ): Option[] {
   const ids = [...known.map(({ id }) => id), ...chosen].filter(
     (id): id is string =>
       typeof id === "string" &&
       id !== "" &&
-      !fixed.some((one) => one.id === id),
+      ![...fixed, ...besides].some((one) => one.id === id),
   );
   return [
     ...fixed,
@@ -281,5 +286,6 @@ function withPeople(
         known.find((one) => one.id === id) ?? { id, name: pickedName(id) },
       ),
     ),
+    ...besides,
   ];
 }

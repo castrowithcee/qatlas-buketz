@@ -9,15 +9,17 @@ import {
   type ReactNode,
 } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
+import type { PeopleScope } from "@/lib/people/rules";
 import type { ShareHolder } from "@/lib/shares";
 import { Avatar } from "./actor";
 import { Button } from "./button";
-import { controlClass, Select } from "./choice";
+import { Select } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { COPY, copyLink } from "./copy-link";
 import { holderName } from "./ending-shares";
 import { Notice } from "./form";
 import { Icon, type IconName } from "./icons";
+import { groupOptions } from "./people-search";
 import { Sheet } from "./sheet";
 
 /** What the sheets have in common that show who has access to a single page or app and change it. */
@@ -186,10 +188,12 @@ export function SharingNotice({
 
 type Choice = { id: string; name: string };
 
-/** Adds somebody by the address, or a group by its name. */
+/** Adds somebody who is searched for, a group, or an address that nobody has yet. */
 export function HolderForm({
+  scope,
   takesGroups,
   groups,
+  canInvite,
   label,
   choices,
   hint,
@@ -198,9 +202,12 @@ export function HolderForm({
   onAdd,
   children,
 }: {
+  scope: PeopleScope;
   takesGroups: boolean;
-  /** Names of those that can be added. */
-  groups: string[];
+  /** Those that can be added. */
+  groups: { id: string; name: string }[];
+  /** Whether an unknown address is invited. */
+  canInvite: boolean;
   /** Of what is chosen for them. */
   label: string;
   choices: readonly Choice[];
@@ -209,12 +216,14 @@ export function HolderForm({
   /** What the choices mean. */
   note: string;
   busy: boolean;
-  /** Whether it was done. `choice` is the id of one of the choices. */
+  /** Whether it was done. `who` is a HolderChoice, `choice` the id of one of the choices. */
   onAdd: (who: string, choice: string, entered: FormData) => Promise<boolean>;
   children?: ReactNode;
 }) {
   const id = useId();
-  const what = takesGroups ? "E-Mail-Adresse oder Gruppe" : "E-Mail-Adresse";
+  /** Counts them: with each the choice begins anew. */
+  const [added, setAdded] = useState(0);
+  const what = takesGroups ? "Person oder Gruppe" : "Person";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -225,9 +234,7 @@ export function HolderForm({
       entered,
     );
     // Everything else stays for the next one.
-    if (isDone) {
-      form.querySelector<HTMLInputElement>("[name=who]")!.value = "";
-    }
+    if (isDone) setAdded((count) => count + 1);
   }
   return (
     <form
@@ -235,22 +242,22 @@ export function HolderForm({
       className="flex flex-col gap-2 text-sm"
     >
       <div className="flex flex-wrap gap-2">
-        <input
-          name="who"
-          aria-label={what}
-          aria-describedby={`${id}-hint`}
-          placeholder={what}
-          list={`${id}-groups`}
-          autoComplete="off"
-          autoCapitalize="none"
-          required
-          className={`${controlClass} flex-1 basis-full`}
-        />
-        <datalist id={`${id}-groups`}>
-          {groups.map((name, at) => (
-            <option key={at} value={name} />
-          ))}
-        </datalist>
+        <div className="min-w-0 flex-1 basis-full">
+          <Select
+            key={added}
+            name="who"
+            label={what}
+            hideLabel
+            aria-describedby={`${id}-hint`}
+            empty={`${what} suchen`}
+            people={{
+              scope,
+              besides: groupOptions(groups),
+              address: canInvite ? "Als Gast einladen" : "E-Mail-Adresse",
+            }}
+            required
+          />
+        </div>
         <div className="min-w-0 flex-1 basis-32">
           <Select
             name="choice"

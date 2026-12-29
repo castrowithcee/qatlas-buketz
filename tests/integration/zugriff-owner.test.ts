@@ -5,7 +5,7 @@ import {
   addProjectMember,
   getProject,
   getWorkspaceProjects,
-  listProjectMembers,
+  listProjectMembersPage,
   removeProjectMember,
 } from "@/lib/projects";
 import { listChanges } from "@/lib/sync";
@@ -220,7 +220,10 @@ describe("an owner without any membership in a place", () => {
       archived: false,
     });
     expect(teamspaces!.teamspaces.map(({ id }) => id)).toEqual([teamspace]);
-    const members = await listProjectMembers(actor("owner"), alone);
+    const members = await listProjectMembersPage(actor("owner"), alone, {
+      limit: 100,
+      after: null,
+    });
     expect(JSON.stringify(members)).toContain(ids.lead);
     expect(JSON.stringify(members)).not.toContain(ids.owner);
   });

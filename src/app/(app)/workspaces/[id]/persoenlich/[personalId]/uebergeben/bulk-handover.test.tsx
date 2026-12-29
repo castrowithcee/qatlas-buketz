@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { HandoverPreviewNote } from "@/app/_ui/handover";
 import type { BasesPreview } from "@/app/_ui/handover-actions";
+import { finderOf, pickPerson, WithPeople } from "@/app/_ui/people-test";
 import { BulkHandover } from "./bulk-handover";
 
 vi.mock("next/navigation", () => ({
@@ -55,17 +56,19 @@ afterEach(() => {
 const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
 async function show() {
   render(
-    <BulkHandover
-      workspaceId="w"
-      personalId="a"
-      pages={[
-        { id: "1", title: "Notiz", version: 2 },
-        { id: "2", title: "Idee", version: 1 },
-      ]}
-      places={[{ id: "t", kind: "teamspace", name: "Team" }]}
-      projects={[{ id: "p", name: "Garten", version: 3 }]}
-      bases={[{ id: "b", name: "Lesestoff", version: 4 }]}
-    />,
+    <WithPeople find={finderOf([{ id: "b", name: "Ben" }])}>
+      <BulkHandover
+        workspaceId="w"
+        personalId="a"
+        pages={[
+          { id: "1", title: "Notiz", version: 2 },
+          { id: "2", title: "Idee", version: 1 },
+        ]}
+        places={[{ id: "t", kind: "teamspace", name: "Team" }]}
+        projects={[{ id: "p", name: "Garten", version: 3 }]}
+        bases={[{ id: "b", name: "Lesestoff", version: 4 }]}
+      />
+    </WithPeople>,
   );
   await settle();
 }
@@ -148,10 +151,15 @@ it("asks for a manager and previews the projects", async () => {
       mayCreate: true,
     },
   });
-  const email = projects.getByLabelText("Weitere per E-Mail-Adresse");
-  fireEvent.change(email, { target: { value: "ben@example.com" } });
-  fireEvent.keyDown(email, { key: "Enter" });
-  await settle();
+  await pickPerson(
+    projects.getByRole("button", { name: "Verwalter hinzufügen" }),
+    "Ben",
+  );
+  expect(actions.findManagerAction).toHaveBeenLastCalledWith(
+    "w",
+    "project",
+    "b",
+  );
   actions.previewPlacesHandoverAction.mockResolvedValue({
     status: "preview",
     seen: "s",

@@ -85,6 +85,8 @@ export type ListMembersResult =
       total: number;
       /** Roles the acting account can assign here, the one with the fewest permissions first. */
       roles: WorkspaceRole[];
+      /** For a filter: those that somebody has here or can be given, in the same order. */
+      allRoles: { id: string; name: string }[];
       invitations: WorkspaceInvitation[];
     }
   | { status: Denied };
@@ -117,11 +119,14 @@ export async function listMembers(
       [workspaceId],
     );
     const found = await selectMembers(client, workspaceId, query);
-    const roles = await client.query<WorkspaceRole>(
-      `SELECT ${OFFERED_ROLE_COLUMNS}, app.role_has_permission(r.id, 'places.manage') AS "isOwner"
+    const roles = await client.query<
+      WorkspaceRole & { assignable: boolean; held: boolean }
+    >(
+      `SELECT ${OFFERED_ROLE_COLUMNS}, app.role_has_permission(r.id, 'places.manage') AS "isOwner",
+              app.may_assign_role($1, r.id) AS assignable,
+              EXISTS (SELECT FROM workspace_member m WHERE m.workspace_id = $1 AND m.role_id = r.id) AS held
          FROM role r
         WHERE r.level = 'workspace' AND (r.workspace_id IS NULL OR r.workspace_id = $1)
-          AND app.may_assign_role($1, r.id)
         ORDER BY ${OFFERED_ROLE_ORDER}`,
       [workspaceId],
     );
@@ -142,7 +147,14 @@ export async function listMembers(
       status: "ok" as const,
       workspaceName: workspace.rows[0]?.name ?? "",
       ...found,
-      roles: roles.rows,
+      roles: roles.rows
+        .filter(({ assignable }) => assignable)
+        .map(({ id, name, permissions, isOwner }) => ({
+          ...{ id, name, permissions, isOwner },
+        })),
+      allRoles: roles.rows
+        .filter(({ assignable, held }) => assignable || held)
+        .map(({ id, name }) => ({ id, name })),
       invitations: invitations.rows,
     };
   });

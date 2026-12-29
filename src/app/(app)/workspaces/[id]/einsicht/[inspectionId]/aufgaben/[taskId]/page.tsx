@@ -121,7 +121,6 @@ export default async function InspectedTaskPage({
         <CommentList
           of={{ kind: "task", id: taskId }}
           first={commentPart(comments, await getTimeZone(actor))}
-          mentions={mentions}
         />
       </Section>
     </ObjectPage>

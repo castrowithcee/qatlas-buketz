@@ -21,6 +21,7 @@ import { ChannelBrowse } from "./channel-browse";
 import { ChannelView } from "./channel-view";
 import { ChatFrame } from "./chat-frame";
 import { FakeSource, fakeChat, ME } from "./test-chat";
+import { finderOf, WithPeople } from "../people-test";
 import { createChat } from "./workspace-chat";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -90,13 +91,17 @@ async function start(server: Server, { guest = false } = {}) {
 async function open(server: Server, options?: { guest?: boolean }) {
   await start(server, options);
   render(
-    <ChatFrame workspaceId="w" accountId={ME}>
-      <ChannelView
-        workspaceId="w"
-        account={{ id: ME, name: "Mira" }}
-        channel={server.channel()}
-      />
-    </ChatFrame>,
+    <WithPeople
+      find={finderOf([{ id: "gast", name: "Gabi Gast", external: true }])}
+    >
+      <ChatFrame workspaceId="w" accountId={ME}>
+        <ChannelView
+          workspaceId="w"
+          account={{ id: ME, name: "Mira" }}
+          channel={server.channel()}
+        />
+      </ChatFrame>
+    </WithPeople>,
   );
   await wait();
 }
@@ -310,9 +315,11 @@ describe("the members of a channel", () => {
     expect(
       screen.queryByRole("button", { name: /Aktionen für/, hidden: true }),
     ).toBeNull();
-    type("Person einladen", "gab");
-    await wait(300);
-    await click("button", "Gabi Gast, Gast einladen");
+    await click("button", "Person einladen");
+    await vi.dynamicImportSettled();
+    await wait();
+    fireEvent.click(screen.getByText("Gabi Gast"));
+    await wait();
     expect(server.api.invite).toHaveBeenCalledWith("c", "gast");
   });
 
@@ -320,7 +327,9 @@ describe("the members of a channel", () => {
     const server = fakeChat();
     server.become({ kind: "private" });
     await members(server);
-    expect(screen.queryByLabelText("Person einladen")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Person einladen", hidden: true }),
+    ).toBeNull();
   });
 
   it("are made managers and removed by a manager, with the refusal in words", async () => {

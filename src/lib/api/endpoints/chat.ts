@@ -380,7 +380,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },

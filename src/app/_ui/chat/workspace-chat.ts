@@ -17,6 +17,7 @@ import type { Store } from "./store";
  * the stream that the tab has anyway and tells the list and the open channels.
  */
 export type WorkspaceChat = {
+  workspaceId: string;
   /** Follows the stream and loads the list, until everybody who asked has called what it returns. */
   start: () => () => void;
   channels: Store<ChannelListState>;
@@ -147,6 +148,7 @@ export function createChat(
   let followers = 0;
   let end = () => {};
   return {
+    workspaceId,
     start() {
       if (followers++ === 0) end = follow();
       let stopped = false;

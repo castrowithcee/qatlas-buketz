@@ -214,7 +214,7 @@ describe("the page", () => {
     mocks.loadInspections.mockResolvedValue({
       ...{ denied, settings, timeZone: "Europe/Berlin", bars: [] },
       opening: null,
-      members: [],
+      former: [],
     });
     const params = Promise.resolve({ id: "w" });
     render((await PersonalAreasPage({ params })) as ReactElement);

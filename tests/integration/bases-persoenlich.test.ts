@@ -23,7 +23,7 @@ import {
 import { listFilePlaces } from "@/lib/files";
 import { listGroupCandidates } from "@/lib/groups";
 import { PROJECT_PERMISSIONS } from "@/lib/permissions";
-import { listPlaceMembers } from "@/lib/places";
+import { listPlaceMembersPage } from "@/lib/places";
 import {
   deletePlace,
   listTrashedPlaces,
@@ -616,10 +616,12 @@ describe("invitations", () => {
     expect(await status(call("friend", "GET", `/personal-areas/${area}`))).toBe(
       404,
     );
-    const members = await listPlaceMembers("base", actor("friend"), base);
-    if (members.status !== "ok") throw new Error(members.status);
+    const members = await listPlaceMembersPage("base", actor("friend"), base, {
+      limit: 100,
+      after: null,
+    });
     expect(
-      members.members.map(({ userId, roleName, ownRoleId }) => [
+      members!.items.map(({ userId, roleName, ownRoleId }) => [
         userId,
         roleName,
         ownRoleId !== null,
@@ -645,9 +647,11 @@ describe("invitations", () => {
         }),
       ),
     ).toBe(403);
-    const listed = await listPlaceMembers("base", member, base);
-    if (listed.status !== "ok") throw new Error(listed.status);
-    expect(listed.roles.map(({ name }) => name)).not.toContain("Verwalter");
+    const listed = await listPlaceMembersPage("base", member, base, {
+      limit: 100,
+      after: null,
+    });
+    expect(listed!.roles.map(({ name }) => name)).not.toContain("Verwalter");
     const manager = roleId("project_manager");
     const add = (n: Name, id: string) =>
       addBaseMember(member, base, { userId: ids[n], roleId: id });

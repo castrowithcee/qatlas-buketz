@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
+import { addPerson, listOf, personIn } from "./choose-option";
 import {
   controlService,
   expect,
@@ -158,12 +159,10 @@ test("leaves a page to those who are entered, in every open window at once", asy
     await writes(other);
     await expect(other.getByText(AMONG)).toBeVisible();
 
-    await sheet
-      .getByRole("button", { name: "Person oder Gruppe hinzufügen" })
-      .click();
-    await page
-      .getByRole("menuitemcheckbox", { name: colleague.name, exact: true })
-      .click();
+    await addPerson(
+      sheet.getByRole("button", { name: "Person oder Gruppe hinzufügen" }),
+      colleague.name,
+    );
     await expect(entered).toContainText(colleague.name);
     await writes(theirs);
     await expect(theirs.getByText(AMONG)).toBeVisible();
@@ -224,6 +223,10 @@ test("asks before a list goes that was only just changed", async ({
   });
   await expect(add).toBeVisible();
 
+  await add.click();
+  const people = await listOf(add);
+  await people.getByRole("searchbox").fill(colleague.name);
+  await expect(personIn(people, colleague.name)).toBeVisible();
   // The page goes on showing the list as it was until the answer is there.
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
@@ -231,10 +234,7 @@ test("asks before a list goes that was only just changed", async ({
     if (route.request().method() === "POST") await held;
     await route.continue();
   });
-  await add.click();
-  await page
-    .getByRole("menuitemcheckbox", { name: colleague.name, exact: true })
-    .click();
+  await personIn(people, colleague.name).click();
   await sheet.getByRole("button", { name: "Fertig" }).click();
   await expect(sheet).toHaveCount(0);
   await restrictedLock(page).click();

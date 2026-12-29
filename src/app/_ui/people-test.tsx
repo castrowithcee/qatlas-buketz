@@ -1,3 +1,4 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { FoundPerson } from "@/lib/people/rules";
 import { findOptions } from "./option";
@@ -52,3 +53,30 @@ export const WithPeople = ({
     {children}
   </PeopleProvider>
 );
+
+/** For tests: chooses a person or group by the name, or an address, in the list that a control opens. */
+export async function pickPerson(
+  control: HTMLElement,
+  name: string,
+  typed = "",
+) {
+  // happy-dom has no popover API.
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
+  fireEvent.click(control);
+  // Its code is loaded when it opens for the first time.
+  const list = await screen.findByRole("listbox", {}, { timeout: 10_000 });
+  await act(async () => {});
+  if (typed) {
+    const search = screen.getByRole("searchbox");
+    // React Aria goes by what the browser says about it before.
+    act(() => {
+      search.dispatchEvent(
+        new InputEvent("beforeinput", { inputType: "insertText" }),
+      );
+    });
+    fireEvent.change(search, { target: { value: typed } });
+  }
+  fireEvent.click(await within(list).findByText(name));
+  await act(async () => {});
+}

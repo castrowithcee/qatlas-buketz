@@ -47,8 +47,8 @@ export type PlaceMemberGroup = {
 export type PlaceMember = {
   userId: string;
   name: string;
-  /** Empty unless the actor manages the place: addresses are not shown to every member. */
-  email: string;
+  /** Null unless a signed-in person manages the place: addresses are not shown to every member. */
+  email: string | null;
   /** The strongest role, own or through a group: the one that counts. */
   roleId: string;
   roleName: string;
@@ -62,16 +62,6 @@ export type PlaceMember = {
   /** Guest of the workspace. Display only, no permission depends on it. */
   external: boolean;
 };
-
-export type ListPlaceMembersResult =
-  | {
-      status: "ok";
-      members: PlaceMember[];
-      /** Assignable roles, the one with the fewest permissions first. */
-      roles: PlaceRole[];
-      canManage: boolean;
-    }
-  | { status: "forbidden" };
 
 /**
  * Which roles a member can get: nobody but its owner manages a personal area and its projects, and no
@@ -115,49 +105,14 @@ const MEMBERS_SQL = `FROM place pl
                        UNION ALL
                        SELECT app.area_owner($1))`;
 
-export function listPlaceMembers(
-  kind: PlaceKind,
-  actor: Actor,
-  placeId: string,
-): Promise<ListPlaceMembersResult> {
-  if (!UUID.test(placeId)) return Promise.resolve({ status: "forbidden" });
-  return withActingAccount(actor, async (client) => {
-    if (
-      !(await clientHasPlacePermission(client, kind, placeId, "project.view"))
-    ) {
-      return { status: "forbidden" as const };
-    }
-    const canManage = await clientHasPlacePermission(
-      client,
-      kind,
-      placeId,
-      "project.manage",
-    );
-    const members = await client.query<PlaceMember>(
-      `SELECT ${MEMBER_COLUMNS},
-              CASE WHEN $2::boolean THEN u.email ELSE '' END AS email
-         ${MEMBERS_SQL}
-        ORDER BY lower(u.name), lower(u.email), u.id`,
-      [placeId, canManage],
-    );
-    const roles = await client.query<PlaceRole>(ROLES_SQL, [placeId]);
-    return {
-      status: "ok" as const,
-      members: members.rows,
-      roles: roles.rows,
-      canManage,
-    };
-  });
-}
+const foundSql = (words: string) =>
+  `(${words}::text[] = '{}' OR (SELECT m.rank FROM ${matchSql(words, "u.name", MEMBER_BESIDE)} m) < ${NO_MATCH})`;
 
 /** Sort key of the last entry of a page: lower-cased name, then account. */
 export type PlaceMemberCursor = { name: string; id: string };
 
 export type PlaceMemberPage = {
-  items: (Omit<PlaceMember, "email"> & {
-    /** Null unless a signed-in person manages the place. */
-    email: string | null;
-  })[];
+  items: PlaceMember[];
   /** Where the next page starts; null on the last page. */
   next: PlaceMemberCursor | null;
   /** Assignable roles, the one with the fewest permissions first. */
@@ -187,13 +142,11 @@ export function listPlaceMembersPage(
       actor.tokenId === undefined &&
       (await clientHasPlacePermission(client, kind, placeId, "project.manage"));
     // One extra row tells whether another page follows.
-    const { rows } = await client.query<
-      PlaceMemberPage["items"][number] & { sortName: string }
-    >(
+    const { rows } = await client.query<PlaceMember & { sortName: string }>(
       `SELECT ${MEMBER_COLUMNS}, lower(u.name) AS "sortName",
               CASE WHEN $2::boolean THEN u.email END AS email
          ${MEMBERS_SQL}
-          AND ($6::text[] = '{}' OR (SELECT m.rank FROM ${matchSql("$6", "u.name", MEMBER_BESIDE)} m) < ${NO_MATCH})
+          AND ${foundSql("$6")}
           AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
         ORDER BY lower(u.name), u.id
         LIMIT $5`,
@@ -211,9 +164,7 @@ export function listPlaceMembersPage(
     const last = page.at(-1);
     return {
       items: page.map((row) => {
-        const item: PlaceMemberPage["items"][number] & { sortName?: string } = {
-          ...row,
-        };
+        const item: PlaceMember & { sortName?: string } = { ...row };
         delete item.sortName;
         return item;
       }),
@@ -226,10 +177,69 @@ export function listPlaceMembersPage(
   });
 }
 
+export type PlaceMemberSummary = {
+  /** How many match on all pages. */
+  total: number;
+  /** Names of those who lead the group that is responsible for the place. */
+  leads: string[];
+  canManage: boolean;
+};
+
+/** What a list of the members says besides its page. Null when the actor does not see the place. */
+export function getPlaceMemberSummary(
+  kind: PlaceKind,
+  actor: Actor,
+  placeId: string,
+  search = "",
+): Promise<PlaceMemberSummary | null> {
+  if (!UUID.test(placeId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const may = (permission: "project.view" | "project.manage") =>
+      clientHasPlacePermission(client, kind, placeId, permission);
+    if (!(await may("project.view"))) return null;
+    const canManage = await may("project.manage");
+    const { rows } = await client.query<
+      Pick<PlaceMemberSummary, "total" | "leads">
+    >(
+      `SELECT (SELECT count(*)::integer ${MEMBERS_SQL} AND ${foundSql("$3")}) AS total,
+              ARRAY(SELECT u.name FROM place_group pg
+                      JOIN account_group_member gm ON gm.group_id = pg.group_id AND gm.lead
+                      JOIN auth_user u ON u.id = gm.user_id
+                     WHERE pg.place_id = $1 AND pg.responsible
+                     ORDER BY lower(u.name), u.id) AS leads`,
+      [placeId, canManage && actor.tokenId === undefined, searchWords(search)],
+    );
+    return { ...rows[0]!, canManage };
+  });
+}
+
+/** The role of the own membership of an account, null without one or when the actor does not see the place. */
+export function getOwnPlaceRole(
+  kind: PlaceKind,
+  actor: Actor,
+  placeId: string,
+  userId: string,
+): Promise<string | null> {
+  if (!UUID.test(placeId) || !UUID.test(userId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasPlacePermission(client, kind, placeId, "project.view"))
+    ) {
+      return null;
+    }
+    const { rows } = await client.query<{ roleId: string }>(
+      `SELECT role_id AS "roleId" FROM place_member WHERE place_id = $1 AND user_id = $2`,
+      [placeId, userId],
+    );
+    return rows[0]?.roleId ?? null;
+  });
+}
+
 export type AddCandidate = {
   userId: string;
   name: string;
-  email: string;
+  /** Null for one who was not named by it. */
+  email: string | null;
   external: boolean;
   /** Suggested role: commenter for guests, editor for other members. */
   defaultRoleId: string;
@@ -251,16 +261,18 @@ const DEFAULT_ROLE_GUEST = "project_commenter";
 const DEFAULT_ROLE_MEMBER = "project_editor";
 
 /**
- * Looks up an address among the workspace's members for the confirmation step: who would get
- * access, whether they are external, and the suggested role. Writes nothing. Needs project.manage.
+ * Looks up an address, or an account that was found by a search, among the workspace's members for the
+ * confirmation step: who would get access, whether they are external, and the suggested role. Writes nothing.
+ * Needs project.manage. An id from outside is checked first, see checkPeople.
  */
 export function findAddCandidate(
   kind: PlaceKind,
   actor: Actor,
   placeId: string,
-  rawEmail: string,
+  who: string | { accountId: string },
 ): Promise<FindCandidateResult> {
-  const email = normalizeEmail(rawEmail);
+  const accountId = typeof who === "string" ? null : who.accountId;
+  const email = typeof who === "string" ? normalizeEmail(who) : null;
   if (!UUID.test(placeId)) return Promise.resolve({ status: "forbidden" });
   return withActingAccount(actor, async (client) => {
     if (
@@ -268,7 +280,10 @@ export function findAddCandidate(
     ) {
       return { status: "forbidden" as const };
     }
-    if (!email) return { status: "invalid_email" as const };
+    if (!email && !accountId) return { status: "invalid_email" as const };
+    if (accountId && !UUID.test(accountId)) {
+      return { status: "not_workspace_member" as const };
+    }
     const place = await client.query<{ workspaceId: string }>(
       `SELECT workspace_id AS "workspaceId" FROM place WHERE id = $1`,
       [placeId],
@@ -277,14 +292,14 @@ export function findAddCandidate(
     const found = await client.query<
       Omit<AddCandidate, "defaultRoleId"> & { already: boolean }
     >(
-      `SELECT u.id AS "userId", u.name, u.email, ${EXTERNAL_SQL} AS external,
+      `SELECT u.id AS "userId", u.name, $3::text AS email, ${EXTERNAL_SQL} AS external,
               EXISTS (SELECT 1 FROM place_member pm
                        WHERE pm.place_id = $1 AND pm.user_id = u.id)
                 OR (app.area_owner($1) = u.id) IS TRUE AS already
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id
-        WHERE wm.workspace_id = $2 AND u.email = $3`,
-      [placeId, workspaceId, email],
+        WHERE wm.workspace_id = $2 AND (u.email = $3 OR u.id = $4::uuid)`,
+      [placeId, workspaceId, email, accountId],
     );
     const row = found.rows[0];
     if (!row) return { status: "not_workspace_member" as const };

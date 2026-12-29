@@ -20,7 +20,7 @@ import {
 import type { PeoplePage, PeopleScope } from "@/lib/people/rules";
 import { Select } from "./choice";
 import { PeoplePopover } from "./people-popover";
-import type { FindPeople } from "./people-search";
+import { groupOptions, type FindPeople } from "./people-search";
 import { finderOf, WithPeople } from "./people-test";
 import { selectOf } from "./select-test";
 
@@ -319,5 +319,38 @@ describe("a choice of people", () => {
     expect(find.mock.calls.every(([, { recent }]) => recent.length === 0)).toBe(
       true,
     );
+  });
+
+  it("offers groups behind the people, and before those who are only found by them", async () => {
+    const groups = groupOptions([
+      { id: "g", name: "Design" },
+      { id: "w", name: "Webteam" },
+    ]);
+    render(field(finderOf(PEOPLE), { people: { scope, besides: groups } }));
+    await open();
+    await listed([...ALL, "Design", "Webteam"]);
+    type("web");
+    await listed(["AWAnna WeberDesign", "Webteam"]);
+    type("des");
+    await listed(["Design", "AWAnna WeberDesign"]);
+    fireEvent.click(screen.getByRole("option", { name: "Design" }));
+    expect(selectOf(trigger()).value).toBe("group:g");
+    expect(trigger().textContent).toBe("Design");
+  });
+
+  it("takes an address that finds nobody as it was typed, where that is wanted", async () => {
+    const people = { scope, address: "Als Gast einladen" };
+    const { rerender } = render(field(finderOf(PEOPLE), { people }));
+    await open();
+    type("neu@example.org");
+    await listed(["neu@example.orgAls Gast einladen"]);
+    fireEvent.click(screen.getByRole("option"));
+    expect(selectOf(trigger()).value).toBe("neu@example.org");
+    expect(trigger().textContent).toContain("neu@example.org");
+    rerender(field(finderOf(PEOPLE)));
+    await open();
+    type("neu@example.org");
+    await screen.findByText("Nichts gefunden");
+    expect(screen.queryByText("Als Gast einladen")).toBeNull();
   });
 });

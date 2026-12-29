@@ -1,3 +1,4 @@
+import { addPerson } from "./choose-option";
 import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
 
 test("creates an own project, adds a task, invites and previews sharing it", async ({
@@ -49,10 +50,9 @@ test("creates an own project, adds a task, invites and previews sharing it", asy
   await expect(tasks.getByRole("link", { name: "Dielen ölen" })).toBeVisible();
 
   const people = await openBeside(page, `${project}/einstellungen/personen`);
-  const who = people.getByLabel("Person hinzufügen", { exact: true });
+  const who = people.getByRole("button", { name: "Person hinzufügen" });
   await hydrated(who);
-  await who.fill(colleague.email);
-  await who.press("Enter");
+  await addPerson(who, colleague.name.slice(0, 12));
   await people
     .getByRole("button", { name: "Zugriff bestätigen" })
     .press("Enter");

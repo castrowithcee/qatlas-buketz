@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
+import { addPerson } from "./choose-option";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 const BOOK = "Oboenschule";
@@ -117,10 +118,9 @@ test("keeps an own base from the owner until invited, and hands it over", async 
 
   await page.goto(`${overview}/${own}/einstellungen/personen`);
   await expect(page.getByText("Verantwortliche Gruppe")).toHaveCount(0);
-  const who = page.getByLabel("Person hinzufügen", { exact: true });
+  const who = page.getByRole("button", { name: "Person hinzufügen" });
   await hydrated(who);
-  await who.fill(colleague.email);
-  await who.press("Enter");
+  await addPerson(who, colleague.name.slice(0, 12));
   await page.getByRole("button", { name: "Zugriff bestätigen" }).press("Enter");
   await expect(page.getByText("Person hinzugefügt.")).toBeVisible();
 

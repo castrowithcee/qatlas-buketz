@@ -198,11 +198,6 @@ export function fakeChat(filled = 0) {
     removeMember: vi.fn<ChatApi["removeMember"]>(() =>
       answer("removeMember", () => null),
     ),
-    candidates: vi.fn<ChatApi["candidates"]>(() =>
-      answer("candidates", () => [
-        { id: "gast", name: "Gabi Gast", external: true },
-      ]),
-    ),
     message: vi.fn((_channel: string, id: string) =>
       answer("message", () => shown(find(id))),
     ),

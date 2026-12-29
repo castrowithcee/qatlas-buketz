@@ -23,6 +23,7 @@ import {
   type FileState,
   type TextPreview,
 } from "@/lib/files";
+import { findMentions } from "@/lib/notifications/mentions";
 import {
   getPage,
   getPageView,
@@ -43,7 +44,6 @@ import { getProject, type Project, type ProjectLead } from "@/lib/projects";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import {
   getTaskView,
-  listProjectPeople,
   listComments,
   listTasksPage,
   type ListCommentsResult,
@@ -266,11 +266,44 @@ export type InspectedTask = {
   projectId: string;
   task: Omit<Task, "parent" | Related> &
     Record<Related, Named[]> & { parent: Named | null };
-  /** Whom the task and its fields name, and everybody who sees the project. */
+  /** Whom the task, its fields and its description name. */
   people: ProjectLead[];
   /** Of the tasks of the project, for customFields. */
   fields: ProjectFieldWithOptions[];
 };
+
+/** The project of the area that the task lies in. */
+async function selectProjectOf(
+  client: PoolClient,
+  inspectionId: string,
+  taskId: string,
+): Promise<string | null> {
+  const { rows } = await client.query<{ projectId: string }>(
+    `SELECT tp.project_id AS "projectId"
+       FROM task_project tp JOIN place pl ON pl.id = tp.project_id
+       JOIN inspection i ON i.area_id = pl.area_id
+      WHERE i.id = $1 AND tp.task_id = $2 AND tp.grants
+      ORDER BY tp.project_id LIMIT 1`,
+    [inspectionId, taskId],
+  );
+  return rows[0]?.projectId ?? null;
+}
+
+/** Whom these texts mention, as far as they see the project. Any other mention is plain text. */
+async function selectMentioned(
+  client: PoolClient,
+  projectId: string,
+  texts: (string | null)[],
+): Promise<ProjectLead[]> {
+  const ids = texts.flatMap((text) => (text ? findMentions(text) : []));
+  if (ids.length === 0) return [];
+  const { rows } = await client.query<ProjectLead>(
+    `SELECT u.id, u.name FROM auth_user u
+      WHERE u.id = ANY ($2::uuid[]) AND u.id IN (SELECT app.accounts_with_permission($1, 'project.view'))`,
+    [projectId, ids],
+  );
+  return rows;
+}
 
 /** Its attachments are only named, their contents come from inspectedFileContentPath. */
 export function getInspectedTask(
@@ -280,20 +313,14 @@ export function getInspectedTask(
 ): Promise<InspectedTask | null> {
   const object = { kind: "task" as const, id: taskId };
   return read(actor, inspectionId, object, async (client) => {
-    const { rows } = await client.query<{ projectId: string }>(
-      `SELECT tp.project_id AS "projectId"
-         FROM task_project tp JOIN place pl ON pl.id = tp.project_id
-         JOIN inspection i ON i.area_id = pl.area_id
-        WHERE i.id = $1 AND tp.task_id = $2 AND tp.grants
-        ORDER BY tp.project_id LIMIT 1`,
-      [inspectionId, taskId],
-    );
-    if (!rows[0]) return null;
-    const { projectId } = rows[0];
+    const projectId = await selectProjectOf(client, inspectionId, taskId);
+    if (!projectId) return null;
     const view = await getTaskView(actor, projectId, taskId);
     if (!view?.task) return null;
     const { task, hiddenFields } = view;
-    const people = (await listProjectPeople(actor, projectId)) ?? [];
+    const mentioned = await selectMentioned(client, projectId, [
+      task.description,
+    ]);
     const named = ({ id, title }: Named): Named => ({ id, title });
     const fields = await getProjectFields(actor, projectId, "task");
     return {
@@ -307,7 +334,10 @@ export function getInspectedTask(
       },
       people: [
         ...new Map(
-          [...view.people, ...people].map(({ id, name }) => [id, { id, name }]),
+          [...view.people, ...mentioned].map(({ id, name }) => [
+            id,
+            { id, name },
+          ]),
         ).values(),
       ],
       fields: fields.filter(({ fieldId }) => !hiddenFields.includes(fieldId)),
@@ -315,15 +345,32 @@ export function getInspectedTask(
   });
 }
 
+/** With the names of those whom the comments mention, by the id of the account. */
+export type InspectedComments = Extract<
+  ListCommentsResult,
+  { items: unknown }
+> & {
+  mentions: Record<string, string>;
+};
+
 export function listInspectedComments(
   actor: Actor,
   inspectionId: string,
   taskId: string,
   input: Parameters<typeof listComments>[2],
-): Promise<ListCommentsResult | null> {
-  return read(actor, inspectionId, { kind: "task", id: taskId }, () =>
-    listComments(actor, taskId, input),
-  );
+): Promise<InspectedComments | null> {
+  const object = { kind: "task" as const, id: taskId };
+  return read(actor, inspectionId, object, async (client) => {
+    const projectId = await selectProjectOf(client, inspectionId, taskId);
+    const page = await listComments(actor, taskId, input);
+    if (!projectId || page.status !== "ok") return null;
+    const bodies = page.items.map(({ body }) => body);
+    const people = await selectMentioned(client, projectId, bodies);
+    return {
+      ...page,
+      mentions: Object.fromEntries(people.map(({ id, name }) => [id, name])),
+    };
+  });
 }
 
 /** Images of symbols have no address for whoever inspects. */

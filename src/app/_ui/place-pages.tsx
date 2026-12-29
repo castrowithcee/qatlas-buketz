@@ -50,7 +50,7 @@ import {
 } from "./page-commands";
 import {
   changePageLockAction,
-  loadPageEditorsAction,
+  loadPageEditorGroupsAction,
   setPageLockAction,
 } from "./page-lock-actions";
 import { EDITORS_UNLOCK, LOCK_NOTE, lockOf, WHO_UNLOCKS } from "./page-locked";
@@ -385,7 +385,8 @@ export async function PlacePage({
         mayRestrict={canShare}
         coversLabel="Gilt auch für Unterseiten"
         change={changePageLockAction.bind(null, page.id)}
-        load={loadPageEditorsAction.bind(null, page.id)}
+        editors={{ kind: "page_editors", pageId: page.id }}
+        loadGroups={loadPageEditorGroupsAction.bind(null, page.id)}
       >
         <PageHead
           workspaceId={workspaceId}
