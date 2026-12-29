@@ -107,7 +107,7 @@ async function refusal(response: Response, status: number, code: string) {
   return body.error;
 }
 const ownFields = {
-  statuses: ",category,isDefaultDone",
+  statuses: ",category,isDefaultDone,color",
   labels: ",color",
   "project-statuses": ",color",
 } as Record<string, string>;
@@ -375,7 +375,9 @@ describe("managing entries", () => {
         active: true,
         version: 1,
         ...own[catalog],
-        ...(catalog === "statuses" ? { isDefaultDone: false } : {}),
+        ...(catalog === "statuses"
+          ? { isDefaultDone: false, color: "orange" }
+          : {}),
       });
       expect((await order(catalog)).at(-1)).toBe("Neuer Eintrag");
       const renamed = await changed(catalog, entry, {
