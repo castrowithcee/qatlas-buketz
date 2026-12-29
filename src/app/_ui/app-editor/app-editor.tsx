@@ -33,7 +33,8 @@ import { BlockSettings } from "./block-settings";
 import { contentsOf } from "./contents";
 import { addBlock, changePage, placeBlock, removeBlock } from "./document";
 import { createBlockDrag } from "./drag-block";
-import { DraftMessages, problemsAt, SaveStatus } from "./draft-messages";
+import { DraftMessages, problemsAt } from "./draft-messages";
+import { SaveMark } from "../save-state";
 import {
   DEVICES,
   EditorHead,
@@ -471,7 +472,15 @@ export function AppEditor({
             isReadOnly && state.isSaved ? (
               <span className="text-muted">Nur Ansicht</span>
             ) : (
-              <SaveStatus {...state} />
+              <SaveMark
+                state={
+                  state.isSaved
+                    ? "confirmed"
+                    : state.problem || state.conflict
+                      ? "failed"
+                      : "saving"
+                }
+              />
             )
           }
           blockedReason={blockedReason}

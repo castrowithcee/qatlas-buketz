@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { filesScanned } from "../integration/stack";
 import { addStore, free, send } from "./apps";
 import { expect, goTo, hydrated, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const HEADING = "Willkommen im Kundenportal";
 const NOTE = "Noch kein Zugang? Ruf uns im Laden an.";
@@ -69,7 +70,7 @@ test("the sign-in of an app is set up in the editor and shown to strangers once 
   );
   await filesScanned(member.workspace.id);
   await isPictureThere(page);
-  await expect(page.locator("[data-save-state=saved]")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
 
   const strangers = await browser.newContext({
     baseURL: new URL(page.url()).origin,

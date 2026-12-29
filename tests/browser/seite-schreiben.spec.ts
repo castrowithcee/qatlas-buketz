@@ -3,6 +3,7 @@ import { devices, type Page } from "@playwright/test";
 import { createApiTokenValue } from "../../src/lib/tokens/token";
 import { baseUrl, psql } from "../integration/stack";
 import { controlService, expect, reload, test } from "./fixtures";
+import { restored, saveMark, SCREENS } from "./save-mark";
 
 type Member = {
   userId: string;
@@ -12,8 +13,7 @@ type Member = {
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 /** Adds a page to the project of the member and returns the addresses of page and content. */
 async function addPage(
@@ -91,37 +91,41 @@ test("writes at once on a page, and two windows see the same", async ({
   await expect(field(page)).toContainText("Von links.");
 });
 
-test("loses nothing without a connection, not even with a reload", async ({
-  page,
-  member,
-}) => {
-  const service = await controlService(page.context());
-  await member.signIn();
-  const { path, markdown } = await addPage(page, member, "Anfang.");
-  await page.goto(path);
-  await expect(field(page)).toContainText("Anfang.");
-  await saved(page);
+for (const { screen, size } of SCREENS) {
+  test(`loses nothing without a connection, not even with a reload, on ${screen}`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize(size);
+    const service = await controlService(page.context());
+    await member.signIn();
+    const { path, markdown } = await addPage(page, member, "Anfang.");
+    await page.goto(path);
+    await expect(field(page)).toContainText("Anfang.");
+    await saved(page);
 
-  await service.take();
-  await writeAfter(page, "Anfang.", " Ohne Verbindung geschrieben.");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
-  await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
-  expect(await markdown()).toBe("Anfang.\n");
+    await service.take();
+    await writeAfter(page, "Anfang.", " Ohne Verbindung geschrieben.");
+    await expect(saveMark(page, "local")).toBeAttached();
+    await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
+    expect(await markdown()).toBe("Anfang.\n");
 
-  await reload(page);
-  await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
-  await expect(page.getByText("Anfang.", { exact: true })).toBeVisible();
+    await reload(page);
+    await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
+    await expect(saveMark(page, "local")).toBeAttached();
+    await expect(page.getByText("Anfang.", { exact: true })).toBeVisible();
 
-  service.giveBack();
-  // The next try may be half a minute away.
-  await expect(field(page)).toContainText(
-    "Anfang. Ohne Verbindung geschrieben.",
-    { timeout: 45_000 },
-  );
-  await saved(page);
-  expect(await markdown()).toBe("Anfang. Ohne Verbindung geschrieben.\n");
-});
+    service.giveBack();
+    // The next try may be half a minute away.
+    await expect(restored(page)).toBeVisible({ timeout: 45_000 });
+    await expect(field(page)).toContainText(
+      "Anfang. Ohne Verbindung geschrieben.",
+      { timeout: 45_000 },
+    );
+    await saved(page);
+    expect(await markdown()).toBe("Anfang. Ohne Verbindung geschrieben.\n");
+  });
+}
 
 test("shows the title of another page only to those who see it", async ({
   page,
@@ -147,7 +151,7 @@ test("offers what was not stored when the right to edit ends", async ({
   await saved(page);
   await service.take();
   await writeAfter(page, "Anfang.", " Zu spät.");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(saveMark(page, "local")).toBeAttached();
   psql(
     "postgres",
     `UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer') WHERE user_id = '${member.userId}'`,

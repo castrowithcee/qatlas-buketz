@@ -93,6 +93,18 @@ const isUnsent = (key: string) => {
   return entry !== undefined && entry.state !== "confirmed";
 };
 
+/** Whether no input that this tab knows of still waits for the server. */
+export function useAllSaved() {
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      [...entries.values()].every(
+        (entry) => !entry || entry.state === "confirmed",
+      ),
+    () => true,
+  );
+}
+
 /** Forgets every kept input of this tab, for signing out. */
 export function dropUnsent() {
   entries.clear();

@@ -31,6 +31,7 @@ import {
   resetHeld,
   table,
 } from "./test-table";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const server = vi.hoisted(() => ({ save: vi.fn(), create: vi.fn() }));
 vi.mock("../../../entry-actions", () => ({
@@ -143,7 +144,7 @@ describe("a value", () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(cell(id)));
     expect(editor()).toBeNull();
-    expect(cell(id).textContent).toContain("Vom Server bestätigt");
+    expect(saveMark("confirmed", cell(id))).toBeTruthy();
   });
 
   it("leads to an address and an email, but to nothing else", () => {
@@ -310,7 +311,7 @@ describe("what was entered", () => {
     expect(editor()).toBeNull();
     expect(sent().value).toEqual({ number: ["7"] });
     await waitFor(() =>
-      expect(cell("e:number").textContent).toContain("Vom Server bestätigt"),
+      expect(saveMark("confirmed", cell("e:number"))).toBeTruthy(),
     );
     fireEvent.click(cell("e:number"));
     fireEvent.change(input(), { target: { value: "8" } });

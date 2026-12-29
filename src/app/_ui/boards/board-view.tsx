@@ -16,7 +16,7 @@ import { People } from "../editor/people";
 import { HistoryBack, HistoryLink } from "../history/history-link";
 import { Icon } from "../icons";
 import { Rename } from "../rename";
-import { SaveLook } from "../save-state";
+import { SaveMark } from "../save-state";
 import { SymbolButton } from "../symbol-button";
 import { SaidLine, type Said } from "../watch";
 import { BoardMenu } from "./board-menu";
@@ -159,7 +159,11 @@ export function BoardView({
           tell={(tone, text) => setSaid({ tone, text })}
         />
         <div className="ml-auto flex min-w-0 items-center gap-2 pl-1">
-          {open.document && <SaveLook state={open.save} compact />}
+          <SaveMark
+            state={open.document ? open.save : undefined}
+            isOffline={open.isOffline}
+            compact
+          />
           {open.presence && (
             <People presence={open.presence} label="Auch auf diesem Board" />
           )}
