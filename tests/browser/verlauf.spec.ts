@@ -173,11 +173,12 @@ test("shows what was done with a page and saves its state under a name", async (
   await hydrated(add);
   await page.getByLabel("Titel", { exact: true }).fill(title);
   await add.click();
-  const history = page
+  const menu = page
     .getByRole("main")
-    .getByRole("link", { name: "Verlauf", exact: true });
-  await hydrated(history);
-  await history.click();
+    .getByRole("button", { name: `Aktionen für ${title}`, exact: true });
+  await hydrated(menu);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Verlauf" }).click();
 
   await expect(heading(page)).toBeVisible();
   const main = page.getByRole("main");

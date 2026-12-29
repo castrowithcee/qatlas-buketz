@@ -24,6 +24,29 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   const heading = (shown: Page) =>
     shown.getByRole("heading", { name: title, exact: true });
   await expect(heading(page)).toBeVisible();
+  // The path line names the place, the title stands over the text and is written in place.
+  const way = page.getByRole("navigation", { name: "Pfad" });
+  await expect(way).toContainText(title);
+  await hydrated(heading(page));
+  await expect(
+    page.getByRole("textbox", { name: "Inhalt der Seite" }),
+  ).toBeVisible();
+  await heading(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" neu");
+  await expect(way).toContainText(`${title} neu`);
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("textbox", { name: "Inhalt der Seite" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: `Aktionen für ${title} neu` }),
+  ).toBeVisible();
+  await page.getByRole("heading", { name: `${title} neu` }).fill(title);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: `Aktionen für ${title}`, exact: true }),
+  ).toBeVisible();
 
   const menu = page.getByRole("button", { name: `Aktionen für ${title}` });
   await hydrated(menu);

@@ -18,6 +18,7 @@ import { PAGE_BODY } from "@/app/_ui/place-pages";
 import { flatList } from "@/app/_ui/property";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
 import { RescuedTextSheet } from "@/app/_ui/rescued-text";
+import { TitleHeading } from "@/app/_ui/title-heading";
 import type { Actor } from "@/lib/auth/actor";
 import { requireSession } from "@/lib/auth/page";
 import { pagePath, sharedPagePath } from "@/lib/auth/routes";
@@ -110,6 +111,7 @@ export default async function SharedPagePage({
             protection: page.protection,
             path: page.path,
           }}
+          info={<LastChange on={page.updatedOn} at={null} by={null} />}
         />
         <div className="pointer-events-none z-20 col-span-full row-start-1 row-end-3 flex items-start justify-end pt-0.5 pr-1">
           <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)]">
@@ -118,11 +120,11 @@ export default async function SharedPagePage({
         </div>
         <div className="col-start-2 row-start-2 flex min-w-0">
           <article className={PAGE_BODY}>
-            <LastChange on={page.updatedOn} at={null} by={null} />
             {lock === "locked" && <LockNotice>{LOCK_NOTE}</LockNotice>}
             {lock === "restricted" && (
               <RestrictionNotice what="Diese Seite" isIn={page.canEdit} />
             )}
+            <TitleHeading value={page.title} />
             <EditablePage
               key={page.id}
               canEdit={canEdit}

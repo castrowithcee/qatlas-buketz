@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { askToLink } from "./link-ask";
 import { LinkList, type LinkItem } from "./link-list";
 
 vi.mock("./link-actions", () => ({
@@ -84,5 +85,25 @@ describe("LinkList", () => {
     rerender(shown("page"));
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByRole("link", { name: "Ablauf" })).toBeTruthy();
+  });
+});
+
+describe("LinkList at the end of a page", () => {
+  it("is absent without links until the menu asks for one", async () => {
+    const { container } = render(
+      <LinkList
+        from={{ kind: "page", id: "p" }}
+        title="Verknüpfungen"
+        items={[]}
+        hidden={0}
+        more={false}
+        addKinds={["page"]}
+        quiet
+      />,
+    );
+    expect(container.textContent).toBe("");
+    await act(async () => askToLink());
+    screen.getByRole("heading", { name: "Verknüpfungen" });
+    screen.getByRole("searchbox", { hidden: true });
   });
 });

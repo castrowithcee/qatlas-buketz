@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
@@ -16,16 +16,19 @@ import { sharedPagePath, sharedPagesPath } from "@/lib/auth/routes";
 import type { SharedPage } from "@/lib/shares";
 import { renameSharedPageAction } from "./actions";
 
-/** The way to a shared page as far as it is shared, its title and the little that can be done. */
+/** The way to a shared page as far as it is shared, and the little that can be done. */
 export function SharedPageHead({
   workspaceId,
   page,
+  info,
 }: {
   workspaceId: string;
   page: Pick<
     SharedPage,
     "id" | "title" | "version" | "canEdit" | "protection" | "path"
   >;
+  /** What the menu tells about the page. */
+  info?: ReactNode;
 }) {
   /** The page as it was when renaming began. */
   const [renaming, setRenaming] = useState<typeof page | null>(null);
@@ -45,7 +48,7 @@ export function SharedPageHead({
   const above = steps.at(-1)!;
   const lock = page.protection === "none" ? null : page.protection;
   return (
-    <div className="border-rule @container col-span-full row-start-1 border-b">
+    <div className="@container col-span-full row-start-1">
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
         <Link
           href={above.href}
@@ -55,8 +58,14 @@ export function SharedPageHead({
         >
           <Icon name="back" className="size-5" />
         </Link>
-        <PagePath steps={steps} />
-        <h1 className="min-w-16 font-[650] wrap-anywhere">{page.title}</h1>
+        <div className="min-w-16 flex-1 max-md:ml-1.5">
+          <PagePath steps={steps} current={page.title} />
+        </div>
+        {lock && (
+          <div className="shrink-0">
+            <LockMark lock={lock} />
+          </div>
+        )}
         <Menu
           label={`Aktionen für ${page.title}`}
           look="quiet"
@@ -67,6 +76,7 @@ export function SharedPageHead({
               ? [{ id: "rename", label: "Umbenennen", icon: "edit" as const }]
               : []),
             COPY,
+            { id: "info", label: info, info: true, separated: true },
           ]}
           onSelect={async (id) => {
             setNotice(null);
@@ -74,11 +84,6 @@ export function SharedPageHead({
             setNotice(await copyLink(sharedPagePath(workspaceId, page.id)));
           }}
         />
-        {lock && (
-          <div className="ml-auto shrink-0">
-            <LockMark lock={lock} />
-          </div>
-        )}
         <OutlineButtonRoom />
       </header>
       {notice && (

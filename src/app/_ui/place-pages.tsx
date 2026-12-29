@@ -34,7 +34,6 @@ import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { EntrySection } from "./entry-section";
 import { Notice } from "./form";
-import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
 import { LiveAppsInHtml } from "./apps/embed/live-apps";
@@ -44,6 +43,7 @@ import { LinkSection } from "./link-section";
 import { LockMark, LockNotice, LockScope, RestrictionNotice } from "./lock";
 import type { LockPeople } from "./lock-people";
 import { boardsIn, PageBodyView } from "./page-content";
+import { Chip } from "./chip";
 import { PageCommands, PageHeadMark, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
 import {
@@ -62,9 +62,11 @@ import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
 import { PagePath } from "./page-path";
+import { LivePageTitle, PageTitle } from "./page-title";
 import { PageTree, RevealPage } from "./page-tree";
 import { NewPageLink, PageTreeButton } from "./page-tree-panel";
 import { Sign, type ObjectSymbol } from "./symbol";
+import { TitleHeading } from "./title-heading";
 import {
   PAGES_PER_PART,
   TREE_FIELDS,
@@ -201,36 +203,45 @@ export async function PlacePages({
 export const PAGE_BODY =
   "col-start-2 row-start-2 mx-auto flex w-full max-w-[48rem] min-w-0 flex-col gap-3 p-4 md:px-6";
 
-/** The head of a page and of what belongs to it: the way there, its title and what can be done. */
+/** The one line over a page and what belongs to it: the way there, its lock and what can be done. */
 export function PageHead({
   workspaceId,
   place,
   pages,
   title,
-  sign,
+  current = title,
   menu,
   action,
   canEdit = false,
   canShare = false,
+  isArchived = false,
   pageId,
 }: Omit<Where, "actor"> & {
   /** The pages above, the top one first. */
   pages: { id: string; title: string; symbol?: ObjectSymbol | null }[];
   title: string;
-  /** Before the title, decorative. */
-  sign?: ReactNode;
+  /** In place of the title at the end of the way, such as the one being written. */
+  current?: ReactNode;
   menu?: ReactNode;
   action?: ReactNode;
   canEdit?: boolean;
   canShare?: boolean;
+  isArchived?: boolean;
   /** Of the shown page, for its globe. */
   pageId?: string;
 }) {
+  const home = {
+    href: placePagesPath(workspaceId, place),
+    name: place.name,
+    sign: (
+      <Sign
+        kind={place.kind === "personal" ? "personal" : place.kind}
+        id={place.id}
+      />
+    ),
+  };
   const steps = [
-    {
-      href: placePagesPath(workspaceId, place),
-      name: place.kind === "project" ? "Dokumentation" : "Seiten",
-    },
+    home,
     ...pages.map(({ id, title, symbol }) => ({
       href: pagePath(workspaceId, place, id),
       name: title,
@@ -244,10 +255,13 @@ export function PageHead({
       place={place}
       canEdit={canEdit}
       sharesFrom={canShare ? place.name : undefined}
-      className="border-rule @container col-span-full row-start-1 border-b"
+      className="@container col-span-full row-start-1"
     >
-      {/* On a phone the title gets what the buttons leave, and the last of them another line before it is too narrow. */}
-      <header className="flex min-h-12 items-center gap-1.5 py-1 max-md:flex-wrap max-md:gap-x-0 max-md:pr-1 max-md:has-[[data-outline-room]]:pr-[48px] md:px-4 @max-[16rem]:flex-wrap">
+      {/* Tells the frame of the place that a single page is shown, see PlacePage. */}
+      <header
+        data-single-page
+        className="flex min-h-12 items-center gap-1.5 py-1 max-md:flex-wrap max-md:gap-x-0 max-md:pr-1 max-md:has-[[data-outline-room]]:pr-[48px] md:px-4 @max-[16rem]:flex-wrap"
+      >
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
@@ -257,11 +271,9 @@ export function PageHead({
           <Icon name="back" className="size-5" />
         </Link>
         <PageTreeButton />
-        <PagePath steps={steps} />
-        {sign}
-        <h1 className="min-w-16 font-[650] wrap-anywhere max-md:ml-1.5 max-md:flex-1 max-md:basis-20">
-          {title}
-        </h1>
+        <div className="min-w-16 flex-1 max-md:ml-1.5 max-md:basis-20">
+          <PagePath steps={steps} current={current} />
+        </div>
         {pageId && (
           <PageHeadMark
             page={{ id: pageId, title }}
@@ -269,8 +281,9 @@ export function PageHead({
             placeId={place.id}
           />
         )}
+        {isArchived && <Chip>Archiviert</Chip>}
+        {action && <div className="shrink-0">{action}</div>}
         {menu}
-        {action && <div className="ml-auto shrink-0">{action}</div>}
         {/* The button floats beside the first line, wherever this would end up. */}
         <span className="hidden">
           <OutlineButtonRoom />
@@ -306,6 +319,7 @@ export async function PlacePage({
           title={title}
         />
         <section className={PAGE_BODY}>
+          <TitleHeading value={title} />
           <DeletedPage
             key={id}
             workspaceId={workspaceId}
@@ -351,6 +365,13 @@ export async function PlacePage({
       : null,
   };
   const isIn = canEdit && page.mayChange;
+  const writesTitle = isIn && page.protection !== "locked";
+  const shown = {
+    accountId: actor.accountId,
+    pageId: page.id,
+    title: page.title,
+    version: page.version,
+  };
   return (
     <OutlineProvider
       key={page.id}
@@ -374,17 +395,11 @@ export async function PlacePage({
           place={place}
           pages={ancestors}
           title={page.title}
+          current={<LivePageTitle {...shown} />}
           pageId={page.id}
-          sign={
-            <Sign
-              kind="page"
-              id={page.id}
-              symbol={page.symbol}
-              className="size-5"
-            />
-          }
           canEdit={canEdit}
           canShare={canShare}
+          isArchived={creation.isArchived}
           menu={
             <PageMenu
               place={place}
@@ -400,21 +415,26 @@ export async function PlacePage({
               }}
               steps={steps}
               parents={ancestors}
+              history={
+                page.seesHistory
+                  ? historyPath(pagePath(workspaceId, place, page.id))
+                  : undefined
+              }
+              canLink={canEdit}
+              info={
+                <>
+                  <LastChange {...page.lastChange} />
+                  <p>Typ: {page.typeName}</p>
+                </>
+              }
             />
           }
           action={
-            <div className="flex items-center gap-1.5 max-md:gap-0">
-              <LockMark
-                lock={lock}
-                setLock={setLock}
-                opens={canEdit || canShare}
-              />
-              {page.seesHistory && (
-                <HistoryLink
-                  href={historyPath(pagePath(workspaceId, place, page.id))}
-                />
-              )}
-            </div>
+            <LockMark
+              lock={lock}
+              setLock={setLock}
+              opens={canEdit || canShare}
+            />
           }
         />
         {/* At its place in the head, and in view on a long page. */}
@@ -425,10 +445,6 @@ export async function PlacePage({
         </div>
         <div className="col-start-2 row-start-2 flex min-w-0">
           <article className={PAGE_BODY}>
-            <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-sm wrap-anywhere">
-              <LastChange {...page.lastChange} />
-              <p>Typ: {page.typeName}</p>
-            </div>
             {lock === "locked" && (
               <LockNotice setLock={setLock}>
                 {LOCK_NOTE} {restriction ? EDITORS_UNLOCK : WHO_UNLOCKS}
@@ -440,6 +456,11 @@ export async function PlacePage({
                 isIn={isIn}
                 people={people ?? undefined}
               />
+            )}
+            {writesTitle ? (
+              <PageTitle key={page.id} place={place} {...shown} />
+            ) : (
+              <TitleHeading value={page.title} />
             )}
             <EditablePage
               key={page.id}
@@ -477,6 +498,7 @@ export async function PlacePage({
               id={page.id}
               title="Verknüpfungen"
               addKinds={["task", "page"]}
+              quiet
             />
             <EntrySection
               actor={actor}
@@ -522,6 +544,7 @@ export async function NewPlacePage({
         title={parent ? "Neue Unterseite" : "Neue Seite"}
       />
       <section className={PAGE_BODY}>
+        <TitleHeading value={parent ? "Neue Unterseite" : "Neue Seite"} />
         {parent?.mayAddBelow === false ? (
           <Notice>{PAGE_BELOW_RESTRICTED}</Notice>
         ) : (
