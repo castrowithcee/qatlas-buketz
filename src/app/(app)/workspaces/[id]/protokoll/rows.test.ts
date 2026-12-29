@@ -337,6 +337,16 @@ describe("toLogRow", () => {
       "Verlauf: Unbegrenzt\nÖffentliche Apps: An\nSchlüssel von Turnstile: Gesetzt",
     ]);
     expect(
+      told("settings", "project", {
+        title: "Relaunch",
+        before: {},
+        after: { instructions: "set" },
+      }),
+    ).toEqual([
+      "hat das Projekt „Relaunch“ geändert",
+      "Anweisungen für Agents: Gesetzt",
+    ]);
+    expect(
       told("settings", "webhook", {
         title: "example.org",
         before: { paused: false },

@@ -676,7 +676,7 @@ describe("a task that also lies in a personal area", () => {
 
 describe("the tasks of an agent", () => {
   const next = async (who: Actor, filter: NextTaskFilter = {}) =>
-    (await getNextTask(who, { project: [work], ...filter }, ["id"]))?.id ??
+    (await getNextTask(who, { project: [work], ...filter }, ["id"])).task?.id ??
     null;
   const made = {} as Record<"one" | "two" | "theirs" | "free", string>;
 
@@ -744,7 +744,7 @@ describe("the tasks of an agent", () => {
       }
     }
     const claim = async (who: Agent) =>
-      (await claimNextTask(who.actor, { project: [race] }, 5, ["id"]))?.id;
+      (await claimNextTask(who.actor, { project: [race] }, 5, ["id"])).task?.id;
     const taken = await Promise.all(
       [mine.one, mine.one, mine.one, mine.two, mine.two, mine.two].map(claim),
     );

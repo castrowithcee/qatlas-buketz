@@ -96,6 +96,8 @@ export type Project = ProjectDetails & {
   historyAccess: ProjectHistoryAccess | null;
   /** One of the groups with a role in it, whose leads manage it. */
   responsibleGroup: ResponsibleGroup | null;
+  /** Of what agents are told for work in it, see src/lib/instructions. Null without a text. */
+  instructionsVersion: number | null;
   version: number;
   /** The strongest role the actor holds in it, own or through a group. Null for an owner of the workspace without any. */
   roleName: string | null;
@@ -189,7 +191,8 @@ export const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        (SELECT json_build_object('id', u.id, 'name', u.name)
           FROM auth_user u WHERE u.id = p.lead_id) AS lead,
        p.start_date::text AS "startDate", p.target_date::text AS "targetDate",
-       p.color, p.description, p.web_links AS "webLinks"`;
+       p.color, p.description, p.web_links AS "webLinks",
+       (SELECT i.version FROM instructions i WHERE i.id = p.id AND i.text <> '') AS "instructionsVersion"`;
 
 /** Adds the progress, counted once for all of them. Row level security decides which tasks count. */
 export async function withProgress<T extends { id: string }>(

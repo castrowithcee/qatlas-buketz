@@ -288,9 +288,10 @@ describe("reading the next task", () => {
       expect(
         await ok<Next>(await request("GET", NEXT, who)),
         `${who} without a filter`,
-      ).toEqual({ task: null });
+      ).toEqual({ task: null, instructions: [] });
       expect(await ok<Next>(await claimNext("claim", {}, who))).toEqual({
         task: null,
+        instructions: [],
       });
     }
     expect((await next("claim"))?.id).toBe(task.id);
@@ -301,7 +302,7 @@ describe("reading the next task", () => {
     expect(
       await ok<Next>(await request("GET", NEXT, "scoped")),
       "nothing in its project",
-    ).toEqual({ task: null });
+    ).toEqual({ task: null, instructions: [] });
     const own = await create("scoped", "own");
     const { task } = await ok<Next>(await request("GET", NEXT, "scoped"));
     expect(task?.id).toBe(own.id);

@@ -9,6 +9,8 @@ import { Button } from "@/app/_ui/button";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { InstructionsField } from "@/app/_ui/instructions/field";
+import type { InstructionsView } from "@/app/_ui/instructions/view";
 import { Menu } from "@/app/_ui/menu";
 import { Sheet } from "@/app/_ui/sheet";
 import {
@@ -19,7 +21,12 @@ import {
 } from "./agent-actions";
 import { CreateTokenForm, type Offered } from "./token-forms";
 
-export type AgentRow = { id: string; name: string; description: string };
+export type AgentRow = {
+  id: string;
+  name: string;
+  description: string;
+  instructions?: InstructionsView | null;
+};
 
 /** The main action of the page. */
 export function NewAgentButton() {
@@ -103,7 +110,9 @@ export function AgentMenu({
   /** The row of a deleted agent is gone, its message stands above the list. */
   onNotice: (notice: DeleteAgentState | null) => void;
 }) {
-  const [open, setOpen] = useState<"edit" | "token" | "delete" | null>(null);
+  const [open, setOpen] = useState<
+    "edit" | "instructions" | "token" | "delete" | null
+  >(null);
   const close = () => setOpen(null);
 
   function remove() {
@@ -119,14 +128,34 @@ export function AgentMenu({
         label={`Aktionen für ${agent.name}`}
         items={[
           { id: "edit", label: "Bearbeiten…" },
+          ...(agent.instructions
+            ? [{ id: "instructions", label: "Anweisungen…" }]
+            : []),
           ...(offered ? [{ id: "token", label: "Token anlegen…" }] : []),
           { id: "delete", label: "Löschen…", separated: true, danger: true },
         ]}
-        onSelect={(id) => setOpen(id as "edit" | "token" | "delete")}
+        onSelect={(id) => setOpen(id as NonNullable<typeof open>)}
       />
       {open === "edit" && (
         <Sheet title="Agent bearbeiten" footer={null} onClose={close}>
           <AgentForm agent={agent} onDone={close} />
+        </Sheet>
+      )}
+      {open === "instructions" && agent.instructions && (
+        <Sheet
+          title={`Anweisungen für „${agent.name}“`}
+          footer={null}
+          onClose={close}
+        >
+          <div className="flex flex-col gap-3">
+            <p className="text-muted text-sm">
+              Gilt nur für diesen Agent. Lesen können es nur du und der Agent.
+            </p>
+            <InstructionsField
+              view={agent.instructions}
+              placeholder="Wie soll er arbeiten?"
+            />
+          </div>
         </Sheet>
       )}
       {open === "token" && offered && (

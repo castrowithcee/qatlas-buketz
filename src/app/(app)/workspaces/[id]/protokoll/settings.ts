@@ -161,6 +161,7 @@ const WORDS: Record<string, [string, Format]> = {
           text(value, false)),
   ],
   symbolImage: ["Bild des Symbols", word],
+  instructions: ["Anweisungen für Agents", word],
   archived: ["Archiviert", yesNo],
   code: ["Kürzel", text],
   hidesShortIds: [

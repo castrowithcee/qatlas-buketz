@@ -752,7 +752,7 @@ describe("the next task", () => {
           project: [projects.next],
         }),
       ),
-    ).toEqual({ task: null });
+    ).toEqual({ task: null, instructions: [] });
     await finish(hidden, "done");
     expect(await next("left")).toBe("Haupt");
     expect(await next()).toBe("Haupt");
