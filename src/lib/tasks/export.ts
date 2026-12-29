@@ -45,6 +45,7 @@ const PLAIN_FIELDS = [
   "priority",
   "milestone",
   "labels",
+  "agent",
   "planned",
   "deadline",
   "hiddenProjects",

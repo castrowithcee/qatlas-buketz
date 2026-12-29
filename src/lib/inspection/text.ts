@@ -293,6 +293,7 @@ const OMISSIONS: Record<CopyOmission, string> = {
   labels: "Etiketten",
   type: "der Typ",
   assignee: "die Zuständigkeit",
+  agent: "der Agent",
   milestone: "die Markierung als Meilenstein",
   relations: "Verknüpfungen mit anderen Aufgaben",
   people: "Personen, die nicht mehr zum Workspace gehören",

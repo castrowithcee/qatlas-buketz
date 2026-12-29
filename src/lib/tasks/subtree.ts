@@ -66,7 +66,8 @@ export async function selectDependentTasks(
 }
 
 /**
- * Locks tasks that the actor may edit, on request also against their assignees losing a right.
+ * Locks tasks that the actor may edit, on request also against their assignees and the accounts of their agents losing a
+ * right.
  * Never waits for one while it holds another: the end of a membership and a change of the assignee
  * lock tasks and people in other orders.
  */
@@ -77,8 +78,13 @@ export async function lockTasks(
 ): Promise<void> {
   for (;;) {
     await client.query("SAVEPOINT task_locks");
-    const locked = await client.query<{ id: string; assignee: string | null }>(
-      `SELECT id, assignee_id AS assignee FROM task
+    const locked = await client.query<{
+      id: string;
+      assignee: string | null;
+      agentAccount: string | null;
+    }>(
+      `SELECT id, assignee_id AS assignee,
+              app.shown_agent(agent_id, id) #>> '{account,id}' AS "agentAccount" FROM task
         WHERE id = ANY ($1::uuid[]) FOR UPDATE SKIP LOCKED`,
       [ids],
     );
@@ -108,10 +114,12 @@ export async function lockTasks(
 
 async function firstBusyAssignee(
   client: PoolClient,
-  tasks: { assignee: string | null }[],
+  tasks: { assignee: string | null; agentAccount: string | null }[],
 ): Promise<string | undefined> {
   for (const assignee of new Set(
-    tasks.flatMap((task) => task.assignee ?? []),
+    tasks.flatMap(({ assignee, agentAccount }) =>
+      [assignee, agentAccount].filter((id) => id !== null),
+    ),
   )) {
     const { rows } = await client.query<{ free: boolean }>(
       "SELECT app.try_lock_assignee($1) AS free",

@@ -33,6 +33,12 @@ const cases: [string, unknown, unknown, string][] = [
   ["priority", "none", "high", "von „Keine“ auf „Hoch“"],
   ["labels", [], [id(4), id(9)], "auf „Dringend-Etikett“, (nicht mehr"],
   ["assignee", id(3), null, "von „Konto Ada“ auf leer"],
+  [
+    "agent",
+    null,
+    { id: id(9), name: "Nachtlauf", account: { id: id(3), name: "Konto Ada" } },
+    "den Agent von leer auf „Nachtlauf“ (Konto Ada) geändert",
+  ],
   ["planned", null, { date: "2027-03-01" }, "von leer auf 01.03.2027"],
   [
     "deadline",

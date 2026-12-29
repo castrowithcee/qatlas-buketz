@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { releaseAgents } from "./agent";
 import { resumeDescriptions } from "./description-follow";
 import { selectEnd } from "./end";
 import { seesTimes } from "./filter";
@@ -601,7 +602,10 @@ export async function restoreTask(
     });
     if (restored.status !== "ok") return restored;
     const { id, ids, all, workspaceId, moved, released } = restored;
-    if (moved) await relocate(client, workspaceId, moved);
+    if (moved) {
+      await relocate(client, workspaceId, moved);
+      await releaseAgents(client, all);
+    }
     // After the projects, so that webhooks of those that the tasks left are not told where they are.
     await recordHistories(client, workspaceId, [
       ...all.map((taskId) => ({

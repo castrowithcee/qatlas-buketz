@@ -26,6 +26,7 @@ import {
   projectIdOf,
   type TaskPlace,
 } from "../projekte/[projectId]/aufgaben/place";
+import { agentEntry } from "../projekte/[projectId]/aufgaben/values";
 import { CALENDAR_PARAMS } from "../projekte/[projectId]/kalender/address";
 import {
   filterGroups,
@@ -60,6 +61,7 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
     labels: data.catalogs.labels,
     sections: [],
     people: setup.people,
+    agents: setup.agents.map(agentEntry),
     projects: setup.projects.map((project) => ({
       id: project.id,
       name: projectLabel(project),
