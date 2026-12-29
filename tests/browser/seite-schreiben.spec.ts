@@ -6,6 +6,7 @@ import {
   addPage as addByButton,
   controlService,
   expect,
+  goTo,
   hydrated,
   newPageButton,
   reload,
@@ -570,7 +571,7 @@ test("opens a new page with the cursor in its title, which may stay empty", asyn
   await expect(title).toHaveAttribute("data-ph", "Ohne Titel");
   await expect(title).not.toBeFocused();
   // One click made one page, also twice.
-  await page.goto(`${member.project.path}/dokumentation`);
+  await goTo(page, `${member.project.path}/dokumentation`);
   await expect(
     page.getByRole("main").getByRole("link", { name: /Ohne Titel|Sofort/ }),
   ).toHaveCount(1);

@@ -5,6 +5,7 @@ import {
   expect,
   hydrated,
   openBeside,
+  reload,
   test,
 } from "./fixtures";
 
@@ -29,7 +30,7 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   const heading = (shown: Page) =>
     shown.getByRole("heading", { name: title, exact: true });
   await expect(heading(page)).toBeVisible();
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("textbox", { name: "Inhalt der Seite" }),
   ).toBeVisible();
