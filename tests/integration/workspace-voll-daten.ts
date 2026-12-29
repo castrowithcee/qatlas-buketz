@@ -287,6 +287,21 @@ INSERT INTO app.workspace_usage (workspace_id, calculated_at, members, guests, p
 INSERT INTO app.workspace_usage_place (place_id, workspace_id, bytes) VALUES ('${id("project")}', '${ws}', 1) ON CONFLICT DO NOTHING;
 INSERT INTO app.workspace_storage_limit (workspace_id, max_bytes) VALUES ('${ws}', 1073741824);`;
 
+  // As its owner: a token of an agent names whoever created it.
+  const agents = `
+SELECT set_config('buketz.acting_account', '${owner}', true);
+INSERT INTO app.auth_user (id, name, email, email_verified, is_agent) VALUES ('${id("agent account")}', 'Martina', 'agent:${id("agent account")}', false, true);
+INSERT INTO app.agent (id, user_id, workspace_id, responsible_id, name) VALUES ('${id("agent")}', '${id("agent account")}', '${ws}', '${member}', 'Martina');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws}', '${id("agent account")}', ${role("guest")});
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${id("project")}', '${ws}', 'project', '${id("agent account")}', ${role("project_editor")});
+INSERT INTO app.project_agent (project_id, agent_id) VALUES ('${id("project")}', '${id("agent")}');
+INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, workspace_ids, project_ids, excludes_personal, issued_by, follows_agent)
+  VALUES ('${id("agent token")}', '${id("agent account")}', '${id("agent")}', 'Server', '${id("agent token")}', '', '{}', '{${id("project")}}', true, '${owner}', true);
+INSERT INTO app.token_expiry_told (token_id, expires_at) VALUES ('${id("agent token")}', now());
+INSERT INTO app.idempotency_key (account_id, token_id, key, request_hash) VALUES ('${id("agent account")}', '${id("agent token")}', 'eins', 'h');
+UPDATE app.task SET agent_id = '${id("agent")}' WHERE id = '${id("task")}';
+SELECT set_config('buketz.acting_account', '', true);`;
+
   // Last, because the membership ends with it and nothing is added to the area any more.
   const departure = `DELETE FROM app.workspace_member WHERE workspace_id = '${ws}' AND user_id = '${leaver}';`;
 
@@ -294,7 +309,18 @@ INSERT INTO app.workspace_storage_limit (workspace_id, max_bytes) VALUES ('${ws}
     id: ws,
     ids: known,
     keys: stored,
-    sql: [people, places, files, tasks, pages, boards, bases, around, departure]
+    sql: [
+      people,
+      places,
+      files,
+      tasks,
+      pages,
+      boards,
+      bases,
+      around,
+      agents,
+      departure,
+    ]
       .map((part) => `BEGIN;${part}\n${withoutJobs}\nCOMMIT;`)
       .join("\n"),
   };

@@ -33,6 +33,7 @@ import {
 import {
   ACCESS_VIEWS,
   accessCount,
+  agentCount,
   changeAccessPath,
   entryPath,
   entryText,
@@ -73,8 +74,11 @@ export function AccessOverview({
   list,
   hidesPlaces,
   endsPublicLinks,
+  agents = 0,
   ...shared
 }: Shared & {
+  /** Agents of the workspace in the shown list of people, not counted among them. */
+  agents?: number;
   totals: AccessTotals;
   list: ListData;
   hidesPlaces: boolean;
@@ -111,6 +115,11 @@ export function AccessOverview({
         <Search key={view} workspaceId={workspaceId} view={view} q={search} />
       </div>
       <AccessList key={`${view}|${search}`} {...shared} list={list} />
+      {view === "personen" && agents > 0 && (
+        <p className="text-muted px-2 text-sm">
+          Dazu {agentCount(agents)} des Workspace.
+        </p>
+      )}
       {view === "orte" && totals.hiddenPlaces > 0 && (
         <p className="text-muted px-2 text-sm">
           {hiddenPlacesText(totals.hiddenPlaces)}
@@ -317,9 +326,12 @@ function PersonRow({
 }: Shared & { view: "personen" | "externe"; item: AccessPerson }) {
   return (
     <Opening
-      lead={<Avatar name={person.name} id={person.id} />}
+      lead={<Avatar name={person.name} id={person.id} agent={person.agent} />}
       name={person.name}
-      below={[person.role, ...person.groups.map(({ name }) => name)].join(", ")}
+      below={[
+        person.agent ? "Agent des Workspace" : person.role,
+        ...person.groups.map(({ name }) => name),
+      ].join(", ")}
       beside={
         <>
           {person.locked && <Chip tone="notice">Gesperrt</Chip>}
@@ -519,6 +531,7 @@ function PlaceRow({ workspaceId, place }: Shared & { place: AccessPlace }) {
         <>
           {place.archived && <Chip>Archiviert</Chip>}
           {place.public && <Chip tone="accent">Öffentlich</Chip>}
+          {place.agentCount > 0 && <Chip>{agentCount(place.agentCount)}</Chip>}
           {place.guestCount > 0 && <Chip>{guestCount(place.guestCount)}</Chip>}
           <span className="tabular-nums">{personCount(place.personCount)}</span>
         </>
@@ -568,9 +581,10 @@ function People({
             who: (
               <span className="flex items-center gap-2">
                 <span className="@max-[16rem]:hidden">
-                  <Avatar name={one.name} id={one.id} />
+                  <Avatar name={one.name} id={one.id} agent={one.agent} />
                 </span>
                 <span className="min-w-0">{one.name}</span>
+                {one.agent && <Chip>Agent</Chip>}
                 {one.locked && <Chip tone="notice">Gesperrt</Chip>}
               </span>
             ),

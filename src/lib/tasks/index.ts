@@ -562,7 +562,11 @@ async function lockForAgent(
   agent: string | null | undefined,
 ): Promise<void> {
   if (agent) {
-    await client.query("SELECT app.lock_assignee($1)", [actor.accountId]);
+    // That of the agent: one of the workspace has an account of its own.
+    await client.query(
+      "SELECT app.lock_assignee(COALESCE((SELECT a.user_id FROM agent a WHERE a.id::text = lower($2)), $1::uuid))",
+      [actor.accountId, agent],
+    );
   }
 }
 

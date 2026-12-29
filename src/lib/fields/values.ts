@@ -82,7 +82,7 @@ export async function checkProjectFieldValue(
   } else if (field.type === "person" && typeof raw === "string") {
     const result = UUID.test(raw)
       ? await client.query<{ id: string }>(
-          "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+          "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)",
           [workspaceId, raw],
         )
       : null;

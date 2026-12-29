@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { COLORS } from "@/lib/catalogs/rules";
 import { COLLAB_COLORS } from "@/lib/pages/collab-protocol";
+import { CALLOUT_TONES, PALETTE } from "@/lib/pages/format/types";
 import { CHART_COLORS } from "./chart/drawing";
 import { THEME_COLORS } from "./theme";
 
@@ -156,6 +157,25 @@ describe("status labels", () => {
       expect(
         contrast(ink[theme], tint(ink[theme], surface[theme])),
       ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe("callouts", () => {
+  it.each(PALETTE)("%s: a rule, readable text and icon", (name) => {
+    expect(css).toContain(`aside[data-tone="${name}"]`);
+    for (const theme of ["light", "dark"] as const) {
+      const mark = tokens.get(`mark-${name}`)![theme];
+      for (const front of ["fg", `ink-${name}`]) {
+        const color = tokens.get(front)![theme];
+        expect(contrast(color, mark)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("have a colour of the palette for every kind that has one", () => {
+    for (const name of Object.values(CALLOUT_TONES)) {
+      expect(PALETTE).toContain(name);
     }
   });
 });

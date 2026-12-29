@@ -1,4 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
+import { listAgentsForExport } from "@/lib/agents/export";
 import { listBasesPage, type BasePageCursor } from "@/lib/bases";
 import {
   listBoardsForExport,
@@ -119,6 +120,15 @@ async function* notingPageEntries<
       Object.keys(version.customFields),
     ]);
     yield version;
+  }
+}
+
+/** At most as many as a workspace can have, so they are read at once. */
+async function* agents({ actor, workspaceId, enterPlaces }: ExportContext) {
+  for (const agent of await listAgentsForExport(actor, workspaceId)) {
+    const places = agent.places.map(({ id }) => id);
+    if (places.length > 0) await enterPlaces(places);
+    yield agent;
   }
 }
 
@@ -548,6 +558,10 @@ export function workspaceLists(context: ExportContext) {
     boards: new StreamedList(boards(context)),
     fileFolders: new StreamedList(fileFolders(context)),
     files: new StreamedList(files(context)),
+    // None works in a personal area.
+    ...(context.scope !== "own" && {
+      agents: new StreamedList(agents(context)),
+    }),
   };
 }
 
@@ -561,6 +575,7 @@ export function ownAreaLists(context: Omit<ExportContext, "scope">) {
   return {
     ...content,
     teamspaces: [],
+    agents: [],
     taskReferences: new StreamedList(taskReferences(own)),
     catalogs,
     fields,

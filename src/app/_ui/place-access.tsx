@@ -1,3 +1,4 @@
+import { listAddableAgents } from "@/lib/agents/places";
 import type { Actor } from "@/lib/auth/actor";
 import { listGroupCandidates, listPlaceGroups } from "@/lib/groups";
 import type { TeamPlaceKind } from "@/lib/permissions";
@@ -5,7 +6,7 @@ import { getPlaceMemberSummary, listPlaceMembersPage } from "@/lib/places";
 import { findOptions } from "./option";
 import { readPeopleList, type SearchParams } from "./people-list";
 import { MorePeople, PeopleListSearch } from "./people-list-search";
-import { AccessList, AddAccess } from "./place-access-list";
+import { AccessList, AddAccess, AddAgent } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { SelectSetting } from "./setting";
 
@@ -61,6 +62,9 @@ export async function PlaceAccess({
   const { canManage, leads, total } = summary;
   const query = { ...asked, roleId: null, groupId: null };
   const shared = { accountId: actor.accountId, place };
+  const addable = canManage
+    ? await listAddableAgents(place.kind, actor, place.id)
+    : null;
   const shownGroups = findOptions(groups.groups, query.text);
   return (
     <>
@@ -116,6 +120,13 @@ export async function PlaceAccess({
             place={place}
             peopleOnly={peopleOnly}
             groups={(candidates ?? []).map(({ id, name }) => ({ id, name }))}
+          />
+        )}
+        {addable?.status === "ok" && (
+          <AddAgent
+            place={place}
+            agents={addable.agents}
+            roles={people.roles}
           />
         )}
         <PeopleListSearch

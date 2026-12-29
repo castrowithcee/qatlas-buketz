@@ -133,7 +133,7 @@ export async function listAccounts(
                                           ORDER BY lower(w.name), w.id), '[]')
                    FROM workspace w WHERE w.id = ANY (app.workspaces_of_account(u.id))) AS workspaces,
                 u.last_sign_in_at AS "lastSignInAt", u.created_at AS "createdAt"
-           FROM auth_user u) a
+           FROM auth_user u WHERE NOT u.is_agent) a
         WHERE ($1::text IS NULL OR strpos(a."sortName", lower($1::text)) > 0
                                 OR strpos(a.email, lower($1::text)) > 0
                                 OR EXISTS (SELECT 1 FROM workspace w
@@ -298,9 +298,16 @@ async function act<Result extends { status: string }>(
   if (!UUID.test(accountId)) return { status: "not_found" };
   for (let attempt = 1; ; attempt++) {
     try {
-      return await withActingAccount(admin.actor, (client) =>
-        run(client, admin.actor),
-      );
+      return await withActingAccount(admin.actor, async (client) => {
+        // The instance knows nothing of the agents of a workspace.
+        const { rows } = await client.query<{ agent: boolean }>(
+          "SELECT app.is_agent_account($1) AS agent",
+          [accountId],
+        );
+        return rows[0]!.agent
+          ? { status: "not_found" as const }
+          : run(client, admin.actor);
+      });
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (attempt === MAX_ATTEMPTS || !code || !RETRYABLE.has(code)) {

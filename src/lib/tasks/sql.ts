@@ -53,9 +53,17 @@ export const DUE_GROUP_SQL = `CASE
   WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 7 THEN 'week'
   ELSE 'later' END`;
 
-/** An account as id and name, NULL for none. */
+/**
+ * An account as id and name, NULL for none. That of an agent of a workspace says so with workspaceAgent, which all
+ * others are without.
+ */
 export const personSql = (id: string) =>
-  `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = ${id})`;
+  `(SELECT CASE WHEN u.is_agent THEN json_build_object('id', u.id, 'name', u.name, 'workspaceAgent', true)
+                ELSE json_build_object('id', u.id, 'name', u.name) END
+      FROM auth_user u WHERE u.id = ${id})`;
+
+/** workspaceAgent: it is no person, but an agent of a workspace. */
+export type ActorAccount = { id: string; name: string; workspaceAgent?: true };
 
 /**
  * Who made an entry. For an agent the type and its name come first, so that its work never reads as
@@ -66,7 +74,7 @@ export type EntryActor = {
   /** Of the agent. Null for an account that acted in person. */
   tokenName: string | null;
   /** A deleted account is called "Gelöschtes Konto". */
-  account: { id: string; name: string } | null;
+  account: ActorAccount | null;
 };
 
 /**

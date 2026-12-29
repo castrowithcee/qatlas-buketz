@@ -71,6 +71,14 @@ const taskContent = {
     description:
       "Account id of a member who may edit the task, as tasks you read name it. null for nobody.",
   }),
+  agent: z
+    .union([z.literal("me"), z.uuid()])
+    .nullable()
+    .optional()
+    .meta({
+      description:
+        "The agent that is to do the task. You can enter only yourself, as me, where there is none, and take only yourself out with null.",
+    }),
   planned: plannedField
     .optional()
     .meta({ description: `When the work is planned. ${day}` }),
@@ -178,9 +186,9 @@ const claimTask = defineTool({
     ...taskFilters,
     minutes: claimDurationSchema.shape.minutes,
   }),
-  run: async (api, { task, minutes, projects, types, labels, assignees }) => {
+  run: async (api, { task, minutes, ...filters }) => {
     if (task !== undefined) {
-      if (projects ?? types ?? labels ?? assignees) {
+      if (Object.values(filters).some((filter) => filter !== undefined)) {
         throw new ApiRefusal(400, {
           code: "invalid_request",
           message: "task and filters exclude each other.",
@@ -209,10 +217,11 @@ const claimTask = defineTool({
     }>("claimNextTask", {
       body: {
         minutes,
-        project: projects,
-        type: types,
-        label: labels,
-        assignee: assignees,
+        project: filters.projects,
+        type: filters.types,
+        label: filters.labels,
+        assignee: filters.assignees,
+        agent: filters.agents,
         fields: "id,shortId,version",
       },
     });

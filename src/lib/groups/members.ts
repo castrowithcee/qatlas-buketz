@@ -134,7 +134,7 @@ export function addGroupMember(
     if (!fill.rows[0]!.allowed) return { status: "group_not_assignable" };
     if (!UUID.test(userId)) return { status: "not_workspace_member" };
     const member = await client.query(
-      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)",
       [workspaceId, userId],
     );
     if (member.rowCount === 0) return { status: "not_workspace_member" };

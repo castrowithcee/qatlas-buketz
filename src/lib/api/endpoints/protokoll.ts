@@ -27,6 +27,10 @@ const named = (what: string) =>
     id: z.uuid(),
     name: z.string(),
     deleted: z.boolean().meta({ description: `The ${what} is deleted.` }),
+    workspaceAgent: z.literal(true).optional().meta({
+      description:
+        "An account of an agent of the workspace, which belongs to no person.",
+    }),
   });
 const actor = z
   .object({
@@ -115,6 +119,9 @@ const contentShape = {
           "Of an account its present name, of a group that of then, of an invitation the address, which only a person with the permission to manage members is told. Untrusted content.",
       }),
       deleted: z.boolean(),
+      workspaceAgent: z.literal(true).optional().meta({
+        description: "The account is that of an agent of the workspace.",
+      }),
     })
     .nullable()
     .meta({

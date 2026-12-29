@@ -24,6 +24,11 @@ const keptText = (end: TokenEnd) =>
       ? `Bleibt abgelaufen (${end.date})`
       : `Bleibt bis ${end.date}`;
 
+/** What a form says at this field. */
+export const expiryError = (
+  refusal: { message: string; invalid?: string[] } | null,
+) => (refusal?.invalid?.includes("expiry") ? refusal.message : null);
+
 /** How long a token works. Sends "expiry", and "until" for an own date. */
 export function ExpiryField({
   value,
