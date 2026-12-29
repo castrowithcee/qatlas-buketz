@@ -578,12 +578,18 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
       "postgres",
       `SELECT id FROM app.chat_channel WHERE workspace_id = '${data[0]!.id}' AND is_general`,
     );
-    psqlSession(
+    const message = randomUUID();
+    const said = psqlSession(
       "postgres",
       `INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());
-INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES (gen_random_uuid(), '${channel}', 1, 1, '${ids.u}', 'A, B');
-UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${channel}';`,
+INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES ('${message}', '${channel}', 1, 1, '${ids.u}', 'A, B');
+INSERT INTO app.chat_thread (id, channel_id, last_position, replies, last_reply_at) VALUES ('${message}', '${channel}', 1, 1, now());
+INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, created_by, body) VALUES (gen_random_uuid(), '${channel}', '${message}', 1, 2, '${ids.u}', 'C, D');
+INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${message}', '${ids.u}', '${channel}');
+INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${message}', '👍', '${ids.u}', '${channel}');
+UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${channel}';`,
     );
+    expect(said).not.toContain("ERROR");
     const auditLine = psql(
       "postgres",
       `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}' AND action = 'deleted'`,
@@ -645,6 +651,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${c
           .replace("{accountId}", ids.u)
           .replace("{placeId}", projects[0]!)
           .replace("{channelId}", channel)
+          .replace("{messageId}", message)
           .replace(
             "{webhookId}",
             path.includes("/bases/") ? baseWebhook : webhook,
@@ -670,13 +677,16 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${c
       );
     const start = changeCursorAt(data[0]!.id, 0);
     const chatStart = chatCursor("changes", channel, 0);
+    const threadStart = chatCursor("changes", message, 0);
     expect(lists).toContain("/api/v1/workspaces");
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
       // Webhooks, access to apps, deleted places and the chat are only for a person.
       const who: Record<string, string> =
-        /\/webhooks|\/access$|\/trash\/places$|\/chat-channels/.test(path)
+        /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|threads)/.test(
+          path,
+        )
           ? { Cookie: cookies.u }
           : // The files of all places that may go are only for an owner, who has the second factor here that the
             // overview of access and the audit log need.
@@ -705,7 +715,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${c
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
-          ? `${list}&after=${path.endsWith("/messages/changes") ? chatStart : start}`
+          ? `${list}&after=${path.endsWith("/messages/changes") ? chatStart : path.endsWith("/replies/changes") ? threadStart : start}`
           : path.endsWith("/conversion")
             ? `${list}&type=number`
             : path.endsWith("/files/search")
@@ -729,7 +739,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${c
         ).toEqual(
           path.endsWith("/changes")
             ? { ...json, nextCursor: expect.any(String) }
-            : path.endsWith("/messages")
+            : /\/(messages|replies)$/.test(path)
               ? { ...json, changesCursor: expect.any(String) }
               : json,
         );

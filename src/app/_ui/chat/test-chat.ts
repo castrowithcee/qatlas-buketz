@@ -94,6 +94,7 @@ export function fakeChat(filled = 0) {
       editedAt: null,
       deletedAt: null,
       version: 1,
+      ...{ threadId: null, revision: 1, thread: null, reactions: [] },
     };
     stored.push(message);
     return shown(message);
@@ -102,6 +103,7 @@ export function fakeChat(filled = 0) {
     const message = find(id);
     message.body = body;
     message.version += 1;
+    message.revision += 1;
     message.seq = ++seq;
     if (body === null) message.deletedAt = "2026-01-01T00:00:00Z";
     else message.editedAt = "2026-01-01T00:00:00Z";

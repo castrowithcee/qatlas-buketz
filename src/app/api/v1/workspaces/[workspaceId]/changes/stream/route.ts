@@ -51,7 +51,19 @@ export const GET = apiRoute(
           },
         };
       }
-      if (event.type === "chat_read") {
+      if (event.type === "chat_reply") {
+        const { type, channelId, threadId, seq, message } = event;
+        return {
+          event: type,
+          data: {
+            channelId,
+            threadId,
+            changesCursor: chatCursor("changes", threadId, seq),
+            message: toMessageAnswer(message),
+          },
+        };
+      }
+      if (event.type === "chat_read" || event.type === "chat_thread") {
         const { type, ...data } = event;
         return { event: type, data };
       }

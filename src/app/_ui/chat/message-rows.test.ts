@@ -9,6 +9,7 @@ const message = (
 ): ChatMessage => ({
   ...{ id: `m${position}`, position, body: "Text", version: 1 },
   ...{ createdAt, editedAt: null, deletedAt: null },
+  ...{ threadId: null, revision: 1, thread: null, reactions: [] },
   author: {
     type: "account",
     tokenName: null,

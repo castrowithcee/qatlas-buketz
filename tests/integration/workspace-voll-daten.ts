@@ -51,7 +51,12 @@ INSERT INTO app.chat_channel (id, workspace_id, kind, name, created_by, deleted_
   ('${id("channel")}', '${ws}', 'private', 'Vertrauliches', '${member}', NULL), ('${id("trashed channel")}', '${ws}', 'open', 'Alte Runde', '${owner}', now());
 INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES
   ('${id("message")}', '${id("channel")}', 1, 1, '${member}', 'Hallo'), ('${id("trashed message")}', '${id("trashed channel")}', 1, 1, '${owner}', 'Hallo');
-UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');`;
+INSERT INTO app.chat_thread (id, channel_id, last_position, replies, last_reply_at) VALUES ('${id("message")}', '${id("channel")}', 1, 1, now());
+INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, created_by, body) VALUES
+  ('${id("reply")}', '${id("channel")}', '${id("message")}', 1, 2, '${owner}', 'Hallo zurück');
+INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${id("message")}', '${owner}', '${id("channel")}');
+INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${id("reply")}', '👍', '${member}', '${id("channel")}');
+UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');`;
 
   const places = `
 INSERT INTO app.project (id, workspace_id, name, lead_id) VALUES ('${id("project")}', '${ws}', 'Projekt', NULL), ('${id("trashed project")}', '${ws}', 'Im Papierkorb', NULL);
