@@ -24,15 +24,21 @@ import {
   revokeAgentToken,
   type AgentTokenInput,
 } from "@/lib/agents/workspace-tokens";
+import { listAccessPeople, listAccessPlaces } from "@/lib/access";
+import { listAgentsForExport } from "@/lib/agents/export";
+import { listMemberAgents } from "@/lib/agents/members";
+import { listAuditLines } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
-import { addGroupMember } from "@/lib/groups";
+import { addGroupMember, listGroupMemberCandidates } from "@/lib/groups";
+import { getInstructions, saveInstructions } from "@/lib/instructions";
 import { listNotifications } from "@/lib/notifications";
 import {
   addPlaceMember,
   changePlaceMemberRole,
   removePlaceMember,
 } from "@/lib/places";
-import { changeProject } from "@/lib/projects";
+import { changeProject, getProjectChoices } from "@/lib/projects";
+import { getSearchChoices } from "@/lib/search/choices";
 import {
   changeTask,
   createTask,
@@ -890,6 +896,108 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     ).toMatch(/can be chosen in a project of the task/);
     expect((await enter(actor("member"), task.id, agent.id)).status).toBe(
       "changed",
+    );
+  });
+});
+
+describe("an agent of the workspace where it shows", () => {
+  it("is offered and counted with no people, and marked among them", async () => {
+    const agent = await newAgent();
+    await give(agent, "project_editor");
+    const people = (await getSearchChoices(actor("member"))).people;
+    expect(people.map(({ id }) => id)).not.toContain(agent.account);
+    const choices = await getProjectChoices(actor("member"), ws.own);
+    expect(choices!.people.map(({ id }) => id)).not.toContain(agent.account);
+    const group = sql(
+      `INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', '${randomUUID()}') RETURNING id`,
+    );
+    const candidates = await listGroupMemberCandidates(
+      actor("owner"),
+      ws.own,
+      group,
+    );
+    expect(candidates!.map(({ userId }) => userId)).not.toContain(
+      agent.account,
+    );
+    const access = await listAccessPeople(actor("owner"), ws.own, {
+      limit: 100,
+      after: null,
+    });
+    if (access.status !== "ok") throw new Error(access.status);
+    expect(access.items.find(({ id }) => id === agent.account)).toMatchObject({
+      agent: true,
+      email: null,
+      external: false,
+    });
+    expect(access.total).toBe(access.items.filter((it) => !it.agent).length);
+    const places = await listAccessPlaces(actor("owner"), ws.own, {
+      limit: 100,
+      after: null,
+    });
+    if (places.status !== "ok") throw new Error(places.status);
+    expect(
+      places.items.find(({ id }) => id === team.project)!.agentCount,
+    ).toBeGreaterThan(0);
+  });
+
+  it("reads its own instructions, which who manages it writes", async () => {
+    const agent = await newAgent();
+    const target = { kind: "agent" as const, id: agent.id };
+    const text = "Antworte knapp.";
+    expect(
+      (await saveInstructions(actor("owner"), target, { text, version: 0 }))
+        .status,
+    ).toBe("saved");
+    expect(await getInstructions(actor("member"), target)).toEqual({
+      status: "not_found",
+    });
+    const token = await newToken(agent);
+    expect(await getInstructions(token.actor, target)).toMatchObject({
+      instructions: { text },
+      changeDenied: "forbidden",
+    });
+    const me = await ok<{ email: string; agent: { workspace: boolean } }>(
+      call(token, "GET", "/me"),
+    );
+    expect(me).toMatchObject({ email: "", agent: { workspace: true } });
+  });
+
+  it("stands in the audit log as what it is, and in the export without a token", async () => {
+    const agent = await newAgent();
+    await give(agent, "project_editor");
+    await setProjectAgent(actor("member"), team.project, agent.id, true);
+    await newToken(agent);
+    const lines = await listAuditLines(actor("owner"), ws.own, {
+      limit: 100,
+      after: null,
+    });
+    if (lines.status !== "ok") throw new Error(lines.status);
+    const about = lines.items.flatMap(({ content }) =>
+      content?.subject?.type === "account" &&
+      content.subject.id === agent.account
+        ? [content]
+        : [],
+    );
+    expect(about.map(({ kind }) => kind)).toContain("agent");
+    expect(about.map(({ kind }) => kind)).not.toContain("member");
+    const exported = await listAgentsForExport(actor("owner"), ws.own);
+    expect(exported.find(({ id }) => id === agent.id)).toMatchObject({
+      offeredProjects: [team.project],
+      responsible: { id: ids.colleague },
+    });
+    expect(JSON.stringify(exported)).not.toContain(`agent:${agent.account}`);
+  });
+
+  it("is told of with the agents of members to who manages it, and to nobody else", async () => {
+    const shown = await listMemberAgents(as("owner"), ws.own);
+    if (shown.status !== "ok") throw new Error(shown.status);
+    // Every member has a token without a restriction, the guest reaches nothing with it.
+    const whose = shown.agents.map(({ account }) => account.id);
+    expect(whose).toContain(ids.member);
+    expect(whose).not.toContain(ids.guest);
+    expect(whose).not.toContain(ids.outsider);
+    expect((await listMemberAgents(as("member"), ws.own)).status).toBe(
+      "forbidden",
     );
   });
 });

@@ -63,6 +63,7 @@ const member = (
       ]
     : [],
   external: false,
+  agent: false,
 });
 const team: PlaceGroup = {
   id: "g",

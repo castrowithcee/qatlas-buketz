@@ -48,7 +48,12 @@ const personShape = {
     .nullable()
     .meta({ description: "Always null for a token." }),
   role: z.string().meta({
-    description: "Name of the role in the workspace, for display.",
+    description:
+      "Name of the role in the workspace, for display. Empty for an agent.",
+  }),
+  agent: z.boolean().meta({
+    description:
+      "Whether it is no person but an agent of the workspace. They come after the members.",
   }),
   external,
   locked,
@@ -135,6 +140,10 @@ const placeSchema = z.object({
       "Everybody with access, guests included. For an app only those who have it without the base.",
   }),
   guestCount: count,
+  agentCount: count.meta({
+    description:
+      "Agents of the workspace with access, which personCount leaves out.",
+  }),
   public: z.boolean().meta({
     description:
       "Whether everybody can open the teamspace or the app itself, without an account.",
@@ -159,6 +168,10 @@ const accessToPlaceSchema = z.object({
   name: z.string(),
   external,
   locked,
+  agent: z.boolean().meta({
+    description:
+      "Whether it is no person but an agent of the workspace. They come after all people.",
+  }),
   ...accessShape,
 });
 export const ACCESS_TO_PLACE_FIELDS = Object.keys(accessToPlaceSchema.shape);
@@ -291,7 +304,16 @@ export const zugriffsuebersichtEndpoints: Endpoint[] = [
     description: `${NEEDS} Counts only what the caller sees. Sorted by name. ${PAGED}`,
     params: workspaceParamsSchema,
     query: accessPersonListQuerySchema,
-    responses: { 200: list(personSchema, { total, hidesPlaces }) },
+    responses: {
+      200: list(personSchema, {
+        total,
+        agents: count.meta({
+          description:
+            "Agents of the workspace that match the search, not among total.",
+        }),
+        hidesPlaces,
+      }),
+    },
   },
   {
     method: "GET",

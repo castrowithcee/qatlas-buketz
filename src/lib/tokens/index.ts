@@ -496,7 +496,8 @@ export async function revokeApiToken(
 export type ActingToken = {
   id: string;
   name: string;
-  agent: { id: string; name: string; description: string };
+  /** workspace: an agent of the workspace, which belongs to no person. */
+  agent: { id: string; name: string; description: string; workspace?: true };
   readOnly: boolean;
   scope: TokenScope | null;
   excludesPersonal: boolean;
@@ -510,7 +511,8 @@ export async function getActingToken(
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ActingToken>(
       `SELECT t.id, t.label AS name, ${SCOPE_COLUMNS},
-              json_build_object('id', a.id, 'name', a.name, 'description', a.description) AS agent
+              json_strip_nulls(json_build_object('id', a.id, 'name', a.name, 'description', a.description,
+                'workspace', CASE WHEN a.workspace_id IS NOT NULL THEN true END)) AS agent
          FROM api_token t JOIN agent a ON a.id = t.agent_id WHERE t.id = $1`,
       [actor.tokenId],
     );

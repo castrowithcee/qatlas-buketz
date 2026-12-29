@@ -64,10 +64,14 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
             JOIN role_permission rp ON rp.role_id = wm.role_id AND rp.permission = 'places.manage'
            WHERE wm.workspace_id IN (SELECT p.workspace_id FROM place p
                                        WHERE p.kind <> 'personal' AND p.area_id IS NULL))
+        AND NOT u.is_agent
         ORDER BY lower(u.name), u.id`,
     );
     const agents = await client.query<{ id: string; name: string }>(
-      `SELECT a.id, a.name FROM agent a WHERE a.user_id = $1 AND a.deleted_at IS NULL
+      // Those of a workspace where a visible project offers them.
+      `SELECT a.id, a.name FROM agent a
+        WHERE a.deleted_at IS NULL
+          AND (a.user_id = $1 OR a.id IN (SELECT o.agent_id FROM project_agent o))
         ORDER BY lower(a.name), a.id`,
       [actor.accountId],
     );

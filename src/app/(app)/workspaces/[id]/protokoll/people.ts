@@ -3,6 +3,7 @@ import type { Permission } from "@/lib/permissions/catalog";
 import { LEVEL_NAMES } from "@/app/_ui/apps/level-names";
 import { auditKind } from "@/app/_ui/audit-labels";
 import { permissionLabels } from "../rollen/text";
+import { workspaceAgentLabel } from "@/lib/tasks/actor-label";
 
 /** Words for changes of members, roles, groups and access, whose states are told in src/lib/audit/. */
 
@@ -21,6 +22,9 @@ export const isAboutPeople = (action: string) => action in CHANGED;
 export function subjectName(subject: AuditSubject | null): string | null {
   if (!subject) return null;
   if (subject.type === "group") return `die Gruppe „${subject.name}“`;
+  if (subject.type === "account" && subject.workspaceAgent) {
+    return workspaceAgentLabel(subject.name);
+  }
   return subject.name ?? "eine Person";
 }
 
@@ -34,6 +38,7 @@ export function peopleSentence(
   const change = !before ? "began" : !after ? "ended" : "changed";
   switch (action) {
     case "members": {
+      if (kind === "agent") return agentSentence(change, who, before, after);
       const someone = who ?? "eine Person";
       if (kind === "invitation") {
         return {
@@ -71,6 +76,11 @@ export function peopleSentence(
       return `hat die Rolle „${title}“ ${isGone ? "gelöscht" : before ? "geändert" : "angelegt"}`;
     }
     default: {
+      if ((after ?? before) && "offered" in (after ?? before)!) {
+        return after
+          ? `hat ${who} im Projekt „${title}“ freigegeben`
+          : `hat die Freigabe von ${who} im Projekt „${title}“ beendet`;
+      }
       const what = `${auditKind(kind).the} „${title}“`;
       if (!who) return `hat den Zugriff auf ${what} geändert`;
       return {
@@ -82,8 +92,33 @@ export function peopleSentence(
   }
 }
 
+/** An agent of the workspace itself: created, deleted, renamed or handed to somebody else. */
+function agentSentence(
+  change: "began" | "ended" | "changed",
+  who: string | null,
+  before: State,
+  after: State,
+): string {
+  const agent = who ?? "einen Agent des Workspace";
+  if (change !== "changed") {
+    return `hat ${agent} ${change === "began" ? "angelegt" : "gelöscht"}`;
+  }
+  const done = [
+    before && "name" in before && after
+      ? `den Agent ‚${String(before.name)}‘ des Workspace in ‚${String(after.name)}‘ umbenannt`
+      : "",
+    before && "person" in before
+      ? `die verantwortliche Person von ${agent} geändert`
+      : "",
+  ].filter(Boolean);
+  return `hat ${done.join(" und ")}`;
+}
+
 const nameOf = (value: unknown) =>
   (value as { name?: string } | null)?.name ?? "Gelöschte Rolle";
+
+const personOf = (value: unknown) =>
+  `Verantwortlich: ${(value as { name?: string } | null)?.name ?? "Niemand"}`;
 
 /** The permissions that `one` has and `other` has not; all of them when there is no other. */
 function ownPermissions(one: State, other: State): string {
@@ -97,6 +132,14 @@ function ownPermissions(one: State, other: State): string {
 
 function stateText(state: State, other: State, none: string): string {
   if (!state) return none;
+  if ("offered" in state) return "Freigegeben";
+  if ("name" in state && Object.keys(state).length === 1) {
+    return String(state.name);
+  }
+  if ("name" in state && "person" in state) {
+    return `${String(state.name)}, ${personOf(state.person)}`;
+  }
+  if ("person" in state) return personOf(state.person);
   if ("replacement" in state) {
     return `Ersetzt durch „${nameOf(state.replacement)}“`;
   }
@@ -134,11 +177,13 @@ export function peopleChange(
 ): { before: string; after: string } | undefined {
   if (!before && !after) return undefined;
   const none =
-    kind === "invitation"
-      ? "Nicht eingeladen"
-      : action === "groups" && subject
-        ? "Nicht in der Gruppe"
-        : NONE[action]!;
+    kind === "agent"
+      ? "Nicht vorhanden"
+      : kind === "invitation"
+        ? "Nicht eingeladen"
+        : action === "groups" && subject
+          ? "Nicht in der Gruppe"
+          : NONE[action]!;
   return {
     before: stateText(before, after, none),
     after: stateText(after, before, none),

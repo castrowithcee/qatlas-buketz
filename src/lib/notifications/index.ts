@@ -144,7 +144,8 @@ const KNOWS = `CASE
 const ALERT_ACTOR = `CASE WHEN al.alert #>> '{actor,account,id}' IS NOT NULL THEN json_build_object(
   'type', CASE al.alert #>> '{actor,type}' WHEN 'token' THEN 'agent' ELSE 'account' END,
   'tokenName', al.alert #>> '{actor,token,name}',
-  'account', json_build_object('id', al.alert #>> '{actor,account,id}', 'name', al.alert #>> '{actor,account,name}')) END`;
+  'account', json_strip_nulls(json_build_object('id', al.alert #>> '{actor,account,id}',
+    'name', al.alert #>> '{actor,account,name}', 'workspaceAgent', al.alert #> '{actor,account,workspaceAgent}'))) END`;
 /** What n is sorted by. The order and the cursor must not tell a time that is not shown. */
 const SHOWN_AT = `CASE WHEN ${KNOWS} THEN n.created_at ELSE date_trunc('day', n.created_at, 'UTC') END`;
 

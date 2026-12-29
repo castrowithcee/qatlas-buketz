@@ -107,7 +107,7 @@ export function listGroupMemberCandidates(
       `SELECT u.id AS "userId", u.name, u.email
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id
-        WHERE wm.workspace_id = $1
+        WHERE wm.workspace_id = $1 AND NOT u.is_agent
           AND NOT EXISTS (SELECT 1 FROM account_group_member gm
                            WHERE gm.group_id = $2 AND gm.user_id = u.id)
         ORDER BY lower(u.email), u.id`,

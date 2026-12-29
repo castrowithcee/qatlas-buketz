@@ -62,6 +62,8 @@ export type PlaceMember = {
   groups: PlaceMemberGroup[];
   /** Guest of the workspace. Display only, no permission depends on it. */
   external: boolean;
+  /** No person, but an agent of the workspace. */
+  agent: boolean;
 };
 
 export type ListPlaceMembersResult =
@@ -88,7 +90,7 @@ const ROLES_SQL = `SELECT ${OFFERED_ROLE_COLUMNS}
     ORDER BY ${OFFERED_ROLE_ORDER}`;
 
 const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "roleName",
-              pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external,
+              pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external, u.is_agent AS agent,
               (SELECT COALESCE(json_agg(json_build_object(
                         'id', g.id, 'name', g.name, 'roleId', r.id, 'roleName', r.name,
                         'leads', gm.lead AND pg.responsible)

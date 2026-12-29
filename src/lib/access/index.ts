@@ -55,6 +55,8 @@ export type AccessPerson = AccessCounts & {
   /** A locked account keeps its access, but cannot sign in. */
   locked: boolean;
   groups: { id: string; name: string }[];
+  /** No person but an agent of the workspace: without address and role there. */
+  agent: boolean;
 };
 export type AccessInvitation = {
   kind: "invitation";
@@ -85,6 +87,8 @@ export type AccessPlace = {
   /** Everybody with access, guests included. For an app only those who have it on their own. */
   personCount: number;
   guestCount: number;
+  /** Agents of the workspace with access, not among personCount. */
+  agentCount: number;
   /** Whether everybody can open the teamspace or the app itself, without an account. */
   public: boolean;
   /** Whether the actor can change who has access: a person who manages the place. */
@@ -96,6 +100,8 @@ export type AccessToPlace = Access & {
   name: string;
   external: boolean;
   locked: boolean;
+  /** No person but an agent of the workspace. They come after all people. */
+  agent: boolean;
 };
 export type AccessGroup = {
   id: string;
@@ -193,6 +199,7 @@ const wanted = (search: string | undefined) => search?.trim() || null;
 
 type People<T> = {
   total: number;
+  agents: number;
   invitations: number;
   hidesPlaces: boolean;
   items: Sorted<T>[];
@@ -215,34 +222,38 @@ const readPeople = <T>(
     ...keyOf(after),
   ]);
 
-/** The members, by name. */
+/** The members by name, followed by the agents of the workspace. */
 export function listAccessPeople(
   actor: Actor,
   workspaceId: string,
   { limit, after, search }: AccessQuery,
 ): Promise<
   | (Found<AccessPerson> & {
-      /** All that match the search. */
+      /** All members that match the search. */
       total: number;
+      /** Agents of the workspace that match it, not among total. */
+      agents: number;
       /** Whether the team has places that the actor does not see and that are missing here. The same for everybody. */
       hidesPlaces: boolean;
     })
   | Refused
 > {
   return reviewing(actor, workspaceId, async (client) => {
-    const { total, hidesPlaces, items } = await readPeople<AccessPerson>(
-      client,
-      workspaceId,
-      false,
-      null,
-      search,
-      limit + 1,
-      after,
-    );
+    const { total, agents, hidesPlaces, items } =
+      await readPeople<AccessPerson>(
+        client,
+        workspaceId,
+        false,
+        null,
+        search,
+        limit + 1,
+        after,
+      );
     return {
       status: "ok" as const,
       ...pageOf(items, limit),
       total,
+      agents,
       hidesPlaces,
     };
   });
@@ -264,10 +275,16 @@ export function listAccessExternals(
   | Refused
 > {
   return reviewing(actor, workspaceId, async (client) => {
-    const { items, ...rest } = await readPeople<
+    const { items, total, invitations, hidesPlaces } = await readPeople<
       AccessPerson | AccessInvitation
     >(client, workspaceId, true, null, search, limit + 1, after);
-    return { status: "ok" as const, ...pageOf(items, limit), ...rest };
+    return {
+      status: "ok" as const,
+      ...pageOf(items, limit),
+      total,
+      invitations,
+      hidesPlaces,
+    };
   });
 }
 

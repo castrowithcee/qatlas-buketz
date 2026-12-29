@@ -288,7 +288,7 @@ async function membersOf(
                     WHERE pg.place_id = ANY ($1::uuid[])
              UNION SELECT pl.id, app.area_owner(pl.id) FROM place pl
                     WHERE pl.id = ANY ($1::uuid[]) AND pl.area_id IS NOT NULL) m
-       JOIN auth_user u ON u.id = m.user_id
+       JOIN auth_user u ON u.id = m.user_id AND NOT u.is_agent
       ORDER BY lower(u.name), u.id`,
     [projectIds],
   );

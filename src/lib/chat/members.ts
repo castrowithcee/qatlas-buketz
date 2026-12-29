@@ -243,7 +243,7 @@ export function findChatChannelCandidates(
       `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL
-        WHERE wm.workspace_id = $1 AND strpos(lower(u.name), lower($3)) > 0
+        WHERE wm.workspace_id = $1 AND NOT u.is_agent AND strpos(lower(u.name), lower($3)) > 0
           AND NOT EXISTS (SELECT 1 FROM chat_channel_member m
                            WHERE m.channel_id = $2 AND m.user_id = u.id)
         ORDER BY lower(u.name), u.id

@@ -54,6 +54,7 @@ export function getProjectChoices(
               SELECT v.account_id FROM own
                 JOIN field_value v ON v.project_id = own.id
                WHERE v.account_id IS NOT NULL)
+          AND NOT u.is_agent
         ORDER BY lower(u.name), u.id`,
       [workspaceId],
     );

@@ -82,7 +82,7 @@ export function listMembersToInspect(
       `SELECT o.id, o.name, ${instant("o.left_at")} AS "leftAt"
          FROM (SELECT u.id, u.name, NULL::timestamptz AS left_at
                  FROM workspace_member m JOIN auth_user u ON u.id = m.user_id
-                WHERE m.workspace_id = $1 AND m.user_id <> app.acting_account()
+                WHERE m.workspace_id = $1 AND m.user_id <> app.acting_account() AND NOT u.is_agent
                UNION ALL
                SELECT d.member_id, COALESCE(u.name, 'Gelöschtes Konto'), d.left_at
                  FROM personal_departure d LEFT JOIN auth_user u ON u.id = d.member_id

@@ -5,6 +5,7 @@ import {
   clientHasPlacePermission,
   type ContentPlaceKind,
 } from "@/lib/permissions";
+import { personSql } from "@/lib/tasks/sql";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Claim } from "@/lib/tasks";
@@ -100,8 +101,7 @@ export const lastChangeSql = (zone: string) => `(
                    'type', CASE WHEN w.token IS NULL THEN 'account' ELSE 'agent' END,
                    -- Only the own tokens are visible.
                    'tokenName', (SELECT k.name FROM api_token k WHERE k.id = w.token),
-                   'account', (SELECT json_build_object('id', u.id, 'name', u.name)
-                                 FROM auth_user u WHERE u.id = w.account)) END)
+                   'account', ${personSql("w.account")}) END)
     FROM ${LAST_CONTENT}
     LEFT JOIN page_version t ON t.page_id = h.page_id AND t.number = p.title_version
    CROSS JOIN LATERAL (SELECT COALESCE(c.created_at, s.created_at) AS content) m

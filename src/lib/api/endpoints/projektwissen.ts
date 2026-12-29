@@ -917,6 +917,10 @@ export const teamspaceMemberSchema = z.object({
   external: z
     .boolean()
     .meta({ description: "Whether the account is a guest of the workspace." }),
+  agent: z.boolean().meta({
+    description:
+      "Whether it is no person but an agent of the workspace. Its role is changed with a session only.",
+  }),
 });
 const TEAMSPACE_MEMBER_FIELDS = Object.keys(teamspaceMemberSchema.shape);
 export const TEAMSPACE_MEMBER_CORE_FIELDS = ["id", "name", "role"] as const;
