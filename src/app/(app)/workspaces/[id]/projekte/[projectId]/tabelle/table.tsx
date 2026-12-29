@@ -17,6 +17,7 @@ import { FIELD_WIDTHS } from "@/app/_ui/field-widths";
 import { GroupTitle } from "@/app/_ui/group-title";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
+import { ShortId } from "@/app/_ui/short-id";
 import { StatusSign } from "@/app/_ui/status";
 import { TableFrame } from "@/app/_ui/table-frame";
 import { taskPath } from "@/lib/auth/routes";
@@ -263,6 +264,7 @@ function TaskRow({
           // In the margin of the page, so that it takes no room.
           <DragHandle className="absolute inset-y-0 left-0 w-4 opacity-0 group-hover/row:opacity-100 max-md:-left-4 md:w-6" />
         )}
+        <ShortId copy id={task.shortId} className="me-2 shrink-0" />
         <Link
           href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}
           scroll={false}

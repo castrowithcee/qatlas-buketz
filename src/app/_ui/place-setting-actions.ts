@@ -39,6 +39,14 @@ type Setting<Place, Change> = {
 
 const PROJECT_SETTINGS = {
   name: { read: (p) => p.name, change: (name) => ({ name }) },
+  code: { read: (p) => p.code, change: (code) => ({ code }) },
+  hidesShortIds: {
+    read: (p) => String(p.hidesShortIds),
+    change: (value) =>
+      value === "true" || value === "false"
+        ? { hidesShortIds: value === "true" }
+        : null,
+  },
   description: {
     read: (p) => p.description,
     change: (description) => ({ description }),

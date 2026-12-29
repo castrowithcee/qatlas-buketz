@@ -48,9 +48,10 @@ const shown = (
     | "deletedAt"
     | "deletedOn"
     | "restorableUntil"
-  >,
+  > & { shortId?: string },
 ) => ({
   id: item.id,
+  shortId: item.shortId,
   title: item.title,
   version: item.version,
   deletedBy: item.deletedBy,

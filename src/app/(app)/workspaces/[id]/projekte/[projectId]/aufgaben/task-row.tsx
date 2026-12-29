@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DragHandle } from "@/app/_ui/drag";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
+import { ShortId } from "@/app/_ui/short-id";
 import { taskPath } from "@/lib/auth/routes";
 import type { ListTask } from "./list-data";
 import type { MoveChoice } from "./move-target";
@@ -75,6 +76,7 @@ export function TaskRow({
           )}
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="flex min-w-0 flex-1 basis-24 flex-wrap items-center gap-x-2">
+              <ShortId copy id={task.shortId} />
               <Link
                 href={taskPath(
                   place.workspaceId,

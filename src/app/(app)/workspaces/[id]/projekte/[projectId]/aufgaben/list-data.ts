@@ -31,6 +31,7 @@ import { quickAddOf, type QuickAddOptions } from "./values";
 export type ListTask = Pick<
   Task,
   | "id"
+  | "shortId"
   | "title"
   | "status"
   | "statusCategory"
@@ -170,6 +171,7 @@ export async function loadTaskGroups(
 
 export const LIST_FIELDS = [
   "id",
+  "shortId",
   "title",
   "status",
   "statusCategory",

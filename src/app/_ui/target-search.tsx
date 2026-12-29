@@ -5,11 +5,12 @@ import type { FoundKind, TargetHit } from "@/lib/links/targets";
 import { Button } from "./button";
 import { Field } from "./form";
 import { RESTRICTED_NOTE } from "./link-targets";
+import { ShortId } from "./short-id";
 import { Sign } from "./symbol";
 
 type Hit = Pick<TargetHit<FoundKind>, "id" | "title"> &
   /** Without them a hit is its title alone. */
-  Partial<Pick<TargetHit<FoundKind>, "symbol" | "place">> & {
+  Partial<Pick<TargetHit<FoundKind>, "symbol" | "place" | "shortId">> & {
     kind?: FoundKind | "app";
     restricted?: boolean;
   };
@@ -129,6 +130,7 @@ export function TargetSearch<T extends Hit>({
                   />
                 )}
                 <span className="min-w-0">
+                  <ShortId id={hit.shortId} />
                   {hit.title}
                   {/* A base is a place itself. */}
                   {hit.kind !== "base" && hit.place && (

@@ -6,12 +6,14 @@ import {
   LinksSetting,
   SelectSetting,
   SettingRow,
+  SwitchSetting,
   TextSetting,
 } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import {
   listProjectLeadCandidates,
+  PROJECT_CODE_MAX_LENGTH,
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
 } from "@/lib/projects";
@@ -123,6 +125,29 @@ export default async function ProjectSettingsPage({
           <SymbolSetting kind="project" id={projectId} name={project.name} />
         </SettingRow>
         {progress}
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className={heading}>Nummern der Aufgaben</h2>
+        <TextSetting
+          {...place}
+          setting="code"
+          label="Kürzel"
+          value={project.code}
+          required
+          maxLength={PROJECT_CODE_MAX_LENGTH}
+          capitals
+        />
+        <SwitchSetting
+          {...place}
+          setting="hidesShortIds"
+          label="Nummern zeigen"
+          value={String(project.hidesShortIds)}
+          inverted
+        />
+        <p className="text-muted text-[0.8125rem]">
+          Jede Aufgabe behält ihre Nummer, auch in einem anderen Projekt. Ein
+          altes Kürzel führt weiter zum Ziel.
+        </p>
       </section>
       <section className="flex flex-col gap-2.5">
         <h2 className={heading}>Links</h2>

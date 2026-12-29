@@ -11,3 +11,17 @@ export function normalizeProjectCode(raw: string): string | null {
   const code = raw.trim().toUpperCase();
   return CODE.test(code) ? code : null;
 }
+
+/** The codes whose short ids are not shown: every project of the code that the account sees hides them. */
+export function hiddenShortIdCodes(
+  projects: { code: string; hidesShortIds: boolean }[],
+): string[] {
+  const shown = new Set(
+    projects.filter((p) => !p.hidesShortIds).map(({ code }) => code),
+  );
+  return [
+    ...new Set(
+      projects.filter((p) => !shown.has(p.code)).map(({ code }) => code),
+    ),
+  ];
+}

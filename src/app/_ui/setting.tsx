@@ -13,7 +13,7 @@ import {
 import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
-import { controlClass } from "./choice";
+import { controlClass, SwitchMark } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { HiddenInputs } from "./field-admin";
 import { NoScriptSubmit, Notice } from "./form";
@@ -138,6 +138,7 @@ export function TextSetting({
   lines = 1,
   required = false,
   maxLength,
+  capitals = false,
   preview,
   ...one
 }: One & {
@@ -147,6 +148,8 @@ export function TextSetting({
   lines?: number;
   required?: boolean;
   maxLength?: number;
+  /** For a short code: entered in capitals. */
+  capitals?: boolean;
   preview?: (value: string) => ReactNode;
 }) {
   const id = useId();
@@ -188,12 +191,12 @@ export function TextSetting({
     maxLength,
     autoComplete: "off",
     "aria-invalid": isInvalid || undefined,
-    className: controlClass,
+    className: capitals ? `${controlClass} max-w-30 uppercase` : controlClass,
     onKeyDown,
     onChange({ target }: { target: { value: string } }) {
       setTyping(true);
       setInvalid(false);
-      setting.edit(target.value);
+      setting.edit(capitals ? target.value.toUpperCase() : target.value);
     },
     // Against the value of somebody else the person decides with the buttons below.
     onBlur: () => isTyping && setting.current === undefined && send(),
@@ -232,6 +235,55 @@ export function TextSetting({
           </details>
         )}
         <NoScriptSubmit />
+      </SettingRow>
+    </form>
+  );
+}
+
+/** A switch that is saved at once. Its values are "true" and "false". */
+export function SwitchSetting({
+  label,
+  inverted = false,
+  hint,
+  ...one
+}: One & {
+  label: string;
+  /** On stands for "false", for a setting that says what is left out. */
+  inverted?: boolean;
+  hint?: ReactNode;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const setting = useSetting(
+    one,
+    (value) => ((value === "true") !== inverted ? "An" : "Aus"),
+    button,
+  );
+  const on = (setting.value === "true") !== inverted;
+  const next = String(!(setting.value === "true"));
+  return (
+    <form
+      action={setting.action}
+      data-setting={one.setting}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setting.store(next);
+      }}
+    >
+      {setting.hidden}
+      <input type="hidden" name="value" value={next} />
+      <SettingRow label={label} mark={setting.mark}>
+        <button
+          ref={button}
+          type="submit"
+          role="switch"
+          aria-checked={on}
+          aria-label={label}
+          className="rounded-control pointer-coarse:min-h-target flex min-h-9 w-fit cursor-pointer items-center"
+        >
+          <SwitchMark on={on} />
+        </button>
+        {hint && <Hint id={`${one.setting}-hint`}>{hint}</Hint>}
+        {setting.bar}
       </SettingRow>
     </form>
   );

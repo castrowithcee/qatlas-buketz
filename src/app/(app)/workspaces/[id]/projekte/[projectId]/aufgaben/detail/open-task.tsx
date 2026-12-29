@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { ShortIdProject } from "@/app/_ui/short-id";
 import { getTrashedTask } from "@/lib/tasks";
 import { requireProject } from "../../project";
 import { loadTaskForm } from "../data";
@@ -18,7 +19,7 @@ export async function OpenTask({
   taskId: string;
   focus?: CommentFocus;
 }) {
-  const { actor } = await requireProject(id, projectId);
+  const { actor, project } = await requireProject(id, projectId);
   const data = await loadTaskForm(actor, id, projectId, taskId);
   const task = data?.task;
   const place = { accountId: actor.accountId, projectId, taskId };
@@ -38,25 +39,27 @@ export async function OpenTask({
   }
   const { canEdit, controls, values, statuses } = data;
   return (
-    <TaskStand
-      {...place}
-      found
-      canEdit={canEdit}
-      controls={controls}
-      trash={null}
-    >
-      <TaskDetail
-        actor={actor}
-        workspaceId={id}
-        projectId={projectId}
-        task={task}
+    <ShortIdProject hidden={project.hidesShortIds}>
+      <TaskStand
+        {...place}
+        found
         canEdit={canEdit}
         controls={controls}
-        values={values}
-        statuses={statuses}
-        focus={focus}
-      />
-    </TaskStand>
+        trash={null}
+      >
+        <TaskDetail
+          actor={actor}
+          workspaceId={id}
+          projectId={projectId}
+          task={task}
+          canEdit={canEdit}
+          controls={controls}
+          values={values}
+          statuses={statuses}
+          focus={focus}
+        />
+      </TaskStand>
+    </ShortIdProject>
   );
 }
 

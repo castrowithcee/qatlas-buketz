@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/app/_ui/icons";
+import { ShortId } from "@/app/_ui/short-id";
 import type { Task } from "@/lib/tasks";
 
 // What view and sheet of a task say about its hierarchy.
@@ -59,10 +60,14 @@ export function ParentHint({
           href={href}
           className="min-h-target inline-flex min-w-0 items-center break-words underline"
         >
+          <ShortId id={parent.shortId} />
           {parent.title}
         </Link>
       ) : (
-        <span className="min-w-0 break-words">{parent.title}</span>
+        <span className="min-w-0 break-words">
+          <ShortId id={parent.shortId} />
+          {parent.title}
+        </span>
       )}
     </p>
   );

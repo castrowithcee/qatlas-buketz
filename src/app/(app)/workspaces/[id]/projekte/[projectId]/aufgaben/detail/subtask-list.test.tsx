@@ -73,7 +73,11 @@ describe("SubtaskList", () => {
     const { container } = show(false);
     expect(screen.getByText("3 von 5 abgeschlossen")).toBeTruthy();
     expect(screen.getByText("3 Unteraufgaben ohne Zugriff")).toBeTruthy();
-    expect(container.querySelector("form, input, button")).toBeNull();
+    expect(
+      container.querySelector(
+        "form, input, button:not([title='Nummer kopieren'])",
+      ),
+    ).toBeNull();
   });
 
   it("names the open parts of a done task and offers to tick them off", () => {

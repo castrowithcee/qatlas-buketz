@@ -2,6 +2,7 @@ import { Actor } from "@/app/_ui/actor";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import { itemTitle, itemTitleLine } from "@/app/_ui/property";
+import { ShortId } from "@/app/_ui/short-id";
 import { historyPath, taskPath } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
@@ -60,6 +61,9 @@ export function TaskDetail(context: TaskContext) {
               {task.title}
             </h2>
           )}
+          <span className="min-h-target flex items-center">
+            <ShortId copy id={task.shortId} />
+          </span>
           {seesHistory(task) && (
             <TaskHistoryLink
               href={historyPath(taskPath(workspaceId, projectId, task.id))}

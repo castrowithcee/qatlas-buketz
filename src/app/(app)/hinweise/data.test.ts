@@ -73,7 +73,10 @@ describe("a notification about deadlines", () => {
 
   it("unfolds the tasks and has nothing to watch", () => {
     const item = toItem(deadlines(["A", "B"]), "Europe/Berlin");
-    expect(item.parts).toEqual(["Morgen fällig: „A“", "Morgen fällig: „B“"]);
+    expect(item.parts).toEqual([
+      { shortId: "WEB-1", text: "Morgen fällig: „A“" },
+      { shortId: "WEB-1", text: "Morgen fällig: „B“" },
+    ]);
     expect(item.watch).toBeNull();
   });
 
