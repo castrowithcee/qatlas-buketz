@@ -70,6 +70,8 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${member.userId}'
         .getByRole("row")
         .filter({ has: page.getByRole("button", { name: /^Aktionen für/ }) });
       await expect(rows).toHaveCount(16);
+      const byRole = page.getByRole("combobox", { name: "Nach Rolle filtern" });
+      expect((await byRole.boundingBox())!.width).toBeGreaterThan(120);
 
       await search.focus();
       await page.keyboard.type("joerg");

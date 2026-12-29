@@ -34,11 +34,14 @@ export async function typeOption(select: Locator, name: string) {
   await expect(control).toHaveAttribute("aria-expanded", "false");
   await control.focus();
   const { keyboard } = control.page();
-  await keyboard.type(name);
-  if ((await control.getAttribute("aria-expanded")) === "true") {
-    await keyboard.press("Enter");
-  }
-  await expect(control).toHaveText(name);
+  // For a second what is typed continues what was typed there before.
+  await expect(async () => {
+    await keyboard.type(name);
+    if ((await control.getAttribute("aria-expanded")) === "true") {
+      await keyboard.press("Enter");
+    }
+    await expect(control).toHaveText(name, { timeout: 500 });
+  }).toPass({ intervals: [1100] });
 }
 
 /** A person in an open list, whatever stands beside the name. */

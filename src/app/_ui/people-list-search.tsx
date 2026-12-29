@@ -70,7 +70,7 @@ export function PeopleListSearch({
           onChange={(event) => address.type(event.target.value)}
         />
         {roles && roles.length > 1 && (
-          <div className="w-40 min-w-0 max-md:flex-1">
+          <div className="w-40 max-md:w-32 max-md:grow">
             <Select
               label="Nach Rolle filtern"
               hideLabel
@@ -85,7 +85,7 @@ export function PeopleListSearch({
           </div>
         )}
         {groups && groups.length > 0 && (
-          <div className="w-40 min-w-0 max-md:flex-1">
+          <div className="w-40 max-md:w-32 max-md:grow">
             <Select
               label="Nach Gruppe filtern"
               hideLabel

@@ -152,7 +152,9 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) 
 
     await page.goto(path);
     const entries = page.getByRole("main");
-    await expect(entries.getByText("Bohrer").first()).toBeVisible();
+    const shown = (text: string) =>
+      entries.getByText(text).filter({ visible: true }).first();
+    await expect(shown("Bohrer")).toBeVisible();
     const filter = page.getByRole("button", { name: /^Filter\s*\d*$/ }).first();
     await hydrated(filter);
     await filter.focus();
@@ -169,7 +171,7 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) 
     ).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
     await expect(entries.getByText("Bohrer")).toHaveCount(0);
-    await expect(entries.getByText("Säge").first()).toBeVisible();
+    await expect(shown("Säge")).toBeVisible();
     await expect(
       page.getByRole("button", {
         name: `Filter Einkauf: ${colleague.name} entfernen`,
