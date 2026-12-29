@@ -593,7 +593,7 @@ describe("the log", () => {
     const id = lineOf(task.open);
     // Its rows as app.delete_account leaves them.
     admin(`UPDATE app.auth_user SET name = 'Gelöschtes Konto', deleted_at = now(), locked_at = now() WHERE id = '${ids.manager}';
-UPDATE app.api_token SET name = 'Gelöschtes Token', revoked_at = now() WHERE user_id = '${ids.manager}';`);
+UPDATE app.api_token SET name = 'Gelöschtes Token', token_hash = 'deleted:' || id, revoked_at = now() WHERE user_id = '${ids.manager}';`);
     expect((await all("admin")).find((it) => it.id === id)!.actor).toEqual({
       type: "token",
       account: { id: ids.manager, name: "Gelöschtes Konto", deleted: true },

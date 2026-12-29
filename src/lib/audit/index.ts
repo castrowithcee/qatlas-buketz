@@ -198,6 +198,7 @@ export type AuditFilter = {
   actions?: AuditAction[];
   /** What was done in person, by a token of the account or by a rule for it. */
   accountIds?: string[];
+  /** Each stands for its agent, with all tokens of that. */
   tokenIds?: string[];
   placeIds?: string[];
   channels?: AuditChannel[];
@@ -369,7 +370,7 @@ export function getAuditLine(
 
 export type AuditFilterChoices = {
   accounts: { id: string; name: string }[];
-  /** account: the name of for whom the token acts. */
+  /** One token for each agent. account: the name of for whom it acts. */
   tokens: { id: string; name: string; account: string }[];
   /** Only those that the reader sees. */
   places: { id: string; kind: TeamPlaceKind; name: string }[];

@@ -58,6 +58,7 @@ export type BaseHistoryFilter = {
   tableId?: string;
   /** What this account did in person. */
   accountId?: string;
+  /** Stands for its agent, with all tokens of that. */
   tokenId?: string;
   /** ISO 8601, with something in between. to does not belong to it. */
   from?: string;
@@ -131,7 +132,9 @@ export function listBaseHistory(
             WHERE ($4::uuid IS NULL OR EXISTS (
                     SELECT 1 FROM base_history_part x WHERE x.line_id = l.id AND x.table_id = $4::uuid))
               AND ($5::uuid IS NULL OR l.created_by = $5::uuid AND l.token_name IS NULL AND l.automation_id IS NULL)
-              AND ($6::uuid IS NULL OR l.created_by_token = $6::uuid)
+              AND ($6::uuid IS NULL OR (l.created_by, l.token_name) IN (
+                    SELECT x.created_by, x.token_name FROM base_history_line x
+                     WHERE x.base_id = $1 AND x.created_by_token = $6::uuid))
               AND p.id = (SELECT x.id FROM base_history_part x WHERE x.line_id = p.line_id
                            ORDER BY x.ended_at DESC, x.id DESC LIMIT 1)
               AND (COALESCE($7::timestamptz, $8::timestamptz) IS NULL OR (

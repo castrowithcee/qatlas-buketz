@@ -58,16 +58,25 @@ export const personSql = (id: string) =>
   `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = ${id})`;
 
 /**
- * Who made an entry. For an agent the type and the name of its token come first, so that its work
- * never reads as that of the account.
+ * Who made an entry. For an agent the type and its name come first, so that its work never reads as
+ * that of the account.
  */
 export type EntryActor = {
   type: "agent" | "account";
-  /** Null for an account that acted in person. */
+  /** Of the agent. Null for an account that acted in person. */
   tokenName: string | null;
   /** A deleted account is called "Gelöschtes Konto". */
   account: { id: string; name: string } | null;
 };
+
+/**
+ * SQL condition for a row a of a table with the actors of a version: nobody before it is the same agent, which may have
+ * used several tokens.
+ */
+export const isNewActor = (table: string, object: string) =>
+  `NOT EXISTS (SELECT 1 FROM ${table} b
+                WHERE b.${object} = a.${object} AND b.number = a.number AND b.position < a.position
+                  AND b.account_id = a.account_id AND b.token_name = a.token_name)`;
 
 /** SQL for the EntryActor of a row, by default from the columns that app.stamp_actor fills. */
 export const entryActor = (
