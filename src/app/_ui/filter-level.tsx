@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import {
   filterValueName,
+  ME,
+  NOBODY,
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
-import { TypedValue, type FilterGroup } from "./filter";
+import { TypedValue } from "./filter";
 import type { MenuItem } from "./menu";
-import { Status } from "./status";
 import { Sign } from "./symbol";
+import { personOptions, valueOptions } from "./value-options";
 
 /** The item that leads from the values back to where the field was chosen. */
 export const BACK = "back";
@@ -52,6 +54,15 @@ export function filterLevel<Options extends DisplayOptions>({
     ...group.options.map(({ id }) => id),
     ...chosen.filter((id) => !group.options.some((one) => one.id === id)),
   ];
+  // Entries look like the value they stand for.
+  const looks = new Map(
+    (group.isPeople
+      ? personOptions(
+          group.options.filter(({ id }) => id !== ME && id !== NOBODY),
+        )
+      : valueOptions(group.options)
+    ).map((option) => [option.id, option]),
+  );
   return {
     label: `Filter: ${group.name}`,
     items: [
@@ -68,8 +79,13 @@ export function filterLevel<Options extends DisplayOptions>({
         : []),
       ...values.map((value) => ({
         id: `value:${value}`,
-        ...labelled(group, value),
-        sign: group.kind && <Sign kind={group.kind} id={value} />,
+        label: looks.get(value)?.look || filterValueName(group, value),
+        text: filterValueName(group, value),
+        sign: group.kind ? (
+          <Sign kind={group.kind} id={value} />
+        ) : (
+          looks.get(value)?.sign
+        ),
         checked: chosen.includes(value),
         toggle: !group.single,
         keep: true,
@@ -119,12 +135,4 @@ export function filterLevel<Options extends DisplayOptions>({
       />
     ),
   };
-}
-
-function labelled(group: FilterGroup, value: string) {
-  const name = filterValueName(group, value);
-  const look = group.options.find(({ id }) => id === value)?.status;
-  return look
-    ? { label: <Status name={name} {...look} />, text: name }
-    : { label: name };
 }

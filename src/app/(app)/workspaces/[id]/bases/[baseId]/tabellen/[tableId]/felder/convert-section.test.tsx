@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShownConversion } from "../../../../conversion-actions";
 import { ConvertSection } from "./convert-section";
 import type { ShownField } from "./types";
+import { selectOf } from "@/app/_ui/select-test";
 
 const actions = vi.hoisted(() => ({
   previewConversionAction: vi.fn(),
@@ -70,9 +71,12 @@ async function look(answer: ShownConversion) {
     status: "ok",
     preview: answer,
   });
-  fireEvent.change(screen.getByRole("combobox", { name: "Neuer Typ" }), {
-    target: { value: "single_select" },
-  });
+  fireEvent.change(
+    selectOf(screen.getByRole("combobox", { name: "Neuer Typ" })),
+    {
+      target: { value: "single_select" },
+    },
+  );
   fireEvent.click(button("Vorschau ansehen"));
   const heading = await screen.findByRole("heading", {
     name: "Vorschau: Umwandlung in Einfachauswahl",

@@ -10,8 +10,7 @@ import {
   type AutomationTrigger,
 } from "@/lib/automations/rules";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
-import { PRIORITIES } from "@/lib/tasks/rules";
-import { PRIORITY_LABELS } from "../../aufgaben/values";
+import { PRIORITY_CHOICES } from "../../aufgaben/values";
 
 /** The parts of a rule in words. Without server code. */
 
@@ -53,10 +52,6 @@ export function ruleFields(input: {
     options: Named[];
   }[];
 }): RuleField[] {
-  const priorities = PRIORITIES.map((id) => ({
-    id,
-    name: PRIORITY_LABELS[id],
-  }));
   const fixed = (
     id: string,
     name: string,
@@ -76,7 +71,7 @@ export function ruleFields(input: {
     fixed("status", "Status", "single_select", input.statuses),
     fixed("title", "Titel", null),
     fixed("type", "Typ", "single_select", input.types, true),
-    fixed("priority", "Priorität", "single_select", priorities),
+    fixed("priority", "Priorität", "single_select", PRIORITY_CHOICES),
     fixed("milestone", "Meilenstein", "checkbox"),
     fixed("labels", "Etiketten", "multi_select", input.labels, true),
     fixed("assignee", "Zuständig", "person", input.assignable, true),

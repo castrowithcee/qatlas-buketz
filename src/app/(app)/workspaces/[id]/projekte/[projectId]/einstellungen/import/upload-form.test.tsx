@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IMPORT_MAX_BYTES } from "@/lib/import/format";
 import { uploadAction } from "./actions";
 import { UploadForm } from "./upload-form";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({
   uploadAction: vi.fn(async () => ({
@@ -53,8 +54,7 @@ describe("UploadForm", () => {
     render(form());
     choose(1);
     await submit();
-    expect(screen.getByLabelText("Ziel für <b>Titel</b>")).toHaveProperty(
-      "value",
+    expect(selectOf(screen.getByLabelText("Ziel für <b>Titel</b>")).value).toBe(
       "title",
     );
     expect(document.querySelector("b")).toBeNull();

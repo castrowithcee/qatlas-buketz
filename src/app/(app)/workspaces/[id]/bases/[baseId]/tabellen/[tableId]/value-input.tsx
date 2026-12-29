@@ -38,8 +38,8 @@ export function ValueInput({
 }
 
 /**
- * Sends the form with Enter where the browser would not: from a select, and from a text of several
- * lines, which begins a new one with Shift. A touch keyboard has no other way to begin one.
+ * Sends the form with Enter where the browser would not: from a `Select`, where it would open the list,
+ * and from a text of several lines, which begins a new one with Shift. A touch keyboard has no other way to begin one.
  */
 export function submitOnEnter(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -48,7 +48,10 @@ export function submitOnEnter(event: KeyboardEvent<HTMLElement>) {
     input instanceof HTMLTextAreaElement &&
     !event.shiftKey &&
     !window.matchMedia("(pointer: coarse)").matches;
-  if (!isLines && !(input instanceof HTMLSelectElement)) return;
+  const isSelect =
+    input instanceof HTMLButtonElement &&
+    input.getAttribute("role") === "combobox";
+  if (!isLines && !isSelect) return;
   event.preventDefault();
   input.form!.requestSubmit();
 }

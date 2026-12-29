@@ -88,6 +88,13 @@ test("operates filter, sorting and display by keyboard", async ({
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu", { name, exact: true });
     const focused = menu.locator("button:focus");
+    await expect(menu).toBeVisible();
+    // From nine entries on a menu begins with its search.
+    const search = page.getByRole("searchbox", { name: `${name} durchsuchen` });
+    if (await search.isVisible()) {
+      await expect(search).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+    }
     await expect(focused).toHaveCount(1);
     const first = await focused.textContent();
     await page.keyboard.press("ArrowDown");

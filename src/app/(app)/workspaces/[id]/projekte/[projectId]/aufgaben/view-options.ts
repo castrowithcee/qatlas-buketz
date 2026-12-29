@@ -27,7 +27,6 @@ import {
   type DisplayOptions,
   type GroupEntry,
 } from "@/app/_ui/display-options";
-import { statusLook } from "@/app/_ui/status";
 import type { FilterGroup } from "@/app/_ui/filter";
 import type { CatalogEntry } from "@/lib/catalogs";
 import type { Color } from "@/lib/catalogs/rules";
@@ -44,7 +43,7 @@ import {
   type TaskSort,
 } from "@/lib/tasks/rules";
 import { PRESENTATIONS } from "@/lib/views/rules";
-import { PRIORITY_LABELS, type Choice } from "./values";
+import { PRIORITY_LABELS, PRIORITY_TONES, type Choice } from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
@@ -187,10 +186,10 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
     {
       id: "status",
       name: "Status",
-      options: namedEntries(source.statuses).map((choice) => ({
-        ...choice,
-        status: statusLook(source.statuses, choice.id),
-      })),
+      options: namedEntries(source.statuses).map((choice, at) => {
+        const { category, active, color } = source.statuses[at]!;
+        return { ...choice, category, active, color };
+      }),
     },
     {
       id: "zeige",
@@ -219,13 +218,18 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
           {
             id: "zustaendig",
             name: "Zuständig",
+            isPeople: true,
             options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
           },
         ]),
     {
       id: "prioritaet",
       name: "Priorität",
-      options: PRIORITIES.map((id) => ({ id, name: PRIORITY_LABELS[id] })),
+      options: PRIORITIES.map((id) => ({
+        id,
+        name: PRIORITY_LABELS[id],
+        tone: PRIORITY_TONES[id],
+      })),
     },
     {
       id: "typ",

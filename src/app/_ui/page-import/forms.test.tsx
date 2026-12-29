@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction, mappingAction } from "./actions";
 import { ExecuteForm, MappingForm } from "./forms";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({
   discardAction: vi.fn(),
@@ -107,7 +108,7 @@ describe("the mapping form", () => {
         isArchive={false}
       />,
     );
-    const type = screen.getByLabelText("Typ „Idee“") as HTMLSelectElement;
+    const type = selectOf(screen.getByLabelText("Typ „Idee“"));
     fireEvent.change(type, { target: { value: "a" } });
     await press("Zuordnung speichern");
     expect(sent(mappingAction).get("intent")).toBe("save");

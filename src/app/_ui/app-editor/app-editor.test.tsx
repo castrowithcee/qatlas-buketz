@@ -41,6 +41,7 @@ import {
   WINE,
   WINES,
 } from "./test-draft";
+import { selectOf } from "@/app/_ui/select-test";
 
 const ruleId = "50000000-0000-4000-8000-000000000001";
 const server = vi.hoisted(() => ({
@@ -570,7 +571,9 @@ describe("settings", () => {
       { options: { ...options, tables: [table!, other] } },
     );
     const change = (how: string) => {
-      enter("Tabelle", LABEL);
+      fireEvent.change(selectOf(screen.getByLabelText("Tabelle")), {
+        target: { value: LABEL },
+      });
       const sheet = screen.getByRole("dialog", { name: "Tabelle wechseln?" });
       expect(sheet.textContent).toContain("Feld „Weingut“");
       fireEvent.click(within(sheet).getByRole("button", { name: how }));

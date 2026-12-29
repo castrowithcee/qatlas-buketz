@@ -31,6 +31,11 @@ export default defineConfig([
           selector: "ImportExpression[source.value=/^@excalidraw/]",
           message: "Use src/app/_ui/board/board-editor.ts.",
         },
+        {
+          selector: "JSXOpeningElement[name.name='select']",
+          message:
+            "The list of a native select looks different in every browser. Use Select of src/app/_ui/choice.tsx.",
+        },
       ],
     },
   },

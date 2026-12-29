@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { Avatar } from "@/app/_ui/actor";
 import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
@@ -462,6 +463,7 @@ export function TaskItemMenu({
             ({ id, name }) => ({
               id,
               label: name,
+              sign: id ? <Avatar name={name} id={id} /> : undefined,
               checked: id === (task.assignee ?? ""),
             }),
           )

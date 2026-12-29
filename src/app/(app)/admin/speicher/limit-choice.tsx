@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { controlClass } from "@/app/_ui/choice";
+import { Select } from "@/app/_ui/choice";
 import { fileSize } from "@/app/_ui/files/size";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
@@ -55,12 +55,20 @@ export function LimitChoice({
 
   return (
     <div className="flex max-w-48 min-w-32 flex-col gap-1 py-1">
-      <select
+      <Select
         ref={select}
         id={id}
-        aria-label={`Grenze für ${name}`}
+        label={`Grenze für ${name}`}
+        hideLabel
         aria-busy={pending}
-        className={controlClass}
+        options={[
+          ...PRESETS.map((gb) => ({ id: gb, name: `${gb} GB` })),
+          ...(stored === "stored"
+            ? [{ id: "stored", name: fileSize(maxBytes!) }]
+            : []),
+          { id: "", name: "Ohne Grenze" },
+          { id: CUSTOM, name: "Eigener Wert …" },
+        ]}
         value={pending ? chosen : stored}
         onChange={({ target }) => {
           setAnswer(undefined);
@@ -70,18 +78,7 @@ export function LimitChoice({
           setChosen(target.value);
           start(async () => void (await send(target.value)));
         }}
-      >
-        {PRESETS.map((gb) => (
-          <option key={gb} value={gb}>
-            {gb} GB
-          </option>
-        ))}
-        {stored === "stored" && (
-          <option value="stored">{fileSize(maxBytes!)}</option>
-        )}
-        <option value="">Ohne Grenze</option>
-        <option value={CUSTOM}>Eigener Wert …</option>
-      </select>
+      />
       {answer && !isCustom && (
         <Notice tone={answer.tone}>{answer.message}</Notice>
       )}

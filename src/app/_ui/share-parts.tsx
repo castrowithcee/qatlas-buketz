@@ -12,7 +12,7 @@ import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import type { ShareHolder } from "@/lib/shares";
 import { Avatar } from "./actor";
 import { Button } from "./button";
-import { controlClass } from "./choice";
+import { controlClass, Select } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { COPY, copyLink } from "./copy-link";
 import { holderName } from "./ending-shares";
@@ -251,19 +251,16 @@ export function HolderForm({
             <option key={at} value={name} />
           ))}
         </datalist>
-        <select
-          name="choice"
-          aria-label={label}
-          aria-describedby={`${id}-note`}
-          defaultValue={choices[0]?.id}
-          className={`${controlClass} w-auto! flex-1 basis-32`}
-        >
-          {choices.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-0 flex-1 basis-32">
+          <Select
+            name="choice"
+            label={label}
+            hideLabel
+            aria-describedby={`${id}-note`}
+            options={choices}
+            defaultValue={choices[0]?.id}
+          />
+        </div>
         {/* Not disabled while it waits: that would lose the focus. */}
         <Button type="submit" look="primary" aria-busy={busy}>
           Einladen
@@ -375,27 +372,24 @@ export function HolderRow({
         {isFixed ? (
           <span className="text-muted">{nameOf(value)}</span>
         ) : (
-          <select
-            aria-label={`${label} von ${name}`}
-            value={chosen}
-            className={`${controlClass} w-[8.5rem]!`}
-            onChange={({ target: { value: next } }) => {
-              const run = () => onChange(next);
-              if (at(next) > at(value)) return run();
-              onAsk({
-                title: `${label} ändern`,
-                text: `„${nameOf(next)}“ statt „${nameOf(value)}“: ${name} darf hier dann weniger. Das gilt sofort.`,
-                confirm: `${label} ändern`,
-                run,
-              });
-            }}
-          >
-            {choices.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <span className="w-[8.5rem]">
+            <Select
+              label={`${label} von ${name}`}
+              hideLabel
+              options={choices}
+              value={chosen}
+              onChange={({ target: { value: next } }) => {
+                const run = () => onChange(next);
+                if (at(next) > at(value)) return run();
+                onAsk({
+                  title: `${label} ändern`,
+                  text: `„${nameOf(next)}“ statt „${nameOf(value)}“: ${name} darf hier dann weniger. Das gilt sofort.`,
+                  confirm: `${label} ändern`,
+                  run,
+                });
+              }}
+            />
+          </span>
         )}
         <Button
           look="quiet"

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 /** Chooses from a menu with the keyboard: the button in a row shows only below a mouse. */
 async function choose(page: Page, button: string, item: string) {
@@ -34,7 +35,7 @@ INSERT INTO app.instance_admin (user_id) VALUES ('${member.userId}');`);
     await expect(limit).toBeInViewport();
 
     // About 1 KB.
-    await limit.selectOption({ label: "Eigener Wert …" });
+    await chooseOption(limit, "Eigener Wert …");
     const sheet = page.getByRole("dialog", { name: /^Grenze für / });
     await sheet.getByLabel("Grenze in GB").fill("0,000001");
     await sheet.getByRole("button", { name: "Übernehmen" }).click();
@@ -56,7 +57,7 @@ INSERT INTO app.instance_admin (user_id) VALUES ('${member.userId}');`);
 
     const admin = await openBeside(page, "/admin/speicher");
     await hydrated(limitOn(admin));
-    await limitOn(admin).selectOption({ label: "Ohne Grenze" });
+    await chooseOption(limitOn(admin), "Ohne Grenze");
     await expect(admin.getByText("Gespeichert.")).toBeVisible();
   } finally {
     // Also after a failure: no limit and no admin stay behind.

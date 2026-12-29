@@ -1,5 +1,6 @@
 import { baseUrl } from "../integration/stack";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 import { saveMark } from "./save-mark";
 
 /** Every administration asks for a confirmed second factor. */
@@ -68,13 +69,13 @@ for (const width of [375, 1280]) {
       name: `Rolle von ${colleague.name}`,
     });
     await hydrated(choice);
-    await choice.selectOption({ label: name });
+    await chooseOption(choice, name);
     // The role has fewer permissions than the one of a member.
     await page
       .getByRole("dialog", { name: "Rolle ändern" })
       .getByRole("button", { name: "Rolle ändern" })
       .click();
-    await expect(choice.locator("option:checked")).toHaveText(name);
+    await expect(choice).toHaveText(name);
     // The list shows the choice before the server has it.
     await expect(saveMark(page)).toHaveCount(1);
     await noOverflow();
@@ -115,9 +116,10 @@ for (const width of [375, 1280]) {
     await page.getByRole("menuitem", { name: "Rolle löschen…" }).click();
     const remove = page.getByRole("dialog", { name: "Rolle löschen" });
     await expect(remove).toContainText("1 Person");
-    await remove
-      .getByRole("combobox", { name: "Ersatzrolle" })
-      .selectOption({ label: "Mitglied" });
+    await chooseOption(
+      remove.getByRole("combobox", { name: "Ersatzrolle" }),
+      "Mitglied",
+    );
     await remove.getByRole("button", { name: "Löschen" }).click();
     await expect(page).toHaveURL(/\/rollen$/);
     await expect(page.getByRole("link", { name })).toHaveCount(0);

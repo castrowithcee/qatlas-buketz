@@ -11,6 +11,7 @@ import {
   sql,
   test,
 } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 /** A base the account manages, with the wines of the design: a name and the stock. */
 function addWines({ workspace, userId }: Member) {
@@ -73,7 +74,7 @@ const choice = (page: Page, name: string) =>
 
 async function fillTask(page: Page, project: string) {
   const dialog = page.getByRole("dialog");
-  await choice(page, "Dann").selectOption({ label: "Aufgabe anlegen" });
+  await chooseOption(choice(page, "Dann"), "Aufgabe anlegen");
   await choosePlace(dialog, "Projekt", project);
   await dialog.getByLabel("Name der Aufgabe").fill("{Name} nachbestellen");
   await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
@@ -89,9 +90,9 @@ test("reorders by rule when the stock sinks below 12", async ({
   const add = page.getByRole("button", { name: "Regel", exact: true });
   await hydrated(add);
   await add.click();
-  await choice(page, "Wenn").selectOption({ label: "Feld geändert" });
-  await choice(page, "Feld").selectOption({ label: "Bestand" });
-  await choice(page, "Bedingung").selectOption({ label: "unter" });
+  await chooseOption(choice(page, "Wenn"), "Feld geändert");
+  await chooseOption(choice(page, "Feld"), "Bestand");
+  await chooseOption(choice(page, "Bedingung"), "unter");
   await page.getByRole("dialog").getByLabel("Wert", { exact: true }).fill("12");
   await fillTask(page, member.project.name);
   await expect(page.getByRole("list", { name: "Regeln: Weine" })).toContainText(
@@ -119,11 +120,11 @@ test("reorders with a button, once for a double click", async ({
   await add.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Nachbestellung");
-  await choice(page, "Typ").selectOption({ label: "Knopf" });
+  await chooseOption(choice(page, "Typ"), "Knopf");
   await dialog.getByLabel("Beschriftung des Knopfs").fill("Nachbestellen");
   await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
   await dialog.getByRole("link", { name: "Regel anlegen" }).click();
-  await expect(choice(page, "Knopf")).toHaveValue(/.+/);
+  await expect(choice(page, "Knopf")).toContainText("Nachbestellung");
   await fillTask(page, member.project.name);
   await expect(page.getByRole("list", { name: "Regeln: Weine" })).toContainText(
     "Knopf „Nachbestellen“ gedrückt",

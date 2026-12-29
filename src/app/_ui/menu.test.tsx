@@ -122,4 +122,37 @@ describe("Menu", () => {
     expect(onSelect).toHaveBeenCalledWith("a");
     expect(hide).not.toHaveBeenCalled();
   });
+
+  it("is searched from nine choices on, accents aside, and Enter takes the first", () => {
+    const onSelect = vi.fn();
+    const choices = ["Offen", "Geprüft", ..."ABCDEFG"].map((name) => ({
+      id: name,
+      label: name,
+    }));
+    const { rerender } = render(
+      <Menu
+        label="Aktionen"
+        items={choices.slice(1)}
+        value="A"
+        searchable
+        onSelect={onSelect}
+      />,
+    );
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    rerender(
+      <Menu
+        label="Aktionen"
+        items={choices}
+        value="A"
+        searchable
+        onSelect={onSelect}
+      />,
+    );
+    const search = screen.getByRole("searchbox");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.change(search, { target: { value: "gepruf" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith("Geprüft");
+  });
 });

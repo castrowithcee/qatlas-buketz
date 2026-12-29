@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 type Owner = { userId: string; workspace: { id: string } };
 
@@ -97,11 +98,11 @@ for (const width of [375, 1280]) {
 
     const person = page.getByRole("combobox", { name: "Person" });
     await hydrated(person);
-    await person.selectOption(colleague.userId);
+    await chooseOption(person, colleague.name);
     await expect(page).toHaveURL(/person=/);
     await expect(lines).toHaveCount(1);
     await expect(lines).toContainText(colleague.name);
-    await person.selectOption("");
+    await chooseOption(person, "Alle");
     await expect(lines).toHaveCount(2);
 
     const back = mine.getByRole("button", {

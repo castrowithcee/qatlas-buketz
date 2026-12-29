@@ -28,6 +28,7 @@ import {
   resetHeld,
   table,
 } from "./test-table";
+import { selectOf } from "@/app/_ui/select-test";
 
 const follow = vi.hoisted(() => ({ refresh: () => {} }));
 vi.mock("../../../entry-actions", () => ({ createEntryAction: vi.fn() }));
@@ -188,9 +189,11 @@ describe("the chart of a table", () => {
     );
     fireEvent.click(mark(/^A, 3: 1,/));
     expect(screen.getByRole("dialog", { name: "A, 3" })).toBeTruthy();
-    const choice = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Preis",
-    });
+    const choice = selectOf(
+      screen.getByRole("combobox", {
+        name: "Preis",
+      }),
+    );
     expect([...choice.options].map(({ text }) => text)).toEqual([
       "Alle",
       "1 (1)",

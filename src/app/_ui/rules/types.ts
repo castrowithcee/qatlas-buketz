@@ -1,6 +1,8 @@
+import type { ValueChoice } from "../value-options";
+
 /** What the screens of the rules of a project and of a base share. Without server code. */
 
-export type Named = { id: string; name: string; active?: boolean };
+export type Named = ValueChoice;
 
 /** A rule as a list shows it. */
 export type RuleEntry = {

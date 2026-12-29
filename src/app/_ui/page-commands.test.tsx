@@ -25,6 +25,7 @@ import { dropZone } from "./drag";
 import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
 import { offerUndo, UndoHost } from "./undo";
+import { selectOf } from "@/app/_ui/select-test";
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -484,7 +485,7 @@ describe("the sheets", () => {
       ],
     });
     await choose("a", "Typ ändern");
-    const select = screen.getByRole<HTMLSelectElement>("combobox");
+    const select = selectOf(screen.getByRole("combobox"));
     expect(select.value).toBe("n");
     fireEvent.change(select, { target: { value: "p" } });
     answer = () => ({ status: "done", message: "Geändert." });

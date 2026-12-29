@@ -481,7 +481,8 @@ describe("the menu of a task", () => {
     });
     show(bySection());
     await choose("Zuständig");
-    expect(offered("menuitemradio")).toEqual(["Niemand", "Mara Vogt"]);
+    // With the initials of the avatar.
+    expect(offered("menuitemradio")).toEqual(["Niemand", "MVMara Vogt"]);
     await act(async () => {
       fireEvent.click(item("Mara Vogt", "menuitemradio"));
     });

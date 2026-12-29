@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { expect, hydrated, openBeside, reload, sql, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -142,7 +143,7 @@ async function addFormula(
   await add.click();
   const first = page.getByRole("dialog", { name: "Feld anlegen" });
   await first.getByLabel("Name", { exact: true }).fill(name);
-  await first.getByLabel(/^Typ/).selectOption("Formel");
+  await chooseOption(first.getByLabel(/^Typ/), "Formel");
   const sheet = page.getByRole("dialog", { name: "Formelfeld anlegen" });
   await expect(sheet.getByLabel("Name", { exact: true })).toHaveValue(name);
   await formula(sheet).click();

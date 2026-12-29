@@ -12,6 +12,7 @@ import { FieldList } from "./field-list";
 import { changedEntries, CreateFieldSheet } from "./field-sheets";
 import { linkText, lookupText, typeText } from "./field-text";
 import type { ShownField } from "./types";
+import { selectOf } from "@/app/_ui/select-test";
 
 const actions = vi.hoisted(() => ({
   createBaseFieldAction: vi.fn(),
@@ -72,7 +73,7 @@ describe("the fields of a table", () => {
     });
     expect(shown()).toEqual(["BestandZahlIm Lager"]);
     expect(screen.getByRole("status").textContent).toBe("1 Feld");
-    fireEvent.change(screen.getByRole("combobox", { name: "Typ" }), {
+    fireEvent.change(selectOf(screen.getByRole("combobox", { name: "Typ" })), {
       target: { value: "text" },
     });
     expect(shown()).toEqual([]);
@@ -128,9 +129,8 @@ describe("the fields of a table", () => {
         onCreated={() => {}}
       />,
     );
-    const types = within(screen.getByRole("combobox", { name: "Typ" }))
-      .getAllByRole("option")
-      .map(({ textContent }) => textContent);
+    const { options } = selectOf(screen.getByRole("combobox", { name: "Typ" }));
+    const types = [...options].map(({ text }) => text);
     expect(types).toContain("Zahl");
     expect(types).toContain("Formel");
     for (const type of ["Verknüpfung", "Wert aus Verknüpfung"]) {

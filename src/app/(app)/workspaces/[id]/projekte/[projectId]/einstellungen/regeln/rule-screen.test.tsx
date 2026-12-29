@@ -11,6 +11,7 @@ import { saveRuleAction, setRuleActiveAction } from "./actions";
 import type { RuleData } from "./rule-data";
 import { RuleScreen } from "./rule-screen";
 import { ruleFields } from "./sentence";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({
   loadRunsAction: vi.fn(),
@@ -67,7 +68,7 @@ const view = (shown: RuleData | null) => (
 const click = (element: HTMLElement) =>
   act(async () => void fireEvent.click(element));
 const choose = (name: string, value: string) =>
-  fireEvent.change(screen.getByRole("combobox", { name }), {
+  fireEvent.change(selectOf(screen.getByRole("combobox", { name })), {
     target: { value },
   });
 

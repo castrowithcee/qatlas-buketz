@@ -21,6 +21,7 @@ import {
   test,
   type Member,
 } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 // The protection against bots as a visitor and an admin see it. Nothing is asked of Cloudflare: its script and its frame
 // are made up here, and the tokens come from turnstile-server.mjs, which also judges them.
@@ -247,9 +248,9 @@ test("the sign-in of an app asks from the beginning where that is chosen, and le
   const moment = sheet.getByRole("combobox", {
     name: "Prüfung bei der Anmeldung",
   });
-  await moment.selectOption("Immer");
+  await chooseOption(moment, "Immer");
   await expect(sheet.getByText("Schutz vor Bots gespeichert.")).toBeVisible();
-  await expect(moment).toHaveValue("always");
+  await expect(moment).toHaveText("Immer");
 
   const password = await setPassword(member);
   for (const [width, way] of [
