@@ -50,7 +50,7 @@ CREATE POLICY chat_message_mention_select ON app.chat_message_mention FOR SELECT
 REVOKE INSERT, UPDATE, DELETE ON app.chat_message_link, app.chat_message_mention FROM buketz_app;
 
 -- Whom the acting account can mention in a channel: whoever may read it and can sign in. A guest only learns of those
--- who are in it.
+-- who are in it, which in the channel of a place is whoever sees the place.
 CREATE FUNCTION app.mentionable_in_chat(channel uuid) RETURNS SETOF uuid
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -60,7 +60,7 @@ AS $$
    CROSS JOIN LATERAL unnest(app.chat_channel_readers(c.id)) r (id)
     JOIN app.auth_user u ON u.id = r.id AND u.locked_at IS NULL
    WHERE c.id = channel AND c.id IN (SELECT app.readable_chat_channels())
-     AND (app.is_full_member(c.workspace_id, app.acting_account())
+     AND (c.place_id IS NOT NULL OR app.is_full_member(c.workspace_id, app.acting_account())
        OR EXISTS (SELECT 1 FROM app.chat_channel_member m WHERE m.channel_id = c.id AND m.user_id = u.id))
 $$;
 

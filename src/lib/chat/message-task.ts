@@ -88,6 +88,7 @@ export async function createTaskFromChatMessage(
           if (!message) return { status: "not_found" };
           if (!channel.joined) return { status: "not_joined" };
           if (channel.archived) return { status: "archived" };
+          if (!channel.canWrite) return { status: "read_only" };
           if (message.body === null) return { status: "already_deleted" };
           const taken = await selectTaken(client, messageId);
           if (taken) return taken;

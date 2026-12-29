@@ -27,6 +27,7 @@ import {
   listChatThreads,
   purgeChatChannels,
   readChatLinkTargets,
+  switchPlaceChat,
   writeChatMessage,
   writeChatReply,
   type ChatBacklinkCursor,
@@ -36,6 +37,7 @@ import {
 import { CHAT_LINKS_MAX } from "@/lib/chat/rules";
 import { listMentionable } from "@/lib/notifications";
 import { changePage, createPage } from "@/lib/pages";
+import { changeProject } from "@/lib/projects";
 import { changeTask, createTask, deleteTask, getTask } from "@/lib/tasks";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, databaseSession, psql, psqlSession } from "./stack";
@@ -687,5 +689,87 @@ describe("the messages that name a task or page", () => {
       ),
     ).toBe("0");
     expect(await getTask(as("anna"), id, ["id"])).not.toBeNull();
+  });
+});
+
+describe("in the channel of a project", () => {
+  it("everybody there can be mentioned, whoever edits makes tasks and only they read it", async () => {
+    const at = randomUUID();
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${at}', '${ws.own}', 'Keller');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ${(
+    [
+      ["anna", "project_manager"],
+      ["ben", "project_viewer"],
+      ["guest", "project_commenter"],
+    ] as const
+  )
+    .map(
+      ([n, key]) =>
+        `('${at}', '${ws.own}', 'project', '${ids[n]}', ${role(key)})`,
+    )
+    .join(",")};`);
+    const place = { kind: "project" as const, id: at };
+    const turned = await switchPlaceChat(as("anna"), place, true);
+    if (turned.status !== "switched") throw new Error(turned.status);
+    const channel = turned.chat.channel!.id;
+    const mentionable = async (n: Name) =>
+      (
+        await listMentionable(
+          as(n),
+          { kind: "chat_channel", id: channel },
+          { limit: 100, after: null },
+        )
+      )?.items.map(({ name }) => name) ?? null;
+    for (const n of ["anna", "ben", "guest"] as const) {
+      expect(await mentionable(n)).toEqual(["anna", "ben", "guest", "owner"]);
+    }
+    expect(await mentionable("cara")).toBeNull();
+
+    const { id } = await task("Regal", project.open);
+    const first = await written(
+      "guest",
+      channel,
+      `[x](${taskAt(id)}) ${mention("ben")} ${mention("cara")}`,
+    );
+    expect(first.mentions).toEqual([person("ben")]);
+    expect(await state("ben", channel, first.id)).toEqual([0, 0]);
+    // The task is seen by others as well, the message only by those in the project.
+    const backlinks = async (n: Name) =>
+      (await namedAt(n, "task", id)).items.map(({ id, channel }) => [
+        id,
+        channel.kind,
+        channel.archived,
+      ]);
+    expect(await backlinks("anna")).toEqual([[first.id, "place", false]]);
+    expect(await backlinks("cara")).toEqual([]);
+
+    expect(await make("ben", channel, first.id, at)).toEqual({
+      status: "read_only",
+    });
+    expect(await make("guest", channel, first.id, at)).toEqual({
+      status: "project_forbidden",
+    });
+    expect(await make("cara", channel, first.id)).toEqual(NOT_FOUND);
+    expect(tasksIn(at)).toBe(0);
+    const { taskId } = await made("anna", channel, first.id, at);
+    expect(await linksOf("guest", channel, first.id)).toEqual([
+      `task ${id}`,
+      `task ${taskId}`,
+    ]);
+
+    const kept = await written("anna", channel, "Bleibt");
+    const version = Number(
+      sql(`SELECT version FROM app.project WHERE id = '${at}'`),
+    );
+    const archived = await changeProject(as("anna"), at, {
+      version,
+      archived: true,
+    });
+    expect(archived.status).toBe("changed");
+    expect(await make("anna", channel, kept.id)).toEqual({
+      status: "archived",
+    });
+    expect(await backlinks("anna")).toEqual([[first.id, "place", true]]);
   });
 });

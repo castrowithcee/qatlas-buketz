@@ -11,7 +11,7 @@ import { CHAT_LINKS_MAX, type ChatLinkKind } from "./rules";
  * What the text of a message names: objects of its workspace by their address, by a reference like
  * those of pages or by a short id, and people by a mention. Whether a target exists or the writer
  * sees it is not told, only short ids need a task that the writer sees. See
- * V202612291402__chat_links.sql.
+ * V202612291636__chat_links.sql.
  */
 
 /** Different ones that are looked up for one message. A short id is no rare thing, UTF-8 looks like one. */
