@@ -4,9 +4,11 @@ import { TabNav } from "@/app/_ui/tab-nav";
 import {
   filesPath,
   placeBoardsPath,
+  placeChatPath,
   placeSettingsPath,
   teamspacePath,
 } from "@/lib/auth/routes";
+import { getPlaceChat } from "@/lib/chat";
 import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { requireTeamspace } from "./teamspace";
 import { TeamspaceHeader } from "./teamspace-header";
@@ -22,7 +24,10 @@ export default async function TeamspaceLayout({
   const { id, teamspaceId } = await params;
   const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
   const place = { kind: "teamspace" as const, id: teamspaceId };
-  const members = await listTeamspaceMembers(actor, teamspaceId);
+  const [members, chat] = await Promise.all([
+    listTeamspaceMembers(actor, teamspaceId),
+    getPlaceChat(actor, place),
+  ]);
 
   return (
     <LivePlace
@@ -53,6 +58,9 @@ export default async function TeamspaceLayout({
               { title: "Seiten", href: teamspacePath(id, teamspaceId) },
               { title: "Boards", href: placeBoardsPath(id, place) },
               { title: "Dateien", href: filesPath(id, place) },
+              ...(chat?.channel
+                ? [{ title: "Chat", href: placeChatPath(id, place) }]
+                : []),
               {
                 title: "Einstellungen",
                 href: placeSettingsPath(id, place),

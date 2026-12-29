@@ -47,6 +47,18 @@ import { baseUrl, psql } from "./stack";
 // Assistants sign in with the real Better Auth and the real database. The server they talk to runs in this process: that
 // of the stack would ask the providers of the assistants for their documents, and has no way around that.
 vi.mock("@/lib/db", async () => import("./psql-db"));
+// The log leaves out what an error says, and a failed test needs just that.
+const faults = vi.hoisted((): unknown[] => []);
+vi.mock("@/lib/log", async (original) => {
+  const real = await original<typeof import("@/lib/log")>();
+  return {
+    ...real,
+    errorFields: (error: unknown) => {
+      faults.push(error);
+      return real.errorFields(error);
+    },
+  };
+});
 vi.mock("@/lib/assistants/fetch", async () => ({
   fetchDocument: (await import("../fake-assistants")).fetchFakeDocument,
 }));
@@ -291,7 +303,7 @@ describe("a connection", () => {
     expect(mine).toMatchObject({
       ...{ id: it.connectionId, version: 1, revokedAt: null },
       assistant: { name: "Claude", provider: "Anthropic" },
-      ...{ excludesPersonal: true, workspaceIds: [ws.own] },
+      ...{ excludesPersonal: true, scope: { workspaces: [{ id: ws.own }] } },
     });
     expect(mine.agent.name).toBe("Claude");
     const input = {
@@ -485,8 +497,10 @@ describe("the MCP endpoint", () => {
   };
   const tool = async (access: string, name: string, input: object = {}) => {
     const params = { name, arguments: input };
+    faults.length = 0;
     const answer = await ask(access, "tools/call", params);
     expect(answer.status, answer.text).toBe(200);
+    expect(faults.map((it) => (it as Error).stack ?? it)).toEqual([]);
     const { result } = messageOf(answer);
     return {
       text: String(result.content[0].text),
@@ -547,7 +561,7 @@ describe("the MCP endpoint", () => {
 
   it("keeps an assistant that may only read from writing", async () => {
     const levels = { projects: "read", knowledge: "read", bases: "read" };
-    const it = await connect("colleague", CLAUDE, {
+    const it = await connect("admin", CLAUDE, {
       ...here,
       levels: levels as ConnectionInput["levels"],
     });
@@ -561,7 +575,7 @@ describe("the MCP endpoint", () => {
     expect(without.status).toBe(401);
     expect(without.headers["www-authenticate"]).toBe(challenge);
 
-    const it = await connect("friend", CLAUDE);
+    const it = await connect("owner", CLAUDE);
     const signed = await (
       getAuth().api as unknown as {
         signJWT: (input: object) => Promise<{ token: string }>;
@@ -569,7 +583,7 @@ describe("the MCP endpoint", () => {
     ).signJWT({
       body: {
         payload: {
-          ...{ sub: ids.friend, azp: CLAUDE, connection: it.connectionId },
+          ...{ sub: ids.owner, azp: CLAUDE, connection: it.connectionId },
           aud: "https://example.org/mcp",
         },
       },

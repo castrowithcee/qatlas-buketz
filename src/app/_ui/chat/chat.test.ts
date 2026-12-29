@@ -772,6 +772,38 @@ describe("the list of channels", () => {
     expect(chat.channels.snapshot().byId.get("n")!.unread).toBe(1);
   });
 
+  it("lists the channel of a place once something is written in it, unless it is hidden", async () => {
+    const server = fakeChat();
+    server.become({ kind: "place", lastPosition: 0 });
+    const chat = await start(server);
+    const listed = () => chat.channels.snapshot().channels.map(({ id }) => id);
+    expect(listed()).toEqual([]);
+    expect(chat.channels.snapshot().byId.has(CHANNEL)).toBe(true);
+    server.become({ kind: "place" });
+    say(server, server.write("anna", "neu"));
+    expect(listed()).toEqual([CHANNEL]);
+    expect(unread(chat)).toBe(1);
+    source().send("chat_read", {
+      channelId: CHANNEL,
+      ...server.state(),
+      hidden: true,
+    });
+    expect(listed()).toEqual([]);
+    expect(unread(chat)).toBe(0);
+  });
+
+  it("reads a channel that it hears of for the first time", async () => {
+    const server = fakeChat();
+    server.api.channels.mockResolvedValue([]);
+    const chat = await start(server);
+    server.become({ kind: "place" });
+    say(server, server.write("anna", "neu"));
+    await wait(300);
+    expect(chat.channels.snapshot().channels).toMatchObject([
+      { id: CHANNEL, unread: 1 },
+    ]);
+  });
+
   it("shares one connection with everything else that follows the workspace", async () => {
     const server = fakeChat(1);
     const chat = await start(server);
