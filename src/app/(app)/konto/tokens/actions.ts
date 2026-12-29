@@ -48,6 +48,7 @@ const CREATE_MESSAGES: Record<
     "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
     "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace, eine Base oder einen persönlichen Bereich, zu denen du nicht mehr gehörst. Lade die Seite neu.",
+  agent_not_found: "Den Agent gibt es nicht mehr. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
 };
