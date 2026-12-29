@@ -265,6 +265,37 @@ describe("channels over the API", () => {
     expect(left.data.map(({ id }: { id: string }) => id)).toEqual([body.id]);
   });
 
+  it("finds whom to invite, never for a guest", async () => {
+    const made = await expectStatus(
+      call("POST", CHANNELS, as("anna"), { name: "Suche", kind: "private" }),
+      201,
+    );
+    const channel = `${CHANNELS}/${made.body.id}`;
+    const candidates = `${channel}/candidates?search=`;
+    // Those in it are left out, guests of the workspace are found.
+    expect(
+      (await expectStatus(call("GET", `${candidates}ANNA`, as("anna")), 200))
+        .body.data,
+    ).toEqual([]);
+    expect(
+      (await expectStatus(call("GET", `${candidates}gue`, as("anna")), 200))
+        .body.data,
+    ).toEqual([{ id: ids.guest, name: "guest", external: true }]);
+    await expectStatus(call("GET", `${candidates}a`, as("ben")), 404);
+    await expectStatus(
+      call("POST", `${channel}/members`, as("anna"), { accountId: ids.guest }),
+      204,
+    );
+    await expectStatus(
+      call("PATCH", `${channel}/members/${ids.guest}`, as("anna"), {
+        manages: true,
+      }),
+      204,
+    );
+    await expectStatus(call("GET", `${candidates}a`, as("guest")), 403);
+    await expectStatus(call("GET", candidates, as("anna")), 400);
+  });
+
   it("takes no token, whatever its account may do", async () => {
     const { body } = await expectStatus(
       call("POST", CHANNELS, as("anna"), { name: "Offen", kind: "open" }),
@@ -285,6 +316,7 @@ describe("channels over the API", () => {
       ["POST", `${channel}/members`, { accountId: ids.ben }],
       ["PATCH", `${channel}/members/${ids.anna}`, { manages: true }],
       ["DELETE", `${channel}/members/${ids.anna}`],
+      ["GET", `${channel}/candidates?search=a`],
     ] as [string, string, object?][]) {
       const answer = await expectStatus(
         call(method, path, bearer("anna"), sent),

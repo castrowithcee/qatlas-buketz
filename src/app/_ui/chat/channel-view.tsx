@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useEffectEvent,
@@ -23,9 +24,10 @@ import { Icon } from "../icons";
 import { OfferedTexts, OwnTexts, UNAVAILABLE, type OwnText } from "../own-text";
 import { PageHeader } from "../page-header";
 import type { ChatChannel, ChatMessage } from "./api";
-import { NO_CHANNELS } from "./channel-list";
+import { isMember, NO_CHANNELS } from "./channel-list";
+import { ChannelMenu } from "./channel-menu";
 import { useShowOpened } from "./chat-frame";
-import { messageCount, problemText } from "./chat-text";
+import { memberCountText, messageCount, problemText } from "./chat-text";
 import { Composer } from "./composer";
 import type { Conversation, ConversationState } from "./conversation";
 import { EditMessage } from "./edit-message";
@@ -67,10 +69,17 @@ export type ChatAccount = { id: string; name: string };
 /** Beside the list of channels, from its second row on. */
 export const CHAT_CONTENT = "row-start-2 min-h-0 min-w-0 md:col-start-2";
 
-export function ChatHead(header: Parameters<typeof PageHeader>[0]) {
+export function ChatHead({
+  detail,
+  ...header
+}: Parameters<typeof PageHeader>[0] & {
+  /** A line below the title, cut where there is no room. */
+  detail?: string;
+}) {
   return (
     <div className="border-line col-span-full row-start-1 border-b px-4 py-1 md:px-6 md:py-2.5">
       <PageHeader {...header} />
+      {detail && <p className="text-muted truncate text-sm">{detail}</p>}
     </div>
   );
 }
@@ -191,11 +200,14 @@ export function ChannelView({
   onLeave?: () => void;
 }) {
   const chat = chatOf(workspaceId, account.id);
-  const { byId, connection } = useSyncExternalStore(
+  const list = useSyncExternalStore(
     chat.channels.subscribe,
     chat.channels.snapshot,
     () => NO_CHANNELS,
   );
+  const { byId, connection } = list;
+  const router = useRouter();
+  const [problem, setProblem] = useState<string | null>(null);
   const channel = byId.get(first.id) ?? first;
   const wanted = messageId !== null && UUID.test(messageId) ? messageId : null;
   const { conversation, state } = useConversation(chat, channel, wanted);
@@ -223,6 +235,21 @@ export function ChannelView({
           />
         }
         back={{ href: chatPath(workspaceId), label: "Zurück zu den Channels" }}
+        detail={channel.description || memberCountText(channel.memberCount)}
+        menu={
+          <ChannelMenu
+            chat={chat}
+            channel={channel}
+            accountId={account.id}
+            isMember={isMember(list)}
+            onProblem={setProblem}
+            onGone={() => {
+              chat.drop(channel.id);
+              if (onLeave) onLeave();
+              else router.push(chatPath(workspaceId));
+            }}
+          />
+        }
       />
       {conversation && (
         <OpenChannel
@@ -234,6 +261,7 @@ export function ChannelView({
           state={state}
           messageId={messageId}
           connection={connection}
+          problem={problem}
         />
       )}
     </>
@@ -249,7 +277,10 @@ function OpenChannel({
   state,
   messageId,
   connection,
+  problem,
 }: {
+  /** Why something from the menu of the channel did not work. */
+  problem: string | null;
   chat: WorkspaceChat;
   workspaceId: string;
   account: ChatAccount;
@@ -498,6 +529,7 @@ function OpenChannel({
             versucht.
           </Notice>
         )}
+        {problem && <Notice tone="error">{problem}</Notice>}
         {said && <Notice tone={said.tone}>{said.text}</Notice>}
       </div>
       {canWrite ? (

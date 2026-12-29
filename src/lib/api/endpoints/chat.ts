@@ -123,6 +123,17 @@ export const chatMemberListQuerySchema = listQuery(
 export const chatMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });
+export const chatCandidateQuerySchema = z.strictObject({
+  search: z.string().trim().min(1).max(200).meta({
+    description: "A part of the name, without regard to case.",
+  }),
+});
+export const chatCandidateSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z.string(),
+  external: z.boolean().meta({ description: "Guest of the workspace." }),
+});
+export const CHAT_CANDIDATES_MAX = 20;
 export const chatMemberChangeSchema = z.strictObject({
   manages: z.boolean().meta({
     description: "Whether the member manages the channel from now on.",
@@ -364,6 +375,15 @@ export const chatEndpoints: Endpoint[] = [
     body: chatMemberCreationSchema,
     responses: { 204: null },
     errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${CHANNEL}/candidates`,
+    summary: "Whom to invite to a chat channel",
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: chatCandidateQuerySchema,
+    responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },
   },
   {
     method: "PATCH",

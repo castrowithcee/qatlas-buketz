@@ -1,4 +1,4 @@
-import type { ChatError } from "./api";
+import { ChatError } from "./api";
 
 /** Why something in the chat did not work. Null: the page was loaded again before there was an answer. */
 export function problemText(error: ChatError | null): string {
@@ -26,6 +26,23 @@ export function problemText(error: ChatError | null): string {
       return "Das hat gerade nicht geklappt.";
   }
 }
+
+export const asChatError = (error: unknown) =>
+  error instanceof ChatError ? error : new ChatError(0);
+
+/** Why something about a channel did not work. A 409 says what the caller knows it means. */
+export function channelProblem(error: unknown, taken?: string): string {
+  const { status } = asChatError(error);
+  if (status === 409 && taken) return taken;
+  if (status === 403) return "Dir fehlt das Recht dazu.";
+  if (status === 400) {
+    return "Die Eingabe ist zu lang oder enthält Zeichen, die sich nicht speichern lassen.";
+  }
+  return problemText(asChatError(error));
+}
+
+export const memberCountText = (count: number) =>
+  count === 1 ? "1 Mitglied" : `${count} Mitglieder`;
 
 export const messageCount = (count: number) =>
   count === 1 ? "1 neue Nachricht" : `${count} neue Nachrichten`;

@@ -25,6 +25,13 @@ export type ChannelListState = {
   /** Of all channels together, but not of archived ones, which nothing leads to. */
   unread: number;
 };
+/**
+ * Whether the account is a guest of the workspace, which the list tells without another request:
+ * everybody else is in the general channel and cannot leave it. Unknown until the list is there.
+ */
+export const isMember = ({ status, channels }: ChannelListState) =>
+  status === "ready" && channels.some(({ general }) => general);
+
 export const NO_CHANNELS: ChannelListState = {
   status: "loading",
   connection: "ok",
@@ -250,6 +257,18 @@ export function createChannelList(accountId: string, api: ChatApi) {
       const entry = entries.get(channelId);
       if (entry) entry.readTo = 0;
       refresh(channelId);
+    },
+    /** As the server answered a change that was made here. */
+    add(channel: ChatChannel) {
+      put(channel);
+      sort();
+      publish();
+    },
+    /** Gone for this account, before the server says so. */
+    drop(channelId: string) {
+      if (!entries.delete(channelId)) return;
+      sort();
+      publish();
     },
     /** Keeps an open channel in byId that the account may not be in. Returns how to end that. */
     watch(channel: ChatChannel): () => void {

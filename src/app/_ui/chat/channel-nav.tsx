@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { chatChannelPath, chatPath } from "@/lib/auth/routes";
+import { chatBrowsePath, chatChannelPath, chatPath } from "@/lib/auth/routes";
 import { MAX_UNREAD_COUNT } from "@/lib/notifications/rules";
+import { Button, buttonClass } from "../button";
 import { controlClass } from "../control-class";
 import { Icon } from "../icons";
 import { findOptions } from "../option";
 import { UnreadText } from "../unread";
 import type { ChatChannel } from "./api";
-import { NO_CHANNELS } from "./channel-list";
+import { isMember, NO_CHANNELS } from "./channel-list";
+import { NewChannel } from "./new-channel";
 import type { Store } from "./store";
 import { chatOf } from "./workspace-chat";
 
@@ -72,12 +74,15 @@ export function ChannelNav({
   accountId: string;
   opened: Store<string | null>;
 }) {
-  const { channels: list } = chatOf(workspaceId, accountId);
-  const { status, channels } = useSyncExternalStore(
+  const chat = chatOf(workspaceId, accountId);
+  const { channels: list } = chat;
+  const state = useSyncExternalStore(
     list.subscribe,
     list.snapshot,
     () => NO_CHANNELS,
   );
+  const { status, channels } = state;
+  const [isCreating, setCreating] = useState(false);
   const opened = useSyncExternalStore(
     openedStore.subscribe,
     openedStore.snapshot,
@@ -106,98 +111,127 @@ export function ChannelNav({
   const left = found.length - shown.length;
 
   return (
-    <nav
-      aria-label="Channels"
-      {...handlers}
-      className={`border-line row-start-2 flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto px-2 pt-2.5 pb-6 md:col-start-1 md:border-r ${isStart ? "" : "max-md:hidden"} ${status === "ready" && own.length === 0 ? "max-md:hidden" : ""}`}
-    >
-      <div className="relative mx-0.5 mb-1">
-        <Icon
-          name="search"
-          className="text-muted pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-        />
-        <input
-          type="search"
-          aria-label="Channel suchen"
-          placeholder="Channel suchen"
-          autoComplete="off"
-          value={query}
-          className={`${controlClass} placeholder:text-muted pl-8`}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Escape" && query) {
-              event.preventDefault();
-              setQuery("");
-            }
-            const first = shown[0];
-            if (event.key === "Enter" && isSearching && first) {
-              event.preventDefault();
-              setQuery("");
-              router.push(chatChannelPath(workspaceId, first.id));
-            }
-          }}
-        />
-      </div>
-      {/* What can be done with the channels stands at the end of this line. */}
-      <div className="text-muted flex min-h-8 items-center justify-between pr-1 pl-2.5 text-xs font-semibold">
-        <h2>Channels</h2>
-      </div>
-      <ul>
-        {shown.map(({ id, name, kind, unread }) => {
-          const count = unread ?? 0;
-          return (
-            <li key={id}>
-              <Link
-                href={chatChannelPath(workspaceId, id)}
-                // Each of them would ask the server, only to be ready for a click.
-                prefetch={false}
-                aria-current={id === opened ? "page" : undefined}
-                className={`hover:bg-hover aria-[current]:bg-active aria-[current]:text-fg rounded-control min-h-target flex items-center gap-2 px-2.5 py-1 text-sm focus-visible:-outline-offset-2 max-md:min-h-12 max-md:text-base ${count > 0 ? "text-fg font-semibold" : "text-muted"}`}
-                onClick={() => setQuery("")}
-              >
-                <Icon name={kind === "private" ? "lock" : "hash"} />
-                <span className="min-w-0 truncate">{name}</span>
-                {kind === "private" && (
-                  <span className="sr-only">, privat</span>
-                )}
-                {count > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="bg-accent text-accent-fg ml-auto min-w-5 shrink-0 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem] tabular-nums"
-                  >
-                    {count < MAX_UNREAD_COUNT
-                      ? count
-                      : `${MAX_UNREAD_COUNT - 1}+`}
-                  </span>
-                )}
-                <UnreadText count={count} />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      {left > 0 && (
-        <p className="text-muted px-2.5 py-1 text-sm">
-          {`${left} weitere. ${isSearching ? "Gib mehr vom Namen ein." : "Finde sie über die Suche."}`}
-        </p>
-      )}
-      <p
-        role="status"
-        className={
-          isSearching && found.length > 0
-            ? "sr-only"
-            : "text-muted px-2.5 text-sm"
-        }
+    <>
+      <nav
+        aria-label="Channels"
+        {...handlers}
+        className={`border-line row-start-2 flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto px-2 pt-2.5 pb-6 md:col-start-1 md:border-r ${isStart ? "" : "max-md:hidden"} ${status === "ready" && own.length === 0 ? "max-md:hidden" : ""}`}
       >
-        {status === "failed"
-          ? "Die Channels lassen sich gerade nicht laden. Es wird weiter versucht."
-          : isSearching
-            ? found.length === 0
-              ? "Kein Channel gefunden."
-              : `${found.length} ${found.length === 1 ? "Channel" : "Channels"} gefunden`
-            : ""}
-      </p>
-    </nav>
+        <div className="relative mx-0.5 mb-1">
+          <Icon
+            name="search"
+            className="text-muted pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+          />
+          <input
+            type="search"
+            aria-label="Channel suchen"
+            placeholder="Channel suchen"
+            autoComplete="off"
+            value={query}
+            className={`${controlClass} placeholder:text-muted pl-8`}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                setQuery("");
+              }
+              const first = shown[0];
+              if (event.key === "Enter" && isSearching && first) {
+                event.preventDefault();
+                setQuery("");
+                router.push(chatChannelPath(workspaceId, first.id));
+              }
+            }}
+          />
+        </div>
+        {/* What can be done with the channels stands at the end of this line. */}
+        <div className="text-muted flex min-h-8 items-center justify-between pr-1 pl-2.5 text-xs font-semibold">
+          <h2>Channels</h2>
+          {isMember(state) && (
+            <span className="flex">
+              <Link
+                href={chatBrowsePath(workspaceId)}
+                prefetch={false}
+                aria-label="Channels durchsuchen"
+                title="Channels durchsuchen"
+                className={buttonClass("quiet", "square")}
+              >
+                <Icon name="search" />
+              </Link>
+              <Button
+                look="quiet"
+                icon="plus"
+                label="Channel anlegen"
+                aria-haspopup="dialog"
+                onClick={() => setCreating(true)}
+              />
+            </span>
+          )}
+        </div>
+        <ul>
+          {shown.map(({ id, name, kind, unread }) => {
+            const count = unread ?? 0;
+            return (
+              <li key={id}>
+                <Link
+                  href={chatChannelPath(workspaceId, id)}
+                  // Each of them would ask the server, only to be ready for a click.
+                  prefetch={false}
+                  aria-current={id === opened ? "page" : undefined}
+                  className={`hover:bg-hover aria-[current]:bg-active aria-[current]:text-fg rounded-control min-h-target flex items-center gap-2 px-2.5 py-1 text-sm focus-visible:-outline-offset-2 max-md:min-h-12 max-md:text-base ${count > 0 ? "text-fg font-semibold" : "text-muted"}`}
+                  onClick={() => setQuery("")}
+                >
+                  <Icon name={kind === "private" ? "lock" : "hash"} />
+                  <span className="min-w-0 truncate">{name}</span>
+                  {kind === "private" && (
+                    <span className="sr-only">, privat</span>
+                  )}
+                  {count > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="bg-accent text-accent-fg ml-auto min-w-5 shrink-0 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem] tabular-nums"
+                    >
+                      {count < MAX_UNREAD_COUNT
+                        ? count
+                        : `${MAX_UNREAD_COUNT - 1}+`}
+                    </span>
+                  )}
+                  <UnreadText count={count} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        {left > 0 && (
+          <p className="text-muted px-2.5 py-1 text-sm">
+            {`${left} weitere. ${isSearching ? "Gib mehr vom Namen ein." : "Finde sie über die Suche."}`}
+          </p>
+        )}
+        <p
+          role="status"
+          className={
+            isSearching && found.length > 0
+              ? "sr-only"
+              : "text-muted px-2.5 text-sm"
+          }
+        >
+          {status === "failed"
+            ? "Die Channels lassen sich gerade nicht laden. Es wird weiter versucht."
+            : isSearching
+              ? found.length === 0
+                ? "Kein Channel gefunden."
+                : `${found.length} ${found.length === 1 ? "Channel" : "Channels"} gefunden`
+              : ""}
+        </p>
+      </nav>
+      {isCreating && (
+        <NewChannel
+          chat={chat}
+          workspaceId={workspaceId}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </>
   );
 }

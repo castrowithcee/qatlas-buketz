@@ -629,6 +629,7 @@ describe("the list of channels", () => {
   const names = () =>
     nav()
       .queryAllByRole("link")
+      .filter((link) => link.closest("ul"))
       .map((link) => link.getAttribute("href")!.split("/").at(-1));
 
   it("begins with those that have news, and holds the place of the one that is read", async () => {

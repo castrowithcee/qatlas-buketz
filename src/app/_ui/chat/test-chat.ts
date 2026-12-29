@@ -161,8 +161,42 @@ export function fakeChat(filled = 0) {
     ),
     members: vi.fn(() =>
       answer("members", () => [
-        { id: "anna", name: "Anna Muster" },
-        { id: ME, name: "Mira" },
+        { id: "anna", name: "Anna Muster", external: false, manages: false },
+        { id: ME, name: "Mira", external: false, manages: true },
+      ]),
+    ),
+    page: vi.fn<ChatApi["page"]>(() =>
+      answer("page", () => ({ data: [channel()], nextCursor: null })),
+    ),
+    create: vi.fn<ChatApi["create"]>((input) =>
+      answer("create", () => ({ ...channel(), id: "new", ...input })),
+    ),
+    update: vi.fn<ChatApi["update"]>((_id, { version, ...change }) =>
+      answer("update", () => {
+        if (version !== channel().version) {
+          throw new ChatError(409, "version_conflict");
+        }
+        Object.assign(about, change, { version: version + 1 });
+        return channel();
+      }),
+    ),
+    trash: vi.fn<ChatApi["trash"]>(() => answer("trash", () => null)),
+    leave: vi.fn<ChatApi["leave"]>(() =>
+      answer("leave", () => {
+        Object.assign(about, { joined: false });
+        return null;
+      }),
+    ),
+    invite: vi.fn<ChatApi["invite"]>(() => answer("invite", () => null)),
+    setManages: vi.fn<ChatApi["setManages"]>(() =>
+      answer("setManages", () => null),
+    ),
+    removeMember: vi.fn<ChatApi["removeMember"]>(() =>
+      answer("removeMember", () => null),
+    ),
+    candidates: vi.fn<ChatApi["candidates"]>(() =>
+      answer("candidates", () => [
+        { id: "gast", name: "Gabi Gast", external: true },
       ]),
     ),
     message: vi.fn((_channel: string, id: string) =>

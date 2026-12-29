@@ -26,6 +26,14 @@ export type WorkspaceChat = {
   join: (channelId: string) => Promise<ChatError | null>;
   /** Who is in a channel, sorted by name. */
   members: ChatApi["members"];
+  /** For what is not kept here: pages of channels and what manages one. */
+  api: ChatApi;
+  /** Takes a channel into the list that was made or changed here. */
+  show: (channel: ChatChannel) => void;
+  /** Takes a channel out that was deleted or left here. */
+  drop: (channelId: string) => void;
+  /** Tells of a channel or its members that changed, with null when anything may have. */
+  watchChanges: (listener: (channelId: string | null) => void) => () => void;
   /**
    * Opens a channel that is known from the list or from the server. The line for what is new
    * belongs to this opening. Close it afterwards.
@@ -62,6 +70,10 @@ export function createChat(
     onRefused: list.unread,
   });
   const outboxes = new Map<string, Outbox>();
+  const listeners = new Set<(channelId: string | null) => void>();
+  const changed = (channelId: string | null) => {
+    for (const listener of listeners) listener(channelId);
+  };
   const open = new Set<{ channelId: string } & ConversationInput>();
   const each = (channelId: string, tell: (one: ConversationInput) => void) => {
     for (const one of open) if (one.channelId === channelId) tell(one);
@@ -91,6 +103,7 @@ export function createChat(
         isConnected = true;
         list.reload();
         for (const one of open) one.missed();
+        changed(null);
       },
       // Of the changes. The list is read again with every connection, which is more often.
       missed() {},
@@ -99,11 +112,13 @@ export function createChat(
           list.refresh(id);
           // It may be gone, or be one that the stream did not follow yet.
           each(id, (one) => one.missed());
+          changed(id);
         } else if (
           type === "role" ||
           (type === "workspace_member" && id === accountId)
         ) {
           list.reload();
+          changed(null);
         }
       },
       chat(channelId, said) {
@@ -154,6 +169,13 @@ export function createChat(
       }
     },
     members: api.members,
+    api,
+    show: list.add,
+    drop: list.drop,
+    watchChanges(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     open(channel, { messageId } = {}) {
       const { id: channelId } = channel;
       const unwatch = list.watch(channel);

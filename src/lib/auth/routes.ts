@@ -844,6 +844,9 @@ export function boardPath(
 
 export const chatPath = (workspaceId: string) =>
   `/workspaces/${workspaceId}/chat`;
+/** No channel has this as its id. */
+export const chatBrowsePath = (workspaceId: string) =>
+  `${chatPath(workspaceId)}/durchsuchen`;
 export const chatChannelPath = (workspaceId: string, channelId: string) =>
   `${chatPath(workspaceId)}/${channelId}`;
 /** The message of a channel that is to be shown. */

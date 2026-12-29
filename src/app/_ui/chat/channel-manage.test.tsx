@@ -1,0 +1,302 @@
+// @vitest-environment happy-dom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { ChatChannel } from "./api";
+import { ChannelBrowse } from "./channel-browse";
+import { ChannelView } from "./channel-view";
+import { ChatFrame } from "./chat-frame";
+import { FakeSource, fakeChat, ME } from "./test-chat";
+import { createChat } from "./workspace-chat";
+
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/workspaces/w/chat",
+  useRouter: () => router,
+}));
+const current = vi.hoisted(() => ({ chat: null as unknown }));
+vi.mock("./workspace-chat", async (original) => ({
+  ...(await original<typeof import("./workspace-chat")>()),
+  chatOf: () => current.chat,
+}));
+
+let ends: (() => void)[] = [];
+let workspaces = 0;
+
+// happy-dom has no popover and no dialog API.
+beforeAll(() => {
+  HTMLElement.prototype.hidePopover ??= () => {};
+  HTMLElement.prototype.showPopover ??= () => {};
+});
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("EventSource", FakeSource);
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    () =>
+      ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
+  );
+});
+afterEach(() => {
+  cleanup();
+  for (const end of ends) end();
+  ends = [];
+  sessionStorage.clear();
+  router.push.mockClear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+type Server = ReturnType<typeof fakeChat>;
+
+/** The list of an account: the general channel, unless it is a guest, and the one under test. */
+async function start(server: Server, { guest = false } = {}) {
+  const general: ChatChannel = {
+    ...fakeChat().channel(),
+    id: "g",
+    name: "allgemein",
+    general: true,
+  };
+  server.api.channels.mockImplementation(async () =>
+    guest ? [server.channel()] : [general, server.channel()],
+  );
+  const chat = createChat(`manage${++workspaces}`, ME, server.api);
+  current.chat = chat;
+  ends.push(chat.start());
+  await wait();
+  return chat;
+}
+
+async function open(server: Server, options?: { guest?: boolean }) {
+  await start(server, options);
+  render(
+    <ChatFrame workspaceId="w" accountId={ME}>
+      <ChannelView
+        workspaceId="w"
+        account={{ id: ME, name: "Mira" }}
+        channel={server.channel()}
+      />
+    </ChatFrame>,
+  );
+  await wait();
+}
+
+const click = async (role: "button" | "menuitem", name: string | RegExp) => {
+  fireEvent.click(screen.getByRole(role, { name, hidden: true }));
+  await wait();
+};
+const menu = () =>
+  within(screen.getByRole("menu", { name: "Channel-Menü", hidden: true }))
+    .getAllByRole("menuitem", { hidden: true })
+    .map(({ textContent }) => textContent);
+const dialog = () => screen.getByRole("dialog", { hidden: true });
+const type = (name: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(name), { target: { value } });
+
+describe("creating a channel", () => {
+  it("opens it and lists it, and is not offered to a guest", async () => {
+    const server = fakeChat();
+    await open(server);
+    await click("button", "Channel anlegen");
+    expect(dialog().textContent).toContain("später nicht ändern");
+    type("Name", " einkauf ");
+    fireEvent.click(screen.getByRole("radio", { name: /Privat/ }));
+    await click("button", "Anlegen");
+    expect(server.api.create).toHaveBeenCalledWith({
+      name: "einkauf",
+      kind: "private",
+    });
+    expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat/new");
+    expect(screen.getByRole("link", { name: /einkauf/ })).toBeTruthy();
+    cleanup();
+    await open(fakeChat(), { guest: true });
+    expect(
+      screen.queryByRole("button", { name: "Channel anlegen" }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /durchsuchen/ })).toBeNull();
+  });
+});
+
+describe("browsing the channels", () => {
+  const channel = (
+    i: number,
+    more: Partial<ChatChannel> = {},
+  ): ChatChannel => ({
+    ...fakeChat().channel(),
+    id: `k${i}`,
+    name: `kanal-${String(i).padStart(3, "0")}`,
+    joined: false,
+    ...more,
+  });
+  async function browse(server: Server, options?: { guest?: boolean }) {
+    await start(server, options);
+    render(<ChannelBrowse workspaceId="w" accountId={ME} />);
+    await wait();
+  }
+
+  it("loads page by page, finds what is not loaded yet and joins", async () => {
+    const server = fakeChat();
+    const pages = [
+      Array.from({ length: 100 }, (_, i) => channel(i)),
+      [channel(100), channel(101, { kind: "private" })],
+    ];
+    server.api.page.mockImplementation(async ({ cursor }) => ({
+      data: pages[cursor ? 1 : 0]!,
+      nextCursor: cursor ? null : "next",
+    }));
+    server.api.channel.mockImplementation((async (id: string) =>
+      channel(Number(id.slice(1)), { joined: true })) as never);
+    await browse(server);
+    expect(server.api.page).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("listitem")).toHaveLength(50);
+    type("Alle Channels suchen", "kanal-10");
+    await wait();
+    expect(server.api.page).toHaveBeenCalledTimes(2);
+    // The private one is not among the open ones.
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    await click("button", "kanal-100 beitreten");
+    expect(server.api.join).toHaveBeenCalledWith("k100");
+    expect(screen.getByText("Du bist dabei")).toBeTruthy();
+  });
+
+  it("shows a guest nothing", async () => {
+    const server = fakeChat();
+    await browse(server, { guest: true });
+    expect(screen.getByText(/Als Gast/)).toBeTruthy();
+    expect(server.api.page).not.toHaveBeenCalled();
+  });
+});
+
+describe("the menu of a channel", () => {
+  it("offers what the account may do", async () => {
+    const server = fakeChat();
+    await open(server);
+    expect(menu()).toEqual(["Mitglieder", "Verlassen"]);
+    cleanup();
+    const managed = fakeChat();
+    managed.become({ canManage: true });
+    await open(managed);
+    expect(menu()).toEqual([
+      "Einstellungen",
+      "Mitglieder",
+      "Archivieren",
+      "Verlassen",
+      "Löschen",
+    ]);
+    cleanup();
+    const general = fakeChat();
+    general.become({ canManage: true, general: true });
+    await open(general);
+    expect(menu()).toEqual(["Einstellungen", "Mitglieder"]);
+  });
+
+  it("archives, and deletes after a question", async () => {
+    const server = fakeChat();
+    server.become({ canManage: true });
+    await open(server);
+    await click("menuitem", "Archivieren");
+    expect(server.api.update).toHaveBeenCalledWith("c", {
+      version: 1,
+      archived: true,
+    });
+    await click("menuitem", "Löschen");
+    await click("button", "Löschen");
+    expect(server.api.trash).toHaveBeenCalledWith("c", 2);
+    expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat");
+  });
+
+  it("keeps what was typed when somebody else changed the channel", async () => {
+    const server = fakeChat();
+    server.become({ canManage: true });
+    await open(server);
+    await click("menuitem", "Einstellungen");
+    type("Beschreibung", "Unser Ziel");
+    server.become({ name: "Neu", version: 2 });
+    await click("button", "Speichern");
+    expect(dialog().textContent).toContain("heißt jetzt „Neu“");
+    expect(
+      screen.getByLabelText<HTMLTextAreaElement>("Beschreibung").value,
+    ).toBe("Unser Ziel");
+    await click("button", "Speichern");
+    // The name of the other one stays, as only the description was changed here.
+    expect(server.channel()).toMatchObject({
+      name: "Neu",
+      description: "Unser Ziel",
+      version: 3,
+    });
+  });
+
+  it("warns the last one in a private channel before it leaves", async () => {
+    const server = fakeChat();
+    server.become({ kind: "private", memberCount: 1 });
+    await open(server);
+    await click("menuitem", "Verlassen");
+    expect(dialog().textContent).toContain("Ohne Einladung");
+    expect(dialog().textContent).toContain("Papierkorb");
+    await click("button", "Verlassen");
+    expect(server.api.leave).toHaveBeenCalledWith("c");
+    expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat");
+  });
+});
+
+describe("the members of a channel", () => {
+  async function members(server: Server) {
+    await open(server);
+    await click("menuitem", "Mitglieder");
+  }
+
+  it("can be invited into an open channel, but not managed, by a member", async () => {
+    const server = fakeChat();
+    await members(server);
+    expect(dialog().textContent).toContain("Mira (du), Verwalter");
+    expect(
+      screen.queryByRole("button", { name: /Aktionen für/, hidden: true }),
+    ).toBeNull();
+    type("Person einladen", "gab");
+    await wait(300);
+    await click("button", "Gabi Gast, Gast einladen");
+    expect(server.api.invite).toHaveBeenCalledWith("c", "gast");
+  });
+
+  it("are invited into a private channel only by its managers", async () => {
+    const server = fakeChat();
+    server.become({ kind: "private" });
+    await members(server);
+    expect(screen.queryByLabelText("Person einladen")).toBeNull();
+  });
+
+  it("are made managers and removed by a manager, with the refusal in words", async () => {
+    const server = fakeChat();
+    server.become({ kind: "private", canManage: true });
+    await members(server);
+    server.fail("setManages", 409);
+    await click("menuitem", "Zum Verwalter machen");
+    expect(dialog().textContent).toContain("braucht eine Verwaltung");
+    await click("menuitem", "Entfernen");
+    expect(
+      screen.getAllByRole("dialog", { hidden: true })[1]!.textContent,
+    ).toContain("Ohne Einladung");
+    await click("button", "Entfernen");
+    expect(server.api.removeMember).toHaveBeenCalledWith("c", "anna");
+  });
+});

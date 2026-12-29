@@ -21,6 +21,14 @@ export type ReadState = {
 /** An event of the stream. Without a message in a channel that the account is not in. */
 export type ChatSaid = { changesCursor: string; message: ChatMessage | null };
 
+export type ChatMember = {
+  id: string;
+  name: string;
+  external: boolean;
+  manages: boolean;
+};
+export type ChatCandidate = Omit<ChatMember, "manages">;
+
 export class ChatError extends Error {
   constructor(
     /** 0 without an answer. */
@@ -110,7 +118,51 @@ export type ChatApi = ReturnType<typeof chatApi>;
 export function chatApi(workspaceId: string) {
   const channels = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-channels`;
   const messages = (channelId: string) => `${channels}/${channelId}/messages`;
+  const member = (channelId: string, accountId: string) =>
+    `${channels}/${channelId}/members/${accountId}`;
   return {
+    /** A part of all that the account may read, sorted by name. */
+    page({ archived, cursor }: { archived: boolean; cursor: string | null }) {
+      const query = new URLSearchParams({
+        archive: archived ? "archived" : "active",
+        limit: String(CHANNELS_PER_PAGE),
+        fields: CHANNEL_FIELDS.join(),
+        ...(cursor && { cursor }),
+      });
+      return ask<{ data: ChatChannel[]; nextCursor: string | null }>(
+        `${channels}?${query}`,
+      );
+    },
+    create: (input: { name: string; kind: ChatChannel["kind"] }) =>
+      send<ChatChannel>("POST", channels, input),
+    update: (
+      channelId: string,
+      change: {
+        version: number;
+        name?: string;
+        description?: string;
+        archived?: boolean;
+      },
+    ) => send<ChatChannel>("PATCH", `${channels}/${channelId}`, change),
+    trash: (channelId: string, version: number) =>
+      send<null>("DELETE", `${channels}/${channelId}`, undefined, {
+        headers: { "If-Match": String(version) },
+      }),
+    leave: (channelId: string) =>
+      send<null>("POST", `${channels}/${channelId}/leave`),
+    invite: (channelId: string, accountId: string) =>
+      send<null>("POST", `${channels}/${channelId}/members`, { accountId }),
+    setManages: (channelId: string, accountId: string, manages: boolean) =>
+      send<null>("PATCH", member(channelId, accountId), { manages }),
+    removeMember: (channelId: string, accountId: string) =>
+      send<null>("DELETE", member(channelId, accountId)),
+    async candidates(channelId: string, search: string) {
+      const query = new URLSearchParams({ search });
+      const answer = await ask<{ data: ChatCandidate[] }>(
+        `${channels}/${channelId}/candidates?${query}`,
+      );
+      return answer.data;
+    },
     /** All that the account is in, sorted by name. */
     async channels(): Promise<ChatChannel[]> {
       const all: ChatChannel[] = [];
@@ -134,17 +186,17 @@ export function chatApi(workspaceId: string) {
     join: (channelId: string) =>
       send<null>("POST", `${channels}/${channelId}/join`),
     /** All members, sorted by name. */
-    async members(channelId: string): Promise<{ id: string; name: string }[]> {
-      const all: { id: string; name: string }[] = [];
+    async members(channelId: string): Promise<ChatMember[]> {
+      const all: ChatMember[] = [];
       let cursor: string | null = null;
       do {
         const query = new URLSearchParams({
           limit: String(MEMBERS_PER_PAGE),
-          fields: "id,name",
+          fields: "id,name,external,manages",
           ...(cursor && { cursor }),
         });
         const page: {
-          data: { id: string; name: string }[];
+          data: ChatMember[];
           nextCursor: string | null;
         } = await ask(`${channels}/${channelId}/members?${query}`);
         all.push(...page.data);
