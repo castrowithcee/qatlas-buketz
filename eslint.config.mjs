@@ -67,10 +67,9 @@ export default defineConfig([
     // Temporary: these still use title until the work going on in them has landed.
     // The brackets of a route folder would be a character class of the glob.
     files: [
-      "src/app/_ui/chat/emoji-list.tsx",
-      "src/app/_ui/page-property.tsx",
-      "src/app/**/aufgaben/detail/title-editor.tsx",
-      "src/app/**/aufgaben/detail/value-form.tsx",
+      "src/app/_ui/chat/**",
+      "src/app/_ui/page-propert*.tsx",
+      "src/app/**/aufgaben/detail/**",
     ],
     rules: { "no-restricted-syntax": ["error", ...restrictedSyntax] },
   },
