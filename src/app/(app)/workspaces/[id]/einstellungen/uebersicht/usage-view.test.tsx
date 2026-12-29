@@ -32,6 +32,7 @@ const usage = (
     hiddenPlacesBytes: 0,
     trashBytes: 0,
     otherBytes: 0,
+    chatBytes: 0,
     personalBytes: null,
     limitBytes: null,
     ...storage,
@@ -117,8 +118,10 @@ describe("UsageView", () => {
     show(usage());
     expect(screen.queryByText(/ohne deinen Zugang/)).toBeNull();
     expect(screen.queryByText("Übriges")).toBeNull();
+    expect(screen.queryByText("Chat")).toBeNull();
     cleanup();
-    show(usage({ hiddenPlacesBytes: 1024, otherBytes: 10 }));
+    show(usage({ hiddenPlacesBytes: 1024, otherBytes: 10, chatBytes: 2048 }));
+    expect(row(/Chat/).textContent).toContain("2 KB");
     expect(row(/ohne deinen Zugang/).textContent).toContain("1 KB");
     expect(row(/Übriges/).textContent).toContain("10 B");
   });

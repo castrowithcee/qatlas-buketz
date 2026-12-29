@@ -133,7 +133,7 @@ function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
         );
       }
       // Only an archived place; a repetition that is still running answers 409 as well.
-      return field === "place"
+      return field === "place" || code === "conflict"
         ? failed("Der Ort ist archiviert und nimmt keine Dateien auf.")
         : failed("Der Server konnte die Datei nicht speichern.", true);
     case 413:

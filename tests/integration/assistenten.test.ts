@@ -10,6 +10,7 @@ import {
   readConnectionRequest,
   type ConnectionInput,
 } from "@/lib/assistants";
+import { allowAssistant } from "@/lib/assistants/settings";
 import { authenticateAssistant } from "@/lib/assistants/access";
 import { authenticateRequest } from "@/lib/api/auth";
 import { getAuth } from "@/lib/auth/server";
@@ -25,6 +26,8 @@ import {
 } from "../fake-assistants";
 import { MODERN, messageOf, rpc, type Answer } from "./mcp-client";
 import {
+  acting,
+  actor,
   admin,
   call,
   ids,
@@ -222,7 +225,7 @@ describe("signing in", () => {
     expect(await readConnectionRequest(by("guest"), asked.request)).toEqual({
       status: "ok",
       request: {
-        assistant: { name: "Claude", provider: "Anthropic" },
+        assistant: { key: "claude", name: "Claude", provider: "Anthropic" },
         redirectUri: asked.redirectUri,
       },
     });
@@ -594,6 +597,141 @@ describe("the MCP endpoint", () => {
     });
     expect((await ask(signed.token, "tools/list")).status).toBe(401);
     expect((await ask(it.access, "tools/list")).status).toBe(200);
+  });
+});
+
+describe("a workspace that keeps a provider out", () => {
+  const hidden = randomUUID();
+  const everywhere: ConnectionInput = {
+    ...here,
+    allWorkspaces: true,
+    workspaceIds: [],
+  };
+
+  beforeAll(() => {
+    // The new password of an earlier test has ended the session of the colleague.
+    admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+      SELECT id, now() + interval '1 hour', id, now(), id FROM app.auth_user WHERE id = '${ids.colleague}'
+      ON CONFLICT (id) DO NOTHING;
+    UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';
+    INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.owner}', true);
+    INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+      VALUES ('${ws.other}', '${ids.colleague}', ${role("member")});
+    INSERT INTO app.project (id, workspace_id, name) VALUES ('${hidden}', '${ws.other}', 'Nebenan');
+    INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+      VALUES ('${hidden}', '${ws.other}', 'project', '${ids.colleague}', ${role("project_editor")});`);
+  });
+
+  const set = (allowed: boolean, provider = "claude") =>
+    allowAssistant(actor("owner"), ws.own, { provider, allowed });
+
+  /** What the token sees of the two workspaces, through the policies that every read goes through. */
+  const seen = (tokenId: string) =>
+    acting(
+      "colleague",
+      `SELECT set_config('buketz.acting_token', '${tokenId}', true) \\g /dev/null
+SELECT concat_ws(',',
+  (SELECT count(*) FROM app.workspace WHERE id = '${ws.own}'),
+  (SELECT count(*) FROM app.project WHERE workspace_id = '${ws.own}'),
+  (SELECT count(*) FROM app.page WHERE workspace_id = '${ws.own}'),
+  (SELECT count(*) FROM app.task WHERE workspace_id = '${ws.own}'),
+  (SELECT count(*) FROM app.file WHERE workspace_id = '${ws.own}'),
+  (SELECT count(*) FROM app.places_with_permission('project.view') p (id)
+    JOIN app.place pl ON pl.id = p.id WHERE pl.workspace_id = '${ws.own}'),
+  app.count_hidden_links('task', '${team.task}'),
+  (SELECT count(*) FROM app.project WHERE id = '${hidden}'));`,
+    )
+      .trim()
+      .split("\n")
+      .at(-1)!;
+  const NOTHING = /^0,0,0,0,0,0,0,/;
+
+  it("shuts its connections out from the next call on, and lets them in again", async () => {
+    const all = await connect("colleague", CLAUDE, everywhere);
+    const single = await connect("colleague", CLAUDE_CODE, {
+      ...here,
+      workspaceIds: [],
+      projectIds: [team.project],
+    });
+    const other = await connect("colleague", CHATGPT, everywhere);
+    // An earlier test has ended the tokens of the colleague.
+    const plain = sql(
+      `INSERT INTO app.api_token (user_id, name, token_hash, prefix)
+       VALUES ('${ids.colleague}', 'plain', encode(sha256('${randomUUID()}'), 'hex'), 'x') RETURNING id`,
+    );
+    const before = [all, single, other].map((it) => seen(it.connectionId));
+    const plainBefore = seen(plain);
+    expect(before[0]).not.toMatch(NOTHING);
+    expect(before[1]).not.toMatch(NOTHING);
+
+    expect(await set(false)).toEqual({ status: "changed" });
+    expect(seen(all.connectionId)).toMatch(/^0,0,0,0,0,0,0,1$/);
+    expect(seen(single.connectionId)).toMatch(/^0,0,0,0,0,0,0,0$/);
+    expect(seen(other.connectionId)).toBe(before[2]);
+    expect(seen(plain)).toBe(plainBefore);
+    expect(await isIn(all.access)).toBe(true);
+
+    // Nobody chooses it anew.
+    const asked = await ask("colleague", CLAUDE);
+    expect(
+      await approveConnection(by("colleague"), asked.request, here),
+    ).toEqual({ status: "blocked_assistant" });
+    const elsewhere = await connect("colleague", CLAUDE, {
+      ...here,
+      workspaceIds: [ws.other],
+    });
+    expect(
+      await changeConnection(by("colleague"), elsewhere.connectionId, {
+        ...{ ...here, workspaceIds: [ws.other, ws.own] },
+        ...{ version: 1, confirmed: [] },
+      }),
+    ).toEqual({ status: "blocked_assistant" });
+
+    expect(await set(true)).toEqual({ status: "changed" });
+    expect([all, single, other].map((it) => seen(it.connectionId))).toEqual(
+      before,
+    );
+  });
+
+  it("is decided by its owners alone, and the log tells of it", async () => {
+    for (const who of ["member", "admin", "outsider"] as const) {
+      expect(
+        (
+          await allowAssistant(actor(who), ws.own, {
+            provider: "claude",
+            allowed: false,
+          })
+        ).status,
+        who,
+      ).not.toBe("changed");
+    }
+    expect(
+      acting(
+        "member",
+        `SELECT app.change_assistant_access('${ws.own}', 'claude', false);`,
+      ),
+    ).toMatch(/only an owner/);
+    expect(
+      (
+        await allowAssistant(actor("owner"), ws.other, {
+          provider: "claude",
+          allowed: false,
+        })
+      ).status,
+    ).not.toBe("changed");
+
+    await set(false, "chatgpt");
+    await set(true, "chatgpt");
+    const logged = sql(
+      `SELECT concat_ws(' ', i.before, i.after) FROM app.audit_entry e
+         JOIN app.audit_item i ON i.entry_id = e.id
+        WHERE e.workspace_id = '${ws.own}' AND e.action = 'settings' AND i.after ? 'blockedAssistants'
+        ORDER BY e.id DESC LIMIT 2`,
+    ).split("\n");
+    expect(logged).toEqual([
+      '{"blockedAssistants": ["chatgpt"]} {"blockedAssistants": []}',
+      '{"blockedAssistants": []} {"blockedAssistants": ["chatgpt"]}',
+    ]);
   });
 });
 

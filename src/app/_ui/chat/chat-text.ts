@@ -1,10 +1,15 @@
-import { ChatError } from "./api";
+import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
+import { ChatError, HELD_BACK, NOT_UPLOADED } from "./api";
 
 /** Why something in the chat did not work. Null: the page was loaded again before there was an answer. */
 export function problemText(error: ChatError | null): string {
   if (error === null) {
     return "Beim Neuladen war noch offen, ob die Nachricht angekommen ist.";
   }
+  if (error.code === NOT_UPLOADED || error.field === "files") {
+    return "Nicht alle Dateien waren hochgeladen.";
+  }
+  if (error.code === HELD_BACK) return "Die Nachricht davor fehlt noch.";
   switch (error.status) {
     case 0:
       return "Keine Verbindung.";
@@ -58,6 +63,28 @@ export function taskProblem(error: unknown): string {
             : "Die Nachricht ist gelöscht oder der Channel archiviert."
           : problemText(asChatError(error));
   return `Keine Aufgabe angelegt. ${why}`;
+}
+
+/** Why a file was not copied into a project or teamspace. */
+export function storeProblem(error: unknown): string {
+  const { status, field } = asChatError(error);
+  const why =
+    status === 507
+      ? STORAGE_LIMIT_MESSAGE
+      : status === 403
+        ? "Du darfst dort nichts bearbeiten."
+        : status === 404
+          ? "Den Ort oder die Datei gibt es nicht mehr."
+          : status === 400
+            ? "Den Ordner gibt es nicht mehr. Wähle einen anderen."
+            : status === 409
+              ? field === "place"
+                ? "Der Ort ist archiviert."
+                : "Die Datei ist noch nicht geprüft oder zu groß zum Kopieren."
+              : status === 503
+                ? "Der Speicher antwortet nicht. Versuche es gleich noch einmal."
+                : problemText(asChatError(error));
+  return `Nicht abgelegt. ${why}`;
 }
 
 /** Empty for the channel of a place, which has no members. */
