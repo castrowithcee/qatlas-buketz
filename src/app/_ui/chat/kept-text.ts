@@ -1,0 +1,100 @@
+import type { OwnText } from "../own-text";
+
+/**
+ * Text of the chat that the server does not have yet. It outlives the channel being closed and, in
+ * sessionStorage, also a reload; closing the tab drops it. Signing out drops it like unsent input,
+ * by its prefix.
+ */
+const PREFIX = "buketz.unsent:chat:";
+export const OUTGOING = "outgoing";
+
+/** What the storage did not take. */
+const memory = new Map<string, string>();
+
+const channelKey = (accountId: string, channelId: string) =>
+  `${accountId}:${channelId}:`;
+
+export function readKept(
+  accountId: string,
+  channelId: string,
+  name: string,
+): string | null {
+  const key = channelKey(accountId, channelId) + name;
+  try {
+    return memory.get(key) ?? sessionStorage.getItem(PREFIX + key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeKept(
+  accountId: string,
+  channelId: string,
+  name: string,
+  text: string | null,
+) {
+  const key = channelKey(accountId, channelId) + name;
+  memory.delete(key);
+  try {
+    if (text === null) sessionStorage.removeItem(PREFIX + key);
+    else sessionStorage.setItem(PREFIX + key, text);
+  } catch {
+    if (text !== null) memory.set(key, text);
+  }
+}
+
+export type Draft = {
+  read: () => string;
+  /** Call it with every input. Empty text ends the draft. */
+  write: (text: string) => void;
+};
+
+/** What was begun for a channel, or for the change of one of its messages. */
+export function draftOf(
+  accountId: string,
+  channelId: string,
+  messageId?: string,
+): Draft {
+  const name = messageId ? `edit:${messageId}` : "draft";
+  return {
+    read: () => readKept(accountId, channelId, name) ?? "",
+    write: (text) => writeKept(accountId, channelId, name, text || null),
+  };
+}
+
+/** Takes everything out that was written for a channel, once it is not there any more. */
+export function takeChatTexts(accountId: string, channelId: string): OwnText[] {
+  const start = channelKey(accountId, channelId);
+  let keys = [...memory.keys()];
+  try {
+    keys = keys.concat(
+      Object.keys(sessionStorage)
+        .filter((key) => key.startsWith(PREFIX))
+        .map((key) => key.slice(PREFIX.length)),
+    );
+  } catch {
+    // Nothing was kept without storage.
+  }
+  return keys
+    .filter((key) => key.startsWith(start))
+    .flatMap((key) => {
+      const name = key.slice(start.length);
+      const text = readKept(accountId, channelId, name) ?? "";
+      writeKept(accountId, channelId, name, null);
+      return name === OUTGOING
+        ? readOutgoing(text).map(({ body }) => body)
+        : text;
+    })
+    .filter(Boolean)
+    .map((text) => ({ label: "Nachricht", text }));
+}
+
+type Kept = { id: string; body: string; at: string };
+
+export function readOutgoing(text: string): Kept[] {
+  try {
+    return JSON.parse(text) as Kept[];
+  } catch {
+    return [];
+  }
+}
