@@ -172,7 +172,7 @@ const type = (value: string) => {
 };
 /** As the browser does it: the focus moves on, and closing waits for that. */
 async function leaveWith(key: { key: string; shiftKey?: boolean }) {
-  const field = input();
+  const field = document.activeElement as HTMLElement;
   fireEvent.keyDown(field, key);
   await act(async () => {
     field.blur();
@@ -229,7 +229,9 @@ describe("a cell", () => {
       expect(cell(id).textContent).toBe(text);
       fireEvent.click(cell(id));
       expect(input().value).toBe(String(value));
-      expect(document.activeElement).toBe(input());
+      expect(document.activeElement).toBe(
+        within(editor()).queryByRole("combobox") ?? input(),
+      );
       expect(within(editor()).queryByRole("button")).toBeNull();
       type(next);
       expect(server.save).not.toHaveBeenCalled();
@@ -281,6 +283,37 @@ describe("a cell", () => {
     await leaveWith({ key: "Tab" });
     expect(server.save).toHaveBeenCalledTimes(2);
     expect(sent().values).toEqual(["2027-03-04"]);
+  });
+
+  it("takes a date that is typed in its calendar, and does not empty it for none", async () => {
+    const date = taskOf("t", { customFields: { date: "2027-01-02" } });
+    render(table({ a: [date] }, ["feld.date"]));
+    fireEvent.click(cell("t:feld.date"));
+    const trigger = within(editor()).getByRole("combobox");
+    expect(document.activeElement).toBe(trigger);
+    // Pasted with the pointer, without a key.
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    const field = within(editor()).getByRole("textbox", { hidden: true });
+    fireEvent.change(field, { target: { value: "31.2." } });
+    await act(async () => {
+      field.blur();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(server.save).not.toHaveBeenCalled();
+    expect(editor().textContent).toContain("Das ist kein Datum.");
+
+    server.save.mockResolvedValueOnce(saved({ "field.date": ["2027-03-04"] }));
+    fireEvent.change(field, { target: { value: "4.3.2027" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    // The first Enter is for the calendar, the next one for the cell.
+    expect(server.save).not.toHaveBeenCalled();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(sent()).toMatchObject({
+      values: ["2027-03-04"],
+      base: { "field.date": ["2027-01-02"] },
+    });
+    await act(async () => {});
   });
 
   it.each([

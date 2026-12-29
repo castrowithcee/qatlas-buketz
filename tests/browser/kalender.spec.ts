@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { enterDate } from "./enter-date";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 // A month far ahead, so that nothing depends on the clock: "heute" is never in it.
@@ -119,7 +120,7 @@ test.describe("on a wide screen", () => {
     await expect(entry).toBeFocused();
     await page.keyboard.press("Enter");
     const sheet = page.getByRole("dialog", { name: `Termin von „${title}“` });
-    await sheet.getByLabel("Deadline: Datum").fill("2031-03-20");
+    await enterDate(sheet.getByLabel("Deadline: Datum"), "2031-03-20");
     await sheet.getByRole("button", { name: "Speichern" }).press("Enter");
     await expect(sheet).toHaveCount(0);
     await expect(inside(dayOf(page, "2031-03-20"), title)).toBeVisible();
@@ -255,7 +256,7 @@ test.describe("on a wide screen", () => {
     await day.hover();
     await add.click();
     const sheet = page.getByRole("dialog", { name: "Neue Aufgabe" });
-    await expect(sheet.getByLabel("Deadline")).toHaveValue("2031-03-19");
+    await expect(sheet.getByLabel("Deadline")).toHaveText("Mi., 19. März 2031");
     await sheet.getByLabel("Titel").fill(`Neue ${run}`);
     await sheet.getByRole("button", { name: "Anlegen" }).click();
     await expect(sheet.getByText(`„Neue ${run}“ angelegt.`)).toBeVisible();

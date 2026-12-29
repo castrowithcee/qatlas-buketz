@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { INSPECTION_REASON_MAX_LENGTH } from "@/lib/inspection/rules";
 import { addDays } from "@/lib/tasks/calendar-days";
 import { Button } from "../button";
-import { controlClass, Select } from "../choice";
+import { Select } from "../choice";
+import { DateField } from "../date-field";
 import { TextArea } from "../form";
 import { FormSheet } from "../form-sheet";
 import {
@@ -145,18 +146,18 @@ export function OpenAreaSheet({
             />
             Bis zum
           </label>
-          <input
-            type="date"
-            name="lastDay"
-            aria-label="Enddatum"
-            required={!isOpenEnded}
-            min={today}
-            defaultValue={addDays(today, DAYS)}
-            // Not with the focus alone, which the Tab key only passes on.
-            onClick={() => setOpenEnded(false)}
-            onChange={() => setOpenEnded(false)}
-            className={`${controlClass} max-w-44`}
-          />
+          {/* Not with the focus alone, which the Tab key only passes on. */}
+          <div className="w-44 min-w-0" onClick={() => setOpenEnded(false)}>
+            <DateField
+              label="Enddatum"
+              hideLabel
+              name="lastDay"
+              required={!isOpenEnded}
+              min={today}
+              defaultValue={addDays(today, DAYS)}
+              onChange={() => setOpenEnded(false)}
+            />
+          </div>
         </div>
         <label className="min-h-target flex items-center gap-3">
           <input

@@ -17,6 +17,7 @@ import {
   loadGuestLinksAction,
   type GuestLinkState,
 } from "../guest-link-actions";
+import { dateInputOf } from "../date-test";
 import { BoardMenu } from "./board-menu";
 import { GuestLinksSheet } from "./guest-links-sheet";
 
@@ -71,7 +72,7 @@ const press = (name: string | RegExp) =>
 
 it("gives the address of a new link once, for seven days unless told otherwise", async () => {
   await show({});
-  const until = screen.getByLabelText<HTMLInputElement>(/^Gilt bis/);
+  const until = dateInputOf(screen.getByLabelText(/^Gilt bis/));
   const days = (value: string) =>
     Math.round((Date.parse(value) - Date.now()) / 86_400_000);
   expect(Math.abs(days(until.value) - GUEST_LIMITS.linkDays)).toBeLessThan(2);

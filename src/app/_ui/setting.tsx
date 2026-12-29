@@ -15,6 +15,7 @@ import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
 import { controlClass, Select } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
+import { DateField } from "./date-field";
 import { HiddenInputs } from "./field-admin";
 import { NoScriptSubmit, Notice } from "./form";
 import { Icon } from "./icons";
@@ -139,10 +140,15 @@ export function TextSetting({
   required = false,
   maxLength,
   preview,
+  from,
+  to,
   ...one
 }: One & {
   label: string;
   type?: "text" | "date";
+  /** The other end of the period that a date belongs to. */
+  from?: string;
+  to?: string;
   /** More than one: line breaks are part of the text. */
   lines?: number;
   required?: boolean;
@@ -210,10 +216,17 @@ export function TextSetting({
     >
       {setting.hidden}
       <SettingRow label={label} labelFor={id} mark={setting.mark}>
-        {lines > 1 ? (
+        {type === "date" ? (
+          <DateField
+            {...control}
+            label={label}
+            hideLabel
+            period={() => ({ from, to })}
+          />
+        ) : lines > 1 ? (
           <textarea rows={lines} {...control} />
         ) : (
-          <input type={type} {...control} />
+          <input {...control} />
         )}
         {isInvalid && (
           <Notice tone="error">

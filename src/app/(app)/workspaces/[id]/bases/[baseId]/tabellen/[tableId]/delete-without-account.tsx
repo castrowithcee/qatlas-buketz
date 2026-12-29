@@ -2,7 +2,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, buttonClass } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
-import { Field, Notice } from "@/app/_ui/form";
+import { DateField } from "@/app/_ui/date-field";
+import { Notice } from "@/app/_ui/form";
 import { Sheet } from "@/app/_ui/sheet";
 import { placeTrashPath } from "@/lib/auth/routes";
 import type { WithoutAccountQuery } from "@/lib/bases";
@@ -207,9 +208,10 @@ export function DeleteWithoutAccount({
             }
           />
           {span === "from" && (
-            <Field
+            <DateField
               label="Erfasst ab"
-              type="datetime-local"
+              withTime
+              isPast
               value={from}
               onChange={({ target }) => choose(() => setFrom(target.value))}
             />

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Field } from "@/app/_ui/form";
+import { DatePeriod } from "@/app/_ui/date-field";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import type { ProjectPeriod } from "./actions";
 import { changePeriod } from "./period-request";
@@ -52,17 +52,17 @@ export function PeriodSheet({
         );
       }}
     >
-      <Field
-        label="Beginn"
-        name="startDate"
-        type="date"
-        defaultValue={project.startDate ?? ""}
-      />
-      <Field
-        label="Zieltermin"
-        name="targetDate"
-        type="date"
-        defaultValue={project.targetDate ?? ""}
+      <DatePeriod
+        from={{
+          label: "Beginn",
+          name: "startDate",
+          defaultValue: project.startDate ?? "",
+        }}
+        to={{
+          label: "Zieltermin",
+          name: "targetDate",
+          defaultValue: project.targetDate ?? "",
+        }}
       />
       <p className="text-muted">
         Ohne Beginn zählt nur der Tag des Zieltermins. Ohne Zieltermin zeigt das
