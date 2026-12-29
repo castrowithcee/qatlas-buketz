@@ -397,7 +397,7 @@ describe("the places in which an actor has a permission", () => {
       `SELECT * FROM app.account_places('${accounts.manager}', 'project.view');
 SELECT * FROM app.place_roles('${accounts.manager}');
 SELECT * FROM app.place_people('${places.p1}');
-SELECT * FROM app.acting_token_covers('${places.p1}', '${ws.w1}');`,
+SELECT * FROM app.acting_token_covers('${places.p1}', '${ws.w1}', 'project.view');`,
     );
     expect(out.match(/permission denied for function/g)).toHaveLength(4);
   });

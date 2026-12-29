@@ -94,10 +94,8 @@ export function listOwnProjects(
   return withActingAccount(actor, async (client) => {
     const access = await client.query<{ member: boolean; canCreate: boolean }>(
       `SELECT app.is_workspace_member($1) AS member,
-              app.has_workspace_permission($1, 'personal.use')
-                AND NOT EXISTS (SELECT 1 FROM api_token t
-                                 WHERE t.id = $2 AND (t.excludes_personal OR t.read_only)) AS "canCreate"`,
-      [workspaceId, actor.tokenId ?? null],
+              app.may_create_own($1, 'project') AS "canCreate"`,
+      [workspaceId],
     );
     const { member, canCreate } = access.rows[0]!;
     if (!member) return null;
