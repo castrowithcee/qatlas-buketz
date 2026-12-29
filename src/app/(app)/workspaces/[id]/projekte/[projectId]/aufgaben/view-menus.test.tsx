@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { FilterChips, ViewMenus } from "@/app/_ui/view-menus";
 import {
   DEFAULT_VIEW,
@@ -100,9 +101,8 @@ describe("the menus of the view", () => {
   it("takes a typed value", () => {
     render(<Host />);
     fireEvent.click(item("menuitem", "Deadline"));
-    const input = screen.getByLabelText("Deadline: eigener Wert");
+    const input = dateInputOf(screen.getByLabelText("Deadline: eigener Wert"));
     fireEvent.change(input, { target: { value: "2027-02-01" } });
-    fireEvent.keyDown(input, { key: "Enter" });
     expect(changed).toHaveBeenLastCalledWith("?deadline=2027-02-01");
     expect(item("menuitemradio", "bis 01.02.2027")).toBeTruthy();
   });

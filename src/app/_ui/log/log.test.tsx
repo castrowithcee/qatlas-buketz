@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dateInputOf } from "../date-test";
 import { EMPTY_STATE, type LogState } from "./address";
 import { Log, type LogRow } from "./log";
 
@@ -117,7 +118,7 @@ describe("Log", () => {
     fireEvent.click(
       screen.getByRole("menuitemradio", { name: "Von bis …", hidden: true }),
     );
-    fireEvent.change(screen.getByLabelText("Von"), {
+    fireEvent.change(dateInputOf(screen.getByLabelText("Von")), {
       target: { value: "2027-01-01" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));

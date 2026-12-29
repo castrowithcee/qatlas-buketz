@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { isUnreadable } from "@/app/_ui/carrier";
 import { OptionPopover } from "@/app/_ui/option-popover";
 import type { Fill } from "../aufgaben/actions";
 import { ControlInput, TimeZones } from "../aufgaben/control-input";
@@ -149,12 +150,15 @@ function CellInput({ cell, anchor, onClose }: Props) {
           isTyped.current = false;
           tab.current = null;
         }}
+        // Before a calendar keeps the keys that are typed in it for itself.
+        onKeyDownCapture={({ key, shiftKey }) => {
+          isTyped.current = true;
+          tab.current = key !== "Tab" ? null : shiftKey ? "previous" : "next";
+        }}
         // Tab can also stay within, between the parts of a date.
         onKeyUp={() => (tab.current = null)}
         onKeyDown={(event) => {
           const { key, shiftKey, target } = event;
-          isTyped.current = true;
-          tab.current = key !== "Tab" ? null : shiftKey ? "previous" : "next";
           // A touch keyboard has no other way to start a new line.
           const isLine =
             target instanceof HTMLTextAreaElement &&
@@ -175,10 +179,10 @@ function CellInput({ cell, anchor, onClose }: Props) {
             input.enter(
               name,
               texts,
-              // Typed, a date passes others on the way: the year 2 before 2027.
-              name.endsWith(".date") || control.kind === "day"
-                ? !isTyped.current
-                : false,
+              // What is typed waits until it is left, and what cannot be read must not empty the value.
+              (name.endsWith(".date") || control.kind === "day") &&
+                !isTyped.current &&
+                ![...box.current!.querySelectorAll("input")].some(isUnreadable),
             )
           }
         />

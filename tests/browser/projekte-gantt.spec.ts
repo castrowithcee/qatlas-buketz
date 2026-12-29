@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { enterDate } from "./enter-date";
 import { expect, hydrated, reload, sql, test } from "./fixtures";
 
 const CHART = "?darstellung=gantt";
@@ -92,8 +93,8 @@ test.describe("on a phone", () => {
     await hydrated(set);
     await set.tap();
     const sheet = page.getByRole("dialog", { name: `Zeitraum von „${open}“` });
-    await sheet.getByLabel("Beginn").fill("2031-03-10");
-    await sheet.getByLabel("Zieltermin").fill("2031-03-14");
+    await enterDate(sheet.getByLabel("Beginn"), "2031-03-10");
+    await enterDate(sheet.getByLabel("Zieltermin"), "2031-03-14");
     await sheet.getByRole("button", { name: "Speichern" }).click();
     await expect(sheet).toHaveCount(0);
     await expect(barOf(page, open)).toHaveAccessibleName(

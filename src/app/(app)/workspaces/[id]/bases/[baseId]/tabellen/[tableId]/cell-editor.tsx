@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { isUnreadable } from "@/app/_ui/carrier";
 import { readFieldValue } from "@/app/_ui/field-value";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { useSave } from "@/app/_ui/use-save";
@@ -138,7 +139,7 @@ export function CellEditor({
     if (sending || conflict) return;
     const form = box.current!.querySelector("form")!;
     const input = form.querySelector<HTMLInputElement>(INPUT);
-    if (input?.validity.badInput) {
+    if (isUnreadable(input)) {
       // It counts as empty, and must not empty the value.
       save.discard();
       onUnread();
