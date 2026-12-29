@@ -12,7 +12,9 @@ ALTER TABLE app.api_token
   -- No hash of anything, so nothing that is presented as a token is ever found to be a connection. The second one is that
   -- of app.delete_account.
   ADD CONSTRAINT api_token_connection_check CHECK (
-    client_id IS NULL OR token_hash LIKE 'assistant:%' OR token_hash LIKE 'deleted:%');
+    client_id IS NULL OR token_hash LIKE 'assistant:%' OR token_hash LIKE 'deleted:%'),
+  -- It ends when nobody uses it, and at no day that was chosen.
+  ADD CONSTRAINT api_token_connection_expiry_check CHECK (client_id IS NULL OR expires_at IS NULL);
 
 -- ------------------------------------------------------------------------------------- the tables of Better Auth
 
@@ -204,10 +206,10 @@ BEGIN
       FROM app.api_token t
       JOIN app.auth_user u ON u.id = t.user_id
      WHERE t.id = connection AND t.user_id = account AND t.client_id IS NOT NULL
-       AND t.revoked_at IS NULL AND u.locked_at IS NULL AND NOT app.is_connection_unused(t);
+       AND app.token_is_live(t.revoked_at, t.expires_at) AND u.locked_at IS NULL AND NOT app.is_connection_unused(t);
   IF FOUND THEN
     UPDATE app.api_token t SET last_used_at = now()
-     WHERE t.id = connection AND t.revoked_at IS NULL
+     WHERE t.id = connection AND app.token_is_live(t.revoked_at, t.expires_at)
        AND (t.last_used_at IS NULL OR t.last_used_at < now() - interval '1 minute');
   END IF;
 END;
@@ -220,7 +222,7 @@ CREATE FUNCTION app.end_reused_connection(refresh_hash text, code_hash text) RET
   SET search_path = pg_catalog, pg_temp
 AS $$
   UPDATE app.api_token t SET revoked_at = now()
-   WHERE t.revoked_at IS NULL AND t.client_id IS NOT NULL AND t.id IN (
+   WHERE app.token_is_live(t.revoked_at, t.expires_at) AND t.client_id IS NOT NULL AND t.id IN (
      SELECT r.reference_id FROM app.auth_oauth_refresh_token r
       WHERE r.token = refresh_hash AND r.revoked IS NOT NULL
         AND COALESCE(r.rotation_replay_expires_at, '-infinity') < now()
@@ -249,11 +251,11 @@ CREATE FUNCTION app.tidy_assistant_connections() RETURNS void
   SET search_path = pg_catalog, pg_temp
 AS $$
   UPDATE app.api_token t SET revoked_at = now()
-   WHERE t.client_id IS NOT NULL AND t.revoked_at IS NULL AND app.is_connection_unused(t);
+   WHERE t.client_id IS NOT NULL AND app.token_is_live(t.revoked_at, t.expires_at) AND app.is_connection_unused(t);
   -- Also what was handed out at the moment in which its connection ended.
   DELETE FROM app.auth_oauth_refresh_token r
    WHERE r.expires_at < now()
-      OR EXISTS (SELECT 1 FROM app.api_token t WHERE t.id = r.reference_id AND t.revoked_at IS NOT NULL);
+      OR EXISTS (SELECT 1 FROM app.api_token t WHERE t.id = r.reference_id AND NOT app.token_is_live(t.revoked_at, t.expires_at));
   UPDATE app.auth_oauth_refresh_token r SET rotation_replay_response = NULL
    WHERE r.rotation_replay_response IS NOT NULL AND r.rotation_replay_expires_at < now();
   DELETE FROM app.auth_oauth_client_assertion a WHERE a.expires_at < now();
@@ -265,7 +267,7 @@ REVOKE EXECUTE ON FUNCTION app.is_connection_unused(app.api_token), app.forget_c
 
 -- As before, and for a connection with the assistant.
 CREATE OR REPLACE FUNCTION app.audit_token_state(t app.api_token, places uuid[]) RETURNS jsonb
-  LANGUAGE sql IMMUTABLE
+  LANGUAGE sql STABLE
 AS $$
   SELECT jsonb_build_object('readOnly', t.read_only, 'places', to_jsonb(places))
     || CASE WHEN t.client_id IS NULL THEN '{}' ELSE jsonb_build_object('assistant', t.client_id) END
@@ -277,6 +279,7 @@ AS $$
               SELECT r.name FROM (VALUES ('delete', t.can_delete OR t.read_only), ('export', t.can_export),
                                          ('import', t.can_import OR t.read_only)) r (name, held)
                WHERE NOT r.held))) END
+    || CASE WHEN t.expires_at IS NULL THEN '{}' ELSE jsonb_build_object('expiresAt', t.expires_at) END
 $$;
 
 -- As before, and when Buketz itself ends a connection: nobody acts then.

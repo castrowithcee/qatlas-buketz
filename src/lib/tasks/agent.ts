@@ -43,7 +43,7 @@ export async function selectOwnAgents(
     `SELECT json_build_object(
               'id', a.id, 'name', a.name, 'account', json_build_object('id', u.id, 'name', u.name),
               'selectable', true,
-              'connected', EXISTS (SELECT 1 FROM api_token k WHERE k.agent_id = a.id AND k.revoked_at IS NULL)
+              'connected', EXISTS (SELECT 1 FROM api_token k WHERE k.agent_id = a.id AND app.token_is_live(k.revoked_at, k.expires_at))
             ) AS agent
        FROM agent a JOIN auth_user u ON u.id = a.user_id
       WHERE a.id IN (SELECT app.assignable_agents($1::uuid[]))

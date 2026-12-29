@@ -20,6 +20,7 @@ const LABELS: Record<NotificationEvent, string> = {
   deadline_near: "Deadline rückt näher",
   deadline_overdue: "Deadline überschritten",
   automation: "Hinweis einer Regel",
+  token_expiry: "Ein eigenes Token läuft bald ab",
 };
 
 const CHANNELS = {

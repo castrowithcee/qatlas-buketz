@@ -6,8 +6,10 @@ import {
   authenticateApiToken,
   bearerCredential,
   hasBearerCredential,
+  isApiTokenExpired,
 } from "@/lib/tokens";
 import type { TokenRightsHeld } from "@/lib/tokens/levels";
+import { errors, type ApiError } from "./errors";
 import { actorOf } from "./in-process";
 
 export type ApiAuth =
@@ -45,4 +47,15 @@ export async function authenticateRequest(
   return session
     ? { via: "session", actor: accountActor(session.user.id) }
     : null;
+}
+
+/**
+ * The answer to a call that authenticateRequest does not know. Only whoever has the secret of a token learns that it is
+ * over, a revoked one looks like one that never was.
+ */
+export async function authenticationError(headers: Headers): Promise<ApiError> {
+  return hasBearerCredential(headers) &&
+    (await isApiTokenExpired(bearerCredential(headers)))
+    ? errors.tokenExpired()
+    : errors.unauthenticated();
 }

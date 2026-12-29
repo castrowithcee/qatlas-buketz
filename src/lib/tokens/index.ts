@@ -1,3 +1,4 @@
+import { readTimeZone } from "@/lib/accounts/time-zone";
 import { getSessionFor, type Session } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
@@ -8,6 +9,7 @@ import {
   type TokenLimits,
 } from "@/lib/rate-limit/values";
 import type { PoolClient } from "pg";
+import { DEFAULT_TOKEN_EXPIRY, tokenEnd, type TokenExpiry } from "./expiry";
 import { gainKey, gainsOf, type TokenGain, type TokenRights } from "./gains";
 import {
   resolveAccess,
@@ -33,11 +35,12 @@ import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
  * cookie only. A Bearer header is rejected even when a cookie comes along.
  */
 
+export type { TokenExpiry } from "./expiry";
 export type { TokenGain } from "./gains";
 export type { TokenLevels, TokenRightsHeld } from "./levels";
 export type { ScopeOption } from "./scope";
 
-/** Active tokens per account; a bound against runaway creation, not a security limit. */
+/** Valid tokens per account; a bound against runaway creation, not a security limit. */
 export const MAX_ACTIVE_TOKENS = 50;
 /** last_used_at is refreshed at most this often, so that a busy client does not write per call. */
 const LAST_USED_GRANULARITY_SECONDS = 60;
@@ -81,6 +84,8 @@ export type ApiTokenSummary = {
   createdAt: Date;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
+  /** Null: without an end. A token that is over is refused until it gets another one. */
+  expiresAt: Date | null;
   /** Of what changeApiToken changes. */
   version: number;
 };
@@ -113,7 +118,8 @@ const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export
 
 export const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
-  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", t.version,
+  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt",
+  t.expires_at AS "expiresAt", t.version,
   json_build_object('requests', t.request_limit, 'changes', t.change_limit,
                     'concurrent', t.concurrency_limit) AS limits,
   ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS}`;
@@ -227,6 +233,8 @@ export type TokenInput = AccessInput & {
   excludesPersonal?: boolean;
   /** Tighter than those of the instance, which stay the upper bound. */
   limits?: TokenLimits;
+  /** Without it a new token gets DEFAULT_TOKEN_EXPIRY, and a changed one keeps its end. */
+  expiry?: TokenExpiry;
 };
 
 export type CreateApiTokenInput = TokenInput & {
@@ -236,8 +244,11 @@ export type CreateApiTokenInput = TokenInput & {
 };
 
 export type InputRefusal =
-  /** no_access: in no area at all. */
-  | { status: "invalid_name" | "invalid_levels" | "no_access" }
+  /** no_access: in no area at all. invalid_expiry: no day, or one that is over. */
+  | {
+      status:
+        "invalid_name" | "invalid_levels" | "no_access" | "invalid_expiry";
+    }
   /** Names those that are wrong. */
   | { status: "invalid_limits"; limits: string[] };
 
@@ -286,6 +297,26 @@ async function isStillSignedIn(
   );
   return rows.length > 0;
 }
+
+/** Whether the account may have another valid token. Only under lockAccountTokens. */
+async function hasRoom(
+  client: PoolClient,
+  accountId: string,
+): Promise<boolean> {
+  const active = await client.query<{ count: string }>(
+    `SELECT count(*) FROM api_token
+      WHERE user_id = $1 AND app.token_is_live(revoked_at, expires_at)`,
+    [accountId],
+  );
+  return Number(active.rows[0]!.count) < MAX_ACTIVE_TOKENS;
+}
+
+/** As tokenEnd, in the time zone of the account. */
+const readExpiry = async (
+  client: PoolClient,
+  accountId: string,
+  expiry: TokenExpiry,
+) => tokenEnd(expiry, await readTimeZone(client, accountId));
 
 /** What the input chooses of what the account reaches, and of what the token names already. */
 function chooseScope(
@@ -339,13 +370,19 @@ export async function addToken(
     }
     const agentId = await agentOf(client, accountId);
     if (agentId === undefined) return { status: "agent_not_found" as const };
-    const active = await client.query<{ count: string }>(
-      "SELECT count(*) FROM api_token WHERE user_id = $1 AND revoked_at IS NULL",
-      [accountId],
-    );
-    if (Number(active.rows[0]!.count) >= MAX_ACTIVE_TOKENS) {
+    if (!(await hasRoom(client, accountId))) {
       return { status: "limit_reached" as const };
     }
+    // A connection ends when nobody uses it.
+    const ends =
+      key.clientId === null
+        ? await readExpiry(
+            client,
+            accountId,
+            input.expiry ?? DEFAULT_TOKEN_EXPIRY,
+          )
+        : null;
+    if (ends === undefined) return { status: "invalid_expiry" as const };
     const options = await selectScopeOptions(client, accountId);
     const scope = chooseScope(options, input);
     if (typeof scope === "string") return { status: scope };
@@ -353,8 +390,9 @@ export async function addToken(
       // app.give_token_agent makes the name the label and puts that of the agent in its place.
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
-          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES}, client_id)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+          excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
+          client_id, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         accountId,
@@ -371,6 +409,7 @@ export async function addToken(
         agentId,
         ...accessValues(access),
         key.clientId,
+        ends?.toISOString() ?? null,
       ],
     );
     return { status: "created" as const, summary: inserted.rows[0]! };
@@ -409,7 +448,7 @@ export async function createApiToken(
 export type ListApiTokensResult =
   { status: "ok"; tokens: ApiTokenSummary[] } | { status: Denied };
 
-/** The signed-in account's tokens, newest first, revoked ones included. */
+/** The signed-in account's tokens, newest first, revoked and expired ones included. */
 export async function listApiTokens(
   headers: Headers,
 ): Promise<ListApiTokensResult> {
@@ -450,13 +489,16 @@ export type ChangeApiTokenResult =
         | ScopeRefusal
         | "not_found"
         | "already_revoked"
-        | "version_conflict";
+        | "version_conflict"
+        /** The token is over and would be valid again beside too many others. */
+        | "limit_reached";
     };
 
 /**
- * Replaces the name of one of the signed-in account's valid tokens and all that restricts it, from its next request on.
- * Its value stays. Nothing is added that the account does not reach or that it has not confirmed. What the token names
- * and the account no longer reaches stays when the input names it, by whatever kind.
+ * Replaces the name of one of the signed-in account's tokens and all that restricts it, from its next request on. It may
+ * be over, but not revoked. Its value stays. Nothing is added that the account does not reach or that it has not
+ * confirmed, except time. What the token names and the account no longer reaches stays when the input names it, by
+ * whatever kind.
  */
 export const changeApiToken = (
   headers: Headers,
@@ -483,8 +525,11 @@ export async function changeToken(
     if (!(await isStillSignedIn(client, who.session))) {
       return { status: "unauthenticated" };
     }
-    const found = await client.query<TokenRights & { version: number }>(
-      `SELECT version, read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
+    const found = await client.query<
+      TokenRights & { version: number; isLive: boolean }
+    >(
+      `SELECT version, app.token_is_live(revoked_at, expires_at) AS "isLive",
+              read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
               excludes_personal AS "excludesPersonal", workspace_ids AS "workspaceIds", project_ids AS "placeIds",
               json_build_object('requests', request_limit, 'changes', change_limit,
                                 'concurrent', concurrency_limit) AS limits
@@ -497,6 +542,14 @@ export async function changeToken(
       return { status: await missing(client, accountId, tokenId, connection) };
     }
     if (before.version !== input.version) return { status: "version_conflict" };
+    let ends: Date | null | undefined;
+    if (input.expiry !== undefined) {
+      ends = await readExpiry(client, accountId, input.expiry);
+      if (ends === undefined) return { status: "invalid_expiry" };
+      if (!before.isLive && !(await hasRoom(client, accountId))) {
+        return { status: "limit_reached" };
+      }
+    }
     const options = await selectScopeOptions(client, accountId);
     const scope = chooseScope(
       options,
@@ -518,7 +571,8 @@ export async function changeToken(
       `UPDATE api_token AS t
           SET label = COALESCE($3, t.label), read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
               excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10,
-              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16)
+              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16),
+              expires_at = CASE WHEN $17 THEN $18::timestamptz ELSE t.expires_at END
         WHERE t.id = $1 AND t.user_id = $2
        RETURNING ${SUMMARY_COLUMNS}`,
       [
@@ -533,13 +587,15 @@ export async function changeToken(
         limits.changes,
         limits.concurrent,
         ...accessValues(access),
+        input.expiry !== undefined,
+        ends?.toISOString() ?? null,
       ],
     );
     return { status: "changed", summary: changed.rows[0]! };
   });
 }
 
-/** Why there is no valid token with this id. */
+/** Why there is no token with this id that could be changed. */
 async function missing(
   client: PoolClient,
   accountId: string,
@@ -592,6 +648,7 @@ export type ActingToken = {
   rights: TokenRightsHeld;
   scope: TokenScope | null;
   excludesPersonal: boolean;
+  expiresAt: Date | null;
 };
 
 /** The token the actor came in with, with its agent and restriction; null for a session. */
@@ -602,6 +659,7 @@ export async function getActingToken(
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ActingToken>(
       `SELECT t.id, t.label AS name, ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS},
+              t.expires_at AS "expiresAt",
               json_build_object('id', a.id, 'name', a.name, 'description', a.description) AS agent
          FROM api_token t JOIN agent a ON a.id = t.agent_id WHERE t.id = $1`,
       [actor.tokenId],
@@ -612,7 +670,7 @@ export async function getActingToken(
 
 /**
  * The actor behind a presented token, whether it may only read, its rights and its own limits, or null for an
- * unknown, malformed or revoked one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
+ * unknown, malformed, revoked or expired one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
 export async function authenticateApiToken(presented: string): Promise<{
@@ -657,6 +715,16 @@ export async function authenticateApiToken(presented: string): Promise<{
   };
 }
 
+/** Whether a presented token that authenticateApiToken refuses only has to be extended. */
+export async function isApiTokenExpired(presented: string): Promise<boolean> {
+  if (!isApiTokenFormat(presented)) return false;
+  const { rows } = await query<{ expired: boolean }>(
+    "SELECT app.is_api_token_expired($1) AS expired",
+    [hashApiToken(presented)],
+  );
+  return rows[0]!.expired;
+}
+
 async function touchLastUsed(
   accountId: string,
   tokenId: string,
@@ -666,7 +734,7 @@ async function touchLastUsed(
     await withActingAccount(accountActor(accountId), (client) =>
       client.query(
         `UPDATE api_token SET last_used_at = now()
-          WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
+          WHERE id = $1 AND user_id = $2 AND app.token_is_live(revoked_at, expires_at)
             AND (last_used_at IS NULL
                  OR last_used_at < now() - make_interval(secs => $3))`,
         [tokenId, accountId, LAST_USED_GRANULARITY_SECONDS],

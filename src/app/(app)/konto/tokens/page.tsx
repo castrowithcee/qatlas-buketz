@@ -8,6 +8,7 @@ import { getInstanceSetting } from "@/lib/instance-settings";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { listAgents } from "@/lib/agents";
 import { listConnections } from "@/lib/assistants";
+import { todayIn } from "@/lib/tasks/calendar-days";
 import {
   listApiTokens,
   listScopeOptions,
@@ -95,6 +96,11 @@ export default async function TokensPage() {
     timeStyle: "short",
     timeZone,
   });
+  const day = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone,
+  });
+  const now = new Date();
   /** What a token and a connection show alike. */
   const rowOf = (token: ApiTokenSummary) => ({
     id: token.id,
@@ -115,6 +121,10 @@ export default async function TokensPage() {
     excludesPersonal: token.excludesPersonal,
     scope: token.scope,
     limits: token.limits,
+    end: token.expiresAt && {
+      date: day.format(token.expiresAt),
+      isOver: token.expiresAt <= now,
+    },
   });
   return (
     <AppPage title="Agents und Tokens" action={<NewAgentButton />}>
@@ -146,6 +156,7 @@ export default async function TokensPage() {
                   workspaces: options.workspaces,
                   lastWorkspaceId,
                   most,
+                  today: todayIn(timeZone, now),
                 }
               : null
           }

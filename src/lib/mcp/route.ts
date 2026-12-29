@@ -1,5 +1,9 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { authenticateRequest, type ApiAuth } from "@/lib/api/auth";
+import {
+  authenticateRequest,
+  authenticationError,
+  type ApiAuth,
+} from "@/lib/api/auth";
 import { logApiError, routePattern } from "@/lib/api/error-log";
 import {
   API_BASE_HEADERS,
@@ -103,7 +107,7 @@ async function serve(request: Request): Promise<Response> {
           { name: "requests", value: refusal.capacity },
           "Too many requests without a valid token.",
         )
-      : errors.unauthenticated();
+      : await authenticationError(request.headers);
   }
   const { auth, assistant } = caller;
   const body = await readBody(request, MAX_BODY_BYTES);
