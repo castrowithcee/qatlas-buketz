@@ -574,6 +574,7 @@ export function ConversationView({
                   canReply={canWrite && threadId === null}
                   canReact={canWrite}
                   canMakeTask={canWrite}
+                  canStoreFiles={place === null}
                   newReplies={threadId ? null : (unreadIn.get(key) ?? 0)}
                   workspaceId={workspaceId}
                   links={chat.links}
@@ -709,7 +710,9 @@ export function ConversationView({
       {file && isReleased(file) && handled?.action === "view" && (
         <FileViewer
           file={file}
-          onStore={() => setHandled({ ...handled, action: "store" })}
+          onStore={
+            place ? null : () => setHandled({ ...handled, action: "store" })
+          }
           onClose={() => setHandled(null)}
         />
       )}
@@ -728,9 +731,9 @@ export function ConversationView({
           onClose={() => setDeleting(null)}
           onConfirm={() => void remove(deleting)}
         >
-          {deleting.files.length > 0
+          {deleting.files.length > 0 && !place
             ? "Die Nachricht verschwindet mit ihren Dateien für alle und lässt sich nicht zurückholen. Was unter „Dateien“ abgelegt wurde, bleibt."
-            : "Der Text verschwindet für alle und lässt sich nicht zurückholen."}
+            : `Der Text verschwindet für alle und lässt sich nicht zurückholen.${deleting.files.length > 0 ? " Die Dateien bleiben unter „Dateien“ im Ordner „Chat“." : ""}`}
         </ConfirmSheet>
       )}
     </section>

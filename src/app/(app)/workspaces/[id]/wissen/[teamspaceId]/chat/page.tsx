@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PlaceChatView } from "@/app/_ui/chat/place-chat-view";
 import { getPlaceChat } from "@/lib/chat";
+import { maxFileBytes } from "@/lib/files/upload";
 import { requireTeamspace } from "../teamspace";
 
 export const metadata: Metadata = { title: "Chat – Buketz" };
@@ -22,6 +23,7 @@ export default async function TeamspaceChatPage({
       key={teamspaceId}
       workspaceId={id}
       account={{ id: user.id, name: user.name || user.email }}
+      maxFileBytes={maxFileBytes()}
       channel={chat?.channel ?? null}
     />
   );

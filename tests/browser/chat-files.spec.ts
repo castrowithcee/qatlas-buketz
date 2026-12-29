@@ -9,7 +9,7 @@ import {
   PHONE,
   test,
 } from "./chat";
-import { choosePlace, expect, hydrated } from "./fixtures";
+import { choosePlace, expect, hydrated, sql } from "./fixtures";
 
 /** A picture of one black pixel. */
 const PNG =
@@ -186,4 +186,39 @@ test("attaches a file with a finger and takes it out again", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("keeps a file of the channel of a project in the folder of the project", async ({
+  page,
+  member,
+}) => {
+  const { id, path } = member.project;
+  sql(
+    `UPDATE app.project_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager') WHERE project_id = '${id}' AND user_id = '${member.userId}';`,
+  );
+  await member.signIn();
+  const response = await page.request.put(
+    `/api/v1/projects/${id}/chat-channel`,
+    {
+      headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
+      data: { enabled: true },
+    },
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  await page.goto(`${path}/chat`);
+  await hydrated(field(page));
+  await page.getByLabel("Dateien zum Anhängen").setInputFiles(NOTE);
+  await expect(attached(page)).toContainText("Preisliste.txt");
+  await field(page).press("Enter");
+  await expect(attached(page)).toHaveCount(0);
+  await filesScanned(member.workspace.id);
+  await expect(
+    log(page).getByRole("button", { name: /^Datei öffnen: Preisliste\.txt/ }),
+  ).toBeVisible();
+
+  await page.goto(`${path}/dateien`);
+  await page.getByRole("link", { name: "Chat", exact: true }).last().click();
+  await expect(
+    page.getByRole("link", { name: "Preisliste.txt" }),
+  ).toBeVisible();
 });

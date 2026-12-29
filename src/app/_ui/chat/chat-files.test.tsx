@@ -388,6 +388,44 @@ describe("the files of a message", () => {
     ).toBe("/workspaces/w/projekte/p/dateien/copy");
   });
 
+  it("lie in the place already in the channel of a project, also once the message is gone", async () => {
+    const server = fakeChat();
+    server.become({
+      kind: "place",
+      place: { id: "p", kind: "project", name: "Website" },
+      memberCount: null,
+    });
+    server.write(ME, "");
+    server.setFiles("m1", [chatFile("b", PDF)]);
+    await open(server);
+    expect(
+      screen.queryByRole("menuitem", {
+        name: "In Dateien ablegen",
+        hidden: true,
+      }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Datei öffnen/ }));
+    expect(
+      screen.queryByRole("button", { name: "In Dateien ablegen" }),
+    ).toBeNull();
+    fireEvent.click(
+      within(row("m1")).getAllByRole("menuitem", {
+        name: "Löschen",
+        hidden: true,
+      })[0]!,
+    );
+    expect(
+      screen.getByText(/Dateien bleiben unter „Dateien“ im Ordner „Chat“/),
+    ).toBeTruthy();
+  });
+
+  it("leave a word where the only one of a message is gone from its place", async () => {
+    const server = fakeChat();
+    server.write("anna", "");
+    await open(server);
+    expect(row("m1").textContent).toContain("gibt es hier nicht mehr");
+  });
+
   it("let a message be changed to no text at all", async () => {
     const server = fakeChat();
     server.write(ME, "Alt");

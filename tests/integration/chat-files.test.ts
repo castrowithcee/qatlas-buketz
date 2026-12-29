@@ -722,6 +722,106 @@ describe("a copy in a place", () => {
   });
 });
 
+describe("in the channel of a project", () => {
+  it("a file goes into the folder of the place with its message, and stays there", async () => {
+    const project = randomUUID();
+    const role = (key: string) =>
+      `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws}', 'Keller');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${project}', '${ws}', 'project', '${ids.anna}', ${role("project_editor")}),
+  ('${project}', '${ws}', 'project', '${ids.ben}', ${role("project_viewer")}),
+  ('${project}', '${ws}', 'project', '${ids.guest}', ${role("project_commenter")});`);
+    const turned = await ok(
+      send("PUT", `/api/v1/projects/${project}/chat-channel`, "owner", {
+        enabled: true,
+      }),
+    );
+    const at = turned.channel.id as string;
+    const infoOf = (id: string, who: Name) =>
+      send("GET", `/api/v1/files/${id}`, who);
+    expect((await uploadTo(at, "ben", "a.txt", "x")).status).toBe(403);
+
+    // Until it is sent, it lies in no place and only the guest knows of it.
+    const file = await upload(at, "guest", "Regal.txt", "Eiche");
+    await filesScanned(ws);
+    expect((await contentOf(file.id, "anna")).status).toBe(404);
+    expect((await infoOf(file.id, "guest")).status).toBe(404);
+    const message = await ok<Message>(
+      write(at, "guest", { files: [file.id] }),
+      201,
+    );
+    const inPlace = await ok(infoOf(file.id, "ben"));
+    expect(inPlace).toMatchObject({ projectId: project, name: "Regal.txt" });
+    const folders = () =>
+      sql(
+        `SELECT string_agg(name || ' ' || id, ',') FROM app.file_folder WHERE place_id = '${project}'`,
+      );
+    expect(folders()).toBe(`Chat ${inPlace.folderId}`);
+    expect((await read(at, message.id)).files).toMatchObject([
+      { id: file.id, name: "Regal.txt", scanStatus: "clean" },
+    ]);
+    expect(await (await contentOf(file.id)).text()).toBe("Eiche");
+    expect((await contentOf(file.id, "cara")).status).toBe(404);
+    // The place is told of a new file, and the audit log of no move.
+    expect(
+      sql(`SELECT (SELECT count(*) FROM app.change c WHERE c.object_id IN ('${file.id}', '${inPlace.folderId}') AND c.kind = 'upsert')
+                || ' ' || (SELECT count(*) FROM app.audit_item i WHERE i.object_id = '${file.id}')
+                || ' ' || (SELECT count(*) FROM app.search_entry e WHERE e.object_id = '${file.id}')`),
+    ).toBe("2 0 1");
+
+    // The next one, in a thread, takes the same folder. Its message says that it waits for the scan.
+    const next = await upload(at, "anna", "Plan.txt", "Skizze");
+    await filesScanned(ws);
+    admin(`UPDATE app.file_version SET scan_state = 'pending', scan_tried_at = now() WHERE file_id = '${next.id}';
+UPDATE app.file SET only_for = '${ids.anna}' WHERE id = '${next.id}';`);
+    const reply = await ok<Message>(
+      write(at, "anna", { body: "Dazu", files: [next.id] }, message.id),
+      201,
+    );
+    expect(folders()).toBe(`Chat ${inPlace.folderId}`);
+    const waiting = await read(at, reply.id);
+    expect(waiting.files).toMatchObject([
+      { name: "Plan.txt", scanStatus: "pending" },
+    ]);
+    expect((await infoOf(next.id, "ben")).status).toBe(404);
+    scan(next.id, "clean");
+    const released = await read(at, reply.id);
+    expect(released.files).toMatchObject([{ scanStatus: "clean" }]);
+    expect(released.revision).toBeGreaterThan(waiting.revision);
+    expect((await infoOf(next.id, "ben")).status).toBe(200);
+
+    // It is copied where every file is.
+    await ok(
+      send("POST", `${CHANNELS}/${at}/files/${next.id}/copy`, "anna", {
+        projectId: place.project,
+      }),
+      404,
+    );
+    await ok(
+      send("DELETE", messageAt(at, message.id), "owner", undefined, {
+        headers: { "If-Match": "1" },
+      }),
+    );
+    expect((await infoOf(file.id, "ben")).status).toBe(200);
+    // In the trash of the place it is gone from the message as well.
+    await send("POST", "/api/v1/files/delete", "anna", { files: [next.id] });
+    expect((await read(at, reply.id)).files).toEqual([]);
+
+    // What was never sent ends with the project.
+    const spare = await upload(at, "anna");
+    let steps = 0;
+    while (
+      sql(
+        `SELECT app.purge_place_content('${project}', '${ws}', NULL, 100)`,
+      ) === "t"
+    ) {
+      expect(++steps).toBeLessThan(20);
+    }
+    expect([spare.id, file.id, next.id].map(rowsOf)).toEqual(["0", "0", "0"]);
+  });
+});
+
 describe("the storage", () => {
   const usage = (key: string) =>
     Number(

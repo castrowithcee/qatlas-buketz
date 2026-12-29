@@ -3,7 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { isComment } from "@/lib/tasks/rules";
-import { attachChatFiles, mayAttachChatFiles } from "./files";
+import { attachChatFiles, holdPlaceOfChat, mayAttachChatFiles } from "./files";
 import { readChatText, storeChatLinks } from "./links";
 import { CHAT_FILES_MAX } from "./rules";
 import {
@@ -393,6 +393,7 @@ async function write(
   return withActingAccount<WriteChatReplyResult>(actor, async (client) => {
     // Before the channel is held, as nobody else writes there meanwhile.
     const named = await readChatText(client, workspaceId, body);
+    if (files.length > 0) await holdPlaceOfChat(client, channelId);
     const state = await holdChannel(client, workspaceId, channelId);
     if (state === "not_found") return { status: state };
     if (threadId !== null) {

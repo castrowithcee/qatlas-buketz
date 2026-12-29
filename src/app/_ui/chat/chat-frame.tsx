@@ -14,7 +14,7 @@ import { createStore } from "./store";
 /** The channel that the page shows, for the list beside it. */
 const Opened = createContext(createStore<string | null>(null));
 
-const MaxFileBytes = createContext(0);
+export const MaxFileBytes = createContext(0);
 /** The size of the largest file that the server takes. */
 export const useMaxFileBytes = () => use(MaxFileBytes);
 

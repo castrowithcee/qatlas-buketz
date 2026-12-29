@@ -17,7 +17,8 @@ export function FileViewer({
   onClose,
 }: {
   file: ChatFile;
-  onStore: () => void;
+  /** Null where it lies in a place already. */
+  onStore: (() => void) | null;
   onClose: () => void;
 }) {
   const { id, name, contentType, scanStatus } = file;
@@ -42,9 +43,11 @@ export function FileViewer({
           <Icon name="download" />
           Herunterladen
         </a>
-        <Button icon="files" onClick={onStore}>
-          In Dateien ablegen
-        </Button>
+        {onStore && (
+          <Button icon="files" onClick={onStore}>
+            In Dateien ablegen
+          </Button>
+        )}
       </div>
     </Sheet>
   );

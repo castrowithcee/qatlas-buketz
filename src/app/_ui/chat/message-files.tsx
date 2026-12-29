@@ -26,10 +26,12 @@ const frame = "border-line bg-surface border";
 /** A finger opens the file instead, which offers the same. */
 function FileMenu({
   file,
+  canStore,
   onFile,
   className = "",
 }: {
   file: ChatFile;
+  canStore: boolean;
   onFile: OnFile;
   className?: string;
 }) {
@@ -44,7 +46,15 @@ function FileMenu({
         icon="actions"
         items={[
           { id: "download", label: "Herunterladen", icon: "download" },
-          { id: "store", label: "In Dateien ablegen", icon: "files" },
+          ...(canStore
+            ? [
+                {
+                  id: "store",
+                  label: "In Dateien ablegen",
+                  icon: "files",
+                } as const,
+              ]
+            : []),
         ]}
         onSelect={(id) => {
           if (id === "download") download.current!.click();
@@ -66,10 +76,12 @@ const stateText = ({ scanStatus }: ChatFile) =>
 function Picture({
   file,
   isAlone,
+  canStore,
   onFile,
 }: {
   file: ChatFile;
   isAlone: boolean;
+  canStore: boolean;
   onFile: OnFile;
 }) {
   const { id, name, scanStatus } = file;
@@ -115,6 +127,7 @@ function Picture({
       </button>
       <FileMenu
         file={file}
+        canStore={canStore}
         onFile={onFile}
         className={`${frame} rounded-control absolute right-1.5 bottom-1.5`}
       />
@@ -123,7 +136,15 @@ function Picture({
 }
 
 /** Any other file. */
-function Card({ file, onFile }: { file: ChatFile; onFile: OnFile }) {
+function Card({
+  file,
+  canStore,
+  onFile,
+}: {
+  file: ChatFile;
+  canStore: boolean;
+  onFile: OnFile;
+}) {
   const { name, size, contentType, scanStatus } = file;
   const content = (detail: ReactNode) => (
     <>
@@ -164,7 +185,12 @@ function Card({ file, onFile }: { file: ChatFile; onFile: OnFile }) {
                 (scanStatus === "unscanned" ? " · Ungeprüft" : ""),
             )}
           </button>
-          <FileMenu file={file} onFile={onFile} className="relative" />
+          <FileMenu
+            file={file}
+            canStore={canStore}
+            onFile={onFile}
+            className="relative"
+          />
         </>
       ) : (
         <div className="min-w-0 flex-1">
@@ -182,9 +208,12 @@ function Card({ file, onFile }: { file: ChatFile; onFile: OnFile }) {
 /** What is attached to a message: pictures to see, and a card for everything else. */
 export function MessageFiles({
   files,
+  canStore,
   onFile,
 }: {
   files: ChatFile[];
+  /** Whether they can be copied into a place. */
+  canStore: boolean;
   onFile: OnFile;
 }) {
   if (files.length === 0) return null;
@@ -199,12 +228,17 @@ export function MessageFiles({
       >
         {pictures.map((file) => (
           <li key={file.id} className="flex min-w-0">
-            <Picture file={file} isAlone={isAlone} onFile={onFile} />
+            <Picture
+              file={file}
+              isAlone={isAlone}
+              canStore={canStore}
+              onFile={onFile}
+            />
           </li>
         ))}
         {others.map((file) => (
           <li key={file.id} className="col-span-full flex min-w-0">
-            <Card file={file} onFile={onFile} />
+            <Card file={file} canStore={canStore} onFile={onFile} />
           </li>
         ))}
       </ul>

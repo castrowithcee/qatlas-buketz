@@ -316,7 +316,7 @@ export const chatMessageSchema = z.object({
     }),
   files: z.array(messageFileSchema).meta({
     description:
-      "In the order in which they were attached. For everybody who may read the message, their content is at GET /api/v1/files/{fileId}/content. With the message they are gone.",
+      "In the order in which they were attached. For everybody who may read the message, their content is at GET /api/v1/files/{fileId}/content. With the message they are gone. In the channel of a project or teamspace they are files of that place: they stay there, and one that is deleted or out of reach by now is left out here.",
   }),
 });
 const writtenChatMessageSchema = z
@@ -813,7 +813,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${CHANNEL}/files`,
     summary: "Upload a file for a message of a chat channel",
-    description: `Then send a message or reply with its id. Until then only the account knows of it, and after a day it is gone. ${FILE_UPLOAD_BODY} The file is scanned for malware first: until then only the account gets its content, and everybody who may read the message sees its name with the scanStatus pending. When the scan is done, the message comes with the changes of the channel. The file lies in no place: it is in no list, search or trash of files, and goes with its message. ${IN_IT} ${HIDDEN} ${IN_PERSON}`,
+    description: `Then send a message or reply with its id. Until then only the account knows of it, and after a day it is gone. ${FILE_UPLOAD_BODY} The file is scanned for malware first: until then only the account gets its content, and everybody who may read the message sees its name with the scanStatus pending. When the scan is done, the message comes with the changes of the channel. The file lies in no place: it is in no list, search or trash of files, and goes with its message. In the channel of a project or teamspace sending it makes it a file of that place instead, in the folder 'Chat' at its top, which is made when it is missing. ${IN_IT} ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: fileCreationQuerySchema,
     body: "binary",
@@ -829,7 +829,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${CHANNEL}/files/{fileId}/copy`,
     summary: "Copy a file of a chat channel into a project or teamspace",
-    description: `For everybody who may read the message of the file and edit in the target, which lies in the same workspace and is not archived. The copy is a new file of the account in that place, for everybody there, and stays when the message is deleted. A file that the virus scan has not released answers 409. 503 when the storage fails, and then nothing was created. ${HIDDEN} ${IN_PERSON}`,
+    description: `Not in the channel of a project or teamspace, whose files lie in a place already and answer 404 here. For everybody who may read the message of the file and edit in the target, which lies in the same workspace and is not archived. The copy is a new file of the account in that place, for everybody there, and stays when the message is deleted. A file that the virus scan has not released answers 409. 503 when the storage fails, and then nothing was created. ${HIDDEN} ${IN_PERSON}`,
     params: chatFileParamsSchema,
     body: chatFileCopySchema,
     responses: {
@@ -860,7 +860,7 @@ export const chatEndpoints: Endpoint[] = [
     path: MESSAGE,
     right: "delete",
     summary: "Delete a message",
-    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text, reactions, links, mentions and files are gone at once and for good, the message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
+    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text, reactions, links, mentions and files are gone at once and for good, but what lies in a project or teamspace stays there. The message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     responses: { 200: writtenChatMessageSchema },
     versioned: true,

@@ -216,6 +216,7 @@ export const MessageItem = memo(function MessageItem({
   canReply,
   canReact,
   canMakeTask,
+  canStoreFiles,
   newReplies,
   workspaceId,
   links,
@@ -234,6 +235,8 @@ export const MessageItem = memo(function MessageItem({
   canReply: boolean;
   canReact: boolean;
   canMakeTask: boolean;
+  /** Not where its files lie in a place already. */
+  canStoreFiles: boolean;
   /** How many replies in its thread are new for the account. Null does not show that it has one. */
   newReplies: number | null;
   workspaceId: string;
@@ -380,9 +383,15 @@ export const MessageItem = memo(function MessageItem({
                 />
               </div>
             ))}
+          {message && body === "" && message.files.length === 0 && (
+            <p className="text-muted text-sm italic">
+              Die Datei gibt es hier nicht mehr.
+            </p>
+          )}
           {message && !isDeleted && (
             <MessageFiles
               files={message.files}
+              canStore={canStoreFiles}
               onFile={(action, file) => actions.file(action, message, file)}
             />
           )}

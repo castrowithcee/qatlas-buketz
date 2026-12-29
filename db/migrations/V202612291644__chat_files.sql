@@ -4,6 +4,9 @@
 --
 -- Until it hangs on a message only whoever uploaded it sees a file. It has no trash: it goes with its message.
 --
+-- In the channel of a project or teamspace it leaves the channel when it is sent and becomes a file of that place, in the
+-- folder "Chat". From then on it is one like any other there, and stays when the message goes.
+--
 -- The order of the locks: the workspace and its places as for any file, the head of the channel, files, versions. Whoever
 -- changes a file of a channel or what it hangs on holds the head first, as for a message. Making a task from a message
 -- takes the head late, so nothing of a task holds a file of the chat, see app.note_file_mentions.
@@ -72,11 +75,14 @@ CREATE FUNCTION app.chat_message_files(message uuid)
   LANGUAGE sql STABLE SECURITY DEFINER ROWS 10
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT f.id, a.place, v.name, v.content_type, v.size, v.scan_state
+  SELECT f.id, a.place, f.name, v.content_type, v.size, v.scan_state
     FROM app.chat_message_file a
-    JOIN app.file f ON f.id = a.file_id AND f.channel_id = a.channel_id
+    JOIN app.chat_channel c ON c.id = a.channel_id
+    JOIN app.file f ON f.id = a.file_id
     JOIN app.file_version v ON v.file_id = f.id AND v.number = f.version
    WHERE a.message_id = message AND a.channel_id IN (SELECT app.readable_chat_channels())
+     -- One of a place may be in the trash by now, or in another place.
+     AND (f.channel_id = a.channel_id OR (f.deleted_at IS NULL AND (f.place_id = c.place_id OR app.sees_file(f.id))))
 $$;
 
 -- Registers a content that is about to arrive for a channel in which the acting account may write. What it says otherwise
@@ -136,11 +142,70 @@ CREATE FUNCTION app.may_attach_chat_files(channel uuid, files uuid[]) RETURNS bo
 AS $$
   SELECT count(*) = cardinality(files)
     FROM app.chat_message_file a JOIN app.file f ON f.id = a.file_id
-   WHERE a.file_id = ANY (files) AND a.channel_id = channel AND a.message_id IS NULL
+   WHERE a.file_id = ANY (files) AND a.channel_id = channel AND f.channel_id = channel AND a.message_id IS NULL
      AND f.created_by = app.acting_account() AND channel IN (SELECT app.readable_chat_channels())
 $$;
 
--- Attaches them to an own message or reply that has none, in the transaction that writes it.
+-- Before the head of the channel: what app.attach_chat_files needs of its project or teamspace. Holds off the archiving,
+-- and nothing for any other channel.
+CREATE FUNCTION app.hold_place_of_chat(channel uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.chat_channel;
+BEGIN
+  SELECT c.* INTO target FROM app.chat_channel c
+   WHERE c.id = channel AND c.place_id IS NOT NULL AND c.id IN (SELECT app.writable_chat_channels());
+  IF FOUND THEN
+    PERFORM app.lock_folder_tree(target.workspace_id);
+    PERFORM app.lock_places(ARRAY[target.place_id]);
+    PERFORM app.place_is_open(target.place_id);
+  END IF;
+END;
+$$;
+
+-- Puts own files that are just being sent into the place of their channel, whose rights count from then on. Whoever may
+-- write there may do that, also without the right to edit the place.
+CREATE FUNCTION app.put_chat_files_in_place(channel uuid, files uuid[]) RETURNS void
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.place;
+  folder uuid;
+  is_new boolean := false;
+BEGIN
+  SELECT p.* INTO target FROM app.chat_channel c JOIN app.place p ON p.id = c.place_id WHERE c.id = channel;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT d.id INTO folder FROM app.file_folder d
+   WHERE d.place_id = target.id AND d.parent_id IS NULL AND d.name_key = 'chat' ORDER BY d.created_at, d.id LIMIT 1;
+  IF NOT FOUND THEN
+    INSERT INTO app.file_folder (workspace_id, place_id, name, created_by)
+      VALUES (target.workspace_id, target.id, 'Chat', app.acting_account()) RETURNING id INTO folder;
+    is_new := true;
+  END IF;
+  PERFORM 1 FROM app.file f WHERE f.id = ANY (files) ORDER BY f.id FOR UPDATE;
+  -- In the place it begins now. In a statement of its own, so that the audit log takes the next one for that and not for
+  -- a move, see app.audit_moved.
+  UPDATE app.file f SET created_at = transaction_timestamp() WHERE f.id = ANY (files);
+  UPDATE app.file f
+     SET channel_id = NULL, project_id = target.project_id, teamspace_id = target.teamspace_id, folder_id = folder
+   WHERE f.id = ANY (files);
+  -- The sequence of the workspace at last.
+  IF is_new THEN
+    PERFORM app.append_change(target.workspace_id, target.id, 'file_folder', folder, 'upsert', 1, NULL);
+  END IF;
+  PERFORM app.append_change(f.workspace_id, f.place_id, 'file', f.id, 'upsert', f.version, f.only_for)
+    FROM (SELECT x.* FROM app.file x WHERE x.id = ANY (files) ORDER BY x.id) f;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.put_chat_files_in_place(uuid, uuid[]) FROM PUBLIC;
+
+-- Attaches them to an own message or reply that has none, in the transaction that writes it and as the last thing there.
+-- app.hold_place_of_chat comes first.
 CREATE FUNCTION app.attach_chat_files(message uuid, files uuid[]) RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -156,6 +221,7 @@ BEGIN
   END IF;
   UPDATE app.chat_message_file a SET message_id = message, place = n.place
     FROM unnest(files) WITH ORDINALITY n (id, place) WHERE a.file_id = n.id;
+  PERFORM app.put_chat_files_in_place(channel, files);
 END;
 $$;
 
@@ -280,8 +346,8 @@ BEGIN
 END;
 $$;
 
--- As before. Of a file of the chat its message tells, with a new number, and nothing else. The scan itself is over by then,
--- so whoever writes in the channel waits only for the few rows here.
+-- As before. Of a file of the chat its message tells, with a new number, and nothing else unless it lies in a place. The scan
+-- itself is over by then, so whoever writes in the channel waits only for the few rows here.
 CREATE OR REPLACE FUNCTION app.finish_file_scan(
   target uuid, version_number integer, result text, found_threat text, scanned timestamptz
 ) RETURNS void
@@ -295,13 +361,17 @@ DECLARE
   attached record;
   appears boolean;
   vanishes boolean;
+  channel app.chat_channel;
 BEGIN
   SELECT * INTO before FROM app.file f WHERE f.id = target;
-  -- From the outside in, like the deletion of a workspace or place.
-  PERFORM app.lock_places(ARRAY[before.place_id]);
-  IF before.channel_id IS NOT NULL THEN
+  SELECT c.* INTO channel FROM app.chat_message_file a JOIN app.chat_channel c ON c.id = a.channel_id
+   WHERE a.file_id = target;
+  -- From the outside in, like the deletion of a workspace or place. One that is just being sent may come into the place of
+  -- its channel before the head is free.
+  PERFORM app.lock_places(ARRAY[before.place_id, channel.place_id]);
+  IF channel.id IS NOT NULL THEN
     PERFORM 1 FROM app.workspace w WHERE w.id = before.workspace_id FOR KEY SHARE;
-    PERFORM 1 FROM app.chat_head h WHERE h.channel_id = before.channel_id FOR NO KEY UPDATE;
+    PERFORM 1 FROM app.chat_head h WHERE h.channel_id = channel.id FOR NO KEY UPDATE;
   END IF;
   SELECT * INTO before FROM app.file f WHERE f.id = target FOR NO KEY UPDATE;
   SELECT * INTO v FROM app.file_version x WHERE x.file_id = target AND x.number = version_number;
@@ -319,10 +389,10 @@ BEGIN
       VALUES (v.workspace_id, v.created_by, found_threat);
   END IF;
   PERFORM app.settle_file(target);
+  PERFORM app.renumber_chat_message(a.message_id) FROM app.chat_message_file a
+    WHERE a.file_id = target AND a.message_id IS NOT NULL;
   -- Only the message tells of it.
   IF before.channel_id IS NOT NULL THEN
-    PERFORM app.renumber_chat_message(a.message_id) FROM app.chat_message_file a
-      WHERE a.file_id = target AND a.message_id IS NOT NULL;
     RETURN;
   END IF;
   SELECT * INTO now_is FROM app.file f WHERE f.id = target;
@@ -582,7 +652,7 @@ BEGIN
         FROM app.api_token t
         JOIN app.workspace_member m ON m.workspace_id = ws AND m.user_id = t.user_id
         JOIN app.auth_user a ON a.id = t.user_id AND a.locked_at IS NULL
-       WHERE t.revoked_at IS NULL
+       WHERE app.token_is_live(t.revoked_at, t.expires_at)
          AND (t.workspace_ids IS NULL OR ws = ANY (t.workspace_ids) OR EXISTS (
            SELECT 1 FROM app.place pl
             WHERE pl.id = ANY (t.project_ids) AND pl.workspace_id = ws

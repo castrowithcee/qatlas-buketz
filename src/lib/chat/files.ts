@@ -32,6 +32,9 @@ import { mayExist, UUID, type ChatFile, type Closed } from "./shared";
  * (src/lib/files/upload.ts), and then named by the message or reply that is sent. Until then only whoever uploaded it
  * knows of it, and the cleanup takes it away after a day. From then on whoever reads the message reads the file, at the
  * addresses of every file. It goes with its message. Only a copy in a project or teamspace stays.
+ *
+ * In the channel of a project or teamspace sending makes it a file of that place, in its folder "Chat", for whoever sees the
+ * place. It stays there when the message is deleted.
  */
 
 /** Only the server knows it, it must not reach a client. */
@@ -112,7 +115,15 @@ export async function mayAttachChatFiles(
   return rows[0]!.allowed;
 }
 
-/** Part of the transaction that writes the message, after it. */
+/** For attachChatFiles, before the channel is held. */
+export async function holdPlaceOfChat(
+  client: PoolClient,
+  channelId: string,
+): Promise<void> {
+  await client.query("SELECT app.hold_place_of_chat($1)", [channelId]);
+}
+
+/** Part of the transaction that writes the message, as the last thing there. */
 export async function attachChatFiles(
   client: PoolClient,
   messageId: string,
