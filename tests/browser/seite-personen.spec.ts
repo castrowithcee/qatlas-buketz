@@ -11,6 +11,7 @@ import {
   test as base,
   type Member,
 } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const TITLE = "Verbindlich";
 const OTHERS = "Diese Seite dürfen nur bestimmte Personen bearbeiten";
@@ -93,8 +94,7 @@ const restrictedLock = (page: Page) =>
   page.getByRole("button", { name: /^Eingeschränkt/ });
 const windowOf = (page: Page, title = TITLE) =>
   page.getByRole("dialog", { name: `Wer darf „${title}“ bearbeiten?` });
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 const reads = (page: Page) =>
   expect(field(page)).toHaveAttribute("contenteditable", "false");
 const writes = (page: Page) =>
@@ -321,7 +321,7 @@ test("offers what was not stored, with that reason", async ({
   await saved(page);
   await service.take();
   await writeAfter(page, "Ein Anfang.", " Zu spät.");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(saveMark(page, "local")).toBeAttached();
   await restrict({ accounts: [colleague.userId] });
   await reads(page);
   service.giveBack();
