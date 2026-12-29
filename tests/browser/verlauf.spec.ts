@@ -174,7 +174,7 @@ test("shows what was done with a page and saves its state under a name", async (
   await page.getByLabel("Titel", { exact: true }).fill(title);
   await add.click();
   const menu = page
-    .getByRole("main")
+    .locator("[data-single-page]")
     .getByRole("button", { name: `Aktionen für ${title}`, exact: true });
   await hydrated(menu);
   await menu.click();

@@ -458,7 +458,7 @@ export async function PlacePage({
               />
             )}
             {writesTitle ? (
-              <PageTitle key={page.id} place={place} {...shown} />
+              <PageTitle place={place} {...shown} />
             ) : (
               <TitleHeading value={page.title} />
             )}
