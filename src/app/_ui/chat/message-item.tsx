@@ -67,6 +67,7 @@ export const MessageItem = memo(function MessageItem({
   isNew,
   isFollowing,
   myName,
+  myId,
   isLit,
   canEdit,
   canDelete,
@@ -76,6 +77,7 @@ export const MessageItem = memo(function MessageItem({
 }: Omit<MessageRow, "key"> & {
   /** Of the account, for what is still on its way. */
   myName: string;
+  myId: string;
   /** Somebody was led to it. */
   isLit: boolean;
   canEdit: boolean;
@@ -137,7 +139,7 @@ export const MessageItem = memo(function MessageItem({
           <span className="flex [&>*]:size-8 [&>*]:text-xs">
             <Avatar
               name={message ? (message.author.account?.name ?? "?") : myName}
-              id={message?.author.account?.id}
+              id={message ? message.author.account?.id : myId}
             />
           </span>
         )}

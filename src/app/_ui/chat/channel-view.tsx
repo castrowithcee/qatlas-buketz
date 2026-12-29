@@ -483,6 +483,7 @@ function OpenChannel({
                 <MessageItem
                   {...row}
                   myName={account.name}
+                  myId={account.id}
                   isLit={key === lit}
                   canEdit={canWrite && isOwn}
                   canDelete={canWrite && (isOwn || channel.canManage)}
