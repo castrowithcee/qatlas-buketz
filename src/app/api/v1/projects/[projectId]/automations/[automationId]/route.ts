@@ -31,7 +31,7 @@ export const GET = apiRoute({ access: "any" }, async ({ auth, params }) => {
 });
 
 export const PATCH = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { projectId, automationId } = parseInput(
       automationParamsSchema,
@@ -62,7 +62,7 @@ export const PATCH = apiRoute(
 );
 
 export const DELETE = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { projectId, automationId } = parseInput(
       automationParamsSchema,

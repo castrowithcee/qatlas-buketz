@@ -271,7 +271,7 @@ const order = (title: string, projectId: string = projects.target) => ({
 });
 
 describe("managing", () => {
-  it("is for managers in person, and a token only reads", async () => {
+  it("is for managers, and a token without the right only reads", async () => {
     const own = await addRule(LOW, TOLD);
     expect(own).toMatchObject({
       baseId: bases.a,
@@ -312,7 +312,7 @@ describe("managing", () => {
       await refusal(
         await send(method, path, "managerToken", body, own.version),
         403,
-        "token_not_allowed",
+        "token_right_missing",
       );
     }
     // A rule is only found in its own base, and a base is no project.

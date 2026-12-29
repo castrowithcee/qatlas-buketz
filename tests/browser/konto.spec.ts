@@ -172,10 +172,13 @@ for (const width of [375, 1280]) {
     await expect(level(more, "Projekte")).toHaveText("Lesen");
     await typeOption(level(more, "Projekte"), "Bearbeiten");
     await switchOf(more, "Exportieren").press("Space");
+    await expect(more.getByText(/laufen weiter, auch wenn/)).toBeVisible();
+    await switchOf(more, "Webhooks und Regeln").press("Space");
     await more.getByRole("button", { name: "Speichern" }).press("Enter");
     const question = page.getByRole("dialog", { name: "Mehr Rechte geben" });
     await expect(question).toContainText("Projekte: Bearbeiten, bisher Lesen");
     await expect(question).toContainText("Exportieren");
+    await expect(question).toContainText("Webhooks und Regeln einrichten");
     await noOverflow();
     await question.getByRole("button", { name: "Abbrechen" }).press("Enter");
     await expect(question).toHaveCount(0);
@@ -187,7 +190,7 @@ for (const width of [375, 1280]) {
     await expect(more).toHaveCount(0);
     await expect(saved).toBeVisible();
     await expect(main).toContainText(
-      "Projekte: Bearbeiten, Wissen: Lesen, Bases: Lesen · Zusatzrechte: Löschen, Exportieren",
+      "Projekte: Bearbeiten, Wissen: Lesen, Bases: Lesen · Zusatzrechte: Löschen, Exportieren, Webhooks und Regeln",
     );
     // The agent goes on with the same value.
     expect(await works()).toBe(200);

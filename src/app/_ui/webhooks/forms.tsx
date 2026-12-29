@@ -14,6 +14,7 @@ import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { flatList } from "@/app/_ui/property";
 import { SecretOnce } from "@/app/_ui/secret-once";
+import { SetUpBy } from "@/app/_ui/set-up-by";
 import { Sheet } from "@/app/_ui/sheet";
 import { WEBHOOK_URL_MAX_LENGTH, type PauseReason } from "@/lib/webhooks/rules";
 import {
@@ -43,6 +44,8 @@ export type WebhookBase = {
   active: boolean;
   pauseReason: PauseReason | null;
   account: { id: string; name: string };
+  /** Set when an agent created or changed it last. */
+  tokenName: string | null;
   version: number;
   log: DeliveryPage;
 };
@@ -343,6 +346,7 @@ export function WebhookList<
                       : `Pausiert: ${kind.pauseLabels[webhook.pauseReason ?? "manual"]}`}
                   </span>
                 </p>
+                {webhook.tokenName !== null && <SetUpBy {...webhook} />}
                 {kind.summary(webhook)}
                 <p className="break-words">
                   Läuft mit den Rechten von {webhook.account.name}

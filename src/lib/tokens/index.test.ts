@@ -46,9 +46,9 @@ const input = (name: string) => ({
   teamspaceIds: [] as string[],
   baseIds: [] as string[],
 });
-/** As the token stores them: the levels, and the rights to delete, export and import. */
-const WRITES = ["manage", "manage", "manage", true, true, true];
-const READS = ["manage", "manage", "manage", false, true, false];
+/** As the token stores them: the levels, and the rights to delete, export, import and automate. */
+const WRITES = ["manage", "manage", "manage", true, true, true, false];
+const READS = ["manage", "manage", "manage", false, true, false, false];
 const creating = (text: string) => {
   if (text.includes("count(*)")) return { rows: [{ count: "0" }] };
   if (text.includes("FROM workspace w\n      WHERE")) {
@@ -372,7 +372,7 @@ describe("changeApiToken", () => {
   const now = {
     ...{ version: 3, isLive: true, readOnly: true, excludesPersonal: false },
     levels: { projects: "manage", knowledge: "manage", bases: "manage" },
-    rights: { delete: false, export: true, import: false },
+    rights: { delete: false, export: true, import: false, automate: false },
     ...{ workspaceIds: [] as string[], placeIds: [PROJECT, AGENT_ID] },
     limits: { requests: 30, changes: null, concurrent: null },
   };
@@ -542,6 +542,7 @@ describe("authenticateApiToken", () => {
     can_delete: false,
     can_export: true,
     can_import: false,
+    can_automate: false,
     request_limit: 30,
     change_limit: null,
     concurrency_limit: 2,
@@ -555,7 +556,7 @@ describe("authenticateApiToken", () => {
     expect(await tokens.authenticateApiToken(token)).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
-      rights: { delete: false, export: true, import: false },
+      rights: { delete: false, export: true, import: false, automate: false },
       limits,
     });
     expect(query).toHaveBeenCalledWith(
@@ -601,7 +602,7 @@ describe("authenticateApiToken", () => {
     ).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
-      rights: { delete: false, export: true, import: false },
+      rights: { delete: false, export: true, import: false, automate: false },
       limits,
     });
   });

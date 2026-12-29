@@ -19,6 +19,7 @@ import {
   type DeleteAgentState,
   type SaveAgentState,
 } from "./agent-actions";
+import { SetUpNotice } from "./set-up-notice";
 import { CreateTokenForm, type Offered } from "./token-forms";
 
 export type AgentRow = {
@@ -101,11 +102,14 @@ function AgentForm({
 
 export function AgentMenu({
   agent,
+  tokenIds = [],
   offered,
   onNotice,
   isConnected = false,
 }: {
   agent: AgentRow;
+  /** Of its tokens that deleting it revokes. */
+  tokenIds?: string[];
   /** With a live connection of an assistant, which needs no token. */
   isConnected?: boolean;
   /** Null when no token can be created for want of the choices. */
@@ -185,6 +189,7 @@ export function AgentMenu({
           Wer eines nutzt, verliert sofort den Zugang zur API. Vergangene
           Einträge behalten seinen Namen. Das lässt sich nicht rückgängig
           machen.
+          <SetUpNotice tokenIds={tokenIds} />
         </ConfirmSheet>
       )}
     </span>

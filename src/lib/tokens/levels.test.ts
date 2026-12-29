@@ -23,21 +23,26 @@ describe("resolveAccess", () => {
   it("gives a token with levels deleting alone, unless told otherwise", () => {
     const input = levels("edit", "edit", "edit");
     expect(resolveAccess(input)).toMatchObject({
-      rights: { delete: true, export: false, import: false },
+      rights: { delete: true, export: false, import: false, automate: false },
     });
     const rights = { delete: false, export: true, import: true };
-    expect(resolveAccess({ ...input, rights })).toMatchObject({ rights });
+    expect(resolveAccess({ ...input, rights })).toMatchObject({
+      rights: { ...rights, automate: false },
+    });
+    expect(
+      resolveAccess({ ...input, rights: { ...rights, automate: true } }),
+    ).toMatchObject({ rights: { ...rights, automate: true } });
   });
 
   it("keeps the two kinds of tokens from before the levels", () => {
     const { levels: everywhere } = levels("manage", "manage", "manage");
     expect(resolveAccess({ readOnly: false })).toEqual({
       ...{ readOnly: false, levels: everywhere },
-      rights: { delete: true, export: true, import: true },
+      rights: { delete: true, export: true, import: true, automate: false },
     });
     expect(resolveAccess({ readOnly: true })).toEqual({
       ...{ readOnly: true, levels: everywhere },
-      rights: { delete: false, export: true, import: false },
+      rights: { delete: false, export: true, import: false, automate: false },
     });
   });
 

@@ -6,7 +6,7 @@ import {
   TOKEN_AREAS,
   TOKEN_LEVELS,
   TOKEN_RIGHT_SWITCHES,
-  TOKEN_RIGHTS,
+  COMMON_RIGHTS,
 } from "@/lib/tokens/levels";
 import { AREAS, LEVELS } from "../(app)/konto/tokens/words";
 import { Button } from "../_ui/button";
@@ -105,7 +105,7 @@ export function ConnectForm({
           <Check name="personal" value="1">
             Auch mein persönlicher Bereich
           </Check>
-          {TOKEN_RIGHTS.map((right) => (
+          {COMMON_RIGHTS.map((right) => (
             <Check key={right} name={`right.${right}`} value="1">
               {TOKEN_RIGHT_SWITCHES[right]}
             </Check>

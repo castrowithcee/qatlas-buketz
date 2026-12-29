@@ -13,10 +13,15 @@ import { createAgent, deleteAgent, changeAgent } from "@/lib/agents";
 import { changeConnection, endConnection } from "@/lib/assistants";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import { changeApiToken, createApiToken, revokeApiToken } from "@/lib/tokens";
+import { listSetUpByToken } from "@/lib/tokens/set-up";
 import { AgentMenu, NewAgentButton } from "./agent-forms";
-import { CreateTokenForm, type TokenSettings } from "./token-forms";
+import {
+  CreateTokenForm,
+  EditTokenForm,
+  type TokenSettings,
+} from "./token-forms";
 import { TokenTable } from "./token-table";
-import { accessText } from "./words";
+import { accessText, gainText } from "./words";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -26,6 +31,7 @@ vi.mock("@/lib/tokens", () => ({
   revokeApiToken: vi.fn(),
 }));
 
+vi.mock("@/lib/tokens/set-up", () => ({ listSetUpByToken: vi.fn() }));
 vi.mock("@/lib/assistants", () => ({
   changeConnection: vi.fn(),
   endConnection: vi.fn(),
@@ -47,7 +53,7 @@ const settings: TokenSettings = {
   ...{ id: "a", name: "Nachtlauf", version: 4 },
   ...{ readOnly: false, excludesPersonal: false, scope: null },
   levels: { projects: "manage", knowledge: "manage", bases: "manage" },
-  rights: { delete: true, export: true, import: true },
+  rights: { delete: true, export: true, import: true, automate: false },
   limits: { requests: null, changes: null, concurrent: null },
   end: null,
 };
@@ -59,7 +65,7 @@ const choose = (area: string, value: string) =>
   act(async () => void fireEvent.change(level(area), { target: { value } }));
 const levels = () => ["Projekte", "Wissen", "Bases"].map((a) => level(a).value);
 const switches = () =>
-  [/^Löschen/, /^Exportieren/, /^Importieren/].map(
+  [/^Löschen/, /^Exportieren/, /^Importieren/, /^Webhooks und Regeln/].map(
     (name) => input("checkbox", name).checked,
   );
 const click = (element: HTMLElement) =>
@@ -104,7 +110,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     target: { value: "Agent" },
   });
   expect(levels()).toEqual(["edit", "edit", "edit"]);
-  expect(switches()).toEqual([true, false, false]);
+  expect(switches()).toEqual([true, false, false, false]);
   await choose("Wissen", "none");
   fireEvent.click(input("checkbox", /^Exportieren/));
   // The only workspace is preset.
@@ -121,7 +127,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     expect.objectContaining({
       agentId: "g",
       levels: { projects: "edit", knowledge: "none", bases: "edit" },
-      rights: { delete: true, export: true, import: false },
+      rights: { delete: true, export: true, import: false, automate: false },
       allWorkspaces: false,
       workspaceIds: ["w"],
       limits: { requests: 0, changes: null, concurrent: null },
@@ -129,7 +135,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   );
   expect(input("textbox", /^Wo läuft/).value).toBe("Agent");
   expect(levels()).toEqual(["edit", "none", "edit"]);
-  expect(switches()).toEqual([true, true, false]);
+  expect(switches()).toEqual([true, true, false, false]);
   expect(input("checkbox", /^Workspace W/).checked).toBe(true);
   const requests = input("spinbutton", /^Anfragen/);
   expect(requests.value).toBe("0");
@@ -156,7 +162,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   expect(document.documentElement.outerHTML).not.toContain("bkt_new");
   expect(input("textbox", /^Wo läuft/).value).toBe("");
   expect(levels()).toEqual(["edit", "edit", "edit"]);
-  expect(switches()).toEqual([true, false, false]);
+  expect(switches()).toEqual([true, false, false, false]);
   expect(input("spinbutton", /^Anfragen/).value).toBe("");
 });
 
@@ -388,7 +394,12 @@ it("changes a token from what it is, and asks before it gets more", async () => 
           ...{ created: "1. Jan. 2026", used: "nie", revoked: null },
           settings: {
             ...{ ...settings, readOnly: true },
-            rights: { delete: false, export: true, import: false },
+            rights: {
+              delete: false,
+              export: true,
+              import: false,
+              automate: false,
+            },
             scope: {
               workspaces: [],
               projects: [
@@ -459,7 +470,7 @@ it("changes a token from what it is, and asks before it gets more", async () => 
   const sent = {
     ...{ version: 4, projectIds: ["p", "x"] },
     levels: { projects: "read", knowledge: "read", bases: "edit" },
-    rights: { delete: false, export: true, import: false },
+    rights: { delete: false, export: true, import: false, automate: false },
     ...{ allWorkspaces: false, workspaceIds: [] },
     limits: { requests: 900, changes: null, concurrent: null },
   };
@@ -612,7 +623,7 @@ it("says at the levels that a token needs access somewhere, and offers reading o
 });
 
 it("words what a token may do in the list", () => {
-  const all = { delete: true, export: true, import: true };
+  const all = { delete: true, export: true, import: true, automate: false };
   const managing = {
     projects: "manage",
     knowledge: "manage",
@@ -625,7 +636,7 @@ it("words what a token may do in the list", () => {
     accessText({
       readOnly: false,
       levels: { projects: "read", knowledge: "none", bases: "edit" },
-      rights: { delete: false, export: false, import: false },
+      rights: { delete: false, export: false, import: false, automate: false },
     }),
   ).toBe(
     "Projekte: Lesen, Wissen: kein Zugriff, Bases: Bearbeiten · Zusatzrechte: keine",
@@ -722,6 +733,9 @@ it("changes a connection with its rights and personal areas said, and asks befor
     ).getByRole("menuitem", { name: "Bearbeiten…", hidden: true }),
   );
   expect(screen.queryByRole("textbox", { hidden: true })).toBeNull();
+  expect(
+    screen.queryByRole("checkbox", { name: /^Webhooks/, hidden: true }),
+  ).toBeNull();
   await submit();
   expect(changeConnection).toHaveBeenCalledWith(
     expect.anything(),
@@ -729,7 +743,7 @@ it("changes a connection with its rights and personal areas said, and asks befor
     expect.objectContaining({
       version: 4,
       excludesPersonal: true,
-      rights: { delete: true, export: true, import: true },
+      rights: { delete: true, export: true, import: true, automate: false },
     }),
   );
   expect(document.body.textContent).toContain(
@@ -850,4 +864,100 @@ it("marks an expired token apart from a revoked one and keeps its end unless it 
   expect(document.getElementById("token-expiry-error")!.textContent).toContain(
     "zu viele aktive Tokens",
   );
+});
+
+it("says what turning on webhooks and rules means", () => {
+  render(
+    <EditTokenForm
+      token={settings}
+      workspaces={[]}
+      most={{ requests: 600, changes: 6000, concurrent: 10 }}
+      today="2026-01-01"
+      onDone={() => {}}
+      onSaved={() => {}}
+    />,
+  );
+  const hint = input("checkbox", /^Webhooks und Regeln/).getAttribute(
+    "aria-describedby",
+  )!;
+  expect(document.getElementById(hint)!.textContent).toMatch(
+    /laufen weiter.*widerrufen.*fremden Server/,
+  );
+  expect(gainText({ kind: "right", right: "automate" })).toMatch(
+    /^Webhooks und Regeln einrichten.*laufen weiter/,
+  );
+});
+
+it("names at revoking what the token has set up, and revokes also if that fails", async () => {
+  const row = {
+    ...{ id: "a", name: "Nachtlauf", prefix: "bk_…", scope: null },
+    agent: { id: "g", name: "Martina" },
+    ...{ rights: "", limits: null, created: "", used: "nie", revoked: null },
+    settings,
+  };
+  const ask = async () => {
+    cleanup();
+    render(
+      <TokenTable
+        agents={[{ id: "g", name: "Martina", description: "" }]}
+        tokens={[row]}
+        offered={null}
+      />,
+    );
+    await click(
+      screen.getByRole("button", { name: "Aktionen für Token Nachtlauf" }),
+    );
+    await click(
+      screen.getByRole("menuitem", { name: "Widerrufen…", hidden: true }),
+    );
+  };
+  const place = { id: "p", name: "Web", workspaceId: "w", inTrash: false };
+
+  vi.mocked(listSetUpByToken).mockResolvedValue({
+    status: "ok",
+    items: [
+      {
+        ...{ kind: "webhook", id: "h", active: true, trigger: null },
+        ...{ action: null, url: "https://example.test/in" },
+        place: { ...place, kind: "project" },
+      },
+      {
+        ...{ kind: "automation", id: "r", active: false, url: null },
+        ...{ trigger: "entry.created", action: "notify" },
+        place: { ...place, kind: "base" },
+      },
+    ],
+  });
+  await ask();
+  expect(
+    screen
+      .getByRole("link", {
+        name: "Webhook an https://example.test/in",
+        hidden: true,
+      })
+      .getAttribute("href"),
+  ).toBe("/workspaces/w/projekte/p/einstellungen/webhooks");
+  expect(
+    screen
+      .getByRole("link", { name: /^Regel: Neuer Eintrag/, hidden: true })
+      .getAttribute("href"),
+  ).toBe("/workspaces/w/bases/p/regeln");
+  expect(document.body.textContent).toContain(
+    "laufen nach dem Widerruf weiter",
+  );
+
+  vi.mocked(listSetUpByToken).mockResolvedValue({ status: "ok", items: [] });
+  await ask();
+  expect(document.body.textContent).not.toContain("Webhooks und Regeln");
+
+  vi.mocked(listSetUpByToken).mockRejectedValue(new Error("offline"));
+  vi.mocked(revokeApiToken).mockResolvedValue({ status: "revoked" });
+  await ask();
+  expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+    "nicht geladen",
+  );
+  await click(
+    screen.getByRole("button", { name: "Jetzt widerrufen", hidden: true }),
+  );
+  expect(revokeApiToken).toHaveBeenCalledWith(expect.anything(), "a");
 });

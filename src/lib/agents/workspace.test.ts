@@ -85,7 +85,10 @@ beforeEach(() => {
           version: 3,
           readOnly: false,
           levels: { projects: "edit", knowledge: "edit", bases: "edit" },
-          rights: { delete: true, export: false, import: false },
+          rights: {
+            ...{ delete: true, export: false, import: false },
+            automate: false,
+          },
           excludesPersonal: true,
           workspaceIds: [],
           placeIds: [LEFT],
@@ -170,7 +173,7 @@ describe("a token of an agent of a workspace", () => {
     // The levels and rights, as for a token of a person.
     expect(values.slice(12)).toEqual([
       ...["edit", "edit", "edit"],
-      ...[true, false, false],
+      ...[true, false, false, false],
       // The end that a new token gets by default.
       expect.any(String),
     ]);
@@ -204,6 +207,17 @@ describe("a token of an agent of a workspace", () => {
     expect(await statusOf([OPEN, WEAK])).toBe("beyond_rights");
     expect(await statusOf([HIDDEN])).toBe("invalid_scope");
     expect(await statusOf([PERSON])).toBe("invalid_scope");
+  });
+
+  it("never gets the right to automate, which needs a person", async () => {
+    const all = { delete: true, export: true, import: true, automate: true };
+    await createAgentToken(signedIn, WORKSPACE, AGENT, {
+      ...token,
+      rights: all,
+    });
+    expect(calls.at(-1)!.values.slice(15, 19)).toEqual([
+      ...[true, true, true, false],
+    ]);
   });
 
   it("keeps a place that nobody could add any more", async () => {
