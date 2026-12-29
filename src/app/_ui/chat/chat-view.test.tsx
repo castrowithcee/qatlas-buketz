@@ -88,6 +88,7 @@ afterEach(() => {
   for (const end of ends) end();
   ends = [];
   sessionStorage.clear();
+  document.cookie = "buketz-chat-projects=; Path=/; Max-Age=0";
   router.push.mockClear();
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
@@ -448,6 +449,7 @@ describe("what can be done with a message", () => {
     const all = [
       "Im Thread antworten",
       "Alle Emojis",
+      "Aufgabe daraus machen",
       "Link kopieren",
       "Text kopieren",
     ];
@@ -575,6 +577,216 @@ describe("what can be done with a message", () => {
       screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Dein Text" })
         .value,
     ).toBe("Hier");
+  });
+});
+
+describe("what a message names", () => {
+  const TASK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+  const PAGE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+  const task = `:ref[]{task="${TASK}"}`;
+  const cards = (inside: HTMLElement = row("m1")) =>
+    [...inside.querySelectorAll<HTMLElement>("[data-card]")].map(
+      ({ textContent }) => textContent,
+    );
+  const popover = (name: string) =>
+    within(screen.getByRole("dialog", { name, hidden: true }));
+  const make = (id: string) =>
+    within(row(id)).getByRole("button", {
+      name: "Aufgabe daraus machen",
+      hidden: true,
+    });
+  const change = (type: string, id: string) =>
+    act(() =>
+      source().send("change", { type, id, kind: "upsert", projectId: null }),
+    );
+
+  it("stands on a card that keeps up, and in place of a text that is nothing else", async () => {
+    const server = fakeChat();
+    server.show("task", TASK, "Etiketten");
+    server.write("anna", task);
+    server.write("anna", `Siehe ${task} und :ref[Geheim]{page="${PAGE}"}`);
+    await open(server);
+    await wait(100);
+    expect(row("m1").querySelector("[data-markdown]")).toBeNull();
+    expect(cards()).toEqual(["Aufgabe: WEB-1 Etiketten, Status: Offen"]);
+    const markdown = row("m2").querySelector("[data-markdown]")!;
+    expect(markdown.textContent).toBe("Siehe Etiketten und Kein Zugriff");
+    expect(cards(row("m2"))[1]).toBe("Seite: Kein Zugriff");
+    expect(log().innerHTML).not.toContain("Geheim");
+    fireEvent.click(within(row("m2")).getByRole("link", { name: "Etiketten" }));
+    expect(router.push).toHaveBeenCalledWith(`/ziel/${TASK}`);
+
+    server.show("task", TASK, "Etiketten", "Erledigt");
+    change("task", TASK);
+    await wait(500);
+    expect(cards()).toEqual(["Aufgabe: WEB-1 Etiketten, Status: Erledigt"]);
+    server.hide(TASK);
+    change("task", TASK);
+    await wait(500);
+    expect(log().innerHTML).not.toContain("Etiketten");
+    expect(cards()).toEqual(["Aufgabe: Kein Zugriff"]);
+  });
+
+  it("shows a few cards and the rest on demand", async () => {
+    const server = fakeChat();
+    const ids = [1, 2, 3, 4, 5].map((n) => TASK.slice(0, -1) + n);
+    server.write("anna", ids.map((id) => `:ref[]{page="${id}"}`).join(" "));
+    await open(server);
+    expect(cards()).toHaveLength(3);
+    fireEvent.click(
+      within(row("m1")).getByRole("button", { name: "2 weitere" }),
+    );
+    expect(cards()).toHaveLength(5);
+  });
+
+  it("is found with the plus, shown at the field and sent as an address", async () => {
+    const server = fakeChat(1);
+    const FILE = TASK.slice(0, -1) + "9";
+    server.show("file", FILE, "Preisliste");
+    server.show("page", PAGE, "Anforderungen");
+    await open(server);
+    write("Siehe hier");
+    field().setSelectionRange(5, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Verlinken" }));
+    await wait(200);
+    const search = popover("Verlinken").getByRole("combobox", { hidden: true });
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "Preis" } });
+    await wait(200);
+    expect(
+      popover("Verlinken")
+        .getAllByRole("option", { hidden: true })
+        .map(({ textContent }) => textContent),
+    ).toEqual(["PreislisteDatei in Website"]);
+    // The form around it does not get the key.
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(server.count()).toBe(1);
+    expect(document.activeElement).toBe(field());
+    // The workspace of the test has no address that counts.
+    expect(field().value).toMatch(/^Siehe http\S+ hier$/);
+    expect(field().value).not.toContain("Preisliste");
+
+    write(`Neu: ${window.location.origin}/api/v1/files/${FILE}/content`);
+    await wait(100);
+    expect(cards(field().form!)).toEqual(["Datei: Preisliste"]);
+    // It is the same while it is not sent.
+    server.fail("write", 0);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait(100);
+    const failed = log().querySelector<HTMLElement>(
+      "[data-row]:not([data-row='m1'])",
+    )!;
+    expect(cards(failed)).toEqual(["Datei: Preisliste"]);
+    expect(failed.querySelector("[data-markdown]")!.textContent).toBe(
+      "Neu: Preisliste",
+    );
+    expect(field().value).toBe("");
+  });
+
+  it("mentions somebody whom the button finds, and Enter sends right after", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    write("Danke");
+    field().setSelectionRange(5, 5);
+    const button = screen.getByRole("button", { name: "Jemanden erwähnen" });
+    fireEvent.click(button);
+    await wait(200);
+    const search = () =>
+      popover("Jemanden erwähnen").getByRole("combobox", { hidden: true });
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(document.activeElement).toBe(field());
+    fireEvent.click(button);
+    await wait(200);
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(field().value).toBe("Danke @Tom ");
+    fireEvent.select(field());
+    await wait(200);
+    expect(screen.queryByRole("option")).toBeNull();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait();
+    expect(server.api.write.mock.lastCall![1].body).toBe(
+      "Danke [@Tom](buketz:account/tom)",
+    );
+  });
+
+  it("becomes a task with two clicks, which stands at the message from then on", async () => {
+    const server = fakeChat(1);
+    server.setProjects([
+      { id: "p1", name: "Alpha" },
+      { id: "p2", name: "Website" },
+    ]);
+    await open(server);
+    const options = () =>
+      popover("Aufgabe anlegen in")
+        .getAllByRole("option", { hidden: true })
+        .map(({ textContent }) => textContent);
+    fireEvent.click(make("m1"));
+    await wait(200);
+    expect(options()).toEqual(["Alpha", "Website"]);
+    fireEvent.click(
+      popover("Aufgabe anlegen in").getByRole("option", {
+        name: "Website",
+        hidden: true,
+      }),
+    );
+    await wait(100);
+    expect(server.api.makeTask).toHaveBeenCalledWith(CHANNEL, "m1", "p2");
+    expect(cards()).toEqual(["Aufgabe: WEB-1 Text 1, Status: Offen"]);
+    expect(screen.getByText(/Aufgabe in „Website“ angelegt/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Aufgabe öffnen" }).getAttribute("href"),
+    ).toMatch(/^\/workspaces\/w\/projekte\/p2\/aufgaben\//);
+    // Now it leads there.
+    pick("m1", "Zur Aufgabe");
+    expect(router.push).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/ziel\//),
+    );
+
+    server.write("anna", "Zwei");
+    say(server, server.get("m2"));
+    fireEvent.click(make("m2"));
+    await wait(200);
+    expect(options()).toEqual(["Website", "Alpha"]);
+  });
+
+  it("says why there is no task", async () => {
+    const server = fakeChat(1);
+    server.setProjects([]);
+    await open(server);
+    fireEvent.click(make("m1"));
+    await wait(200);
+    expect(
+      popover("Aufgabe anlegen in").getByText(/noch kein Projekt/),
+    ).toBeTruthy();
+    fireEvent.keyDown(
+      popover("Aufgabe anlegen in").getByRole("combobox", { hidden: true }),
+      { key: "Escape" },
+    );
+    server.setProjects([{ id: "p1", name: "Alpha" }]);
+    const makeOne = async () => {
+      fireEvent.click(make("m1"));
+      await wait(200);
+      fireEvent.click(
+        popover("Aufgabe anlegen in").getByRole("option", { hidden: true }),
+      );
+      await wait(100);
+    };
+    server.fail("makeTask", 403);
+    await makeOne();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Keine Aufgabe angelegt. Dir fehlt das Recht dazu, im Projekt oder in diesem Channel.",
+    );
+    // Somebody else was faster, and this browser has not heard of it yet.
+    server.fail("makeTask", null);
+    await server.api.makeTask(CHANNEL, "m1", "p1");
+    await makeOne();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Aus dieser Nachricht gibt es schon eine Aufgabe.",
+    );
+    expect(cards()).toHaveLength(1);
   });
 });
 

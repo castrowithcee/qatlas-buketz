@@ -6,7 +6,8 @@ import type { ChatMessage } from "./api";
 import { problemText } from "./chat-text";
 import type { Conversation } from "./conversation";
 import { fieldBox, MessageField } from "./message-field";
-import { toShown, useMessageText } from "./message-text";
+import { toShown } from "./message-text";
+import { useMessageText } from "./use-message-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
 /**
@@ -14,12 +15,14 @@ import type { WorkspaceChat } from "./workspace-chat";
  * when the message was changed or deleted meanwhile.
  */
 export function EditMessage({
+  workspaceId,
   chat,
   channelId,
   message,
   onChange,
   onEnd,
 }: {
+  workspaceId: string;
   chat: WorkspaceChat;
   channelId: string;
   message: ChatMessage;
@@ -102,6 +105,7 @@ export function EditMessage({
           ref={field}
           label="Nachricht bearbeiten"
           written={written}
+          workspaceId={workspaceId}
           chat={chat}
           channelId={channelId}
           onSend={() => void save()}

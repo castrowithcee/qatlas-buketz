@@ -1,37 +1,111 @@
-import { useMemo, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { MentionTextarea, type SearchPeople } from "../editor/mention-field";
-import type { useMessageText } from "./message-text";
+import { Avatar } from "../actor";
+import { Button } from "../button";
+import type { IconName } from "../icons";
+import { hitPath } from "../search/hit";
+import { ShortId } from "../short-id";
+import type { ChatPerson } from "./api";
+import { FindPopover, FoundLook, isFocusLost } from "./find-popover";
+import { LinkCards, LinkSign } from "./link-cards";
+import { titleOf, useLinkTargets, useNamedIn } from "./message-links";
+import { LINK_KINDS } from "./message-text";
+import type { useMessageText } from "./use-message-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
 /** With a finger there is no other key for a new line. */
 export const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
-const SUGGESTIONS = 8;
-const loose = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+type Written = ReturnType<typeof useMessageText>;
 
-/** Asks for the members with the first "@", and from then on looks among them. */
-function searchMembers(chat: WorkspaceChat, channelId: string): SearchPeople {
-  let members: ReturnType<WorkspaceChat["members"]> | null = null;
-  return async (name) => {
-    members ??= chat.members(channelId);
-    const all = await members.catch(() => {
-      // Another try with the next letter.
-      members = null;
-      return [];
-    });
-    const wanted = loose(name.trim());
-    return all
-      .filter((person) => loose(person.name).includes(wanted))
-      .slice(0, SUGGESTIONS);
-  };
+/** Whom the text can mention. The server finds them, there may be thousands. */
+const searchPeople =
+  (chat: WorkspaceChat, channelId: string, written: Written): SearchPeople =>
+  async (name) =>
+    // Right behind a mention, where the space may be the beginning of a second name.
+    written.isMentioned(name) ? [] : chat.api.mentionable(channelId, name);
+
+const personLook = ({ id, name }: ChatPerson) => ({
+  id,
+  value: { id, name },
+  look: <FoundLook sign={<Avatar id={id} name={name} />} name={name} />,
+});
+
+/** The objects of the workspace that fit to a text, each with its address. */
+const findObjects = async (chat: WorkspaceChat, text: string) =>
+  (await chat.api.linkable(text)).flatMap((hit) => {
+    const path = hitPath(hit);
+    const { id, title, symbol, shortId, place } = hit;
+    const kind = hit.kind as keyof typeof LINK_KINDS;
+    // The name of a base is that of its place.
+    const where = kind === "base" ? "" : ` in ${place?.name}`;
+    return path
+      ? [
+          {
+            id,
+            value: new URL(path, window.location.origin).href,
+            look: (
+              <FoundLook
+                sign={<LinkSign kind={kind} id={id} symbol={symbol} />}
+                name={
+                  <>
+                    <ShortId id={shortId} />
+                    {titleOf(title)}
+                  </>
+                }
+                detail={LINK_KINDS[kind] + where}
+              />
+            ),
+          },
+        ]
+      : [];
+  });
+
+/** Opens a list and, pressed again, closes it. */
+function FindButton({
+  icon,
+  label,
+  isOpen,
+  onOpen,
+  onClose,
+}: {
+  icon: IconName;
+  label: string;
+  isOpen: boolean;
+  onOpen: (button: Element) => void;
+  onClose: () => void;
+}) {
+  // The press alone closes it already, as any beside the list does.
+  const wasOpen = useRef(false);
+  return (
+    <Button
+      look="quiet"
+      icon={icon}
+      label={label}
+      aria-haspopup="dialog"
+      aria-expanded={isOpen}
+      onPointerDown={() => {
+        wasOpen.current = isOpen;
+      }}
+      onClick={(event) => {
+        if (wasOpen.current) onClose();
+        else onOpen(event.currentTarget);
+        wasOpen.current = false;
+      }}
+    />
+  );
 }
 
-/** The text of a message. Enter sends it, with Shift it is a new line. */
+/**
+ * The text of a message, with the ways to link and to mention beside it and above it what it links to.
+ * Enter sends it, with Shift it is a new line. It goes into the frame `fieldBox`.
+ */
 export function MessageField({
   label,
   placeholder,
   written,
+  workspaceId,
   chat,
   channelId,
   ref,
@@ -40,47 +114,126 @@ export function MessageField({
 }: {
   label: string;
   placeholder?: string;
-  written: ReturnType<typeof useMessageText>;
+  written: Written;
+  workspaceId: string;
   chat: WorkspaceChat;
   channelId: string;
   ref: RefObject<HTMLTextAreaElement | null>;
   onSend: () => void;
   onEscape?: () => void;
 }) {
-  const search = useMemo(
-    () => searchMembers(chat, channelId),
-    [chat, channelId],
-  );
+  /** What is looked for, and the button that asked for it. */
+  const [finding, setFinding] = useState<{
+    what: "object" | "person";
+    button: Element;
+  } | null>(null);
+  const named = useNamedIn(written.text, workspaceId);
+  const targets = useLinkTargets(chat.links, named);
+
+  /** Puts something where the cursor was, apart from what stands around it. */
+  function insert(piece: string) {
+    const { selectionStart, selectionEnd, value } = ref.current!;
+    const before = value.slice(0, selectionStart);
+    const after = value.slice(selectionEnd);
+    const start = `${before}${/(^|[\s(])$/.test(before) ? "" : " "}${piece} `;
+    // At once, so that the cursor can be set behind it.
+    flushSync(() => written.write(start + after.replace(/^ /, "")));
+    ref.current!.focus();
+    ref.current!.setSelectionRange(start.length, start.length);
+  }
+  const anchor = () => finding!.button.getBoundingClientRect();
+  function close() {
+    setFinding(null);
+    if (isFocusLost()) ref.current!.focus();
+  }
+  const opens = (what: "object" | "person") => ({
+    isOpen: finding?.what === what,
+    onOpen: (button: Element) => setFinding({ what, button }),
+  });
+
   return (
-    // The people to mention stand above the text, which is at the lower edge of the window.
-    <div className="flex min-w-0 flex-1 flex-col-reverse gap-1">
-      <MentionTextarea
-        ref={ref}
-        rows={1}
-        aria-label={label}
-        placeholder={placeholder}
-        maxLength={COMMENT_MAX_LENGTH}
-        isGrowing
-        value={written.text}
-        onText={written.write}
-        search={search}
-        writeMention={written.mention}
-        onKeyDown={(event) => {
-          // Safari ends the input method before it tells of the key, by its code alone.
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === "Escape" && onEscape) {
-            event.preventDefault();
-            event.stopPropagation();
-            onEscape();
-          }
-          if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
-          if (isTouch()) return;
-          event.preventDefault();
-          onSend();
-        }}
-        className="placeholder:text-muted field-sizing-content max-h-[11.25rem] w-full resize-none bg-transparent px-1.5 py-[0.4375rem] leading-[1.3125rem] outline-none"
+    <>
+      <FindButton
+        icon="plus"
+        label="Verlinken"
+        {...opens("object")}
+        onClose={close}
       />
-    </div>
+      {/* The people to mention stand above the text, which is at the lower edge of the window. */}
+      <div className="flex min-w-0 flex-1 flex-col-reverse gap-1">
+        <MentionTextarea
+          ref={ref}
+          rows={1}
+          aria-label={label}
+          placeholder={placeholder}
+          maxLength={COMMENT_MAX_LENGTH}
+          isGrowing
+          value={written.text}
+          onText={written.write}
+          search={searchPeople(chat, channelId, written)}
+          writeMention={written.mention}
+          onKeyDown={(event) => {
+            // Safari ends the input method before it tells of the key, by its code alone.
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === "Escape" && onEscape) {
+              event.preventDefault();
+              event.stopPropagation();
+              onEscape();
+            }
+            if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
+            if (isTouch()) return;
+            event.preventDefault();
+            onSend();
+          }}
+          className="placeholder:text-muted field-sizing-content max-h-[11.25rem] w-full resize-none bg-transparent px-1.5 py-[0.4375rem] leading-[1.3125rem] outline-none"
+        />
+        <LinkCards
+          label="Im Text verlinkt"
+          named={named}
+          targets={targets}
+          isStill
+        />
+      </div>
+      <FindButton
+        icon="at"
+        label="Jemanden erwähnen"
+        {...opens("person")}
+        onClose={close}
+      />
+      {finding?.what === "object" && (
+        <FindPopover
+          key="object"
+          label="Verlinken"
+          placeholder="Aufgabe, Seite, Datei, Base oder Board suchen"
+          none={{
+            found: "Nichts gefunden.",
+            yet: "Hier gibt es noch nichts zum Verlinken.",
+          }}
+          find={(text) => findObjects(chat, text)}
+          onPick={insert}
+          anchor={anchor}
+          onClose={close}
+        />
+      )}
+      {finding?.what === "person" && (
+        <FindPopover
+          key="person"
+          label="Jemanden erwähnen"
+          placeholder="Person suchen"
+          none={{
+            found:
+              "Niemand gefunden. Erwähnen lässt sich, wer diesen Channel lesen darf.",
+            yet: "Hier gibt es noch niemanden zum Erwähnen.",
+          }}
+          find={async (text) =>
+            (await chat.api.mentionable(channelId, text)).map(personLook)
+          }
+          onPick={(person) => insert(written.mention(person))}
+          anchor={anchor}
+          onClose={close}
+        />
+      )}
+    </>
   );
 }
 

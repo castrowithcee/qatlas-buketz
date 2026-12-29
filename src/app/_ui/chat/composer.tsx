@@ -4,17 +4,19 @@ import { PHONE } from "../touch";
 import { useMedia } from "../use-media";
 import type { ChatChannel } from "./api";
 import { fieldBox, isTouch, MessageField } from "./message-field";
-import { useMessageText } from "./message-text";
+import { useMessageText } from "./use-message-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
 /** Where a new message is written. Render it in the browser only, as it begins with the draft. */
 export function Composer({
+  workspaceId,
   chat,
   channel: { id, name },
   threadId,
   takesFocus,
   onSend,
 }: {
+  workspaceId: string;
   chat: WorkspaceChat;
   channel: ChatChannel;
   /** With one it is a reply. */
@@ -59,6 +61,7 @@ export function Composer({
               : `Nachricht an #${name}`
         }
         written={written}
+        workspaceId={workspaceId}
         chat={chat}
         channelId={id}
         onSend={send}

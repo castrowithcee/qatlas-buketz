@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findNamed } from "./links";
+import { findNamed } from "./named";
 
 const instance = new URL("https://buketz.test");
 const WS = "11111111-1111-4111-8111-111111111111";

@@ -41,6 +41,25 @@ export function channelProblem(error: unknown, taken?: string): string {
   return problemText(asChatError(error));
 }
 
+/** Why no task was made from a message. */
+export function taskProblem(error: unknown): string {
+  const { status, code, field } = asChatError(error);
+  if (code === "task_exists") {
+    return "Aus dieser Nachricht gibt es schon eine Aufgabe.";
+  }
+  const why =
+    status === 403
+      ? "Dir fehlt das Recht dazu, im Projekt oder in diesem Channel."
+      : status === 400
+        ? "Das Projekt gibt es nicht mehr. Wähle ein anderes."
+        : status === 409
+          ? field === "projectId"
+            ? "Das Projekt verlangt Angaben, die aus einer Nachricht nicht hervorgehen. Lege die Aufgabe dort an oder wähle ein anderes Projekt."
+            : "Die Nachricht ist gelöscht oder der Channel archiviert."
+          : problemText(asChatError(error));
+  return `Keine Aufgabe angelegt. ${why}`;
+}
+
 export const memberCountText = (count: number) =>
   count === 1 ? "1 Mitglied" : `${count} Mitglieder`;
 
