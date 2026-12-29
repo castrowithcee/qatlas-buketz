@@ -2,6 +2,7 @@ import type { AppEntry } from "@/lib/apps";
 import type { AppGap, AppIssue } from "@/lib/apps/format";
 import { StorageLimitError } from "@/lib/db/storage-limit";
 import type { FormulaError } from "@/lib/formulas";
+import type { ShortIdMatch } from "@/lib/tasks";
 import {
   DELETE_RIGHT_STATE,
   TOKEN_RIGHT_SWITCHES,
@@ -16,7 +17,8 @@ import {
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
  * them, a refused list of objects those that refuse, a refused description of a task the one that is
  * there now, a refused formula its errors, a refused app its issues or gaps by page and block, and a refused change
- * through an app the entry as it is now, a change that needs a confirmation how much is lost.
+ * through an app the entry as it is now, a change that needs a confirmation how much is lost, a short id that fits
+ * several tasks these.
  */
 
 export type ApiErrorStatus =
@@ -50,7 +52,15 @@ type ApiErrorDetails = {
   appGaps?: AppGap[];
   entry?: AppEntry;
   lines?: number;
+  /** An answer with these is not stored either, because it holds titles. */
+  matches?: MatchedTask[];
 };
+
+/** One of the tasks that a short id can mean. */
+type MatchedTask = Pick<
+  ShortIdMatch,
+  "shortId" | "title" | "project" | "workspace"
+> & { id: string };
 
 /** One of several objects that a call names together, and why nothing was done with any of them. */
 export type RefusedItem = {
@@ -114,6 +124,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
       ...(init.entry === undefined ? {} : { entry: init.entry }),
       ...(init.lines === undefined ? {} : { lines: init.lines }),
+      ...(init.matches === undefined ? {} : { matches: init.matches }),
     },
   };
 }
@@ -138,6 +149,21 @@ export const errors = {
       message,
       field,
       next: next ?? "Correct the request and send it again.",
+    }),
+  ambiguousShortId: (tasks: ShortIdMatch[], field: string) =>
+    new ApiError({
+      status: 400,
+      code: "ambiguous_short_id",
+      message: "The short id fits several tasks.",
+      field,
+      next: "Send the id of the one that is meant, they are in 'matches'.",
+      matches: tasks.map(({ taskId, shortId, title, project, workspace }) => ({
+        id: taskId,
+        shortId,
+        title,
+        project,
+        workspace,
+      })),
     }),
   unauthenticated: (message = "Authentication is required.") =>
     new ApiError({

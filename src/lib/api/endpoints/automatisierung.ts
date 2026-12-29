@@ -23,6 +23,7 @@ import {
 } from "@/lib/webhooks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { shortIdField } from "./aufgaben";
 import { projectParamsSchema } from "./zugriff";
 
 export const webhookUrl = z.string().meta({
@@ -258,7 +259,12 @@ export const runSchema = z.object({
       ].join(" "),
     }),
   object: z
-    .object({ type: z.literal("task"), id: z.uuid(), title: z.string() })
+    .object({
+      type: z.literal("task"),
+      id: z.uuid(),
+      shortId: shortIdField,
+      title: z.string(),
+    })
     .nullable()
     .meta({
       description:

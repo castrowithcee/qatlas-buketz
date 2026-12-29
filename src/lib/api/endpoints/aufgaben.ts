@@ -29,6 +29,7 @@ import {
   orNone,
 } from "../params";
 import { fieldsParam, listQuery } from "../query";
+import { deletedTaskId, taskId, taskList } from "../task-ids";
 import { mentionFormat } from "./mention-format";
 import { linksFieldSchema } from "./verweise";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
@@ -63,8 +64,14 @@ export const deadlineField = dateSchema.meta({
 
 const historyOnly =
   "null unless the account may see the history in a project of the task, because only then it may see who worked when.";
+/** How people and agents name a task. */
+export const shortIdField = z.string().meta({
+  description:
+    "The short id of the task, such as WEB-12: the code of a project and the number of the task there. The project is the one it was created in, or another one of the task where the account does not see that. It changes with the code. Former ones and those of other projects lead to the task as well, and every endpoint takes one wherever it takes the id of a task.",
+});
 const dependentTask = z.object({
   id: z.uuid(),
+  shortId: shortIdField,
   title: z.string(),
   statusCategory: z.enum(STATUS_CATEGORIES),
 });
@@ -239,6 +246,7 @@ const requirementShape = {
 };
 const taskShape = {
   id: z.uuid(),
+  shortId: shortIdField,
   title: z.string(),
   description: z.string().meta({
     description:
@@ -323,7 +331,13 @@ const listedShape = {
     description: "Needed to move the task within the project.",
   }),
 };
-export const TASK_CORE_FIELDS = ["id", "title", "status", "version"] as const;
+export const TASK_CORE_FIELDS = [
+  "id",
+  "shortId",
+  "title",
+  "status",
+  "version",
+] as const;
 
 const sortParam = z
   .union([z.enum(TASK_SORTS), fieldName])
@@ -402,8 +416,7 @@ const taskFilterShape = {
     orNone,
     "Only tasks in this section of the project, none for those without one.",
   ),
-  parent: anyOf(
-    orNone,
+  parent: taskList(
     "Only tasks directly below this one, none for those without a parent. A task whose parent the account does not see has one. The id of a hidden task finds nothing, like an unknown one.",
   ),
 };
@@ -531,16 +544,16 @@ export const taskCreationSchema = z.strictObject({
   ...contentShape,
 });
 
-export const taskParamsSchema = z.object({ taskId: z.uuid() });
+export const taskParamsSchema = z.object({ taskId: taskId() });
+const deletedTaskParamsSchema = z.object({ taskId: deletedTaskId() });
 export const parentChangeSchema = z.strictObject({
   version: versionField,
-  parent: z.uuid().nullable().meta({
-    description:
-      "A task of the same workspace. null: the task no longer is a subtask.",
-  }),
+  parent: taskId(
+    "A task of the same workspace. null: the task no longer is a subtask.",
+  ).nullable(),
 });
 export const dependencyParamsSchema = taskParamsSchema.extend({
-  blockerId: z.uuid(),
+  blockerId: taskId(),
 });
 export const taskQuerySchema = z.strictObject({
   fields: fieldsParam(TASK_FIELD_NAMES, TASK_FIELD_NAMES),
@@ -789,6 +802,7 @@ export const commentChangeSchema = changedCommentSchema(TASK_MENTIONABLE);
 
 const trashedShape = {
   id: z.uuid(),
+  shortId: shortIdField,
   title: z.string(),
   deletedAt: z.string().nullable().meta({
     description:
@@ -863,7 +877,7 @@ export const sectionChangeSchema = z
   );
 
 export const placementParamsSchema = projectParamsSchema.extend({
-  taskId: z.uuid(),
+  taskId: taskId(),
 });
 export const taskSharingSchema = z.strictObject({
   version: versionField,
@@ -905,8 +919,8 @@ export const sharingPreviewSchema = z.object({
   subtasks: subtasksField,
 });
 const moveRevert = z.strictObject({
-  tasks: z.array(z.uuid()).meta({ description: "The only tasks that move." }),
-  stayed: z.array(z.uuid()).meta({
+  tasks: z.array(taskId()).meta({ description: "The only tasks that move." }),
+  stayed: z.array(taskId()).meta({
     description: "Those of them that stay in the project they leave as well.",
   }),
 });
@@ -976,10 +990,11 @@ export const placementChangeSchema = z
       description:
         "Section of the project, null for none. Without it the task stays in its section.",
     }),
-    after: z.uuid().nullable().optional().meta({
-      description:
-        "Puts the task directly behind this one, which has to be in the same section, null puts it first. Without it a task goes to the end of a new section.",
-    }),
+    after: taskId(
+      "Puts the task directly behind this one, which has to be in the same section, null puts it first. Without it a task goes to the end of a new section.",
+    )
+      .nullable()
+      .optional(),
   })
   .refine(
     ({ section, after }) => section !== undefined || after !== undefined,
@@ -1158,7 +1173,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: `${TASK}/restore`,
     summary: "Restore a task from the trash",
     description: `Brings the task back to all of its projects with its comments, history, values and dependencies, and with it the tasks below that were deleted together with it. What had been deleted before stays in the trash. Needs the permission to edit in a project of each of them, otherwise nothing changes. A task that another one took along can come back alone, without a parent until that one is restored too. 404 for a task that is not in the trash. With projectId: ${RESTORE_ELSEWHERE}`,
-    params: taskParamsSchema,
+    params: deletedTaskParamsSchema,
     body: taskRestorationSchema,
     responses: { 200: taskSchema.extend(subtreeShape) },
     versioned: true,
@@ -1168,7 +1183,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: `${TASK}/restore/preview`,
     summary: "What restoring a task in a project would do",
     description: `Who would see the tasks then, and how many come back along. Refused like the restoration with projectId. ${RESTORE_ELSEWHERE}`,
-    params: taskParamsSchema,
+    params: deletedTaskParamsSchema,
     query: taskRestorationPreviewQuerySchema,
     responses: {
       200: z.object({

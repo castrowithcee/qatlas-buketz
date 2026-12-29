@@ -62,6 +62,13 @@ export const PATCH = apiRoute(
           "The name is empty or longer than 100 characters.",
           "name",
         );
+      case "invalid_code":
+        throw errors.invalidRequest(
+          "The code needs two to six letters from A to Z or digits.",
+          "code",
+        );
+      case "code_unavailable":
+        throw errors.conflict("This code is not available.", "code");
       case "invalid_status":
         throw errors.invalidRequest(
           "'statusId' must name an active project status of the workspace.",

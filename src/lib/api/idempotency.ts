@@ -152,7 +152,9 @@ export const storedKeys = (actor: Actor, keys: string[]) =>
 
 /** Whether the error is an answer to keep, not a fault or a matter of the moment. */
 export const isRefusal = (error: unknown): error is ApiError =>
-  error instanceof ApiError && isFinal(error.init.status);
+  error instanceof ApiError &&
+  isFinal(error.init.status) &&
+  error.init.matches === undefined;
 
 const refusalToStore = (error: unknown) =>
   isRefusal(error) ? errorResponse(error.init) : null;

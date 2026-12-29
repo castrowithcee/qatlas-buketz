@@ -8,6 +8,7 @@ import type { FieldValues } from "@/lib/fields/values";
 import type { ScanStatus } from "@/lib/files/shown";
 import type { FormulaType } from "@/lib/formulas/types";
 import type { BaseEntryFormula } from "./formula-results";
+import { selectShortIds } from "@/lib/tasks/short-id";
 import {
   MAX_LOOKUP_VALUES,
   MAX_NAMED_LINKS,
@@ -22,7 +23,12 @@ export const UUID =
 /** What an entry is linked with in one field. */
 export type BaseEntryLinks = {
   /** The first of those in values, at most MAX_NAMED_LINKS, with their name or title. */
-  targets: { id: string; name: string | null }[];
+  targets: {
+    id: string;
+    name: string | null;
+    /** Of a task alone. */
+    shortId?: string;
+  }[];
   /** How many more there are that the actor may not see. */
   hidden: number;
 };
@@ -489,6 +495,7 @@ async function addLinks(
        FROM app.base_entry_links($1, $2::uuid[], $3::uuid[], $4::integer)`,
     [tableId, entries.map(({ id }) => id), linkIds, names],
   );
+  const shortIds = await selectLinkedShortIds(client, rows);
   const linked = new Map(
     entries.map((entry) => [
       entry.id,
@@ -502,9 +509,30 @@ async function addLinks(
       targets: named.map(({ id, name }) => ({
         id,
         name: name === null ? null : String(name),
+        ...(shortIds.has(id) && { shortId: shortIds.get(id) }),
       })),
       hidden,
     };
   }
   return [...linked.values()];
+}
+
+/** The short ids of the tasks among what is linked. */
+async function selectLinkedShortIds(
+  client: PoolClient,
+  rows: { fieldId: string; named: { id: string }[] }[],
+): Promise<Map<string, string>> {
+  const linked = rows.flatMap(({ fieldId, named }) =>
+    named.map(({ id }) => ({ fieldId, id })),
+  );
+  if (linked.length === 0) return new Map();
+  const { rows: tasks } = await client.query<{ id: string }>(
+    `SELECT DISTINCT x.id FROM unnest($1::uuid[], $2::uuid[]) AS x (field_id, id)
+       JOIN base_link l ON l.field_id = x.field_id AND l.target_kind = 'task'`,
+    [linked.map(({ fieldId }) => fieldId), linked.map(({ id }) => id)],
+  );
+  return selectShortIds(
+    client,
+    tasks.map(({ id }) => id),
+  );
 }

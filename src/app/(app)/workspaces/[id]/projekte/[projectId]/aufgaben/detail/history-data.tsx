@@ -42,6 +42,7 @@ function entryItem(
   entry: TaskEntry,
   names: HistoryNames,
   versions: TaskVersion[],
+  showIds: boolean,
 ): HistoryItem {
   if (entry.hidden) return { id: entry.id, isHidden: true };
   const isContent = CONTENT.has(entry.field);
@@ -56,7 +57,7 @@ function entryItem(
       version && version.actors.length > 1
         ? version.actors
         : [{ ...entry.actor, byRule: entry.automation !== null }],
-    text: historyText(entry, names),
+    text: historyText(entry, names, showIds),
     version: number,
     replaces: number === undefined ? undefined : versionId(number),
     alone: ALONE.has(entry.field),
@@ -135,6 +136,7 @@ export async function taskHistory(
   taskId: string,
   filter: HistoryFilter,
   after: string | null,
+  showIds = true,
 ): Promise<HistoryPart | null> {
   const from =
     after === null ? BEGIN[filter ?? "all"] : readCursors(after, SOURCES);
@@ -200,7 +202,12 @@ export async function taskHistory(
       entries: entries.items.map((entry) => ({
         at: entry.createdAt,
         cursor: entry.id,
-        item: entryItem(entry, entries, versions ? versions.items : []),
+        item: entryItem(
+          entry,
+          entries,
+          versions ? versions.items : [],
+          showIds,
+        ),
       })),
       hasMore: entries.next !== null,
     };

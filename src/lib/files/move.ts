@@ -12,6 +12,7 @@ import {
   type TargetRefusal,
 } from "@/lib/places/target";
 import { recordChanges } from "@/lib/sync";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import { lockFolderTree, selectFoldersAbove } from "./folders";
 import type { FilePlace } from "./index";
 import { recordMovedFiles } from "./moved";
@@ -477,9 +478,10 @@ export async function selectUsages(
     kind: "board" | "entry" | "page" | "task";
     id: string;
     title: string;
+    shortId: string | null;
     total: number;
   }>(
-    `SELECT x.*, count(*) OVER ()::integer AS total FROM (
+    `SELECT x.*, CASE WHEN x.kind = 'task' THEN ${shortIdSql("x.id")} END AS "shortId", count(*) OVER ()::integer AS total FROM (
        SELECT 'board' AS kind, b.id, b.name AS title FROM board b
         WHERE b.deleted_at IS NULL
           AND b.id IN (SELECT board_id FROM board_file_usage WHERE file_id = ANY ($1::uuid[]))
@@ -504,7 +506,12 @@ export async function selectUsages(
     [fileIds],
   );
   return {
-    items: rows.map(({ kind, id, title }) => ({ kind, id, title })),
+    items: rows.map(({ kind, id, title, shortId }) => ({
+      kind,
+      id,
+      title,
+      shortId,
+    })),
     total: rows[0]?.total ?? 0,
     hidden: hidden.rows[0]!.count,
   };

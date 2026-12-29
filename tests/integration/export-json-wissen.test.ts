@@ -591,10 +591,21 @@ describe("the pages and files", () => {
         const links = await answer(`pages/${id}/links?limit=100`);
         expect(found.hiddenLinks).toBe(links.hidden);
         expect(found.links).toEqual(
-          links.data.map(({ title: _title, ...link }: { title: string }) => {
-            expect(_title).toBeTypeOf("string");
-            return link;
-          }),
+          // The names of the targets stay out, a short id too.
+          links.data.map(
+            ({
+              title: _title,
+              shortId: _shortId,
+              ...link
+            }: {
+              title: string;
+              shortId: string | null;
+            }) => {
+              expect(_title).toBeTypeOf("string");
+              expect(_shortId).toBeDefined();
+              return link;
+            },
+          ),
         );
         const listed = await get(
           `/api/v1/pages/${id}/versions?limit=100&fields=number,title,type,reason,name,format,revision,actors,createdAt`,

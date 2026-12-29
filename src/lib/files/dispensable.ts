@@ -7,6 +7,7 @@ import {
 } from "@/lib/permissions";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import { recordFileChange } from "@/lib/sync";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import { utcDate } from "@/lib/tasks/sql";
 import type { FilePlace } from "./index";
 import {
@@ -113,7 +114,8 @@ async function nameUses(
   );
   if (objects.length === 0) return told.map((uses) => ({ ...uses, items: [] }));
   const { rows } = await client.query<{ n: number; use: FileUse }>(
-    `SELECT o.n, json_build_object('kind', o.kind, 'id', o.id, 'title', x.title, 'symbol', x.symbol,
+    `SELECT o.n, json_build_object('kind', o.kind, 'id', o.id, 'title', x.title,
+              'shortId', CASE WHEN o.kind = 'task' THEN ${shortIdSql("o.id")} END, 'symbol', x.symbol,
               'placeKind', pl.kind, 'placeId', pl.id,
               'placeName', COALESCE(pr.name, ts.name, bs.name, app.personal_name(pl.id)),
               'tableId', x.table_id, 'reason', o.reason) AS use

@@ -201,7 +201,10 @@ function exportedValue(
     if (ids.length === 0 && lacksAll(entry, id)) return undefined;
     return type === "file" || column.isInside
       ? ids
-      : (entry.links?.[id]?.targets ?? []);
+      : (entry.links?.[id]?.targets ?? []).map(({ id, name }) => ({
+          id,
+          name,
+        }));
   }
   if (value === undefined) {
     const isUnknown =

@@ -39,6 +39,14 @@ type Setting<Place, Change> = {
 
 const PROJECT_SETTINGS = {
   name: { read: (p) => p.name, change: (name) => ({ name }) },
+  code: { read: (p) => p.code, change: (code) => ({ code }) },
+  hidesShortIds: {
+    read: (p) => String(p.hidesShortIds),
+    change: (value) =>
+      value === "true" || value === "false"
+        ? { hidesShortIds: value === "true" }
+        : null,
+  },
   description: {
     read: (p) => p.description,
     change: (description) => ({ description }),
@@ -147,6 +155,9 @@ const REFUSALS = {
   locked: `${BASE_PROTECTED.locked} ${KEEP}`,
   restricted: `${BASE_PROTECTED.restricted} ${KEEP}`,
   invalid_name: `Der Name ist leer oder länger als ${PROJECT_NAME_MAX_LENGTH} Zeichen.`,
+  invalid_code:
+    "Das Kürzel braucht zwei bis sechs Buchstaben von A bis Z oder Ziffern.",
+  code_unavailable: "Dieses Kürzel ist nicht verfügbar. Wähle ein anderes.",
   invalid_description: `Die Beschreibung ist länger als ${TEAMSPACE_DESCRIPTION_MAX_LENGTH} Zeichen.`,
   invalid_status:
     "Diesen Status kannst du nicht mehr wählen. Wähle einen anderen oder keinen.",

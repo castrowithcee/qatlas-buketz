@@ -22,6 +22,7 @@ import { callLimits, type CallLimits, type Charge } from "./limits";
 import { requireTokenRight } from "./token-rights";
 import { withRequestedOperation } from "./operation-key";
 import { findEndpoint } from "./registry";
+import { withTaskIds } from "./resolve-task-ids";
 
 /**
  * The only way to write a handler under /api/v1. The proxy lets these paths through without a
@@ -108,7 +109,10 @@ export type ApiRoute = ((
   inner: {
     options: Pick<ApiRouteOptions, "access" | "idempotent" | "changes">;
     /** Does the long work, if any, and returns the write itself. */
-    begin: (context: ApiContext) => Promise<() => Promise<Response> | Response>;
+    begin: (
+      context: ApiContext,
+      endpoint: Endpoint | undefined,
+    ) => Promise<() => Promise<Response> | Response>;
   };
 };
 
@@ -117,9 +121,12 @@ export function apiRoute<Prepared = undefined>(
   handler: ApiHandler<Prepared>,
 ): ApiRoute {
   const begin = async (
-    context: ApiContext,
+    called: ApiContext,
+    endpoint: Endpoint | undefined,
     onPrepared?: (prepared: Prepared) => void,
   ) => {
+    // Once per Idempotency-Key, whose request is the one that was sent.
+    const context = endpoint ? await withTaskIds(called, endpoint) : called;
     const prepared = (await prepare?.(context)) as Prepared;
     onPrepared?.(prepared);
     return () => handler(context, prepared);
@@ -163,7 +170,7 @@ export function apiRoute<Prepared = undefined>(
     const called = { request, auth, params, charge };
     let undo: (() => Promise<void>) | undefined;
     const open = () =>
-      begin(called, (prepared) => {
+      begin(called, endpoint, (prepared) => {
         if (discard) undo = () => discard(called, prepared);
       });
     if (!writes || options.idempotent !== undefined) return (await open())();

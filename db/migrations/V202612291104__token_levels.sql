@@ -409,7 +409,8 @@ BEGIN
   IF area IS NULL THEN
     RETURN false;
   END IF;
-  INSERT INTO app.project (id, workspace_id, name) VALUES (project, ws, title);
+  INSERT INTO app.project (id, workspace_id, name, code)
+    VALUES (project, ws, title, app.claim_project_code(project, ws, area, title));
   UPDATE app.place SET area_id = area WHERE id = project;
   PERFORM app.append_change(ws, project, 'project', project, 'access_gained', NULL, app.acting_account());
   RETURN true;

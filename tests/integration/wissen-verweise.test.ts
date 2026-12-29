@@ -209,6 +209,7 @@ describe("links by hand", () => {
       kind: "page",
       id: plan.id,
       title: "plan",
+      shortId: null,
     });
     // Once per pair, whichever end it was made at.
     expect(

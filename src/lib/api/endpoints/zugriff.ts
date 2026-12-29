@@ -10,6 +10,10 @@ import {
   PROJECT_LINK_URL_MAX_LENGTH,
   PROJECT_LINKS_MAX,
 } from "@/lib/projects/details";
+import {
+  PROJECT_CODE_MAX_LENGTH,
+  PROJECT_CODE_MIN_LENGTH,
+} from "@/lib/projects/code";
 import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
 import {
   PROJECT_ARCHIVE_FILTERS,
@@ -222,6 +226,8 @@ export const responsibleGroupFilter = {
 export const PROJECT_FIELDS = [
   "id",
   "name",
+  "code",
+  "hidesShortIds",
   "personalAreaId",
   "archived",
   "version",
@@ -241,6 +247,10 @@ export const PROJECT_FIELDS = [
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
 
+const CODE =
+  "Starts the short ids of the tasks of the project, like WEB in WEB-12.";
+const HIDES_SHORT_IDS =
+  "Whether the app leaves out the short ids of the tasks of the project. They go on working, and this API always tells them.";
 const calendarDate = z.string().nullable();
 const projectColor = z.enum(COLORS).nullable().meta({
   description: "A named color, its look depends on the theme.",
@@ -259,6 +269,8 @@ const projectLinks = z.array(
 export const projectSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  code: z.string().meta({ description: CODE }),
+  hidesShortIds: z.boolean().meta({ description: HIDES_SHORT_IDS }),
   personalAreaId: z.uuid().nullable().meta({
     description:
       "The personal area the project lies in, until its owner hands it over to the team: only its owner and accounts invited into the project see it, no owner of the workspace. null for a project of the team.",
@@ -438,6 +450,16 @@ export const projectChangeSchema = z
     name: z.string().optional().meta({
       description: "New name, 1 to 100 characters after trimming.",
     }),
+    code: z
+      .string()
+      .optional()
+      .meta({
+        description: `${CODE} ${PROJECT_CODE_MIN_LENGTH} to ${PROJECT_CODE_MAX_LENGTH} letters from A to Z or digits, small letters become capitals. Unique among the projects of the team of a workspace, and among those of a personal area. The former one stays with the project and goes on leading to its tasks. 409 for one that another project has or had, also one that the account does not see.`,
+      }),
+    hidesShortIds: z
+      .boolean()
+      .optional()
+      .meta({ description: HIDES_SHORT_IDS }),
     archived: z
       .literal(true)
       .optional()

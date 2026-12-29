@@ -5,6 +5,7 @@ import { runAtEnd, withActingAccount } from "@/lib/db";
 import type { AdministrationDenied } from "@/lib/permissions";
 // Not from the index of the module, which imports the fields itself.
 import { recordTasks } from "@/lib/tasks/record";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import {
   canConvert,
   CONVERSIONS,
@@ -32,6 +33,8 @@ export type LostValue = {
   /** Of the task or project. */
   id: string;
   name: string;
+  /** Of a task alone. */
+  shortId: string | null;
   value: FieldValue;
   text: string;
 };
@@ -385,6 +388,7 @@ async function lostValues(
     `SELECT * FROM (
        SELECT CASE WHEN v.task_id IS NULL THEN 'project' ELSE 'task' END AS target,
               COALESCE(t.id, p.id) AS id, COALESCE(t.title, p.name) AS name,
+              CASE WHEN t.id IS NOT NULL THEN ${shortIdSql("t.id")} END AS "shortId",
               app.field_value_json(v) AS value,
               left(lower(COALESCE(t.title, p.name)), ${SORT_KEY_LENGTH}) AS "sortKey"
          FROM field_value v
@@ -400,10 +404,11 @@ async function lostValues(
   const page = rows.slice(0, limit);
   const last = rows.length > limit ? page.at(-1) : undefined;
   return {
-    items: page.map(({ target, id, name, value }) => ({
+    items: page.map(({ target, id, name, shortId, value }) => ({
       target,
       id,
       name,
+      shortId,
       value,
       text: fieldValueText(field.type, value, names),
     })),

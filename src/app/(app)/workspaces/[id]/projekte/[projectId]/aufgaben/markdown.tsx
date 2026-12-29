@@ -8,6 +8,7 @@ import type { TargetTitle } from "@/lib/pages/content-titles";
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import { showFormats } from "./markdown-formats";
+import { showShortIds } from "./markdown-short-ids";
 
 /**
  * Markdown that others wrote. react-markdown drops HTML and unsafe addresses. Images become links,
@@ -20,12 +21,15 @@ export function SafeMarkdown({
   children,
   mentions = {},
   titles,
+  shortIds = titles,
   previews,
 }: {
   children: string;
   mentions?: Record<string, string>;
   /** What the reader may see of what is referred to. Without it a reference keeps the text of its source. */
   titles?: TargetTitle[];
+  /** What the short ids in the text lead to, for a text that has no references. */
+  shortIds?: TargetTitle[];
   /** Stored previews of the addresses that chips show. */
   previews?: LinkPreviewCard[];
 }) {
@@ -34,7 +38,7 @@ export function SafeMarkdown({
       data-markdown
       className="flex min-w-0 flex-col gap-2 text-sm break-words [&_.task-list-item]:list-none [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5"
     >
-      {render(children, mentions, titles, previews)}
+      {render(children, mentions, titles, shortIds, previews)}
     </div>
   );
 }
@@ -43,6 +47,7 @@ function render(
   text: string,
   mentions: Record<string, string>,
   titles?: TargetTitle[],
+  shortIds: TargetTitle[] = [],
   previews?: LinkPreviewCard[],
 ) {
   // As the parser takes it.
@@ -53,18 +58,28 @@ function render(
       function (this: Processor) {
         // The parser of pages, with its limits for hostile text.
         this.parser = (document) => parseMarkdown(String(document));
-        return (tree) =>
+        return (tree) => {
           showFormats(tree as Root, source, mentions, titles, previews);
+          showShortIds(tree as Root, shortIds);
+        };
       },
     ],
     urlTransform: (url, key) =>
       key === "href" && mentionedAccount(url) ? url : defaultUrlTransform(url),
     components: {
       a: ({ href, title, children, node }) => {
-        // Only showFormats sets these, a source cannot.
-        if (node?.properties["data-own"] !== undefined) {
+        // Only showFormats and showShortIds set these, a source cannot.
+        const own = node?.properties;
+        if (own?.["data-own"] !== undefined) {
           return (
-            <a href={href} className="underline">
+            <a
+              href={href}
+              title={title}
+              data-kind={own["data-kind"] as string | undefined}
+              data-status={own["data-status"] as string | undefined}
+              data-mark={own["data-mark"] as string | undefined}
+              className="underline"
+            >
               {children}
             </a>
           );

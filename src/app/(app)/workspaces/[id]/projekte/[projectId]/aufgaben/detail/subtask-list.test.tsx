@@ -25,8 +25,18 @@ afterEach(cleanup);
 
 const counts = {
   subtasks: [
-    { id: "a", title: "Fliesen", statusCategory: "done" as const },
-    { id: "b", title: "Fugen", statusCategory: "open" as const },
+    {
+      id: "a",
+      shortId: "BAD-1",
+      title: "Fliesen",
+      statusCategory: "done" as const,
+    },
+    {
+      id: "b",
+      shortId: "BAD-2",
+      title: "Fugen",
+      statusCategory: "open" as const,
+    },
   ],
   hiddenSubtasks: 3,
   openSubtasks: 2,
@@ -63,7 +73,11 @@ describe("SubtaskList", () => {
     const { container } = show(false);
     expect(screen.getByText("3 von 5 abgeschlossen")).toBeTruthy();
     expect(screen.getByText("3 Unteraufgaben ohne Zugriff")).toBeTruthy();
-    expect(container.querySelector("form, input, button")).toBeNull();
+    expect(
+      container.querySelector(
+        "form, input, button:not([title='Nummer kopieren'])",
+      ),
+    ).toBeNull();
   });
 
   it("names the open parts of a done task and offers to tick them off", () => {

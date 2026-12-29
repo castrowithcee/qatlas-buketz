@@ -36,6 +36,7 @@ const show = (canEdit: boolean) =>
       blockedBy={[
         {
           id: "b",
+          shortId: "HAU-2",
           title: "Keller",
           statusCategory: "open",
           href: "/keller",
@@ -59,7 +60,11 @@ describe("DependencyList", () => {
     const { container } = show(false);
     expect(screen.getByRole("link", { name: "Keller" })).toBeTruthy();
     expect(screen.getByText("2 Aufgaben ohne Zugriff")).toBeTruthy();
-    expect(container.querySelector("form, input, button")).toBeNull();
+    expect(
+      container.querySelector(
+        "form, input, button:not([title='Nummer kopieren'])",
+      ),
+    ).toBeNull();
   });
 
   it("keeps the search and its hits when adding is refused or unanswered", async () => {
