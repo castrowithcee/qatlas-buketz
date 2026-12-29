@@ -462,6 +462,13 @@ BEGIN
   END IF;
   SELECT * INTO reader FROM app.audit_reader(ws);
 
+  IF of_tokens IS NOT NULL THEN
+    -- One stands for its agent, whose other tokens count as well.
+    of_tokens := of_tokens || ARRAY(
+      SELECT t.id FROM app.api_token t
+       WHERE t.agent_id IN (SELECT o.agent_id FROM app.api_token o WHERE o.id = ANY (of_tokens)));
+  END IF;
+
   IF since IS NOT NULL THEN
     -- A line has something at least every ten minutes.
     carried := ARRAY(SELECT DISTINCT e.line_id FROM app.audit_entry e
@@ -519,6 +526,7 @@ BEGIN
          AND (num_nonnulls(of_accounts, of_tokens) = 0 OR h.account_id = ANY (of_accounts) OR h.token_id = ANY (of_tokens))
          AND (of_places IS NULL OR h.place_id = ANY (of_places) OR h.line_id = ANY (placed))
          AND (search IS NULL OR h.account_id = ANY (named_accounts) OR h.token_id = ANY (named_tokens)
+           OR lower(h.token_name) LIKE pattern
            OR h.place_id = ANY (named_places) OR h.line_id = ANY (named) OR h.line_id = ANY (hits)
            OR h.line_id = ANY (concerned))
          AND h.id = (SELECT x.id FROM app.audit_entry x WHERE x.line_id = h.line_id ORDER BY x.id LIMIT 1)
@@ -613,11 +621,14 @@ BEGIN
       'accounts', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name)
                      ORDER BY lower(a.name), a.id), '[]') FROM accounts a),
       'tokens', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-                     'id', x.token_id, 'name', COALESCE(t.name, 'Gelöschtes Token'), 'account', a.name)
-                     ORDER BY lower(a.name), lower(t.name), x.token_id), '[]')
-                   FROM actors x JOIN accounts a ON a.id = x.account_id
-                   LEFT JOIN app.api_token t ON t.id = x.token_id
-                  WHERE x.token_id IS NOT NULL),
+                     'id', o.token_id, 'name', COALESCE(o.name, 'Gelöschtes Token'), 'account', o.account)
+                     ORDER BY lower(o.account), lower(o.name), o.token_id), '[]')
+                   FROM (SELECT DISTINCT ON (x.account_id, COALESCE(t.agent_id, x.token_id))
+                                x.token_id, t.name, a.name AS account
+                           FROM actors x JOIN accounts a ON a.id = x.account_id
+                           LEFT JOIN app.api_token t ON t.id = x.token_id
+                          WHERE x.token_id IS NOT NULL
+                          ORDER BY x.account_id, COALESCE(t.agent_id, x.token_id), t.created_at, x.token_id) o),
       'places', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'name', n.name)
                      ORDER BY lower(n.name), n.id), '[]')
                    FROM (SELECT p.id, 'project' AS kind, p.name FROM app.project p WHERE p.workspace_id = ws
