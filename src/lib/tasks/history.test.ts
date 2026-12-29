@@ -10,6 +10,7 @@ const task = {
   milestone: false,
   labels: ["l1"],
   assignee: null,
+  agent: null,
   planned: null,
   deadline: { date: "2026-01-01" },
   customFields: { f1: 0, f2: "x" },
@@ -39,6 +40,15 @@ describe("historyOf", () => {
       { field: "customFields.f2", oldValue: "x", newValue: null },
       { field: "customFields.f3", oldValue: null, newValue: ["o"] },
     ]);
+  });
+
+  it("names an agent by its id, whatever it is called", () => {
+    const agent = { id: "a1", name: "Nachtlauf" };
+    expect(historyOf(task, { ...task, agent })).toEqual([
+      { field: "agent", oldValue: null, newValue: "a1" },
+    ]);
+    const renamed = { ...task, agent: { ...agent, name: "Paula" } };
+    expect(historyOf({ ...task, agent }, renamed)).toEqual([]);
   });
 
   it("keeps only the length of a description, also when that stays the same", () => {

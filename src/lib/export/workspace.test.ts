@@ -166,6 +166,7 @@ const task = (n: number, projects: string[]) => ({
   blocks: [],
   hiddenDependencies: { blockedBy: 1, blocks: 0 },
   assignee: person,
+  agent: { id: id(21), name: "Nachtlauf", account: person },
   customFields: { [id(6)]: person },
   hiddenCustomFields: 1,
   attachments: [id(30)],

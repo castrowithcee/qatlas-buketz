@@ -31,6 +31,13 @@ export const POST = apiRoute(
         throw errors.notFound();
       case "forbidden":
         throw errors.forbidden("The account may not edit this task.");
+      case "other_agent":
+        throw new ApiError({
+          status: 409,
+          code: "other_agent",
+          message: "Another agent is to do this task.",
+          next: "Take another task. Only a person may replace or remove the agent of this one, which its field agent names.",
+        });
       case "task_claimed":
         throw new ApiError({
           status: 409,

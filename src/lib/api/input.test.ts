@@ -71,7 +71,7 @@ describe("the message", () => {
     expect(refusal(taskCountQuerySchema, {})).toMatchObject({
       field: "groupBy",
       message:
-        "Invalid 'groupBy': It is missing. Expected section, status, assignee, priority, type or customFields.<fieldId>.",
+        "Invalid 'groupBy': It is missing. Expected section, status, assignee, agent, priority, type or customFields.<fieldId>.",
     });
   });
 

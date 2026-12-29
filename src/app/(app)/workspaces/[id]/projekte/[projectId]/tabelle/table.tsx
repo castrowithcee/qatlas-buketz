@@ -62,6 +62,7 @@ const WIDTHS: Record<string, number> = {
   projekt: 160,
   status: 128,
   zustaendig: 176,
+  agent: 176,
   prioritaet: 112,
   typ: 128,
   etikett: 144,

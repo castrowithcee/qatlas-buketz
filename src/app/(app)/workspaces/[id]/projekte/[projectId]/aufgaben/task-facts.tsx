@@ -1,3 +1,4 @@
+import { agentLabel } from "@/lib/tasks/agent";
 import type { ReactNode } from "react";
 import { Actor, actorLabel, Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
@@ -147,6 +148,32 @@ export function TaskFacts({
     (source.people.find(({ id }) => id === task.assignee)?.name ?? "Unbekannt");
   const progress = card ? subtaskProgress(task) : null;
 
+  // While an agent works on it, that says it already.
+  const entered = !agent && task.agent;
+  const enteredText = entered && `Agent: ${agentLabel(entered)}`;
+  const enteredFact = entered && (
+    <span
+      title={enteredText as string}
+      className={
+        card
+          ? "bg-accent-soft text-accent order-first inline-flex max-w-full basis-full items-center gap-1.5 rounded-[0.375rem] px-2 py-1 text-xs"
+          : "inline-flex"
+      }
+    >
+      {card ? (
+        <>
+          <Icon name="agent" className="size-3.5" />
+          <span aria-hidden="true" className="min-w-0 break-words">
+            {entered.name}
+          </span>
+        </>
+      ) : (
+        <Avatar name="" agent />
+      )}
+      <span className="sr-only">{enteredText}</span>
+    </span>
+  );
+
   const works = agent && `${actorLabel(agent)} arbeitet daran`;
   const agentFact = agent && (
     <span
@@ -245,6 +272,7 @@ export function TaskFacts({
     return (
       <>
         {agentFact}
+        {enteredFact}
         {deadlineFact}
         {projectFact}
         {priorityFact}
@@ -263,6 +291,7 @@ export function TaskFacts({
   return (
     <>
       {agentFact}
+      {enteredFact}
       {personFact}
       {blockedFact}
       {/* A parent the account does not see comes without its title. */}

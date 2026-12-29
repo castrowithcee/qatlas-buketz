@@ -19,6 +19,7 @@ export function signOf(
     const color = source.projects?.find(({ id }) => id === value)?.color;
     return <Sign kind="project" id={value} color={color} />;
   }
+  if (by === "agent") return <Avatar name="" agent />;
   return by === "zustaendig" ||
     fieldOf(source.fields, by)?.type === "person" ? (
     <Avatar name={name} id={value} />
