@@ -351,8 +351,10 @@ describe("the rights to a page", () => {
       ...{ title: "Seite", customFields: { [field.number]: 1 } },
     });
     const level = (level: string) =>
-      sql(`UPDATE app.api_token SET knowledge_level = '${level}'
-            WHERE user_id = '${ids.manager}'`);
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.manager}', true);
+UPDATE app.api_token SET knowledge_level = '${level}' WHERE user_id = '${ids.manager}';
+COMMIT;`);
     const change = { [field.number]: 2 };
     try {
       level("none");
