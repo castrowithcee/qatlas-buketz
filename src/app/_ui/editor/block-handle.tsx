@@ -25,16 +25,18 @@ const BACK = "back";
 
 /**
  * The menu of the selected blocks as the items of one level, with the way back to the one before. `onDone` is called
- * when something was chosen that is no further level, and makes its change.
+ * when something was chosen that is no further level, and makes its change. With `root` it is only the menu that is
+ * reached over these entries.
  */
 export function useBlockMenu(
   editor: Editor,
   onDone: (change?: Change) => void,
+  root: string[] = [],
 ) {
   // Everything it offers depends on the page as it is.
   useEditorValue(editor, (state) => state);
   const [level, setLevel] = useState(0);
-  const [path, setPath] = useState<string[]>([]);
+  const [path, setPath] = useState(root);
   const menu = blockMenu(editor.state, level);
   let { title, entries } = menu ?? { title: "Baustein", entries: [] };
   for (const id of path) {
@@ -44,7 +46,7 @@ export function useBlockMenu(
     entries = entry.entries();
   }
   const items: MenuItem[] = [
-    ...(path.length > 0 || level > 0
+    ...(path.length > root.length || level > 0
       ? [{ id: BACK, label: "Zurück", icon: "back" as const, more: true }]
       : []),
     ...entries.map((entry) => ({
@@ -54,6 +56,9 @@ export function useBlockMenu(
       disabled: entry.disabled,
       checked: entry.checked,
       toggle: entry.toggle,
+      separated: entry.separated,
+      danger: entry.danger,
+      info: entry.info,
       shortcut: entry.shortcut,
       more: entry.entries !== undefined || entry.level !== undefined,
     })),
@@ -62,7 +67,7 @@ export function useBlockMenu(
   function select(id: string) {
     const entry: MenuEntry | undefined = entries.find((it) => it.id === id);
     if (id === BACK) {
-      if (path.length > 0) setPath(path.slice(0, -1));
+      if (path.length > root.length) setPath(path.slice(0, -1));
       else setLevel(level - 1);
     } else if (entry?.level !== undefined) setLevel(entry.level);
     else if (entry?.entries) setPath([...path, id]);
@@ -192,7 +197,11 @@ export function BlockHandle({
         hovered.current = { x: Math.max(x, rect.left + 2), y };
         setPlace({
           left: left - origin.left,
-          top: rect.top - origin.top,
+          // Beside a table stands the handle of its first row.
+          top:
+            rect.top -
+            origin.top -
+            (nodesOf(blocks!)[0]!.type.name === "table" ? LINE : 0),
         });
       });
     };

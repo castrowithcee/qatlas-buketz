@@ -23,12 +23,14 @@ function caret({ name, color }: Person) {
   return cursor;
 }
 
-function draw(state: EditorState, presence: Presence): DecorationSet {
+type Placed = { person: Person; anchor: number; head: number };
+
+/** Where the others are in the page, as far as they write in it. */
+function placesOf(state: EditorState, presence: Presence): Placed[] {
   const sync = ySyncPluginKey.getState(state);
-  if (!sync?.binding?.mapping.size) return DecorationSet.empty;
-  const decorations: Decoration[] = [];
-  for (const person of presence.others()) {
-    if (!person.cursor) continue;
+  if (!sync?.binding?.mapping.size) return [];
+  return presence.others().flatMap((person) => {
+    if (!person.cursor) return [];
     const [anchor, head] = [person.cursor.anchor, person.cursor.head].map(
       (position) =>
         relativePositionToAbsolutePosition(
@@ -38,7 +40,26 @@ function draw(state: EditorState, presence: Presence): DecorationSet {
           sync.binding.mapping,
         ),
     );
-    if (anchor == null || head == null) continue;
+    return anchor == null || head == null ? [] : [{ person, anchor, head }];
+  });
+}
+
+/** Asks for whom it is now, not for what was drawn last. */
+export const othersIn = (state: EditorState): Placed[] => {
+  const presence = presenceOf(state);
+  return presence ? placesOf(state, presence) : [];
+};
+
+const presenceOf = (state: EditorState) =>
+  key.get(state)?.spec.presence as Presence | undefined;
+
+/** The page is one that others can have open, but there is no connection to them. */
+export const isCutOff = (state: EditorState) =>
+  presenceOf(state)?.isConnected() === false;
+
+function draw(state: EditorState, presence: Presence): DecorationSet {
+  const decorations: Decoration[] = [];
+  for (const { person, anchor, head } of placesOf(state, presence)) {
     const end = state.doc.content.size;
     const [from, to] = [Math.min(anchor, head), Math.max(anchor, head)];
     decorations.push(
@@ -146,6 +167,7 @@ function connect(view: EditorView, presence: Presence) {
 export const remoteCursorsPlugin = (presence: Presence) =>
   new Plugin<DecorationSet>({
     key,
+    presence,
     state: {
       init: () => DecorationSet.empty,
       apply(tr, set, _, state) {
