@@ -11,5 +11,7 @@ export const GET = apiRoute({ access: "any" }, async ({ auth }) => {
   if (!account || (auth.via === "token" && !token)) {
     throw errors.unauthenticated();
   }
-  return Response.json({ ...account, token });
+  if (!token) return Response.json({ ...account, token, agent: null });
+  const { agent, ...called } = token;
+  return Response.json({ ...account, token: called, agent });
 });

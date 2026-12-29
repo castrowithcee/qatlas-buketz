@@ -133,7 +133,7 @@ export const actorSchema = z
     tokenName: z
       .string()
       .nullable()
-      .meta({ description: "Name of the API token of the agent." }),
+      .meta({ description: "Present name of the agent." }),
     account: z
       .object({ id: z.uuid(), name: z.string() })
       .nullable()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import type { ScopeOption } from "@/lib/tokens";
 import { Button } from "@/app/_ui/button";
 import { Check } from "@/app/_ui/choice";
@@ -8,12 +8,11 @@ import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { SecretOnce } from "@/app/_ui/secret-once";
 import { Disclosure } from "@/app/_ui/section";
-import { Sheet } from "@/app/_ui/sheet";
 import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { Avatar } from "@/app/_ui/actor";
 import { actorLabel } from "@/lib/tasks/actor-label";
-import { normalizeTokenName, TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
+import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
 import { createTokenAction } from "./actions";
 
 const archivedText = ({ archived }: { archived: boolean }) =>
@@ -40,7 +39,7 @@ const EMPTY: Record<string, string[]> = Object.fromEntries(
   ].map((name) => [name, []]),
 );
 
-type Offered = {
+export type Offered = {
   /** As the history names the account. */
   accountName: string;
   workspaces: ScopeOption[];
@@ -48,30 +47,16 @@ type Offered = {
   most: Record<keyof TokenLimits, number>;
 };
 
-/** The main action of the page. */
-export function NewTokenButton(offered: Offered) {
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  return (
-    <span className="noscript:hidden">
-      <Button look="primary" icon="plus" compact onClick={() => setOpen(true)}>
-        Token
-      </Button>
-      {open && (
-        <Sheet title="Token anlegen" footer={null} onClose={close}>
-          <CreateTokenForm {...offered} onDone={close} />
-        </Sheet>
-      )}
-    </span>
-  );
-}
-
 export function CreateTokenForm({
+  agent,
   accountName,
   workspaces,
   most,
   onDone,
-}: Offered & { onDone: () => void }) {
+}: Offered & {
+  agent: { id: string; name: string };
+  onDone: () => void;
+}) {
   const [state, action, pending] = useActionState(createTokenAction, null);
   // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
   const { shown, form } = useDraft(EMPTY, {
@@ -79,10 +64,9 @@ export function CreateTokenForm({
     unsaved: state?.entered && { ...EMPTY, ...state.entered },
     fields: (values) => values,
   });
-  const [typed, setTyped] = useState("");
   const shownAs = actorLabel({
     type: "agent",
-    tokenName: normalizeTokenName(typed) ?? "…",
+    tokenName: agent.name,
     account: { name: accountName },
   });
   const chosen = (name: string, value: string) => ({
@@ -110,14 +94,14 @@ export function CreateTokenForm({
   }
   return (
     <form {...form} action={action} className="flex flex-col gap-4">
+      <input type="hidden" name="agentId" value={agent.id} />
       <Field
-        label="Name"
+        label="Wo läuft er?"
         name="name"
         defaultValue={shown.name![0]}
-        placeholder="Zum Beispiel Nachtlauf"
+        placeholder="Zum Beispiel Laptop"
         autoComplete="off"
         maxLength={TOKEN_NAME_MAX_LENGTH}
-        onChange={(event) => setTyped(event.target.value)}
         required
       />
       <fieldset className="flex min-w-0 flex-col">

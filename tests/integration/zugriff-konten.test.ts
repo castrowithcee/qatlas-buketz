@@ -608,7 +608,9 @@ COMMIT;`);
                                          t.table_name, '%paul-${run}%'), false, true, '')::text LIKE '%hit%' END`,
       );
     expect(naming().split(",")).toEqual([
+      "agent",
       "api_token",
+      "audit_entry",
       "auth_user",
       "idempotency_key",
       "invitation",

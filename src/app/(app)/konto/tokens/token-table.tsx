@@ -4,13 +4,17 @@ import { startTransition, useState } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { Notice } from "@/app/_ui/form";
+import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { revokeTokenAction, type RevokeTokenState } from "./actions";
+import { AgentMenu, type AgentRow } from "./agent-forms";
+import type { Offered } from "./token-forms";
 
 export type TokenRow = {
   id: string;
   name: string;
+  agent: { id: string; name: string };
   prefix: string;
   scope: string;
   /** Null without limits of its own. */
@@ -21,7 +25,15 @@ export type TokenRow = {
   revoked: string | null;
 };
 
-export function TokenTable({ tokens }: { tokens: TokenRow[] }) {
+export function TokenTable({
+  agents,
+  tokens,
+  offered,
+}: {
+  agents: AgentRow[];
+  tokens: TokenRow[];
+  offered: Offered | null;
+}) {
   // Above the list: the row moves with its action.
   const [notice, setNotice] = useState<RevokeTokenState>(null);
   const [asked, setAsked] = useState<TokenRow | null>(null);
@@ -37,14 +49,22 @@ export function TokenTable({ tokens }: { tokens: TokenRow[] }) {
   const row = (token: TokenRow) => (
     <SettingsRow
       key={token.id}
-      icon={<Avatar name={token.name} agent />}
+      icon={
+        token.revoked ? (
+          <Avatar name={token.agent.name} agent />
+        ) : (
+          <span className="pl-6">
+            <Icon name="key" className="size-4" />
+          </span>
+        )
+      }
       title={token.name}
       action={
         !token.revoked && (
           <span className="noscript:hidden">
             <Menu
               look="quiet"
-              label={`Aktionen für ${token.name}`}
+              label={`Aktionen für Token ${token.name}`}
               items={[{ id: "revoke", label: "Widerrufen…", danger: true }]}
               onSelect={() => setAsked(token)}
             />
@@ -52,6 +72,7 @@ export function TokenTable({ tokens }: { tokens: TokenRow[] }) {
         )
       }
     >
+      {token.revoked && <span>{`Agent „${token.agent.name}“`}</span>}
       <span>{token.scope}</span>
       {token.limits && <span>{token.limits}</span>}
       <span>
@@ -65,12 +86,34 @@ export function TokenTable({ tokens }: { tokens: TokenRow[] }) {
   return (
     <div className="flex flex-col gap-3">
       {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
-      {tokens.length === 0 && (
-        <p className="text-muted text-sm">Noch keine Tokens.</p>
+      <h2 className="text-base font-semibold">Deine Agents</h2>
+      {agents.length === 0 && (
+        <p className="text-muted text-sm">Noch keine Agents.</p>
       )}
-      {active.length > 0 && (
-        <SettingsList label="API-Tokens">{active.map(row)}</SettingsList>
-      )}
+      {agents.map((agent) => {
+        const own = active.filter((token) => token.agent.id === agent.id);
+        return (
+          <SettingsList key={agent.id} label={`Agent ${agent.name}`}>
+            <SettingsRow
+              icon={<Avatar name={agent.name} agent />}
+              title={agent.name}
+              action={
+                <AgentMenu
+                  agent={agent}
+                  offered={offered}
+                  onNotice={setNotice}
+                />
+              }
+            >
+              <span>{agent.description || "Ohne Beschreibung"}</span>
+              {own.length === 0 && (
+                <span>Noch kein Token, er kann sich noch nicht anmelden.</span>
+              )}
+            </SettingsRow>
+            {own.map(row)}
+          </SettingsList>
+        );
+      })}
       {revoked.length > 0 && (
         <>
           <h2 className="text-base font-semibold">Widerrufen</h2>

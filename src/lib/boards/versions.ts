@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { instant } from "@/lib/tasks/sql";
+import { instant, isNewActor } from "@/lib/tasks/sql";
 import { boardActorSql, type BoardActor } from "./actors";
 import { lookSql, selectRevision } from "./content-sql";
 import { lockEditable, prepareWrite, type WriteInput } from "./content-write";
@@ -44,7 +44,8 @@ export type BoardVersion = {
 };
 export const VERSION_COLUMNS = `v.number, v.board_name AS "boardName", v.reason, v.name, v.revision,
   (SELECT COALESCE(json_agg(${boardActorSql("a")} ORDER BY a.position), '[]'::json)
-     FROM board_version_actor a WHERE a.board_id = v.board_id AND a.number = v.number) AS actors,
+     FROM board_version_actor a WHERE a.board_id = v.board_id AND a.number = v.number
+      AND ${isNewActor("board_version_actor", "board_id")}) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;
 
 /** No board that the actor sees or no such version, or no right to the history. */
