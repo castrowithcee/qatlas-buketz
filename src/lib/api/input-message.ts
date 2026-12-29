@@ -56,12 +56,13 @@ function schemasAt(schema: $ZodType, path: Path): $ZodType[] {
   }
 }
 
-/** The message a check of the schema was given, without its full stop. */
-function ownMessage(checks: readonly z.core.$ZodCheck[] = []) {
+/** What a check of the schema says that it expects, as "Expected <form>.". */
+function ownForm(checks: readonly z.core.$ZodCheck[] = []) {
   for (const { _zod } of checks) {
     const told = _zod.def.error?.({} as never);
     const message = typeof told === "string" ? told : told?.message;
-    if (message) return message.replace(/^Expected /, "").replace(/\.$/, "");
+    const form = /^Expected (.*?)\.?$/.exec(message ?? "")?.[1];
+    if (form) return form;
   }
 }
 
@@ -90,7 +91,7 @@ function formsOf(schema: $ZodType): string[] {
       return def.values.map(String);
     case "string":
       return [
-        ownMessage(def.checks) ??
+        ownForm(def.checks) ??
           ("format" in def && def.format === "uuid" ? "a UUID" : "a string"),
       ];
     case "array":
@@ -125,6 +126,23 @@ function distance(issues: readonly Issue[]): number {
   }, 0);
 }
 
+/** The key by whose values the forms of an object differ, with all of these values. */
+function variantOf(options: readonly $ZodType[]) {
+  const [first] = options;
+  const def = first && known(first);
+  if (def?.type !== "object") return null;
+  for (const key of Object.keys(def.shape)) {
+    const values = options.map((option) =>
+      schemasAt(option, [key]).filter((it) =>
+        ["literal", "enum"].includes(known(it).type),
+      ),
+    );
+    const told = new Set(values.map(expected));
+    if (told.size > 1 && !told.has("")) return { key, values: values.flat() };
+  }
+  return null;
+}
+
 /** What is wrong with an object that none of several forms fits, by the closest of them. Empty if none is one. */
 function closest(
   union: $ZodType | undefined,
@@ -135,6 +153,16 @@ function closest(
   const distances = errors.map(distance);
   const least = Math.min(...distances);
   if (least >= OTHER_KIND) return "";
+  const variant = variantOf(options);
+  const wrong = errors.map((issues) =>
+    issues.find(
+      ({ path }) => variant && path.length === 1 && path[0] === variant.key,
+    ),
+  );
+  if (variant && wrong.every(Boolean)) {
+    const missing = wrong[0]!.input === undefined ? "It is missing. " : "";
+    return `'${variant.key}': ${missing}${expected(variant.values)}`;
+  }
   const messages = errors.flatMap((issues, at) => {
     const issue = issues[0];
     if (!issue || distances[at] !== least) return [];

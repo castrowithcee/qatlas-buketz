@@ -5,6 +5,7 @@ import {
   taskCountQuerySchema,
   taskListQuerySchema,
 } from "./endpoints/aufgaben";
+import { baseAutomationCreationSchema } from "./endpoints/base-automations";
 import { baseEntryListQuerySchema } from "./endpoints/base-entry-query";
 import { ApiError } from "./errors";
 import { parseBody, parseInput, requestedVersion } from "./input";
@@ -114,10 +115,32 @@ describe("the message", () => {
         z.strictObject({ kind: z.enum(["sum", "average"]), of: z.uuid() }),
       ]),
     });
+    for (const [value, missing] of [
+      [{}, "It is missing. "],
+      [{ kind: "x" }, ""],
+      [{ kind: "x", of: ID }, ""],
+    ] as const) {
+      expect(refusal(variants, { value }).message).toBe(
+        `Invalid 'value': 'kind': ${missing}Expected count, sum or average.`,
+      );
+    }
     expect(refusal(variants, { value: { kind: "sum" } })).toMatchObject({
       field: "value",
       message: "Invalid 'value': 'of': It is missing. Expected a UUID.",
     });
+  });
+
+  it("names the actions of an automation, and no rule of a text as its form", () => {
+    const { action } = baseAutomationCreationSchema.shape;
+    for (const input of [{}, { type: "x" }]) {
+      const { message } = refusal(action, input);
+      for (const type of ["set_field", "create_task", "notify", "call_webhook"])
+        expect(message).toContain(type);
+    }
+    const text = z.string().refine((it) => it !== "", "Without a gap.");
+    expect(refusal(z.object({ text }), {}).message).toBe(
+      "Invalid 'text': It is missing. Expected a string.",
+    );
   });
 
   it("never repeats a value of the input", () => {
