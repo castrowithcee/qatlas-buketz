@@ -39,7 +39,7 @@ export const GET = apiRoute(
     const fields = selectFields(query.fields, CHAT_MESSAGE_FIELDS);
     const before =
       query.cursor === undefined
-        ? null
+        ? (query.before ?? null)
         : readChatCursor("older", channelId, query.cursor);
     if (query.cursor !== undefined && before === null) throw invalidCursor();
     const page = await listChatMessages(auth.actor, workspaceId, channelId, {

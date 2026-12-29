@@ -858,6 +858,22 @@ export function boardPath(
   return `${placeBoardsPath(workspaceId, place)}/${boardId}`;
 }
 
+export const chatPath = (workspaceId: string) =>
+  `/workspaces/${workspaceId}/chat`;
+/** No channel has this as its id. */
+export const chatBrowsePath = (workspaceId: string) =>
+  `${chatPath(workspaceId)}/durchsuchen`;
+export const chatChannelPath = (workspaceId: string, channelId: string) =>
+  `${chatPath(workspaceId)}/${channelId}`;
+/** The message of a channel that is to be shown. */
+export const CHAT_MESSAGE_PARAM = "nachricht";
+export const chatMessagePath = (
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+) =>
+  `${chatChannelPath(workspaceId, channelId)}?${CHAT_MESSAGE_PARAM}=${messageId}`;
+
 /** A board as an SVG image. The address changes with the board, so that no old picture stays. */
 export function boardPicturePath(boardId: string, state: string): string {
   return `${API_V1_PREFIX}boards/${boardId}/svg?v=${state}`;

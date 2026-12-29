@@ -25,7 +25,7 @@ export const PUT = apiRoute(
       position,
     );
     if (result.status !== "read") return throwChatRefusal(result);
-    const { readPosition, unread } = result.channel;
-    return Response.json({ readPosition, unread });
+    const { readPosition, lastPosition, unread } = result.channel;
+    return Response.json({ readPosition, lastPosition, unread });
   },
 );

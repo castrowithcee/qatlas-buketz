@@ -16,6 +16,7 @@ import {
   inviteToChatChannel,
   joinChatChannel,
   leaveChatChannel,
+  readChatChannel,
   removeFromChatChannel,
   writeChatMessage,
   type ChatChannelKind,
@@ -66,6 +67,7 @@ type StreamEvent = {
     channelId?: string;
     changesCursor?: string;
     message?: Message | null;
+    readPosition?: number;
   };
 };
 type Stream = {
@@ -310,6 +312,65 @@ describe("messages in the stream of the changes", () => {
         events.slice(before[i]).filter(({ event }) => event !== "cursor"),
       ).toEqual([]),
     );
+  });
+
+  it("tells the other streams of an account where it has read, and nobody else", async () => {
+    const channel = await filled("private", "ben");
+    const other = await filled("open", "ben");
+    await write("anna", channel, "eins");
+    const last = await write("anna", channel, "zwei");
+    const own = [await open("ben"), await open("ben")];
+    const others = [
+      await open("anna"),
+      await open("owner"),
+      await open({ Authorization: `Bearer ${token.token}` }),
+    ];
+    const reads = ({ events }: Stream) =>
+      events.filter(({ event }) => event === "chat_read");
+    await readChatChannel(as("ben"), ws.own, channel, 1);
+    for (const stream of own) await until(() => reads(stream).length === 1);
+    // Reading less again is no news.
+    await readChatChannel(as("ben"), ws.own, channel, 1);
+    await readChatChannel(as("ben"), ws.own, channel, last.position);
+    for (const stream of own) {
+      await until(() => reads(stream).length === 2);
+      expect(reads(stream)).toEqual(
+        [
+          [1, 1],
+          [2, 0],
+        ].map(([readPosition, unread]) => ({
+          event: "chat_read",
+          data: { channelId: channel, readPosition, lastPosition: 2, unread },
+        })),
+      );
+    }
+    // The token is one of anna, who reads as well.
+    await readChatChannel(as("anna"), ws.own, channel, 2);
+    await until(() => reads(others[0]!).length === 1);
+    await write("ben", other, "danach");
+    await sees(others[0]!, other, "danach");
+    await sees(others[1]!, other, "a hint");
+    expect(reads(others[0]!)[0]!.data.channelId).toBe(channel);
+    for (const stream of others.slice(1)) expect(reads(stream)).toEqual([]);
+    for (const stream of own) expect(reads(stream)).toHaveLength(2);
+  });
+
+  it("tells nothing of it after leaving, or in another workspace", async () => {
+    const channel = await filled("open", "ben");
+    const left = await filled("private", "ben");
+    for (const at of [channel, left]) await write("anna", at, "eins");
+    const ben = await open("ben");
+    await leaveChatChannel(as("ben"), ws.own, left);
+    // As if both had happened at once.
+    admin(`NOTIFY buketz_chat_reads, '${ids.ben} ${left}';
+NOTIFY buketz_chat_reads, '${ids.ben} ${randomUUID()}';`);
+    await readChatChannel(as("ben"), ws.own, channel, 1);
+    await until(() => ben.events.some(({ event }) => event === "chat_read"));
+    expect(
+      ben.events
+        .filter(({ event }) => event === "chat_read")
+        .map(({ data }) => data.channelId),
+    ).toEqual([channel]);
   });
 
   it("ends with being in the channel, while the stream is open", async () => {

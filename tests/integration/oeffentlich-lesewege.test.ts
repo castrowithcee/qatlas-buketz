@@ -1004,6 +1004,12 @@ describe("without an account", () => {
           : [page.shared];
       case "fileId":
         return [file.plan];
+      case "channelId":
+        return [
+          sql(
+            `SELECT id FROM app.chat_channel WHERE workspace_id = '${ws.own}' AND is_general`,
+          ),
+        ];
       case "bereich":
         return ["synonyme"];
       case "teile":
