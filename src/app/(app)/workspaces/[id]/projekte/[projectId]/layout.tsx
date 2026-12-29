@@ -2,6 +2,7 @@ import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
 import { loadPersonalPlace } from "@/app/_ui/personal-place";
 import { pageCreation } from "@/app/_ui/place-pages";
+import { ShortIdProject } from "@/app/_ui/short-id";
 import { TabNav } from "@/app/_ui/tab-nav";
 import { projectPath } from "@/lib/auth/routes";
 import { ownProjects } from "../../../../own-workspaces";
@@ -50,53 +51,55 @@ export default async function ProjectLayout({
         inPersonalArea: areaId !== null,
       }}
     >
-      <PlacePage
-        header={
-          <ProjectHeader
-            workspaceId={id}
-            project={{
-              id: projectId,
-              name: project.name,
-              version: project.version,
-              archived: project.archived,
-            }}
-            // Who may see the sharing setting manages the project.
-            canManage={project.sharing !== null}
-            canAddPages={pages?.canCreate ?? false}
-            personal={personal}
-            quickAdd={
-              loaded?.quickAdd && !project.archived
-                ? {
-                    options: loaded.quickAdd,
-                    sections: loaded.source.sections,
-                  }
-                : null
-            }
-          />
-        }
-        tabs={
-          <TabNav
-            label="Projektbereiche"
-            className="px-4 md:px-6"
-            items={PROJECT_AREAS.map(({ title, path, icon }) => ({
-              title,
-              icon,
-              href: path(id, projectId),
-            }))}
-          />
-        }
-      >
-        {children}
-      </PlacePage>
-      <TaskPane
-        projectHref={projectPath(id, projectId)}
-        id={projectId}
-        name={project.name}
-        color={project.color}
-      >
-        {task}
-      </TaskPane>
-      <UndoNotice projectId={projectId} />
+      <ShortIdProject hidden={project.hidesShortIds}>
+        <PlacePage
+          header={
+            <ProjectHeader
+              workspaceId={id}
+              project={{
+                id: projectId,
+                name: project.name,
+                version: project.version,
+                archived: project.archived,
+              }}
+              // Who may see the sharing setting manages the project.
+              canManage={project.sharing !== null}
+              canAddPages={pages?.canCreate ?? false}
+              personal={personal}
+              quickAdd={
+                loaded?.quickAdd && !project.archived
+                  ? {
+                      options: loaded.quickAdd,
+                      sections: loaded.source.sections,
+                    }
+                  : null
+              }
+            />
+          }
+          tabs={
+            <TabNav
+              label="Projektbereiche"
+              className="px-4 md:px-6"
+              items={PROJECT_AREAS.map(({ title, path, icon }) => ({
+                title,
+                icon,
+                href: path(id, projectId),
+              }))}
+            />
+          }
+        >
+          {children}
+        </PlacePage>
+        <TaskPane
+          projectHref={projectPath(id, projectId)}
+          id={projectId}
+          name={project.name}
+          color={project.color}
+        >
+          {task}
+        </TaskPane>
+        <UndoNotice projectId={projectId} />
+      </ShortIdProject>
     </LivePlace>
   );
 }

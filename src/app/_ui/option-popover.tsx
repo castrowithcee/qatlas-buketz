@@ -1,32 +1,14 @@
 "use client";
 
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type SyntheticEvent,
-} from "react";
-import { menuBox } from "./menu";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { findOptions, SEARCH_CLASS, SEARCH_FROM, type Option } from "./option";
-import { placeByRoom, seenArea } from "./place-box";
-import { PullHandle, usePullDown } from "./pull-down";
-import { PHONE } from "./touch";
+import { placeByRoom } from "./place-box";
+import { PopoverBox, type Anchor } from "./popover-box";
+import { loadedOnce } from "./use-loaded";
 
-let list: typeof import("./option-list") | undefined;
-const loadList = async () => {
-  list = await import("./option-list");
-};
+const useList = loadedOnce(() => import("./option-list"));
 
-const stop = (event: SyntheticEvent) => event.stopPropagation();
-
-/**
- * A list to choose from, beside `anchor` or on a phone as a sheet at the bottom. Render it only while it is open, next
- * to what opens it and not in a portal: a modal dialog around it would make it unusable there. From nine entries on it
- * has a search with the focus.
- */
+/** A list to choose from, in a `PopoverBox`. From nine entries on it has a search with the focus. */
 export function OptionPopover({
   id,
   label,
@@ -48,7 +30,7 @@ export function OptionPopover({
   multiple?: boolean;
   /** What the search starts with. */
   typed?: string;
-  anchor: () => { left: number; right: number; top: number; bottom: number };
+  anchor: () => Anchor;
   /** The list is closed by then, unless several can be chosen. */
   onPick: (id: string) => void;
   /** It has to be taken away now, and the focus has to go somewhere unless it is elsewhere already. */
@@ -56,30 +38,17 @@ export function OptionPopover({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(typed);
-  const [state, setState] = useState(list ? "ready" : "loading");
+  const { state, part: loaded } = useList();
   const [hasSearch] = useState(options.length >= SEARCH_FROM);
   /** Whether the arrows went to an entry since the last letter. */
   const hasMoved = useRef(false);
   /** Pressed before there was a list. */
   const early = useRef<string[]>([]);
   const shown = hasSearch ? findOptions(options, query) : options;
-  const loaded = state === "ready" ? list : undefined;
   const isLong = loaded?.isLong(options);
 
-  const place = useEffectEvent(() => {
-    const element = box.current!;
+  function arrange(element: HTMLElement, beside: Anchor) {
     const { style } = element;
-    if (window.matchMedia(PHONE).matches) {
-      const { top, height } = seenArea();
-      style.left = style.right = style.top = style.minWidth = "";
-      // Above an on-screen keyboard.
-      style.bottom = `${Math.max(0, window.innerHeight - top - height)}px`;
-      style.maxHeight = `${0.85 * height}px`;
-      // While searching, it stays as high as it is with all of them.
-      style.height = hasSearch ? style.maxHeight : "";
-      return;
-    }
-    const beside = anchor();
     const width = beside.right - beside.left;
     const root = getComputedStyle(document.documentElement);
     const rem = parseFloat(root.fontSize);
@@ -97,38 +66,13 @@ export function OptionPopover({
     });
     style.maxHeight = `${Math.min(most, room)}px`;
     style.height = hasSearch ? `${height}px` : "";
-  });
-  useEffect(() => {
-    if (state === "loading") {
-      loadList().then(
-        () => setState("ready"),
-        () => setState("failed"),
-      );
-    }
-  }, [state]);
-  useLayoutEffect(() => {
-    const element = box.current!;
-    element.showPopover();
-    place();
-    const search = element.querySelector("input");
-    (search ?? element).focus({ preventScroll: true });
-  }, [state]);
+  }
   useEffect(() => {
     if (state !== "ready") return;
     const keys = early.current;
     early.current = [];
     if (keys.length > 0) void replay(box.current!, keys);
   }, [state]);
-  useEffect(() => {
-    const again = () => place();
-    window.addEventListener("resize", again);
-    window.visualViewport?.addEventListener("resize", again);
-    return () => {
-      window.removeEventListener("resize", again);
-      window.visualViewport?.removeEventListener("resize", again);
-    };
-  }, []);
-  usePullDown(box, onClose, PHONE);
 
   function pick(option: string) {
     // First, so that what follows from the choice finds the focus where it was before.
@@ -166,46 +110,24 @@ export function OptionPopover({
   }
 
   return (
-    <div
-      ref={box}
+    <PopoverBox
+      box={box}
       id={id}
-      popover="auto"
-      tabIndex={-1}
+      label={label}
+      state={state}
+      // While searching, it stays as high as it is with all of them.
+      isSteady={hasSearch}
+      anchor={anchor}
+      arrange={arrange}
+      focus={(box) =>
+        (box.querySelector("input") ?? box).focus({ preventScroll: true })
+      }
       onKeyDownCapture={onKeyDownCapture}
-      // The keys and the search belong to the list and not to a form or table around it.
-      onKeyDown={(event) => {
-        // The focus goes back first, and from there on to the next one.
-        if (event.key === "Tab") onClose();
-        else event.stopPropagation();
-      }}
-      onInput={stop}
-      onChange={stop}
-      onClick={(event) => {
-        event.stopPropagation();
-        // The backdrop of a popover lets taps through to the page, so ::after covers it.
-        const element = box.current!;
-        if (
-          event.target === element &&
-          event.clientY < element.getBoundingClientRect().top
-        ) {
-          onClose();
-        }
-      }}
-      // React hands them on to a popover around this one.
-      onBeforeToggle={stop}
-      onToggle={(event) => {
-        event.stopPropagation();
-        if (event.newState === "closed") onClose();
-      }}
-      className={`${menuBox} flex-col overflow-hidden outline-none open:flex ${isLong ? "md:w-[18.125rem]" : ""}`}
+      // The focus goes back first, and from there on to the next one.
+      onTab={onClose}
+      onClose={onClose}
+      className={`overflow-hidden ${isLong ? "md:w-[18.125rem]" : ""}`}
     >
-      <PullHandle className="absolute top-1.5 left-1/2 -translate-x-1/2 md:hidden" />
-      <p
-        aria-hidden="true"
-        className="text-faint shrink-0 px-3 pt-2.5 pb-1.5 text-sm md:hidden"
-      >
-        {label}
-      </p>
       {loaded ? (
         <loaded.OptionList
           label={label}
@@ -243,7 +165,7 @@ export function OptionPopover({
           </p>
         </>
       )}
-    </div>
+    </PopoverBox>
   );
 }
 

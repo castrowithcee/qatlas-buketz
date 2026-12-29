@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import type { TaskPlace } from "../aufgaben/place";
 import {
@@ -393,7 +394,7 @@ describe("moving a bar", () => {
         "Abhängige Aufgaben: immer mit gleichem Abstand verschieben. Einstellbar unter „Anzeige“.",
       ),
     ).toBeTruthy();
-    const begin = sheet.getByLabelText<HTMLInputElement>("Beginn: Datum");
+    const begin = dateInputOf(sheet.getByLabelText("Beginn: Datum"));
     expect(begin.value).toBe("2026-12-23");
     fireEvent.change(begin, { target: { value: "2026-12-21" } });
     const save = () =>

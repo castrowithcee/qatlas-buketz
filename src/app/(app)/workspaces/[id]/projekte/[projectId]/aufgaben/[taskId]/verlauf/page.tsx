@@ -43,13 +43,13 @@ export default async function TaskHistoryPage({
 }) {
   const { id: workspaceId, projectId, taskId } = await params;
   const query = await searchParams;
-  const { actor } = await requireProject(workspaceId, projectId);
+  const { actor, project } = await requireProject(workspaceId, projectId);
   const found = await taskWithHistory(actor, workspaceId, projectId, taskId);
   if (!found) notFound();
   const { task, canEdit } = found;
   const filter = filterOf(query, KINDS);
   const [first, options, now] = await Promise.all([
-    taskHistory(actor, task.id, filter, null),
+    taskHistory(actor, task.id, filter, null, !project.hidesShortIds),
     versionOptions(actor, task.id, null),
     currentText(actor, task.id),
   ]);
@@ -85,7 +85,12 @@ export default async function TaskHistoryPage({
       className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)]"
     >
       <HistoryView
-        object={{ href, name: task.title, icon: "tasks" }}
+        object={{
+          href,
+          name: task.title,
+          shortId: task.shortId,
+          icon: "tasks",
+        }}
         path={historyPath(href)}
         query={query}
         kinds={KINDS}

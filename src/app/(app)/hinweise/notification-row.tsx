@@ -6,6 +6,7 @@ import type { RefObject } from "react";
 import { actorLabel, Avatar } from "@/app/_ui/actor";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { ShortId } from "@/app/_ui/short-id";
 import { RowSwipe } from "@/app/_ui/swipe-row";
 import { InlineSign, Named } from "@/app/_ui/symbol";
 import { offerUndo } from "@/app/_ui/undo";
@@ -158,6 +159,7 @@ export function NotificationRow({
             {!item.page && !item.project && item.projectId && (
               <InlineSign kind="project" id={item.projectId} />
             )}
+            <ShortId id={item.taskShortId} />
             {item.text}
             {unread && <span className="sr-only">, ungelesen</span>}
           </Link>
@@ -178,7 +180,10 @@ export function NotificationRow({
             </summary>
             <ul className="text-muted flex flex-col gap-1 pl-4">
               {item.parts.map((part) => (
-                <li key={part}>{part}</li>
+                <li key={`${part.shortId} ${part.text}`}>
+                  <ShortId id={part.shortId} />
+                  {part.text}
+                </li>
               ))}
             </ul>
           </details>

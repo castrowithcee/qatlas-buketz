@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 import type { AppPerson, FormField } from "@/lib/apps";
 import { TRAP_FIELD } from "@/lib/bot-protection/challenge";
 import { waitText } from "@/lib/rate-limit/wait";
+import { isUnreadable } from "../carrier";
 import { FieldInput } from "../field-input";
 import { readFieldValue } from "../field-value";
 import { valueReason } from "../value-reason";
@@ -81,8 +82,7 @@ export function useFormInputs(
       const found: Record<string, string> = {};
       for (const { fieldId, type, required } of fields) {
         const input = inputOf<HTMLInputElement>(fieldId, "input");
-        // The browser tells an empty value for what it cannot read.
-        if (input?.validity?.badInput || input?.validity?.typeMismatch) {
+        if (isUnreadable(input) || input?.validity?.typeMismatch) {
           found[fieldId] = valueReason(type, ["?"]);
         } else if (required && (texts[fieldId] ?? []).join("").trim() === "") {
           found[fieldId] = valueReason(type);

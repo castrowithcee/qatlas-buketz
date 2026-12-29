@@ -14,7 +14,7 @@ import {
 import { listTargets, type Target } from "@/lib/pages/collab/targets";
 import { sortedJson } from "@/lib/pages/format/canonical";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
-import type { TitleKind } from "@/lib/pages/format/write-inline";
+import type { ObjectKind } from "@/lib/pages/format/write-inline";
 import { locateOwnPlace } from "@/lib/personal/export";
 import type { ExportScope } from "@/lib/places/private";
 import { getSymbolForExport } from "@/lib/symbols/export";
@@ -214,7 +214,7 @@ async function* entries(
     const shown = new Map<
       string,
       {
-        kind: TitleKind;
+        kind: ObjectKind;
         id: string;
         title: string | null;
         href?: string;
@@ -226,7 +226,7 @@ async function* entries(
     const pictures = new Map<string, Buffer>();
     let pictureBytes = 0;
     const scans: { id: string; state: Listed["scanStatus"] }[] = [];
-    const name = (kind: TitleKind, target: string): string => {
+    const name = (kind: ObjectKind, target: string): string => {
       const key = target.toLowerCase();
       let title = titles.get(`${kind} ${key}`) ?? null;
       let result: string;

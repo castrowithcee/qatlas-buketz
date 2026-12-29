@@ -73,7 +73,7 @@ export type ExportedPage = {
   /** Deprecated, see page-types.ts. */
   type: string;
   protection: PageProtection;
-  links: Omit<Link, "title">[];
+  links: Omit<Link, "title" | "shortId">[];
   /** Number of further ones. */
   hiddenLinks: number;
   createdOn: string;

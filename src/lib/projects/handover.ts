@@ -21,6 +21,7 @@ import {
 } from "@/lib/places/handover";
 import type { PlaceReader } from "@/lib/places/target";
 import { selectPlaceShares, type EndingShares } from "@/lib/shares/ending";
+import { shortIdSql } from "@/lib/tasks/short-id";
 
 /**
  * Handing over own projects to the team, for good: they leave the personal area and are projects of the
@@ -57,7 +58,7 @@ export type HandoverPreview =
         /** Who has a task in another personal area alone, as far as the actor sees that one. */
         losingReaders: PlaceReader[];
         /** Tasks of the team that the actor may not share: they leave the projects. */
-        leaving: { id: string; title: string }[];
+        leaving: { id: string; shortId: string; title: string }[];
         /** How many more leave, which the actor does not see. */
         leavingHidden: number;
         /** Whether a task belongs to nobody then, because its assignee may not edit it any more. */
@@ -101,8 +102,12 @@ async function selectTaskConsequences(client: PoolClient, plan: HandoverPlan) {
     values,
   );
   // Without a title for a task that the actor does not see.
-  const leaving = await client.query<{ id: string; title: string | null }>(
-    `SELECT l.id, t.title
+  const leaving = await client.query<{
+    id: string;
+    shortId: string;
+    title: string | null;
+  }>(
+    `SELECT l.id, ${shortIdSql("t.id")} AS "shortId", t.title
        FROM (SELECT DISTINCT h.task_id AS id FROM app.handover_tasks($1::uuid[]) h WHERE NOT h.stays) l
        LEFT JOIN task t ON t.id = l.id AND t.deleted_at IS NULL
       ORDER BY lower(t.title), l.id`,
@@ -112,8 +117,8 @@ async function selectTaskConsequences(client: PoolClient, plan: HandoverPlan) {
     `SELECT app.handover_releases($4::uuid[], ${CHOICE_SQL}) AS releases`,
     values,
   );
-  const shown = leaving.rows.flatMap(({ id, title }) =>
-    title === null ? [] : [{ id, title }],
+  const shown = leaving.rows.flatMap(({ id, shortId, title }) =>
+    title === null ? [] : [{ id, shortId, title }],
   );
   return {
     newReaders: toReaders(people.rows.filter(({ gains }) => gains)),

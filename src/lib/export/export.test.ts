@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertCsv } from "../import/columns";
+import { analyzeCsv, convertCsv } from "../import/columns";
 import { openCsv } from "../import/csv";
 import { pageFile } from "./frontmatter";
 import { safeBaseName, uniqueNames } from "./names";
@@ -68,6 +68,7 @@ describe("the CSV", () => {
   };
   const task: ExportedTask = {
     id: "t1",
+    shortId: "WEB-1",
     title: '=HYPERLINK("x")',
     description: 'Zeile\n- Punkt\n\t"zwei"; =3',
     status: "s",
@@ -91,6 +92,7 @@ describe("the CSV", () => {
       const root: ExportedTask = {
         ...task,
         id: "t0",
+        shortId: "WEB-2",
         parent: null,
         blockedBy: [],
       };
@@ -101,6 +103,12 @@ describe("the CSV", () => {
       ].join("");
       const { header } = openCsv(text, delimiter);
       const column = (name: string) => header.indexOf(name) + 1;
+      // Behind all others, and nothing the import takes for an id.
+      expect(header.at(-1)).toBe("Kurz-ID");
+      expect(analyzeCsv(text, delimiter).columns.at(-1)).toMatchObject({
+        examples: ["WEB-2", "WEB-1"],
+        suggestion: null,
+      });
       const { file, csv } = convertCsv(
         text,
         {

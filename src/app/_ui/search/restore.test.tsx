@@ -56,6 +56,7 @@ const hit = (
 ): ShownHit => ({
   kind: "task",
   id: title,
+  shortId: null,
   title,
   titleMatches: [],
   symbol: null,

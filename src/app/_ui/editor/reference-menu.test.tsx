@@ -36,6 +36,7 @@ const hit = (title: string, more: Partial<TargetHit> = {}): TargetHit => ({
   kind: "task",
   id: `id-${title}`,
   title,
+  shortId: "WEB-1",
   symbol: null,
   place: "Offen",
   restricted: false,

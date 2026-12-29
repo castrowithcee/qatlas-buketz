@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
+import { ShortId } from "@/app/_ui/short-id";
 import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
 import type { ListTask } from "../aufgaben/list-data";
@@ -51,6 +52,7 @@ export function TaskCard({
         href={taskPath(workspaceId, projectIdOf(place, task), task.id)}
         className="flex min-w-0 flex-1 flex-col gap-2 px-3 py-2.5"
       >
+        <ShortId id={task.shortId} className="-mb-1.5 block" />
         <span
           className={`font-[550] break-words ${canEdit ? "pe-7 pointer-coarse:pe-9" : ""}`}
         >

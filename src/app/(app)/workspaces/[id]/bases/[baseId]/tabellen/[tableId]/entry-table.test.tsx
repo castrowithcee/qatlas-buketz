@@ -126,7 +126,9 @@ describe("a value", () => {
     const id = `e:${type}`;
     expect(cell(id).textContent).toBe(text);
     fireEvent.click(cell(id));
-    expect(document.activeElement).toBe(input());
+    expect(document.activeElement).toBe(
+      editor().querySelector("button[role=combobox]") ?? input(),
+    );
     expect(input().value).toBe(String(value));
     fireEvent.keyDown(input(), { key: "x" });
     fireEvent.change(input(), { target: { value: next } });

@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import type { OverviewProject, ProjectMilestone } from "@/lib/projects";
 import { setProjectPeriodAction } from "../actions";
@@ -256,7 +257,7 @@ describe("changing when a project begins and ends", () => {
     );
     const sheet = await screen.findByRole("dialog");
     const enter = (label: string, value: string) =>
-      fireEvent.change(within(sheet).getByLabelText(label), {
+      fireEvent.change(dateInputOf(within(sheet).getByLabelText(label)), {
         target: { value },
       });
     const save = () =>

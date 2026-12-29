@@ -44,6 +44,7 @@ export class PageTitles {
   readonly href = (kind: TitleKind, id: string) => this.of(kind, id)?.href;
   readonly symbol = (kind: TitleKind, id: string) => this.of(kind, id)?.symbol;
   readonly fileUrl = (id: string) => this.of("file", id)?.content;
+  readonly shortId = (shortId: string) => this.of("short_id", shortId);
   readonly picture = (id: string) => this.of("board", id)?.picture;
 
   /** Asks anew with the next `find`, such as for a file that may have been released meanwhile or a board that has changed. */

@@ -48,6 +48,7 @@ export function getPagesShowingBase(
         ...row,
         symbol: pageSymbol(row.symbol),
         kind: "page",
+        shortId: null,
         manual: false,
         named: { in: "other", heading: null },
         picture: null,

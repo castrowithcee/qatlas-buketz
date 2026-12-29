@@ -7,6 +7,7 @@ import type { TaskDate } from "../tasks/rules";
 
 export type ExportedTask = {
   id: string;
+  shortId: string;
   title: string;
   description: string;
   status: string;
@@ -44,12 +45,13 @@ const BEFORE = [
   "Hauptaufgabe",
   "Blockiert von",
 ];
-// The import leaves these out: what they name cannot be in the file.
+// The import leaves these out: what they name cannot be in the file, and a task gets a short id of its own there.
 const AFTER = [
   "Hauptaufgabe außerhalb",
   "Blockiert von außerhalb",
   "Verborgene Hauptaufgabe",
   "Verborgene Abhängigkeiten",
+  "Kurz-ID",
 ];
 
 /** Every cell is quoted, so that no spreadsheet splits one. */
@@ -124,6 +126,7 @@ export function csvRow(
       task.hiddenDependencies.blockedBy
         ? String(task.hiddenDependencies.blockedBy)
         : "",
+      task.shortId,
     ],
     delimiter,
   );

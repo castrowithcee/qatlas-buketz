@@ -8,6 +8,7 @@ const BERLIN = "Europe/Berlin";
 const others = (...ids: string[]) =>
   ids.map((id) => ({
     id,
+    shortId: `GAN-${id}`,
     title: `Titel ${id}`,
     statusCategory: "open" as const,
   }));

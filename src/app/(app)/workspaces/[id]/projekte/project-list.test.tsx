@@ -95,6 +95,8 @@ const project = (over: Partial<OverviewProject> = {}): OverviewProject => ({
   workspaceId: "w",
   personalAreaId: null,
   name: "Relaunch",
+  code: "REL",
+  hidesShortIds: false,
   archived: false,
   customFields: {},
   sharing: "editors",

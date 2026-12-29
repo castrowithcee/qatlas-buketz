@@ -15,6 +15,7 @@ const deadlines = (titles: string[]): Notification => ({
   personalId: null,
   taskId: titles.length === 1 ? "t" : null,
   taskTitle: titles.length === 1 ? titles[0]! : null,
+  taskShortId: null,
   pageId: null,
   pageTitle: null,
   baseEntryId: null,
@@ -24,7 +25,12 @@ const deadlines = (titles: string[]): Notification => ({
   baseName: null,
   commentId: null,
   blockId: null,
-  deadlines: titles.map((title) => ({ taskId: "t", title, kind: "tomorrow" })),
+  deadlines: titles.map((title) => ({
+    taskId: "t",
+    shortId: "WEB-1",
+    title,
+    kind: "tomorrow",
+  })),
   inspection: null,
   workspace: null,
   domain: null,
@@ -67,7 +73,10 @@ describe("a notification about deadlines", () => {
 
   it("unfolds the tasks and has nothing to watch", () => {
     const item = toItem(deadlines(["A", "B"]), "Europe/Berlin");
-    expect(item.parts).toEqual(["Morgen fällig: „A“", "Morgen fällig: „B“"]);
+    expect(item.parts).toEqual([
+      { shortId: "WEB-1", text: "Morgen fällig: „A“" },
+      { shortId: "WEB-1", text: "Morgen fällig: „B“" },
+    ]);
     expect(item.watch).toBeNull();
   });
 

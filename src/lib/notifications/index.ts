@@ -9,6 +9,7 @@ import {
   utcDate,
   type EntryActor,
 } from "@/lib/tasks/sql";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import { seesPastSql } from "@/lib/pages/read";
 import type { InspectionEventKind } from "@/lib/inspection/log";
 import type { InspectionRule } from "@/lib/inspection/rules";
@@ -60,6 +61,7 @@ export type Notification = {
   /** Without a task and a page it is about the project. */
   taskId: string | null;
   taskTitle: string | null;
+  taskShortId: string | null;
   pageId: string | null;
   pageTitle: string | null;
   /** Null, like the four below, unless it is about an entry of a base. */
@@ -77,7 +79,9 @@ export type Notification = {
    * Only of a deadline: the tasks the actor still sees, at most 100. count and events tell of these
    * alone. With a single one it is also in taskId.
    */
-  deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
+  deadlines:
+    | { taskId: string; shortId: string; title: string; kind: DeadlineKind }[]
+    | null;
   /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
   inspection: NotifiedInspection | null;
   /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
@@ -171,7 +175,8 @@ export function listNotifications(
               CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
               CASE WHEN pa.id IS NOT NULL THEN json_build_object('id', pa.id, 'name', pa.name, 'baseId', pa.base_id) END AS "publicApp",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
-              t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
+              t.id AS "taskId", t.title AS "taskTitle",
+              ${shortIdSql("t.id")} AS "taskShortId", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}' AS "baseEntryName",
               e.table_id AS "baseTableId", b.id AS "baseId", b.name AS "baseName",
               COALESCE(n.comment_id, n.base_comment_id) AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
@@ -201,7 +206,8 @@ export function listNotifications(
            SELECT count(DISTINCT x.id)::int AS tasks, min(x.id::text)::uuid AS first_task,
                   array_agg(DISTINCT CASE WHEN nt.kind = 'overdue' THEN 'deadline_overdue'
                                           ELSE 'deadline_near' END) AS events,
-                  to_json((array_agg(json_build_object('taskId', x.id, 'title', x.title, 'kind', nt.kind)
+                  to_json((array_agg(json_build_object('taskId', x.id, 'shortId', ${shortIdSql("x.id")},
+                                                       'title', x.title, 'kind', nt.kind)
                                      ORDER BY x.title, x.id))[1:100]) AS deadlines
              FROM notification_task nt JOIN task x ON x.id = nt.task_id AND x.deleted_at IS NULL
             WHERE nt.notification_id = n.id

@@ -25,7 +25,13 @@ import {
   type StateFailure,
 } from "./source";
 import { readState } from "./state";
-import { keyOf, listLinkAddresses, listTargets, type Target } from "./targets";
+import {
+  keyOf,
+  listLinkAddresses,
+  listShortIds,
+  listTargets,
+  type Target,
+} from "./targets";
 
 /** The JSON of a page as a version keeps it. */
 export type StoredPage = { json: string };
@@ -41,6 +47,8 @@ export type OpenResult =
       targets: Target[];
       /** Foreign addresses whose stored previews HTML shows. */
       links: string[];
+      /** What embedded HTML shows as a link where the reader sees the task. */
+      shortIds: Target[];
     }
   | Failure<StateFailure | { code: "unknown_section" }>;
 
@@ -100,6 +108,7 @@ export function openPage({ section, ...source }: OpenInput): OpenResult {
       page: encode(JSON.stringify(page)),
       targets: listTargets(page.content ?? []),
       links: listLinkAddresses(page.content ?? []),
+      shortIds: listShortIds(page.content ?? []),
     };
   });
 }
@@ -161,6 +170,10 @@ export function renderPage({
       scans: (id: string) => states.get(id),
       statuses: (id: string) => find("task", id)?.status,
       statusLooks: (id: string) => find("task", id),
+      shortIds:
+        embedded && !publishedFor
+          ? (id: string) => find("short_id", id)
+          : undefined,
       places: (kind: TitleKind, id: string) => find(kind, id)?.place,
       symbols: embedded
         ? (kind: TitleKind, id: string) => find(kind, id)?.symbol

@@ -166,6 +166,11 @@ export const ownWorkspaces = cache(async () => {
             personalPlaces.length > 0,
           personalPlaces,
           publicMarks: publicMarks ?? { teamspaces: [], pages: [] },
+          shortIdProjects: [
+            ...data.projects,
+            ...(inPersonal?.own ?? []),
+            ...(inPersonal?.shared ?? []),
+          ].map(({ code, hidesShortIds }) => ({ code, hidesShortIds })),
           ownPlaces: [
             ...(personal?.areas.filter(({ own }) => own) ?? []),
             ...(inPersonal?.own ?? []),

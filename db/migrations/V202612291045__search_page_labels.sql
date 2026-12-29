@@ -263,6 +263,9 @@ BEGIN
     filters := filters || format(' AND e.changed_at < %L::timestamp AT TIME ZONE ''UTC''',
                              (request ->> 'until')::date + 1);
   END IF;
+  IF request ? 'ids' THEN
+    filters := filters || format(' AND e.object_id = ANY (%L::uuid[])', app.search_ids(request -> 'ids'));
+  END IF;
   IF request ? 'kinds' AND request -> 'counts' IS DISTINCT FROM 'true' THEN
     filters := filters || format(' AND e.kind = ANY (%L::text[])',
                              ARRAY(SELECT jsonb_array_elements_text(request -> 'kinds')));

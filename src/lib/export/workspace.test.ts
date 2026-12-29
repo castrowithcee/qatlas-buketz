@@ -147,6 +147,7 @@ vi.mock("@/lib/fields", () => ({
 }));
 const task = (n: number, projects: string[]) => ({
   id: id(n),
+  shortId: `WEB-${n}`,
   title: `A${n}`,
   description: "",
   status: id(9),
@@ -455,6 +456,8 @@ const project = (n: number) => ({
   responsibleGroup: null,
   sharing: null,
   historyAccess: null,
+  code: "WEB",
+  hidesShortIds: false,
   customFields: { [id(6)]: person, [id(8)]: ["a"] },
 });
 vi.mock("@/lib/projects", () => ({

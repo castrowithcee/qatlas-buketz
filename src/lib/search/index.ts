@@ -1,10 +1,19 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { withSharedPages } from "@/lib/shares/access";
 import { selectSymbolsOf } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
-import { entryActor, type EntryActor, type ImportedAuthor } from "@/lib/tasks";
+import {
+  entryActor,
+  parseShortId,
+  selectByShortId,
+  selectShortIds,
+  withTrash,
+  type EntryActor,
+  type ImportedAuthor,
+} from "@/lib/tasks";
 import {
   instant,
   restorableDay,
@@ -21,8 +30,8 @@ import {
   type TextMatch,
 } from "./excerpt";
 import { SEARCH_KINDS, SEARCH_MAX_COUNT, type SearchKind } from "./kinds";
-import { parseSearch, type SearchNote } from "./language";
 import { searchedTypes, typeSql } from "@/lib/pages/page-types";
+import { parseSearch, type ParsedSearch, type SearchNote } from "./language";
 import { placeNameSql } from "./place-name";
 
 export * from "./choices";
@@ -78,7 +87,7 @@ export type SearchFilter = {
   /** An object is archived if every place where the actor sees it is. */
   archived?: boolean;
   titleOnly?: boolean;
-  /** Only these objects. Only in the trash. */
+  /** Only these objects. */
   ids?: string[];
 };
 
@@ -116,6 +125,8 @@ export type Deletion = {
 export type SearchHit = {
   kind: SearchKind;
   id: string;
+  /** Of a task, and of the task of a comment. Null for other kinds. */
+  shortId: string | null;
   /** Of the object it is a part of, where it has none itself, such as a comment. */
   title: string;
   titleMatches: TextMatch[];
@@ -196,7 +207,7 @@ type Found = {
 
 type Row = Omit<
   SearchHit,
-  "titleMatches" | "symbol" | "excerpt" | "deletion"
+  "shortId" | "titleMatches" | "symbol" | "excerpt" | "deletion"
 > & {
   deletion?: Deletion;
   ownTitle: boolean;
@@ -205,28 +216,24 @@ type Row = Omit<
   cutEnd: boolean;
 };
 
-/**
- * What matches the text (see language.ts) and the filter, by relevance: titles before texts, and
- * among equals what changed last. Without a text everything, what changed last first.
- */
-export function search(
-  actor: Actor,
+/** app.search and app.search_trash. A list that is left out asks for nothing, an empty one finds nothing. */
+async function ask(
+  client: PoolClient,
+  filter: SearchFilter,
   input: {
-    text: string;
-    filter: SearchFilter;
-    limit: number;
-    after: SearchCursor | null;
-    /** Whether to count the matches per kind. The same on every page, so the first is enough. */
+    groups: ParsedSearch["groups"];
     counts: boolean;
+    limit: number;
+    after?: SearchCursor | null;
   },
-): Promise<SearchPage> {
-  const parsed = parseSearch(input.text);
-  const { filter } = input;
+): Promise<Found> {
   const ids = (values: string[] | undefined) =>
     values?.filter((value) => UUID.test(value));
+  const types =
+    filter.pageType && (await searchedTypes(client, ids(filter.pageType)!));
   // What is undefined is left out of the JSON.
-  const request = {
-    groups: parsed.groups.length > 0 ? parsed.groups : undefined,
+  const request = JSON.stringify({
+    groups: input.groups.length > 0 ? input.groups : undefined,
     titleOnly: filter.titleOnly,
     workspaces: ids(filter.workspace),
     places: ids(filter.place ?? (filter.shared ? [] : undefined)),
@@ -239,24 +246,109 @@ export function search(
     from: filter.from,
     until: filter.until,
     archived: filter.archived,
+    ...types,
     ids: ids(filter.ids),
     counts: input.counts,
-    // One extra hit tells whether another page follows.
-    limit: input.limit + 1,
+    limit: input.limit,
     after: input.after ?? undefined,
-  };
+  });
+  const { rows } = await client.query<{ found: Found }>(
+    `SELECT app.${filter.deleted ? "search_trash" : "search"}($1::jsonb) AS found`,
+    [request],
+  );
+  return rows[0]!.found;
+}
+
+/** The score of a hit by its short id, which stands before all others. No text gives as much. */
+const BY_SHORT_ID = 2_147_483_647;
+
+/**
+ * The tasks that the text is a short id of and that pass the filters, whatever kinds these ask for. The index of the
+ * search knows no short ids, because who sees one depends on the project.
+ */
+async function findByShortId(
+  client: PoolClient,
+  text: string,
+  projectId: string | undefined,
+  filter: SearchFilter,
+): Promise<Found["hits"]> {
+  if (!parseShortId(text)) return [];
+  const { deleted } = filter;
+  const select = () => selectByShortId(client, [text], { projectId, deleted });
+  const found = deleted ? await withTrash(client, select) : await select();
+  const ids = found.get(text)?.map(({ taskId }) => taskId);
+  if (!ids) return [];
+  const { hits } = await ask(
+    client,
+    { ...filter, kind: ["task"], ids },
+    { groups: [], counts: false, limit: ids.length },
+  );
+  return hits.map((hit) => ({ ...hit, score: BY_SHORT_ID }));
+}
+
+/** Whether a hit by its short id is still to come after the cursor. */
+const isAhead = (
+  { at, id }: Found["hits"][number],
+  after: SearchCursor | null,
+) =>
+  !after ||
+  (after.score === BY_SHORT_ID &&
+    (at < after.at || (at === after.at && id < after.id)));
+
+/**
+ * What matches the text (see language.ts) and the filter, by relevance: the task whose short id the text is, then
+ * titles before texts, and among equals what changed last. Without a text everything, what changed last first.
+ */
+export function search(
+  actor: Actor,
+  input: {
+    text: string;
+    /**
+     * Where a number alone is a short id, as in the only place that the filter asks for. Leaves out nothing.
+     */
+    projectId?: string;
+    filter: SearchFilter;
+    limit: number;
+    after: SearchCursor | null;
+    /** Whether to count the matches per kind. The same on every page, so the first is enough. */
+    counts: boolean;
+  },
+): Promise<SearchPage> {
+  const parsed = parseSearch(input.text);
+  const { filter, limit, after, counts } = input;
+  const { groups } = parsed;
   return withActingAccount(actor, async (client) => {
-    const types =
-      filter.pageType && (await searchedTypes(client, ids(filter.pageType)!));
+    const named = await findByShortId(
+      client,
+      input.text,
+      filter.place?.length === 1 ? filter.place[0] : input.projectId,
+      filter,
+    );
+    const ids = named.map(({ id }) => id);
     const found = parsed.notes.includes("no_terms")
       ? { hits: [], counts: {}, marks: [], byText: false }
-      : (
-          await client.query<{ found: Found }>(
-            `SELECT app.${filter.deleted ? "search_trash" : "search"}($1::jsonb) AS found`,
-            [JSON.stringify({ ...request, ...types })],
-          )
-        ).rows[0]!.found;
-    const hits = found.hits.slice(0, input.limit);
+      : await ask(client, filter, {
+          groups,
+          counts,
+          // One extra hit tells whether another page follows. Those by their short id are taken out below.
+          limit: limit + 1 + ids.length,
+          after: after?.score === BY_SHORT_ID ? null : after,
+        });
+    if (counts && ids.length > 0) {
+      const alsoByText = await ask(
+        client,
+        { ...filter, kind: ["task"], ids },
+        { groups, counts: false, limit: ids.length },
+      );
+      found.counts.task =
+        (found.counts.task ?? 0) + ids.length - alsoByText.hits.length;
+    }
+    const wantsTasks = !filter.kind || filter.kind.includes("task");
+    const all = [
+      ...(wantsTasks ? named.filter((hit) => isAhead(hit, after)) : []),
+      ...found.hits.filter(({ id }) => !ids.includes(id)),
+    ];
+    const hits = all.slice(0, limit);
     const last = hits.at(-1);
     const pattern = matchPatterns(parsed, found.marks);
     const read = async (sql: string, of: Found["hits"]) =>
@@ -289,6 +381,14 @@ export function search(
     const rows = hits.flatMap(
       ({ kind, id }) => rowOf.get(`${kind} ${id}`) ?? [],
     );
+    const selectNames = () =>
+      selectShortIds(
+        client,
+        rows.flatMap((row) => taskOf(row) ?? []),
+      );
+    const shortIds = filter.deleted
+      ? await withTrash(client, selectNames)
+      : await selectNames();
     const symbolOf = await selectSymbolsOf(
       client,
       rows.filter(({ kind }) => WITH_SYMBOL.has(kind)).map(({ id }) => id),
@@ -297,6 +397,7 @@ export function search(
       items: rows.map(
         ({ ownTitle, part, cutStart, cutEnd, ...hit }): SearchHit => ({
           ...hit,
+          shortId: shortIds.get(taskOf(hit) ?? "") ?? null,
           symbol: symbolOf(hit.id),
           deletion: hit.deletion ?? null,
           titleMatches: ownTitle
@@ -310,7 +411,7 @@ export function search(
         }),
       ),
       next:
-        found.hits.length > input.limit && last
+        all.length > limit && last
           ? {
               score: last.score,
               at: last.at,
@@ -319,7 +420,7 @@ export function search(
               byText: found.byText,
             }
           : null,
-      counts: input.counts
+      counts: counts
         ? (Object.fromEntries(
             SEARCH_KINDS.map((kind) => {
               const count = found.counts[kind] ?? 0;
@@ -337,6 +438,10 @@ export function search(
     };
   });
 }
+
+/** The task that a hit is or belongs to. */
+const taskOf = ({ kind, id, parent }: Pick<Row, "kind" | "id" | "parent">) =>
+  kind === "task" ? id : kind === "comment" ? parent?.id : undefined;
 
 const WITH_SYMBOL = new Set<SearchKind>([
   "page",

@@ -725,7 +725,7 @@ describe("moving", () => {
       preview({ files: [used], teamspaceId: teamspace }),
     );
     expect(shown.usages).toEqual({
-      items: [{ kind: "page", id: open.id, title: "Offen" }],
+      items: [{ kind: "page", id: open.id, shortId: null, title: "Offen" }],
       total: 1,
       hidden: 1,
     });
