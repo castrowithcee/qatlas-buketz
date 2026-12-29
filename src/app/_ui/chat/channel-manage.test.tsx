@@ -185,6 +185,26 @@ describe("browsing the channels", () => {
     expect(screen.getByText("Du bist dabei")).toBeTruthy();
   });
 
+  it("never lists a direct conversation, also when something changed in it", async () => {
+    const server = fakeChat();
+    server.api.page.mockResolvedValue({ data: [], nextCursor: null });
+    await browse(server);
+    fireEvent.click(screen.getByRole("radio", { name: "Ausgeblendete" }));
+    await wait();
+    const direct = { kind: "direct", name: "Anna", hidden: true } as const;
+    server.api.channel.mockResolvedValue(channel(7, direct));
+    act(() =>
+      FakeSource.all.at(-1)!.send("change", {
+        ...{ type: "chat_channel_member", id: "k7", projectId: null },
+        kind: "upsert",
+      }),
+    );
+    await wait(1_000);
+    expect(server.api.channel).toHaveBeenCalledWith("k7");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.queryByText("Anna")).toBeNull();
+  });
+
   it("lists the deleted ones page by page and brings one back", async () => {
     const server = fakeChat();
     const gone = (i: number) => ({

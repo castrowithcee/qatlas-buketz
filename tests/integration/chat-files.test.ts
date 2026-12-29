@@ -380,6 +380,29 @@ describe("who reads a file", () => {
     expect((await contentOf(page.id, "cara")).status).toBe(200);
   });
 
+  it("is only the other one in a direct conversation", async () => {
+    const { id: at } = await ok<{ id: string }>(
+      send("PUT", `${V1}/chat-conversations/${ids.ben}`, "anna"),
+    );
+    const file = await upload(at);
+    await filesScanned(ws);
+    expect((await contentOf(file.id)).status).toBe(404);
+    const { id } = await ok<Message>(
+      write(at, "anna", { files: [file.id] }),
+      201,
+    );
+    expect((await read(at, id)).files).toMatchObject([{ id: file.id }]);
+    expect(await (await contentOf(file.id)).text()).toBe("Inhalt");
+    for (const who of [
+      "owner",
+      "cara",
+      "guest",
+      { token: tokens.anna.token },
+    ] as const) {
+      expect((await contentOf(file.id, who)).status).toBe(404);
+    }
+  });
+
   it("is nobody while the channel is in the trash", async () => {
     const at = await channel("open", "ben");
     const { file } = await sent(at);

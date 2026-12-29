@@ -556,8 +556,10 @@ BEGIN
   PERFORM 1 FROM app.workspace w
     WHERE w.id = (SELECT c.workspace_id FROM app.chat_channel c WHERE c.id = channel) FOR KEY SHARE;
   SELECT c.* INTO target FROM app.chat_channel c
-   WHERE c.id = channel AND c.deleted_at IS NOT NULL
-     AND (c.purge_started_at IS NOT NULL OR app.trash_until(c.workspace_id, c.deleted_at) <= now())
+   WHERE c.id = channel
+     AND CASE WHEN c.kind = 'direct' THEN c.id IN (SELECT app.abandoned_direct_chats())
+              ELSE c.deleted_at IS NOT NULL
+                AND (c.purge_started_at IS NOT NULL OR app.trash_until(c.workspace_id, c.deleted_at) <= now()) END
      FOR UPDATE;
   IF NOT FOUND THEN
     RETURN false;

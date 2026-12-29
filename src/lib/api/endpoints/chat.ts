@@ -39,12 +39,22 @@ const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
     "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either.",
 });
 
+const chatPersonSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z
+    .string()
+    .meta({ description: "A deleted account is called 'Gelöschtes Konto'." }),
+});
+
 export const chatChannelSchema = z.object({
   id: z.uuid(),
-  name: z.string().meta({ description: "Several channels may share one." }),
-  kind: z.enum([...CHAT_CHANNEL_KINDS, "place"]).meta({
+  name: z.string().meta({
     description:
-      "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either. place: the channel of a project or teamspace, for whoever sees that place.",
+      "Several channels may share one. A direct conversation has none of its own, it is called like the other person.",
+  }),
+  kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct"]).meta({
+    description:
+      "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either. place: the channel of a project or teamspace, for whoever sees that place. direct: a conversation between two people, which exists for nobody else.",
   }),
   general: z.boolean().meta({
     description:
@@ -63,28 +73,38 @@ export const chatChannelSchema = z.object({
     })
     .nullable()
     .meta({ description: "Whose channel it is. null for every other kind." }),
+  person: chatPersonSchema
+    .extend({
+      deleted: z.boolean().meta({ description: "The account is deleted." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "With whom the direct conversation is. null for every other kind.",
+    }),
   guests: z.boolean().nullable().meta({
     description:
       "Whether guests of the workspace read along, because they see the place. null for every other kind.",
   }),
   joined: z.boolean().meta({
     description:
-      "Whether the account is in it. In the channel of a place is everybody who sees the place.",
+      "Whether the account is in it. In the channel of a place is everybody who sees the place, in a direct conversation each of the two.",
   }),
   canWrite: z.boolean().meta({
     description:
-      "Whether the account may write in it now: it is in it, in the channel of a place it may also comment in the place, and nothing is archived.",
+      "Whether the account may write in it now: it is in it, in the channel of a place it may also comment in the place, in a direct conversation it can write to the other person, and nothing is archived.",
   }),
   canManage: z.boolean().meta({
     description:
-      "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place.",
+      "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place, a direct conversation nobody.",
   }),
   hidden: z.boolean().meta({
     description:
-      "The account has taken it out of its own list. What is unread there is still counted here, but belongs in no total. Only for the channel of a place.",
+      "The account has taken it out of its own list. What is unread there is still counted here, but belongs in no total. Only for the channel of a place, and for a direct conversation until the next message in it.",
   }),
   memberCount: z.int().nullable().meta({
-    description: "null for the channel of a place, which has no members.",
+    description:
+      "null for the channel of a place, which has no members, and for a direct conversation.",
   }),
   lastPosition: z.int().meta({
     description: "Position of the last message, 0 when there is none.",
@@ -120,6 +140,26 @@ export const chatChannelListQuerySchema = listQuery(
       "true: only the channels of places that the account has hidden. Default false.",
   }),
 });
+export const chatConversationSchema = chatChannelSchema.extend({
+  lastMessageAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC: when the last message was written, also a deleted one. null while there is none.",
+  }),
+});
+export const CHAT_CONVERSATION_CORE_FIELDS = [
+  "id",
+  "person",
+  "unread",
+  "lastMessageAt",
+];
+export const chatConversationListQuerySchema = listQuery(
+  Object.keys(chatConversationSchema.shape),
+  CHAT_CONVERSATION_CORE_FIELDS,
+);
+export const chatConversationParamsSchema = workspaceParamsSchema.extend({
+  accountId: z.uuid(),
+});
+
 /** The cursor of the channels and of their members. */
 export const chatCursorSchema = z.object({ name: z.string(), id: z.uuid() });
 
@@ -213,12 +253,6 @@ export const chatMemberParamsSchema = chatChannelParamsSchema.extend({
   accountId: z.uuid(),
 });
 
-const chatPersonSchema = z.object({
-  id: z.uuid().meta({ description: "Id of the account." }),
-  name: z
-    .string()
-    .meta({ description: "A deleted account is called 'Gelöschtes Konto'." }),
-});
 const reactionSchema = z.object({
   emoji: z.string(),
   count: z.int().meta({ description: "How many people reacted with it." }),
@@ -434,7 +468,7 @@ const threadReadSchema = z.object(readState);
 const channelOfMessage = z.object({
   id: z.uuid(),
   name: z.string(),
-  kind: z.enum([...CHAT_CHANNEL_KINDS, "place"]),
+  kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct"]),
   archived: z.boolean(),
 });
 export const chatThreadSchema = z.object({
@@ -456,6 +490,7 @@ export const chatThreadCursorSchema = z.object({
   key: microseconds,
   id: z.uuid(),
 });
+export const chatConversationCursorSchema = chatThreadCursorSchema;
 export const chatReadSchema = z.strictObject({
   position: z.int().min(0).meta({
     description:
@@ -567,9 +602,10 @@ export const chatTrashCursorSchema = z.object({
 const IN_PERSON =
   "Needs a session, a token answers 403 token_not_allowed: for tokens there is no chat.";
 const HIDDEN =
-  "A private channel that the account is not in answers 404 like one that does not exist.";
+  "A private channel that the account is not in and a direct conversation of others answer 404 like one that does not exist.";
 const MANAGED = "For whoever manages the channel.";
 
+const CONVERSATIONS = "/api/v1/workspaces/{workspaceId}/chat-conversations";
 const MEMBERS = `${CHANNEL}/members`;
 const MESSAGES = `${CHANNEL}/messages`;
 const MESSAGE = `${MESSAGES}/{messageId}`;
@@ -577,9 +613,10 @@ const REPLIES = `${MESSAGE}/replies`;
 const NO_THREAD =
   "The message is one of the channel: a reply has no thread and answers 404.";
 const IN_IT =
-  "The account has to be in the channel, and may comment in the place when it is that of one, otherwise 403. An archived channel answers 409.";
-/** Of what follows from the place. */
-const NOT_OF_PLACE = "The channel of a project or teamspace answers 409.";
+  "The account has to be in the channel, may comment in the place when it is that of one and can write to the other person in a direct conversation, otherwise 403. An archived channel answers 409.";
+/** Of what follows from the place or is between two people. */
+const NOT_FIXED =
+  "The channel of a project or teamspace and a direct conversation answer 409.";
 
 /** The calls for the channel of a place, which are the same for both kinds. */
 const placeChatEndpoints = (
@@ -612,7 +649,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: CHANNELS,
     summary: "The chat channels of a workspace",
-    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${IN_PERSON}`,
+    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Direct conversations have a list of their own. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${IN_PERSON}`,
     params: workspaceParamsSchema,
     query: chatChannelListQuerySchema,
     responses: {
@@ -643,7 +680,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: CHANNEL,
     summary: "Change a chat channel",
-    description: `${MANAGED} Renames, describes, archives or brings back from the archive. The channel of a project or teamspace is archived with its place alone, otherwise 409. Returns it with its new version. ${IN_PERSON}`,
+    description: `${MANAGED} Renames, describes, archives or brings back from the archive. The channel of a project or teamspace is archived with its place alone, otherwise 409, and a direct conversation always answers 409. Returns it with its new version. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatChannelChangeSchema,
     responses: { 200: chatChannelSchema },
@@ -654,7 +691,7 @@ export const chatEndpoints: Endpoint[] = [
     path: CHANNEL,
     right: "delete",
     summary: "Move a chat channel to the trash",
-    description: `${MANAGED} It is gone for everybody at once. Until its time in the trash is over whoever managed it can restore it, an open one also whoever may manage the settings of the workspace. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `${MANAGED} It is gone for everybody at once. Until its time in the trash is over whoever managed it can restore it, an open one also whoever may manage the settings of the workspace. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     responses: { 204: null },
     versioned: true,
@@ -687,7 +724,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${CHANNEL}/join`,
     summary: "Join a chat channel",
-    description: `For an open channel, for everybody in the workspace but its guests. An archived one answers 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `For an open channel, for everybody in the workspace but its guests. An archived one answers 409. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -696,7 +733,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${CHANNEL}/leave`,
     summary: "Leave a chat channel",
-    description: `When the last manager leaves a private channel, whoever has been in it longest manages it from then on. A private one that nobody is left in goes into the trash, where only the account finds it. The general channel answers 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `When the last manager leaves a private channel, whoever has been in it longest manages it from then on. A private one that nobody is left in goes into the trash, where only the account finds it. The general channel answers 409. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -705,7 +742,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MEMBERS,
     summary: "The members of a chat channel",
-    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. ${HIDDEN} ${IN_PERSON}`,
+    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. Neither has a direct conversation, which names the other person itself. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMemberListQuerySchema,
     responses: {
@@ -719,7 +756,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: MEMBERS,
     summary: "Invite somebody to a chat channel",
-    description: `The account of a member of the workspace, also of a guest, which is in the channel at once. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `The account of a member of the workspace, also of a guest, which is in the channel at once. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatMemberCreationSchema,
     responses: { 204: null },
@@ -729,7 +766,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },
@@ -748,7 +785,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${MEMBERS}/{accountId}`,
     summary: "Make a member a manager of a chat channel, or no longer",
-    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatMemberParamsSchema,
     body: chatMemberChangeSchema,
     responses: { 204: null },
@@ -758,7 +795,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "DELETE",
     path: `${MEMBERS}/{accountId}`,
     summary: "Remove a member from a chat channel",
-    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -886,12 +923,39 @@ export const chatEndpoints: Endpoint[] = [
   {
     method: "PUT",
     path: `${CHANNEL}/hidden`,
-    summary: "Hide the chat channel of a project or teamspace",
-    description: `Takes it out of the own list, or back into it with false. Personal: nobody else learns of it, and the account reads and writes there as before. It stays hidden whatever is written. The other streams of the account get chat_read. Every other channel answers 409, leave it instead. ${IN_PERSON}`,
+    summary:
+      "Hide the chat channel of a project or teamspace, or a direct conversation",
+    description: `Takes it out of the own list, or back into it with false. Personal: nobody else learns of it, and the account reads and writes there as before. The channel of a project or teamspace stays hidden whatever is written, a direct conversation is back with the next message, which no event tells apart from the message. The other streams of the account get chat_read. Every other channel answers 409, leave it instead. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatHiddenSchema,
     responses: { 204: null },
     errors: [409],
+  },
+  {
+    method: "GET",
+    path: CONVERSATIONS,
+    summary: "The direct conversations of the account",
+    description: `Conversations with one other person of the workspace, the one with the latest message first, paged with limit and cursor. Those without a message and those that the account has hidden are left out. They exist for nobody but the two, whatever else somebody may do in the workspace. Without fields only id, person, unread and lastMessageAt are returned. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    query: chatConversationListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(chatConversationSchema.partial()),
+        nextCursor,
+        unread: z.int().meta({
+          description:
+            "All unread messages in the direct conversations of the account, not only of this page, hidden ones left out.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "PUT",
+    path: `${CONVERSATIONS}/{accountId}`,
+    summary: "Open the direct conversation with somebody",
+    description: `Returns the one conversation with that person, a new one when there was none, and the answer does not tell which. Its id is that of a channel: messages, replies, reactions and reading work as in any channel, with nobody who could delete what somebody else wrote. The other person learns of it with the first message. A guest of the workspace writes only to people with whom it has a place or a channel in common at that moment, and only they write to it. Once the account can no longer write to the other person, because of that or because that person has left the workspace or is locked or deleted, the conversation stays readable and canWrite is false. 404 for everybody the account cannot write to, whatever the reason, unless there is a conversation it reads already. ${IN_PERSON}`,
+    params: chatConversationParamsSchema,
+    responses: { 200: chatConversationSchema },
   },
   ...placeChatEndpoints(
     "project",

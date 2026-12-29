@@ -6,7 +6,9 @@ import {
   holders,
   knownIn,
   seenPlaces,
+  seesAddresses,
   UUID,
+  writableIn,
   type Pool,
 } from "@/lib/people/scopes";
 import { foundSql, selectPeople, statement } from "@/lib/people/search";
@@ -73,6 +75,19 @@ const fitsPeople = (filter: SearchFilter) =>
     filter.ids,
   ].every((asked) => asked === undefined);
 
+type Input = {
+  text: string;
+  filter: SearchFilter;
+  /** 0 only counts. */
+  limit: number;
+  after?: PersonHitCursor | null;
+  counts: boolean;
+  /** Only those to whom the actor can write a direct message, so nobody for a token. */
+  writable?: boolean;
+  /** Also those of whom the text is a short form of the name, see matchSql. */
+  short?: boolean;
+};
+
 /** Whom the actor may know of in the workspace, with places only who has access to one of them, which it sees. */
 async function poolOf(
   client: PoolClient,
@@ -80,10 +95,16 @@ async function poolOf(
   workspaceId: string,
   places: Awaited<ReturnType<typeof seenPlaces>> | null,
   arg: Parameters<typeof knownIn>[3],
+  writable: boolean,
 ): Promise<Pool | null> {
   const here = places?.filter((place) => place.workspaceId === workspaceId);
   if (here?.length === 0) return null;
-  const known = await knownIn(client, actor, workspaceId, arg);
+  const known = writable
+    ? writableIn(actor, workspaceId, arg)
+    : await knownIn(client, actor, workspaceId, arg);
+  if (known && writable && (await seesAddresses(client, actor, workspaceId))) {
+    known.email = "all";
+  }
   if (!known || !here) return known;
   const { accounts, check } = holders(here, "project.view", arg);
   return {
@@ -99,16 +120,9 @@ async function poolOf(
  */
 export async function searchPeople(
   actor: Actor,
-  input: {
-    text: string;
-    filter: SearchFilter;
-    /** 0 only counts. */
-    limit: number;
-    after?: PersonHitCursor | null;
-    counts: boolean;
-  },
+  input: Input,
 ): Promise<PersonHits> {
-  const { filter, limit, after, counts } = input;
+  const { filter, limit, after, counts, writable = false } = input;
   const text = namesIn(input.text);
   if (text === null || !fitsPeople(filter)) return NONE;
   return withActingAccount(actor, async (client) => {
@@ -125,8 +139,16 @@ export async function searchPeople(
     const pools = new Map<string, Pool>();
     const parts: string[] = [];
     for (const { id } of workspaces) {
-      const pool = await poolOf(client, actor, id, places ?? null, arg);
+      const pool = await poolOf(
+        client,
+        actor,
+        id,
+        places ?? null,
+        arg,
+        writable,
+      );
       if (!pool) continue;
+      if (input.short) pool.short = true;
       pools.set(id, pool);
       const found = foundSql(pool, { text, nameOnly: filter.titleOnly }, arg);
       const max = pool.check ? MAX_CHECKED_COUNT : SEARCH_MAX_COUNT;

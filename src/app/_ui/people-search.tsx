@@ -185,7 +185,7 @@ export function usePeopleSearch(
       async () => {
         const scope = JSON.parse(key) as PeopleScope;
         const page = await start.current(scope, { text, recent });
-        if (!isStale) setLast({ ...page, key, text, recent });
+        if (!isStale) setLast({ recent, ...page, key, text });
       },
       text ? SEARCH_DELAY_MS : 0,
     );

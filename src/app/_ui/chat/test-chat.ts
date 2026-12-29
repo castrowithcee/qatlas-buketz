@@ -147,6 +147,7 @@ export function fakeChat(filled = 0) {
     description: "",
     archived: false,
     place: null,
+    person: null,
     guests: null,
     joined: true,
     canManage: false,
@@ -335,7 +336,23 @@ export function fakeChat(filled = 0) {
   }
 
   const api = {
-    channels: vi.fn(() => answer("channels", () => [channel()])),
+    channels: vi.fn(() =>
+      answer("channels", () => (about.kind === "direct" ? [] : [channel()])),
+    ),
+    conversations: vi.fn<ChatApi["conversations"]>(() =>
+      answer("conversations", () => {
+        const { unread } = state();
+        const isListed =
+          about.kind === "direct" && !about.hidden && inPlace(null).length > 0;
+        const lastMessageAt = inPlace(null).at(-1)?.createdAt ?? null;
+        return {
+          conversations: isListed ? [{ ...channel(), lastMessageAt }] : [],
+          hasMore: false,
+          unread: isListed ? unread : 0,
+        };
+      }),
+    ),
+    converse: vi.fn<ChatApi["converse"]>(() => answer("converse", channel)),
     channel: vi.fn(() => answer("channel", channel)),
     messages: vi.fn(
       (

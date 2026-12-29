@@ -20,7 +20,7 @@ export function problemText(error: ChatError | null): string {
     case 401:
       return "Du bist abgemeldet.";
     case 403:
-      return "Du bist nicht mehr in diesem Channel, oder dir fehlt das Recht dazu.";
+      return "Du kannst hier nicht mehr schreiben.";
     case 404:
       return "Das gibt es nicht mehr.";
     case 409:

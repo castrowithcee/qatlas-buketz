@@ -62,7 +62,12 @@ INSERT INTO app.file (id, workspace_id, channel_id, name, version) VALUES ('${id
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at) VALUES
   ('${id("chat file")}', '${ws}', 1, 'Vertraulich.pdf', 'application/pdf', 4, ${sha}, '${key("chat file")}', 'clean', now());
 INSERT INTO app.chat_message_file (file_id, channel_id, message_id, place) VALUES ('${id("chat file")}', '${id("channel")}', '${id("message")}', 1);
-UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');`;
+UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');
+INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${id("conversation")}', '${ws}', 'direct');
+INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id) VALUES
+  ('${id("conversation")}', '${ws}', '${owner}', '${member}'), ('${id("conversation")}', '${ws}', '${member}', '${owner}');
+INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES ('${id("direct message")}', '${id("conversation")}', 1, 1, '${member}', 'Hallo');
+UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${id("conversation")}';`;
 
   const places = `
 INSERT INTO app.project (id, workspace_id, name, lead_id) VALUES ('${id("project")}', '${ws}', 'Projekt', NULL), ('${id("trashed project")}', '${ws}', 'Im Papierkorb', NULL);

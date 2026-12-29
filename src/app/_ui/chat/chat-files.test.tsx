@@ -216,9 +216,17 @@ describe("attaching files", () => {
       "Dateien zum Anhängen",
     );
     const opened = vi.spyOn(input, "click");
-    fireEvent.keyDown(screen.getByRole("combobox", { hidden: true }), {
-      key: "Enter",
-    });
+    fireEvent.keyDown(
+      within(
+        screen.getByRole("dialog", {
+          name: "Anhängen oder verlinken",
+          hidden: true,
+        }),
+      ).getByRole("combobox", { hidden: true }),
+      {
+        key: "Enter",
+      },
+    );
     expect(opened).toHaveBeenCalledOnce();
     expect(screen.queryByRole("option", { hidden: true })).toBeNull();
 
@@ -229,9 +237,17 @@ describe("attaching files", () => {
       "Fotos anhängen",
       "Foto aufnehmen",
     ]);
-    fireEvent.change(screen.getByRole("combobox", { hidden: true }), {
-      target: { value: "Plan" },
-    });
+    fireEvent.change(
+      within(
+        screen.getByRole("dialog", {
+          name: "Anhängen oder verlinken",
+          hidden: true,
+        }),
+      ).getByRole("combobox", { hidden: true }),
+      {
+        target: { value: "Plan" },
+      },
+    );
     expect(screen.queryByRole("option", { hidden: true })).toBeNull();
   });
 
