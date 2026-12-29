@@ -4,6 +4,7 @@ import {
   type ChatApi,
   type ChatMessage,
   type ChatSaid,
+  type ChatThread,
 } from "./api";
 import { createLoop } from "./loop";
 import {
@@ -26,10 +27,12 @@ const HINT_MS = 300;
 type Loading = "idle" | "loading" | "failed";
 export type ConversationState = {
   /**
-   * gone: the channel does not exist for the account, or not any more. failed: nothing could be
-   * loaded yet, which it goes on trying.
+   * gone: the channel or thread does not exist for the account, or not any more. failed: nothing
+   * could be loaded yet, which it goes on trying.
    */
   status: "loading" | "ready" | "failed" | "gone";
+  /** Of a thread the message that it hangs on. Null for a channel, and until it is known. */
+  root: ChatMessage | null;
   /** The part that is held, the oldest first. */
   messages: ChatMessage[];
   /** Comes after the last message, so show it only atEnd. */
@@ -73,6 +76,15 @@ export type Conversation = Store<ConversationState> & {
   close: () => void;
 };
 
+/** A message is only held where it stands: in its channel or in its thread. */
+type Origin = {
+  threadId: string;
+  /** The message it hangs on, when it is known already. */
+  root: ChatMessage | null;
+  /** The server told how far it is read. */
+  onThread: (thread: ChatThread) => void;
+};
+
 /** What the stream and the outbox tell it, see workspace-chat.ts. */
 export type ConversationInput = {
   /** Something may have happened that nobody told of. */
@@ -80,36 +92,45 @@ export type ConversationInput = {
   said: (said: ChatSaid) => void;
   /** An own message is there. */
   sent: (message: ChatMessage | null) => void;
+  /** The same as said, of the message that a thread hangs on. */
+  root: (message: ChatMessage) => void;
 };
 
 /**
- * The messages of one channel while it is open. Pages, changes and events come in any order: the
- * higher version of a message always counts, and what comes while a page is on its way is put on
+ * The messages of one channel, or the replies in one thread, while it is open. Pages, changes and
+ * events come in any order: the higher revision of a message always counts, and what comes while a page is on its way is put on
  * top of it, as the page may be older.
  */
 export function createConversation({
   accountId,
   channelId,
+  thread = null,
   api,
   outbox,
-  readPosition,
-  lastPosition,
+  readPosition = null,
+  lastPosition = 0,
   messageId = null,
   seen,
   onClose,
 }: {
   accountId: string;
   channelId: string;
+  /** With one it holds the replies instead of the messages of the channel. */
+  thread?: Origin | null;
   api: ChatApi;
   outbox: Outbox;
-  /** Of the moment it is opened, null when there is nothing new. */
-  readPosition: number | null;
-  lastPosition: number;
+  /** Of the moment it is opened, null when there is nothing new. Those of a thread it asks for. */
+  readPosition?: number | null;
+  lastPosition?: number;
   /** Where to begin, instead of what is new or the end. */
   messageId?: string | null;
   seen: (position: number) => void;
   onClose: () => void;
 }): Conversation & ConversationInput {
+  const threadId = thread?.threadId ?? null;
+  let root = thread?.root ?? null;
+  /** Of a thread, whether it is known how far it was read when it was opened. */
+  let isAsked = thread === null;
   let held: MessageWindow = { messages: [], atEnd: false };
   let status: ConversationState["status"] = "loading";
   let last = lastPosition;
@@ -126,6 +147,7 @@ export function createConversation({
 
   const now = (): ConversationState => ({
     status,
+    root,
     messages: held.messages,
     outgoing: outbox.snapshot(),
     hasOlder: (held.messages[0]?.position ?? 1) > 1,
@@ -143,9 +165,14 @@ export function createConversation({
 
   function take(messages: ChatMessage[]) {
     for (const message of messages) {
+      if (message.id === threadId) {
+        if (!root || message.revision > root.revision) root = message;
+        continue;
+      }
+      if (message.threadId !== threadId) continue;
       last = Math.max(last, message.position);
       const known = meanwhile.get(message.id);
-      if (pages > 0 && !(known && known.version >= message.version)) {
+      if (pages > 0 && !(known && known.revision >= message.revision)) {
         meanwhile.set(message.id, message);
       }
       held = put(held, message);
@@ -161,7 +188,11 @@ export function createConversation({
   ) {
     pages += 1;
     try {
-      const page = await api.messages(channelId, { limit: PAGE, before });
+      const page = await api.messages(
+        channelId,
+        { limit: PAGE, before },
+        threadId,
+      );
       if (closed) return;
       hold(page.messages, page.changesCursor);
       take([...page.messages, ...meanwhile.values()]);
@@ -201,15 +232,32 @@ export function createConversation({
     return look ?? messages[messages.length >> 1]!.position;
   }
 
+  /** Where the message stands, null when it does not stand here. */
+  async function find(id: string): Promise<number | null> {
+    try {
+      const message = await api.message(channelId, id);
+      return message.threadId === threadId ? message.position : null;
+    } catch (error) {
+      if (isStatus(error, 404)) return null;
+      throw error;
+    }
+  }
+
   async function begin() {
+    if (thread && !isAsked) {
+      const asked = await api.thread(channelId, thread.threadId);
+      if (closed) return;
+      isAsked = true;
+      if (asked.unread) readPosition = asked.readPosition;
+      lastPosition = asked.lastPosition;
+      last = Math.max(last, lastPosition);
+      take([asked.message]);
+      thread.onThread(asked);
+    }
     let around = place();
     const own = turn;
     if (messageId) {
-      try {
-        around = (await api.message(channelId, messageId)).position;
-      } catch (error) {
-        if (!isStatus(error, 404)) throw error;
-      }
+      around = (await find(messageId)) ?? around;
       messageId = null;
     }
     // Somebody may have jumped meanwhile.
@@ -217,8 +265,10 @@ export function createConversation({
   }
 
   async function catchUp() {
+    // The changes of the replies do not tell of it.
+    if (threadId) take([await api.message(channelId, threadId)]);
     for (let i = 0; i < CHANGE_PAGES && cursor !== null; i++) {
-      const changes = await api.changes(channelId, cursor);
+      const changes = await api.changes(channelId, cursor, threadId);
       if (closed) return;
       take(changes.messages);
       cursor = changes.cursor;
@@ -242,6 +292,8 @@ export function createConversation({
       if (isStatus(error, 404)) {
         turn += 1;
         held = { messages: [], atEnd: false };
+        root = null;
+        isAsked = thread === null;
         cursor = null;
         status = "gone";
       } else if (status === "loading") status = "failed";
@@ -350,9 +402,11 @@ export function createConversation({
       let position = held.messages.find((held) => held.id === id)?.position;
       if (position === undefined) {
         try {
-          ({ position } = await api.message(channelId, id));
-        } catch (error) {
-          return isStatus(error, 404) ? "gone" : "failed";
+          const found = await find(id);
+          if (found === null) return "gone";
+          position = found;
+        } catch {
+          return "failed";
         }
       }
       const { messages } = held;
@@ -383,6 +437,10 @@ export function createConversation({
       onClose();
     },
     missed: () => loop.request(),
+    root(message) {
+      take([message]);
+      publish();
+    },
     said({ changesCursor, message }) {
       if (!message) return loop.request(HINT_MS);
       take([message]);

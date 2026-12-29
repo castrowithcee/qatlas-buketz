@@ -116,6 +116,10 @@ type Listener = {
   chat?: (channelId: string, said: ChatSaid) => void;
   /** The account has read in a channel, maybe on another device. */
   chatRead?: (channelId: string, state: ReadState) => void;
+  /** The same as chat for a reply in a thread. */
+  chatReply?: (channelId: string, threadId: string, said: ChatSaid) => void;
+  /** How far the account has read in a thread that it takes part in, after anything happened there. */
+  chatThread?: (channelId: string, threadId: string, state: ReadState) => void;
   /**
    * A connection stands. Unlike changes, what happened in the chat before that is told by none, so
    * whoever shows it has to catch up now, before it takes the next event.
@@ -253,6 +257,20 @@ function openStream(workspaceId: string): Stream {
       alive();
       const { channelId, ...state } = JSON.parse(event.data);
       for (const listener of listeners) listener.chatRead?.(channelId, state);
+    });
+    stream.addEventListener("chat_reply", (event) => {
+      alive();
+      const { channelId, threadId, ...said } = JSON.parse(event.data);
+      for (const listener of listeners) {
+        listener.chatReply?.(channelId, threadId, said);
+      }
+    });
+    stream.addEventListener("chat_thread", (event) => {
+      alive();
+      const { channelId, threadId, ...state } = JSON.parse(event.data);
+      for (const listener of listeners) {
+        listener.chatThread?.(channelId, threadId, state);
+      }
     });
     stream.addEventListener("end", (event) => {
       const { reason } = JSON.parse(event.data) as { reason: string };

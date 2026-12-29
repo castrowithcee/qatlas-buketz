@@ -7,8 +7,8 @@ import { Button } from "../button";
 import { COPY } from "../copy-link";
 import { Icon } from "../icons";
 import { Menu, type MenuItem } from "../menu";
-import type { ChatMessage } from "./api";
-import { problemText } from "./chat-text";
+import type { ChatMessage, ChatPerson } from "./api";
+import { problemText, repliesText } from "./chat-text";
 import type { MessageRow } from "./message-rows";
 import { timeOf } from "./message-rows";
 
@@ -18,10 +18,10 @@ export type MessageActions = {
   resend: (id: string) => void;
   discard: (id: string) => void;
 };
-export type MessageAction = "copy" | "copy-text" | "edit" | "delete";
+export type MessageAction = "reply" | "copy" | "copy-text" | "edit" | "delete";
 
 /** The line across the messages, with a word in it. */
-function Divider({
+export function Divider({
   isNew = false,
   children,
 }: {
@@ -60,6 +60,48 @@ function Text({
   );
 }
 
+const REPLY = "Im Thread antworten";
+
+/** Who took part in the thread of a message and how many replies it has. It opens the thread. */
+function ThreadButton({
+  thread: { people, replies },
+  unread,
+  onClick,
+}: {
+  thread: NonNullable<ChatMessage["thread"]>;
+  unread: number;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      data-thread
+      look="quiet"
+      className="text-accent! pointer-coarse:min-h-target! mt-0.5 -ml-2 min-h-7! px-2! py-0! text-sm"
+      onClick={onClick}
+    >
+      <Faces people={people} />
+      <span>{repliesText(replies)}</span>
+      {unread > 0 && (
+        <span className="bg-accent text-accent-fg rounded-full px-1.5 text-xs leading-[1.125rem] tabular-nums">
+          {`${unread} neu`}
+        </span>
+      )}
+      <span className="sr-only">
+        {`, von ${people.map(({ name }) => name).join(", ")}. Thread öffnen`}
+      </span>
+    </Button>
+  );
+}
+
+/** Those who take part in a thread, for the eye. */
+export const Faces = ({ people }: { people: ChatPerson[] }) => (
+  <span className="flex shrink-0 gap-0.5 [&>*]:size-[1.125rem] [&>*]:text-[0.5rem]">
+    {people.map(({ id, name }) => (
+      <Avatar key={id} id={id} name={name} />
+    ))}
+  </span>
+);
+
 export const MessageItem = memo(function MessageItem({
   message,
   outgoing,
@@ -71,6 +113,8 @@ export const MessageItem = memo(function MessageItem({
   isLit,
   canEdit,
   canDelete,
+  canReply,
+  newReplies,
   names,
   actions,
   editor,
@@ -82,6 +126,10 @@ export const MessageItem = memo(function MessageItem({
   isLit: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  /** In a thread, which a reply does not have. */
+  canReply: boolean;
+  /** How many replies in its thread are new for the account. Null does not show that it has one. */
+  newReplies: number | null;
   /** Of the accounts that are mentioned. */
   names: Names;
   actions: MessageActions;
@@ -101,6 +149,9 @@ export const MessageItem = memo(function MessageItem({
     <span className="text-muted text-xs">bearbeitet</span>
   );
   const items: MenuItem[] = [
+    ...(canReply
+      ? [{ id: "reply", label: REPLY, icon: "comment" } as const]
+      : []),
     COPY,
     { id: "copy-text", label: "Text kopieren", icon: "copy" },
     ...(canEdit
@@ -194,12 +245,29 @@ export const MessageItem = memo(function MessageItem({
               </span>
             </div>
           )}
+          {message?.thread && newReplies !== null && (
+            <ThreadButton
+              thread={message.thread}
+              unread={newReplies}
+              onClick={() => actions.pick("reply", message)}
+            />
+          )}
         </div>
         {message && !isDeleted && !editor && (
           <div
             data-row-menu
             className="border-line bg-surface rounded-control absolute -top-2 right-1 flex border opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-focus-within/message:pointer-events-auto pointer-coarse:has-aria-expanded:pointer-events-auto"
           >
+            {canReply && (
+              // A finger has the menu for it.
+              <Button
+                look="quiet"
+                icon="comment"
+                label={REPLY}
+                className="pointer-coarse:hidden"
+                onClick={() => actions.pick("reply", message)}
+              />
+            )}
             <Menu
               label={`Nachricht von ${name}, ${time}`}
               look="quiet"

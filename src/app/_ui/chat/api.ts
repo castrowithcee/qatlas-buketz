@@ -2,6 +2,9 @@ import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type {
   ChatChannel as Channel,
   ChatMessage as Message,
+  ChatPerson,
+  ChatThread as Thread,
+  ChatThreadReadState as ThreadReadState,
   TrashedChatChannel,
 } from "@/lib/chat";
 
@@ -19,6 +22,9 @@ export type ReadState = {
   lastPosition: number;
   unread: number;
 };
+/** The message that a thread hangs on, with how far the account has read its replies. */
+export type ChatThread = Omit<Thread, "message"> & { message: ChatMessage };
+export type { ChatPerson, ThreadReadState };
 /** An event of the stream. Without a message in a channel that the account is not in. */
 export type ChatSaid = { changesCursor: string; message: ChatMessage | null };
 
@@ -55,6 +61,9 @@ const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
 const MEMBERS_PER_PAGE = 100;
 const TRASHED_PER_PAGE = 50;
+export const THREADS_PER_PAGE = 25;
+/** So many of the threads with the latest replies are counted here, others by the server. */
+const THREAD_STATES = 100;
 const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "id",
   "name",
@@ -120,7 +129,13 @@ export type ChatApi = ReturnType<typeof chatApi>;
 
 export function chatApi(workspaceId: string) {
   const channels = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-channels`;
+  const threads = `${API_V1_PREFIX}workspaces/${workspaceId}/chat-threads`;
   const messages = (channelId: string) => `${channels}/${channelId}/messages`;
+  /** Of the channel, or the replies in one of its threads. */
+  const log = (channelId: string, threadId: string | null) =>
+    threadId === null
+      ? messages(channelId)
+      : `${messages(channelId)}/${threadId}/replies`;
   const member = (channelId: string, accountId: string) =>
     `${channels}/${channelId}/members/${accountId}`;
   return {
@@ -221,17 +236,18 @@ export function chatApi(workspaceId: string) {
       } while (cursor);
       return all;
     },
-    /** The last ones before a position, or of all without one, the oldest first. */
+    /** The last ones before a position, or of all without one, the oldest first. With a thread its replies. */
     async messages(
       channelId: string,
       { limit, before }: { limit: number; before?: number },
+      threadId: string | null = null,
     ) {
       const query = new URLSearchParams({
         limit: String(limit),
         ...(before !== undefined && { before: String(before) }),
       });
       const page = await ask<{ data: ChatMessage[]; changesCursor: string }>(
-        `${messages(channelId)}?${query}`,
+        `${log(channelId, threadId)}?${query}`,
       );
       return {
         messages: page.data.reverse(),
@@ -239,7 +255,11 @@ export function chatApi(workspaceId: string) {
       };
     },
     /** What happened since the cursor. An unknown one is refused with 410. */
-    async changes(channelId: string, after: string) {
+    async changes(
+      channelId: string,
+      after: string,
+      threadId: string | null = null,
+    ) {
       const query = new URLSearchParams({
         limit: String(CHANGES_PER_PAGE),
         after,
@@ -248,17 +268,21 @@ export function chatApi(workspaceId: string) {
         data: ChatMessage[];
         nextCursor: string;
         hasMore: boolean;
-      }>(`${messages(channelId)}/changes?${query}`);
+      }>(`${log(channelId, threadId)}/changes?${query}`);
       return {
         messages: page.data,
         cursor: page.nextCursor,
         hasMore: page.hasMore,
       };
     },
+    /** Of the channel, or a reply. */
     message: (channelId: string, messageId: string) =>
       ask<ChatMessage>(`${messages(channelId)}/${messageId}`),
-    write: (channelId: string, message: { id: string; body: string }) =>
-      send<WrittenMessage>("POST", messages(channelId), message),
+    write: (
+      channelId: string,
+      message: { id: string; body: string },
+      threadId: string | null = null,
+    ) => send<WrittenMessage>("POST", log(channelId, threadId), message),
     change: (
       channelId: string,
       messageId: string,
@@ -284,5 +308,37 @@ export function chatApi(workspaceId: string) {
         { position },
         { keepalive: true },
       ),
+    /** Also before there is a reply. */
+    thread: (channelId: string, threadId: string) =>
+      ask<ChatThread>(`${messages(channelId)}/${threadId}/thread`),
+    readThread: (channelId: string, threadId: string, position: number) =>
+      send<ThreadReadState>(
+        "PUT",
+        `${messages(channelId)}/${threadId}/thread/read`,
+        { position },
+        { keepalive: true },
+      ),
+    /** Those the account takes part in, the one with the latest reply first. */
+    threads(cursor: string | null) {
+      const query = new URLSearchParams({
+        limit: String(THREADS_PER_PAGE),
+        ...(cursor && { cursor }),
+      });
+      return ask<{ data: ChatThread[]; nextCursor: string | null }>(
+        `${threads}?${query}`,
+      );
+    },
+    /** How far those with the latest replies are read, and what is unread in all of them. */
+    threadStates() {
+      const query = new URLSearchParams({
+        limit: String(THREAD_STATES),
+        fields: "id,channel,readPosition,lastPosition,unread",
+      });
+      return ask<{
+        data: Omit<ChatThread, "message">[];
+        nextCursor: string | null;
+        unread: number;
+      }>(`${threads}?${query}`);
+    },
   };
 }
