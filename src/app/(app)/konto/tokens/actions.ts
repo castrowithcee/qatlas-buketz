@@ -3,11 +3,15 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import {
+  changeApiToken,
   createApiToken,
   revokeApiToken,
+  type ChangeApiTokenResult,
   type CreateApiTokenResult,
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
+import { gainKey } from "@/lib/tokens/gains";
+import { gainText } from "./words";
 
 export type CreateTokenState =
   | {
@@ -27,6 +31,15 @@ export type CreateTokenState =
       entered: Record<string, string[]>;
     }
   | null;
+/** Null: saved. */
+export type ChangeTokenState = {
+  message: string;
+  /** As above. */
+  invalid?: string[];
+  entered: Record<string, string[]>;
+  /** What the token may do in addition. Saved only with all of their keys as "confirmed". */
+  gains?: { key: string; text: string }[];
+} | null;
 export type RevokeTokenState = {
   tone: "info" | "error";
   message: string;
@@ -36,8 +49,11 @@ const DENIED = "Deine Sitzung ist abgelaufen. Bitte melde dich neu an.";
 const TOKEN_DENIED =
   "Tokens verwalten kannst du nur angemeldet in der App, nicht mit einem Token.";
 
-const CREATE_MESSAGES: Record<
-  Exclude<CreateApiTokenResult["status"], "created">,
+const SAVE_MESSAGES: Record<
+  Exclude<
+    CreateApiTokenResult["status"] | ChangeApiTokenResult["status"],
+    "created" | "changed" | "needs_confirmation"
+  >,
   string
 > = {
   unauthenticated: DENIED,
@@ -55,6 +71,11 @@ const CREATE_MESSAGES: Record<
   agent_not_found: "Den Agent gibt es nicht mehr. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
+  not_found: "Das Token gibt es nicht.",
+  already_revoked:
+    "Das Token ist inzwischen widerrufen und lässt sich nicht mehr ändern. Lade die Seite neu.",
+  version_conflict:
+    "Das Token wurde inzwischen geändert, deine Änderung ist nicht gespeichert. Schließe das Formular und öffne es neu, um den neuen Stand zu sehen.",
 };
 
 const REVOKE_MESSAGES: Record<
@@ -73,18 +94,14 @@ function enteredLimit(form: FormData, name: string): number | null {
   return text === "" ? null : Number(text);
 }
 
-export async function createTokenAction(
-  _previous: CreateTokenState,
-  form: FormData,
-): Promise<CreateTokenState> {
+/** What both forms send. */
+function readForm(form: FormData) {
   // The boxes stay ticked behind "all"; they are hidden then and do not count.
   const allWorkspaces = form.get("scope") === "all";
   const listed = (name: string) =>
     allWorkspaces ? [] : form.getAll(name).map(String);
-  const agentId = form.get("agentId");
-  const result = await createApiToken(await headers(), {
+  return {
     name: String(form.get("name") ?? ""),
-    agentId: agentId === null ? undefined : String(agentId),
     readOnly: form.has("readOnly"),
     allWorkspaces,
     workspaceIds: listed("workspace"),
@@ -98,31 +115,59 @@ export async function createTokenAction(
       changes: enteredLimit(form, "changes"),
       concurrent: enteredLimit(form, "concurrent"),
     },
+  };
+}
+
+function enteredIn(form: FormData): Record<string, string[]> {
+  const entered: Record<string, string[]> = {};
+  for (const [name, value] of form) {
+    if (typeof value !== "string" || value === "" || name.startsWith("$")) {
+      continue;
+    }
+    (entered[name] ??= []).push(value);
+  }
+  return entered;
+}
+
+function refusalOf(
+  form: FormData,
+  result:
+    | Exclude<CreateApiTokenResult, { status: "created" }>
+    | Exclude<
+        ChangeApiTokenResult,
+        { status: "changed" | "needs_confirmation" }
+      >,
+) {
+  const isBoth =
+    form.get("scope") !== "all" &&
+    form.has("excludesPersonal") &&
+    form.has("personal");
+  return {
+    message:
+      result.status === "invalid_scope" && isBoth
+        ? "Du hast einen persönlichen Bereich ausgewählt und zugleich persönliche Bereiche ausgeschlossen. Nimm eines von beiden zurück."
+        : SAVE_MESSAGES[result.status],
+    invalid:
+      result.status === "invalid_limits"
+        ? result.limits
+        : result.status.endsWith("_scope")
+          ? ["scope"]
+          : undefined,
+    entered: enteredIn(form),
+  };
+}
+
+export async function createTokenAction(
+  _previous: CreateTokenState,
+  form: FormData,
+): Promise<CreateTokenState> {
+  const agentId = form.get("agentId");
+  const result = await createApiToken(await headers(), {
+    ...readForm(form),
+    agentId: agentId === null ? undefined : String(agentId),
   });
   if (result.status !== "created") {
-    const isBoth =
-      !allWorkspaces && form.has("excludesPersonal") && form.has("personal");
-    const entered: Record<string, string[]> = {};
-    for (const [name, value] of form) {
-      if (typeof value !== "string" || value === "" || name.startsWith("$")) {
-        continue;
-      }
-      (entered[name] ??= []).push(value);
-    }
-    return {
-      tone: "error",
-      message:
-        result.status === "invalid_scope" && isBoth
-          ? "Du hast einen persönlichen Bereich ausgewählt und zugleich persönliche Bereiche ausgeschlossen. Nimm eines von beiden zurück."
-          : CREATE_MESSAGES[result.status],
-      invalid:
-        result.status === "invalid_limits"
-          ? result.limits
-          : result.status.endsWith("_scope")
-            ? ["scope"]
-            : undefined,
-      entered,
-    };
+    return { tone: "error", ...refusalOf(form, result) };
   }
   refresh();
   return {
@@ -130,6 +175,37 @@ export async function createTokenAction(
     message: `Token „${result.summary.name}“ erzeugt. Kopiere es jetzt, es wird nicht noch einmal angezeigt.`,
     token: result.token,
   };
+}
+
+export async function changeTokenAction(
+  form: FormData,
+): Promise<ChangeTokenState> {
+  const result = await changeApiToken(
+    await headers(),
+    String(form.get("tokenId") ?? ""),
+    {
+      ...readForm(form),
+      version: Number(form.get("version")),
+      confirmed: form.getAll("confirmed").map(String),
+    },
+  );
+  if (result.status === "changed") {
+    refresh();
+    return null;
+  }
+  if (result.status === "needs_confirmation") {
+    return {
+      message: "Das Token bekäme mehr Rechte. Bestätige das zuerst.",
+      entered: enteredIn(form),
+      gains: result.gains.map((gain) => ({
+        key: gainKey(gain),
+        text: gainText(gain),
+      })),
+    };
+  }
+  // The form keeps what was entered, but the next one starts from the new state.
+  if (result.status === "version_conflict") refresh();
+  return refusalOf(form, result);
 }
 
 export async function revokeTokenAction(

@@ -93,6 +93,12 @@ describe("token management is session only", () => {
     expect(await tokens.revokeApiToken(withBearer, TOKEN_ID)).toEqual({
       status: "token_not_allowed",
     });
+    expect(
+      await tokens.changeApiToken(withBearer, TOKEN_ID, {
+        ...input("x"),
+        version: 1,
+      }),
+    ).toEqual({ status: "token_not_allowed" });
     expect(getSessionFor).not.toHaveBeenCalled();
     expect(withActingAccount).not.toHaveBeenCalled();
   });
@@ -286,6 +292,101 @@ describe("createApiToken", () => {
       status: "limit_reached",
     });
     expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
+  });
+});
+
+describe("changeApiToken", () => {
+  const now = {
+    ...{ version: 3, readOnly: true, excludesPersonal: false },
+    ...{ workspaceIds: [] as string[], placeIds: [PROJECT, AGENT_ID] },
+    limits: { requests: 30, changes: null, concurrent: null },
+  };
+  const changing = (text: string) =>
+    text.includes("FOR UPDATE") ? { rows: [now] } : creating(text);
+  const same = {
+    ...{ ...input("Agent"), allWorkspaces: false, readOnly: true, version: 3 },
+    ...{ projectIds: [PROJECT, AGENT_ID], limits: now.limits },
+  };
+  const update = () => calls.find((c) => c.text.startsWith("UPDATE"));
+
+  it("asks for a confirmation that names everything the token gets", async () => {
+    respond = changing;
+    const more = {
+      ...{ ...same, readOnly: false, teamspaceIds: [TEAMSPACE] },
+      limits: { ...now.limits, requests: 40 },
+    };
+    const keys = ["write", `place:${TEAMSPACE}`, "limit:requests:40"];
+    const asked = await tokens.changeApiToken(signedIn, TOKEN_ID, more);
+    if (asked.status !== "needs_confirmation") throw new Error(asked.status);
+    expect(asked.gains).toHaveLength(3);
+    for (let left = 0; left < keys.length; left++) {
+      const confirmed = keys.toSpliced(left, 1);
+      expect(
+        await tokens.changeApiToken(signedIn, TOKEN_ID, { ...more, confirmed }),
+      ).toEqual(asked);
+    }
+    expect(update()).toBeUndefined();
+
+    expect(
+      await tokens.changeApiToken(signedIn, TOKEN_ID, {
+        ...more,
+        confirmed: keys,
+      }),
+    ).toMatchObject({ status: "changed" });
+    expect(update()!.values).toEqual([
+      ...[TOKEN_ID, ACCOUNT, "Agent", false],
+      ...[[], [PROJECT, TEAMSPACE, AGENT_ID], false, 40, null, null],
+    ]);
+  });
+
+  it("keeps or takes off what is out of reach, and adds nothing of it", async () => {
+    respond = changing;
+    expect(
+      await tokens.changeApiToken(signedIn, TOKEN_ID, {
+        ...{ ...same, projectIds: [PROJECT, TOKEN_ID] },
+      }),
+    ).toEqual({ status: "invalid_scope" });
+    expect(update()).toBeUndefined();
+    for (const projectIds of [[PROJECT, AGENT_ID], [AGENT_ID], [PROJECT]]) {
+      calls.length = 0;
+      expect(
+        await tokens.changeApiToken(signedIn, TOKEN_ID, {
+          ...same,
+          projectIds,
+        }),
+      ).toMatchObject({ status: "changed" });
+      expect(update()!.values[5]).toEqual(projectIds);
+    }
+  });
+
+  it("refuses an old form, and a token that is revoked or not there", async () => {
+    respond = changing;
+    expect(
+      await tokens.changeApiToken(signedIn, TOKEN_ID, { ...same, version: 2 }),
+    ).toEqual({ status: "version_conflict" });
+    for (const [rowCount, status] of [
+      [1, "already_revoked"],
+      [0, "not_found"],
+    ] as const) {
+      respond = (text) =>
+        text.includes("FOR UPDATE")
+          ? { rows: [] }
+          : text.startsWith("SELECT 1 FROM api_token")
+            ? { rows: [], rowCount }
+            : creating(text);
+      expect(await tokens.changeApiToken(signedIn, TOKEN_ID, same)).toEqual({
+        status,
+      });
+    }
+    expect(await tokens.changeApiToken(signedIn, "nope", same)).toEqual({
+      status: "not_found",
+    });
+    respond = (text) =>
+      text.includes("FROM auth_session") ? { rows: [] } : changing(text);
+    expect(await tokens.changeApiToken(signedIn, TOKEN_ID, same)).toEqual({
+      status: "unauthenticated",
+    });
+    expect(update()).toBeUndefined();
   });
 });
 

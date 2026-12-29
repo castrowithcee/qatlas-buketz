@@ -102,6 +102,31 @@ describe("resolveScope", () => {
     expect(resolve([], [], [], ["t1"])).toBe("invalid_scope");
   });
 
+  it("keeps what the token names already, of whatever kind it is", () => {
+    const held = { workspaceIds: ["X"], placeIds: ["x1", "t1"] };
+    const keep = (workspaceIds: string[], projectIds: string[]) =>
+      resolveScope(
+        options,
+        {
+          ...{ workspaceIds, projectIds, teamspaceIds: [], baseIds: [] },
+          personalIds: [],
+        },
+        held,
+      );
+    expect(keep(["X"], ["x1"])).toEqual({
+      workspaceIds: ["X"],
+      placeIds: ["x1"],
+    });
+    expect(keep(["B"], ["x1", "t1"])).toEqual({
+      workspaceIds: ["B"],
+      placeIds: ["x1", "t1"],
+    });
+    // A place is no workspace, and nothing else comes along.
+    expect(keep(["x1"], [])).toBe("invalid_scope");
+    expect(keep([], ["x2"])).toBe("invalid_scope");
+    expect(keep([], [])).toBe("empty_scope");
+  });
+
   it("refuses anything that is not offered instead of dropping it", () => {
     expect(resolve(["X"], [])).toBe("invalid_scope");
     expect(resolve([], ["x1"])).toBe("invalid_scope");

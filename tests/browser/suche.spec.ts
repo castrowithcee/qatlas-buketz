@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, reload, test } from "./fixtures";
+import { addPage, expect, hydrated, reload, test } from "./fixtures";
 
 // Every test has its own account, which sees nothing of the others, so plain words are unique.
 
@@ -214,14 +214,10 @@ test.describe("on a phone", () => {
     const goal = member.addProject(second);
     await member.signIn();
     await page.goto(`${member.project.path}/dokumentation`);
-    const add = page.getByRole("link", { name: "Erste Seite anlegen" });
+    const add = page.getByRole("button", { name: "Erste Seite anlegen" });
     await hydrated(add);
-    await add.tap();
-    await page.getByLabel("Titel", { exact: true }).fill("Verlegt");
-    await page.getByRole("button", { name: "Seite anlegen" }).tap();
+    await addPage(page, () => add.tap(), "Verlegt");
     const heading = page.getByRole("heading", { name: "Verlegt", exact: true });
-    await expect(heading).toBeVisible();
-    await expect(page).toHaveURL(/\/dokumentation\/[0-9a-f-]{36}$/);
     member.deletePage("Verlegt");
     // By its link: WebKit drops a load that a script starts while the page still refreshes.
     const bar = page.getByRole("list", { name: "Menüleiste" });

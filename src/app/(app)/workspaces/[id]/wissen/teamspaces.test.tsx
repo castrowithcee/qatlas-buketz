@@ -124,12 +124,14 @@ describe("the header of a teamspace", () => {
   it("offers the main action and what is behind the menu", () => {
     header(true);
     expect(screen.getByRole("heading", { name: "Vertrieb" })).toBeTruthy();
-    expect(links()).toEqual(["Zurück zum Wissen", "Wissen", "Seite"]);
+    expect(links()).toEqual(["Zurück zum Wissen", "Wissen"]);
+    expect(screen.getByRole("button", { name: "Seite" })).toBeTruthy();
     expect(itemsOf(menu)).toEqual([...MANAGED, "Archivieren", "Löschen"]);
   });
 
   it("offers a reader no change", () => {
     header(false, true);
+    expect(screen.queryByRole("button", { name: "Seite" })).toBeNull();
     expect(links()).toEqual(["Zurück zum Wissen", "Wissen"]);
     expect(itemsOf(menu)).toEqual(READ);
     expect(screen.getByText("Archiviert")).toBeTruthy();

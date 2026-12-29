@@ -856,16 +856,6 @@ export function boardPicturePath(boardId: string, state: string): string {
 /** What was changed on a task or page, with its earlier versions. Takes the address of the object. */
 export const historyPath = (path: string) => `${path}/verlauf`;
 
-/** The form for a new page, with a parent for a subpage of it. */
-export function newPagePath(
-  workspaceId: string,
-  place: Place,
-  parentId?: string,
-): string {
-  const path = pagePath(workspaceId, place, "neu");
-  return parentId ? `${path}?unter=${parentId}` : path;
-}
-
 /** Where the files of a place are shown, or without a place those of the whole workspace. */
 export function filesPath(
   workspaceId: string,

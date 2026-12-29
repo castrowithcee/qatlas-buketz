@@ -294,7 +294,7 @@ describe("read-only token", () => {
 });
 
 describe("the restriction itself", () => {
-  it("cannot be changed or shed by a token, nor changed by anyone", () => {
+  it("cannot be changed or shed by a token, nor changed for no account", () => {
     for (const change of [
       "workspace_ids = NULL, project_ids = NULL",
       "revoked_at = now()",

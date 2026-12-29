@@ -162,7 +162,7 @@ describe("a token", () => {
         "colleague",
         `UPDATE app.api_token SET agent_id = '${own.id}' WHERE user_id = '${ids.colleague}';`,
       ),
-    ).toContain("cannot change");
+    ).toContain("permission denied");
   });
 });
 

@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
+import {
+  addPage,
+  choosePlace,
+  expect,
+  hydrated,
+  newPageButton,
+  openBeside,
+  test,
+} from "./fixtures";
 
 const sidebarOf = (page: Page) =>
   page.getByRole("group", { name: "Seitenleiste" });
@@ -37,16 +45,16 @@ async function dragOver(
   await page.mouse.move(to.x, to.y, { steps: 2 });
 }
 
-/** Adds a page through the form, as in the page for a new one. */
-async function addPage(page: Page, path: string, title: string) {
-  const other = await openBeside(page, `${path}/dokumentation/neu`);
-  const field = other.getByLabel("Titel", { exact: true });
-  await hydrated(field);
-  await field.fill(title);
-  await other.getByRole("button", { name: "Seite anlegen" }).click();
-  await expect(
-    other.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible();
+/** Adds a page to the project in a window of its own. */
+async function addBeside(
+  page: Page,
+  project: { id: string; path: string },
+  title: string,
+) {
+  const other = await openBeside(page, `${project.path}/dokumentation`);
+  const add = newPageButton(other, project.id);
+  await hydrated(add);
+  await addPage(other, () => add.click(), title);
   await other.close();
 }
 
@@ -179,7 +187,7 @@ test("moves a page to a project of the sidebar and back", async ({
   const goal = `Ziel ${run}`;
   member.addProject(goal);
   await member.signIn();
-  await addPage(page, member.project.path, title);
+  await addBeside(page, member.project, title);
   await page.goto(`${member.project.path}/dokumentation`);
   const link = page
     .getByRole("main")
@@ -259,7 +267,7 @@ test.describe("with a finger", () => {
     const run = member.workspace.name;
     await member.signIn();
     for (const title of [`Oben ${run}`, `Unten ${run}`]) {
-      await addPage(page, member.project.path, title);
+      await addBeside(page, member.project, title);
     }
     await page.goto(`${member.project.path}/dokumentation`);
     const pages = page.getByRole("main");

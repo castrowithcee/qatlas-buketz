@@ -13,10 +13,12 @@ const LOOK =
 
 /**
  * The title over a text, the heading of the view. With `onChange` it is written in place; Enter and
- * arrow down call `onJump`, leaving it calls `onLeave`.
+ * arrow down call `onJump`, leaving it calls `onLeave`. A field with the value `blank` is empty and
+ * shows it muted, as a placeholder.
  */
 export function TitleHeading({
   value,
+  blank,
   onChange,
   onFocus,
   onLeave,
@@ -24,6 +26,7 @@ export function TitleHeading({
   ref,
 }: {
   value: string;
+  blank?: string;
   onChange?: (text: string) => void;
   onFocus?: () => void;
   onLeave?: (text: string) => void;
@@ -35,6 +38,7 @@ export function TitleHeading({
     <Field
       ref={ref}
       value={value}
+      blank={blank}
       onChange={onChange}
       onFocus={onFocus}
       onLeave={onLeave}
@@ -45,6 +49,7 @@ export function TitleHeading({
 
 function Field({
   value,
+  blank,
   onChange,
   onFocus,
   onLeave,
@@ -52,13 +57,15 @@ function Field({
   ref,
 }: Parameters<typeof TitleHeading>[0]) {
   // React must not touch the text once somebody types in it.
-  const [first] = useState(value);
+  const [first] = useState(value === blank ? "" : value);
   const field = useRef<HTMLHeadingElement>(null);
   useImperativeHandle(ref, () => field.current!, []);
   useLayoutEffect(() => {
-    if (field.current!.textContent !== value)
-      field.current!.textContent = value;
-  }, [value]);
+    const text = field.current!.textContent;
+    // Somebody may type the very words of the placeholder.
+    if (text !== value)
+      field.current!.textContent = value === blank ? "" : value;
+  }, [value, blank]);
   return (
     <h1
       ref={field}
@@ -66,8 +73,16 @@ function Field({
       suppressContentEditableWarning
       tabIndex={0}
       spellCheck
-      className={`${LOOK} rounded-control`}
-      onInput={(event) => onChange!(event.currentTarget.textContent ?? "")}
+      className={`${LOOK} rounded-control empty:before:text-muted empty:before:content-[attr(data-ph)]`}
+      data-ph={blank}
+      // Without text the heading would have no name.
+      aria-label={blank && (value === blank || !value) ? blank : undefined}
+      onInput={(event) => {
+        // A browser may leave a line break behind, which hides the placeholder.
+        if (!event.currentTarget.textContent)
+          event.currentTarget.replaceChildren();
+        onChange!(event.currentTarget.textContent ?? "");
+      }}
       onFocus={onFocus}
       onBlur={(event) => onLeave?.(event.currentTarget.textContent ?? "")}
       onKeyDown={(event) => {
