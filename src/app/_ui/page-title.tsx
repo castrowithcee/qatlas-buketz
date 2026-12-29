@@ -48,7 +48,7 @@ function intoText(field: HTMLElement) {
     if (!editor) return false;
     // Whoever went elsewhere meanwhile stays there.
     if (!hasLeft) editor.commands.focus("start");
-    if (typed) editor.view.dispatch(editor.state.tr.insertText(typed, 1));
+    if (typed) editor.view.dispatch(editor.state.tr.insertText(typed));
     return true;
   }
   if (enter()) return;

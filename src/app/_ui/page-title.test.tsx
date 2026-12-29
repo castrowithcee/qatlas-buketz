@@ -139,7 +139,7 @@ it("keeps the focus until the text can be written in, and takes what was typed t
   await vi.waitFor(() =>
     expect(focus).toHaveBeenCalledExactlyOnceWith("start"),
   );
-  expect(insertText).toHaveBeenCalledExactlyOnceWith("Hallo", 1);
+  expect(insertText).toHaveBeenCalledExactlyOnceWith("Hallo");
 });
 
 it("sets the title of somebody else against the entered one", async () => {
