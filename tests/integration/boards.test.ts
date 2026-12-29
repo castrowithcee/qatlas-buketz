@@ -765,7 +765,7 @@ describe("the trash", () => {
   it("forgets the name of a token whose account is deleted", async () => {
     const board = await ok(remove(await create(project, "Agent")));
     sql(
-      `UPDATE app.api_token SET name = 'Gelöschtes Token' WHERE token_hash = '${tokens.member.hash}'`,
+      `UPDATE app.agent SET name = 'Gelöschtes Token' WHERE id = (SELECT agent_id FROM app.api_token WHERE token_hash = '${tokens.member.hash}')`,
     );
     const { data } = await list(`${pathOf(project)}/trash/boards?limit=100`);
     expect(data.find(({ id }) => id === board.id)).toMatchObject({

@@ -135,7 +135,7 @@ const baseRunSchema = runSchema.omit({ reason: true, object: true }).extend({
   pressedByToken: z
     .string()
     .nullable()
-    .meta({ description: "The name of the token that pressed, null without." }),
+    .meta({ description: "The name of the agent that pressed, null without." }),
   reason: z
     .enum([
       ...BASE_PAUSE_REASONS,
