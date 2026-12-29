@@ -30,6 +30,7 @@ import {
   resetHeld,
   table,
 } from "./test-table";
+import { selectOf } from "@/app/_ui/select-test";
 
 const server = vi.hoisted(() => ({ write: vi.fn() }));
 vi.mock("../../../entry-actions", () => ({
@@ -314,7 +315,7 @@ describe("chosen entries", () => {
     const sheet = screen.getByRole("dialog", {
       name: "In 1.000 Einträgen ändern",
     });
-    fireEvent.change(within(sheet).getByRole("combobox"), {
+    fireEvent.change(selectOf(within(sheet).getByRole("combobox")), {
       target: { value: "number" },
     });
     expect(

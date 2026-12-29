@@ -4,7 +4,8 @@ import { useId, useRef } from "react";
 import { flushSync } from "react-dom";
 import { FieldDescription } from "@/app/_ui/field-description";
 import { NoScriptSubmit } from "@/app/_ui/form";
-import { MenuPopover, type MenuItem } from "@/app/_ui/menu";
+import type { Option } from "@/app/_ui/option";
+import { OptionPopover } from "@/app/_ui/option-popover";
 import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
 import { ControlInput } from "../control-input";
 import { useFillSheet } from "../fill-sheet";
@@ -14,7 +15,7 @@ import { isChoice, useInPlace } from "./use-in-place";
 import { ChoiceText, ValueText, type StatusEntry } from "./value-text";
 
 /**
- * One value of a task as a line that opens: a menu for a choice, an input for everything else. The
+ * One value of a task as a line that opens: a list for a choice, an input for everything else. The
  * native inputs are always there, because without JavaScript nothing could open them.
  */
 export function ValueForm({
@@ -35,8 +36,9 @@ export function ValueForm({
   const place = useInPlace(task, control, fill.open);
   const { trigger, editing } = place;
   const input = useRef<HTMLDivElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const listId = useId();
+  /** A press on the line of an open list closes it before the click comes, which must not open it again. */
+  const wasOpen = useRef(false);
   const choice = isChoice(control);
   const name = labelOf(control);
 
@@ -49,6 +51,15 @@ export function ValueForm({
     field.focus();
     if (field instanceof HTMLInputElement) field.select();
     else field.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  function closeList() {
+    const active = document.activeElement;
+    const list = document.getElementById(listId);
+    if (!active || active === document.body || list?.contains(active)) {
+      trigger.current!.focus();
+    }
+    place.release();
   }
 
   return (
@@ -66,20 +77,16 @@ export function ValueForm({
             title={`${control.label} ändern`}
             {...(choice
               ? {
-                  popoverTarget: menuId,
-                  "aria-haspopup": "menu",
+                  "aria-haspopup": "listbox",
                   "aria-expanded": place.isOpen,
-                  // Only while the menu has nothing that could take the focus.
-                  onKeyDown(event) {
-                    if (
-                      event.key !== "Escape" ||
-                      !menu.current!.matches(":popover-open")
-                    ) {
-                      return;
-                    }
-                    event.preventDefault();
-                    event.stopPropagation();
-                    menu.current!.hidePopover();
+                  "aria-controls": place.isOpen ? listId : undefined,
+                  onPointerDown() {
+                    wasOpen.current = place.isOpen;
+                  },
+                  onClick() {
+                    if (wasOpen.current) closeList();
+                    else place.open();
+                    wasOpen.current = false;
                   },
                 }
               : { onClick: openInput })}
@@ -123,19 +130,18 @@ export function ValueForm({
         {place.bar}
         <NoScriptSubmit />
       </form>
-      {choice && (
-        <MenuPopover
-          ref={menu}
-          id={menuId}
+      {choice && place.isOpen && (
+        <OptionPopover
+          id={listId}
           label={control.label}
-          searchable
-          items={menuItems(control, place.value[control.name] ?? [], statuses)}
+          options={choiceOptions(control, statuses)}
+          chosen={chosenIds(control, place.value[control.name] ?? [])}
+          multiple={control.kind === "choices"}
           anchor={() =>
             trigger.current!.lastElementChild!.getBoundingClientRect()
           }
-          onClose={() => trigger.current!.focus()}
-          onToggle={(isOpen) => (isOpen ? place.open() : place.release())}
-          onSelect={({ id }) =>
+          onClose={closeList}
+          onPick={(id) =>
             place.choose({
               [control.name]: chosenAfter(
                 control,
@@ -151,28 +157,28 @@ export function ValueForm({
   );
 }
 
-/** The choices of a control as the items of a menu. */
-export function menuItems(
+/** The choices of a control as the entries of a list, each looking like the value it sets. */
+export function choiceOptions(
   control: Control,
-  chosen: string[],
   statuses: StatusEntry[],
-): MenuItem[] {
+): Option[] {
   const { choices = [], kind, required } = control;
   if (choices.length === 0) {
-    return [{ id: "", label: "Nichts zur Auswahl", disabled: true }];
+    return [{ id: "", name: "Nichts zur Auswahl", disabled: true }];
   }
-  const several = kind === "choices";
-  const items: MenuItem[] = choices.map((choice) => ({
+  const options: Option[] = choices.map((choice) => ({
     id: choice.id,
-    label: <ChoiceText control={control} choice={choice} statuses={statuses} />,
-    text: choice.name,
-    checked: chosen.includes(choice.id),
-    toggle: several,
-    keep: several,
+    name: choice.name,
+    look: <ChoiceText control={control} choice={choice} statuses={statuses} />,
   }));
-  const empty = { id: "", label: "Leer", checked: chosen.length === 0 };
-  return several || required ? items : [empty, ...items];
+  return kind === "choices" || required
+    ? options
+    : [{ id: "", name: "Leer" }, ...options];
 }
+
+/** The chosen entries: a single choice without a value has the one that stands for none. */
+export const chosenIds = ({ kind }: Control, chosen: string[]) =>
+  kind === "choice" && chosen.length === 0 ? [""] : chosen;
 
 /** What is chosen once the item was, in the order of the choices. */
 export function chosenAfter(

@@ -25,6 +25,7 @@ import {
   type AppAccessList,
 } from "./access-actions";
 import { AppAccessSheet } from "./access-sheet";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
@@ -122,9 +123,11 @@ const rows = () =>
 const who = () =>
   screen.getByRole<HTMLInputElement>("combobox", { name: /E-/ });
 const levelOf = (name: string) =>
-  screen.getByRole<HTMLSelectElement>("combobox", {
-    name: `Zugang von ${name}`,
-  });
+  selectOf(
+    screen.getByRole("combobox", {
+      name: `Zugang von ${name}`,
+    }),
+  );
 async function confirm(title: string) {
   const asked = within(screen.getByRole("dialog", { name: title }));
   fireEvent.click(asked.getByRole("button", { name: title }));
@@ -167,7 +170,7 @@ it("names people, groups and invitations with what they may", async () => {
 it("gives access and keeps what was entered when that is refused", async () => {
   await show(listOf([]));
   fireEvent.change(who(), { target: { value: "anna@example.test" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Zugang" }), {
+  fireEvent.change(selectOf(screen.getByRole("combobox", { name: "Zugang" })), {
     target: { value: "edit" },
   });
   const submit = async () => {
@@ -360,12 +363,13 @@ it("switches off what the sign-in shows, where it can show something", async () 
 });
 
 describe("the protection against bots", () => {
-  const choice = (name: string) =>
-    screen.getByRole<HTMLSelectElement>("combobox", { name });
-  const protection = () => choice("Schutz vor Bots");
-  const moment = () => choice("Prüfung bei der Anmeldung");
-  const hintOf = (select: HTMLElement) =>
-    document.getElementById(select.getAttribute("aria-describedby") ?? "")
+  const PROTECTION = "Schutz vor Bots";
+  const MOMENT = "Prüfung bei der Anmeldung";
+  const choice = (name: string) => screen.getByRole("combobox", { name });
+  const protection = () => selectOf(choice(PROTECTION));
+  const moment = () => selectOf(choice(MOMENT));
+  const hintOf = (name: string) =>
+    document.getElementById(choice(name).getAttribute("aria-describedby") ?? "")
       ?.textContent ?? "";
   const botsOf = (
     protection: AppAccessList["bots"]["protection"],
@@ -405,15 +409,15 @@ describe("the protection against bots", () => {
     ["workspace", none, /^Im Workspace gilt.*Es fehlen.*„Schutz vor Bots“/],
   ] as const)("says who protects for %s with %o", async (own, around, said) => {
     await show(listOf([], botsOf(own, around)));
-    expect(hintOf(protection())).toMatch(said);
+    expect(hintOf(PROTECTION)).toMatch(said);
     if (own !== "altcha") {
-      expect(hintOf(protection())).not.toContain("ohne fremden Dienst");
+      expect(hintOf(PROTECTION)).not.toContain("ohne fremden Dienst");
     }
   });
 
   it("says where the sign-in never asks from the beginning", async () => {
     await show(listOf([]));
-    expect(hintOf(moment())).toBe("");
+    expect(hintOf(MOMENT)).toBe("");
     for (const more of [
       { showsAtSignIn: false },
       { takesGroups: false },
@@ -421,7 +425,7 @@ describe("the protection against bots", () => {
     ]) {
       cleanup();
       await show(listOf([], more));
-      expect(hintOf(moment())).toMatch(/„Immer“ wirkt dort deshalb nicht/);
+      expect(hintOf(MOMENT)).toMatch(/„Immer“ wirkt dort deshalb nicht/);
     }
     cleanup();
     await show(listOf([], { isArchived: true }));

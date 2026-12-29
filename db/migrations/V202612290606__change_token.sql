@@ -91,6 +91,11 @@ ALTER POLICY change_select ON app.change
   USING (
     CASE
       WHEN token_id IS NOT NULL THEN token_id = (SELECT app.acting_token())
+      WHEN object_type IN ('chat_channel', 'chat_channel_member') THEN
+        (SELECT app.acting_token()) IS NULL
+        AND CASE WHEN kind = 'access_lost' THEN account_id = (SELECT app.acting_account())
+                 ELSE COALESCE(account_id = (SELECT app.acting_account()), true)
+                      AND object_id IN (SELECT app.readable_chat_channels()) END
       WHEN kind = 'access_lost' THEN
         account_id = (SELECT app.acting_account())
         AND CASE WHEN project_id IS NULL THEN app.token_reaches_workspace(workspace_id)

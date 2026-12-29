@@ -6,7 +6,15 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { fileSize } from "@/app/_ui/files/size";
 import type { AttachmentItem } from "@/app/_ui/files/attachments";
 import { AttachmentList } from "./attachment-list";
@@ -51,6 +59,11 @@ class FakeRequest {
   }
 }
 
+beforeAll(() => {
+  // happy-dom has neither.
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
+});
 beforeEach(() => {
   FakeRequest.sent = [];
   refresh.mockClear();
@@ -325,7 +338,10 @@ describe("AttachmentList", () => {
       });
     show([item({})]);
     expect(fileUsagesAction).not.toHaveBeenCalled();
-    const button = screen.getByRole("button", { name: /^Verwendet in/ });
+    const button = screen.getByRole("menuitemcheckbox", {
+      hidden: true,
+      name: "Verwendet in",
+    });
     await act(async () => fireEvent.click(button));
     expect(screen.getByRole("link", { name: "Plan" })).toBeTruthy();
     expect(screen.getByText(/1 weitere Stelle/)).toBeTruthy();

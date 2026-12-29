@@ -38,6 +38,8 @@ const ELSEWHERE = new Set([
   "project_list_view",
   // Of a workspace, which only the frame shows.
   "symbol",
+  "chat_channel",
+  "chat_channel_member",
 ]);
 
 const placeOf = ({ projectId, teamspaceId, baseId, personalId }: Change) =>
@@ -100,7 +102,7 @@ export const shownInPersonal = (projectId: string) => {
   return (change: Change) =>
     shown(change) ||
     change.type.startsWith("task") ||
-    change.kind.startsWith("access_");
+    (change.kind.startsWith("access_") && !ELSEWHERE.has(change.type));
 };
 
 /** What a part of the page hears of the connection it shares with others. */
@@ -404,6 +406,7 @@ export function followPlaces(
       const isMeant =
         change.kind.startsWith("access_") &&
         change.type !== "workspace" &&
+        !ELSEWHERE.has(change.type) &&
         concerns(change);
       isDue ||= isMeant;
       return isMeant;

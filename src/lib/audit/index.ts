@@ -48,6 +48,8 @@ export const AUDIT_KINDS = [
   "project",
   "teamspace",
   "base",
+  /** An open one. Nothing tells of a private one. */
+  "chat_channel",
   /** Itself and its settings, and an export of all of it that held no place. */
   "workspace",
   "audit_retention",

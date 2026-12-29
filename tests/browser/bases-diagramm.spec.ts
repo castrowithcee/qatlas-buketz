@@ -11,6 +11,7 @@ import {
   test,
   type Member,
 } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 /**
  * A base with twelve wines, "Wein 1" at a price of 1 and so on. The even ones are red, the others white; the first
@@ -105,7 +106,7 @@ test("saves a chart and shows the entries behind its parts", async ({
   await expect(button(page, /^Rot: 6, Einträge zeigen/)).toBeVisible();
 
   await chooseKind(page, "Balken");
-  await select(page, "Zusammenfassung").selectOption("Summe");
+  await chooseOption(select(page, "Zusammenfassung"), "Summe");
   await expect(
     page.getByRole("heading", { name: "Preis je Art" }),
   ).toBeVisible();
@@ -191,9 +192,10 @@ test("shows both groups of a part, and either of them alone", async ({
   await hydrated(part);
   await part.click();
   await expect(entries(page, "April 2026, Weiß")).toHaveCount(3);
-  await dialog(page, "April 2026, Weiß")
-    .getByRole("combobox", { name: "Art" })
-    .selectOption("Alle");
+  await chooseOption(
+    dialog(page, "April 2026, Weiß").getByRole("combobox", { name: "Art" }),
+    "Alle",
+  );
   await expect(entries(page, "April 2026")).toHaveCount(6);
 });
 

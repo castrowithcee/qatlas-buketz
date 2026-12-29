@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { addStore, SECRET } from "./apps";
 import { expect, goTo, hydrated, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 import { saveMark } from "./save-mark";
 
 const FIRST = "Riesling vom Kalkstein";
@@ -30,15 +31,15 @@ test("makes an app from a template that shows the wines without another step", a
   await expect(
     sheet.getByRole("radio", { name: /^Liste mit Details/ }),
   ).toBeChecked();
-  await expect(sheet.getByLabel("Tabelle")).toHaveValue(store.table.wines);
+  await expect(sheet.getByLabel("Tabelle")).toHaveText(SECRET.table);
   // Says of another table what it lacks.
-  await sheet.getByLabel("Tabelle").selectOption("Bestellungen");
+  await chooseOption(sheet.getByLabel("Tabelle"), "Bestellungen");
   const gallery = sheet.getByRole("radio", { name: /^Galerie/ });
   await expect(gallery).toBeDisabled();
   await expect(
     sheet.getByText("In „Bestellungen“ fehlt ein Feld vom Typ Datei"),
   ).toBeVisible();
-  await sheet.getByLabel("Tabelle").selectOption(SECRET.table);
+  await chooseOption(sheet.getByLabel("Tabelle"), SECRET.table);
   await expect(gallery).toBeEnabled();
   await sheet.getByLabel("Name", { exact: true }).press("Enter");
 
@@ -116,10 +117,12 @@ test("adds pages with views, and fills one anew with another table", async ({
 
   await add("Weine", /^Liste mit Details/);
   await expect(block(page, /^Feld „Weingut“/)).toContainText("Weingut Sander");
-  await page
-    .getByRole("complementary", { name: "Einstellungen" })
-    .getByLabel("Tabelle")
-    .selectOption("Bestellungen");
+  await chooseOption(
+    page
+      .getByRole("complementary", { name: "Einstellungen" })
+      .getByLabel("Tabelle"),
+    "Bestellungen",
+  );
   const sheet = page.getByRole("dialog", { name: "Tabelle wechseln?" });
   await expect(sheet).toContainText("Feld „Weingut“");
   await sheet.getByRole("button", { name: "Wechseln und neu füllen" }).click();

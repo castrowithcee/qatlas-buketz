@@ -1,8 +1,9 @@
 import type { FieldValue } from "@/lib/fields";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { Check, controlClass, Select } from "./choice";
+import { personOptions, valueOptions, type ValueChoice } from "./value-options";
 
-export type FieldChoice = { id: string; name: string; active?: boolean };
+export type FieldChoice = ValueChoice;
 
 const EMPTY = "Kein Wert";
 
@@ -110,9 +111,9 @@ export function FieldInput({
         empty={empty}
         options={
           type === "person"
-            ? people
+            ? personOptions(people)
             : type === "single_select"
-              ? offered
+              ? valueOptions(offered, options)
               : [
                   { id: "true", name: "Ja" },
                   { id: "false", name: "Nein" },

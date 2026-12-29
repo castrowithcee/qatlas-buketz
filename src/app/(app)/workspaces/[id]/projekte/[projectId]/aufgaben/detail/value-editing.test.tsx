@@ -5,8 +5,8 @@ import {
   fireEvent,
   render,
   screen,
-  within,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ValueAnswer } from "../actions";
@@ -24,6 +24,7 @@ vi.mock("../actions", () => ({ saveValueAction: server.save }));
 beforeAll(() => {
   HTMLElement.prototype.showPopover ??= () => {};
   HTMLElement.prototype.hidePopover ??= () => {};
+  globalThis.CSS ??= { escape: (text: string) => text } as typeof CSS;
 });
 
 let run = 0;
@@ -160,10 +161,47 @@ const isOpen = (name: string) =>
 const enterText = (input: HTMLElement, value: string) =>
   fireEvent.change(input, { target: { value } });
 const menu = (name: string) => screen.getByRole("menu", { name, hidden: true });
-const pick = (name: string, item: string) =>
-  fireEvent.click(within(menu(name)).getByText(item));
-const toggle = (name: string, newState: "open" | "closed") =>
-  fireEvent(menu(name), Object.assign(new Event("toggle"), { newState }));
+const addValue = (item: string) =>
+  fireEvent.click(within(menu("Angabe hinzufügen")).getByText(item));
+/** Opens the list of a chosen value; its code is loaded the first time. */
+async function open(name: string) {
+  fireEvent.click(line(name));
+  await waitFor(() => listed().getByRole("listbox", { hidden: true }));
+  await act(async () => {});
+}
+/** The open list; the inputs for without a script have options of their own. */
+const listed = () =>
+  within(
+    document.getElementById(
+      document
+        .querySelector("[aria-expanded=true][aria-controls]")!
+        .getAttribute("aria-controls")!,
+    )!,
+  );
+const option = (name: string) =>
+  listed().getByRole("option", { name, hidden: true });
+const choose = (name: string) => fireEvent.click(option(name));
+const press = (key: string) => {
+  fireEvent.keyDown(document.activeElement!, { key });
+  fireEvent.keyUp(document.activeElement!, { key });
+};
+/** As typed: React Aria goes by what the browser says about it before. */
+function search(label: string, text: string) {
+  const input = screen.getByRole("searchbox", {
+    name: `${label} durchsuchen`,
+    hidden: true,
+  });
+  act(() => {
+    input.dispatchEvent(
+      new InputEvent("beforeinput", { inputType: "insertText" }),
+    );
+  });
+  fireEvent.change(input, { target: { value: text } });
+}
+const offered = () =>
+  listed()
+    .getAllByRole("option", { hidden: true })
+    .map(({ textContent }) => textContent);
 /** Moves the focus out of what is open. */
 async function leave() {
   await act(async () => {
@@ -185,7 +223,8 @@ describe("a value that is chosen", () => {
     const answer = answers();
     render(list());
     expect(line("status").textContent).toBe("Status Offen");
-    pick("Status", "Fertig");
+    await open("status");
+    choose("Fertig");
     expect(saveMark("saving")).toBeTruthy();
     expect(line("status").textContent).toBe("Status Fertig");
     expect(document.activeElement).toBe(line("status"));
@@ -201,23 +240,30 @@ describe("a value that is chosen", () => {
     expect(line("status").textContent).toBe("Status Fertig");
   });
 
-  it("is not sent by the arrow keys, nor when it stays the same", () => {
+  it("is not sent by the arrow keys, nor when it stays the same", async () => {
     render(list());
-    toggle("Status", "open");
-    fireEvent.keyDown(menu("Status"), { key: "ArrowDown" });
+    await open("status");
+    press("ArrowDown");
     expect(document.activeElement!.textContent).toBe("Fertig");
-    fireEvent.keyDown(menu("Status"), { key: "ArrowUp" });
+    press("ArrowUp");
     fireEvent.click(document.activeElement!);
     expect(server.save).not.toHaveBeenCalled();
     expect(sessionStorage.length).toBe(0);
   });
 
+  it("shows a status in the list as it looks once chosen", async () => {
+    render(list());
+    await open("status");
+    expect(option("Fertig").querySelector("[data-mark=done]")).not.toBeNull();
+    expect(listed().queryByRole("searchbox", { hidden: true })).toBeNull();
+  });
+
   it("bases quick changes of several on each other", async () => {
     const answer = answers();
     render(list());
-    toggle("Etiketten", "open");
-    pick("Etiketten", "Blau");
-    pick("Etiketten", "Rot");
+    await open("labels");
+    choose("Blau");
+    choose("Rot");
     expect(server.save).toHaveBeenCalledOnce();
     await answer(0, saved({ labels: ["a", "b"] }));
     expect(server.save).toHaveBeenCalledTimes(2);
@@ -231,8 +277,8 @@ describe("a value that is chosen", () => {
     expect(line("labels").textContent).toBe("Etiketten Blau");
   });
 
-  it("narrows many people down by their name", () => {
-    const people = Array.from({ length: 12 }, (_, at) => ({
+  it("narrows nine people down by their name, accents aside", async () => {
+    const people = Array.from({ length: 8 }, (_, at) => ({
       id: `p${at}`,
       name: `Person ${String.fromCharCode(65 + at)}`,
     }));
@@ -242,37 +288,28 @@ describe("a value that is chosen", () => {
           name: "assignee",
           label: "Zuständig",
           kind: "choice",
-          choices: people,
+          choices: [...people, { id: "r", name: "René" }],
         },
       ]),
     );
-    enterText(
-      screen.getByRole("searchbox", {
-        name: "Zuständig durchsuchen",
-        hidden: true,
-      }),
-      "person l",
-    );
-    expect(
-      screen
-        .getAllByRole("menuitemradio", { hidden: true })
-        .map(({ textContent }) => textContent),
-    ).toEqual([expect.stringContaining("Person L")]);
+    await open("assignee");
+    search("Zuständig", "rene");
+    expect(offered()).toEqual([expect.stringContaining("René")]);
   });
 
-  it("keeps the value seen on opening the menu as its basis", async () => {
+  it("keeps the value seen on opening the list as its basis", async () => {
     const { rerender } = render(list());
-    toggle("Etiketten", "open");
+    await open("labels");
     rerender(list(taskWith({ labels: ["b"] }, 2)));
     server.save.mockResolvedValueOnce(
       conflict({ labels: ["a", "b"] }, { labels: ["b"] }),
     );
-    pick("Etiketten", "Blau");
+    choose("Blau");
     expect(sent()).toMatchObject({
       labels: ["a", "b"],
       base: { labels: ["a"] },
     });
-    toggle("Etiketten", "closed");
+    press("Escape");
     expect((await side("Aktueller Stand")).getByText("Blau")).toBeTruthy();
     expect((await side("Deine Eingabe")).getByText("Rot, Blau")).toBeTruthy();
     fireEvent.click(button("Aktuellen Stand behalten")!);
@@ -286,8 +323,11 @@ describe("a value that is chosen", () => {
     const { rerender } = render(
       list(taskWith({ type: ["bug"] }), [status, type]),
     );
-    expect(within(menu("Status")).queryByText("Leer")).toBeNull();
-    pick("Typ", "Leer");
+    await open("status");
+    expect(listed().queryByRole("option", { name: "Leer" })).toBeNull();
+    press("Escape");
+    await open("type");
+    choose("Leer");
     expect(sent()).toEqual({ control: ["type"], base: { type: ["bug"] } });
     await waitFor(() => saveMark("confirmed"));
     rerender(list(taskWith({ type: [] }, 2), [status, type]));
@@ -584,7 +624,7 @@ describe("an empty value", () => {
     expect(isCollapsed("status")).toBe(false);
     expect(isCollapsed("priority")).toBe(true);
     expect(isCollapsed("field.1")).toBe(true);
-    pick("Angabe hinzufügen", "Aufwand");
+    addValue("Aufwand");
     expect(isCollapsed("field.1")).toBe(false);
     expect(document.activeElement).toBe(field("field.1"));
     expect(menu("Angabe hinzufügen").textContent).toBe("Priorität");

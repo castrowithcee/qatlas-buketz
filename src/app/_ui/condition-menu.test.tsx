@@ -13,6 +13,7 @@ import { conditionText, filterText, type ConditionField } from "./conditions";
 import type { DisplayChoices, DisplayOptions } from "./display-options";
 import { ViewBar } from "./view-bar";
 import { FilterChips, ViewMenus } from "./view-menus";
+import { selectOf } from "@/app/_ui/select-test";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -238,7 +239,7 @@ describe("several conditions", () => {
       match: "any",
       conditions: [when("preis", "eq", null)],
     });
-    fireEvent.change(group.getByLabelText("Gruppe 1"), {
+    fireEvent.change(selectOf(group.getByLabelText("Gruppe 1")), {
       target: { value: "all" },
     });
     expect(set().conditions[1]).toMatchObject({ match: "all" });

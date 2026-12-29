@@ -23,6 +23,7 @@ import {
   revokeInvitationAction,
 } from "./actions";
 import { AddMemberForm, MemberTable } from "./member-forms";
+import { selectOf } from "@/app/_ui/select-test";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -108,7 +109,7 @@ const table = (
     />,
   );
 const role = (name: string) =>
-  screen.getByLabelText<HTMLSelectElement>(`Rolle von ${name}`);
+  selectOf(screen.getByLabelText(`Rolle von ${name}`));
 const choose = (name: string, value: string) =>
   act(async () => fireEvent.change(role(name), { target: { value } }));
 const press = (name: string | RegExp) =>
@@ -262,7 +263,7 @@ it("keeps what was entered for an existing address after a refusal only", async 
     entered,
   });
   render(<AddMemberForm workspaceId="w" roles={roles} />);
-  const select = () => screen.getByRole<HTMLSelectElement>("combobox");
+  const select = () => selectOf(screen.getByRole("combobox"));
   const input = (name: RegExp) =>
     screen.getByRole<HTMLInputElement>("textbox", { name });
   const shown = () => ({
@@ -274,7 +275,9 @@ it("keeps what was entered for an existing address after a refusal only", async 
   fireEvent.change(input(/Name/), { target: { value: entered.name } });
   fireEvent.change(select(), { target: { value: entered.roleId } });
   const send = () =>
-    act(async () => fireEvent.click(screen.getByRole("button")));
+    act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Einladen" })),
+    );
   await send();
   expect(shown()).toEqual(entered);
   expect(screen.getByRole("alert").textContent).toContain("schon Mitglied");
@@ -358,9 +361,7 @@ describe("opening a personal area", () => {
     });
     table(roles, true, { ...opening, asksSecondPerson: true });
     await openFor("Ben");
-    expect(
-      screen.getByLabelText<HTMLSelectElement>("Zustimmung von").value,
-    ).toBe("c");
+    expect(selectOf(screen.getByLabelText("Zustimmung von")).value).toBe("c");
     fireEvent.click(screen.getByLabelText("Bis auf Widerruf"));
     await send();
     expect(startInspectionAction).toHaveBeenCalledWith(

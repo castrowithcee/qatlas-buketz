@@ -9,12 +9,12 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProjectAction } from "./actions";
 import { CreateProjectForm } from "./project-forms";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({ createProjectAction: vi.fn() }));
 afterEach(cleanup);
 
-const input = (label: string) =>
-  screen.getByLabelText<HTMLInputElement | HTMLSelectElement>(label);
+const input = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 const send = () => act(async () => fireEvent.submit(input("Name").form!));
 const choice = {
   groups: [
@@ -42,13 +42,11 @@ describe("a new project", () => {
       enteredRole: "editor",
     });
     render(<CreateProjectForm workspaceId="w" choice={choice} />);
-    const group = input(
-      "Verantwortliche Gruppe (optional)",
-    ) as HTMLSelectElement;
+    const group = selectOf(input("Verantwortliche Gruppe (optional)"));
     expect(group.options[1]!.textContent).toBe(
       "Team: 3 Mitglieder, davon 1 extern",
     );
-    const role = input("Rolle der Gruppe im Projekt");
+    const role = selectOf(input("Rolle der Gruppe im Projekt"));
     expect(role.value).toBe("viewer");
     fireEvent.change(input("Name"), { target: { value: "Neu" } });
     fireEvent.change(group, { target: { value: "g" } });

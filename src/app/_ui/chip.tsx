@@ -10,12 +10,14 @@ const TONE = {
   accent: "bg-accent-soft text-accent",
 } as const;
 
+export type ChipTone = keyof typeof TONE;
+
 /** A short value such as a state. The text carries the meaning, the tone supports it. */
 export function Chip({
   tone = "neutral",
   children,
 }: {
-  tone?: keyof typeof TONE;
+  tone?: ChipTone;
   children: ReactNode;
 }) {
   return (

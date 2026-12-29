@@ -11,6 +11,7 @@ import type { Role } from "@/lib/roles";
 import { changeRoleAction, deleteRoleAction } from "./actions";
 import { DeleteRoleSheet, RoleForm } from "./role-forms";
 import { toggled } from "./text";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({
   changeRoleAction: vi.fn(),
@@ -154,9 +155,11 @@ it("asks for a replacement of the same level that may be given", async () => {
     />,
   );
   expect(screen.getByText(/1 Person, 2 offene Einladungen/)).toBeDefined();
-  const select = screen.getByRole<HTMLSelectElement>("combobox", {
-    name: "Ersatzrolle",
-  });
+  const select = selectOf(
+    screen.getByRole("combobox", {
+      name: "Ersatzrolle",
+    }),
+  );
   expect([...select.options].map((option) => option.text)).toEqual([
     "Bitte wählen",
     "Gast",

@@ -12,6 +12,7 @@ import { saveSettingAction } from "./place-setting-actions";
 import { LinksSetting, SelectSetting, TextSetting } from "./setting";
 import { takeOwnTexts } from "./own-text";
 import { dropUnsent, projectKey } from "./use-save";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./place-setting-actions", () => ({ saveSettingAction: vi.fn() }));
 
@@ -143,7 +144,7 @@ describe("a choice", () => {
         question={question}
       />,
     );
-  const select = () => screen.getByLabelText<HTMLSelectElement>("Verlauf");
+  const select = () => selectOf(screen.getByLabelText("Verlauf"));
   const choose = (value: string) =>
     act(async () => fireEvent.change(select(), { target: { value } }));
   const press = (name: string) =>

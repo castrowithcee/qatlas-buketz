@@ -217,10 +217,16 @@ test.describe("on a wide screen", () => {
     const address = member.addTask(title);
     setDeadline(address, "deadline_date = '2031-03-12'");
     await member.signIn();
+    // Once its stream begins, the page reads its data again. It must not learn of the change that way.
+    let isCut = false;
+    await page.route("**/changes/stream*", (route) => {
+      isCut = true;
+      return route.abort();
+    });
     await page.goto(member.project.path + CALENDAR);
     const from = dayOf(page, "2031-03-12");
     await hydrated(inside(from, title));
-    // Without the operations of the app the open page does not hear of it.
+    await expect.poll(() => isCut).toBe(true);
     setDeadline(address, "priority = 'high'");
     await drag(page, inside(from, title), dayOf(page, "2031-03-19"));
     await expect(page.getByText(/wurde inzwischen geändert/)).toBeVisible();

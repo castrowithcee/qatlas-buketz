@@ -7,6 +7,8 @@ import { parseInput } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { openChangeStream } from "@/lib/sync/stream";
+import { toMessageAnswer } from "../../chat-channels/answer";
+import { chatCursor } from "../../chat-channels/cursor";
 import { changeCursor, readChangeCursor } from "../cursor";
 
 export const dynamic = "force-dynamic";
@@ -33,14 +35,27 @@ export const GET = apiRoute(
       authenticated: async () => (await authenticateRequest(headers)) !== null,
     });
     if (result.status !== "ok") throw errors.notFound();
-    return eventStreamResponse(result.follow, (event) =>
-      event.type === "end"
-        ? { event: event.type, data: { reason: event.reason } }
-        : {
-            event: event.type,
-            id: changeCursor(workspaceId, event.seq),
-            data: event.type === "change" ? event.change : {},
+    return eventStreamResponse(result.follow, (event) => {
+      if (event.type === "end") {
+        return { event: event.type, data: { reason: event.reason } };
+      }
+      if (event.type === "chat") {
+        const { type, channelId, seq, message } = event;
+        // Without an id, which is where the changes go on.
+        return {
+          event: type,
+          data: {
+            channelId,
+            changesCursor: chatCursor("changes", channelId, seq),
+            message: message && toMessageAnswer(message),
           },
-    );
+        };
+      }
+      return {
+        event: event.type,
+        id: changeCursor(workspaceId, event.seq),
+        data: event.type === "change" ? event.change : {},
+      };
+    });
   },
 );

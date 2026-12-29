@@ -17,6 +17,7 @@ import {
 import { AccessList, AddAccess } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { dropUnsent } from "./use-save";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./place-access-actions", () => ({
   addAccessAction: vi.fn(),
@@ -91,7 +92,7 @@ const show = (canManage: boolean) =>
     />,
   );
 const role = (name: string) =>
-  screen.getByLabelText<HTMLSelectElement>(`Rolle von ${name}`);
+  selectOf(screen.getByLabelText(`Rolle von ${name}`));
 const choose = (name: string, value: string) =>
   act(async () => fireEvent.change(role(name), { target: { value } }));
 const press = (name: string) =>
@@ -225,7 +226,7 @@ describe("adding through one input", () => {
       who: "Team",
     });
     expect(screen.getByText(/davon 1 extern/)).toBeTruthy();
-    const select = () => screen.getByLabelText<HTMLSelectElement>("Rolle");
+    const select = () => selectOf(screen.getByLabelText("Rolle"));
     fireEvent.change(select(), { target: { value: "editor" } });
     await press("Zugriff bestätigen");
     expect(screen.getByRole("alert").textContent).toContain("Abgelehnt.");

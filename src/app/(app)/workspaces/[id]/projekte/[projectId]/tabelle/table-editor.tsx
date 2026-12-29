@@ -372,7 +372,7 @@ export function EditedCell({
       data-cell={id}
       title={`${control.label} ändern`}
       {...(isChoice(control) && {
-        "aria-haspopup": "menu",
+        "aria-haspopup": "listbox",
         "aria-expanded": openId === id,
       })}
       onClick={() =>

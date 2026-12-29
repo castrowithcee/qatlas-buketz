@@ -19,6 +19,7 @@ import { InspectionBars } from "@/app/_ui/inspection/bars";
 import type { InspectionBar } from "@/lib/inspection/text";
 import PersonalAreasPage from "./page";
 import { RuleRows } from "./rules-form";
+import { selectOf } from "@/app/_ui/select-test";
 
 const saved = { tone: "info", message: "Gespeichert." } as const;
 vi.mock("@/app/_ui/inspection/actions", () => ({
@@ -101,7 +102,7 @@ describe("the rules", () => {
     expect(changeInspectionRuleAction).toHaveBeenCalledWith("w", {
       second_person: "on",
     });
-    fireEvent.change(screen.getByLabelText("Protokoll aufbewahren"), {
+    fireEvent.change(selectOf(screen.getByLabelText("Protokoll aufbewahren")), {
       target: { value: "36" },
     });
     await act(async () => {});
@@ -118,9 +119,12 @@ describe("the rules", () => {
     vi.mocked(changeDepartureDaysAction).mockResolvedValue(saved);
     rows();
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Nach dem Ausscheiden"), {
-        target: { value: "90" },
-      });
+      fireEvent.change(
+        selectOf(screen.getByLabelText("Nach dem Ausscheiden")),
+        {
+          target: { value: "90" },
+        },
+      );
     });
     expect(changeDepartureDaysAction).toHaveBeenCalledWith("w", 90);
   });

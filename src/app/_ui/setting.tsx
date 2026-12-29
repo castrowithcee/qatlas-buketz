@@ -13,7 +13,7 @@ import {
 import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
-import { controlClass } from "./choice";
+import { controlClass, Select } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { HiddenInputs } from "./field-admin";
 import { NoScriptSubmit, Notice } from "./form";
@@ -272,27 +272,23 @@ export function SelectSetting({
   const [asked, setAsked] = useState<string | null>(null);
   const content = (
     <>
-      <select
+      <Select
         id={id}
         ref={select}
         name="value"
+        label={label}
+        // Either the row or a heading shows it.
+        hideLabel
+        options={options}
+        empty={empty}
         value={setting.value}
-        aria-label={hideLabel ? label : undefined}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className={controlClass}
         onChange={({ target }) => {
           if (question && target.value !== question.unless) {
             setAsked(target.value);
           } else setting.store(target.value);
         }}
-      >
-        {empty !== undefined && <option value="">{empty}</option>}
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.name}
-          </option>
-        ))}
-      </select>
+      />
       {hint && <Hint id={`${id}-hint`}>{hint}</Hint>}
       {setting.bar}
       <NoScriptSubmit />

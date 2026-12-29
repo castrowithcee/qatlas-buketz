@@ -138,6 +138,13 @@ async function signInAs(context: BrowserContext, userId: string) {
 
 /** A new account that may edit its own project, removed again after the test. */
 export const test = base.extend<{ member: Member; colleague: Colleague }>({
+  /** A request that is still held when the test ends would fail it. */
+  page: async ({ page, context }, provide) => {
+    await provide(page);
+    for (const routed of [context, ...context.pages()]) {
+      await routed.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  },
   member: async ({ context }, provide) => {
     const run = randomBytes(4).toString("hex");
     const userId = randomUUID();

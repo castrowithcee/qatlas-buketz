@@ -3,6 +3,7 @@
 import { Check, Select } from "../choice";
 import { Field } from "../form";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { valueOptions } from "../value-options";
 import type { Named } from "./types";
 
 /** As the value of a trigger: only a change that empties the field. */
@@ -65,7 +66,7 @@ export function WhenValue({
     <Select
       label={label}
       empty={any}
-      options={[...emptied, ...values]}
+      options={[...emptied, ...valueOptions(values, options)]}
       value={value}
       onChange={({ target }) => onChange(target.value)}
     />
