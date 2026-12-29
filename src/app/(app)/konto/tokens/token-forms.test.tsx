@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { selectOf } from "@/app/_ui/select-test";
 import { createAgent, deleteAgent, changeAgent } from "@/lib/agents";
+import { changeConnection, endConnection } from "@/lib/assistants";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import { changeApiToken, createApiToken, revokeApiToken } from "@/lib/tokens";
 import { AgentMenu, NewAgentButton } from "./agent-forms";
@@ -23,6 +24,11 @@ vi.mock("@/lib/tokens", () => ({
   changeApiToken: vi.fn(),
   createApiToken: vi.fn(),
   revokeApiToken: vi.fn(),
+}));
+
+vi.mock("@/lib/assistants", () => ({
+  changeConnection: vi.fn(),
+  endConnection: vi.fn(),
 }));
 
 vi.mock("@/lib/agents", () => ({
@@ -616,5 +622,108 @@ it("words what a token may do in the list", () => {
     }),
   ).toBe(
     "Projekte: Lesen, Wissen: kein Zugriff, Bases: Bearbeiten · Zusatzrechte: keine",
+  );
+});
+
+const connection = {
+  id: "c",
+  agent: { id: "g", name: "Claude" },
+  name: "Claude",
+  scope: "Workspace W",
+  rights: "Projekte: Bearbeiten",
+  created: "1. Jan. 2026",
+  used: "nie",
+  revoked: null,
+  settings: { ...settings, id: "c", name: "Claude", excludesPersonal: true },
+};
+
+it("shows a connection at its agent, without anything of a token, and ends it after asking", async () => {
+  render(
+    <TokenTable
+      agents={[{ id: "g", name: "Claude", description: "" }]}
+      tokens={[]}
+      connections={[connection]}
+      offered={{
+        accountId: "u",
+        lastWorkspaceId: null,
+        accountName: "Miriam",
+        workspaces: [],
+        most: { requests: 600, changes: 100, concurrent: 10 },
+      }}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Agent Claude" });
+  expect(list.textContent).toContain("Zuletzt genutzt: nie");
+  expect(list.textContent).not.toContain("Noch kein Token");
+  await click(screen.getByRole("button", { name: "Aktionen für Claude" }));
+  expect(
+    screen.queryByRole("menuitem", { name: "Token anlegen…", hidden: true }),
+  ).toBeNull();
+
+  await click(
+    screen.getByRole("button", {
+      name: "Aktionen für die Verbindung mit Claude",
+    }),
+  );
+  await click(
+    screen.getByRole("menuitem", {
+      name: "Verbindung trennen…",
+      hidden: true,
+    }),
+  );
+  expect(document.body.textContent).toContain(
+    "Claude verliert sofort den Zugang. Was er geschrieben hat, bleibt.",
+  );
+  expect(endConnection).not.toHaveBeenCalled();
+  vi.mocked(endConnection).mockResolvedValue({ status: "revoked" });
+  await click(screen.getByRole("button", { name: "Trennen" }));
+  expect(endConnection).toHaveBeenCalledWith(expect.anything(), "c");
+});
+
+it("changes a connection with its rights and personal areas said, and asks before it gets more", async () => {
+  vi.mocked(changeConnection).mockResolvedValue({
+    status: "needs_confirmation",
+    gains: [{ kind: "right", right: "delete" }],
+  });
+  render(
+    <TokenTable
+      agents={[{ id: "g", name: "Claude", description: "" }]}
+      tokens={[]}
+      connections={[connection]}
+      offered={{
+        accountId: "u",
+        lastWorkspaceId: null,
+        accountName: "Miriam",
+        workspaces: [],
+        most: { requests: 600, changes: 100, concurrent: 10 },
+      }}
+    />,
+  );
+  await click(
+    screen.getByRole("button", {
+      name: "Aktionen für die Verbindung mit Claude",
+    }),
+  );
+  await click(
+    within(
+      screen.getByRole("menu", {
+        name: "Aktionen für die Verbindung mit Claude",
+        hidden: true,
+      }),
+    ).getByRole("menuitem", { name: "Bearbeiten…", hidden: true }),
+  );
+  expect(screen.queryByRole("textbox", { hidden: true })).toBeNull();
+  await submit();
+  expect(changeConnection).toHaveBeenCalledWith(
+    expect.anything(),
+    "c",
+    expect.objectContaining({
+      version: 4,
+      excludesPersonal: true,
+      rights: { delete: true, export: true, import: true },
+    }),
+  );
+  expect(document.body.textContent).toContain(
+    "Die Verbindung „Claude“ darf dann zusätzlich:",
   );
 });

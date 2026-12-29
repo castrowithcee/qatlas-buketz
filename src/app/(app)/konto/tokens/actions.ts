@@ -10,6 +10,7 @@ import {
   type CreateApiTokenResult,
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
+import { changeConnection, endConnection } from "@/lib/assistants";
 import { gainKey } from "@/lib/tokens/gains";
 import {
   TOKEN_AREAS,
@@ -97,6 +98,15 @@ const REVOKE_MESSAGES: Record<
   not_found: "Das Token gibt es nicht.",
 };
 
+const CONNECTION_MESSAGES: Partial<typeof SAVE_MESSAGES> = {
+  no_access: "Gib der Verbindung in mindestens einem Bereich Zugriff.",
+  not_found: "Die Verbindung gibt es nicht.",
+  already_revoked:
+    "Die Verbindung ist inzwischen getrennt und lässt sich nicht mehr ändern. Lade die Seite neu.",
+  version_conflict:
+    "Die Verbindung wurde inzwischen geändert, deine Änderung ist nicht gespeichert. Schließe das Formular und öffne es neu, um den neuen Stand zu sehen.",
+};
+
 /** Empty: the value of the instance. */
 function enteredLimit(form: FormData, name: string): number | null {
   const text = String(form.get(name) ?? "").trim();
@@ -157,6 +167,7 @@ function refusalOf(
         ChangeApiTokenResult,
         { status: "changed" | "needs_confirmation" }
       >,
+  messages: Partial<typeof SAVE_MESSAGES> = {},
 ) {
   const isBoth =
     form.get("scope") !== "all" &&
@@ -166,7 +177,7 @@ function refusalOf(
     message:
       result.status === "invalid_scope" && isBoth
         ? "Du hast einen persönlichen Bereich ausgewählt und zugleich persönliche Bereiche ausgeschlossen. Nimm eines von beiden zurück."
-        : SAVE_MESSAGES[result.status],
+        : (messages[result.status] ?? SAVE_MESSAGES[result.status]),
     invalid:
       result.status === "invalid_limits"
         ? result.limits
@@ -200,39 +211,87 @@ export async function createTokenAction(
   };
 }
 
-export async function changeTokenAction(
+/** Of the form of a token or of a connection. */
+const changeInput = (form: FormData) => ({
+  ...readForm(form),
+  // Only the form of a token that already only reads offers to keep that.
+  ...(form.get("access") === "keep" ? { readOnly: true } : enteredAccess(form)),
+  version: Number(form.get("version")),
+  confirmed: form.getAll("confirmed").map(String),
+});
+
+function changed(
   form: FormData,
-): Promise<ChangeTokenState> {
-  const result = await changeApiToken(
-    await headers(),
-    String(form.get("tokenId") ?? ""),
-    {
-      ...readForm(form),
-      // Only the form of a token that already only reads offers to keep that.
-      ...(form.get("access") === "keep"
-        ? { readOnly: true }
-        : enteredAccess(form)),
-      version: Number(form.get("version")),
-      confirmed: form.getAll("confirmed").map(String),
-    },
-  );
+  result: ChangeApiTokenResult,
+  thing = "das Token",
+  messages: Partial<typeof SAVE_MESSAGES> = {},
+): ChangeTokenState {
   if (result.status === "changed") {
     refresh();
     return null;
   }
   if (result.status === "needs_confirmation") {
     return {
-      message: "Das Token bekäme mehr Rechte. Bestätige das zuerst.",
+      message: `${thing[0]!.toUpperCase()}${thing.slice(1)} bekäme mehr Rechte. Bestätige das zuerst.`,
       entered: enteredIn(form),
       gains: result.gains.map((gain) => ({
         key: gainKey(gain),
-        text: gainText(gain),
+        text: gainText(gain, thing),
       })),
     };
   }
   // The form keeps what was entered, but the next one starts from the new state.
   if (result.status === "version_conflict") refresh();
-  return refusalOf(form, result);
+  return refusalOf(form, result, messages);
+}
+
+export async function changeTokenAction(
+  form: FormData,
+): Promise<ChangeTokenState> {
+  return changed(
+    form,
+    await changeApiToken(
+      await headers(),
+      String(form.get("tokenId") ?? ""),
+      changeInput(form),
+    ),
+  );
+}
+
+export async function changeConnectionAction(
+  form: FormData,
+): Promise<ChangeTokenState> {
+  const input = changeInput(form);
+  return changed(
+    form,
+    await changeConnection(
+      await headers(),
+      String(form.get("tokenId") ?? ""),
+      // Levels, which a connection always has.
+      input as Parameters<typeof changeConnection>[2],
+    ),
+    "die Verbindung",
+    CONNECTION_MESSAGES,
+  );
+}
+
+export async function endConnectionAction(
+  connectionId: string,
+): Promise<RevokeTokenState> {
+  const result = await endConnection(await headers(), connectionId);
+  if (result.status === "revoked") {
+    refresh();
+    return { tone: "info", message: "Verbindung getrennt." };
+  }
+  return {
+    tone: "error",
+    message:
+      result.status === "already_revoked"
+        ? "Die Verbindung war schon getrennt."
+        : result.status === "not_found"
+          ? "Die Verbindung gibt es nicht."
+          : REVOKE_MESSAGES[result.status],
+  };
 }
 
 export async function revokeTokenAction(

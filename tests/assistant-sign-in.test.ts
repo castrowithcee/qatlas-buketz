@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionInput } from "@/lib/assistants";
+import { connectPathFor } from "@/lib/auth/connect-return";
 import {
   CHATGPT,
   CHATGPT_SINGLE,
@@ -627,5 +628,29 @@ describe("what assistants read first", () => {
       const jwks = await handle(new Request(`${origin}/api/auth/jwks`));
       expect(jwks.status, origin).toBe(status);
     }
+  });
+});
+
+describe("the sign-in that a request of an assistant asks for", () => {
+  const asked = async () => {
+    const page = await open(assistant(CLAUDE).signInUrl(), {});
+    expect(page.pathname, page.href).toBe("/anmelden");
+    return page.search.slice(1);
+  };
+
+  it("leads back to the page that connects, with the query as it came", async () => {
+    const query = await asked();
+    expect(await connectPathFor(query)).toBe(`/verbinden?${query}`);
+  });
+
+  it("leads nowhere for a query that was changed or is too old", async () => {
+    const query = await asked();
+    const changed = new URLSearchParams(query);
+    changed.set("redirect_uri", "https://example.org/");
+    for (const other of [changed.toString(), "next=/admin", ""]) {
+      expect(await connectPathFor(other), other).toBeNull();
+    }
+    later(60 * 60 + 1);
+    expect(await connectPathFor(query)).toBeNull();
   });
 });

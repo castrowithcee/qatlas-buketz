@@ -25,6 +25,11 @@ export const SIGN_IN_PROTECTION_PATH = `${SIGN_IN_PATH}/schutz`;
  * a session only: whoever has none comes to SIGN_IN_PATH with the same parameters.
  */
 export const CONNECT_ASSISTANT_PATH = "/verbinden";
+/**
+ * The query of a page as it came, which src/proxy.ts hands on: a page gets it only taken apart, and a signed one does not
+ * survive that.
+ */
+export const PAGE_QUERY_HEADER = "x-buketz-query";
 /** What assistants connect to. */
 export const MCP_PATH = "/mcp";
 /** Where an assistant finds out how to sign in, also with the path of what it wants to use after it. */
