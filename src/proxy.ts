@@ -67,6 +67,11 @@ const frameSources = () => {
 
 /** What a page of the app may load besides its scripts, on a few also what the widget of Cloudflare opens. */
 const appPolicy = (usesTurnstile = false) => [
+  "default-src 'none'",
+  // React writes the style of an element as an attribute.
+  "style-src 'self' 'unsafe-inline'",
+  "media-src 'self'",
+  "manifest-src 'self'",
   // Named, because not every browser lets 'strict-dynamic' start a service worker.
   "worker-src 'self' blob:",
   "img-src 'self' data: blob:",
@@ -76,8 +81,8 @@ const appPolicy = (usesTurnstile = false) => [
   `connect-src 'self' data: blob: ${readAuthEnv().publicUrl.origin.replace(/^http/, "ws")}`,
   // A link in an HTML file must not lead its frame to another page, of the app or elsewhere.
   `frame-src ${frameSources()}${usesTurnstile ? ` ${TURNSTILE_ORIGIN}` : ""}`,
-  "object-src 'none'",
-  "base-uri 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
   "frame-ancestors 'self'",
 ];
 /** For the page that gives an assistant access: not even a page of the app may frame it. */
