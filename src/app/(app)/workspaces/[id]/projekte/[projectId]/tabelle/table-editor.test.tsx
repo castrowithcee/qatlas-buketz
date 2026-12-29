@@ -154,14 +154,18 @@ const cell = (id: string) =>
 const editor = () => document.querySelector<HTMLElement>('[popover="manual"]')!;
 const input = () =>
   editor().querySelector<HTMLInputElement>("input, textarea")!;
-const choose = (menu: string, name: string) =>
-  fireEvent.click(
-    [
-      ...screen
-        .getByRole("menu", { name: menu, hidden: true })
-        .querySelectorAll("button"),
-    ].find(({ textContent }) => textContent === name)!,
-  );
+/** The code of a list is loaded the first time one opens. */
+async function choose(label: string, name: string) {
+  const list = await screen.findByRole("listbox", {
+    name: label,
+    hidden: true,
+  });
+  await act(async () => {});
+  const entry = within(list)
+    .getAllByRole("option", { hidden: true })
+    .find(({ textContent }) => textContent === name)!;
+  fireEvent.click(entry);
+}
 const type = (value: string) => {
   fireEvent.keyDown(input(), { key: "x" });
   fireEvent.change(input(), { target: { value } });
@@ -199,7 +203,7 @@ describe("a cell", () => {
       ...saved({ status: ["done"] }),
       notice: "1 Unteraufgabe ist noch offen, ihr Status bleibt.",
     });
-    choose("Status von „Titel t“", "Fertig");
+    await choose("Status von „Titel t“", "Fertig");
     await waitFor(() =>
       expect(document.body.textContent).toContain(
         "1 Unteraufgabe ist noch offen, ihr Status bleibt.",
@@ -299,11 +303,11 @@ describe("a cell", () => {
     async (column, name, label, item, value, text) => {
       render(table({ a: [taskOf("t")] }, [column]));
       const id = `t:${column}`;
-      expect(cell(id).getAttribute("aria-haspopup")).toBe("menu");
+      expect(cell(id).getAttribute("aria-haspopup")).toBe("listbox");
       fireEvent.click(cell(id));
       expect(cell(id).getAttribute("aria-expanded")).toBe("true");
       server.save.mockResolvedValueOnce(saved({ [name]: [value] }));
-      choose(`${label} von „Titel t“`, item);
+      await choose(`${label} von „Titel t“`, item);
       expect(sent()).toMatchObject({ control: name, values: [value] });
       expect(document.activeElement).toBe(cell(id));
       expect(cell(id).getAttribute("aria-expanded")).toBe("false");
@@ -316,14 +320,14 @@ describe("a cell", () => {
     fireEvent.click(cell("t:etikett"));
     const menu = "Etiketten von „Titel t“";
     server.save.mockResolvedValueOnce(saved({ labels: ["red", "blue"] }));
-    choose(menu, "Blau");
+    await choose(menu, "Blau");
     expect(sent()).toMatchObject({
       control: "labels",
       values: ["red", "blue"],
     });
     await act(async () => {});
     server.save.mockResolvedValueOnce(saved({ labels: ["blue"] }, 3));
-    choose(menu, "Rot");
+    await choose(menu, "Rot");
     expect(sent()).toMatchObject({
       values: ["blue"],
       base: { labels: ["red", "blue"] },
@@ -485,7 +489,7 @@ describe("the arrow keys", () => {
     fireEvent.keyDown(document.activeElement!, { key });
   const at = () => (document.activeElement as HTMLElement).dataset.cell;
 
-  it("move between the cells across groups, and stay in an open input", () => {
+  it("move between the cells across groups, and stay in an open input", async () => {
     const fields = ["feld.old", "prioritaet"];
     const { rerender } = render(
       table({ a: [taskOf("t")], b: [taskOf("u")] }, fields),
@@ -504,11 +508,11 @@ describe("the arrow keys", () => {
     expect(at()).toBe("u:prioritaet");
 
     fireEvent.click(cell("u:prioritaet"));
-    const item = screen.getByRole("menuitemradio", {
+    const item = await screen.findByRole("option", {
       name: "Keine",
       hidden: true,
     });
-    item.focus();
+    await act(async () => item.focus());
     press("ArrowDown");
     expect(at()).toBeUndefined();
     press("Escape");

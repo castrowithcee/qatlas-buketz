@@ -266,7 +266,9 @@ describe("what a table offers", () => {
     );
     const options = (field: string) =>
       choices.conditions!.find(({ id }) => id === field)!.options;
-    expect(options("list")).toEqual([{ value: "o", name: "Weiß" }]);
+    expect(options("list")).toEqual([
+      { value: "o", name: "Weiß", color: "gray" },
+    ]);
     expect(options("person").map(({ name }) => name)).toEqual(["Ich", "Anna"]);
   });
 

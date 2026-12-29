@@ -24,7 +24,9 @@ export type ConditionField = {
   kind: "text" | "number" | "date" | "choice";
   /** In the order they are offered, the first one is preset. */
   comparisons: Comparison[];
-  options: { value: ConditionValue; name: string }[];
+  options: { value: ConditionValue; name: string; color?: string }[];
+  /** The options are accounts, apart from the one for oneself. */
+  isPeople?: boolean;
 };
 
 /** Where a condition stands. `at` null: behind the others there. */

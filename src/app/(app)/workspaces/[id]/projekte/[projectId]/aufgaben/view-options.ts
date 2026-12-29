@@ -43,7 +43,7 @@ import {
   type TaskSort,
 } from "@/lib/tasks/rules";
 import { PRESENTATIONS } from "@/lib/views/rules";
-import { PRIORITY_LABELS, type Choice } from "./values";
+import { PRIORITY_LABELS, PRIORITY_TONES, type Choice } from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
@@ -183,7 +183,14 @@ export const defaultColumns = (source: ViewSource): string[] => [
 
 export function filterGroups(source: ViewSource): FilterGroup[] {
   return [
-    { id: "status", name: "Status", options: namedEntries(source.statuses) },
+    {
+      id: "status",
+      name: "Status",
+      options: namedEntries(source.statuses).map((choice, at) => {
+        const { category, active } = source.statuses[at]!;
+        return { ...choice, category: category ?? undefined, active };
+      }),
+    },
     {
       id: "zeige",
       name: "Einblenden",
@@ -211,13 +218,18 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
           {
             id: "zustaendig",
             name: "Zuständig",
+            isPeople: true,
             options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
           },
         ]),
     {
       id: "prioritaet",
       name: "Priorität",
-      options: PRIORITIES.map((id) => ({ id, name: PRIORITY_LABELS[id] })),
+      options: PRIORITIES.map((id) => ({
+        id,
+        name: PRIORITY_LABELS[id],
+        tone: PRIORITY_TONES[id],
+      })),
     },
     {
       id: "typ",

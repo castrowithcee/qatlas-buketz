@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import {
   filterValueName,
+  ME,
+  NOBODY,
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
 import { TypedValue } from "./filter";
 import type { MenuItem } from "./menu";
 import { Sign } from "./symbol";
+import { personOptions, valueOptions } from "./value-options";
 
 /** The item that leads from the values back to where the field was chosen. */
 export const BACK = "back";
@@ -51,6 +54,15 @@ export function filterLevel<Options extends DisplayOptions>({
     ...group.options.map(({ id }) => id),
     ...chosen.filter((id) => !group.options.some((one) => one.id === id)),
   ];
+  // Entries look like the value they stand for.
+  const looks = new Map(
+    (group.isPeople
+      ? personOptions(
+          group.options.filter(({ id }) => id !== ME && id !== NOBODY),
+        )
+      : valueOptions(group.options)
+    ).map((option) => [option.id, option]),
+  );
   return {
     label: `Filter: ${group.name}`,
     items: [
@@ -67,8 +79,13 @@ export function filterLevel<Options extends DisplayOptions>({
         : []),
       ...values.map((value) => ({
         id: `value:${value}`,
-        label: filterValueName(group, value),
-        sign: group.kind && <Sign kind={group.kind} id={value} />,
+        label: looks.get(value)?.look || filterValueName(group, value),
+        text: filterValueName(group, value),
+        sign: group.kind ? (
+          <Sign kind={group.kind} id={value} />
+        ) : (
+          looks.get(value)?.sign
+        ),
         checked: chosen.includes(value),
         toggle: !group.single,
         keep: true,

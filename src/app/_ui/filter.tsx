@@ -4,11 +4,14 @@ import { useState } from "react";
 import { Button } from "./button";
 import { controlClass } from "./choice";
 import type { SignKind } from "./symbol";
+import type { ValueChoice } from "./value-options";
 
 export type FilterGroup = {
   id: string;
   name: string;
-  options: { id: string; name: string }[];
+  options: ValueChoice[];
+  /** The options are accounts, apart from those for oneself and nobody. */
+  isPeople?: boolean;
   /** What the options are, if they have a symbol. */
   kind?: SignKind;
   /** Only one value applies. */

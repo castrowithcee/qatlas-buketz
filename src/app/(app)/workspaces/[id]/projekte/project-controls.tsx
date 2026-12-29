@@ -305,6 +305,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
         label={`Aktionen für Projekt ${name}`}
         look="quiet"
         items={choosing ? items : withWatch(items, watch.items)}
+        searchable
         onSelect={(chosen) => void select(chosen)}
         onToggle={(isOpen) => {
           watch.load(isOpen);

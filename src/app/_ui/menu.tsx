@@ -12,6 +12,7 @@ import {
 import { Button, type ButtonLook } from "./button";
 import { controlClass } from "./control-class";
 import { Icon, type IconName } from "./icons";
+import { findOptions, SEARCH_FROM } from "./option";
 import { placeBox } from "./place-box";
 import { PullHandle, usePullDown } from "./pull-down";
 import { PHONE } from "./touch";
@@ -42,8 +43,6 @@ export type MenuItem = {
   /** Keys that do the same, in the notation of `aria-keyshortcuts`. */
   shortcut?: string;
 };
-
-const SEARCH_FROM = 10;
 
 /** The look of a menu, on a phone a sheet at the bottom, and of what stands in it. */
 export const menuBox =
@@ -139,6 +138,13 @@ export function focusMenu(menu: HTMLElement) {
   (checked ?? list[0])?.focus();
 }
 
+/** A menu with a search starts there. */
+function focusStart(menu: HTMLElement) {
+  const search = menu.querySelector<HTMLInputElement>('input[type="search"]');
+  if (search) search.focus();
+  else focusMenu(menu);
+}
+
 /** What the keys do in a menu, for `onKeyDown` of its element. */
 export function onMenuKey(event: KeyboardEvent<HTMLElement>) {
   const list = entriesOf(event.currentTarget);
@@ -179,7 +185,7 @@ export function MenuPopover({
   /** Closed with a key or an item. The focus has to go somewhere. */
   onClose: () => void;
   onToggle?: (isOpen: boolean) => void;
-  /** From about ten choices on, a field above them narrows them down. */
+  /** From nine choices on, a field above them narrows them down. */
   searchable?: boolean;
   /** Below the items, such as a field for a typed value. */
   footer?: ReactNode;
@@ -191,13 +197,20 @@ export function MenuPopover({
   const choice = (item: MenuItem) =>
     item.checked !== undefined || item.more === true;
   const search = searchable && items.filter(choice).length >= SEARCH_FROM;
-  const wanted = search ? query.trim().toLowerCase() : "";
-  const visible = wanted
-    ? items.filter(
-        (item) =>
-          !choice(item) ||
-          (item.text ?? String(item.label)).toLowerCase().includes(wanted),
-      )
+  const found =
+    search && query.trim()
+      ? new Set(
+          findOptions(
+            items.filter(choice).map((item) => ({
+              id: item.id,
+              name: item.text ?? String(item.label),
+            })),
+            query,
+          ).map(({ id }) => id),
+        )
+      : null;
+  const visible = found
+    ? items.filter((item) => !choice(item) || found.has(item.id))
     : items;
   // Fields beside the items make it more than a menu.
   const composite = search || Boolean(footer);
@@ -237,20 +250,16 @@ export function MenuPopover({
       menu.matches(":popover-open")
     ) {
       place();
-      focusMenu(menu);
+      focusStart(menu);
     }
   });
-  const list = (
-    <MenuItems
-      items={visible}
-      onSelect={(item) => {
-        if (!item.more && !item.keep) close();
-        // What leads elsewhere starts the search anew.
-        if (item.checked === undefined) setQuery("");
-        onSelect(item);
-      }}
-    />
-  );
+  function pick(item: MenuItem) {
+    if (!item.more && !item.keep) close();
+    // What leads elsewhere starts the search anew.
+    if (item.checked === undefined) setQuery("");
+    onSelect(item);
+  }
+  const list = <MenuItems items={visible} onSelect={pick} />;
   return (
     <div
       ref={ref}
@@ -274,6 +283,11 @@ export function MenuPopover({
           // Enter in the search must not send a form around the menu.
           if (event.target.type === "search" && event.key === "Enter") {
             event.preventDefault();
+            const first =
+              found &&
+              !event.nativeEvent.isComposing &&
+              visible.find((item) => choice(item) && !item.disabled);
+            if (first) pick(first);
           }
           if (event.target.type !== "search" || event.key !== "ArrowDown") {
             return;
@@ -299,7 +313,7 @@ export function MenuPopover({
         if (isOpen) {
           place();
           if (!ref.current!.contains(document.activeElement)) {
-            focusMenu(ref.current!);
+            focusStart(ref.current!);
           }
         }
         onToggle?.(isOpen);

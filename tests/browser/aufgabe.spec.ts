@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { listOf } from "./choose-option";
 import { expect, hydrated, reload, test } from "./fixtures";
 
 /** Opens a task of the list as a sheet and returns it. */
@@ -106,8 +107,9 @@ test("saves nothing while going through a choice with the keyboard", async ({
   const sheet = await openSheet(page, member.project.path, title);
   const trigger = sheet.getByTitle("Status ändern");
   const entry = (name: string) =>
-    page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", {
+    page.getByRole("listbox", { name: "Status" }).getByRole("option", {
       name,
+      exact: true,
     });
   await hydrated(trigger);
   await trigger.focus();
@@ -252,7 +254,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
   await add.click();
   await page.getByRole("menuitem", { name: "Etiketten" }).click();
 
-  const menu = page.getByRole("menu", { name: "Etiketten" });
+  const menu = await listOf(sheet.getByTitle("Etiketten ändern"));
   await expect(menu).toBeVisible();
   await expect
     .poll(async () => {
@@ -261,7 +263,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
     })
     .toBe(760);
   for (const name of ["Keller", "Dach"]) {
-    await menu.getByRole("menuitemcheckbox", { name }).click();
+    await menu.getByRole("option", { name, exact: true }).click();
     await expect(menu).toBeVisible();
   }
   await expect(saved(sheet)).toBeVisible();
