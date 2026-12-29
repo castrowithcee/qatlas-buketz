@@ -194,6 +194,40 @@ const baseFiles = vi.fn(async function* (
 });
 vi.mock("./base", () => ({ baseFiles }));
 
+const chatScopes: unknown[] = [];
+const listChatsForExport = async (
+  _actor: unknown,
+  _workspace: string,
+  scope: string,
+) => {
+  chatScopes.push(scope);
+  return [
+    {
+      ...{ id: id(50), kind: "direct", general: false, name: "Ben" },
+      ...{ description: "", archived: false, place: null },
+      person: { id: id(51), name: "Ben" },
+    },
+  ];
+};
+vi.mock("@/lib/chat", () => ({
+  listChatsForExport,
+  listChatMessagesForExport: async () => ({
+    items: [
+      {
+        hasReplies: false,
+        message: {
+          ...{ id: id(52), author: { id: id(51), name: "Ben" }, body: "Hallo" },
+          ...{ createdAt: "2026-01-01T10:15:30.123Z", editedAt: null },
+          ...{ deletedAt: null, reactions: [], mentions: [], taskId: null },
+          files: [],
+        },
+      },
+    ],
+    next: null,
+  }),
+  listChatRepliesForExport: async () => ({ items: [], next: null }),
+}));
+
 const { exportOwnArea } = await import("./own-area");
 
 async function read(): Promise<Map<string, string>> {
@@ -249,6 +283,7 @@ it("holds the tasks, the bases, the document, its files and the pages of every p
     ["bases/Lese-Stoff/Bücher.csv", "x"],
     ["export.json", expect.any(String)],
     [`boards/${id(41)}/Beet-Plan.excalidraw`, '{"scope":"own"}'],
+    ["chat/Ben.md", "# Ben\n\n**Ben**, 2026-01-01 10:15 UTC\n\n> Hallo\n\n"],
     ["missing.json", expect.stringContaining(id(40))],
     ["pages/Persönlicher Bereich.zip", "personal"],
     ["pages/Haus-Bau.zip", "project"],
@@ -273,11 +308,24 @@ it("is about the own area alone, and names what it needs of the workspace", asyn
   expect(document).toMatchObject({
     format: "buketz-workspace",
     personalArea: { id: AREA },
-    notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+    notIncluded: {
+      ...{ projects: 0, teamspaces: 0, bases: 0 },
+      ...{ chatChannels: 0, directMessages: false },
+    },
+    chatChannels: [],
+    directMessages: [
+      {
+        ...{ id: id(50), person: { id: id(51), name: "Ben" } },
+        path: "chat/Ben.md",
+        messages: [{ body: "Hallo", replies: [] }],
+      },
+    ],
     bases: [{ id: BASE, name: "Lese/Stoff", path: "bases/Lese-Stoff.json" }],
     teamspaces: [],
     taskReferences: [{ id: id(31), projects: [{ id: PROJECT }] }],
   });
+  expect(document.directMessages[0]).not.toHaveProperty("name");
+  expect(new Set(chatScopes)).toEqual(new Set(["own"]));
   const ids = (list: { id: string }[]) => list.map((it) => it.id);
   // Also the status that only the history names, and the field that only the project has.
   expect(ids(document.catalogs.statuses)).toEqual([STATUS.now, STATUS.before]);

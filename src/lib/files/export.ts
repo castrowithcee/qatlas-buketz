@@ -10,6 +10,7 @@ import { inScopeSql, type ExportScope } from "@/lib/places/private";
 import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import type { FileFolder } from "./folders";
+import { withChatFiles } from "./in-chat";
 import {
   FILE_GUEST,
   FILE_WITH_VERSION,
@@ -265,20 +266,23 @@ export async function openFileVersion(
   | { status: MissingContent }
 > {
   const found = await withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{
-      current: number;
-      name: string | null;
-      size: number;
-      scanStatus: ScanStatus;
-      storageKey: string;
-    }>(
-      `SELECT f.version AS current, v.name, v.size::double precision AS size,
-              v.scan_state AS "scanStatus", v.storage_key AS "storageKey"
-         FROM file f LEFT JOIN file_version v ON v.file_id = f.id AND v.number = $2
-        WHERE f.id = $1`,
-      [fileId, version],
-    );
-    return rows[0];
+    const select = async () => {
+      const { rows } = await client.query<{
+        current: number;
+        name: string | null;
+        size: number;
+        scanStatus: ScanStatus;
+        storageKey: string;
+      }>(
+        `SELECT f.version AS current, v.name, v.size::double precision AS size,
+                v.scan_state AS "scanStatus", v.storage_key AS "storageKey"
+           FROM file f LEFT JOIN file_version v ON v.file_id = f.id AND v.number = $2
+          WHERE f.id = $1`,
+        [fileId, version],
+      );
+      return rows[0];
+    };
+    return (await select()) ?? withChatFiles(client, select);
   });
   if (!found) return { status: "unavailable" };
   const { current, name, size, scanStatus, storageKey } = found;

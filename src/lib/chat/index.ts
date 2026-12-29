@@ -10,6 +10,7 @@
 export * from "./backlinks";
 export * from "./channels";
 export * from "./direct";
+export * from "./export";
 export * from "./files";
 export * from "./link-targets";
 export * from "./members";
