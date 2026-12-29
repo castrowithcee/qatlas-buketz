@@ -76,6 +76,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ('${id("teamspace")}', '${ws}', 'teamspace', '${member}', '${id("role")}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id) VALUES
   ('${id("project")}', '${ws}', 'project', '${id("group")}', ${role("project_editor")});
+INSERT INTO app.chat_channel (id, workspace_id, kind, place_id, name) VALUES ('${id("place channel")}', '${ws}', 'place', '${id("project")}', 'Projekt');
+INSERT INTO app.chat_place_state (channel_id, workspace_id, user_id, hidden) VALUES ('${id("place channel")}', '${ws}', '${member}', true);
 INSERT INTO app.trashed_place (place_id, workspace_id, kind, deleted_by) VALUES ('${id("trashed project")}', '${ws}', 'project', '${owner}');
 INSERT INTO app.project_section (id, workspace_id, project_id, name, position) VALUES ('${id("section")}', '${ws}', '${id("project")}', 'Abschnitt', 1);`;
 

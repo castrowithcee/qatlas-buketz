@@ -1,9 +1,10 @@
 /**
  * Channels of a workspace, who is in them and what they write, reply and react with. Everybody but the guests reads an open one and writes
  * after joining. A private one exists only for those in it, not even for an owner: whatever refuses,
- * lists, counts or tells of a change treats it like one that is not there. For a token no channel
- * exists at all. The database decides all of this once more, see app.readable_chat_channels and
- * app.manages_chat_channel.
+ * lists, counts or tells of a change treats it like one that is not there. That of a project or
+ * teamspace has the people and rights of its place (./places.ts). For a token no channel exists at
+ * all. The database decides all of this once more, see app.readable_chat_channels,
+ * app.writable_chat_channels and app.manages_chat_channel.
  */
 export * from "./backlinks";
 export * from "./channels";
@@ -12,6 +13,7 @@ export * from "./link-targets";
 export * from "./members";
 export * from "./message-task";
 export * from "./messages";
+export * from "./places";
 export * from "./purge";
 export * from "./reactions";
 export * from "./rules";

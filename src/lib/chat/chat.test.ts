@@ -25,6 +25,7 @@ describe("a token", () => {
       chat.listChatBacklinks(agent, "task", id, page),
       chat.listChatBacklinks(agent, "page", id, page),
       chat.readChatLinkTargets(agent, ws, [{ kind: "task", id }]),
+      chat.getPlaceChat(agent, { kind: "project", id }),
     ]) {
       expect(await answer).toBeNull();
     }
@@ -53,6 +54,8 @@ describe("a token", () => {
         ...{ workspaceId: ws, channelId: id, fileId: id },
         target: { kind: "project", id, folderId: null },
       }),
+      chat.hideChatChannel(agent, ws, id, true),
+      chat.switchPlaceChat(agent, { kind: "project", id }, true),
     ]) {
       expect(await answer).toEqual({ status: "not_found" });
     }

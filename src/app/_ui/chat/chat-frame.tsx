@@ -33,7 +33,7 @@ const KEYBOARD_HEIGHT = 150;
  * Fills the part of the window above an on-screen keyboard while somebody writes on a phone. Safari
  * leaves the page as high as it was and moves it, so that the field would be somewhere behind.
  */
-function useKeyboardRoom() {
+export function useKeyboardRoom() {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const seen = window.visualViewport;
