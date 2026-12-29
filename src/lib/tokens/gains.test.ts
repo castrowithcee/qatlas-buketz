@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { gainKey, gainsOf, type TokenRights } from "./gains";
+import type { ScopeOption } from "./scope";
+
+const place = (id: string, personal = false) => ({
+  ...{ id, name: id, archived: false, personal },
+});
+const options: ScopeOption[] = [
+  {
+    ...{ id: "A", name: "A", projects: [place("a1"), place("a2", true)] },
+    ...{ teamspaces: [place("t1")], bases: [place("d1")] },
+    personal: [{ id: "m1", name: "m1" }],
+  },
+  {
+    ...{ id: "B", name: "B", projects: [], teamspaces: [], bases: [] },
+    personal: [],
+  },
+];
+const all: TokenRights = {
+  ...{ workspaceIds: null, placeIds: null },
+  ...{ readOnly: false, excludesPersonal: false },
+  limits: { requests: null, changes: null, concurrent: null },
+};
+const only = (workspaceIds: string[], placeIds: string[] = []) => ({
+  ...all,
+  ...{ workspaceIds, placeIds },
+});
+const keys = (before: TokenRights, after: TokenRights) =>
+  gainsOf(options, before, after).map(gainKey);
+const limited = (requests: number | null) => ({
+  ...all,
+  limits: { ...all.limits, requests },
+});
+
+describe("gainsOf", () => {
+  it("finds nothing in less, or in the same", () => {
+    const strict = { ...only(["A"]), readOnly: true, excludesPersonal: true };
+    for (const [before, after] of [
+      [all, all],
+      [all, only(["A", "B"])],
+      [all, { ...all, readOnly: true, excludesPersonal: true }],
+      [only(["A", "B"]), only(["B"], ["a1", "m1"])],
+      [only([], ["a1", "t1"]), only([], ["t1"])],
+      // Out of reach of the account, and kept.
+      [only(["X"], ["x1"]), only(["X"], ["x1"])],
+      [strict, strict],
+      [all, limited(5)],
+      [limited(6), limited(5)],
+    ] as const) {
+      expect(keys(before, after)).toEqual([]);
+    }
+  });
+
+  it("names writing and the personal areas", () => {
+    const strict = { ...all, readOnly: true, excludesPersonal: true };
+    expect(keys(strict, all)).toEqual(["write", "personal"]);
+  });
+
+  it("names every workspace and place that is added", () => {
+    expect(keys(only(["A"]), all)).toEqual(["all"]);
+    expect(keys(only(["A"]), { ...all, excludesPersonal: true })).toEqual([
+      "all:team",
+    ]);
+    // From a place of it to the whole.
+    expect(keys(only([], ["a1"]), only(["A"]))).toEqual(["workspace:A"]);
+    expect(keys(only(["A"]), only(["B"], ["a1"]))).toEqual(["workspace:B"]);
+    expect(
+      gainsOf(options, only([], ["t1"]), only([], ["t1", "a2", "d1", "m1"])),
+    ).toMatchObject([
+      { place: "project", id: "a2", personal: true, workspaceName: "A" },
+      { place: "base", id: "d1", personal: false },
+      { place: "personal", id: "m1" },
+    ]);
+  });
+
+  it("names a limit that is higher or gone", () => {
+    expect(keys(limited(5), limited(6))).toEqual(["limit:requests:6"]);
+    expect(gainsOf(options, limited(5), all)).toEqual([
+      { kind: "limit", limit: "requests", from: 5, to: null },
+    ]);
+  });
+});

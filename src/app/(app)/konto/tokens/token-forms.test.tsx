@@ -5,18 +5,20 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAgent, deleteAgent, changeAgent } from "@/lib/agents";
 import { actorLabel } from "@/lib/tasks/actor-label";
-import { createApiToken, revokeApiToken } from "@/lib/tokens";
+import { changeApiToken, createApiToken, revokeApiToken } from "@/lib/tokens";
 import { AgentMenu, NewAgentButton } from "./agent-forms";
-import { CreateTokenForm } from "./token-forms";
+import { CreateTokenForm, type TokenSettings } from "./token-forms";
 import { TokenTable } from "./token-table";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/tokens", () => ({
+  changeApiToken: vi.fn(),
   createApiToken: vi.fn(),
   revokeApiToken: vi.fn(),
 }));
@@ -32,6 +34,12 @@ HTMLElement.prototype.showPopover = () => {};
 HTMLElement.prototype.hidePopover = () => {};
 afterEach(cleanup);
 
+/** Of a token for everything. */
+const settings: TokenSettings = {
+  ...{ id: "a", name: "Nachtlauf", version: 4 },
+  ...{ readOnly: false, excludesPersonal: false, scope: null },
+  limits: { requests: null, changes: null, concurrent: null },
+};
 const input = (role: "textbox" | "spinbutton" | "checkbox", name: RegExp) =>
   screen.getByRole<HTMLInputElement>(role, { name, hidden: true });
 const click = (element: HTMLElement) =>
@@ -134,6 +142,7 @@ it("asks before it revokes a token, and offers nothing for a revoked one", async
     limits: null,
     created: "1. Jan. 2026",
     used: "nie",
+    settings,
   };
   render(
     <TokenTable
@@ -319,11 +328,147 @@ it("marks a token for all workspaces in the list", () => {
           created: "1. Jan. 2026",
           used: "nie",
           revoked: null,
+          settings,
         },
       ]}
     />,
   );
   expect(screen.getByText("Alle Workspaces, auch künftige").tagName).toBe("B");
+});
+
+it("changes a token from what it is, and asks before it gets more", async () => {
+  const project = {
+    ...{ id: "p", name: "Zaun", archived: false, personal: false },
+  };
+  const gone = { name: null, workspaceId: null, workspaceName: null };
+  render(
+    <TokenTable
+      agents={[{ id: "g", name: "Martina", description: "" }]}
+      offered={{
+        ...{ accountId: "u", accountName: "Miriam", lastWorkspaceId: "b" },
+        workspaces: [{ ...place("a"), projects: [project] }, place("b")],
+        most: { requests: 600, changes: 6000, concurrent: 10 },
+      }}
+      tokens={[
+        {
+          ...{ id: "a", name: "Nachtlauf", prefix: "bkt_abc…" },
+          agent: { id: "g", name: "Martina" },
+          ...{ scope: "Projekt Zaun", rights: "Nur lesen", limits: null },
+          ...{ created: "1. Jan. 2026", used: "nie", revoked: null },
+          settings: {
+            ...{ ...settings, readOnly: true },
+            scope: {
+              workspaces: [],
+              projects: [
+                {
+                  ...{ id: "p", name: "Zaun" },
+                  ...{ workspaceId: "a", workspaceName: "A" },
+                },
+                { id: "x", ...gone },
+              ],
+              ...{ teamspaces: [], bases: [], personal: [] },
+            },
+            // More than the instance allows by now.
+            limits: { requests: 900, changes: null, concurrent: null },
+          },
+        },
+      ]}
+    />,
+  );
+  await click(
+    screen.getByRole("button", { name: "Aktionen für Token Nachtlauf" }),
+  );
+  // That of the agent has one as well.
+  const menu = screen.getByRole("menu", {
+    name: "Aktionen für Token Nachtlauf",
+    hidden: true,
+  });
+  await click(
+    within(menu).getByRole("menuitem", { name: "Bearbeiten…", hidden: true }),
+  );
+  expect(input("textbox", /^Wo läuft/).value).toBe("Nachtlauf");
+  expect(input("checkbox", /^Nur lesen/).checked).toBe(true);
+  // No preset of the workspace that somebody comes from.
+  expect(input("checkbox", /^Workspace B/).checked).toBe(false);
+  expect(input("checkbox", /^Projekt Zaun/).checked).toBe(true);
+  expect(input("checkbox", /^Projekt nicht mehr erreichbar/).checked).toBe(
+    true,
+  );
+  const requests = input("spinbutton", /^Anfragen/);
+  expect([requests.value, requests.max]).toEqual(["900", "900"]);
+
+  await click(input("checkbox", /^Nur lesen/));
+  vi.mocked(changeApiToken).mockResolvedValue({
+    status: "needs_confirmation",
+    gains: [
+      { kind: "write" },
+      { kind: "workspace", id: "b", name: "B", personal: false },
+      {
+        ...{ kind: "place", place: "project", id: "p", name: "Garten" },
+        ...{ personal: true, workspaceName: "A" },
+      },
+      { kind: "limit", limit: "requests", from: 5, to: null },
+    ],
+  });
+  await submit();
+  const sent = {
+    ...{ version: 4, readOnly: false, projectIds: ["p", "x"] },
+    ...{ allWorkspaces: false, workspaceIds: [] },
+    limits: { requests: 900, changes: null, concurrent: null },
+  };
+  expect(changeApiToken).toHaveBeenLastCalledWith(
+    expect.anything(),
+    "a",
+    expect.objectContaining({ ...sent, confirmed: [] }),
+  );
+  const question = () =>
+    screen.queryByRole("dialog", { name: "Mehr Rechte geben", hidden: true });
+  expect(
+    within(question()!)
+      .getAllByRole("listitem", { hidden: true })
+      .map((item) => item.textContent),
+  ).toEqual([
+    "Schreiben, bisher nur lesen",
+    "Der ganze Workspace B, auch spätere Orte darin, ohne persönliche Bereiche",
+    "Persönliches Projekt Garten (Workspace A)",
+    "Anfragen je Minute: nur noch die Grenze dieser Instanz, bisher höchstens 5",
+  ]);
+  // Taken back, the form is as it was.
+  await click(within(question()!).getByRole("button", { name: "Abbrechen" }));
+  expect(question()).toBeNull();
+  expect(input("checkbox", /^Nur lesen/).checked).toBe(false);
+  expect(changeApiToken).toHaveBeenCalledTimes(1);
+
+  await submit();
+  vi.mocked(changeApiToken).mockResolvedValue({ status: "version_conflict" });
+  const confirm = () =>
+    click(screen.getByRole("button", { name: "Rechte erweitern" }));
+  await confirm();
+  expect(changeApiToken).toHaveBeenLastCalledWith(
+    expect.anything(),
+    "a",
+    expect.objectContaining({
+      ...sent,
+      confirmed: [
+        "write",
+        "workspace:b:team",
+        "place:p",
+        "limit:requests:none",
+      ],
+    }),
+  );
+  expect(question()).toBeNull();
+  expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+    "inzwischen geändert",
+  );
+
+  vi.mocked(changeApiToken).mockResolvedValue({
+    status: "changed",
+    summary: {} as never,
+  });
+  await submit();
+  expect(screen.queryByRole("textbox", { hidden: true })).toBeNull();
+  expect(screen.getByRole("status").textContent).toContain("ist geändert");
 });
 
 it("creates an agent and keeps the input after a refusal", async () => {

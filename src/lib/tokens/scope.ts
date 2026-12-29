@@ -39,6 +39,8 @@ export type ScopeRefusal =
  * Turns a selection into the stored form.
  * A selected place narrows its workspace to the selected places, so a workspace selected along with
  * one of its projects, teamspaces, bases or personal areas is not kept as a whole.
+ * What a token names already (held) may stay although it is not offered: the account no longer reaches it, and its kind
+ * may be unknown.
  */
 export function resolveScope(
   options: ScopeOption[],
@@ -49,6 +51,10 @@ export function resolveScope(
     teamspaceIds: string[];
     baseIds: string[];
     personalIds?: string[];
+  },
+  held: { workspaceIds: string[]; placeIds: string[] } = {
+    workspaceIds: [],
+    placeIds: [],
   },
 ): StoredScope | ScopeRefusal {
   const workspaces = new Set(selection.workspaceIds);
@@ -80,6 +86,16 @@ export function resolveScope(
     if (workspaces.delete(option.id) && chosen.length === 0) {
       workspaceIds.push(option.id);
     }
+  }
+  for (const id of held.workspaceIds) {
+    if (workspaces.delete(id)) workspaceIds.push(id);
+  }
+  for (const id of held.placeIds) {
+    let isLeft = false;
+    for (const places of [projects, teamspaces, bases, personal]) {
+      isLeft = places.delete(id) || isLeft;
+    }
+    if (isLeft && !placeIds.includes(id)) placeIds.push(id);
   }
   if (unresolved() > 0) return "invalid_scope";
   return { workspaceIds, placeIds };

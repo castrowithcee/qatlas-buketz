@@ -8,17 +8,24 @@ import {
   type TokenLimits,
 } from "@/lib/rate-limit/values";
 import type { PoolClient } from "pg";
+import { gainKey, gainsOf, type TokenGain, type TokenRights } from "./gains";
 import { normalizeTokenName } from "./name";
-import { resolveScope, type ScopeOption, type ScopeRefusal } from "./scope";
+import {
+  resolveScope,
+  type ScopeOption,
+  type ScopeRefusal,
+  type StoredScope,
+} from "./scope";
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
- * API tokens of an account, each of one of its agents (src/lib/agents). Creating, listing and
+ * API tokens of an account, each of one of its agents (src/lib/agents). Creating, listing, changing and
  * revoking them is account management: only a signed-in human may do it, never a token, so an agent
  * cannot widen its own access. Every operation here takes the request headers and accepts a session
  * cookie only. A Bearer header is rejected even when a cookie comes along.
  */
 
+export type { TokenGain } from "./gains";
 export type { ScopeOption } from "./scope";
 
 /** Active tokens per account; a bound against runaway creation, not a security limit. */
@@ -62,6 +69,8 @@ export type ApiTokenSummary = {
   createdAt: Date;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
+  /** Of what changeApiToken changes. */
+  version: number;
 };
 
 // Without a visible place the kind is unknown too.
@@ -88,7 +97,7 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "exclud
 
 const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
-  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt",
+  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", t.version,
   json_build_object('requests', t.request_limit, 'changes', t.change_limit,
                     'concurrent', t.concurrency_limit) AS limits, ${SCOPE_COLUMNS}`;
 
@@ -172,10 +181,8 @@ export async function listScopeOptions(
   }));
 }
 
-export type CreateApiTokenInput = {
+type TokenInput = {
   name: string;
-  /** Of the account. Without one the token gets an agent of its own with its name, numbered when that is taken. */
-  agentId?: string;
   readOnly: boolean;
   /**
    * Every workspace, also later ones. Without it the token is restricted to what the lists below name,
@@ -197,35 +204,21 @@ export type CreateApiTokenInput = {
   limits?: TokenLimits;
 };
 
-export type CreateApiTokenResult =
-  | { status: "created"; token: string; summary: ApiTokenSummary }
-  /** Names those that are wrong. */
-  | { status: "invalid_limits"; limits: string[] }
-  | {
-      status:
-        | Denied
-        | "invalid_name"
-        | ScopeRefusal
-        | "limit_reached"
-        | "agent_not_found";
-    };
+export type CreateApiTokenInput = TokenInput & {
+  /** Of the account. Without one the token gets an agent of its own with its name, numbered when that is taken. */
+  agentId?: string;
+};
 
-/**
- * Creates a token for the signed-in account. The returned plain value is the only copy. The
- * restriction is fixed from then on: a new token replaces one with the wrong restriction.
- */
-export async function createApiToken(
-  headers: Headers,
-  input: CreateApiTokenInput,
-): Promise<CreateApiTokenResult> {
-  const who = await humanAccount(headers);
-  if (!who.ok) return { status: who.reason };
+type InputRefusal =
+  | { status: "invalid_name" }
+  /** Names those that are wrong. */
+  | { status: "invalid_limits"; limits: string[] };
+
+function readInput(
+  input: TokenInput,
+): { ok: true; name: string; limits: TokenLimits } | InputRefusal {
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
-  const { agentId } = input;
-  if (agentId !== undefined && !UUID.test(agentId)) {
-    return { status: "agent_not_found" };
-  }
   const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
   if (!limits.success) {
     return {
@@ -233,17 +226,70 @@ export async function createApiToken(
       limits: limits.error.issues.map(({ path }) => String(path[0])),
     };
   }
+  return { ok: true, name, limits: limits.data };
+}
+
+/** False once a new password has ended the session while this waited for lockAccountTokens. */
+async function isStillSignedIn(
+  client: PoolClient,
+  session: Session,
+): Promise<boolean> {
+  const { rows } = await client.query(
+    "SELECT 1 FROM auth_session WHERE id = $1",
+    [session.session.id],
+  );
+  return rows.length > 0;
+}
+
+/** What the input chooses of what the account reaches, and of what the token names already. */
+function chooseScope(
+  options: ScopeOption[],
+  input: TokenInput,
+  held?: { workspaceIds: string[]; placeIds: string[] },
+): StoredScope | ScopeRefusal {
+  const scope = resolveScope(options, input, held);
+  const choosesPersonal =
+    !!input.personalIds?.length ||
+    options.some(
+      ({ projects, bases }) =>
+        projects.some((p) => p.personal && input.projectIds.includes(p.id)) ||
+        bases.some((b) => b.personal && input.baseIds.includes(b.id)),
+    );
+  if (typeof scope !== "string" && input.excludesPersonal && choosesPersonal) {
+    return "invalid_scope";
+  }
+  return scope;
+}
+
+export type CreateApiTokenResult =
+  | { status: "created"; token: string; summary: ApiTokenSummary }
+  | InputRefusal
+  | {
+      status: Denied | ScopeRefusal | "limit_reached" | "agent_not_found";
+    };
+
+/**
+ * Creates a token for the signed-in account. The returned plain value is the only copy.
+ */
+export async function createApiToken(
+  headers: Headers,
+  input: CreateApiTokenInput,
+): Promise<CreateApiTokenResult> {
+  const who = await humanAccount(headers);
+  if (!who.ok) return { status: who.reason };
+  const read = readInput(input);
+  if (!("ok" in read)) return read;
+  const { name, limits } = read;
+  const { agentId } = input;
+  if (agentId !== undefined && !UUID.test(agentId)) {
+    return { status: "agent_not_found" };
+  }
 
   const value = createApiTokenValue();
   return withActingAccount(who.actor, async (client) => {
     // Two parallel creations cannot both pass the limit.
     await lockAccountTokens(client, who.actor.accountId);
-    // A new password may have ended the session while this waited.
-    const session = await client.query(
-      "SELECT 1 FROM auth_session WHERE id = $1",
-      [who.session.session.id],
-    );
-    if (session.rows.length === 0) {
+    if (!(await isStillSignedIn(client, who.session))) {
       return { status: "unauthenticated" as const };
     }
     if (agentId !== undefined) {
@@ -263,19 +309,8 @@ export async function createApiToken(
       return { status: "limit_reached" as const };
     }
     const options = await selectScopeOptions(client, who.actor.accountId);
-    const scope = resolveScope(options, input);
-    const excludesPersonal = input.excludesPersonal ?? false;
-    const choosesPersonal =
-      !!input.personalIds?.length ||
-      options.some(
-        ({ projects, bases }) =>
-          projects.some((p) => p.personal && input.projectIds.includes(p.id)) ||
-          bases.some((b) => b.personal && input.baseIds.includes(b.id)),
-      );
+    const scope = chooseScope(options, input);
     if (typeof scope === "string") return { status: scope };
-    if (excludesPersonal && choosesPersonal) {
-      return { status: "invalid_scope" as const };
-    }
     const inserted = await client.query<ApiTokenSummary>(
       // app.give_token_agent makes the name the label and puts that of the agent in its place.
       `INSERT INTO api_token AS t
@@ -291,10 +326,10 @@ export async function createApiToken(
         input.readOnly,
         scope.workspaceIds,
         scope.placeIds,
-        excludesPersonal,
-        limits.data.requests,
-        limits.data.changes,
-        limits.data.concurrent,
+        input.excludesPersonal ?? false,
+        limits.requests,
+        limits.changes,
+        limits.concurrent,
         agentId ?? null,
       ],
     );
@@ -327,6 +362,113 @@ export async function listApiTokens(
   });
 }
 
+export type ChangeApiTokenInput = TokenInput & {
+  /** The one that the input is based on. */
+  version: number;
+  /** The gains that the person has confirmed, by gainKey. */
+  confirmed?: string[];
+};
+
+export type ChangeApiTokenResult =
+  | { status: "changed"; summary: ApiTokenSummary }
+  /** Nothing is changed yet. All of them, also those that were confirmed. */
+  | { status: "needs_confirmation"; gains: TokenGain[] }
+  | InputRefusal
+  | {
+      status:
+        | Denied
+        | ScopeRefusal
+        | "not_found"
+        | "already_revoked"
+        | "version_conflict";
+    };
+
+/**
+ * Replaces the name of one of the signed-in account's valid tokens and all that restricts it, from its next request on.
+ * Its value stays. Nothing is added that the account does not reach or that it has not confirmed. What the token names
+ * and the account no longer reaches stays when the input names it, by whatever kind.
+ */
+export async function changeApiToken(
+  headers: Headers,
+  tokenId: string,
+  input: ChangeApiTokenInput,
+): Promise<ChangeApiTokenResult> {
+  const who = await humanAccount(headers);
+  if (!who.ok) return { status: who.reason };
+  if (!UUID.test(tokenId)) return { status: "not_found" };
+  const read = readInput(input);
+  if (!("ok" in read)) return read;
+  const { name, limits } = read;
+  const { accountId } = who.actor;
+  return withActingAccount<ChangeApiTokenResult>(who.actor, async (client) => {
+    await lockAccountTokens(client, accountId);
+    if (!(await isStillSignedIn(client, who.session))) {
+      return { status: "unauthenticated" };
+    }
+    const found = await client.query<TokenRights & { version: number }>(
+      `SELECT version, read_only AS "readOnly", excludes_personal AS "excludesPersonal",
+              workspace_ids AS "workspaceIds", project_ids AS "placeIds",
+              json_build_object('requests', request_limit, 'changes', change_limit,
+                                'concurrent', concurrency_limit) AS limits
+         FROM api_token WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE`,
+      [tokenId, accountId],
+    );
+    const before = found.rows[0];
+    if (!before) return { status: await missing(client, accountId, tokenId) };
+    if (before.version !== input.version) return { status: "version_conflict" };
+    const options = await selectScopeOptions(client, accountId);
+    const scope = chooseScope(
+      options,
+      input,
+      before.workspaceIds === null ? undefined : before,
+    );
+    if (typeof scope === "string") return { status: scope };
+    const after: TokenRights = {
+      ...scope,
+      readOnly: input.readOnly,
+      excludesPersonal: input.excludesPersonal ?? false,
+      limits,
+    };
+    const gains = gainsOf(options, before, after);
+    if (gains.some((gain) => !input.confirmed?.includes(gainKey(gain)))) {
+      return { status: "needs_confirmation", gains };
+    }
+    const changed = await client.query<ApiTokenSummary>(
+      `UPDATE api_token AS t
+          SET label = $3, read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
+              excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10
+        WHERE t.id = $1 AND t.user_id = $2
+       RETURNING ${SUMMARY_COLUMNS}`,
+      [
+        tokenId,
+        accountId,
+        name,
+        after.readOnly,
+        after.workspaceIds,
+        after.placeIds,
+        after.excludesPersonal,
+        limits.requests,
+        limits.changes,
+        limits.concurrent,
+      ],
+    );
+    return { status: "changed", summary: changed.rows[0]! };
+  });
+}
+
+/** Why there is no valid token with this id. */
+async function missing(
+  client: PoolClient,
+  accountId: string,
+  tokenId: string,
+): Promise<"already_revoked" | "not_found"> {
+  const known = await client.query(
+    "SELECT 1 FROM api_token WHERE id = $1 AND user_id = $2",
+    [tokenId, accountId],
+  );
+  return known.rowCount === 1 ? "already_revoked" : "not_found";
+}
+
 export type RevokeApiTokenResult = {
   status: "revoked" | "already_revoked" | "not_found" | Denied;
 };
@@ -346,16 +488,7 @@ export async function revokeApiToken(
       [tokenId, who.actor.accountId],
     );
     if (revoked.rowCount === 1) return { status: "revoked" as const };
-    const known = await client.query(
-      "SELECT 1 FROM api_token WHERE id = $1 AND user_id = $2",
-      [tokenId, who.actor.accountId],
-    );
-    return {
-      status:
-        known.rowCount === 1
-          ? ("already_revoked" as const)
-          : ("not_found" as const),
-    };
+    return { status: await missing(client, who.actor.accountId, tokenId) };
   });
 }
 

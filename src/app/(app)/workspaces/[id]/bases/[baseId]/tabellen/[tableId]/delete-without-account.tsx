@@ -33,6 +33,8 @@ function sinceOf(span: Span, from: string): string | undefined | null {
 
 const counted = (count: number) =>
   count === 1 ? "1 Eintrag" : `${count.toLocaleString("de-DE")} Einträge`;
+const toTrash = (count: number) =>
+  `${counted(count)} ${count === 1 ? "kommt" : "kommen"} in den Papierkorb. Filter der Ansicht zählen dabei nicht.`;
 const inTrash = (count: number) =>
   `${counted(count)} ${count === 1 ? "liegt" : "liegen"} jetzt im Papierkorb.`;
 const NO_ANSWER =
@@ -215,13 +217,19 @@ export function DeleteWithoutAccount({
             />
           )}
           {problem && <Notice tone="error">{problem}</Notice>}
-          <p role="status">
-            {isWaiting && "Einträge werden gezählt …"}
-            {found &&
-              (found.count === 0
-                ? "Dafür gibt es keine Einträge."
-                : `${counted(found.count)} ${found.count === 1 ? "kommt" : "kommen"} in den Papierkorb. Filter der Ansicht zählen dabei nicht.`)}
-          </p>
+          <div className="grid *:col-start-1 *:row-start-1">
+            <p role="status">
+              {isWaiting && "Einträge werden gezählt …"}
+              {found &&
+                (found.count === 0
+                  ? "Dafür gibt es keine Einträge."
+                  : toTrash(found.count))}
+            </p>
+            {/* Keeps the room of the longest text, so that no control moves under a finger. */}
+            <p aria-hidden="true" className="invisible">
+              {toTrash(1_000_000)}
+            </p>
+          </div>
         </div>
       )}
     </Sheet>
