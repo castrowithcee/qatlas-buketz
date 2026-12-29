@@ -10,8 +10,13 @@ export async function listOf(control: Locator): Promise<Locator> {
   return list;
 }
 
+/** Without the search of its open list, whose name begins the same. */
+const triggerOf = (control: Locator) =>
+  control.and(control.page().getByRole("combobox"));
+
 /** Chooses in a `Select` by the name of the entry. */
-export async function chooseOption(control: Locator, name: string) {
+export async function chooseOption(select: Locator, name: string) {
+  const control = triggerOf(select);
   // Until the page is interactive a native select stands there.
   await expect(control).toHaveAttribute("aria-expanded", "false");
   await control.click();
@@ -24,7 +29,8 @@ export async function chooseOption(control: Locator, name: string) {
 }
 
 /** The same with nothing but a keyboard. A short list takes what is typed at once, a longer one is searched. */
-export async function typeOption(control: Locator, name: string) {
+export async function typeOption(select: Locator, name: string) {
+  const control = triggerOf(select);
   await expect(control).toHaveAttribute("aria-expanded", "false");
   await control.focus();
   const { keyboard } = control.page();
