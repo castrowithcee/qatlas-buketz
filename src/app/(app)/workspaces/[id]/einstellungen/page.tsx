@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
+import { getChatRetention } from "@/lib/chat";
 import { getWorkspaceHistory } from "@/lib/workspaces/history-days";
 import { getWorkspaceName } from "@/lib/workspaces/rename";
 import { getWorkspaceTrash } from "@/lib/workspaces/trash";
@@ -18,6 +19,7 @@ import {
   changeWorkspaceTrashAction,
   renameWorkspaceAction,
 } from "./actions";
+import { ChatRetentionSetting } from "./chat-retention";
 import { DeleteWorkspaceSetting } from "./delete-workspace";
 import { RenameForm } from "./rename-form";
 
@@ -43,6 +45,8 @@ export default async function WorkspaceSettingsPage({
   const identity = await getWorkspaceName(actor, id);
   const { days, effectiveDays, maxDays, version } = trash;
   const history = await getWorkspaceHistory(actor, id);
+  const messages =
+    identity.status === "ok" ? await getChatRetention(actor, id) : null;
   const max = maxDays === "unlimited" ? MAX_TRASH_DAYS : maxDays;
 
   return (
@@ -117,6 +121,13 @@ export default async function WorkspaceSettingsPage({
                 Älteres wird täglich gelöscht.
               </p>
             </SettingsRow>
+          )}
+          {messages && (
+            <ChatRetentionSetting
+              workspaceId={id}
+              retention={messages}
+              actionClass={RETENTION}
+            />
           )}
         </SettingsList>
       </section>

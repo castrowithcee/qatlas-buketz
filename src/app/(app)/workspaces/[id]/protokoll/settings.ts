@@ -177,6 +177,12 @@ const WORDS: Record<string, [string, Format]> = {
   ],
   trashDays: ["Papierkorb", days],
   historyDays: ["Verlauf", days],
+  chatDays: ["Nachrichten im Chat", days],
+  chatDaysFrom: [
+    "Gültig ab",
+    (value, _inBase, timeZone) =>
+      typeof value === "string" ? momentText(value, timeZone!) : undefined,
+  ],
   publicShares: ["Öffentliche Freigaben", onOff],
   publicApps: ["Öffentliche Apps", onOff],
   boardGuests: ["Gäste auf Boards", onOff],

@@ -1,4 +1,6 @@
+import { invalidCursor } from "@/lib/api/query";
 import { sealer } from "@/lib/api/seal";
+import type { ChatMessagePart } from "@/lib/chat";
 
 /**
  * Positions in a channel as clients keep them. Sealed, as the numbers of the sequence would tell how
@@ -33,4 +35,21 @@ export function readChatCursor(
     channelId.toLowerCase(),
   );
   return position === null ? null : Number(position);
+}
+
+/** What a list of messages is asked for. The id is that of the channel or thread. */
+export function messagePart(
+  {
+    limit,
+    before,
+    after,
+    cursor,
+  }: { limit: number; before?: number; after?: number; cursor?: string },
+  id: string,
+): ChatMessagePart {
+  if (after !== undefined) return { limit, after };
+  if (cursor === undefined) return { limit, before: before ?? null };
+  const position = readChatCursor("older", id, cursor);
+  if (position === null) throw invalidCursor();
+  return { limit, before: position };
 }

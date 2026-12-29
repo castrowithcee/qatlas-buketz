@@ -56,6 +56,7 @@ import { MessageLog } from "./message-log";
 import { dayOf, rowsOf } from "./message-rows";
 import { messagePreview, toShown } from "./message-text";
 import { ProjectPicker } from "./project-picker";
+import { retentionNotice } from "./retention-text";
 import { NO_WISHES, withWishes } from "./reactions";
 import { createStore } from "./store";
 import { StoreFileSheet } from "./store-file-sheet";
@@ -539,14 +540,21 @@ export function ConversationView({
       }}
       className={`flex min-h-0 min-w-0 flex-1 flex-col ${isCovered ? "invisible" : ""}`}
     >
+      {threadId === null && <ShorterRetention chat={chat} />}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {isEmpty ? (
           <div className="mt-auto p-4 md:px-[1.375rem]">
-            <EmptyState title="Noch keine Nachrichten">
-              {canWrite
-                ? "Schreib die erste."
-                : "Hier hat noch niemand geschrieben."}
-            </EmptyState>
+            {channel.lastPosition > 0 && threadId === null ? (
+              <EmptyState title="Keine Nachrichten mehr">
+                Die früheren sind mit Ablauf der Aufbewahrung gelöscht.
+              </EmptyState>
+            ) : (
+              <EmptyState title="Noch keine Nachrichten">
+                {canWrite
+                  ? "Schreib die erste."
+                  : "Hier hat noch niemand geschrieben."}
+              </EmptyState>
+            )}
           </div>
         ) : (
           <MessageLog
@@ -741,6 +749,25 @@ export function ConversationView({
         </ConfirmSheet>
       )}
     </section>
+  );
+}
+
+/** Before messages are kept for a shorter time, whoever reads here learns of it. */
+function ShorterRetention({ chat }: { chat: WorkspaceChat }) {
+  const retention = useSyncExternalStore(
+    chat.retention.subscribe,
+    chat.retention.snapshot,
+    () => null,
+  );
+  if (!retention?.next) return null;
+  return (
+    <p
+      role="status"
+      className="border-line flex items-start gap-2 border-b px-3 py-2 text-sm md:px-[1.375rem]"
+    >
+      <Icon name="clock" className="text-notice mt-0.5 size-4 shrink-0" />
+      <span>{retentionNotice(retention.next)}</span>
+    </p>
   );
 }
 

@@ -18,6 +18,7 @@ export * from "./messages";
 export * from "./places";
 export * from "./purge";
 export * from "./reactions";
+export * from "./retention";
 export * from "./rules";
 export * from "./threads";
 export * from "./trash";

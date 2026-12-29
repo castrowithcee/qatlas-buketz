@@ -217,6 +217,28 @@ describe("the messages", () => {
     expect(server.state().readPosition).toBe(60);
   });
 
+  it("say from when on they are kept for a shorter time, until that is taken back", async () => {
+    const server = fakeChat(1);
+    server.keep({
+      ...{ days: null, next: { days: 90, from: "2026-01-08T11:30:00.000Z" } },
+    });
+    await open(server);
+    const notice =
+      "Ab dem 8. Januar 2026 um 12:30 löscht Buketz hier Nachrichten, die älter als 90 Tage sind. Ein Thread zählt nach seiner letzten Antwort.";
+    expect(screen.getByText(notice)).toBeTruthy();
+    server.keep({ days: null, next: null });
+    act(() =>
+      source().send("change", {
+        type: "chat_retention",
+        id: "w",
+        kind: "upsert",
+        projectId: null,
+      }),
+    );
+    await wait();
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
   it("say that they were changed or deleted", async () => {
     const server = fakeChat(3);
     server.amend("m2", "Anders");

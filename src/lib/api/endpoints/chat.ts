@@ -10,6 +10,8 @@ import {
   CHAT_LINKS_MAX,
   CHAT_REACTION_PEOPLE_SHOWN,
   CHAT_REACTIONS_MAX,
+  CHAT_RETENTION_MAX_DAYS,
+  CHAT_RETENTION_MIN_DAYS,
   CHAT_THREAD_PEOPLE_SHOWN,
 } from "@/lib/chat/rules";
 import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
@@ -107,7 +109,8 @@ export const chatChannelSchema = z.object({
       "null for the channel of a place, which has no members, and for a direct conversation.",
   }),
   lastPosition: z.int().meta({
-    description: "Position of the last message, 0 when there is none.",
+    description:
+      "Position of the last message, also when it is gone. 0 when there never was one.",
   }),
   readPosition: z.int().nullable().meta({
     description:
@@ -143,7 +146,7 @@ export const chatChannelListQuerySchema = listQuery(
 export const chatConversationSchema = chatChannelSchema.extend({
   lastMessageAt: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC: when the last message was written, also a deleted one. null while there is none.",
+      "ISO 8601 in UTC: when the last message that is still there was written, also a deleted one. null while there is none.",
   }),
 });
 export const CHAT_CONVERSATION_CORE_FIELDS = [
@@ -309,7 +312,7 @@ const messageShape = {
   }),
   position: z.int().meta({
     description:
-      "Its place in the channel, or of a reply in its thread, which it keeps. Counts up from 1 without a gap.",
+      "Its place in the channel, or of a reply in its thread, which it keeps. Counts up from 1. In a channel some are missing once the workspace no longer keeps their messages.",
   }),
   author: actorSchema.meta({ description: "Always a person." }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
@@ -368,14 +371,23 @@ export const chatMessageListQuerySchema = messageList
   .extend({
     before: z.coerce.number().int().min(1).optional().meta({
       description:
-        "Only messages before this position, instead of cursor. As positions have no gap, this finds the place of a known message and pages forwards as well: before = position + limit + 1 gives those after the position. When the first one is not right before it, the channel ends there.",
+        "Only messages before this position, instead of cursor. This finds the place of a known message.",
+    }),
+    after: z.coerce.number().int().min(0).optional().meta({
+      description:
+        "Only messages after this position, those next to it, instead of before and cursor. This pages forwards, as long as hasNewer is true.",
     }),
   })
   .refine(
-    ({ before, cursor }) => before === undefined || cursor === undefined,
-    { message: "Name either before or cursor.", path: ["before"] },
+    ({ before, after, cursor }) =>
+      [before, after, cursor].filter((one) => one !== undefined).length < 2,
+    { message: "Name only one of before, after and cursor.", path: ["before"] },
   );
 const { cursor: after, ...listParams } = messageList.shape;
+const hasNewer = z.boolean().meta({
+  description:
+    "Whether others come after these. Always false without before, after and cursor.",
+});
 export const chatMessageChangesQuerySchema = z.strictObject({
   after: after.meta({
     description:
@@ -618,6 +630,41 @@ const IN_IT =
 const NOT_FIXED =
   "The channel of a project or teamspace and a direct conversation answer 409.";
 
+const RETENTION = "/api/v1/workspaces/{workspaceId}/chat-retention";
+const retentionDays = z
+  .int()
+  .min(CHAT_RETENTION_MIN_DAYS)
+  .max(CHAT_RETENTION_MAX_DAYS);
+export const chatRetentionSchema = z.object({
+  days: retentionDays.nullable().meta({
+    description:
+      "So many days a message stays after the last reply to it, or without one after it was written. null: without an end, which is the default.",
+  }),
+  next: z
+    .object({
+      days: retentionDays,
+      from: z.string().meta({ description: "ISO 8601 in UTC." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "A shorter time that an owner has chosen and from when on it counts. null without one.",
+    }),
+  version: z
+    .int()
+    .meta({ description: "Of all settings of the workspace together." }),
+});
+export const chatRetentionChangeSchema = z.strictObject({
+  days: retentionDays
+    .nullable()
+    .meta({ description: "null keeps messages without an end." }),
+  version: versionField,
+  confirmed: z.int().min(0).max(2_147_483_647).optional().meta({
+    description:
+      "Needed for every shorter time: how many messages are lost by it, as the refusal told.",
+  }),
+});
+
 /** The calls for the channel of a place, which are the same for both kinds. */
 const placeChatEndpoints = (
   kind: "project" | "teamspace",
@@ -645,6 +692,24 @@ const placeChatEndpoints = (
 ];
 
 export const chatEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: RETENTION,
+    summary: "How long a workspace keeps the messages of the chat",
+    description: `For everybody in the workspace, guests included. It counts for channels and direct conversations alike. When it changes, the changes of the workspace have an entry of type chat_retention. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    responses: { 200: chatRetentionSchema },
+  },
+  {
+    method: "PATCH",
+    path: RETENTION,
+    summary: "Change how long a workspace keeps the messages of the chat",
+    description: `Needs to be an owner of the workspace and two-factor authentication. A shorter time counts seven days after this call, in next, and until then the app tells everybody who reads the chat. Each such call begins the seven days anew. A longer time or none counts at once and takes a shorter one back that does not count yet. A shorter time deletes messages for good, with their threads and the files that lie in no project or teamspace: without the right 'confirmed' nothing changes and the answer is 409 confirmation_required with their number in messages, those of private channels and direct conversations included and never told apart. From backups they go with these. The change is in the audit log, without that number. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    body: chatRetentionChangeSchema,
+    responses: { 200: chatRetentionSchema },
+    versioned: true,
+  },
   {
     method: "GET",
     path: CHANNELS,
@@ -815,6 +880,7 @@ export const chatEndpoints: Endpoint[] = [
           description:
             "The 'after' of the changes that tells of everything written since this answer.",
         }),
+        hasNewer,
       }),
     },
   },
@@ -822,7 +888,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGES}/changes`,
     summary: "What happened in a chat channel since a cursor",
-    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, or one of whose files the virus scan has released or blocked, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
+    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, or one of whose files the virus scan has released or blocked, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. Messages that are gone because the workspace no longer keeps them do not come one by one, see expiredBefore. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -834,6 +900,10 @@ export const chatEndpoints: Endpoint[] = [
         }),
         hasMore: z.boolean().meta({
           description: "Whether more entries are waiting already.",
+        }),
+        expiredBefore: z.string().nullable().meta({
+          description:
+            "ISO 8601 in UTC. A message goes with its thread, once the workspace no longer keeps its last reply. Once hasMore is false, let go of every message that you hold whose thread.lastReplyAt, or without a thread createdAt, is before this moment. null while nothing has gone.",
         }),
       }),
     },
@@ -982,6 +1052,7 @@ export const chatEndpoints: Endpoint[] = [
           description:
             "The 'after' of the changes that tells of everything that happened since this answer.",
         }),
+        hasNewer,
       }),
     },
   },

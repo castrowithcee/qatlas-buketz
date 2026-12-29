@@ -5,6 +5,7 @@ import type {
   ChatLinkTarget,
   ChatMessage as Message,
   ChatPerson,
+  ChatRetention,
   ChatThread as Thread,
   ChatThreadReadState as ThreadReadState,
   TrashedChatChannel,
@@ -50,7 +51,21 @@ export type ReadState = {
 export type ChatFile = ChatMessage["files"][number];
 /** The message that a thread hangs on, with how far the account has read its replies. */
 export type ChatThread = Omit<Thread, "message"> & { message: ChatMessage };
-export type { ChatLinkTarget, ChatPerson, NamedObject, ThreadReadState };
+/** What stands around a position, or the last messages, the oldest first. */
+export type MessagePage = {
+  messages: ChatMessage[];
+  changesCursor: string;
+  /** Whether others come before these, and after them. */
+  hasOlder: boolean;
+  hasNewer: boolean;
+};
+export type {
+  ChatLinkTarget,
+  ChatPerson,
+  ChatRetention,
+  NamedObject,
+  ThreadReadState,
+};
 /** The message that names an object, with its channel. */
 export type ChatBacklink = Omit<Backlink, "message"> & { message: ChatMessage };
 /** An event of the stream. Without a message in a channel that the account is not in. */
@@ -372,22 +387,35 @@ export function chatApi(workspaceId: string) {
         `${channels}/${channelId}/members?${query}`,
       );
     },
-    /** The last ones before a position, or of all without one, the oldest first. With a thread its replies. */
+    /**
+     * The last ones before a position, or of all without one, or the first ones after one. The oldest first. With a
+     * thread its replies.
+     */
     async messages(
       channelId: string,
-      { limit, before }: { limit: number; before?: number },
+      {
+        limit,
+        before,
+        after,
+      }: { limit: number; before?: number; after?: number },
       threadId: string | null = null,
-    ) {
+    ): Promise<MessagePage> {
       const query = new URLSearchParams({
         limit: String(limit),
         ...(before !== undefined && { before: String(before) }),
+        ...(after !== undefined && { after: String(after) }),
       });
-      const page = await ask<{ data: ChatMessage[]; changesCursor: string }>(
-        `${log(channelId, threadId)}?${query}`,
-      );
+      const { data, changesCursor, nextCursor, hasNewer } = await ask<{
+        data: ChatMessage[];
+        changesCursor: string;
+        nextCursor: string | null;
+        hasNewer: boolean;
+      }>(`${log(channelId, threadId)}?${query}`);
       return {
-        messages: page.data.reverse(),
-        changesCursor: page.changesCursor,
+        messages: data.reverse(),
+        changesCursor,
+        hasOlder: nextCursor !== null,
+        hasNewer,
       };
     },
     /** What happened since the cursor. An unknown one is refused with 410. */
@@ -404,13 +432,21 @@ export function chatApi(workspaceId: string) {
         data: ChatMessage[];
         nextCursor: string;
         hasMore: boolean;
+        expiredBefore?: string | null;
       }>(`${log(channelId, threadId)}/changes?${query}`);
       return {
         messages: page.data,
         cursor: page.nextCursor,
         hasMore: page.hasMore,
+        /** Of the channel: what is over before this moment is gone, once there are no more changes. */
+        expiredBefore: page.expiredBefore ?? null,
       };
     },
+    /** How long messages are kept, and from when on a shorter time counts. */
+    retention: () =>
+      ask<ChatRetention>(
+        `${API_V1_PREFIX}workspaces/${workspaceId}/chat-retention`,
+      ),
     /** Of the channel, or a reply. */
     message: (channelId: string, messageId: string) =>
       ask<ChatMessage>(`${messages(channelId)}/${messageId}`),

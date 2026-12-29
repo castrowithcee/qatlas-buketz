@@ -55,7 +55,7 @@ export type ChatChannel = {
   hidden: boolean;
   /** Null for the channel of a place, which has no members of its own, and for a direct conversation. */
   memberCount: number | null;
-  /** The place of the last message, 0 when there is none. */
+  /** The place of the last message, also of one that is gone. 0 when there never was one. */
   lastPosition: number;
   /** The place of the last message that the actor has read, null when it is not in the channel. */
   readPosition: number | null;
@@ -64,14 +64,20 @@ export type ChatChannel = {
   version: number;
 };
 
-// From the numbers of the head, so that only what does not count is looked at, not every message.
+// From the numbers of the head, so that only what does not count is looked at, not every message. Up to
+// expired_through the numbers say nothing any more, but few messages are left there.
+const READ_THROUGH = "GREATEST(o.read_position, h.expired_through)";
 const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
-         (h.last_position - o.read_position
+         (h.last_position - ${READ_THROUGH}
            - (SELECT count(*) FROM chat_message x
-               WHERE x.channel_id = c.id AND x.position > o.read_position AND x.deleted_at IS NOT NULL)
+               WHERE x.channel_id = c.id AND x.position > ${READ_THROUGH} AND x.deleted_at IS NOT NULL)
            - (SELECT count(*) FROM chat_message x
-               WHERE x.channel_id = c.id AND x.position > o.read_position AND x.deleted_at IS NULL
-                 AND x.created_by = o.user_id))::float8 END`;
+               WHERE x.channel_id = c.id AND x.position > ${READ_THROUGH} AND x.deleted_at IS NULL
+                 AND x.created_by = o.user_id)
+           + CASE WHEN o.read_position >= h.expired_through THEN 0 ELSE
+             (SELECT count(*) FROM chat_message x
+               WHERE x.channel_id = c.id AND x.position > o.read_position AND x.position <= h.expired_through
+                 AND x.deleted_at IS NULL AND x.created_by IS DISTINCT FROM o.user_id) END)::float8 END`;
 /** How far the account of the membership o has read, as part of a query of CHANNEL_TABLES. */
 export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
        o.read_position::float8 AS "readPosition", ${UNREAD} AS unread`;
@@ -215,7 +221,10 @@ export type ChatMessage = {
   id: string;
   /** The message that it replies to, null for a message of the channel. */
   threadId: string | null;
-  /** Its place in the channel or in its thread, which it keeps. Counts up from 1 without a gap. */
+  /**
+   * Its place in the channel or in its thread, which it keeps. Counts up from 1. In a channel some are missing once the
+   * workspace no longer keeps their messages, see retention.ts.
+   */
   position: number;
   /**
    * The number of the last thing that happened to it in the sequence of the channel: it was

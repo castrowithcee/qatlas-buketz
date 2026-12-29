@@ -679,7 +679,13 @@ describe("reading on", () => {
         after: null,
         limit: 10,
       }),
-    ).toEqual({ status: "ok", items: [], seq: 6, hasMore: false });
+    ).toEqual({
+      status: "ok",
+      items: [],
+      seq: 6,
+      hasMore: false,
+      expiredBefore: null,
+    });
     // Ahead of the sequence, as after a backup was restored.
     expect(
       await listChatMessageChanges(as("ben"), ws.own, id, {

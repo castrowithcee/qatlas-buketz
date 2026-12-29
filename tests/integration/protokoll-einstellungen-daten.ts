@@ -26,7 +26,7 @@ export type Change = {
 /** What the call added to the log of the workspace, with the value before and after. */
 export async function changedBy(
   call: () => unknown,
-  workspace = ws.own,
+  workspace: string = ws.own,
 ): Promise<Change[]> {
   const before = position();
   await call();

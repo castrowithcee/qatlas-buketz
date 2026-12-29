@@ -4,7 +4,7 @@
 //
 //   npx esbuild tests/load/chat.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
-//     node <file>.js fill | measure [part of a case name]
+//     node <file>.js fill | measure [part of a case name] | expire
 //
 // fill refuses a database that holds accounts, measure one that fill did not fill. The admin URL must
 // be a superuser. Sizes come from MEASURE_MEMBERS, MEASURE_CHANNELS, MEASURE_MESSAGES,
@@ -12,6 +12,10 @@
 // Writes are committed. Exits with 1 when the median of the last messages of the largest channel or
 // of the first page of the channel list with unread counts takes 200 ms or more, or that of a single
 // message until all streams have it 1,000 ms or more. All other numbers are only printed.
+//
+// expire makes every message old and lets the worker delete all of them while somebody writes, first in the channel that
+// is deleted from, then beside it. Afterwards the database is of no more use to measure. Exits with 1 when 95 of 100 of
+// these writes do not stay below 200 ms or one takes 1,000 ms or more, or when a message is left.
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
@@ -535,16 +539,118 @@ async function measure(admin: Client, only: string): Promise<void> {
   }
 }
 
+const WRITE_LIMIT_MS = 200;
+const LONGEST_WRITE_MS = 1000;
+
+/** Writes at the rate until the work is done, and returns how long each took. */
+async function writesDuring(work: Promise<unknown>): Promise<number[]> {
+  let done = false;
+  const finished = work.finally(() => (done = true));
+  // Whatever fails is thrown at the end.
+  finished.catch(() => {});
+  const times: number[] = [];
+  while (!done) {
+    const start = performance.now();
+    ok(
+      await chat.writeChatMessage(ALL, WORKSPACE, BIG, {
+        id: randomUUID(),
+        body: "Während gelöscht wird",
+      }),
+      "created",
+    );
+    const took = performance.now() - start;
+    times.push(took);
+    await sleep(Math.max(0, 1000 / RATE - took));
+  }
+  await finished;
+  return times;
+}
+
+async function expire(admin: Client): Promise<void> {
+  const owner = account(1);
+  await admin.query(
+    "UPDATE app.auth_user SET two_factor_enabled = true WHERE id = $1",
+    [owner.accountId],
+  );
+  await admin.query(
+    `INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
+       SELECT 'x', 'x', $1, true
+        WHERE NOT EXISTS (SELECT 1 FROM app.auth_two_factor WHERE user_id = $1)`,
+    [owner.accountId],
+  );
+  console.log("| Case | Median ms | P95 ms | Maximum ms | Result |");
+  console.log("| --- | ---: | ---: | ---: | --- |");
+  const slow: string[] = [];
+  const check = (name: string, times: number[], result: string) => {
+    report(name, times, result);
+    const p95 = times[Math.ceil(times.length * 0.95) - 1]!;
+    if (p95 >= WRITE_LIMIT_MS || times.at(-1)! >= LONGEST_WRITE_MS) {
+      slow.push(name);
+    }
+  };
+  check("writing with no deletion", await writesDuring(sleep(20_000)), "");
+
+  for (const [name, where] of [
+    ["writing in the channel that is deleted from", "= $1"],
+    ["writing beside the deletion in all other channels", "<> $1"],
+  ] as const) {
+    const { rowCount } = await admin.query(
+      `UPDATE app.chat_message SET created_at = created_at - interval '60 days' WHERE channel_id ${where}`,
+      [BIG],
+    );
+    await admin.query(
+      `UPDATE app.chat_thread SET last_reply_at = last_reply_at - interval '60 days' WHERE channel_id ${where}`,
+      [BIG],
+    );
+    await admin.query("VACUUM ANALYZE");
+    const version = found(
+      await chat.getChatRetention(owner, WORKSPACE),
+    ).version;
+    const asked = performance.now();
+    const preview = await chat.changeChatRetention(owner, WORKSPACE, {
+      days: 30,
+      version,
+      confirmed: null,
+    });
+    const told =
+      preview.status === "confirmation_required"
+        ? `${preview.messages} messages told in ${(performance.now() - asked).toFixed(0)} ms, `
+        : "";
+    await admin.query(
+      "UPDATE app.workspace_setting SET chat_days = 30 WHERE workspace_id = $1",
+      [WORKSPACE],
+    );
+    const start = performance.now();
+    const times = await writesDuring(
+      chat.purgeExpiredChatMessages(() => false),
+    );
+    const seconds = (performance.now() - start) / 1000;
+    check(
+      name,
+      times,
+      `${told}${rowCount} deleted in ${seconds.toFixed(0)} s, ${times.length} written`,
+    );
+  }
+  const { rows } = await admin.query<{ left: number }>(
+    "SELECT count(*)::integer AS left FROM app.chat_message WHERE created_at < now() - interval '1 day'",
+  );
+  if (rows[0]!.left) throw new Error(`${rows[0]!.left} messages are left`);
+  if (slow.length) {
+    console.error(`Over the limit: ${slow.join("; ")}`);
+    process.exitCode = 1;
+  }
+}
+
 async function main(): Promise<void> {
   const [mode, only = ""] = process.argv.slice(2);
   const { MEASURE_ADMIN_URL, MEASURE_APP_URL } = process.env;
   if (
     !MEASURE_ADMIN_URL ||
     !MEASURE_APP_URL ||
-    !["fill", "measure"].includes(mode ?? "")
+    !["fill", "measure", "expire"].includes(mode ?? "")
   ) {
     throw new Error(
-      "Expected fill or measure, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+      "Expected fill, measure or expire, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
   if (
@@ -573,7 +679,8 @@ async function main(): Promise<void> {
       DB_PASSWORD: decodeURIComponent(app.password),
     });
     try {
-      await measure(admin, only);
+      if (mode === "expire") await expire(admin);
+      else await measure(admin, only);
     } finally {
       await closePool();
     }

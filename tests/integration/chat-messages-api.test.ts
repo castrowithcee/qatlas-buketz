@@ -256,6 +256,7 @@ describe("threads and reactions over the API", () => {
       data: [],
       nextCursor: null,
       changesCursor: expect.any(String),
+      hasNewer: false,
     });
     const secret = `Antwort ${run}`;
     const reply = { id: randomUUID(), body: secret };
@@ -443,6 +444,7 @@ describe("messages over the API", () => {
       data: [],
       nextCursor: null,
       changesCursor: expect.any(String),
+      hasNewer: false,
     });
     const id = randomUUID();
     const first = await expectStatus(write(at, "anna", "**Hallo**", id), 201);
@@ -481,6 +483,7 @@ describe("messages over the API", () => {
       data: [{ ...first.body, body: "**Hallo**" }],
       nextCursor: expect.any(String),
       hasMore: false,
+      expiredBefore: null,
     });
     await expectStatus(write(at, "ben", "Selber hallo"), 201);
     const answer = await since(seen.body.nextCursor, "anna");
@@ -629,8 +632,19 @@ describe("messages over the API", () => {
     expect(await texts({ before: "1" })).toEqual([]);
     const { nextCursor } = (await get({ before: "4" })).body;
     expect(await texts({ cursor: nextCursor })).toEqual(["1"]);
+    // Forwards those next to it.
+    expect(await texts({ after: "2" })).toEqual(["4", "3"]);
+    expect((await get({ after: "2" })).body.hasNewer).toBe(true);
+    const last = (await get({ after: "3" })).body;
+    expect(last).toMatchObject({
+      data: [{ body: "5" }, { body: "4" }],
+      hasNewer: false,
+    });
+    expect(await texts({ cursor: last.nextCursor })).toEqual(["3", "2"]);
+    expect(await texts({ after: "5" })).toEqual([]);
     for (const query of [
       { before: "4", cursor: nextCursor },
+      { before: "4", after: "1" },
       { before: "0" },
       { before: "x" },
     ] as Record<string, string>[]) {
