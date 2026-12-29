@@ -78,7 +78,7 @@ test("turns several blocks selected with the mouse, and one step undoes it", asy
   await bar(page).getByRole("button", { name: "Farbe" }).click();
   await page
     .getByRole("group", { name: "Textfarbe" })
-    .getByRole("menuitemradio", { name: "Blau" })
+    .getByRole("menuitemradio", { name: "Blau", exact: true })
     .click();
   await expect(text.locator('[data-color="blue"]')).toHaveCount(2);
   await saved(page);

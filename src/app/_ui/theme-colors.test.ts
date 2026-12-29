@@ -45,20 +45,9 @@ const SOFT = ["positive-soft", "negative-soft", "notice-soft"];
 const pairs = (fronts: string[], backs: string[]) =>
   fronts.flatMap((front) => backs.map((back) => [front, back] as const));
 
-const PAGE_COLORS = [
-  "gray",
-  "brown",
-  "orange",
-  "yellow",
-  "green",
-  "blue",
-  "purple",
-  "pink",
-  "red",
-];
 // In the content of pages a picked colour can stand on every surface, notice and highlight.
-const INKS = PAGE_COLORS.map((name) => `ink-${name}`);
-const MARKED = PAGE_COLORS.map((name) => `mark-${name}`);
+const INKS = PALETTE.map((name) => `ink-${name}`);
+const MARKED = PALETTE.map((name) => `mark-${name}`);
 
 const INSTANCE = ["ground", "strip", "hover", "active"].map(
   (name) => `instance-${name}`,
@@ -164,6 +153,8 @@ describe("status labels", () => {
 describe("callouts", () => {
   it.each(PALETTE)("%s: a rule, readable text and icon", (name) => {
     expect(css).toContain(`aside[data-tone="${name}"]`);
+    expect(css).toContain(`[data-color="${name}"]`);
+    expect(css).toContain(`[data-background="${name}"]`);
     for (const theme of ["light", "dark"] as const) {
       const mark = tokens.get(`mark-${name}`)![theme];
       for (const front of ["fg", `ink-${name}`]) {

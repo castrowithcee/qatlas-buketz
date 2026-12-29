@@ -892,6 +892,9 @@ export const chatBrowsePath = (workspaceId: string) =>
 /** The same is true of this one. */
 export const chatThreadsPath = (workspaceId: string) =>
   `${chatPath(workspaceId)}/threads`;
+/** Leads on to the direct conversation with somebody, a new one when there is none. */
+export const chatPersonPath = (workspaceId: string, accountId: string) =>
+  `${chatPath(workspaceId)}/mit/${accountId}`;
 export const chatChannelPath = (workspaceId: string, channelId: string) =>
   `${chatPath(workspaceId)}/${channelId}`;
 /** The message of a channel, or the reply in its thread, that is to be shown. */

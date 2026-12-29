@@ -118,6 +118,8 @@ export function FormatControls({
           group: entry.group,
           checked: entry.checked,
           label: <EntryLabel entry={entry} />,
+          text: entry.label,
+          tile: entry.color !== undefined,
         }))}
         onSelect={(id) => choose(colors.find((it) => it.id === id)!.change!)}
       />

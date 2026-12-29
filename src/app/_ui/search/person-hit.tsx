@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 import {
+  chatPersonPath,
   placeHomePath,
   SEARCH_PATH,
   workspaceMembersPath,
@@ -76,6 +77,7 @@ const groupText = ({ groups }: PersonHit) =>
 export function PersonHitBody({
   hit: { id, person },
   withWorkspace,
+  toWrite = false,
   tabIndex,
   nameClass = "",
   onFocus,
@@ -83,13 +85,17 @@ export function PersonHitBody({
 }: {
   hit: ShownPerson;
   withWorkspace: boolean;
+  /** It leads to the direct conversation in the chat. The account has to be able to write to the person. */
+  toWrite?: boolean;
   /** Of the links. */
   tabIndex?: number;
   nameClass?: string;
   onFocus?: () => void;
   onClick?: (event: MouseEvent) => void;
 }) {
-  const path = personPath(person);
+  const path = toWrite
+    ? chatPersonPath(person.workspace.id, person.id)
+    : personPath(person);
   const name = {
     "data-hit": id,
     onFocus,
@@ -102,10 +108,12 @@ export function PersonHitBody({
     </>
   );
   const facts = [
+    toWrite && "Nachricht schreiben",
+    withWorkspace && toWrite && person.workspace.name,
     roleText(person),
     groupText(person),
     person.email,
-    withWorkspace && person.workspace.name,
+    withWorkspace && !toWrite && person.workspace.name,
   ].filter(Boolean);
   return (
     <>

@@ -29,13 +29,13 @@ export function ChannelMenu({
 }) {
   const [open, setOpen] = useState<Open>(null);
   const { id, kind, general, archived, joined, canManage, hidden } = channel;
-  // Its members, archive and end follow from the place.
-  const isPlace = kind === "place";
+  // Its members, archive and end follow from the place, and a direct conversation has none.
+  const isFixed = kind === "place" || kind === "direct";
   const items: MenuItem[] = [
     ...(canManage
       ? [{ id: "settings", label: "Einstellungen", icon: "settings" as const }]
       : []),
-    ...(isPlace
+    ...(isFixed
       ? [
           {
             id: "hide",
@@ -44,7 +44,7 @@ export function ChannelMenu({
           },
         ]
       : [{ id: "members", label: "Mitglieder", icon: "users" as const }]),
-    ...(canManage && !general && !isPlace
+    ...(canManage && !general && !isFixed
       ? [
           {
             id: "archive",
@@ -53,10 +53,10 @@ export function ChannelMenu({
           },
         ]
       : []),
-    ...(joined && !general && !isPlace
+    ...(joined && !general && !isFixed
       ? [{ id: "leave", label: "Verlassen", icon: "signOut" as const }]
       : []),
-    ...(canManage && !general && !isPlace
+    ...(canManage && !general && !isFixed
       ? [
           {
             id: "delete",
@@ -127,7 +127,7 @@ export function ChannelMenu({
   return (
     <>
       <Menu
-        label="Channel-Menü"
+        label={kind === "direct" ? "Menü der Unterhaltung" : "Channel-Menü"}
         look="quiet"
         items={items}
         onSelect={(picked) => void select(picked)}

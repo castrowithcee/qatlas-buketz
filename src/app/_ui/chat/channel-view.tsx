@@ -16,6 +16,7 @@ import {
   placeChatPath,
   placeHomePath,
 } from "@/lib/auth/routes";
+import { Avatar } from "../actor";
 import { Button, buttonClass } from "../button";
 import { Icon } from "../icons";
 import { isPlainClick } from "../item-view";
@@ -84,6 +85,8 @@ export function ChannelView({
     () => NO_CHANNELS,
   );
   const { byId, connection } = list;
+  // Before it is opened, which ends that.
+  const [takesFocus] = useState(() => chat.isToWrite(first.id));
   const router = useRouter();
   const [problem, setProblem] = useState<string | null>(null);
   const channel = byId.get(first.id) ?? first;
@@ -137,7 +140,7 @@ export function ChannelView({
           key="thread"
           level={inPlace ? 2 : 1}
           title="Thread"
-          detail={`In ${channel.name}`}
+          detail={`${channel.person ? "Mit" : "In"} ${channel.name}`}
           back={{
             href: path,
             label: "Zurück zum Channel",
@@ -159,10 +162,14 @@ export function ChannelView({
           key="channel"
           title={channel.name}
           icon={
-            <Icon
-              name={channel.kind === "private" ? "lock" : "hash"}
-              className="text-muted size-[1.125rem]"
-            />
+            channel.person ? (
+              <Avatar name={channel.name} id={channel.person.id} />
+            ) : (
+              <Icon
+                name={channel.kind === "private" ? "lock" : "hash"}
+                className="text-muted size-[1.125rem]"
+              />
+            )
           }
           back={{
             href: chatPath(workspaceId),
@@ -201,6 +208,7 @@ export function ChannelView({
             connection={connection}
             problem={problem}
             isCovered={threadId !== null && hasNoRoom}
+            takesFocus={takesFocus}
             onThread={thread.open}
           />
         )}

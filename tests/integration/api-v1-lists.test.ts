@@ -576,9 +576,15 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
       `SELECT id FROM app.chat_channel WHERE workspace_id = '${data[0]!.id}' AND is_general`,
     );
     const message = randomUUID();
+    const conversation = randomUUID();
     const said = psqlSession(
       "postgres",
-      `INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());
+      `INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${conversation}', '${data[0]!.id}', 'direct');
+INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id) VALUES
+  ('${conversation}', '${data[0]!.id}', '${ids.u}', '${ids.other}'), ('${conversation}', '${data[0]!.id}', '${ids.other}', '${ids.u}');
+INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES (gen_random_uuid(), '${conversation}', 1, 1, '${ids.u}', 'E, F');
+UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${conversation}';
+INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());
 INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES ('${message}', '${channel}', 1, 1, '${ids.u}', 'A, B');
 INSERT INTO app.chat_thread (id, channel_id, last_position, replies, last_reply_at) VALUES ('${message}', '${channel}', 1, 1, now());
 INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, created_by, body) VALUES (gen_random_uuid(), '${channel}', '${message}', 1, 2, '${ids.u}', 'C, D');
@@ -683,7 +689,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
       forgetRequests();
       // Webhooks, access to apps, deleted places and the chat are only for a person.
       const who: Record<string, string> =
-        /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|threads|messages)/.test(
+        /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|conversations|threads|messages)/.test(
           path,
         )
           ? { Cookie: cookies.u }

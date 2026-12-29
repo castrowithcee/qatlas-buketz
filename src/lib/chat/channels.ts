@@ -31,7 +31,8 @@ export type ChatChannelPage = {
 /**
  * The channels that the actor may read, sorted by lower(name), id. Null when the workspace does not
  * exist for the actor. Nothing in it tells that there are others. The channel of a place is among them
- * once somebody has written in it, unless the actor has hidden it.
+ * once somebody has written in it, unless the actor has hidden it. Direct conversations have a list of
+ * their own, see listChatConversations.
  */
 export function listChatChannels(
   actor: Actor,
@@ -59,7 +60,7 @@ export function listChatChannels(
     const { rows } = await client.query<ChatChannel & { sortName: string }>(
       `SELECT ${CHANNEL_COLUMNS}, lower(c.name) AS "sortName"
          FROM ${CHANNEL_TABLES}
-        WHERE c.workspace_id = $1 AND c.deleted_at IS NULL
+        WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.kind <> 'direct'
           AND ($2::text IS NULL OR (lower(c.name), c.id) > ($2::text, $3::uuid))
           AND ($4::boolean IS NULL OR (o.user_id IS NOT NULL) = $4::boolean)
           AND ($5::boolean IS NULL OR (${ARCHIVED}) = $5::boolean)
@@ -163,7 +164,9 @@ export type ChangeChatChannelResult =
         /** The one that everybody is in is never archived. */
         | "general"
         /** It is archived with its place. */
-        | "of_place";
+        | "of_place"
+        /** Nothing about a direct conversation can be changed. */
+        | "direct";
     }
   | VersionConflict;
 
@@ -192,6 +195,7 @@ export async function changeChatChannel(
     workspaceId,
     channelId,
     async (client, before) => {
+      if (before.person) return { status: "direct" };
       if (!before.canManage) return { status: "forbidden" };
       if (before.general && change.archived) return { status: "general" };
       if (before.place && change.archived !== undefined) {
