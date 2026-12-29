@@ -136,13 +136,15 @@ describe("the sheets", () => {
     tap(tool("Einfügen"));
     const dialog = sheet("Baustein einfügen");
     const all = within(dialog).getAllByRole("menuitem");
-    expect(all).toHaveLength(26);
+    expect(all).toHaveLength(29);
     const search = within(dialog).getByRole("searchbox", {
       name: "Baustein suchen",
     });
     fireEvent.change(search, { target: { value: "hinw" } });
-    expect(within(dialog).getByRole("status").textContent).toBe("1 Baustein");
-    fireEvent.click(within(dialog).getByRole("menuitem", { name: "Hinweis" }));
+    expect(within(dialog).getByRole("status").textContent).toBe("4 Bausteine");
+    fireEvent.click(
+      within(dialog).getByRole("menuitem", { name: "Information" }),
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(hasFocus(editor)).toBe(true);
     editor.type("Neu");
@@ -215,7 +217,7 @@ describe("the sheets", () => {
     const choose = (name: string) =>
       fireEvent.click(screen.getByRole("menuitem", { name }));
     expect(sheet("Absatz")).toBeTruthy();
-    choose("Umgebender Baustein: Hinweis");
+    choose("Umgebender Baustein: Information");
     choose("Art des Hinweises");
     expect(sheet("Art des Hinweises").contains(document.activeElement)).toBe(
       true,

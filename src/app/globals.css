@@ -369,6 +369,17 @@ body {
     & [data-block="table"] {
       overflow-x: auto;
     }
+    /* Room for what adds rows and columns. */
+    &.ProseMirror [data-block="table"] {
+      margin-block: 1.5rem;
+
+      @media (max-width: 47.99rem), (pointer: coarse) {
+        margin-bottom: 3rem;
+      }
+    }
+    & [data-growth] {
+      background: var(--accent-soft);
+    }
     & table {
       min-width: 100%;
       border-collapse: collapse;
@@ -410,14 +421,112 @@ body {
         border-color: var(--positive);
         background: var(--positive-soft);
       }
-      &[data-kind="warning"] {
-        border-color: var(--notice);
-        background: var(--notice-soft);
+    }
+    /* A callout in its colour, known by its icon. Its name stays for screen readers. */
+    & aside[data-tone] {
+      position: relative;
+      border: 1px solid color-mix(in oklab, var(--tone-ink) 28%, var(--bg));
+      background: var(--tone-mark);
+      padding-inline: 2.875rem 1rem;
+
+      & > p:first-child {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
-      &[data-kind="danger"] {
-        border-color: var(--negative);
-        background: var(--negative-soft);
+      & > p:first-child + * {
+        margin-top: 0;
       }
+      &::before {
+        content: "";
+        position: absolute;
+        top: 0.9375rem;
+        left: 0.9375rem;
+        width: 1.125rem;
+        height: 1.125rem;
+        background: var(--tone-ink);
+        mask: var(--callout-icon) center / contain no-repeat;
+      }
+      /* The symbol that somebody chose takes the place of the icon. */
+      &[data-emoji]::before {
+        content: attr(data-emoji) / "";
+        background: none;
+        mask: none;
+        line-height: 1.125rem;
+        text-align: center;
+      }
+    }
+    & aside[data-kind="note"] {
+      --callout-icon: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"%3E%3Ccircle cx="12" cy="12" r="10"/%3E%3Cpath d="M12 16v-4M12 8h.01"/%3E%3C/svg%3E');
+    }
+    & aside[data-kind="success"] {
+      --callout-icon: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"%3E%3Ccircle cx="12" cy="12" r="10"/%3E%3Cpath d="m9 12 2 2 4-4"/%3E%3C/svg%3E');
+    }
+    & aside[data-kind="warning"] {
+      --callout-icon: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"%3E%3Cpath d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/%3E%3C/svg%3E');
+    }
+    & aside[data-kind="danger"] {
+      --callout-icon: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"%3E%3Cpath d="M12 16h.01M12 8v4M15.3 2a2 2 0 0 1 1.4.6l4.7 4.7a2 2 0 0 1 .6 1.4v6.6a2 2 0 0 1-.6 1.4l-4.7 4.7a2 2 0 0 1-1.4.6H8.7a2 2 0 0 1-1.4-.6l-4.7-4.7A2 2 0 0 1 2 15.3V8.7a2 2 0 0 1 .6-1.4l4.7-4.7A2 2 0 0 1 8.7 2z"/%3E%3C/svg%3E');
+    }
+    & aside[data-kind="tip"] {
+      --callout-icon: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"%3E%3Cpath d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.500A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/%3E%3C/svg%3E');
+    }
+    & aside[data-tone="gray"] {
+      --tone-ink: var(--ink-gray);
+      --tone-mark: var(--mark-gray);
+    }
+    & aside[data-tone="brown"] {
+      --tone-ink: var(--ink-brown);
+      --tone-mark: var(--mark-brown);
+    }
+    & aside[data-tone="orange"] {
+      --tone-ink: var(--ink-orange);
+      --tone-mark: var(--mark-orange);
+    }
+    & aside[data-tone="yellow"] {
+      --tone-ink: var(--ink-yellow);
+      --tone-mark: var(--mark-yellow);
+    }
+    & aside[data-tone="green"] {
+      --tone-ink: var(--ink-green);
+      --tone-mark: var(--mark-green);
+    }
+    & aside[data-tone="blue"] {
+      --tone-ink: var(--ink-blue);
+      --tone-mark: var(--mark-blue);
+    }
+    & aside[data-tone="purple"] {
+      --tone-ink: var(--ink-purple);
+      --tone-mark: var(--mark-purple);
+    }
+    & aside[data-tone="pink"] {
+      --tone-ink: var(--ink-pink);
+      --tone-mark: var(--mark-pink);
+    }
+    & aside[data-tone="red"] {
+      --tone-ink: var(--ink-red);
+      --tone-mark: var(--mark-red);
+    }
+    /* The way to another kind or colour, over the icon. A tip without colour has no icon, its menu is that of the block. */
+    & aside > button[data-part="icon"] {
+      position: absolute;
+      top: calc(1.5rem - var(--target) / 2);
+      left: calc(1.5rem - var(--target) / 2);
+      width: var(--target);
+      height: var(--target);
+      min-width: 0;
+      border-radius: var(--radius-control);
+      cursor: pointer;
+    }
+    & aside > button[data-part="icon"]:hover {
+      background: color-mix(in oklab, var(--tone-ink) 18%, transparent);
+    }
+    & aside:not([data-tone]) > button[data-part="icon"],
+    &[contenteditable="false"] aside > button[data-part="icon"] {
+      display: none;
     }
     & :where(aside, details, [data-block="column"]) > :first-child {
       margin-top: 0;
