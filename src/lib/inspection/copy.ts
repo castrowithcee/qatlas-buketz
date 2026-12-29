@@ -504,6 +504,7 @@ export function copyInspectedTask(
       ["labels", task.labels.length > 0],
       ["type", task.type !== null],
       ["assignee", task.assignee !== null],
+      ["agent", task.agent !== null],
       ["milestone", task.milestone],
       [
         "relations",

@@ -29,6 +29,7 @@ export type CopyOmission =
   | "labels"
   | "type"
   | "assignee"
+  | "agent"
   | "milestone"
   /** Of a task, to those above and below it and to those it waits for. */
   | "relations"

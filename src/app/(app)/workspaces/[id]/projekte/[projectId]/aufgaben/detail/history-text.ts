@@ -17,6 +17,7 @@ const SUBJECTS: Record<string, string> = {
   priority: "die Priorität",
   labels: "die Etiketten",
   assignee: "die Zuständigkeit",
+  agent: "den Agent",
   planned: "den geplanten Termin",
   deadline: "die Deadline",
 };
@@ -100,6 +101,11 @@ export function historyText(
     case "assignee":
     case "labels":
       return change(SUBJECTS[field]!, list);
+    case "agent":
+      return change(SUBJECTS[field]!, (value) => {
+        const { name: agent, account } = record(value);
+        return `${quoted(String(agent))} (${String(record(account).name)})`;
+      });
     case "priority":
       return change(SUBJECTS[field]!, (value) =>
         quoted(

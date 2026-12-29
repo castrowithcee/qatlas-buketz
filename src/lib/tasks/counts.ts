@@ -10,6 +10,7 @@ export const GROUP_SQL: Record<Extract<TaskGrouping, string>, string> = {
   section: "tp.section_id",
   status: "t.status_id",
   assignee: "t.assignee_id",
+  agent: "t.agent_id",
   priority: "t.priority",
   type: "t.type_id",
 };

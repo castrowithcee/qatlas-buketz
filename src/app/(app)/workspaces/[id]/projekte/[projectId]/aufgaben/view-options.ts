@@ -43,7 +43,12 @@ import {
   type TaskSort,
 } from "@/lib/tasks/rules";
 import { PRESENTATIONS } from "@/lib/views/rules";
-import { PRIORITY_LABELS, PRIORITY_TONES, type Choice } from "./values";
+import {
+  PRIORITY_LABELS,
+  PRIORITY_TONES,
+  type AgentEntry,
+  type Choice,
+} from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
@@ -59,6 +64,8 @@ export type ViewSource = {
   labels: CatalogEntry[];
   sections: Choice[];
   people: Choice[];
+  /** The agents to filter and group by. Without any there is no agent here. */
+  agents?: AgentEntry[];
   /**
    * Set on the page with the own tasks of several projects: there are no sections, no order by hand
    * and no choice of the assignee, and each task names its project.
@@ -96,6 +103,7 @@ const FILTER_KEYS = [
   "status",
   "zeige",
   "zustaendig",
+  "agent",
   "prioritaet",
   "typ",
   "etikett",
@@ -112,6 +120,7 @@ const GROUPS = {
   abschnitt: "Abschnitt",
   status: "Status",
   zustaendig: "Zuständig",
+  agent: "Agent",
   prioritaet: "Priorität",
   typ: "Typ",
 };
@@ -139,7 +148,8 @@ export const groupChoices = (source: ViewSource): Choice[] => [
   ...Object.entries(
     source.acrossProjects ? { ...GROUPS, ...ACROSS_GROUPS } : GROUPS,
   ).flatMap(([id, name]) =>
-    source.acrossProjects && (id === "abschnitt" || id === "zustaendig")
+    (source.acrossProjects && (id === "abschnitt" || id === "zustaendig")) ||
+    (id === "agent" && !source.agents?.length)
       ? []
       : [{ id, name }],
   ),
@@ -156,6 +166,7 @@ export const sortChoices = (source: ViewSource): Choice[] => [
 const BUILT_IN_COLUMNS = {
   status: "Status",
   zustaendig: "Zuständig",
+  agent: "Agent",
   prioritaet: "Priorität",
   typ: "Typ",
   etikett: "Etiketten",
@@ -171,13 +182,17 @@ export const PROJECT_COLUMN = { id: "projekt", name: "Projekt" };
 /** What the table can show beside the title. */
 export const columnChoices = (source: ViewSource): Choice[] => [
   ...(source.acrossProjects ? [PROJECT_COLUMN] : []),
-  ...Object.entries(BUILT_IN_COLUMNS).map(([id, name]) => ({ id, name })),
+  ...Object.entries(BUILT_IN_COLUMNS).flatMap(([id, name]) =>
+    id === "agent" && !source.agents?.length ? [] : [{ id, name }],
+  ),
   ...fieldChoices(source.fields),
 ];
 
 export const defaultColumns = (source: ViewSource): string[] => [
   ...(source.acrossProjects ? [PROJECT_COLUMN.id] : []),
-  ...Object.keys(BUILT_IN_COLUMNS),
+  ...Object.keys(BUILT_IN_COLUMNS).filter(
+    (id) => id !== "agent" || source.agents?.length,
+  ),
   ...source.fields.filter(({ archived }) => !archived).map(fieldKey),
 ];
 
@@ -222,6 +237,15 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
             options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
           },
         ]),
+    ...(source.agents?.length
+      ? [
+          {
+            id: "agent",
+            name: "Agent",
+            options: [...source.agents, { id: NO_VALUE, name: "Ohne Agent" }],
+          },
+        ]
+      : []),
     {
       id: "prioritaet",
       name: "Priorität",
@@ -365,6 +389,7 @@ export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
   } else if (filters.zustaendig) {
     filter.assignee = orNull(filters.zustaendig, NOBODY);
   }
+  if (filters.agent) filter.agent = orNull(filters.agent, NO_VALUE);
   if (filters.prioritaet) {
     filter.priority = PRIORITIES.filter((p) => filters.prioritaet!.includes(p));
   }
@@ -402,6 +427,7 @@ const BUILT_IN_GROUPING: Record<string, Extract<TaskGrouping, string>> = {
   abschnitt: "section",
   status: "status",
   zustaendig: "assignee",
+  agent: "agent",
   prioritaet: "priority",
   typ: "type",
 };
@@ -434,6 +460,8 @@ function groupEntries(source: ViewSource, group: string): GroupEntry[] {
       return catalogGroups(source.statuses);
     case "zustaendig":
       return [...choiceGroups(source.people), groupWithout("Niemand")];
+    case "agent":
+      return [...choiceGroups(source.agents ?? []), groupWithout("Ohne Agent")];
     case "prioritaet":
       return [...PRIORITIES]
         .reverse()
@@ -474,6 +502,10 @@ function narrowed(
     case "zustaendig": {
       const assignee = narrowTo(filter.assignee, id);
       return assignee && { ...filter, assignee };
+    }
+    case "agent": {
+      const agent = narrowTo(filter.agent, id);
+      return agent && { ...filter, agent };
     }
     case "prioritaet": {
       const priority = narrowTo(

@@ -20,6 +20,7 @@ export const TASK_GROUPS = [
   "section",
   "status",
   "assignee",
+  "agent",
   "priority",
   "type",
 ] as const;

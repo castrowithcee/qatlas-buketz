@@ -176,6 +176,18 @@ function refusal(
   );
 }
 
+/** Counts requests that call nothing of the API, such as those to the MCP endpoint, 429 if they do not fit. */
+export async function countRequests(
+  auth: ApiAuth,
+  requests: number,
+): Promise<void> {
+  if (requests <= 0) return;
+  const { counters } = await limitsOf(auth, { requests });
+  const consumed = await consumeLimits(counters);
+  if (!consumed.allowed)
+    throw refusal(consumed, counters, [], undefined, false);
+}
+
 export function callLimits(
   auth: ApiAuth,
   endpoint: Endpoint | undefined,
