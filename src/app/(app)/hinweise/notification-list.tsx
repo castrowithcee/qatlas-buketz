@@ -60,9 +60,11 @@ const SEGMENT =
   "min-h-target flex items-center gap-1.5 rounded-control px-3.5 text-sm text-muted aria-[current]:bg-surface aria-[current]:text-fg aria-[current]:outline-control aria-[current]:font-semibold aria-[current]:outline max-md:flex-1 max-md:justify-center max-md:min-h-11";
 
 export function NotificationList({
+  accountId,
   first,
   unreadOnly = false,
 }: {
+  accountId: string;
   first: { items: NotificationItem[]; next: string | null; today: string };
   unreadOnly?: boolean;
 }) {
@@ -164,6 +166,7 @@ export function NotificationList({
                   {items.map((item) => (
                     <NotificationRow
                       key={item.id}
+                      accountId={accountId}
                       item={item}
                       unread={unread(item)}
                       list={root}

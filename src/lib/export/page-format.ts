@@ -108,6 +108,16 @@ export const pageArchiveManifestSchema = z.object({
         })
         .nullable()
         .optional(),
+      /** When it is to be checked again. Missing without a day and in archives from before there was one. */
+      review: z
+        .object({
+          /** The period that begins anew with each check, null for a day that somebody named. */
+          days: z.int().positive().nullable(),
+          // Far from where days have no year that a database takes.
+          dueOn: z.iso.date().refine((day) => day >= "1900"),
+        })
+        .nullable()
+        .optional(),
     }),
   ),
   files: z.array(
@@ -154,6 +164,9 @@ export const pageArchiveManifestSchema = z.object({
 const INSIDE: Record<string, string> = { base: "view", app: "start" };
 
 export type PageArchiveManifest = z.infer<typeof pageArchiveManifestSchema>;
+export type ArchivedReview = NonNullable<
+  PageArchiveManifest["pages"][number]["review"]
+>;
 
 /**
  * The page with what replace gives for the id of every object it points to, in the canonical

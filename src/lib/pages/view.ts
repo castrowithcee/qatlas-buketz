@@ -20,6 +20,8 @@ import {
   type PagePlace,
 } from "./read";
 import type { PageProtection } from "./rules";
+import type { PageReview } from "./review-rules";
+import { pageReviewSql } from "./review-sql";
 
 /** What the interface shows around the pages of a place. */
 
@@ -91,6 +93,8 @@ export type PageView = {
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string; symbol: PageSymbol | null }[];
   lastChange: LastChange;
+  /** Null while nobody is to check it. */
+  review: PageReview | null;
   /** Whether there is a history for the actor, also where who made the last change stays hidden. */
   seesHistory: boolean;
 };
@@ -124,6 +128,7 @@ export function getPageView(
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
               ${lastChangeSql("$4")} AS "lastChange",
+              ${pageReviewSql} AS review,
               p.place_id IN (SELECT app.places_with_permission('project.history')) AS "seesHistory"
          FROM page p JOIN place pl ON pl.id = p.place_id
          JOIN page_head h ON h.page_id = p.id

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import type { PageReview } from "@/lib/pages/review-rules";
 import type { IconName } from "./icons";
 import { Menu } from "./menu";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./page-fields";
 import { LABELS, PageLabels, type LabelsOfPage } from "./page-labels";
 import { ADDS_PROPERTY, type PropertyState } from "./page-property";
+import { PageReviewProperty, REVIEW } from "./page-review";
 import { PROPERTY_ASKED } from "./property-ask";
 
 /**
@@ -21,8 +23,13 @@ import { PROPERTY_ASKED } from "./property-ask";
 export function PageProperties({
   canChange,
   custom,
+  review,
   ...page
-}: LabelsOfPage & { canChange: boolean; custom: FieldsOfPage }) {
+}: LabelsOfPage & {
+  canChange: boolean;
+  custom: FieldsOfPage;
+  review: PageReview | null;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   if (!canChange && open !== null) setOpen(null);
   const add = useRef<HTMLSpanElement>(null);
@@ -47,6 +54,19 @@ export function PageProperties({
       id: "labels",
       ...LABELS,
       line: <PageLabels {...page} state={stateOf("labels")} />,
+    },
+    {
+      id: "review",
+      ...REVIEW,
+      line: (
+        <PageReviewProperty
+          accountId={page.accountId}
+          placeId={page.place.id}
+          pageId={page.pageId}
+          review={review}
+          state={stateOf("review")}
+        />
+      ),
     },
   ];
 

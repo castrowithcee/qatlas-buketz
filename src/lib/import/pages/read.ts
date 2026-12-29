@@ -1,3 +1,4 @@
+import type { ArchivedReview } from "@/lib/export/page-format";
 import { maxFileBytes } from "@/lib/files";
 import { MARKDOWN_FILE_MAX_BYTES, normalizeFileName } from "@/lib/files/rules";
 import { analyzeDocuments, ConversionError } from "@/lib/pages/collab";
@@ -44,6 +45,7 @@ export type Item = {
   symbol?: ArchivedSymbol | null;
   /** Likewise. */
   fields?: SourceField[];
+  review?: ArchivedReview | null;
 } & Partial<Pick<AnalyzedDocument, "labels" | "error" | "links" | "notes">>;
 type Collection = Extract<CollectionResult, { ok: true }>;
 
@@ -266,15 +268,15 @@ export async function storeItems(
     await client.query(
       `INSERT INTO page_import_item
          (import_id, workspace_id, number, kind, path, parent_number, content_path, sha256, title,
-          source_type, source_labels, error, links, notes, symbol, source_fields)
+          source_type, source_labels, error, links, notes, symbol, source_fields, review)
        SELECT i.id, i.workspace_id, r.number, r.kind, r.path, r.parent, r."contentPath", r.sha256,
               r.title, r.labels->>0, NULLIF(r.labels, 'null'), NULLIF(r.error, 'null'), NULLIF(r.links, 'null'),
-              NULLIF(r.notes, 'null'), NULLIF(r.symbol, 'null'), r.fields
+              NULLIF(r.notes, 'null'), NULLIF(r.symbol, 'null'), r.fields, NULLIF(r.review, 'null')
          FROM page_import i,
               jsonb_to_recordset($2::jsonb)
                 AS r (number integer, kind text, path text, parent integer, "contentPath" text,
                       sha256 text, title text, labels jsonb, error jsonb, links jsonb, notes jsonb,
-                      symbol jsonb, fields jsonb)
+                      symbol jsonb, fields jsonb, review jsonb)
         WHERE i.id = $1
        ON CONFLICT (import_id, number) DO UPDATE
          SET kind = excluded.kind, path = excluded.path, parent_number = excluded.parent_number,
@@ -282,7 +284,7 @@ export async function storeItems(
              title = excluded.title, source_type = excluded.source_type, source_labels = excluded.source_labels,
              error = excluded.error,
              links = excluded.links, notes = excluded.notes, symbol = excluded.symbol,
-             source_fields = excluded.source_fields`,
+             source_fields = excluded.source_fields, review = excluded.review`,
       [job.importId, JSON.stringify(items)],
     );
     return true;

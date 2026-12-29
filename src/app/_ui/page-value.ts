@@ -27,8 +27,13 @@ export const refused = <T>(message: string, current?: T): SaveAnswer<T> => ({
   ...(current !== undefined && { current }),
 });
 export const INCOMPLETE = "Die Anfrage ist unvollständig. Lade die Seite neu.";
-const GONE =
+export const GONE =
   "Diese Seite gibt es nicht mehr, oder du darfst sie nicht mehr sehen.";
+
+export const RESTRICTED =
+  "Diese Seite dürfen nur bestimmte Personen bearbeiten. Nichts wurde geändert.";
+export const LOCKED = "Diese Seite ist gesperrt. Nichts wurde geändert.";
+export const READ_ONLY = "Du darfst diese Seite nur noch lesen.";
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -103,13 +108,11 @@ export async function savePageValue<T>(
         : refused(changed(valueOf(then)), valueOf(then));
     }
     case "restricted":
-      return refused(
-        "Diese Seite dürfen nur bestimmte Personen bearbeiten. Nichts wurde geändert.",
-      );
+      return refused(RESTRICTED);
     case "locked":
-      return refused("Diese Seite ist gesperrt. Nichts wurde geändert.");
+      return refused(LOCKED);
     case "forbidden":
-      return refused("Du darfst diese Seite nur noch lesen.");
+      return refused(READ_ONLY);
     default:
       return refused(GONE);
   }

@@ -28,6 +28,7 @@ import { anyOf, orNone } from "../params";
 import { fieldsParam, listQuery } from "../query";
 import { mentionFormat } from "./mention-format";
 import { actorSchema, entryOrder, versionNumber } from "./aufgaben";
+import { pageReviewEndpoints, pageReviewSchema } from "./page-reviews";
 import { linksFieldSchema } from "./verweise";
 import {
   placeGroupEndpoints,
@@ -256,7 +257,10 @@ export const pageCreationSchema = z.strictObject({
 
 export const pageParamsSchema = z.object({ pageId: z.uuid() });
 export const pageQuerySchema = z.strictObject({
-  fields: fieldsParam([...PAGE_RESPONSE_FIELDS, "links"], PAGE_RESPONSE_FIELDS),
+  fields: fieldsParam(
+    [...PAGE_RESPONSE_FIELDS, "links", "review"],
+    PAGE_RESPONSE_FIELDS,
+  ),
 });
 export const pageChangeSchema = z
   .strictObject({
@@ -1255,7 +1259,15 @@ export const projektwissenEndpoints: Endpoint[] = [
     params: pageParamsSchema,
     query: pageQuerySchema,
     responses: {
-      200: pageSchema.extend({ links: linksFieldSchema }).partial(),
+      200: pageSchema
+        .extend({
+          links: linksFieldSchema,
+          review: pageReviewSchema.nullable().meta({
+            description:
+              "When it is to be checked again, null while nobody is to. Only when it is named in fields.",
+          }),
+        })
+        .partial(),
     },
   },
   {
@@ -1320,6 +1332,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/protection/route")).PUT,
   },
+  ...pageReviewEndpoints(PAGE, pageParamsSchema, NOT_LOCKED),
   {
     method: "PUT",
     path: `${PAGE}/position`,

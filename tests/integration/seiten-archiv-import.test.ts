@@ -547,6 +547,63 @@ describe("the way out and back in", () => {
   });
 });
 
+describe("when the pages of an archive are to be checked again", () => {
+  const day = (n: number) =>
+    sql(`SELECT (now() AT TIME ZONE 'Europe/Berlin')::date + ${n}`);
+  const reviewOf = async (id: string) =>
+    ok<object>(await send("GET", `/pages/${id}/review`));
+
+  it("comes along for new pages, whose importer is responsible, and tells nothing that is due already", async () => {
+    const reviews = [
+      { days: 30, dueOn: day(-5) },
+      { days: null, dueOn: day(40) },
+      // A period that this version does not know.
+      { days: 365, dueOn: day(50) },
+      undefined,
+    ];
+    const titles = reviews.map((_, i) => `Prüfen ${i}`);
+    const place = `projects/${project.labels}`;
+    const archive = archiveOf(
+      titles.map((title) => ({ title, labels: [] })),
+      [],
+      [],
+      ({ pages }) =>
+        reviews.forEach((review, i) => {
+          if (review) pages[i]!.review = review;
+        }),
+    );
+    const done = await execute(await prepare(archive, place));
+    const items = await itemsOf(done, "execution");
+    const created = titles.map((title) => items.get(title)!.objectId!);
+    const responsible = { id: ids.editor, hasAccess: true };
+    expect(await Promise.all(created.map(reviewOf))).toMatchObject([
+      { days: 30, dueOn: day(-5), isDue: true, responsible },
+      { days: null, dueOn: day(40), isDue: false, responsible },
+      { days: null, dueOn: day(50), isDue: false, responsible },
+      { version: 0, dueOn: null },
+    ]);
+    sql("SELECT app.tell_page_reviews(now() + interval '1 day')");
+    expect(
+      sql(
+        `SELECT count(*) FROM app.notification WHERE account_id = '${ids.editor}' AND event = 'page_review'`,
+      ),
+    ).toBe("0");
+
+    // Out again without the person, and one that is there already keeps what it has.
+    const out = await exported(`/pages/${created[0]}/export/archive`);
+    expect(out.manifest.pages[0]!.review).toEqual(reviews[0]);
+    const plain = await exported(`/pages/${created[3]}/export/archive`);
+    expect(plain.manifest.pages[0]).not.toHaveProperty("review");
+    await ok(
+      await send("PATCH", `/pages/${created[0]}/review`, "editor", {
+        ...{ version: 1, days: 90 },
+      }),
+    );
+    await execute(await prepare(archive, place), "editor", "different");
+    expect(await reviewOf(created[0]!)).toMatchObject({ version: 2, days: 90 });
+  });
+});
+
 describe("the labels of an archive", () => {
   const place = `projects/${project.labels}`;
   const labelsOf = (title: string) =>

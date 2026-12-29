@@ -18,6 +18,10 @@ vi.mock("./page-field-actions", () => ({
   createPageFieldAction: vi.fn(),
 }));
 vi.mock("./page-label-actions", () => ({ savePageLabelsAction: vi.fn() }));
+vi.mock("./page-review-actions", () => ({
+  setPageReviewAction: vi.fn(),
+  checkPageReviewAction: vi.fn(),
+}));
 vi.mock("./page-tree-store", () => ({ reloadPlace: vi.fn() }));
 
 const place = { kind: "project" as const, id: "r" };
@@ -37,6 +41,7 @@ const properties = (more: Shown) => (
     version={3}
     labels={[]}
     offered={[plan, shop]}
+    review={null}
     {...more}
   />
 );

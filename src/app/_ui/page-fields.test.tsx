@@ -25,6 +25,10 @@ vi.mock("./page-field-actions", () => ({
   savePageFieldAction: vi.fn(),
   createPageFieldAction: vi.fn(),
 }));
+vi.mock("./page-review-actions", () => ({
+  setPageReviewAction: vi.fn(),
+  checkPageReviewAction: vi.fn(),
+}));
 vi.mock("./page-tree-store", () => ({ reloadPlace: vi.fn() }));
 
 const field = (more: Partial<PageField>): PageField => ({
@@ -66,6 +70,7 @@ const shown = (custom: Partial<FieldsOfPage>, more = {}): ReactNode => (
       version={3}
       labels={[]}
       offered={[]}
+      review={null}
       custom={{ fields: [], values: {}, people: [], scopes: [], ...custom }}
       {...more}
     />

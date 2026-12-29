@@ -474,6 +474,7 @@ export async function PlacePage({
               version={page.version}
               labels={page.labels}
               offered={creation.labels}
+              review={page.review}
             />
             <EditablePage
               key={page.id}
