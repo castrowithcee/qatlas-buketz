@@ -4,6 +4,7 @@ import { PHONE } from "../touch";
 import { useMedia } from "../use-media";
 import type { ChatChannel } from "./api";
 import { fieldBox, isTouch, MessageField } from "./message-field";
+import { useAddressTitle } from "./message-links";
 import { useMessageText } from "./use-message-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
@@ -25,7 +26,10 @@ export function Composer({
   takesFocus: boolean;
   onSend: (body: string) => void;
 }) {
-  const written = useMessageText(chat.draft(id, null, threadId));
+  const written = useMessageText(
+    chat.draft(id, null, threadId),
+    useAddressTitle(chat.links, workspaceId),
+  );
   const field = useRef<HTMLTextAreaElement>(null);
   const isPhone = useMedia(PHONE);
   useEffect(() => {

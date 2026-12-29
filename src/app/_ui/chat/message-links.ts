@@ -8,6 +8,7 @@ import {
 } from "@/lib/chat/named";
 import { CHAT_LINKS_MAX, type ChatLinkKind } from "@/lib/chat/rules";
 import type { TargetTitle } from "@/lib/pages/content-titles";
+import { useShowsShortId } from "../short-id";
 import type { NamedObject } from "./api";
 import {
   linkKey,
@@ -57,6 +58,24 @@ export function useLinkTargets(
   // Whoever names nothing is not drawn again with everything that comes.
   const known = () => (named.length > 0 ? links.snapshot() : NO_TARGETS);
   return useSyncExternalStore(links.subscribe, known, () => NO_TARGETS);
+}
+
+/** How something is called in a field for messages: a line, a task with the short id where that is shown. */
+export function useFieldTitle() {
+  const showsShortId = useShowsShortId();
+  return ({ title, shortId }: { title: string; shortId: string | null }) =>
+    (shortId && showsShortId(shortId) ? `${shortId} ` : "") +
+    titleOf(title).replace(/\s+/g, " ");
+}
+
+/** The same for an address, null for what the account does not see or what is not known yet. */
+export function useAddressTitle(links: LinkTargets, workspaceId: string) {
+  const fieldTitle = useFieldTitle();
+  return (address: string): string | null => {
+    const named = namedByAddress(address, workspaceId, instance());
+    const target = named && links.snapshot().get(linkKey(named));
+    return target?.access ? fieldTitle(target) : null;
+  };
 }
 
 const REFERENCE = /^:ref\[[^\]\s]*\]\{(\w+)="?([0-9a-f-]{36})"?\}$/i;

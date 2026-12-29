@@ -6,6 +6,7 @@ import type { ChatMessage } from "./api";
 import { problemText } from "./chat-text";
 import type { Conversation } from "./conversation";
 import { fieldBox, MessageField } from "./message-field";
+import { useAddressTitle } from "./message-links";
 import { toShown } from "./message-text";
 import { useMessageText } from "./use-message-text";
 import type { WorkspaceChat } from "./workspace-chat";
@@ -34,7 +35,11 @@ export function EditMessage({
   const [first] = useState(message);
   /** What somebody else, or another device, made of it meanwhile. */
   const [conflict, setConflict] = useState<ChatMessage | null>(null);
-  const written = useMessageText(draft, first.body ?? "");
+  const written = useMessageText(
+    draft,
+    useAddressTitle(chat.links, workspaceId),
+    first.body ?? "",
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -53,7 +58,7 @@ export function EditMessage({
   async function save() {
     const body = written.markdown();
     if (isBusy || !body.trim()) return;
-    if (!conflict && !written.isChanged) return end();
+    if (!conflict && !written.isChanged()) return end();
     setBusy(true);
     setProblem(null);
     const result = await onChange(conflict ?? first, body);
@@ -75,7 +80,7 @@ export function EditMessage({
           gespeichert.
         </Notice>
         <div className="w-full">
-          <OwnTexts texts={[{ label: "Dein Text", text: written.text }]} />
+          <OwnTexts texts={[{ label: "Dein Text", text: written.linked }]} />
         </div>
         <Button onClick={end}>Verwerfen</Button>
       </div>

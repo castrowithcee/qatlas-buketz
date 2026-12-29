@@ -98,7 +98,9 @@ test("links a task and mentions somebody with a finger", async ({
   await objects.getByRole("combobox").fill("Korken");
   await objects.getByRole("option", { name: /Korken bestellen/ }).tap();
   await expect(objects).toHaveCount(0);
-  await expect(field(page)).toHaveValue(/^Schon erledigt\? http\S+ $/);
+  await expect(field(page)).toHaveValue(
+    /^Schon erledigt\? (\S+-\d+ )?Korken bestellen $/,
+  );
   await expect(
     page.getByRole("list", { name: "Im Text verlinkt" }),
   ).toContainText("Korken bestellen");

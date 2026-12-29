@@ -37,13 +37,17 @@ export function ShortIdProject({
   return <ProjectHides value={hidden}>{children}</ProjectHides>;
 }
 
-/** The short id as far as it is shown here, otherwise null. */
-export function useShownShortId(id: string | null | undefined): string | null {
+/** Whether the short id of a task is shown here. */
+export function useShowsShortId(): (id: string) => boolean {
   const project = useContext(ProjectHides);
   const codes = useContext(HiddenCodes);
-  if (!id) return null;
-  const hidden = project ?? codes.has(id.slice(0, id.lastIndexOf("-")));
-  return hidden ? null : id;
+  return (id) => !(project ?? codes.has(id.slice(0, id.lastIndexOf("-"))));
+}
+
+/** The short id as far as it is shown here, otherwise null. */
+export function useShownShortId(id: string | null | undefined): string | null {
+  const isShown = useShowsShortId();
+  return id && isShown(id) ? id : null;
 }
 
 const look = "text-faint text-xs font-normal whitespace-nowrap tabular-nums";

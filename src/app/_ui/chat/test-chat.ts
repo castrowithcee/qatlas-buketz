@@ -55,9 +55,11 @@ export function fakeChat(filled = 0) {
   const objects = new Map<string, ChatLinkTarget>();
   let projects = [{ id: "p1", name: "Website" }];
   const linksIn = (body: string | null) =>
-    findNamed(body ?? "", "w", new URL("https://buketz.test")).flatMap((one) =>
-      "kind" in one ? [{ ...one, madeHere: false }] : [],
-    );
+    findNamed(
+      body ?? "",
+      "w",
+      new URL(globalThis.window?.location.origin ?? "https://buketz.test"),
+    ).flatMap((one) => ("kind" in one ? [{ ...one, madeHere: false }] : []));
 
   const without = <T extends object, K extends keyof T>(from: T, key: K) => {
     const rest: Omit<T, K> & Partial<T> = { ...from };

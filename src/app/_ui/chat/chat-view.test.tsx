@@ -639,12 +639,12 @@ describe("what a message names", () => {
     expect(cards()).toHaveLength(5);
   });
 
-  it("is found with the plus, shown at the field and sent as an address", async () => {
+  it("is found with the plus, stands in the field by its title and is sent as an address", async () => {
     const server = fakeChat(1);
     const FILE = TASK.slice(0, -1) + "9";
     server.show("file", FILE, "Preisliste");
     server.show("page", PAGE, "Anforderungen");
-    await open(server);
+    const { rerender } = await open(server);
     write("Siehe hier");
     field().setSelectionRange(5, 5);
     fireEvent.click(screen.getByRole("button", { name: "Verlinken" }));
@@ -663,25 +663,69 @@ describe("what a message names", () => {
     expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
     expect(server.count()).toBe(1);
     expect(document.activeElement).toBe(field());
-    // The workspace of the test has no address that counts.
-    expect(field().value).toMatch(/^Siehe http\S+ hier$/);
-    expect(field().value).not.toContain("Preisliste");
+    expect(field().value).toBe("Siehe Preisliste hier");
+    expect(field().selectionStart).toBe("Siehe Preisliste ".length);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait();
+    expect(server.api.write.mock.lastCall![1].body).toMatch(
+      /^Siehe http\S+ hier$/,
+    );
 
-    write(`Neu: ${window.location.origin}/api/v1/files/${FILE}/content`);
+    const address = `${window.location.origin}/api/v1/files/${FILE}/content`;
+    write(`Neu: ${address}`);
+    // It comes in later, and changes nothing under whoever writes.
+    await wait(100);
+    expect(field().value).toBe(`Neu: ${address}`);
+    expect(cards(field().form!)).toEqual(["Datei: Preisliste"]);
+    // What was begun comes back by the title that is known by now.
+    rerender(view({ ...server.channel(), id: "other", name: "Andere" }));
+    await wait();
+    rerender(view(server.channel()));
+    await wait();
+    expect(field().value).toBe("Neu: Preisliste");
+    write("Neu: Preislisten");
+    expect(cards(field().form!)).toEqual([]);
+    write("");
+    write(`Neu: ${address}`);
     await wait(100);
     expect(cards(field().form!)).toEqual(["Datei: Preisliste"]);
     // It is the same while it is not sent.
     server.fail("write", 0);
     fireEvent.keyDown(field(), { key: "Enter" });
     await wait(100);
-    const failed = log().querySelector<HTMLElement>(
-      "[data-row]:not([data-row='m1'])",
+    const failed = [...log().querySelectorAll<HTMLElement>("[data-row]")].at(
+      -1,
     )!;
     expect(cards(failed)).toEqual(["Datei: Preisliste"]);
     expect(failed.querySelector("[data-markdown]")!.textContent).toBe(
       "Neu: Preisliste",
     );
     expect(field().value).toBe("");
+  });
+
+  it("stands by its title in a message that is changed, which stores the address", async () => {
+    const server = fakeChat();
+    const FILE = TASK.slice(0, -1) + "9";
+    const address = `${window.location.origin}/api/v1/files/${FILE}/content`;
+    server.show("file", FILE, "Preisliste");
+    server.write(ME, `Siehe ${address}`);
+    await open(server);
+    await wait(100);
+    const edited = () =>
+      screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Nachricht bearbeiten",
+      });
+    pick("m1", "Bearbeiten");
+    expect(edited().value).toBe("Siehe Preisliste");
+    // Nothing was changed.
+    fireEvent.keyDown(edited(), { key: "Enter" });
+    await wait();
+    expect(server.api.change).not.toHaveBeenCalled();
+    pick("m1", "Bearbeiten");
+    write("Siehe Preisliste.", edited());
+    fireEvent.keyDown(edited(), { key: "Enter" });
+    await wait();
+    expect(server.get("m1").body).toBe(`Siehe ${address}.`);
   });
 
   it("mentions somebody whom the button finds, and Enter sends right after", async () => {

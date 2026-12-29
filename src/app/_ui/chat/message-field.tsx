@@ -1,7 +1,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
-import { MentionTextarea, type SearchPeople } from "../editor/mention-field";
+import { MentionTextarea } from "../editor/mention-field";
 import { Avatar } from "../actor";
 import { Button } from "../button";
 import type { IconName } from "../icons";
@@ -10,7 +10,12 @@ import { ShortId } from "../short-id";
 import type { ChatPerson } from "./api";
 import { FindPopover, FoundLook, isFocusLost } from "./find-popover";
 import { LinkCards, LinkSign } from "./link-cards";
-import { titleOf, useLinkTargets, useNamedIn } from "./message-links";
+import {
+  titleOf as shownTitle,
+  useFieldTitle,
+  useLinkTargets,
+  useNamedIn,
+} from "./message-links";
 import { LINK_KINDS } from "./message-text";
 import type { useMessageText } from "./use-message-text";
 import type { WorkspaceChat } from "./workspace-chat";
@@ -19,13 +24,6 @@ import type { WorkspaceChat } from "./workspace-chat";
 export const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 type Written = ReturnType<typeof useMessageText>;
 
-/** Whom the text can mention. The server finds them, there may be thousands. */
-const searchPeople =
-  (chat: WorkspaceChat, channelId: string, written: Written): SearchPeople =>
-  async (name) =>
-    // Right behind a mention, where the space may be the beginning of a second name.
-    written.isMentioned(name) ? [] : chat.api.mentionable(channelId, name);
-
 const personLook = ({ id, name }: ChatPerson) => ({
   id,
   value: { id, name },
@@ -33,7 +31,11 @@ const personLook = ({ id, name }: ChatPerson) => ({
 });
 
 /** The objects of the workspace that fit to a text, each with its address. */
-const findObjects = async (chat: WorkspaceChat, text: string) =>
+const findObjects = async (
+  chat: WorkspaceChat,
+  text: string,
+  titleOf: ReturnType<typeof useFieldTitle>,
+) =>
   (await chat.api.linkable(text)).flatMap((hit) => {
     const path = hitPath(hit);
     const { id, title, symbol, shortId, place } = hit;
@@ -44,14 +46,17 @@ const findObjects = async (chat: WorkspaceChat, text: string) =>
       ? [
           {
             id,
-            value: new URL(path, window.location.origin).href,
+            value: {
+              address: new URL(path, window.location.origin).href,
+              title: titleOf({ title, shortId }),
+            },
             look: (
               <FoundLook
                 sign={<LinkSign kind={kind} id={id} symbol={symbol} />}
                 name={
                   <>
                     <ShortId id={shortId} />
-                    {titleOf(title)}
+                    {shownTitle(title)}
                   </>
                 }
                 detail={LINK_KINDS[kind] + where}
@@ -127,17 +132,27 @@ export function MessageField({
     what: "object" | "person";
     button: Element;
   } | null>(null);
-  const named = useNamedIn(written.text, workspaceId);
+  const titleOf = useFieldTitle();
+  const named = useNamedIn(written.linked, workspaceId);
   const targets = useLinkTargets(chat.links, named);
 
   /** Puts something where the cursor was, apart from what stands around it. */
-  function insert(piece: string) {
+  function insert(piece: string, address?: string) {
     const { selectionStart, selectionEnd, value } = ref.current!;
     const before = value.slice(0, selectionStart);
     const after = value.slice(selectionEnd);
     const start = `${before}${/(^|[\s(])$/.test(before) ? "" : " "}${piece} `;
     // At once, so that the cursor can be set behind it.
-    flushSync(() => written.write(start + after.replace(/^ /, "")));
+    const end = start.length - 1;
+    flushSync(() =>
+      written.write(
+        start + after.replace(/^ /, ""),
+        start.length,
+        address === undefined
+          ? undefined
+          : { start: end - piece.length, end, address },
+      ),
+    );
     ref.current!.focus();
     ref.current!.setSelectionRange(start.length, start.length);
   }
@@ -169,8 +184,14 @@ export function MessageField({
           maxLength={COMMENT_MAX_LENGTH}
           isGrowing
           value={written.text}
-          onText={written.write}
-          search={searchPeople(chat, channelId, written)}
+          onText={(text) => written.write(text, ref.current!.selectionEnd)}
+          search={async (name) =>
+            // Right behind a mention, where the space may be the beginning of a second name.
+            written.isChosen(name, ref.current!.selectionEnd)
+              ? []
+              : // The server finds them, there may be thousands.
+                chat.api.mentionable(channelId, name)
+          }
           writeMention={written.mention}
           onKeyDown={(event) => {
             // Safari ends the input method before it tells of the key, by its code alone.
@@ -209,8 +230,8 @@ export function MessageField({
             found: "Nichts gefunden.",
             yet: "Hier gibt es noch nichts zum Verlinken.",
           }}
-          find={(text) => findObjects(chat, text)}
-          onPick={insert}
+          find={(text) => findObjects(chat, text, titleOf)}
+          onPick={({ title, address }) => insert(title, address)}
           anchor={anchor}
           onClose={close}
         />
