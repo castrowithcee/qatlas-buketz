@@ -96,15 +96,16 @@ describe("marks", () => {
     expect(statusMark(catalog, "done", "done")).toBe("done");
   });
 
-  it("tells the three save states apart by text", () => {
-    expect(bare(<SaveMark state="local" />)).toContain("Lokal gespeichert");
-    expect(bare(<SaveMark state="confirmed" />)).toContain(
-      "Vom Server bestätigt",
-    );
+  it("says nothing about a save that goes well, and names a failed one", () => {
+    for (const state of ["local", "saving", "confirmed"] as const) {
+      expect(bare(<SaveMark state={state} />)).toContain(
+        `<span data-save="${state}" hidden=""></span>`,
+      );
+    }
     expect(bare(<SaveMark state="failed" />)).toContain(
       "Speichern fehlgeschlagen",
     );
-    expect(bare(<SaveMark />)).toBe('<span role="status"></span>');
+    expect(bare(<SaveMark />)).not.toContain("data-save");
   });
 
   it("hides icons from screen readers", () => {

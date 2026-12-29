@@ -158,7 +158,7 @@ export function Subline({ columns, ...shown }: Shown & { columns: string[] }) {
     <span className="line-clamp-2">
       {parts.map(({ column, isLate, text }, index) => (
         <Fragment key={column}>
-          {index > 0 && ", "}
+          {index > 0 && (parts[index - 1]!.column === "status" ? " " : ", ")}
           {column === "status" ? (
             <Status {...statusOf(task, source)} />
           ) : column === "projekt" ? (

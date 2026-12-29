@@ -523,20 +523,18 @@ describe("project operations", () => {
   });
 
   it("lets a guest, a non-member and an unknown workspace not create a project", async () => {
-    for (const [who, workspace] of [
-      ["g", ws.w1],
-      ["o", ws.w1],
-      ["ia", ws.w1],
-      ["a", ws.w2],
-      ["a", randomUUID()],
-      ["a", "not-a-uuid"],
+    for (const [who, workspace, status] of [
+      ["g", ws.w1, "forbidden"],
+      ["o", ws.w1, "not_found"],
+      ["ia", ws.w1, "not_found"],
+      ["a", ws.w2, "not_found"],
+      ["a", randomUUID(), "not_found"],
+      ["a", "not-a-uuid", "not_found"],
     ] as const) {
       expect(
         await createProject(actor(who), workspace, "Nope"),
         `${who} ${workspace}`,
-      ).toEqual({
-        status: "forbidden",
-      });
+      ).toEqual({ status });
     }
     expect(await createProject(actor("a"), ws.w1, "   ")).toEqual({
       status: "invalid_name",

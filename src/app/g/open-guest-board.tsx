@@ -8,7 +8,7 @@ import { Chip } from "@/app/_ui/chip";
 import { fileNameOf, saveBlob } from "@/app/_ui/download";
 import { People } from "@/app/_ui/editor/people";
 import { Menu } from "@/app/_ui/menu";
-import { SaveLook } from "@/app/_ui/save-state";
+import { SaveMark } from "@/app/_ui/save-state";
 import { SaidLine } from "@/app/_ui/watch";
 import { viewOf } from "@/lib/boards/format/view";
 import { isOwnAddress } from "@/lib/boards/own-address";
@@ -119,7 +119,11 @@ export function OpenGuestBoard({
             ))}
         </span>
         <div className="ml-auto flex min-w-0 items-center gap-2 pl-1">
-          {document && canEdit && <SaveLook state={board.save} compact />}
+          <SaveMark
+            state={document && canEdit ? board.save : undefined}
+            isOffline={board.isOffline}
+            compact
+          />
           {presence && (
             <People presence={presence} label="Auch auf diesem Board" />
           )}

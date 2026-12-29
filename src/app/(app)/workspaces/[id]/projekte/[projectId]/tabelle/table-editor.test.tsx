@@ -20,6 +20,7 @@ import {
 } from "../aufgaben/view-options";
 import type { TableTask } from "./cells";
 import { TaskTable } from "./table";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const server = vi.hoisted(() => ({
   save: vi.fn(),
@@ -236,9 +237,7 @@ describe("a cell", () => {
       // Closed at once, the cell shows how it goes.
       expect(editor()).toBeNull();
       expect(document.activeElement).toBe(cell(id));
-      await waitFor(() =>
-        expect(cell(id).textContent).toContain("Vom Server bestätigt"),
-      );
+      await waitFor(() => expect(saveMark("confirmed", cell(id))).toBeTruthy());
 
       fireEvent.click(cell(id));
       type("");
@@ -649,7 +648,7 @@ describe("the rows", () => {
       ),
     );
     expect(cell("t:titel").textContent).toBe(
-      "Titel tOffen, Anna, 2. Jan. 2020 überfällig, F-number: 0",
+      "Titel tOffen Anna, 2. Jan. 2020 überfällig, F-number: 0",
     );
     expect(cell("t:deadline").textContent).toBe("02.01.2020, überfällig");
   });

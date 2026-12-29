@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, hydrated, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 type Member = {
   project: { id: string; path: string };
@@ -147,7 +148,7 @@ test("follows what is written, with the same addresses", async ({
   await expect(field(page)).toBeFocused();
   await page.keyboard.type("Neuer ");
   await expect(entry(other, "Neuer Ablauf")).toBeVisible();
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
 
   // Stays pinned on this device, and the address is the one of who only reads.
   member.mayEdit(false);
