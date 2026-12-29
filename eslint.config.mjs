@@ -42,6 +42,12 @@ export default defineConfig([
           message:
             "The calendar of the browser looks different in every one. Use DateField or DatePeriod of src/app/_ui/date-field.tsx, or TimeField of time-field.tsx.",
         },
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(input|Field)$/] > JSXAttribute[name.name='type'] Literal[value='color']",
+          message:
+            "The color picker of the browser looks different in every one. Use ColorPicker of src/app/_ui/color-picker.tsx.",
+        },
       ],
     },
   },

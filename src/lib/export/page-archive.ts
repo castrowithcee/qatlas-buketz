@@ -176,6 +176,7 @@ async function* entries(
       content: null,
       markdown: null,
       html: null,
+      ...(page.review && { review: page.review }),
     };
     manifest.pages.push(listed);
     const symbol = await getSymbolForExport(actor, page.id);

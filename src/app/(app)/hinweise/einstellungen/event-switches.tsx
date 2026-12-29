@@ -22,6 +22,7 @@ const LABELS: Record<NotificationEvent, string> = {
   automation: "Hinweis einer Regel",
   token_expiry:
     "Ein Token von dir oder einem Agent des Workspace läuft bald ab",
+  page_review: "Seite erneut prüfen",
 };
 
 const CHANNELS = {

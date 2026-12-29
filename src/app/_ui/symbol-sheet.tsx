@@ -17,6 +17,7 @@ import {
 import { SYMBOL_LIBRARY } from "@/lib/symbols/library";
 import { Button } from "./button";
 import { controlClass } from "./choice";
+import { OwnColor } from "./own-color";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Sheet } from "./sheet";
@@ -290,18 +291,11 @@ function ColorPanel({
           </label>
         ))}
       </div>
-      <label className="min-h-target flex items-center justify-between gap-3 text-sm">
-        <span>
-          Eigene Farbe
-          {isOwn && <span className="text-muted"> ({color}, gewählt)</span>}
-        </span>
-        <input
-          type="color"
-          value={color ?? FIRST_COLOR}
-          onChange={(event) => onChoose(event.target.value.toLowerCase())}
-          className="border-control rounded-control h-9 w-16 shrink-0 cursor-pointer border bg-transparent p-1 pointer-coarse:h-11"
-        />
-      </label>
+      <OwnColor
+        value={color ?? FIRST_COLOR}
+        isOwn={isOwn}
+        onChange={onChoose}
+      />
       {draft.showsImage && (
         <p className="text-muted text-sm">
           Solange das Bild gezeigt wird, ist die Farbe daran nicht zu sehen.
