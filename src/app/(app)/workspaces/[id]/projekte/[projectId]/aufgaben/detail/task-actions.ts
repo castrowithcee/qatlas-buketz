@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { MenuItem } from "@/app/_ui/menu";
+import { AskParent, AskProject } from "./ask-part";
 import { DeleteTask } from "./delete-task";
 
 export type ActionTask = {
@@ -22,6 +23,20 @@ export type TaskAction = Pick<MenuItem, "icon" | "danger"> & {
 
 /** The entries of the menu "Aktionen" of a task. */
 export const TASK_ACTIONS: readonly TaskAction[] = [
+  {
+    id: "parent",
+    label: "Hauptaufgabe ändern",
+    icon: "tasks",
+    allowed: ({ canEdit }) => canEdit,
+    Run: AskParent,
+  },
+  {
+    id: "project",
+    label: "Weitere Projekte",
+    icon: "projects",
+    allowed: ({ canEdit }) => canEdit,
+    Run: AskProject,
+  },
   {
     id: "delete",
     label: "Löschen",

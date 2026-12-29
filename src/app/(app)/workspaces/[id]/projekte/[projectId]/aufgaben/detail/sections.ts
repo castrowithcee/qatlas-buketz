@@ -1,3 +1,4 @@
+import { AddSection } from "./add-section";
 import { AttachmentsSection } from "./attachments-section";
 import { CommentsSection } from "./comments-section";
 import type { TaskSection } from "./context";
@@ -11,11 +12,12 @@ import { SubtasksSection } from "./subtasks-section";
 /** The sections of a task below its values, in their order. */
 export const TASK_SECTIONS: readonly TaskSection[] = [
   DescriptionSection,
-  LinksSection,
-  EntriesSection,
   SubtasksSection,
   DependenciesSection,
+  LinksSection,
+  EntriesSection,
   AttachmentsSection,
-  CommentsSection,
+  AddSection,
   ProjectsSection,
+  CommentsSection,
 ];

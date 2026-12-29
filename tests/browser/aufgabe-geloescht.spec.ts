@@ -92,7 +92,7 @@ test("keeps what is written in a field that somebody archives", async ({
   member.addField("Notiz");
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const add = sheet.getByRole("button", { name: "Hinzufügen", exact: true });
+  const add = sheet.getByRole("button", { name: "Angabe", exact: true });
   await hydrated(add);
   await add.click();
   await sheet.getByRole("menuitem", { name: "Notiz" }).click();
@@ -120,9 +120,7 @@ for (const width of [375, 1280]) {
     await member.signIn();
     const sheet = await openSheet(page, member.project.path, title);
     await draftComment(sheet);
-    await sheet
-      .getByRole("button", { name: "Hinzufügen", exact: true })
-      .click();
+    await sheet.getByRole("button", { name: "Angabe", exact: true }).click();
     await page.getByRole("menuitem", { name: "Notiz" }).click();
     await keptText(sheet, "Notiz").fill(DRAFT);
 
