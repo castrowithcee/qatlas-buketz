@@ -669,10 +669,12 @@ describe("what a token has set up", () => {
     ).toMatchObject({ automation: { tokenName: null } });
     expect(await listed()).toMatchObject([{ id: second.id }]);
 
-    // The account no longer manages the place.
+    // The account no longer manages the place, which needs another manager then.
+    setRole("colleague", "project_manager", team.base);
     setRole("member", "project_editor", team.base);
     expect(await listed()).toEqual([]);
     setRole("member", "project_manager", team.base);
+    setRole("colleague", "project_editor", team.base);
   });
 
   it("goes on naming a deleted agent", async () => {
