@@ -8,6 +8,7 @@ import {
   deleteChatMessage,
   findChatChannelCandidates,
   getChatChannel,
+  getChatThread,
   getPlaceChat,
   hideChatChannel,
   inviteToChatChannel,
@@ -18,11 +19,15 @@ import {
   listChatHeads,
   listChatMessages,
   listChatReadStates,
+  listChatThreads,
   readChatChannel,
+  readChatThread,
   removeFromChatChannel,
   restoreChatChannel,
+  setChatReaction,
   switchPlaceChat,
   writeChatMessage,
+  writeChatReply,
   type ChatPlace,
 } from "@/lib/chat";
 import {
@@ -569,6 +574,63 @@ SELECT (SELECT count(*) FROM app.chat_channel WHERE id = '${id}'), (SELECT count
     expect(await heard("viewer", before, id)).toEqual([
       "upsert chat_channel_member",
     ]);
+  });
+
+  it("has threads for whoever comments in the place, until the access ends", async () => {
+    const { place, id } = await withChat("project");
+    const { id: first } = await written("commenter", id);
+    const reply = async (n: Name) =>
+      (
+        await writeChatReply(as(n), ws, id, first, {
+          id: randomUUID(),
+          body: "Antwort",
+        })
+      ).status;
+    const threadsOf = async (n: Name) => {
+      const page = (await listChatThreads(as(n), ws, {
+        limit: 100,
+        after: null,
+      }))!;
+      return {
+        unread: page.unread,
+        own: page.items.filter((it) => it.id === first),
+      };
+    };
+    expect(await reply("editor")).toBe("created");
+    expect(await reply("viewer")).toBe("read_only");
+    const react = (n: Name) =>
+      setChatReaction(as(n), ws, id, first, { emoji: "👍", reacted: true });
+    expect((await react("viewer")).status).toBe("read_only");
+    expect((await react("guest")).status).not.toBe("read_only");
+    expect(await threadsOf("commenter")).toMatchObject({
+      unread: 1,
+      own: [{ unread: 1, channel: { id, kind: "place", archived: false } }],
+    });
+    expect(
+      await readChatThread(as("commenter"), ws, id, first, 1),
+    ).toMatchObject({ status: "read", thread: { unread: 0 } });
+    expect(await threadsOf("viewer")).toEqual({ unread: 0, own: [] });
+
+    await removePlaceMember("project", as("manager"), place.id, ids.commenter);
+    expect(await threadsOf("commenter")).toEqual({ unread: 0, own: [] });
+    expect(await getChatThread(as("commenter"), ws, id, first)).toBeNull();
+    expect(await reply("commenter")).toBe("not_found");
+    expect(await reply("editor")).toBe("created");
+    // Back again, what was said meanwhile counts as read.
+    admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${place.id}', '${ws}', 'project', '${ids.commenter}', ${role("project_commenter")});`);
+    expect(await threadsOf("commenter")).toMatchObject({
+      unread: 0,
+      own: [{ readPosition: 2, lastPosition: 2, unread: 0 }],
+    });
+    expect(await reply("editor")).toBe("created");
+    admin(
+      `UPDATE app.project SET archived_at = now() WHERE id = '${place.id}';`,
+    );
+    expect(await threadsOf("commenter")).toMatchObject({
+      unread: 0,
+      own: [{ unread: 1, channel: { archived: true } }],
+    });
   });
 
   it("follows the rights in the workspace, and tells when guests read along", async () => {

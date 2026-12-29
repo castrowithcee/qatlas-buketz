@@ -18,6 +18,10 @@ describe("a token", () => {
       chat.listTrashedChatChannels(agent, ws, page),
       chat.listChatMessages(agent, ws, id, { limit: 10, before: null }),
       chat.getChatMessage(agent, ws, id, id),
+      chat.listChatReplies(agent, ws, id, id, { limit: 10, before: null }),
+      chat.listChatThreads(agent, ws, page),
+      chat.getChatThread(agent, ws, id, id),
+      chat.listChatReactions(agent, ws, id, id, page),
       chat.getPlaceChat(agent, { kind: "project", id }),
     ]) {
       expect(await answer).toBeNull();
@@ -37,6 +41,10 @@ describe("a token", () => {
       chat.changeChatMessage(agent, ws, id, id, { version: 1, body: "x" }),
       chat.deleteChatMessage(agent, ws, id, id, 1),
       chat.readChatChannel(agent, ws, id, 1),
+      chat.listChatReplyChanges(agent, ws, id, id, { limit: 10, after: null }),
+      chat.writeChatReply(agent, ws, id, id, { id, body: "x" }),
+      chat.readChatThread(agent, ws, id, id, 1),
+      chat.setChatReaction(agent, ws, id, id, { emoji: "👍", reacted: true }),
       chat.hideChatChannel(agent, ws, id, true),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),
     ]) {
@@ -44,6 +52,8 @@ describe("a token", () => {
     }
     expect(await chat.listChatHeads(agent, ws)).toEqual([]);
     expect(await chat.listChatReadStates(agent, ws, [id])).toEqual([]);
+    expect(await chat.listChatThreadStates(agent, ws, [id])).toEqual([]);
+    expect(await chat.listChatThreadsRead(agent, ws, 1)).toEqual([]);
     expect(withActingAccount).not.toHaveBeenCalled();
   });
 });
@@ -55,9 +65,40 @@ it("refuses a text that would be no comment either, before the database is asked
     expect(await chat.writeChatMessage(person, ws, id, { id, body })).toEqual({
       status: "invalid_body",
     });
+    expect(await chat.writeChatReply(person, ws, id, id, { id, body })).toEqual(
+      { status: "invalid_body" },
+    );
     expect(
       await chat.changeChatMessage(person, ws, id, id, { version: 1, body }),
     ).toEqual({ status: "invalid_body" });
+  }
+  expect(withActingAccount).not.toHaveBeenCalled();
+});
+
+it("takes exactly one emoji as a reaction, before the database is asked", async () => {
+  for (const emoji of ["👍", "👍🏽", "❤️", "1️⃣", "🇩🇪", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "👨‍👩‍👧‍👦", "👩🏻‍❤️‍💋‍👨🏼"]) {
+    expect(chat.isChatEmoji(emoji), emoji).toBe(true);
+    // As much as the database keeps.
+    expect(Buffer.byteLength(emoji)).toBeLessThanOrEqual(64);
+  }
+  const [ws, id] = [randomUUID(), randomUUID()];
+  const person = { accountId: randomUUID() };
+  // The heart without its variation selector would be a second one that looks the same.
+  for (const emoji of [
+    "",
+    "a",
+    "1",
+    "👍👍",
+    "👍 ",
+    "👍\n",
+    "❤",
+    "🇩",
+    "ok 👍",
+  ]) {
+    expect(
+      await chat.setChatReaction(person, ws, id, id, { emoji, reacted: true }),
+      emoji,
+    ).toEqual({ status: "invalid_emoji" });
   }
   expect(withActingAccount).not.toHaveBeenCalled();
 });

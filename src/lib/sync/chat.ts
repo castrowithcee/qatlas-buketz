@@ -3,8 +3,11 @@ import {
   listChatHeads,
   listChatNews,
   listChatReadStates,
+  listChatThreadsRead,
+  listChatThreadStates,
   type ChatMessage,
   type ChatReadState,
+  type OwnChatThreadState,
 } from "@/lib/chat";
 import type { Change } from "./index";
 
@@ -23,12 +26,27 @@ export type ChatEvent =
       /** Null in an open channel that the account is not in: only that something happened there. */
       message: ChatMessage | null;
     }
+  /** The same for a reply. Those not in the channel get only the event above, without a message. */
+  | {
+      type: "chat_reply";
+      channelId: string;
+      threadId: string;
+      seq: number;
+      message: ChatMessage;
+    }
   /** The account itself has read there, maybe on another device. */
-  | ({ type: "chat_read" } & ChatReadState);
+  | ({ type: "chat_read" } & ChatReadState)
+  /**
+   * How far it has read in a thread that it takes part in, after it has read there and after
+   * something happened to a reply.
+   */
+  | ({ type: "chat_thread" } & OwnChatThreadState);
 
 /** As much as one read holds in memory: a message can be long. */
 const CHANNELS = 10;
 const MESSAGES = 20;
+/** So much longer than since the last look it looks back, for a read that was not committed then. */
+const READ_MARGIN_MS = 10_000;
 
 /** lookAfterMs: how often it looks for itself for what nobody told of. */
 export function followChat(
@@ -43,6 +61,10 @@ export function followChat(
   /** How far the account has read, as told, and where it has read since. */
   let toldRead = new Map<string, number | null>();
   const readIn = new Set<string>();
+  /** The same for threads. Of what is told only as much is kept as a look can find again. */
+  let toldThreads: Map<string, number> | undefined;
+  const threads = new Set<string>();
+  let lastLook = Date.now();
   let nextLook = 0;
   /** The channels may be others than the known ones, until that was read. */
   let unsure = true;
@@ -51,7 +73,21 @@ export function followChat(
   async function look(): Promise<void> {
     unsure = true;
     // Before the read: missed() may ask for another one meanwhile.
-    nextLook = Date.now() + lookAfterMs;
+    const now = Date.now();
+    nextLook = now + lookAfterMs;
+    const read = await listChatThreadsRead(
+      actor,
+      workspaceId,
+      (now - lastLook + READ_MARGIN_MS) / 1000,
+    );
+    lastLook = now;
+    const toldBefore = toldThreads;
+    toldThreads = new Map();
+    for (const { threadId, readPosition } of read) {
+      const before = toldBefore?.get(threadId);
+      if (toldBefore && before !== readPosition) threads.add(threadId);
+      toldThreads.set(threadId, readPosition);
+    }
     const heads = await listChatHeads(actor, workspaceId);
     const known = told;
     told = new Map(
@@ -81,33 +117,50 @@ export function followChat(
     unsure = false;
   }
 
-  function add(channels: Set<string>, channelId: string): boolean {
+  function add(due: Set<string>, channelId: string, id = channelId): boolean {
     if (!unsure && !told?.has(channelId)) return false;
-    channels.add(channelId);
+    due.add(id);
     return true;
   }
 
   async function readStates(): Promise<ChatEvent[]> {
-    const channels = [...readIn];
-    if (channels.length === 0) return [];
-    readIn.clear();
-    const states = await listChatReadStates(actor, workspaceId, channels);
-    for (const { channelId, readPosition } of states) {
-      toldRead.set(channelId, readPosition);
+    const events: ChatEvent[] = [];
+    if (readIn.size > 0) {
+      const channels = [...readIn];
+      readIn.clear();
+      const states = await listChatReadStates(actor, workspaceId, channels);
+      for (const state of states) {
+        toldRead.set(state.channelId, state.readPosition);
+        events.push({ type: "chat_read", ...state });
+      }
     }
-    return states.map((state) => ({ type: "chat_read", ...state }));
+    if (threads.size > 0) {
+      const ids = [...threads];
+      threads.clear();
+      const states = await listChatThreadStates(actor, workspaceId, ids);
+      for (const state of states) {
+        toldThreads?.set(state.threadId, state.readPosition);
+        events.push({ type: "chat_thread", ...state });
+      }
+    }
+    return events;
   }
 
   return {
     /** Something happened in the channel. False when it does not concern the stream. */
     tell: (channelId: string) => add(waiting, channelId),
-    /** The same when the account has read there. */
-    tellRead: (channelId: string) => add(readIn, channelId),
+    /** The same when the account has read there, or in one of its threads. */
+    tellRead: (channelId: string, threadId?: string) =>
+      threadId ? add(threads, channelId, threadId) : add(readIn, channelId),
     /** Something may have happened that nobody told of. */
     missed() {
       nextLook = 0;
     },
-    isDue: () => waiting.size > 0 || readIn.size > 0 || Date.now() >= nextLook,
+    isDue: () =>
+      waiting.size > 0 ||
+      readIn.size > 0 ||
+      threads.size > 0 ||
+      Date.now() >= nextLook,
     nextLook: () => nextLook,
     /**
      * What is new, as much as one read takes. changes are those that go out together with it: a
@@ -141,7 +194,18 @@ export function followChat(
         told!.set(channelId, seq);
         if (hasMore) waiting.add(channelId);
         for (const message of messages ?? []) {
-          events.push({ type: "chat", channelId, seq: message.seq, message });
+          const { seq, threadId } = message;
+          if (threadId) {
+            events.push({
+              type: "chat_reply",
+              channelId,
+              threadId,
+              seq,
+              message,
+            });
+            // What is unread may be another number now.
+            threads.add(threadId);
+          } else events.push({ type: "chat", channelId, seq, message });
         }
         if (!messages && seq > after) {
           events.push({ type: "chat", channelId, seq, message: null });

@@ -5,7 +5,7 @@ import {
   type ChatApi,
   type ChatMessage,
 } from "./api";
-import { OUTGOING, readKept, readOutgoing, writeKept } from "./kept-text";
+import { outgoingIn, readKept, readOutgoing, writeKept } from "./kept-text";
 import { createStore, type Store } from "./store";
 
 /** A message that the channel does not have yet, or not that this browser knows of. */
@@ -31,25 +31,31 @@ export type Outbox = Store<OutgoingMessage[]> & {
 };
 
 /**
- * What is on its way to one channel, in the order it was written: the next one goes out once the
- * last one is there. It goes on while the channel is closed.
+ * What is on its way to one channel or thread, in the order it was written: the next one goes out once the
+ * last one is there. It goes on while that is closed.
  */
 export function createOutbox({
   accountId,
   channelId,
+  threadId = null,
   api,
   onSent,
 }: {
   accountId: string;
   channelId: string;
+  /** Without one it is on its way to the channel itself. */
+  threadId?: string | null;
   api: ChatApi;
   /** Null when it is there, but not how it looks by now. */
   onSent: (message: ChatMessage | null) => void;
 }): Outbox {
+  const name = outgoingIn(threadId);
   const store = createStore<OutgoingMessage[]>(
-    readOutgoing(readKept(accountId, channelId, OUTGOING) ?? "[]").map(
-      (kept) => ({ ...kept, state: "failed", error: null }),
-    ),
+    readOutgoing(readKept(accountId, channelId, name) ?? "[]").map((kept) => ({
+      ...kept,
+      state: "failed",
+      error: null,
+    })),
   );
   let running = false;
 
@@ -57,7 +63,7 @@ export function createOutbox({
     writeKept(
       accountId,
       channelId,
-      OUTGOING,
+      name,
       items.length === 0
         ? null
         : JSON.stringify(items.map(({ id, body, at }) => ({ id, body, at }))),
@@ -69,7 +75,7 @@ export function createOutbox({
     const left = items.filter((item) => item.id !== id);
     if (left.length === items.length) return;
     // Otherwise the text was dropped by signing out, and must not come back.
-    if (readKept(accountId, channelId, OUTGOING) !== null) keep(left);
+    if (readKept(accountId, channelId, name) !== null) keep(left);
     store.set(left);
   }
 
@@ -85,7 +91,7 @@ export function createOutbox({
 
   /** The message as the channel has it now. It was there before when an earlier answer got lost. */
   async function send({ id, body }: OutgoingMessage) {
-    const written = await api.write(channelId, { id, body });
+    const written = await api.write(channelId, { id, body }, threadId);
     if (written.version === 1) return { ...written, body };
     return api.message(channelId, id).catch(() => null);
   }

@@ -1,5 +1,5 @@
 /**
- * Channels of a workspace, who is in them and what they write. Everybody but the guests reads an open one and writes
+ * Channels of a workspace, who is in them and what they write, reply and react with. Everybody but the guests reads an open one and writes
  * after joining. A private one exists only for those in it, not even for an owner: whatever refuses,
  * lists, counts or tells of a change treats it like one that is not there. That of a project or
  * teamspace has the people and rights of its place (./places.ts). For a token no channel exists at
@@ -11,6 +11,15 @@ export * from "./members";
 export * from "./messages";
 export * from "./places";
 export * from "./purge";
+export * from "./reactions";
 export * from "./rules";
+export * from "./threads";
 export * from "./trash";
-export type { ChatChannel, ChatCursor } from "./shared";
+export type {
+  ChatChannel,
+  ChatCursor,
+  ChatMessage,
+  ChatPerson,
+  ChatReactionSummary,
+  ChatThreadSummary,
+} from "./shared";

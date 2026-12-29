@@ -42,6 +42,22 @@ test("a project gets its channel, a guest writes along until the access ends", a
   await field(page).press("Enter");
   await expect(log(page)).toContainText("Los geht es im Projekt");
 
+  // A thread opens within the project.
+  await log(page).getByRole("article").last().hover();
+  await log(page)
+    .getByRole("button", { name: "Im Thread antworten" })
+    .last()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`${path}/chat\\?thread=`));
+  const answer = page.getByRole("textbox", { name: "Antworten" });
+  await answer.fill("Und weiter im Thread");
+  await answer.press("Enter");
+  await expect(
+    page.getByRole("log", { name: "Antworten im Thread" }),
+  ).toContainText("Und weiter im Thread");
+  await page.getByRole("button", { name: "Thread schließen" }).click();
+  await expect(page).toHaveURL(new RegExp(`${path}/chat$`));
+
   await page.goto(chatOfWorkspace(member.workspace.id));
   await listed(page, name).click();
   await expect(log(page)).toContainText("Los geht es im Projekt");

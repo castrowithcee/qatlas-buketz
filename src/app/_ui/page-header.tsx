@@ -1,10 +1,12 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Icon } from "./icons";
 
 type HeaderLink = {
   href: string;
   label: string;
+  /** For a way that the page goes itself, without loading anything. */
+  onClick?: (event: MouseEvent) => void;
   /** False for an address that nothing may load ahead of time. */
   prefetch?: false;
 };
@@ -20,6 +22,7 @@ export function PageHeader({
   action,
   back,
   titleField,
+  level = 1,
 }: {
   title: string;
   /** Below a place, where its name leads back to it. */
@@ -37,8 +40,10 @@ export function PageHeader({
   action?: ReactNode;
   /** Way back on a phone, where there is no sidebar. */
   back?: HeaderLink;
+  /** 2 for a part of a page that has its title above. */
+  level?: 1 | 2;
 }) {
-  const Title = hasOwnTitle ? "p" : "h1";
+  const Title = hasOwnTitle ? "p" : (`h${level}` as const);
   return (
     <header className="@container min-w-0">
       {/* With large text on a phone the parts need more than one line. */}
@@ -48,6 +53,7 @@ export function PageHeader({
             href={back.href}
             prefetch={back.prefetch}
             aria-label={back.label}
+            onClick={back.onClick}
             data-edge-back
             className="text-muted rounded-control -ml-3 flex size-[44px] shrink-0 items-center justify-center md:hidden"
           >

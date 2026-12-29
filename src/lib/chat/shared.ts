@@ -3,13 +3,21 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { recordChange } from "@/lib/sync";
-import { personSql } from "@/lib/tasks/sql";
-import type { ChatChannelKind } from "./rules";
+import { instant, personSql, type EntryActor } from "@/lib/tasks/sql";
+import {
+  CHAT_REACTION_PEOPLE_SHOWN,
+  CHAT_THREAD_PEOPLE_SHOWN,
+  type ChatChannelKind,
+} from "./rules";
 
 /** What the files of this module share. */
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether there can be something with these ids for the actor at all. For a token there is no chat. */
+export const mayExist = (actor: Actor, ...ids: string[]) =>
+  actor.tokenId === undefined && ids.every((id) => UUID.test(id));
 
 /** SQL for the EntryActor of an account. Nobody but a person does anything here. */
 export const personActor = (account: string) =>
@@ -62,7 +70,10 @@ const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
 export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
        o.read_position::float8 AS "readPosition", ${UNREAD} AS unread`;
 
-/** Whether the channel c of CHANNEL_TABLES is archived. */
+/** Brings the place of the channel c along, for ARCHIVED. */
+export const PLACE_TABLES = `LEFT JOIN project cp ON cp.id = c.place_id
+       LEFT JOIN teamspace ct ON ct.id = c.place_id`;
+/** Whether the channel c is archived, or its place. */
 export const ARCHIVED = `COALESCE(c.archived_at, cp.archived_at, ct.archived_at) IS NOT NULL`;
 /**
  * Columns of the channel c, for the actor whose own membership in it is o. The rights in the places are
@@ -84,8 +95,7 @@ export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c
 export const CHANNEL_TABLES = `chat_channel c
        JOIN chat_head h ON h.channel_id = c.id
        LEFT JOIN own_chat_channel o ON o.channel_id = c.id
-       LEFT JOIN project cp ON cp.id = c.place_id
-       LEFT JOIN teamspace ct ON ct.id = c.place_id`;
+       ${PLACE_TABLES}`;
 
 /** The channel, when it is one of the workspace that the acting account may read. */
 export async function selectChannel(
@@ -137,6 +147,116 @@ export function withChannel<T>(
       return channel ? change(client, channel) : { status: "not_found" };
     },
   );
+}
+
+export type ChatPerson = { id: string; name: string };
+
+export type ChatReactionSummary = {
+  emoji: string;
+  count: number;
+  /** Whether the actor is one of them. */
+  reacted: boolean;
+  /** The first of them, up to CHAT_REACTION_PEOPLE_SHOWN. */
+  people: ChatPerson[];
+};
+
+/** The thread of a message of a channel. */
+export type ChatThreadSummary = {
+  /** Deleted ones left out, at least one. */
+  replies: number;
+  lastReplyAt: string;
+  /** The first who took part, up to CHAT_THREAD_PEOPLE_SHOWN. */
+  people: ChatPerson[];
+};
+
+/** A message of a channel, or a reply in the thread of one. */
+export type ChatMessage = {
+  id: string;
+  /** The message that it replies to, null for a message of the channel. */
+  threadId: string | null;
+  /** Its place in the channel or in its thread, which it keeps. Counts up from 1 without a gap. */
+  position: number;
+  /**
+   * The number of the last thing that happened to it in the sequence of the channel: it was
+   * written, changed or deleted, got a reply or lost one, got a reaction or lost one.
+   */
+  seq: number;
+  /** Always a person. */
+  author: EntryActor;
+  /** Markdown like a comment, untrusted. Null once the message is deleted. */
+  body: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  /** Of the text. */
+  version: number;
+  /** Counts all that happened to it, so that of two copies the one with the higher number is newer. */
+  revision: number;
+  /** Null without a reply, and for a reply. */
+  thread: ChatThreadSummary | null;
+  /** The emoji that came first at first. */
+  reactions: ChatReactionSummary[];
+};
+
+/** Columns of the message m. */
+export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
+  COALESCE(m.position, m.thread_position)::float8 AS position, m.seq::float8 AS seq,
+  ${personActor("m.created_by")} AS author,
+  m.body, ${instant("m.created_at")} AS "createdAt", ${instant("m.edited_at")} AS "editedAt",
+  ${instant("m.deleted_at")} AS "deletedAt", m.version, m.revision,
+  (SELECT json_build_object('replies', mt.replies, 'lastReplyAt', ${instant("mt.last_reply_at")},
+            'people', (SELECT COALESCE(json_agg(${personSql("tm.user_id")} ORDER BY tm.joined_at, tm.user_id), '[]')
+                         FROM (SELECT p.user_id, p.joined_at FROM chat_thread_member p WHERE p.thread_id = mt.id
+                                ORDER BY p.joined_at, p.user_id LIMIT ${CHAT_THREAD_PEOPLE_SHOWN}) tm))
+     FROM chat_thread mt WHERE mt.id = m.id AND mt.replies > 0) AS thread,
+  (SELECT COALESCE(json_agg(json_build_object('emoji', e.emoji, 'count', e.count, 'reacted', e.reacted,
+            'people', (SELECT json_agg(${personSql("er.user_id")} ORDER BY er.created_at, er.user_id)
+                         FROM (SELECT r.user_id, r.created_at FROM chat_reaction r
+                                WHERE r.message_id = m.id AND r.emoji = e.emoji
+                                ORDER BY r.created_at, r.user_id LIMIT ${CHAT_REACTION_PEOPLE_SHOWN}) er))
+            ORDER BY e.first, e.emoji), '[]')
+     FROM (SELECT r.emoji, count(*)::integer AS count, bool_or(r.user_id = app.acting_account()) AS reacted,
+                  min(r.created_at) AS first
+             FROM chat_reaction r WHERE r.message_id = m.id GROUP BY r.emoji) e) AS reactions`;
+
+/** The message or reply, when it is one of the channel. */
+export async function selectMessage(
+  client: PoolClient,
+  channelId: string,
+  messageId: string,
+): Promise<ChatMessage | null> {
+  const { rows } = await client.query<ChatMessage>(
+    `SELECT ${MESSAGE_COLUMNS} FROM chat_message m WHERE m.channel_id = $1 AND m.id = $2`,
+    [channelId, messageId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Why nobody writes in the channel, or not the actor. */
+export type Closed = {
+  status:
+    | "not_found"
+    /** It may read the channel, but is not in it. */
+    | "not_joined"
+    /** It sees the place of the channel, but may not comment there. */
+    | "read_only"
+    | "archived";
+};
+
+/**
+ * Holds the sequence of the channel until the commit and with it the right to write: whoever
+ * archives or deletes the channel or takes the actor out of it waits. Call it before anything else.
+ */
+export async function holdChannel(
+  client: PoolClient,
+  workspaceId: string,
+  channelId: string,
+): Promise<Closed["status"] | "open"> {
+  const { rows } = await client.query<{ state: Closed["status"] | "open" }>(
+    "SELECT app.hold_chat_channel(id) AS state FROM chat_channel WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    [workspaceId, channelId],
+  );
+  return rows[0]?.state ?? "not_found";
 }
 
 /** The row is locked by lockChannel already, which lets those wait less that only refer to it than lockVersion. */

@@ -1,9 +1,9 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "../button";
 import { PHONE } from "../touch";
 import { useMedia } from "../use-media";
 import type { ChatChannel } from "./api";
-import { fieldBox, MessageField } from "./message-field";
+import { fieldBox, isTouch, MessageField } from "./message-field";
 import { useMessageText } from "./message-text";
 import type { WorkspaceChat } from "./workspace-chat";
 
@@ -11,15 +11,24 @@ import type { WorkspaceChat } from "./workspace-chat";
 export function Composer({
   chat,
   channel: { id, name },
+  threadId,
+  takesFocus,
   onSend,
 }: {
   chat: WorkspaceChat;
   channel: ChatChannel;
+  /** With one it is a reply. */
+  threadId: string | null;
+  /** From the start. With a finger that would open the keyboard. */
+  takesFocus: boolean;
   onSend: (body: string) => void;
 }) {
-  const written = useMessageText(chat.draft(id));
+  const written = useMessageText(chat.draft(id, null, threadId));
   const field = useRef<HTMLTextAreaElement>(null);
   const isPhone = useMedia(PHONE);
+  useEffect(() => {
+    if (takesFocus && !isTouch()) field.current!.focus({ preventScroll: true });
+  }, [takesFocus]);
   function send() {
     const body = written.markdown();
     if (!body.trim()) return;
@@ -41,8 +50,14 @@ export function Composer({
     >
       <MessageField
         ref={field}
-        label={`Nachricht an ${name}`}
-        placeholder={isPhone ? "Nachricht" : `Nachricht an #${name}`}
+        label={threadId ? "Antworten" : `Nachricht an ${name}`}
+        placeholder={
+          threadId
+            ? "Antworten"
+            : isPhone
+              ? "Nachricht"
+              : `Nachricht an #${name}`
+        }
         written={written}
         chat={chat}
         channelId={id}

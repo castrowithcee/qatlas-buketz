@@ -309,6 +309,11 @@ BEGIN
       SELECT h.channel_id, h.workspace_id, NEW.account_id, h.last_position
         FROM app.chat_head h WHERE h.channel_id = target.id
       ON CONFLICT (channel_id, user_id) DO UPDATE SET read_position = excluded.read_position, hidden = false;
+    -- As app.begin_chat_threads.
+    UPDATE app.chat_thread_member m SET read_position = t.last_position
+      FROM app.chat_thread t
+     WHERE m.user_id = NEW.account_id AND m.channel_id = target.id AND t.id = m.thread_id
+       AND m.read_position < t.last_position;
   ELSIF NEW.kind = 'access_lost' THEN
     DELETE FROM app.chat_place_state s
      WHERE s.channel_id = target.id AND s.user_id = NEW.account_id

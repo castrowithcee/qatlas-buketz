@@ -6,10 +6,14 @@ vi.mock("./index", () => ({ listChanges }));
 const listChatHeads = vi.fn();
 const listChatNews = vi.fn();
 const listChatReadStates = vi.fn();
+const listChatThreadStates = vi.fn();
+const listChatThreadsRead = vi.fn();
 vi.mock("@/lib/chat", () => ({
   listChatHeads,
   listChatNews,
   listChatReadStates,
+  listChatThreadStates,
+  listChatThreadsRead,
 }));
 let notified: {
   notify: (payload: string, channel?: string) => void;
@@ -94,6 +98,15 @@ const readState = (channelId: string) => ({
   unread: 0,
   hidden: false,
 });
+/** How far it has read in threads, all of them in the last seconds. */
+let threadsRead: Record<string, number>;
+const threadState = (threadId: string, channelId = "c1") => ({
+  channelId,
+  threadId,
+  readPosition: threadsRead[threadId] ?? 0,
+  lastPosition: 3,
+  unread: 0,
+});
 /** Reads and tells of it as the database does, to the account alone. */
 function readTo(channelId: string, position: number) {
   readUpTo[channelId] = position;
@@ -160,6 +173,20 @@ beforeEach(() => {
     (channels as string[])
       .filter((channelId) => joined.has(channelId) && written[channelId])
       .map(readState),
+  );
+  /** Takes part in every thread. */
+  listChatThreadStates.mockReset();
+  listChatThreadStates.mockImplementation(
+    async (_actor, _workspace, threadIds) =>
+      (threadIds as string[]).map((id) => threadState(id)),
+  );
+  threadsRead = {};
+  listChatThreadsRead.mockReset();
+  listChatThreadsRead.mockImplementation(async () =>
+    Object.entries(threadsRead).map(([threadId, readPosition]) => ({
+      threadId,
+      readPosition,
+    })),
   );
   listChatHeads.mockReset();
   listChatHeads.mockImplementation(async () => heads());
@@ -638,6 +665,62 @@ describe("the chat in the stream", () => {
     say(OTHER, 2);
     expect((await stream.next()).value).toMatchObject([{ channelId: OTHER }]);
     expect(listChatReadStates).toHaveBeenCalledOnce();
+    await stream.return(undefined);
+  });
+
+  it("tells of a reply apart from the messages, and of what is unread in its thread", async () => {
+    const { stream } = await open();
+    await stream.next();
+    const next = stream.next();
+    await settled();
+    const reply = { seq: 3, threadId: "t1" };
+    listChatNews.mockResolvedValueOnce([
+      {
+        channelId: CHAT,
+        after: 2,
+        seq: 4,
+        messages: [reply, { seq: 4, threadId: null }],
+        hasMore: false,
+      },
+    ]);
+    notified.notify(`${WORKSPACE} ${CHAT}`, "buketz_chat");
+    expect((await next).value).toEqual([
+      {
+        type: "chat_reply",
+        channelId: CHAT,
+        threadId: "t1",
+        seq: 3,
+        message: reply,
+      },
+      { ...said(CHAT, 4), message: { seq: 4, threadId: null } },
+      { type: "chat_thread", ...threadState("t1") },
+    ]);
+    await stream.return(undefined);
+  });
+
+  it("tells where the account has read in a thread, once, also when it finds that for itself", async () => {
+    threadsRead = { before: 1 };
+    const { stream } = await open();
+    expect((await stream.next()).value).toEqual([{ type: "cursor", seq: 5 }]);
+    let next = stream.next();
+    await settled();
+    // In a channel it cannot read.
+    notified.notify(`${ACTOR.accountId} hidden t2`, "buketz_chat_reads");
+    await settled();
+    expect(listChatThreadStates).not.toHaveBeenCalled();
+    threadsRead.t1 = 2;
+    notified.notify(`${ACTOR.accountId} ${CHAT} t1`, "buketz_chat_reads");
+    expect((await next).value).toEqual([
+      { type: "chat_thread", ...threadState("t1") },
+    ]);
+    expect(listChatReadStates).not.toHaveBeenCalled();
+    next = stream.next();
+    await settled();
+    threadsRead.t2 = 1;
+    notified.connect();
+    expect((await next).value).toEqual([
+      { type: "chat_thread", ...threadState("t2") },
+    ]);
     await stream.return(undefined);
   });
 

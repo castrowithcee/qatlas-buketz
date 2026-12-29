@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import type { ChatChannel } from "./api";
-import { ChannelView, type ChatAccount } from "./channel-view";
+import { ChannelView } from "./channel-view";
 import { useKeyboardRoom } from "./chat-frame";
+import type { ChatAccount } from "./conversation-view";
 
 /** The channel of a project or teamspace as one of the areas of the place. */
 export function PlaceChatView({

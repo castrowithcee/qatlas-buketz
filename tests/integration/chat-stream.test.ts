@@ -18,9 +18,12 @@ import {
   joinChatChannel,
   leaveChatChannel,
   readChatChannel,
+  readChatThread,
   removeFromChatChannel,
+  setChatReaction,
   switchPlaceChat,
   writeChatMessage,
+  writeChatReply,
   type ChatChannelKind,
 } from "@/lib/chat";
 import { removePlaceMember } from "@/lib/places";
@@ -71,6 +74,8 @@ type StreamEvent = {
     changesCursor?: string;
     message?: Message | null;
     readPosition?: number;
+    threadId?: string;
+    unread?: number;
     hidden?: boolean;
   };
 };
@@ -316,6 +321,103 @@ describe("messages in the stream of the changes", () => {
         events.slice(before[i]).filter(({ event }) => event !== "cursor"),
       ).toEqual([]),
     );
+  });
+
+  it("tells of replies and reactions, and only those who take part of what is unread", async () => {
+    const channel = await filled("open", "ben", "cara");
+    const first = await write("anna", channel, "Frage");
+    const inside = [await open("anna"), await open("ben"), await open("cara")];
+    const [anna, ben, cara] = inside as [Stream, Stream, Stream];
+    const outside = await open("owner");
+    const of = ({ events }: Stream, type: string) =>
+      events
+        .filter(
+          ({ event, data }) => event === type && data.channelId === channel,
+        )
+        .map(({ data }) => data);
+    const result = await writeChatReply(as("ben"), ws.own, channel, first.id, {
+      id: randomUUID(),
+      body: "Antwort",
+    });
+    if (result.status !== "created") throw new Error(result.status);
+    for (const stream of inside) {
+      await until(() => of(stream, "chat").length === 1);
+      await until(() => of(stream, "chat_reply").length === 1);
+      expect(of(stream, "chat")[0]!.message).toMatchObject({
+        id: first.id,
+        version: 1,
+        revision: 2,
+        thread: { replies: 1 },
+      });
+    }
+    const [told] = of(cara, "chat_reply");
+    const { data: replies } = await read(
+      "cara",
+      `${channel}/messages/${first.id}/replies`,
+    );
+    expect(told).toEqual({
+      channelId: channel,
+      threadId: first.id,
+      changesCursor: expect.any(String),
+      message: replies[0],
+    });
+    await until(() => of(anna, "chat_thread").length === 1);
+    expect(of(anna, "chat_thread")).toEqual([
+      {
+        channelId: channel,
+        threadId: first.id,
+        readPosition: 0,
+        lastPosition: 1,
+        unread: 1,
+      },
+    ]);
+    await until(() => of(ben, "chat_thread").length === 1);
+    expect(of(ben, "chat_thread")[0]!.unread).toBe(0);
+
+    // The cursor of the event is one for the changes of the thread.
+    await setChatReaction(as("cara"), ws.own, channel, replies[0].id, {
+      emoji: "👍",
+      reacted: true,
+    });
+    for (const stream of inside) {
+      await until(() => of(stream, "chat_reply").length === 2);
+      expect(of(stream, "chat_reply")[1]!.message).toMatchObject({
+        reactions: [{ emoji: "👍", count: 1, reacted: stream === cara }],
+      });
+    }
+    const { data: since } = await read(
+      "cara",
+      `${channel}/messages/${first.id}/replies/changes?after=${told!.changesCursor}`,
+    );
+    expect(since).toMatchObject([{ id: replies[0].id, revision: 2 }]);
+
+    // Read on one device, known on the other.
+    const second = await open("anna");
+    await readChatThread(as("anna"), ws.own, channel, first.id, 1);
+    for (const stream of [anna, second]) {
+      await until(() =>
+        of(stream, "chat_thread").some(
+          ({ readPosition, unread }) => readPosition === 1 && unread === 0,
+        ),
+      );
+    }
+    await setChatReaction(as("cara"), ws.own, channel, first.id, {
+      emoji: "🎉",
+      reacted: true,
+    });
+    for (const stream of inside) {
+      await until(() => of(stream, "chat").length === 2);
+    }
+    await until(() => of(outside, "chat").length > 0);
+    expect(of(outside, "chat").every(({ message }) => message === null)).toBe(
+      true,
+    );
+    for (const stream of [cara, outside]) {
+      expect(of(stream, "chat_thread")).toEqual([]);
+    }
+    expect(of(outside, "chat_reply")).toEqual([]);
+    // Nothing of it is unread in the channel.
+    for (const stream of inside) expect(of(stream, "chat_read")).toEqual([]);
   });
 
   it("tells the other streams of an account where it has read, and nobody else", async () => {

@@ -3,72 +3,71 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { isComment } from "@/lib/tasks/rules";
-import { instant, type EntryActor } from "@/lib/tasks/sql";
 import {
   CHANNEL_TABLES,
-  personActor,
+  holdChannel,
+  mayExist,
+  MESSAGE_COLUMNS,
   READ_COLUMNS,
   selectChannel,
-  UUID,
+  selectMessage,
   versionConflict,
   type ChatChannel,
+  type ChatMessage,
+  type Closed,
 } from "./shared";
 
 /**
- * Messages of a channel. Whoever may read it reads them all, writing takes being in it. Nothing here
+ * Messages of a channel and the replies in their threads, which are messages as well but have no
+ * place in the channel. Whoever may read it reads them all, writing takes being in it. Nothing here
  * goes through recordChange: every channel has a sequence of its own, which the database counts and
  * holds until the commit, so writing in one channel waits for nothing else in the workspace, and it
  * costs the same however many are in the channel. The text appears nowhere but in the message, not
  * in a change, an error or a log.
  */
 
-export type ChatMessage = {
-  id: string;
-  /** Its place in the channel, which it keeps. Counts up from 1 without a gap. */
-  position: number;
-  /** The number of its last write in the sequence of the channel. Goes up when it is changed or deleted. */
-  seq: number;
-  /** Always a person. */
-  author: EntryActor;
-  /** Markdown like a comment, untrusted. Null once the message is deleted. */
-  body: string | null;
-  createdAt: string;
-  editedAt: string | null;
-  deletedAt: string | null;
-  version: number;
-};
-
-const MESSAGE_COLUMNS = `m.id, m.position::float8 AS position, m.seq::float8 AS seq,
-  ${personActor("m.created_by")} AS author,
-  m.body, ${instant("m.created_at")} AS "createdAt", ${instant("m.edited_at")} AS "editedAt",
-  ${instant("m.deleted_at")} AS "deletedAt", m.version`;
-
-/** Whether there can be such a channel for the actor at all. */
-const mayExist = (actor: Actor, ...ids: string[]) =>
-  actor.tokenId === undefined && ids.every((id) => UUID.test(id));
+/** Where messages stand: in the channel itself, or as replies in the thread of one of its messages. */
+type Place = { channelId: string; threadId: string | null };
 
 /**
- * Up to limit + 1 messages and the end of the sequence. One statement and thereby one snapshot, so
- * that reading on from that end misses nothing.
+ * Up to limit + 1 messages of the channel or of a thread and the end of the sequence, which is that
+ * of the channel for both. One statement and thereby one snapshot, so that reading on from that end
+ * misses nothing. Null without the channel or without the message that the thread hangs on.
  */
 async function selectMessages(
   client: PoolClient,
   workspaceId: string,
-  channelId: string,
-  [condition, order]:
-    ["m.position < $3", "position DESC"] | ["m.seq > $3", "seq"],
-  from: number,
+  { channelId, threadId }: Place,
+  part: { before: number | null } | { after: number | null },
   limit: number,
 ): Promise<{ seq: number; messages: ChatMessage[] } | null> {
+  const position = threadId === null ? "position" : "thread_position";
+  const [condition, order, shown, from] =
+    "before" in part
+      ? [
+          `m.${position} < $3`,
+          `m.${position} DESC`,
+          "e.position DESC",
+          part.before,
+        ]
+      : ["m.seq > $3", "m.seq", "e.seq", part.after];
   const { rows } = await client.query<{ seq: number; messages: ChatMessage[] }>(
     `SELECT h.last_seq::float8 AS seq,
-            (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY e.${order}), '[]')
+            (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY ${shown}), '[]')
                FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m
-                      WHERE m.channel_id = $2 AND ${condition}
-                      ORDER BY m.${order} LIMIT $4) e) AS messages
+                      WHERE m.channel_id = $2 AND m.thread_id ${threadId === null ? "IS NULL" : "= $5::uuid"} AND ${condition}
+                      ORDER BY ${order} LIMIT $4) e) AS messages
        FROM chat_channel c JOIN chat_head h ON h.channel_id = c.id
-      WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL`,
-    [workspaceId, channelId, from, limit + 1],
+      WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL
+        AND ($5::uuid IS NULL
+             OR EXISTS (SELECT 1 FROM chat_message f WHERE f.id = $5::uuid AND f.channel_id = c.id AND f.thread_id IS NULL))`,
+    [
+      workspaceId,
+      channelId,
+      from ?? Number.MAX_SAFE_INTEGER,
+      limit + 1,
+      threadId,
+    ],
   );
   return rows[0] ?? null;
 }
@@ -77,28 +76,22 @@ export type ChatMessagePage = {
   items: ChatMessage[];
   /** Before which position the next page starts, null on the last one. */
   next: number | null;
-  /** The end of the sequence at that moment, for listChatMessageChanges. */
+  /** The end of the sequence at that moment, for the changes. */
   seq: number;
 };
 
-/**
- * The messages of a channel, the last one first, deleted ones included. `before` is a position.
- * Null when the channel does not exist for the actor.
- */
-export function listChatMessages(
+function listPage(
   actor: Actor,
   workspaceId: string,
-  channelId: string,
+  place: Place,
   { limit, before }: { limit: number; before: number | null },
 ): Promise<ChatMessagePage | null> {
-  if (!mayExist(actor, workspaceId, channelId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
     const found = await selectMessages(
       client,
       workspaceId,
-      channelId,
-      ["m.position < $3", "position DESC"],
-      before ?? Number.MAX_SAFE_INTEGER,
+      place,
+      { before },
       limit,
     );
     if (!found) return null;
@@ -111,10 +104,38 @@ export function listChatMessages(
   });
 }
 
+/**
+ * The messages of a channel, the last one first, deleted ones included and replies left out.
+ * `before` is a position. Null when the channel does not exist for the actor.
+ */
+export function listChatMessages(
+  actor: Actor,
+  workspaceId: string,
+  channelId: string,
+  page: { limit: number; before: number | null },
+): Promise<ChatMessagePage | null> {
+  if (!mayExist(actor, workspaceId, channelId)) return Promise.resolve(null);
+  return listPage(actor, workspaceId, { channelId, threadId: null }, page);
+}
+
+/** The replies to a message of a channel in the same way. Null as well when that is a reply itself. */
+export function listChatReplies(
+  actor: Actor,
+  workspaceId: string,
+  channelId: string,
+  threadId: string,
+  page: { limit: number; before: number | null },
+): Promise<ChatMessagePage | null> {
+  if (!mayExist(actor, workspaceId, channelId, threadId)) {
+    return Promise.resolve(null);
+  }
+  return listPage(actor, workspaceId, { channelId, threadId }, page);
+}
+
 export type ChatMessageChanges =
   | {
       status: "ok";
-      /** In the order of their last write. */
+      /** In the order of the last thing that happened to them. */
       items: ChatMessage[];
       /** Everything up to here is delivered. */
       seq: number;
@@ -124,26 +145,18 @@ export type ChatMessageChanges =
   /** The position is not one of this sequence, as after a backup was restored. */
   | { status: "expired" };
 
-/**
- * What was written, changed or deleted in a channel after a position of its sequence, or only the
- * current position without one. Each message comes once, as it is now.
- */
-export function listChatMessageChanges(
+function listSince(
   actor: Actor,
   workspaceId: string,
-  channelId: string,
+  place: Place,
   { after, limit }: { after: number | null; limit: number },
 ): Promise<ChatMessageChanges> {
-  if (!mayExist(actor, workspaceId, channelId)) {
-    return Promise.resolve({ status: "not_found" });
-  }
   return withActingAccount<ChatMessageChanges>(actor, async (client) => {
     const found = await selectMessages(
       client,
       workspaceId,
-      channelId,
-      ["m.seq > $3", "seq"],
-      after ?? Number.MAX_SAFE_INTEGER,
+      place,
+      { after },
       limit,
     );
     if (!found) return { status: "not_found" };
@@ -157,6 +170,36 @@ export function listChatMessageChanges(
       hasMore,
     };
   });
+}
+
+/**
+ * The messages of a channel to which something happened after a position of its sequence, or only
+ * the current position without one. Each message comes once, as it is now.
+ */
+export function listChatMessageChanges(
+  actor: Actor,
+  workspaceId: string,
+  channelId: string,
+  part: { after: number | null; limit: number },
+): Promise<ChatMessageChanges> {
+  if (!mayExist(actor, workspaceId, channelId)) {
+    return Promise.resolve({ status: "not_found" });
+  }
+  return listSince(actor, workspaceId, { channelId, threadId: null }, part);
+}
+
+/** The same for the replies to a message, in the same sequence. */
+export function listChatReplyChanges(
+  actor: Actor,
+  workspaceId: string,
+  channelId: string,
+  threadId: string,
+  part: { after: number | null; limit: number },
+): Promise<ChatMessageChanges> {
+  if (!mayExist(actor, workspaceId, channelId, threadId)) {
+    return Promise.resolve({ status: "not_found" });
+  }
+  return listSince(actor, workspaceId, { channelId, threadId }, part);
 }
 
 export type ChatHead = {
@@ -213,14 +256,14 @@ export function listChatReadStates(
   });
 }
 
-/** What happened in a channel after a position of its sequence. */
+/** What happened in a channel and its threads after a position of its sequence. */
 export type ChatNews = {
   channelId: string;
   /** Everything up to here is told. Beyond `after` when anything happened. */
   seq: number;
   after: number;
   /**
-   * Each once and as it is now, in the order of their last write. Null in an open channel that the
+   * Each once and as it is now, in the order of its last number, replies among them. Null in an open channel that the
    * actor is not in: it learns only that something happened.
    */
   messages: ChatMessage[] | null;
@@ -250,7 +293,7 @@ export function listChatNews(
   }
   return withActingAccount(actor, async (client) => {
     // One statement and thereby one snapshot: whether the actor is in the channel belongs to the
-    // text. The number of a message grows with the time of its last write.
+    // text. The number of a message grows with the time at which it got it.
     const { rows } = await client.query<{
       channelId: string;
       after: number;
@@ -263,8 +306,7 @@ export function listChatNews(
                 COALESCE(w.seq,
                   (SELECT m.seq FROM chat_message m
                     WHERE m.channel_id = h.channel_id
-                      AND GREATEST(m.created_at, m.edited_at, m.deleted_at)
-                          < GREATEST(o.joined_at, now() - ${LATELY})
+                      AND m.changed_at < GREATEST(o.joined_at, now() - ${LATELY})
                     ORDER BY m.seq DESC LIMIT 1), 0) AS seq
            FROM unnest($2::uuid[], $3::bigint[]) w (channel_id, seq)
            JOIN chat_head h ON h.channel_id = w.channel_id AND h.workspace_id = $1
@@ -287,19 +329,7 @@ export function listChatNews(
   });
 }
 
-async function selectMessage(
-  client: PoolClient,
-  channelId: string,
-  messageId: string,
-): Promise<ChatMessage | null> {
-  const { rows } = await client.query<ChatMessage>(
-    `SELECT ${MESSAGE_COLUMNS} FROM chat_message m WHERE m.channel_id = $1 AND m.id = $2`,
-    [channelId, messageId],
-  );
-  return rows[0] ?? null;
-}
-
-/** One message; null when it does not exist for the actor. */
+/** One message or reply; null when it does not exist for the actor. */
 export function getChatMessage(
   actor: Actor,
   workspaceId: string,
@@ -316,33 +346,6 @@ export function getChatMessage(
   );
 }
 
-/** Why nobody writes in the channel, or not the actor. */
-type Closed = {
-  status:
-    | "not_found"
-    /** It may read the channel, but is not in it. */
-    | "not_joined"
-    /** It sees the place of the channel, but may not comment there. */
-    | "read_only"
-    | "archived";
-};
-
-/**
- * Holds the sequence of the channel until the commit and with it the right to write: whoever
- * archives or deletes the channel or takes the actor out of it waits. Call it before anything else.
- */
-async function holdChannel(
-  client: PoolClient,
-  workspaceId: string,
-  channelId: string,
-): Promise<Closed["status"] | "open"> {
-  const { rows } = await client.query<{ state: Closed["status"] | "open" }>(
-    "SELECT app.hold_chat_channel(id) AS state FROM chat_channel WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
-    [workspaceId, channelId],
-  );
-  return rows[0]?.state ?? "not_found";
-}
-
 export type WriteChatMessageResult =
   | { status: "created"; message: ChatMessage }
   /** The actor has written it here before. As it is now, which may be changed or deleted. */
@@ -350,33 +353,75 @@ export type WriteChatMessageResult =
   /** id_taken: some other message has it. Nothing tells which. */
   | { status: "invalid_body" | "id_taken" }
   | Closed;
+export type WriteChatReplyResult =
+  | WriteChatMessageResult
+  /** What it replies to is a reply itself. */
+  | { status: "is_reply" };
 
-/** Writes a message under an id that the client has chosen. Writing it again does nothing. */
-export async function writeChatMessage(
+async function write(
   actor: Actor,
   workspaceId: string,
-  channelId: string,
+  { channelId, threadId }: Place,
   { id, body }: { id: string; body: string },
-): Promise<WriteChatMessageResult> {
-  if (!mayExist(actor, workspaceId, channelId)) return { status: "not_found" };
+): Promise<WriteChatReplyResult> {
+  if (!mayExist(actor, workspaceId, channelId, threadId ?? channelId)) {
+    return { status: "not_found" };
+  }
   if (!isComment(body)) return { status: "invalid_body" };
-  return withActingAccount<WriteChatMessageResult>(actor, async (client) => {
+  return withActingAccount<WriteChatReplyResult>(actor, async (client) => {
     const state = await holdChannel(client, workspaceId, channelId);
     if (state === "not_found") return { status: state };
+    if (threadId !== null) {
+      const first = await selectMessage(client, channelId, threadId);
+      if (!first) return { status: "not_found" };
+      if (first.threadId !== null) return { status: "is_reply" };
+    }
     const before = await selectMessage(client, channelId, id);
-    if (before?.author.account?.id === actor.accountId) {
+    if (
+      before?.author.account?.id === actor.accountId &&
+      before.threadId === (threadId?.toLowerCase() ?? null)
+    ) {
       return { status: "existing", message: before };
     }
     if (state !== "open") return { status: state };
     const { rows } = await client.query<{ written: boolean }>(
-      "SELECT app.write_chat_message($1, $2, $3) AS written",
-      [id, channelId, body],
+      threadId === null
+        ? "SELECT app.write_chat_message($1, $2, $3) AS written"
+        : "SELECT app.write_chat_reply($1, $2, $3) AS written",
+      [id, threadId ?? channelId, body],
     );
     if (!rows[0]!.written) return { status: "id_taken" };
     const message = (await selectMessage(client, channelId, id))!;
     return { status: "created", message };
   });
 }
+
+/** Writes a message under an id that the client has chosen. Writing it again does nothing. */
+export const writeChatMessage = (
+  actor: Actor,
+  workspaceId: string,
+  channelId: string,
+  message: { id: string; body: string },
+) =>
+  write(
+    actor,
+    workspaceId,
+    { channelId, threadId: null },
+    message,
+  ) as Promise<WriteChatMessageResult>;
+
+/**
+ * The same as a reply to a message of the channel, also to a deleted one. From then on the actor
+ * takes part in its thread, and so does whoever wrote that message.
+ */
+export const writeChatReply = (
+  actor: Actor,
+  workspaceId: string,
+  channelId: string,
+  threadId: string,
+  reply: { id: string; body: string },
+): Promise<WriteChatReplyResult> =>
+  write(actor, workspaceId, { channelId, threadId }, reply);
 
 export type ChatMessageRefusal =
   | Closed
@@ -436,7 +481,7 @@ export type ChangeChatMessageResult =
   | { status: "invalid_body" }
   | ChatMessageRefusal;
 
-/** Gives an own message another text. The one before is not kept. */
+/** Gives an own message or reply another text. The one before is not kept. */
 export async function changeChatMessage(
   actor: Actor,
   workspaceId: string,
@@ -461,8 +506,8 @@ export type DeleteChatMessageResult =
   { status: "deleted"; message: ChatMessage } | ChatMessageRefusal;
 
 /**
- * Deletes the text for good and leaves an entry without one. For whoever wrote the message and
- * whoever manages the channel.
+ * Deletes the text and the reactions for good and leaves an entry without them, whose thread goes
+ * on. For whoever wrote the message or reply and whoever manages the channel.
  */
 export async function deleteChatMessage(
   actor: Actor,

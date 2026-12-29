@@ -5,6 +5,7 @@ import type {
   ChangeChatMessageResult,
   ChatChannel,
   ChatMessage,
+  ChatThread,
   CreateChatChannelResult,
   DeleteChatChannelResult,
   DeleteChatMessageResult,
@@ -13,10 +14,13 @@ import type {
   InviteToChatChannelResult,
   JoinChatChannelResult,
   ReadChatChannelResult,
+  ReadChatThreadResult,
   RestoreChatChannelResult,
   SwitchPlaceChatResult,
-  WriteChatMessageResult,
+  SetChatReactionResult,
+  WriteChatReplyResult,
 } from "@/lib/chat";
+import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 
 export const toAnswer = ({
@@ -64,24 +68,37 @@ export const toAnswer = ({
  */
 export const toWriteAnswer = ({
   id,
+  threadId,
   position,
   author,
   createdAt,
   editedAt,
   deletedAt,
   version,
+  revision,
+  thread,
+  reactions,
 }: ChatMessage) => ({
   id,
+  threadId,
   position,
   author,
   createdAt,
   editedAt,
   deletedAt,
   version,
+  revision,
+  thread,
+  reactions,
 });
 export const toMessageAnswer = (message: ChatMessage) => ({
   ...toWriteAnswer(message),
   body: message.body,
+});
+
+export const toThreadAnswer = (thread: ChatThread) => ({
+  ...thread,
+  message: toMessageAnswer(thread.message),
 });
 
 type Refusal = Exclude<
@@ -93,12 +110,14 @@ type Refusal = Exclude<
   | EndChatMembershipResult
   | InviteToChatChannelResult
   | ChangeChatManagerResult
-  | WriteChatMessageResult
+  | WriteChatReplyResult
   | ChangeChatMessageResult
   | DeleteChatMessageResult
   | ReadChatChannelResult
   | HideChatChannelResult
-  | SwitchPlaceChatResult,
+  | SwitchPlaceChatResult
+  | ReadChatThreadResult
+  | SetChatReactionResult,
   {
     status:
       | "created"
@@ -180,6 +199,23 @@ export function throwChatRefusal(result: Refusal): never {
         "The id is taken.",
         "id",
         "Send the message with a new random id.",
+      );
+    case "is_reply":
+      throw errors.conflict(
+        "The message is a reply itself.",
+        undefined,
+        "Reply to the message of the channel that its threadId names.",
+      );
+    case "invalid_emoji":
+      throw errors.invalidRequest(
+        "This is not exactly one emoji as Unicode recommends it.",
+        "emoji",
+      );
+    case "too_many_emojis":
+      throw errors.conflict(
+        `The message has reactions with ${CHAT_REACTIONS_MAX} different emojis already.`,
+        "emoji",
+        "Take one of those.",
       );
     case "already_deleted":
       throw errors.conflict(

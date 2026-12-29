@@ -477,11 +477,14 @@ describe("AppFrame", () => {
     vi.stubGlobal("fetch", async (path: string) =>
       path.includes("/chat-channels")
         ? Response.json({ data: [channel], nextCursor: null })
-        : answers(path),
+        : path.includes("/chat-threads")
+          ? // Replies in threads count as well.
+            Response.json({ data: [], nextCursor: null, unread: 2 })
+          : answers(path),
     );
     const nav = show("/workspaces/w/projekte");
     expect(
-      await nav.findByRole("link", { name: "Chat , 3 ungelesen" }),
+      await nav.findByRole("link", { name: "Chat , 5 ungelesen" }),
     ).toBeTruthy();
     expect(FakeSource.all).toHaveLength(1);
     act(() =>
@@ -496,10 +499,10 @@ describe("AppFrame", () => {
         },
       }),
     );
-    expect(nav.getByRole("link", { name: "Chat , 4 ungelesen" })).toBeTruthy();
+    expect(nav.getByRole("link", { name: "Chat , 6 ungelesen" })).toBeTruthy();
     expect(
       bar()
-        .getByRole("link", { name: "Chat , 4 ungelesen" })
+        .getByRole("link", { name: "Chat , 6 ungelesen" })
         .getAttribute("href"),
     ).toBe("/workspaces/w/chat");
   });

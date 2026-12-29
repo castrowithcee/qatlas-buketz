@@ -38,8 +38,8 @@ type Sleeper = {
   wake: () => void;
   /** Something happened in a channel of the chat, null after notifications may have been lost. */
   chat: (channelId: string | null) => void;
-  /** The account has read in the channel. */
-  chatRead: (channelId: string) => void;
+  /** The account has read in the channel, or in this thread of it. */
+  chatRead: (channelId: string, threadId?: string) => void;
 };
 
 const sleeping = new Map<string, Set<Sleeper>>();
@@ -47,7 +47,7 @@ let stopListening: (() => void) | undefined;
 let shuttingDown = false;
 /** Where the database tells of the chat: the ids of the workspace and the channel. */
 const CHAT = "buketz_chat";
-/** Where it tells that somebody has read there: the ids of the account and the channel. */
+/** Where it tells that somebody has read there: the ids of the account, the channel and maybe the thread. */
 const CHAT_READS = "buketz_chat_reads";
 
 function wakeAll(): void {
@@ -71,11 +71,12 @@ function subscribe(ids: string[], sleeper: Sleeper): () => void {
   if (!stopListening) {
     stopListening = listen(["buketz_streams", CHAT, CHAT_READS], {
       notify: (payload, channel) => {
-        const [id, chatChannelId] = payload.split(" ");
+        const [id, chatChannelId, threadId] = payload.split(" ");
         sleeping.get(id!)?.forEach((other) => {
           if (channel === CHAT) other.chat(chatChannelId!);
-          else if (channel === CHAT_READS) other.chatRead(chatChannelId!);
-          else other.wake();
+          else if (channel === CHAT_READS) {
+            other.chatRead(chatChannelId!, threadId);
+          } else other.wake();
         });
       },
       connect: wakeAll,
@@ -204,8 +205,8 @@ async function* follow(
       if (channelId === null) chat?.missed();
       else if (chat?.tell(channelId)) resume();
     },
-    chatRead(channelId) {
-      if (chat?.tellRead(channelId)) resume();
+    chatRead(channelId, threadId) {
+      if (chat?.tellRead(channelId, threadId)) resume();
     },
   });
   signal.addEventListener("abort", wake);

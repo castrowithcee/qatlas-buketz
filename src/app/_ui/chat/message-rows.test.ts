@@ -9,6 +9,7 @@ const message = (
 ): ChatMessage => ({
   ...{ id: `m${position}`, position, body: "Text", version: 1 },
   ...{ createdAt, editedAt: null, deletedAt: null },
+  ...{ threadId: null, revision: 1, thread: null, reactions: [] },
   author: {
     type: "account",
     tokenName: null,
@@ -47,5 +48,28 @@ describe("the rows of messages", () => {
     ];
     expect(following(all)).toEqual([false, true, false, true, false]);
     expect(following(all, "m4")).toEqual([false, true, false, false, false]);
+  });
+
+  it("begin in a thread with its message, which the replies stand apart from", () => {
+    const shown = rowsOf(
+      {
+        root: message(7, "2026-01-02T09:00:00Z"),
+        messages: [
+          message(1, "2026-01-02T09:01:00Z"),
+          message(2, "2026-01-02T09:02:00Z"),
+        ],
+        outgoing: [],
+        newFrom: null,
+      },
+      "me",
+      "2026-01-02",
+    );
+    expect(shown.map(({ key }) => key)).toEqual(["m7", "m1", "m2"]);
+    expect(shown.map(({ day }) => day)).toEqual(["Heute", null, null]);
+    expect(shown.map(({ isFollowing }) => isFollowing)).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });
