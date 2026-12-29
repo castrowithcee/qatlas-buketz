@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { inspectedFileContentPath, inspectionPath } from "@/lib/auth/routes";
 import { getBoard, openBoard } from "@/lib/boards";
+import type { Color } from "@/lib/catalogs/rules";
 import { BoardStateError, renderSvg } from "@/lib/boards/format";
 import { withActingAccount } from "@/lib/db";
 import {
@@ -209,6 +210,7 @@ const LISTED = [
 ] as const;
 export type InspectedTaskEntry = Pick<Task, (typeof LISTED)[number]> & {
   statusName: string;
+  statusColor: Color;
   assignee: { id: string; name: string } | null;
 };
 export type InspectedTasks = {
@@ -238,9 +240,10 @@ export function listInspectedTasks(
     });
     if (page.status !== "ok") return null;
     const { rows } = await client.query<
-      Pick<InspectedTaskEntry, "id" | "statusName" | "assignee">
+      Pick<InspectedTaskEntry, "id" | "statusName" | "statusColor" | "assignee">
     >(
-      `SELECT t.id, s.name AS "statusName", ${personSql("t.assignee_id")} AS assignee
+      `SELECT t.id, s.name AS "statusName", s.color AS "statusColor",
+              ${personSql("t.assignee_id")} AS assignee
          FROM task_project tp JOIN task t ON t.id = tp.task_id JOIN task_status s ON s.id = t.status_id
         WHERE tp.project_id = $1 AND tp.grants AND tp.task_id = ANY ($2::uuid[])`,
       [projectId, page.items.map(({ id }) => id)],

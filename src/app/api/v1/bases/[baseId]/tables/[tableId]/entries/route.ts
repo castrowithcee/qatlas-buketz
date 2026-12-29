@@ -7,13 +7,14 @@ import {
   baseEntrySort,
 } from "@/lib/api/endpoints/base-entry-query";
 import { baseFieldTableParamsSchema } from "@/lib/api/endpoints/base-fields";
+import { compactEntries } from "@/lib/api/entry-toon";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput } from "@/lib/api/input";
 import {
   decodeCursor,
   encodeCursor,
   invalidCursor,
-  listResponse,
+  formattedResponse,
   parseQuery,
   project,
 } from "@/lib/api/query";
@@ -54,17 +55,18 @@ export const GET = apiRoute(
         ? invalidCursor()
         : errors.invalidRequest(page.message, page.field);
     }
-    return listResponse(
-      request,
-      page.items.map((entry) => project(entry, fields)),
-      page.next &&
+    const body = {
+      data: page.items.map((entry) => project(entry, fields)),
+      nextCursor:
+        page.next &&
         encodeCursor({
           table: tableId.toLowerCase(),
           order: baseEntryOrder(sort),
           ...page.next,
         }),
-      page.pendingEntries ? { pendingEntries: page.pendingEntries } : {},
-    );
+      ...(page.pendingEntries ? { pendingEntries: page.pendingEntries } : {}),
+    };
+    return formattedResponse(request, body, compactEntries);
   },
 );
 

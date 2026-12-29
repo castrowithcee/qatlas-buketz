@@ -20,6 +20,7 @@ export function BoardColumn({
   id,
   sign,
   name,
+  label,
   count,
   drop,
   above,
@@ -34,6 +35,8 @@ export function BoardColumn({
   /** Before the name. */
   sign?: ReactNode;
   name: string;
+  /** Stands in place of the name in the heading. */
+  label?: ReactNode;
   count?: number;
   /** Present while cards can be dropped here. */
   drop?: {
@@ -74,7 +77,7 @@ export function BoardColumn({
           >
             {sign}
             <span className="min-w-0 break-words">
-              {name}
+              {label ?? name}
               {count !== undefined && (
                 <>
                   {" "}

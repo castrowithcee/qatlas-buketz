@@ -57,14 +57,15 @@ export function CatalogTable({
       rows={entries}
       maxLength={ENTRY_NAME_MAX_LENGTH}
       icon={
-        hasColor(catalog)
-          ? (entry) => <ColorDot color={entry.color!} />
-          : catalog === "statuses"
-            ? (entry) => (
-                <StatusSign
-                  mark={statusMark(entries, entry.id, entry.category!)}
-                />
-              )
+        catalog === "statuses"
+          ? (entry) => (
+              <StatusSign
+                mark={statusMark(entries, entry.id, entry.category!)}
+                color={entry.color}
+              />
+            )
+          : hasColor(catalog)
+            ? (entry) => <ColorDot color={entry.color!} />
             : undefined
       }
       columns={

@@ -56,6 +56,8 @@ export interface RenderInput {
     content?: string;
     /** Of a task, shown in HTML. */
     status?: string;
+    statusColor?: string;
+    statusMark?: string;
     /** Name of the project or teamspace, shown on a card. */
     place?: string;
     /** Of a board: the address of its picture, shown in HTML. */
@@ -158,6 +160,7 @@ export function renderPage({
       fileUrl: (id: string) => find("file", id)?.content,
       scans: (id: string) => states.get(id),
       statuses: (id: string) => find("task", id)?.status,
+      statusLooks: (id: string) => find("task", id),
       places: (kind: TitleKind, id: string) => find(kind, id)?.place,
       symbols: embedded
         ? (kind: TitleKind, id: string) => find(kind, id)?.symbol

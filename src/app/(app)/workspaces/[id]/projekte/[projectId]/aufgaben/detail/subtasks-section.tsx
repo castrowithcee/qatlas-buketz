@@ -46,6 +46,7 @@ export async function SubtasksSection({
                   projectId: link.projectId,
                   version: link.version,
                   nextStatus: next.id,
+                  color: statuses.find(({ id }) => id === link.status)?.color,
                 }
               : null,
         };
