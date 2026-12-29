@@ -148,7 +148,9 @@ function ReactionButton({
         aria-describedby={id}
         className="border-line bg-surface aria-pressed:border-accent aria-pressed:bg-accent-soft not-aria-disabled:hover:border-control pointer-coarse:min-h-target pointer-coarse:min-w-target inline-flex h-7 min-w-10 items-center justify-center gap-1 rounded-full border px-2 text-sm tabular-nums select-none [-webkit-touch-callout:none] aria-disabled:cursor-default pointer-coarse:h-auto"
         onPointerDown={onPointerDown}
-        onPointerMove={({ clientX, clientY }) => {
+        onPointerMove={({ pointerType, clientX, clientY }) => {
+          // The pointer of a mouse moves while it waits for the names.
+          if (pointerType !== "touch") return;
           const { x, y } = from.current;
           if (!isHeld.current && axisOf(clientX - x, clientY - y)) {
             clearTimeout(timer.current);

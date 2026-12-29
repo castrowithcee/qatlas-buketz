@@ -131,9 +131,11 @@ test("leads through a long thread up to the message it hangs on", async ({
   await expect(replies(page)).toContainText("Vorschlag");
 
   const first = replies(page).getByText("Vorschlag 1", { exact: true });
+  const root = replies(page).getByText("Was fehlt noch?");
   await expect(async () => {
     await replies(page).evaluate((box) => box.scrollTo(0, -box.scrollHeight));
     await expect(first).toBeInViewport({ timeout: 1_000 });
+    // What was loaded above keeps the place, so the message can still be out of sight.
+    await expect(root).toBeInViewport({ timeout: 1_000 });
   }).toPass();
-  await expect(replies(page).getByText("Was fehlt noch?")).toBeInViewport();
 });

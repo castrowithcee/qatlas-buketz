@@ -131,4 +131,14 @@ describe("the reactions below a message", () => {
     fireEvent.pointerDown(document.body);
     expect(names()).toBeUndefined();
   });
+
+  it("show everybody to a mouse that moves on them", async () => {
+    vi.useFakeTimers();
+    const { button, names } = bar(true);
+    const at = { pointerType: "mouse", clientX: 600, clientY: 400 };
+    fireEvent.pointerEnter(button.parentElement!, at);
+    fireEvent.pointerMove(button, at);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(names()).toBe("👍 Anna, Ben, Cem, Dana, Eli, Finn");
+  });
 });
