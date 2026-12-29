@@ -72,6 +72,22 @@ it("runs new and changed tests five times with their own configuration", () => {
   );
 });
 
+it("runs new and changed component tests five times", () => {
+  write("src/app/new.test.tsx");
+  write("tests/ui.test.tsx");
+  git("add", "src", "tests");
+  git("commit", "-m", "component tests");
+  const { status, calls } = repeat("exit 0");
+  expect(status).toBe(0);
+  expect(calls).toHaveLength(10);
+  expect(new Set(calls)).toEqual(
+    new Set([
+      "run --config vitest.config.ts src/app/new.test.tsx",
+      "run --config vitest.config.ts tests/ui.test.tsx",
+    ]),
+  );
+});
+
 it("runs changed browser tests five times with Playwright, the file as a literal pattern", () => {
   write("tests/browser/a+(b).spec.ts");
   write("tests/browser/fixtures.ts");

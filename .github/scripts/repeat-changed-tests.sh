@@ -12,7 +12,8 @@ deadline=$((SECONDS + ${REPEAT_MAX_SECONDS:-600}))
 list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 git diff -z --name-only --no-renames --diff-filter=AM "$1" HEAD -- \
-  ':(glob)src/**/*.test.ts' ':(glob)tests/**/*.test.ts' \
+  ':(glob)src/**/*.test.ts' ':(glob)src/**/*.test.tsx' \
+  ':(glob)tests/**/*.test.ts' ':(glob)tests/**/*.test.tsx' \
   ':(glob)tests/browser/**/*.spec.ts' > "$list"
 mapfile -d '' -t files < "$list"
 
