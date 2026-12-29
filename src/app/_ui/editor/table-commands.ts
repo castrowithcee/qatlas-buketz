@@ -1,9 +1,13 @@
 /** Tables stay rectangular and have no joined cells, so these commands work on rows and columns as a grid. */
 
 import type { Node } from "@tiptap/pm/model";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import {
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
 import { isCell, type Place } from "./block-range";
-import { breakHere, type Change } from "./change";
+import { breakHere, heldBy, rewrites, type Change } from "./change";
 
 export type TablePlace = {
   table: Node;
@@ -209,16 +213,20 @@ const moveLine = (part: Part, target: (from: number) => number): Change =>
         change(now.child(index), placeBefore(now, pos, index));
       }
     };
+    const taken: { from: number; to: number }[] = [];
     // Its copy comes first, and is a new node: otherwise it would be left to chance which of the two that change
     // places is written anew.
     inParents((parent, at) => {
-      const { type, attrs, content } = parent.child(from);
+      const { type, attrs, content, nodeSize } = parent.child(from);
+      const start = placeBefore(parent, at, from);
+      taken.push({ from: start, to: start + nodeSize });
       const copy = type.create(
         "id" in attrs ? { ...attrs, id: null } : attrs,
         content,
       );
       tr.insert(placeBefore(parent, at, to > from ? to + 1 : to), copy);
     });
+    rewrites(tr, taken);
     if (count === 2) breakHere(tr);
     inParents((parent, at) => {
       const index = to < from ? from + 1 : from;
@@ -235,6 +243,19 @@ export const moveRow = (by: -1 | 1) => moveLine("row", (from) => from + by);
 export const moveColumn = (by: -1 | 1) =>
   moveLine("column", (from) => from + by);
 export const moveLineTo = (part: Part, to: number) => moveLine(part, () => to);
+
+/** Says why the row or column with the cursor cannot be moved now: mostly because somebody writes in it. */
+export function heldNotice(state: EditorState, part: Part): string | null {
+  const move = part === "row" ? moveRow : moveColumn;
+  const holder = heldBy(state, move(-1)) ?? heldBy(state, move(1));
+  if (holder === "offline") {
+    return "Ohne Verbindung lassen sich Zeilen und Spalten nicht verschieben.";
+  }
+  const line = part === "row" ? "Zeile" : "Spalte";
+  return holder
+    ? `${holder.name || "Jemand"} schreibt gerade in dieser ${line}.`
+    : null;
+}
 
 /** Runs for each cell of the table, with its place. */
 const changeCells =

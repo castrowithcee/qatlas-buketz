@@ -58,6 +58,7 @@ export function useBlockMenu(
       toggle: entry.toggle,
       separated: entry.separated,
       danger: entry.danger,
+      info: entry.info,
       shortcut: entry.shortcut,
       more: entry.entries !== undefined || entry.level !== undefined,
     })),

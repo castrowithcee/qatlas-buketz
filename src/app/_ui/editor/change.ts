@@ -7,6 +7,8 @@ import {
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import type { Person } from "./presence";
+import { isCutOff, othersIn } from "./remote-cursors";
 
 /**
  * One action of the author. It works on the document and selection of the transaction, so actions can be combined.
@@ -30,13 +32,47 @@ export const asStep = (
 export const breakHere = (tr: Transaction) =>
   tr.setMeta(BREAK, tr.steps.length);
 
-export const canChange = (state: EditorState, change: Change): boolean =>
-  change(state.tr);
+const REWRITTEN = "pageRewritten";
+
+/** A part of the page before the change. */
+type Range = { from: number; to: number };
+
+/**
+ * Says what the change takes out and puts in anew elsewhere. What somebody else writes in there at the same time would
+ * be lost, so it is not possible while the cursor of another is in it, or while nobody knows where the others are.
+ */
+export const rewrites = (tr: Transaction, ranges: Range[]) =>
+  tr.setMeta(REWRITTEN, ranges);
+
+type Holder = Person | "offline";
+
+function holderOf(state: EditorState, tr: Transaction): Holder | null {
+  const ranges = (tr.getMeta(REWRITTEN) ?? []) as Range[];
+  if (ranges.length === 0) return null;
+  if (isCutOff(state)) return "offline";
+  const isInside = (pos: number) =>
+    ranges.some(({ from, to }) => pos > from && pos < to);
+  const found = othersIn(state).find(
+    ({ anchor, head }) => isInside(anchor) || isInside(head),
+  );
+  return found?.person ?? null;
+}
+
+/** Who or what makes a change impossible that would be possible otherwise. */
+export function heldBy(state: EditorState, change: Change): Holder | null {
+  const { tr } = state;
+  return change(tr) ? holderOf(state, tr) : null;
+}
+
+export function canChange(state: EditorState, change: Change): boolean {
+  const { tr } = state;
+  return change(tr) && !holderOf(state, tr);
+}
 
 /** Makes the change and shows where it left the cursor. The focus stays where it is. */
 export function applyChange(view: EditorView, change: Change): boolean {
   const { tr } = view.state;
-  if (!view.editable || !change(tr)) return false;
+  if (!view.editable || !change(tr) || holderOf(view.state, tr)) return false;
   const half = tr.getMeta(BREAK) as number | undefined;
   if (half === undefined) {
     view.dispatch(asStep(tr).scrollIntoView());

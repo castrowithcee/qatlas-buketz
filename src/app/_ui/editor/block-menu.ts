@@ -38,12 +38,14 @@ import {
   deleteRow,
   hasHeaderColumn,
   hasHeaderRow,
+  heldNotice,
   moveColumn,
   moveRow,
   setColumnWidth,
   tableAt,
   toggleHeaderColumn,
   toggleHeaderRow,
+  type Part,
 } from "./table-commands";
 
 export type MenuEntry = {
@@ -61,6 +63,8 @@ export type MenuEntry = {
   separated?: boolean;
   /** Destroys something. */
   danger?: boolean;
+  /** Says something and cannot be chosen. */
+  info?: boolean;
   /** What it does. */
   change?: Change;
   /** Leads to more entries instead. */
@@ -138,6 +142,12 @@ export const colorEntries = (
   })),
 ];
 
+/** Why a row or column cannot be moved now. */
+function heldEntry(state: EditorState, part: Part): MenuEntry[] {
+  const label = heldNotice(state, part);
+  return label ? [{ id: `${part}-held`, label, info: true }] : [];
+}
+
 function tableEntries(state: EditorState): MenuEntry[] {
   const place = tableAt(state);
   if (!place) return [];
@@ -174,6 +184,7 @@ function tableEntries(state: EditorState): MenuEntry[] {
           icon: "down",
           change: moveRow(1),
         },
+        ...heldEntry(state, "row"),
         {
           id: "row-header",
           label: "Erste Zeile ist Kopfzeile",
@@ -222,6 +233,7 @@ function tableEntries(state: EditorState): MenuEntry[] {
           icon: "insertRight",
           change: moveColumn(1),
         },
+        ...heldEntry(state, "column"),
         {
           id: "column-header",
           label: "Erste Spalte ist Kopfspalte",

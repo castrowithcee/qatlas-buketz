@@ -280,7 +280,12 @@ export function EditorArea({
         <>
           <BlockHandle editor={ready} area={area} />
           {/* Before the other bars: with Alt+F10 each of them comes first. */}
-          <TableHandles editor={ready} area={area} isTouch={isTouch} />
+          <TableHandles
+            editor={ready}
+            area={area}
+            isTouch={isTouch}
+            onNotice={onNotice}
+          />
         </>
       )}
       <div ref={host} />

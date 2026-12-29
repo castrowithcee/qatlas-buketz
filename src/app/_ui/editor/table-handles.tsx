@@ -29,6 +29,7 @@ import {
   appendLines,
   cellStart,
   firstFree,
+  heldNotice,
   moveLineTo,
   tableAt,
   type Part,
@@ -94,11 +95,14 @@ export function TableHandles({
   editor,
   area,
   isTouch,
+  onNotice,
 }: {
   editor: Editor;
   /** Around the editor. */
   area: RefObject<HTMLElement | null>;
   isTouch: boolean;
+  /** Tells the author why something is not possible. */
+  onNotice: (message: string) => void;
 }) {
   const { view } = editor;
   const { box, hasFocus, handlers } = useToolbar(editor);
@@ -125,6 +129,9 @@ export function TableHandles({
   function drop(dropped: Drop) {
     const { part } = dropped;
     showGrowth(view, null);
+    // Somebody may have come in on the way.
+    const held = "to" in dropped && heldNotice(view.state, part);
+    if (held) onNotice(held);
     applyChange(
       view,
       "count" in dropped
@@ -323,6 +330,7 @@ export function TableHandles({
     goToCell();
     const from = part === "row" ? event.clientY : event.clientX;
     let isUnderway = false;
+    let isHeld = false;
     const { start } = part === "row" && !isGrowth ? rowDrag : wideDrag;
     start(event, (x, y) => {
       if (!isUnderway) {
@@ -331,9 +339,12 @@ export function TableHandles({
         swallowClick();
         takeTouch();
       }
-      return isGrowth
-        ? locateGrowth(part, (part === "row" ? y : x) - from)
-        : locateMove(part, x, y);
+      if (isGrowth) return locateGrowth(part, (part === "row" ? y : x) - from);
+      const held = heldNotice(view.state, part);
+      // Once for each time that somebody comes in.
+      if (held && !isHeld) onNotice(held);
+      isHeld = held !== null;
+      return held ? null : locateMove(part, x, y);
     });
   }
 
@@ -356,7 +367,10 @@ export function TableHandles({
           onBlur={(event) => {
             handlers.onBlur(event);
             const to = event.relatedTarget;
-            if (!box.current?.contains(to)) setShown(undefined);
+            // With an open menu it is the window that has lost the focus.
+            if (open === null && !box.current?.contains(to)) {
+              setShown(undefined);
+            }
           }}
         >
           {PARTS.map((part) => (

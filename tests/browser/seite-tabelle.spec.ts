@@ -177,6 +177,32 @@ test("moves a row and a column at their handles, and the header stays", async ({
 `);
 });
 
+test("leaves a row in its place while another window writes in it", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await openPage(page, member, TABLE);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await cell(other, "Italien").click();
+  await expect(rows(page).nth(2).locator(".remote-cursor")).toHaveCount(1);
+
+  const up = page.getByRole("menuitem", { name: "Nach oben verschieben" });
+  const reason = page.getByText(/ schreibt gerade in dieser Zeile\.$/);
+  await point(page, "Italien");
+  await button(page, ROW).click();
+  await expect(reason).toBeVisible();
+  await expect(up).toBeDisabled();
+
+  await cell(other, "Schweiz").click();
+  await expect(reason).toHaveCount(0);
+  await up.click();
+  await expect
+    .poll(() => columnOf(page, 0))
+    .toEqual(["Region", "Italien", "Deutschland", "Schweiz"]);
+});
+
 test("keeps the plus of a wide table in sight while it scrolls", async ({
   page,
   member,

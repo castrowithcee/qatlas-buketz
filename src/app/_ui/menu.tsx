@@ -244,7 +244,7 @@ export function MenuPopover({
     return () => window.removeEventListener("resize", place);
   });
   // Other items of the same menu: the focus was on one that is gone.
-  const shown = items.map((item) => item.id).join();
+  const shown = items.flatMap((item) => (item.info ? [] : item.id)).join();
   const before = useRef(shown);
   useEffect(() => {
     if (before.current === shown) return;
