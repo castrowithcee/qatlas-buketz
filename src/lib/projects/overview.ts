@@ -53,6 +53,8 @@ export type ProjectFilter = {
   personalAreaId?: "any" | (string | null)[];
   /** Without it all, archived ones included. */
   archive?: ProjectArchiveFilter;
+  /** Only those in which the actor may edit. */
+  editable?: "true";
   /** Field id to the accepted values, null for the empty one. */
   customFields?: Record<string, unknown[]>;
 };
@@ -159,6 +161,7 @@ async function matchingSql(
           ${target}
           ${archive === "active" ? "AND p.archived_at IS NULL" : ""}
           ${archive === "archived" ? "AND p.archived_at IS NOT NULL" : ""}
+          ${filter.editable ? "AND p.id IN (SELECT app.places_with_permission('project.edit'))" : ""}
           ${checked.filters
             .map(
               (entry) =>

@@ -14,6 +14,14 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   audit_restored: "empty again at the end of every transaction",
   audit_salt: "one value for the lines of all workspaces",
   auth_account: "of the account",
+  auth_jwks: "of the instance: signs the access of assistants",
+  auth_oauth_access_token: "always empty",
+  auth_oauth_client: "an assistant, as its document says",
+  auth_oauth_client_assertion: "proofs of assistants that were used",
+  auth_oauth_client_resource: "of an assistant",
+  auth_oauth_consent: "of the account",
+  auth_oauth_refresh_token: "of the account",
+  auth_oauth_resource: "of the instance",
   auth_rate_limit: "counts by account, token or address",
   auth_session: "of the account",
   auth_two_factor: "of the account",
@@ -46,8 +54,17 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   search_waiting_entry: "a note for the worker, goes with its entry",
   service_check: "of the instance",
   worker_heartbeat: "of the worker",
-  token_expiry_told: "of a token of an account",
 };
+
+/**
+ * Tables with a foreign key to app.api_token that is only for connections of assistants. A token can be of an agent of a
+ * workspace and belong to that, but app.check_agent_token lets no connection be of one.
+ */
+const OF_CONNECTIONS = [
+  "auth_oauth_access_token",
+  "auth_oauth_consent",
+  "auth_oauth_refresh_token",
+];
 
 /** Has a workspace_id, but only one row for all, which the worker moves on. */
 export const MOVING: Record<string, string> = {
@@ -106,7 +123,11 @@ function belonging(all: Table[], workspace: string): Map<string, string> {
       table.workspace === null ? [] : [`${x}.workspace_id = '${workspace}'`];
     if (table.workspace) return own[0]!;
     const parents = table.keys
-      .filter(({ to }) => !seen.includes(to))
+      .filter(
+        ({ to }) =>
+          !seen.includes(to) &&
+          !(to === "api_token" && OF_CONNECTIONS.includes(name)),
+      )
       .flatMap(({ to, own, other }) => {
         const parent = `x${seen.length}`;
         const its = condition(to, parent, [...seen, name]);

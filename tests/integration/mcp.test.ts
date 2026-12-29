@@ -241,7 +241,11 @@ describe("who gets in", () => {
     ] as Record<string, string>[]) {
       const answer = await rpc(headers, "tools/list");
       expect(answer.status).toBe(401);
-      expect(answer.headers["www-authenticate"]).toBe("Bearer");
+      // Where an assistant finds out how to sign in.
+      const where = `resource_metadata="${new URL(baseUrl).origin}/.well-known/oauth-protected-resource/mcp"`;
+      expect(answer.headers["www-authenticate"]).toBe(
+        `Bearer ${where}${headers.Authorization ? ', error="invalid_token"' : ""}`,
+      );
       expect(answer.headers.location).toBeUndefined();
       expect(messageOf(answer).error.data.code).toBe("unauthenticated");
     }

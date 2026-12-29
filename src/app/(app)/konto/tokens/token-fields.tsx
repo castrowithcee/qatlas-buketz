@@ -93,10 +93,11 @@ export function TokenFields({
   stored,
   readOnlyFromBefore = false,
   refusal,
+  isConnection = false,
   expiry,
 }: {
-  /** The choice of how long it works. */
-  expiry: ReactNode;
+  /** The choice of how long it works. A connection has none. */
+  expiry?: ReactNode;
   shown: TokenValues;
   workspaces: ScopeOption[];
   held?: Held[];
@@ -106,6 +107,8 @@ export function TokenFields({
   stored?: TokenLimits;
   /** The present state of the token, which can be kept but not chosen anew. */
   readOnlyFromBefore?: boolean;
+  /** Of an assistant: it has no name and no limits of its own to choose. */
+  isConnection?: boolean;
   /** invalid: names of the limits the message is about, or "scope", "levels" or "expiry". */
   refusal: { message: string; invalid?: string[] } | null;
 }) {
@@ -120,17 +123,20 @@ export function TokenFields({
     ? { "aria-invalid": true, "aria-describedby": "token-scope-error" }
     : {};
   const levelsRefused = refusal?.invalid?.includes("levels");
+  const thing = isConnection ? "die Verbindung" : "das Token";
   return (
     <>
-      <Field
-        label="Wo läuft er?"
-        name="name"
-        defaultValue={shown.name![0]}
-        placeholder="Zum Beispiel Laptop"
-        autoComplete="off"
-        maxLength={TOKEN_NAME_MAX_LENGTH}
-        required
-      />
+      {!isConnection && (
+        <Field
+          label="Wo läuft er?"
+          name="name"
+          defaultValue={shown.name![0]}
+          placeholder="Zum Beispiel Laptop"
+          autoComplete="off"
+          maxLength={TOKEN_NAME_MAX_LENGTH}
+          required
+        />
+      )}
       {expiry}
       <AccessFields {...{ shown, readOnlyFromBefore, refusal }} />
       <fieldset className="flex min-w-0 flex-col">
@@ -173,9 +179,8 @@ export function TokenFields({
           <div className="flex flex-col gap-1 group-has-[input[value=all]:checked]/scope:hidden">
             <p className="text-muted text-sm">
               Wählst du einzelne Projekte, Teamspaces, Bases oder persönliche
-              Bereiche, erreicht das Token in deren Workspace nur diese. Zu
-              einem ganzen Workspace gehört auch dein persönlicher Bereich
-              darin.
+              Bereiche, erreicht {thing} in deren Workspace nur diese. Zu einem
+              ganzen Workspace gehört auch dein persönlicher Bereich darin.
             </p>
             {workspaces.map((workspace) => (
               <div key={workspace.id} className="flex flex-col">
@@ -273,7 +278,7 @@ export function TokenFields({
           </div>
         )}
       </fieldset>
-      <LimitFields {...{ shown, most, stored, refusal }} />
+      {!isConnection && <LimitFields {...{ shown, most, stored, refusal }} />}
       {refusal &&
         !scopeRefused &&
         !levelsRefused &&

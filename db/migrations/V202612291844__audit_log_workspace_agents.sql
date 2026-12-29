@@ -284,7 +284,7 @@ AS $$
      AND (w.is_whole OR cardinality(s.places) > 0 OR t.follows_agent IS NOT NULL)
 $$;
 
--- As before (V202612291104).
+-- As before (V202612291541).
 CREATE OR REPLACE FUNCTION app.audit_token()
   RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
@@ -295,7 +295,10 @@ DECLARE
   cause   CONSTANT text := CASE
     WHEN TG_OP = 'INSERT' THEN NULL
     WHEN pg_trigger_depth() > 1 THEN 'password'
-    WHEN EXISTS (SELECT 1 FROM app.auth_user u WHERE u.id = NEW.user_id AND u.locked_at IS NOT NULL) THEN 'locked' END;
+    WHEN EXISTS (SELECT 1 FROM app.auth_user u WHERE u.id = NEW.user_id AND u.locked_at IS NOT NULL) THEN 'locked'
+    WHEN app.acting_account() IS NOT NULL OR NEW.client_id IS NULL THEN NULL
+    WHEN app.is_connection_unused(NEW) THEN 'unused'
+    ELSE 'reused' END;
   -- Whoever sets a new password for themselves acts for no account yet.
   is_self CONSTANT boolean := cause = 'password' AND app.acting_account() IS NULL;
   reached record;
@@ -303,7 +306,7 @@ DECLARE
 BEGIN
   IF is_self THEN
     PERFORM set_config('buketz.acting_account', NEW.user_id::text, true);
-  ELSIF app.acting_account() IS NULL THEN
+  ELSIF app.acting_account() IS NULL AND COALESCE(cause, '') NOT IN ('unused', 'reused') THEN
     RETURN NULL;
   END IF;
   FOR reached IN SELECT * FROM app.audit_token_reach(NEW) LOOP

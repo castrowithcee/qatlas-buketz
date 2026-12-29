@@ -150,7 +150,9 @@ export type AuditContent = {
    * shared the state of what is public, of members, roles, groups and access the state of the
    * membership, role, group or access, null where there is none. Permissions of a role are keys of
    * the catalogue. Of tokens the scope in this workspace {readOnly, places}, places null for all of
-   * it, with {levels} by area where one is below manage and {withheld}, the further rights it lacks, {expiresAt} where it has an end, and {cause} after an end by a new password or the lock of the account. One side is null when
+   * it, with {levels} by area where one is below manage and {withheld}, the further rights it lacks, {expiresAt} where
+   * it has an end, {assistant} for the connection of one, by its client id, and {cause} after an end by a new password
+   * or the lock of the account, for a connection also because it was unused or its access reused. One side is null when
    * the token came to this workspace or went from it, made and revoked or by a change of its scope.
    * Nothing tells whether a token reaches more, another workspace or a personal area.
    *

@@ -28,6 +28,9 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
     "@aws-sdk/lib-storage": "3.1194.0",
+    "@better-auth/cimd": "1.7.32",
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
     "@excalidraw/excalidraw": "0.18.1",
     "@hocuspocus/provider": "4.11.0",
     "@hocuspocus/server": "4.11.0",
@@ -40,7 +43,7 @@
     "@tiptap/y-tiptap": "3.3.3",
     "@toon-format/toon": "4.4.0",
     "altcha-lib": "2.10.0",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "crossws": "0.4.17",
     "decimal.js": "10.6.0",
     "diff": "9.0.0",

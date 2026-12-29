@@ -31,6 +31,7 @@ import { DeletedPage } from "./deleted-page";
 import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
+import { ChatBacklinkSection } from "./chat/backlink-section";
 import { EntrySection } from "./entry-section";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
@@ -504,6 +505,12 @@ export async function PlacePage({
               quiet
             />
             <EntrySection
+              actor={actor}
+              workspaceId={workspaceId}
+              kind="page"
+              id={page.id}
+            />
+            <ChatBacklinkSection
               actor={actor}
               workspaceId={workspaceId}
               kind="page"

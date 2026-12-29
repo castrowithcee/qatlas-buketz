@@ -81,12 +81,14 @@ BEGIN
   FOR guarded IN SELECT * FROM (VALUES
       -- The ways in.
       ('auth_session', 'user_id'), ('auth_account', 'user_id'), ('auth_two_factor', 'user_id'),
-      ('auth_verification', 'value'), ('instance_admin', 'user_id'),
+      ('auth_verification', 'value'), ('instance_admin', 'user_id'), ('auth_oauth_client', 'user_id'),
+      ('auth_oauth_refresh_token', 'user_id'), ('auth_oauth_access_token', 'user_id'), ('auth_oauth_consent', 'user_id'),
       -- What is of a person alone.
       ('personal', 'owner_id'), ('push_device', 'account_id'), ('notification_setting', 'account_id'),
       ('account_time_zone', 'account_id'), ('account_open_as', 'account_id'),
       -- Ways to a right besides a role in a place, and what acts for an account without any token.
       ('account_group_member', 'user_id'), ('chat_channel_member', 'user_id'), ('page_share', 'user_id'),
+      ('chat_message_mention', 'user_id'),
       ('page_editor', 'user_id'), ('base_editor', 'user_id'), ('base_app_access', 'user_id'),
       ('webhook', 'account_id'), ('automation', 'account_id'),
       -- Fields for a person.

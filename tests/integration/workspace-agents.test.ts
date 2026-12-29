@@ -718,8 +718,12 @@ UPDATE app.place_member SET role_id = '${own}' WHERE place_id = '${team.project}
     // It lasts 90 days. A later end would open the places for longer, an earlier one only takes.
     const until = (expiry: TokenExpiry) =>
       changeAgentToken(as("owner"), ws.own, agent.id, token.tokenId, {
-        ...{ ...wish, ...reading, version: 2 },
-        expiry,
+        ...{ ...wish, ...reading, expiry },
+        version: Number(
+          sql(
+            `SELECT version FROM app.api_token WHERE id = '${token.tokenId}'`,
+          ),
+        ),
       });
     expect(await until("never")).toEqual({ status: "beyond_rights" });
     expect(await until("7d")).toMatchObject({ status: "changed" });

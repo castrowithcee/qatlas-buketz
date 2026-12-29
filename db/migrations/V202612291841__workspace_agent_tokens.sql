@@ -73,6 +73,9 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
+  IF NEW.client_id IS NOT NULL THEN
+    RAISE EXCEPTION 'an assistant acts for a person' USING ERRCODE = 'check_violation';
+  END IF;
   IF NEW.follows_agent IS NULL OR NEW.workspace_ids IS DISTINCT FROM '{}' OR NOT NEW.excludes_personal
      OR (TG_OP = 'INSERT' AND (NEW.issued_by IS NULL OR NEW.issued_by IS DISTINCT FROM acting
                             OR app.acting_token() IS NOT NULL))

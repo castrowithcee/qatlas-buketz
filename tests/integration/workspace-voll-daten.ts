@@ -56,6 +56,8 @@ INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, c
   ('${id("reply")}', '${id("channel")}', '${id("message")}', 1, 2, '${owner}', 'Hallo zurück');
 INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${id("message")}', '${owner}', '${id("channel")}');
 INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${id("reply")}', '👍', '${member}', '${id("channel")}');
+INSERT INTO app.chat_message_link (message_id, kind, target_id, channel_id, place, by_short_id) VALUES ('${id("reply")}', 'page', '${id("page")}', '${id("channel")}', 1, false);
+INSERT INTO app.chat_message_mention (message_id, user_id, channel_id) VALUES ('${id("reply")}', '${member}', '${id("channel")}');
 UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');`;
 
   const places = `
@@ -295,6 +297,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
 INSERT INTO app.project_agent (project_id, agent_id) VALUES ('${id("project")}', '${id("agent")}');
 INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, workspace_ids, project_ids, excludes_personal, issued_by, follows_agent)
   VALUES ('${id("agent token")}', '${id("agent account")}', '${id("agent")}', 'Server', '${id("agent token")}', '', '{}', '{${id("project")}}', true, '${owner}', true);
+INSERT INTO app.token_expiry_told (token_id, expires_at) VALUES ('${id("agent token")}', now());
 INSERT INTO app.idempotency_key (account_id, token_id, key, request_hash) VALUES ('${id("agent account")}', '${id("agent token")}', 'eins', 'h');
 UPDATE app.task SET agent_id = '${id("agent")}' WHERE id = '${id("task")}';
 SELECT set_config('buketz.acting_account', '', true);`;
