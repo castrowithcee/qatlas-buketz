@@ -50,6 +50,8 @@ test("a project gets its channel, a guest writes along until the access ends", a
 
   await page.goto(chatOfWorkspace(member.workspace.id));
   await listed(page, name).click();
+  // Until then the first channel is there, with a menu of its own.
+  await expect(log(page)).toContainText("Los geht es im Projekt");
   await pickInMenu(page, "Ausblenden");
   await expect(listed(page, name)).toHaveCount(0);
 
