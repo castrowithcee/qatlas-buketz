@@ -733,6 +733,9 @@ it("changes a connection with its rights and personal areas said, and asks befor
     ).getByRole("menuitem", { name: "Bearbeiten…", hidden: true }),
   );
   expect(screen.queryByRole("textbox", { hidden: true })).toBeNull();
+  expect(
+    screen.queryByRole("checkbox", { name: /^Webhooks/, hidden: true }),
+  ).toBeNull();
   await submit();
   expect(changeConnection).toHaveBeenCalledWith(
     expect.anything(),
@@ -740,7 +743,7 @@ it("changes a connection with its rights and personal areas said, and asks befor
     expect.objectContaining({
       version: 4,
       excludesPersonal: true,
-      rights: { delete: true, export: true, import: true },
+      rights: { delete: true, export: true, import: true, automate: false },
     }),
   );
   expect(document.body.textContent).toContain(
