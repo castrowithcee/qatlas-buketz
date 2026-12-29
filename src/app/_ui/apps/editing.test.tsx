@@ -39,6 +39,7 @@ import {
   WORTH,
 } from "./test-app";
 import { selectOf } from "@/app/_ui/select-test";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function () {
@@ -205,11 +206,11 @@ describe("a field that the app marks as editable", () => {
     show(list(PRICE), wines.data);
     const input = await price();
     await enter(input, "80");
-    expect(screen.getByText("Lokal gespeichert")).toBeTruthy();
+    expect(saveMark("local")).toBeTruthy();
     expect(wines.change).not.toHaveBeenCalled();
     await leave(input);
     expect(wines.values("wine-1")[PRICE]).toBe(80);
-    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    expect(saveMark("confirmed")).toBeTruthy();
     expect(
       screen.getByText(/„Preis“ von „Wein 1“ ist jetzt „80,00\s€“\./),
     ).toBeTruthy();

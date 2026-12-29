@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { addStore, SECRET } from "./apps";
 import { expect, goTo, hydrated, test } from "./fixtures";
 import { chooseOption } from "./choose-option";
+import { saveMark } from "./save-mark";
 
 const FIRST = "Riesling vom Kalkstein";
 
@@ -9,8 +10,7 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const block = (page: Page, name: string | RegExp) =>
   page.getByRole("application").getByRole("group", { name });
-const saved = (page: Page) =>
-  expect(page.locator("[data-save-state=saved]")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 test("makes an app from a template that shows the wines without another step", async ({
   page,

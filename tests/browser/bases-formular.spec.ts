@@ -20,13 +20,13 @@ import {
   test,
 } from "./fixtures";
 import { chooseOption } from "./choose-option";
+import { saveMark } from "./save-mark";
 
 const NOTE = "Inventur angestoßen";
 
 const added = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const saved = (page: Page) =>
-  expect(page.locator("[data-save-state=saved]")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 
 /** A text field of the wines, and a button whose rule writes into it. */
 function addStockTaking({ workspace, userId }: Member, store: Store) {
@@ -294,7 +294,7 @@ test("puts a form into a page, and somebody else sends it once without losing a 
   const block = (of: Page) =>
     of.getByRole("group", { name: "Formular: Neue Bestellung" });
   await expect(block(page)).toBeVisible();
-  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+  await expect(saveMark(page)).toBeAttached();
 
   const context = await browser.newContext({ baseURL: baseUrl });
   try {
@@ -380,7 +380,7 @@ test("puts a button into a page, and somebody else sets off its rule there", asy
   await sheet.getByRole("button", { name: "Einfügen", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(added(page, "Inventur anstoßen")).toBeVisible();
-  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+  await expect(saveMark(page)).toBeAttached();
 
   const context = await browser.newContext({
     baseURL: baseUrl,

@@ -17,8 +17,9 @@ import type { SchemaName } from "@/lib/pages/format/validate";
 import { Button } from "../button";
 import type { PageDisplay } from "../editable-page";
 import { Notice } from "../form";
+import { Icon } from "../icons";
 import type { Lock } from "../lock-people";
-import { SaveLook, type SaveState } from "../save-state";
+import { SaveMark, type SaveState } from "../save-state";
 import type { AppSource } from "./apps/sheet";
 import type { BaseSource } from "./bases/live";
 import type { BoardSource } from "./boards/sheet";
@@ -228,7 +229,7 @@ export function LiveEditor({
           className={`bg-bg sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
         >
           {head}
-          {!isGone && <SaveLook state={save} />}
+          {!isGone && <SaveMark state={save} isOffline={isOffline} />}
           <div className="ml-auto flex min-w-0 items-center gap-2">
             {isShown && presence && (
               <People presence={presence} label={words.people} />
@@ -267,10 +268,13 @@ export function LiveEditor({
             Du kannst sie lesen.
           </p>
         ) : isOffline && save !== "failed" ? (
-          <p className="border-control rounded-box border p-3 text-sm">
-            {isShown
-              ? "Keine Verbindung zum Speichern. Du kannst weiterschreiben. Dein Text liegt auf diesem Gerät und wird gespeichert, sobald die Verbindung wieder da ist."
-              : `${words.offline} Sobald die Verbindung da ist, geht es von selbst weiter.${hasOwnText ? OWN_TEXT : ""}`}
+          <p className="border-control rounded-box flex items-start gap-2 border p-3 text-sm">
+            <Icon name="warning" className="mt-0.5 size-4" />
+            <span className="min-w-0">
+              {isShown
+                ? "Keine Verbindung. Du kannst weiterschreiben, deine Änderungen sind auf diesem Gerät gesichert."
+                : `${words.offline} Sobald die Verbindung da ist, geht es von selbst weiter.${hasOwnText ? OWN_TEXT : ""}`}
+            </span>
           </p>
         ) : cannotShow ? (
           <p className="border-control rounded-box border p-3 text-sm">

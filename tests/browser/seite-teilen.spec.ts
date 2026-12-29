@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, hydrated, openBeside, sql, test } from "./fixtures";
 import { chooseOption } from "./choose-option";
+import { saveMark } from "./save-mark";
 
 type Member = {
   userId: string;
@@ -156,7 +157,7 @@ test("shares a page with a guest, who edits it until the share ends", async ({
     await field(theirs).getByText("Ein Anfang.").click();
     await theirs.keyboard.press("End");
     await theirs.keyboard.type(" Vom Gast ergänzt.");
-    await expect(theirs.getByText("Vom Server bestätigt")).toBeVisible();
+    await expect(saveMark(theirs)).toBeAttached();
     await expect(field(page)).toContainText("Vom Gast ergänzt.");
 
     await openSheet();

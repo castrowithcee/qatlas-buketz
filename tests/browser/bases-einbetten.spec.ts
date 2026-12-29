@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, goTo, reload, sql, test, type Member } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
@@ -123,7 +124,7 @@ test("embeds a base with the keyboard, keeps its filter and changes an entry in 
       ).trim(),
     )
     .toBe("1");
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
 
   await reload(page);
   await expect(row(page, "Bohrer")).toBeVisible();
@@ -193,7 +194,7 @@ test("follows a base into the trash and back, and fits on a phone", async ({
   });
   await page.goto(path);
   await expect(block(page)).toBeAttached();
-  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+  await expect(saveMark(page)).toBeAttached();
   expect(loaded).toBe(0);
   await block(page).scrollIntoViewIfNeeded();
   await expect(entry(page, "Bohrer")).toBeVisible();
@@ -343,7 +344,7 @@ test("makes a base from the page with the keyboard, after it said who gets acces
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(375);
-  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+  await expect(saveMark(page)).toBeAttached();
 
   const base = psql(
     "postgres",

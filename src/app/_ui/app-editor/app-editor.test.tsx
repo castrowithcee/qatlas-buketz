@@ -187,7 +187,7 @@ const said = () =>
     .textContent;
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const saveState = () =>
-  document.querySelector<HTMLElement>("[data-save-state]")!.textContent;
+  document.querySelector("[data-save]")!.getAttribute("data-save");
 /** Until everything is stored. */
 const saved = () =>
   act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
@@ -286,9 +286,9 @@ describe("adding a block", () => {
       "Zeigt seinen Inhalt, sobald gespeichert ist.",
     );
     expect(entries).not.toHaveBeenCalled();
-    expect(saveState()).toBe("Wird gespeichert");
+    expect(saveState()).toBe("saving");
     await saved();
-    expect(saveState()).toBe("Gespeichert");
+    expect(saveState()).toBe("confirmed");
     const [sent] = server.save.mock.calls[0]!;
     expect(sent).toMatchObject({ workspaceId: "w", version: 1 });
     expect(sent.document.pages[0].blocks[2]).toMatchObject({
@@ -472,7 +472,7 @@ describe("what others do", () => {
     block(/„a“/).focus();
     press("ArrowDown");
     await saved();
-    expect(saveState()).toBe("Nicht gespeichert");
+    expect(saveState()).toBe("failed");
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toMatch(/^Mia Vogt hat den Entwurf geändert, /);
     fireEvent.click(button("Neuen Stand laden"));
@@ -488,7 +488,7 @@ describe("what others do", () => {
     fireEvent.click(button("Meinen Stand behalten"));
     await saved();
     expect(server.save.mock.lastCall![0].version).toBe(3);
-    expect(saveState()).toBe("Gespeichert");
+    expect(saveState()).toBe("confirmed");
     expect(blocks()[0]).toMatch(/„a“, Spalte 1, Zeile 2/);
     fireEvent.click(button("Rückgängig"));
     expect(blocks()[0]).toMatch(/„c“/);
@@ -514,7 +514,7 @@ it("says what is in the way of saving, by the block that it is about", async () 
   );
   press("Delete");
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(saveState()).toBe("Gespeichert");
+  expect(saveState()).toBe("confirmed");
 });
 
 describe("settings", () => {
@@ -708,7 +708,7 @@ it("asks before it is left with something unsaved", async () => {
   const sheet = await screen.findByRole("dialog", {
     name: "Editor verlassen?",
   });
-  expect(saveState()).toBe("Nicht gespeichert");
+  expect(saveState()).toBe("failed");
   fireEvent.click(within(sheet).getByRole("button", { name: "Abbrechen" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(blocks()[0]).toMatch(/Zeile 2/);

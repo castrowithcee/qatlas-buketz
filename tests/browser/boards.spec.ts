@@ -21,6 +21,7 @@ import {
   saved,
   type Element,
 } from "./board";
+import { restored, saveMark, SCREENS } from "./save-mark";
 
 /** Opens the board that was just created at the project and returns its ID. */
 async function createAtProject(page: Page, member: Member) {
@@ -142,7 +143,7 @@ test("turns to reading when the right to edit ends while drawing", async ({
   const id = await createAtProject(page, member);
   await service.take();
   await draw(page, 400, 200);
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(saveMark(page, "local")).toBeAttached();
   member.mayEdit(false);
   service.giveBack();
   await expect(
@@ -156,22 +157,29 @@ test("turns to reading when the right to edit ends while drawing", async ({
   await expect(page.getByRole("menuitem", { name: "Umbenennen" })).toBeHidden();
 });
 
-test("loses nothing while the service is away", async ({ page, member }) => {
-  const service = await controlService(page.context());
-  await member.signIn();
-  const id = await createAtProject(page, member);
-  await service.take();
-  await draw(page, 400, 200);
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
-  await expect(page.getByText(/Du kannst weiterzeichnen/)).toBeVisible();
-  await countOf(page, id).toBe(0);
-  service.giveBack();
-  // The next try may be half a minute away.
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible({
-    timeout: 45_000,
+for (const { screen, size } of SCREENS) {
+  test(`loses nothing while the service is away, on ${screen}`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize(size);
+    const service = await controlService(page.context());
+    await member.signIn();
+    const id = await createAtProject(page, member);
+    await service.take();
+    await draw(page, size.width < 500 ? 80 : 400, 200);
+    await expect(saveMark(page, "local")).toBeAttached();
+    await expect(page.getByText(/Du kannst weiterzeichnen/)).toBeVisible();
+    await countOf(page, id).toBe(0);
+    service.giveBack();
+    // The next try may be half a minute away.
+    await expect(restored(page)).toBeVisible({ timeout: 45_000 });
+    await expect(saveMark(page)).toBeAttached({
+      timeout: 45_000,
+    });
+    await countOf(page, id).toBe(1);
   });
-  await countOf(page, id).toBe(1);
-});
+}
 
 test("loads nothing from elsewhere, and the editor only on a board", async ({
   page,
