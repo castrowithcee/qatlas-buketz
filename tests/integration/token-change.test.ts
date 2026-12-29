@@ -206,7 +206,8 @@ describe("a changed token", () => {
     }
     await changed(token, { projectIds: [place.closed], readOnly: true });
     expect(stored(token, "project_ids")).toBe(`{${place.closed}}`);
-    await changed(token, { projectIds: [team.project], readOnly: true });
+    // The one that it gave up comes back like any other.
+    await widened(token, { projectIds: [team.project], readOnly: true });
     expect(stored(token, "project_ids")).toBe(`{${team.project}}`);
     expect(await change(token, { ...both, readOnly: true })).toEqual({
       status: "invalid_scope",
