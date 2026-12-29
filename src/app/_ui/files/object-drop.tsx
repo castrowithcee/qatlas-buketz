@@ -24,9 +24,12 @@ const AROUND = 10;
  */
 export function ObjectDrop({
   name,
+  within,
   onFiles,
 }: {
   name: string;
+  /** A selector for the object where it is neither of them. Its fields take files as well. */
+  within?: string;
   /** Without it nothing is taken. */
   onFiles?: (files: FileList) => void;
 }) {
@@ -40,9 +43,13 @@ export function ObjectDrop({
     if (!onFiles || !hasFiles(event) || event.defaultPrevented) return null;
     const at = event.target instanceof Element ? event.target : null;
     const dialog = here.current!.closest("dialog");
-    const around = dialog ?? here.current!.closest("article");
+    const around = within
+      ? here.current!.closest(within)
+      : (dialog ?? here.current!.closest("article"));
     // Not in a dialog that lies over it, nor in a field that is an editor in a moment.
-    if (!around?.contains(at) || at!.closest("textarea")) return null;
+    if (!around?.contains(at) || (!within && at!.closest("textarea"))) {
+      return null;
+    }
     return at!.closest("dialog") === dialog ? around : null;
   }
   const clear = useEffectEvent(() => {

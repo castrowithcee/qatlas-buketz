@@ -78,11 +78,12 @@ function shorten(line: string): string {
 /**
  * The title from the first line of the message, and the description: a link to the message, which only
  * leads somewhere for whoever may read the channel, and the text. A mention becomes the name in it,
- * so that nobody hears of it once more.
+ * so that nobody hears of it once more. Without a word the title is the name of a file of the message.
  */
 export function taskFromText(
   body: string,
   messagePath: string,
+  fileName: string = NO_WORDS,
 ): { title: string; description: string } {
   const source = body.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   let { words, mentions }: ReturnType<typeof read> = {
@@ -104,8 +105,8 @@ export function taskFromText(
     text = text.slice(0, from) + name + text.slice(to);
   }
   return {
-    title: line ? shorten(line) : NO_WORDS,
+    title: shorten(line ?? fileName),
     // First, because what the text leaves open, such as a block of code, would swallow it.
-    description: `[${LINK_TEXT}](${messagePath})\n\n${text}`,
+    description: `[${LINK_TEXT}](${messagePath})${text && `\n\n${text}`}`,
   };
 }

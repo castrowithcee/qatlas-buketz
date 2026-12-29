@@ -16,6 +16,7 @@ import { loadInstructions } from "@/app/_ui/instructions/load";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { accessText } from "../../../../konto/tokens/words";
 import { KIND_ICONS } from "../../zugriffe/view";
+import { AssistantSettingsSection } from "../assistenten/section";
 import { NewWorkspaceAgentButton, WorkspaceAgentList } from "./agent-list";
 
 export const metadata: Metadata = { title: "Agents – Buketz" };
@@ -141,6 +142,7 @@ export default async function WorkspaceAgentsPage({
           </SettingsList>
         </section>
       )}
+      <AssistantSettingsSection workspaceId={id} />
     </AppPage>
   );
 }
