@@ -260,11 +260,11 @@ export function ChannelNav({
             </PeopleButton>
           </div>
           <ul aria-labelledby={directId}>
-            {direct.map(({ id, name, person, unread }) => (
+            {direct.map(({ id, name, person, agent, unread }) => (
               <li key={id}>
                 <NavLink
                   href={chatChannelPath(workspaceId, id)}
-                  sign={<Avatar name={name} id={person?.id} />}
+                  sign={<Avatar name={name} id={(person ?? agent)?.id} />}
                   name={name}
                   count={unread ?? 0}
                   isCurrent={id === opened}

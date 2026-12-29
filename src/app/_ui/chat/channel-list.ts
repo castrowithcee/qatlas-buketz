@@ -1,3 +1,4 @@
+import { isConversationKind } from "@/lib/chat/rules";
 import type { Connection } from "../follow-changes";
 import {
   isStatus,
@@ -64,7 +65,7 @@ type Entry = {
   shown: ChatChannel;
 };
 
-const isDirect = ({ kind }: ChatChannel) => kind === "direct";
+const isDirect = ({ kind }: ChatChannel) => isConversationKind(kind);
 /** What a conversation adds to the number for all of them. */
 const countedOf = ({ hidden, unread }: ChatChannel) =>
   hidden ? 0 : (unread ?? 0);
@@ -112,7 +113,7 @@ export function createChannelList(accountId: string, api: ChatApi) {
         ({ joined, hidden, kind, lastPosition }) =>
           joined &&
           !hidden &&
-          kind !== "direct" &&
+          !isConversationKind(kind) &&
           !(kind === "place" && lastPosition === 0),
       );
     const direct = sorted.filter((entry) => isDirect(entry.told));

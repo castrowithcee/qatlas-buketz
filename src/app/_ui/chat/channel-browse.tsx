@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { chatChannelPath, chatPath } from "@/lib/auth/routes";
+import { isConversationKind } from "@/lib/chat/rules";
 import { Button } from "../button";
 import { Segmented } from "../choice";
 import { controlClass } from "../control-class";
@@ -112,7 +113,7 @@ function Channels({
   // Something changed in a direct conversation as well, but it is no channel to browse.
   const wanted = channels.filter(
     (channel) =>
-      channel.kind !== "direct" &&
+      !isConversationKind(channel.kind) &&
       (hidden
         ? channel.hidden
         : channel.archived === archived &&

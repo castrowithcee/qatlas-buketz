@@ -35,6 +35,7 @@ it("keeps the text, with names instead of mentions", () => {
   const body = `Hallo [@Anna \\*B\\*](buketz:account/${ID}),\r\n:mention[Ben]{account="${ID}"} *bitte*`;
   expect(textOf(body)).toBe("Hallo @Anna \\*B\\*,\n@Ben *bitte*");
   expect(titleOf(body)).toBe("Hallo @Anna *B*,");
+  expect(textOf(`Frag [@Bote](buketz:agent/${ID})`)).toBe("Frag @Bote");
   // As text it was not a mention before either.
   const code = `\`[@Anna](buketz:account/${ID})\``;
   expect(textOf(code)).toBe(code);

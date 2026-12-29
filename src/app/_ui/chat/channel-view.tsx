@@ -90,6 +90,7 @@ export function ChannelView({
   const router = useRouter();
   const [problem, setProblem] = useState<string | null>(null);
   const channel = byId.get(first.id) ?? first;
+  const partner = channel.person ?? channel.agent;
   const wanted = messageId !== null && UUID.test(messageId) ? messageId : null;
   const { conversation, state } = useConversation(chat, first.id, () =>
     chat.open(channel, { messageId: wanted }),
@@ -140,7 +141,7 @@ export function ChannelView({
           key="thread"
           level={inPlace ? 2 : 1}
           title="Thread"
-          detail={`${channel.person ? "Mit" : "In"} ${channel.name}`}
+          detail={`${partner ? "Mit" : "In"} ${channel.name}`}
           back={{
             href: path,
             label: "Zurück zum Channel",
@@ -162,8 +163,8 @@ export function ChannelView({
           key="channel"
           title={channel.name}
           icon={
-            channel.person ? (
-              <Avatar name={channel.name} id={channel.person.id} />
+            partner ? (
+              <Avatar name={channel.name} id={partner.id} />
             ) : (
               <Icon
                 name={channel.kind === "private" ? "lock" : "hash"}

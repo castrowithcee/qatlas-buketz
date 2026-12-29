@@ -4,6 +4,7 @@ import { LimitError } from "@/lib/pages/format/parser-limits";
 import {
   mentionedAccount,
   mentionedAccountId,
+  mentionedAgent,
 } from "@/lib/notifications/rules";
 
 /** What a task says that is made from a message. */
@@ -30,7 +31,7 @@ const LABELLED = new Set(["u", "code", "color", "style", "ref", "web", "br"]);
 
 const isMention = (node: Nodes) =>
   node.type === "link"
-    ? mentionedAccount(node.url) !== null
+    ? (mentionedAccount(node.url) ?? mentionedAgent(node.url)) !== null
     : node.type === "textDirective" &&
       node.name === "mention" &&
       mentionedAccountId(node.attributes?.account) !== null;

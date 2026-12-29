@@ -12,7 +12,8 @@ import {
 } from "./shared";
 
 /**
- * Direct conversations, a channel between two people of a workspace. It exists for nobody but them, and
+ * Direct conversations, a channel between two people of a workspace, and in the list those with agents as well, see
+ * agents.ts. It exists for nobody but them, and
  * for the one who has not opened it only from the first message on. Messages, threads, reactions and
  * reading are those of every channel. Whom somebody can write to is up to app.direct_chat_people, which
  * the database asks each time: when it is no longer so, both only read. Nothing about the conversation
@@ -25,10 +26,13 @@ export type ChatConversation = ChatChannel & {
 };
 
 /** The conversations of the actor in the workspace $1 with their last message. Only its own rows are visible. */
-const LAST_MESSAGES = `chat_direct_member d
+const LAST_MESSAGES = `(SELECT m.channel_id, m.hidden_through, m.other_id FROM chat_direct_member m
+                WHERE m.workspace_id = $1 AND m.user_id = app.acting_account()
+               UNION ALL
+               SELECT m.channel_id, m.hidden_through, NULL FROM chat_with_agent m
+                WHERE m.workspace_id = $1 AND m.user_id = app.acting_account()) d
        JOIN chat_head dh ON dh.channel_id = d.channel_id
-       JOIN chat_message dm ON dm.channel_id = d.channel_id AND dm.position = dh.last_position
-      WHERE d.workspace_id = $1 AND d.user_id = app.acting_account()`;
+       JOIN chat_message dm ON dm.channel_id = d.channel_id AND dm.position = dh.last_position`;
 
 /** The time of the last message in microseconds and the id of the last conversation of a page. */
 export type ChatConversationCursor = { key: string; id: string };
@@ -41,7 +45,7 @@ export type ChatConversationPage = {
 };
 
 /**
- * The direct conversations of the actor, the one with the latest message first. Those without a message
+ * The conversations of the actor with people and agents, the one with the latest message first. Those without a message
  * and those that it has hidden are left out. Null without the workspace.
  */
 export function listChatConversations(
@@ -58,7 +62,7 @@ export function listChatConversations(
       `SELECT app.is_workspace_member($1) AS allowed,
               (SELECT COALESCE(sum(s.unread), 0)::float8
                  FROM (SELECT ${READ_COLUMNS} FROM ${CHANNEL_TABLES}
-                        WHERE c.workspace_id = $1 AND c.kind = 'direct' AND NOT o.hidden
+                        WHERE c.workspace_id = $1 AND c.kind IN ('direct', 'agent') AND NOT o.hidden
                           AND h.last_position > o.read_position) s) AS unread`,
       [workspaceId],
     );
@@ -73,7 +77,7 @@ export function listChatConversations(
               (SELECT row_to_json(e) FROM (SELECT ${CHANNEL_COLUMNS}, p.at AS "lastMessageAt") e) AS json
          FROM (SELECT d.channel_id, ${key} AS key, ${instant("dm.created_at")} AS at
                  FROM ${LAST_MESSAGES}
-                  AND (d.hidden_through IS NULL OR dh.last_position > d.hidden_through)
+                WHERE (d.hidden_through IS NULL OR dh.last_position > d.hidden_through)
                   AND ($2::bigint IS NULL OR (${key}, d.channel_id) < ($2::bigint, $3::uuid))
                 ORDER BY ${key} DESC, d.channel_id DESC LIMIT $4) p
          JOIN (${CHANNEL_TABLES}) ON c.id = p.channel_id
@@ -97,7 +101,7 @@ export function listChatConversations(
   });
 }
 
-async function selectConversation(
+export async function selectConversation(
   client: PoolClient,
   workspaceId: string,
   channelId: string,
@@ -114,7 +118,7 @@ async function selectConversation(
 
 export type OpenChatConversationResult =
   | { status: "opened"; conversation: ChatConversation }
-  /** The actor can write to no such person, for whatever reason. */
+  /** The actor can write to no such person or agent, for whatever reason. */
   | { status: "not_found" };
 
 /**

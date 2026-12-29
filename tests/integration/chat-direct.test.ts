@@ -288,6 +288,7 @@ describe("a direct conversation", () => {
       archived: false,
       place: null,
       person: { id: otto, name: "Otto", deleted: false },
+      agent: null,
       guests: null,
       joined: true,
       canWrite: true,

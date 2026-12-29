@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { isConversationKind } from "@/lib/chat/rules";
 import { findNamed } from "@/lib/chat/named";
 import type { ShownHit } from "../search/hit";
 import {
@@ -94,6 +95,7 @@ export function fakeChat(filled = 0) {
     archived: false,
     place: null,
     person: null,
+    agent: null,
     guests: null,
     joined: true,
     canManage: false,
@@ -193,7 +195,7 @@ export function fakeChat(filled = 0) {
       deletedAt: null,
       version: 1,
       ...{ threadId, revision: 1, thread: null, reactions: [] },
-      ...{ links: linksIn(body), mentions: [] },
+      ...{ links: linksIn(body), mentions: [], mentionedAgents: [] },
     };
     stored.push(message);
     return shown(message);
@@ -272,13 +274,17 @@ export function fakeChat(filled = 0) {
 
   const api = {
     channels: vi.fn(() =>
-      answer("channels", () => (about.kind === "direct" ? [] : [channel()])),
+      answer("channels", () =>
+        isConversationKind(about.kind ?? "") ? [] : [channel()],
+      ),
     ),
     conversations: vi.fn<ChatApi["conversations"]>(() =>
       answer("conversations", () => {
         const { unread } = state();
         const isListed =
-          about.kind === "direct" && !about.hidden && inPlace(null).length > 0;
+          isConversationKind(about.kind ?? "") &&
+          !about.hidden &&
+          inPlace(null).length > 0;
         const lastMessageAt = inPlace(null).at(-1)?.createdAt ?? null;
         return {
           conversations: isListed ? [{ ...channel(), lastMessageAt }] : [],

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { chatPath, chatThreadPath } from "@/lib/auth/routes";
+import { isConversationKind } from "@/lib/chat/rules";
 import { actorLabel } from "../actor";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
@@ -133,7 +134,7 @@ function ThreadLink({
           name={
             channel.kind === "private"
               ? "lock"
-              : channel.kind === "direct"
+              : isConversationKind(channel.kind)
                 ? "account"
                 : "hash"
           }

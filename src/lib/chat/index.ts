@@ -3,10 +3,11 @@
  * after joining. A private one exists only for those in it, not even for an owner: whatever refuses,
  * lists, counts or tells of a change treats it like one that is not there. That of a project or
  * teamspace has the people and rights of its place (./places.ts), a direct conversation is between
- * two people and exists only for them (./direct.ts). A token reads and writes in channels as far as its level for the
+ * two people and exists only for them (./direct.ts), and so does one between a person and an agent (./agents.ts). A token reads and writes in channels as far as its level for the
  * chat, its restriction and its account go, as its agent, and does nothing else here. The database decides all of this once more, see app.readable_chat_channels, app.writable_chat_channels
  * and app.manages_chat_channel.
  */
+export * from "./agents";
 export * from "./backlinks";
 export * from "./channels";
 export * from "./direct";

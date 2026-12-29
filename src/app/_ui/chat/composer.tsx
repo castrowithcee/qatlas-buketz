@@ -12,7 +12,7 @@ import type { WorkspaceChat } from "./workspace-chat";
 export function Composer({
   workspaceId,
   chat,
-  channel: { id, name, person },
+  channel: { id, name, person, agent },
   threadId,
   takesFocus,
   onSend,
@@ -62,7 +62,7 @@ export function Composer({
             ? "Antworten"
             : isPhone
               ? "Nachricht"
-              : `Nachricht an ${person ? "" : "#"}${name}`
+              : `Nachricht an ${(person ?? agent) ? "" : "#"}${name}`
         }
         written={written}
         workspaceId={workspaceId}

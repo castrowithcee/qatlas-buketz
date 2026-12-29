@@ -13,6 +13,10 @@ export {
 export const CHAT_CHANNEL_KINDS = ["open", "private"] as const;
 export type ChatChannelKind = (typeof CHAT_CHANNEL_KINDS)[number];
 
+/** Between two, of which one can be an agent: nobody else reads it, and nothing about it can be changed. */
+export const isConversationKind = (kind: string) =>
+  kind === "direct" || kind === "agent";
+
 export const CHAT_CHANNEL_ARCHIVE_FILTERS = [
   "active",
   "archived",

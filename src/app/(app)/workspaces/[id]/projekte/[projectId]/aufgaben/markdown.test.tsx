@@ -123,6 +123,14 @@ describe("SafeMarkdown", () => {
     expect(shown.match(/@Anna/g)).toHaveLength(2);
   });
 
+  it("shows the mention of an agent as its text, not as a link", () => {
+    const shown = html(
+      "[@Bote](buketz:agent/00000000-0000-4000-8000-000000000001)",
+    );
+    expect(shown).toContain("@Bote");
+    expect(shown).not.toContain("<a");
+  });
+
   it("names an account that a description mentions only to who may see it", () => {
     const id = "00000000-0000-4000-8000-000000000001";
     const show = (title: string | null) =>

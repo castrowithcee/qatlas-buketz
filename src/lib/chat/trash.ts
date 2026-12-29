@@ -8,7 +8,7 @@ import {
   restorableUntil,
   type EntryActor,
 } from "@/lib/tasks/sql";
-import type { ChatChannelKind } from "./rules";
+import { isConversationKind, type ChatChannelKind } from "./rules";
 import {
   lockChannel,
   personActor,
@@ -134,7 +134,7 @@ export function deleteChatChannel(
     workspaceId,
     channelId,
     async (client, channel) => {
-      if (channel.person) return { status: "direct" };
+      if (isConversationKind(channel.kind)) return { status: "direct" };
       if (!channel.canManage) return { status: "forbidden" };
       if (channel.general) return { status: "general" };
       if (channel.place) return { status: "of_place" };

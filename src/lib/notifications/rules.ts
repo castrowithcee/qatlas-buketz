@@ -97,6 +97,13 @@ export const mentionedAccount = (url: string): string | null =>
     ? mentionedAccountId(url.slice(MENTION_PREFIX.length))
     : null;
 
+/** The same for an agent, only in the chat: [@Name](buketz:agent/<id>). */
+export const AGENT_MENTION_PREFIX = "buketz:agent/";
+export const mentionedAgent = (url: string): string | null =>
+  url.startsWith(AGENT_MENTION_PREFIX)
+    ? mentionedAccountId(url.slice(AGENT_MENTION_PREFIX.length))
+    : null;
+
 type Person = { id: string; name: string };
 const label = ({ name }: Person) =>
   name.replace(/\s+/g, " ").replace(/[\\`*_[\]<>&~!|:]/g, "\\$&");

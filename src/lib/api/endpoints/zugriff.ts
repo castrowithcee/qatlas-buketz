@@ -87,7 +87,7 @@ export const meSchema = accountSchema.extend({
         }),
       chat: z.enum(CHAT_LEVELS).meta({
         description:
-          "What the token may do in the chat of the workspaces it reaches, whatever its other levels are. none: every call of the chat answers 403. read: it reads channels, messages and reactions, never direct conversations. write: it writes and reacts as well, as its agent.",
+          "What the token may do in the chat of the workspaces it reaches, whatever its other levels are. none: every call of the chat answers 403. read: it reads channels, messages, reactions and the conversations of its agent, never direct ones between people. write: it writes and reacts as well, as its agent.",
       }),
       rights: z
         .object(

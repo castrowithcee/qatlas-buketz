@@ -1244,6 +1244,34 @@ describe("a direct conversation", () => {
     expect(screen.getByText(/Dieses Konto gibt es nicht mehr/)).toBeTruthy();
   });
 
+  it("is called like the agent when it is with one, also once that is deleted", async () => {
+    const server = fakeChat(1);
+    const agent = {
+      ...{ id: "a", name: "Martina", deleted: false },
+      ...{ workspaceAgent: true, reachable: true },
+    };
+    const about = { kind: "agent", name: "Martina", person: null } as const;
+    direct(server, { ...about, agent });
+    await open(server);
+    expect(field().placeholder).toBe("Nachricht an Martina");
+    expect(
+      screen.getByRole("region", { name: "Unterhaltung mit Martina" }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Direktnachrichten" })).getByRole(
+        "link",
+      ).textContent,
+    ).toContain("Martina");
+    cleanup();
+    const gone = fakeChat(1);
+    direct(gone, {
+      ...{ ...about, canWrite: false },
+      agent: { ...agent, deleted: true },
+    });
+    await open(gone);
+    expect(screen.getByText(/Diesen Agent gibt es nicht mehr/)).toBeTruthy();
+  });
+
   it("opens by the person, with the focus in the field", async () => {
     const server = fakeChat();
     direct(server);

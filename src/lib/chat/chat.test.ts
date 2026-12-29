@@ -16,6 +16,7 @@ describe("a token", () => {
       chat.listTrashedChatChannels(agent, ws, page),
       chat.listChatThreads(agent, ws, page),
       chat.listChatConversations(agent, ws, page),
+      chat.findWritableChatAgents(agent, ws, { limit: 10 }),
     ]) {
       expect(await answer).toBeNull();
     }

@@ -406,7 +406,7 @@ async function write(
       [id, threadId ?? channelId, body],
     );
     if (!rows[0]!.written) return { status: "id_taken" };
-    if (named.links.length + named.mentions.length > 0) {
+    if (Object.values(named).some(({ length }) => length > 0)) {
       await storeChatLinks(client, id, named);
     }
     const message = (await selectMessage(client, channelId, id))!;

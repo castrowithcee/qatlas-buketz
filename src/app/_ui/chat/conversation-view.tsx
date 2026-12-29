@@ -16,7 +16,7 @@ import {
   SIGN_IN_PATH,
   taskPath,
 } from "@/lib/auth/routes";
-import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
+import { CHAT_REACTIONS_MAX, isConversationKind } from "@/lib/chat/rules";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
@@ -476,13 +476,14 @@ export function ConversationView({
   const newCount = threadId ? replyCount(unread) : messageCount(unread);
   const older = <Older state={state} onLoad={conversation.loadOlder} />;
   const isEmpty = isReady && rows.length === 0 && !state.hasOlder;
+  const isConversation = isConversationKind(channel.kind);
   return (
     <section
       ref={area}
       aria-label={
         threadId
           ? "Antworten"
-          : `${channel.person ? "Unterhaltung mit" : "Channel"} ${channel.name}`
+          : `${isConversation ? "Unterhaltung mit" : "Channel"} ${channel.name}`
       }
       // A link in the text of a message that leads to something here, as any other in the app.
       onClick={(event) => {
@@ -512,7 +513,7 @@ export function ConversationView({
             label={
               threadId
                 ? "Antworten im Thread"
-                : `Nachrichten ${channel.person ? "mit" : "in"} ${channel.name}`
+                : `Nachrichten ${isConversation ? "mit" : "in"} ${channel.name}`
             }
             kept={[editing, choosing?.message.id ?? null]}
             isFromTop={threadId !== null}
@@ -764,6 +765,12 @@ function ClosedChannel({
           {channel.person.deleted
             ? "Dieses Konto gibt es nicht mehr. Du kannst die Unterhaltung weiter lesen."
             : "Du kannst dieser Person gerade nicht schreiben."}
+        </p>
+      ) : channel.agent ? (
+        <p className="text-muted text-sm">
+          {channel.agent.deleted
+            ? "Diesen Agent gibt es nicht mehr. Du kannst die Unterhaltung weiter lesen."
+            : "Du kannst diesem Agent gerade nicht schreiben."}
         </p>
       ) : channel.place ? (
         <p className="text-muted text-sm">

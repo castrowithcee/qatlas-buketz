@@ -91,6 +91,7 @@ const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "archived",
   "place",
   "person",
+  "agent",
   "guests",
   "joined",
   "canWrite",

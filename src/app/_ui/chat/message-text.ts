@@ -1,6 +1,10 @@
 import type { ChatLinkKind } from "@/lib/chat/rules";
 import { parseChatAddress } from "@/lib/links/address";
-import { MENTION_PREFIX, mentionMarkdown } from "@/lib/notifications/rules";
+import {
+  AGENT_MENTION_PREFIX,
+  MENTION_PREFIX,
+  mentionMarkdown,
+} from "@/lib/notifications/rules";
 import type { Person } from "../editor/mention-field";
 
 export const LINK_KINDS: Record<ChatLinkKind, string> = {
@@ -24,10 +28,13 @@ export type WrittenText = {
   links?: LinkPlace[];
 };
 
-const MENTION = new RegExp(
-  `\\[@((?:\\\\.|[^\\\\[\\]])*)\\]\\(${MENTION_PREFIX}([0-9a-f-]{36})\\)`,
-  "gi",
-);
+const mentions = (prefix: string) =>
+  new RegExp(
+    `\\[@((?:\\\\.|[^\\\\[\\]])*)\\]\\(${prefix}([0-9a-f-]{36})\\)`,
+    "gi",
+  );
+const MENTION = mentions(MENTION_PREFIX);
+const AGENT_MENTION = mentions(AGENT_MENTION_PREFIX);
 
 /** Not in "[text](address)" or "<address>", where it is part of something else. */
 const ADDRESS = /(?<![\p{L}\p{N}<]|\]\()https?:\/\/[^\s<>]+/gu;
@@ -156,9 +163,14 @@ const NAMED =
  * nothing for whoever may not see it.
  */
 export const previewText = (markdown: string, origin: string): string =>
-  toShown(markdown).text.replace(NAMED, (text, kind?: string) => {
-    const named = kind ?? parseChatAddress(text, new URL(origin))?.kind ?? "";
-    return Object.hasOwn(LINK_KINDS, named)
-      ? `[${LINK_KINDS[named as ChatLinkKind]}]`
-      : text;
-  });
+  toShown(markdown)
+    .text.replace(
+      AGENT_MENTION,
+      (_, name: string) => `@${name.replace(/\\(.)/g, "$1")}`,
+    )
+    .replace(NAMED, (text, kind?: string) => {
+      const named = kind ?? parseChatAddress(text, new URL(origin))?.kind ?? "";
+      return Object.hasOwn(LINK_KINDS, named)
+        ? `[${LINK_KINDS[named as ChatLinkKind]}]`
+        : text;
+    });

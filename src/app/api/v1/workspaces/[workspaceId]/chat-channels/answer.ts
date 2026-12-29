@@ -36,6 +36,7 @@ export const toAnswer = ({
   archived,
   place,
   person,
+  agent,
   guests,
   joined,
   canWrite,
@@ -55,6 +56,7 @@ export const toAnswer = ({
   archived,
   place,
   person,
+  agent,
   guests,
   joined,
   canWrite,
@@ -91,6 +93,7 @@ export const toWriteAnswer = ({
   reactions,
   links,
   mentions,
+  mentionedAgents,
 }: ChatMessage) => ({
   id,
   threadId,
@@ -105,6 +108,7 @@ export const toWriteAnswer = ({
   reactions,
   links,
   mentions,
+  mentionedAgents,
 });
 export const toMessageAnswer = (message: ChatMessage) => ({
   ...toWriteAnswer(message),
@@ -188,7 +192,7 @@ export function throwChatRefusal(result: Refusal): never {
       );
     case "read_only":
       throw errors.forbidden(
-        "The account may only read here: it may not comment in the place of the channel, or can no longer write to the other person.",
+        "The account may only read here: it may not comment in the place of the channel, or can no longer write to the other person or agent.",
         "Ask somebody who manages the place for a role that may comment.",
       );
     case "of_place":
@@ -199,13 +203,13 @@ export function throwChatRefusal(result: Refusal): never {
       );
     case "direct":
       throw errors.conflict(
-        "A direct conversation is between its two people, and nothing about it can be changed.",
+        "A conversation is between its two people, or a person and an agent, and nothing about it can be changed.",
         undefined,
         "Hide it instead, or create a channel for more people.",
       );
     case "not_of_place":
       throw errors.conflict(
-        "Only the channel of a project or teamspace and a direct conversation can be hidden.",
+        "Only the channel of a project or teamspace and a conversation with one person or agent can be hidden.",
         undefined,
         "Leave the channel instead.",
       );

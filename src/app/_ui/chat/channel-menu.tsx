@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isConversationKind } from "@/lib/chat/rules";
 import { ConfirmSheet } from "../confirm-sheet";
 import { Menu, type MenuItem } from "../menu";
 import type { ChatChannel } from "./api";
@@ -30,7 +31,7 @@ export function ChannelMenu({
   const [open, setOpen] = useState<Open>(null);
   const { id, kind, general, archived, joined, canManage, hidden } = channel;
   // Its members, archive and end follow from the place, and a direct conversation has none.
-  const isFixed = kind === "place" || kind === "direct";
+  const isFixed = kind === "place" || isConversationKind(kind);
   const items: MenuItem[] = [
     ...(canManage
       ? [{ id: "settings", label: "Einstellungen", icon: "settings" as const }]
@@ -127,7 +128,9 @@ export function ChannelMenu({
   return (
     <>
       <Menu
-        label={kind === "direct" ? "Menü der Unterhaltung" : "Channel-Menü"}
+        label={
+          isConversationKind(kind) ? "Menü der Unterhaltung" : "Channel-Menü"
+        }
         look="quiet"
         items={items}
         onSelect={(picked) => void select(picked)}

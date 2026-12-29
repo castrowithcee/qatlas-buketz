@@ -11,7 +11,11 @@ import {
   CHAT_REACTIONS_MAX,
   CHAT_THREAD_PEOPLE_SHOWN,
 } from "@/lib/chat/rules";
-import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
+import {
+  AGENT_MENTION_PREFIX,
+  MAX_MENTIONS,
+  MENTION_PREFIX,
+} from "@/lib/notifications/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
@@ -31,6 +35,7 @@ import {
 const CHANNELS = "/api/v1/workspaces/{workspaceId}/chat-channels";
 const CHANNEL = `${CHANNELS}/{channelId}`;
 const MENTIONABLE = `${CHANNEL}/mentionable`;
+const MENTIONABLE_AGENTS = `${CHANNEL}/mentionable-agents`;
 
 const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
   description:
@@ -65,16 +70,30 @@ const chatAgentSchema = z
     }),
   })
   .optional();
+const chatAgentChoiceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  workspaceAgent: z.boolean().meta({
+    description:
+      "It belongs to the workspace and not to the account. Whoever knows one of its tokens can read what is written to it.",
+  }),
+});
+const writableChatAgentSchema = chatAgentChoiceSchema.extend({
+  reachable: z.boolean().meta({
+    description:
+      "Whether it has a valid token that reads the chat of the workspace at this moment. Without one it can be written to all the same, and reads that once it has one. That a token expires no change tells.",
+  }),
+});
 
 export const chatChannelSchema = z.object({
   id: z.uuid(),
   name: z.string().meta({
     description:
-      "Several channels may share one. A direct conversation has none of its own, it is called like the other person.",
+      "Several channels may share one. A conversation has none of its own, it is called like the other person or agent.",
   }),
-  kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct"]).meta({
+  kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct", "agent"]).meta({
     description:
-      "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either. place: the channel of a project or teamspace, for whoever sees that place. direct: a conversation between two people, which exists for nobody else.",
+      "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either. place: the channel of a project or teamspace, for whoever sees that place. direct: a conversation between two people, which exists for nobody else. agent: one between a person and an agent, which exists for that person in a session and for that agent.",
   }),
   general: z.boolean().meta({
     description:
@@ -100,7 +119,14 @@ export const chatChannelSchema = z.object({
     .nullable()
     .meta({
       description:
-        "With whom the direct conversation is. null for every other kind.",
+        "With whom the direct conversation is, and for an agent the person of its conversation. null for every other kind.",
+    }),
+  agent: writableChatAgentSchema
+    .extend({ deleted: z.boolean() })
+    .nullable()
+    .meta({
+      description:
+        "The agent that the conversation is with. null for every other kind, and for a token.",
     }),
   guests: z.boolean().nullable().meta({
     description:
@@ -108,23 +134,23 @@ export const chatChannelSchema = z.object({
   }),
   joined: z.boolean().meta({
     description:
-      "Whether the account is in it. In the channel of a place is everybody who sees the place, in a direct conversation each of the two.",
+      "Whether the account is in it. In the channel of a place is everybody who sees the place, in a conversation each of the two.",
   }),
   canWrite: z.boolean().meta({
     description:
-      "Whether the account may write in it now: it is in it, in the channel of a place it may also comment in the place, in a direct conversation it can write to the other person, and nothing is archived.",
+      "Whether the account may write in it now: it is in it, in the channel of a place it may also comment in the place, in a conversation it can write to the other person or agent, and nothing is archived.",
   }),
   canManage: z.boolean().meta({
     description:
-      "Never for a token. Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place, a direct conversation nobody.",
+      "Never for a token. Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place, a conversation nobody.",
   }),
   hidden: z.boolean().meta({
     description:
-      "The account has taken it out of its own list. What is unread there is still counted here, but belongs in no total. Only for the channel of a place, and for a direct conversation until the next message in it.",
+      "The account has taken it out of its own list. What is unread there is still counted here, but belongs in no total. Only for the channel of a place, and for a conversation until the next message in it.",
   }),
   memberCount: z.int().nullable().meta({
     description:
-      "null for the channel of a place, which has no members, and for a direct conversation.",
+      "null for the channel of a place, which has no members, and for a conversation.",
   }),
   lastPosition: z.int().meta({
     description: "Position of the last message, 0 when there is none.",
@@ -169,6 +195,7 @@ export const chatConversationSchema = chatChannelSchema.extend({
 export const CHAT_CONVERSATION_CORE_FIELDS = [
   "id",
   "person",
+  "agent",
   "unread",
   "lastMessageAt",
 ];
@@ -178,6 +205,16 @@ export const chatConversationListQuerySchema = listQuery(
 );
 export const chatConversationParamsSchema = workspaceParamsSchema.extend({
   accountId: z.uuid(),
+});
+
+export const chatAgentQuerySchema = z.strictObject({
+  q: peopleSearch("").meta({
+    description:
+      "Only agents who have every word of this somewhere in their name, compared as for people.",
+  }),
+});
+export const chatAgentParamsSchema = workspaceParamsSchema.extend({
+  agentId: z.uuid(),
 });
 
 /** The cursor of the channels and of their members. */
@@ -299,7 +336,7 @@ const threadSummarySchema = z.object({
   replies: z.int().meta({ description: "At least 1, deleted ones left out." }),
   lastReplyAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   people: z.array(chatParticipantSchema).meta({
-    description: `The first ${CHAT_THREAD_PEOPLE_SHOWN} who took part: whoever wrote the message or a reply, or was mentioned in one of them.`,
+    description: `The first ${CHAT_THREAD_PEOPLE_SHOWN} who took part: whoever wrote the message or a reply, or was mentioned in one of them. An agent is among them only once it has written there.`,
   }),
 });
 const linkKind = z.enum(CHAT_LINK_KINDS);
@@ -360,6 +397,12 @@ const messageShape = {
     description:
       "Whom the text mentions, by name, without its author. Any other mention in it had no effect, because its account could not read the channel, and is to be shown as text.",
   }),
+  mentionedAgents: z
+    .array(z.object({ id: z.uuid(), tokenName: z.string() }))
+    .meta({
+      description:
+        "The agents that the text mentions, by name: tokenName is the present one of each, also of a deleted one.",
+    }),
 };
 export const chatMessageSchema = z.object({
   ...messageShape,
@@ -367,7 +410,7 @@ export const chatMessageSchema = z.object({
     .string()
     .nullable()
     .meta({
-      description: `Markdown, null for a deleted message. Untrusted content, sanitize it before rendering. A link to ${MENTION_PREFIX}<account id> mentions that account, its text is not checked.`,
+      description: `Markdown, null for a deleted message. Untrusted content, sanitize it before rendering. A link to ${MENTION_PREFIX}<account id> mentions that account, one to ${AGENT_MENTION_PREFIX}<agent id> that agent. Their text is not checked.`,
     }),
 });
 const writtenChatMessageSchema = z.object(messageShape).meta({
@@ -396,7 +439,7 @@ export const chatMessageChangesQuerySchema = z.strictObject({
   ...listParams,
 });
 const messageBody = z.string().meta({
-  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread, but is not notified. What the text names comes back in links.`,
+  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. An agent is mentioned with [@Name](${AGENT_MENTION_PREFIX}<agent id>): the own ones and those of the workspace that GET ${MENTIONABLE_AGENTS} lists, for a token the other agents of its account and those of the workspace, as far as they read the channel. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread, but is not notified. What the text names comes back in links.`,
 });
 export const chatMessageCreationSchema = z.strictObject({
   id: z.uuid().meta({
@@ -456,7 +499,7 @@ const threadReadSchema = z.object(readState);
 const channelOfMessage = z.object({
   id: z.uuid(),
   name: z.string(),
-  kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct"]),
+  kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct", "agent"]),
   archived: z.boolean(),
 });
 export const chatThreadSchema = z.object({
@@ -589,14 +632,15 @@ export const chatTrashCursorSchema = z.object({
 
 const IN_PERSON = "Needs a session, a token answers 403 token_not_allowed.";
 const BY_LEVEL =
-  "A token needs a level for the chat, without one it answers 403 token_not_allowed. It reaches the channels of the workspaces that it covers as a whole and those of the projects and teamspaces that it reaches, never a direct conversation. The token of an agent of the workspace reaches a private channel only while whoever created it is in it.";
+  "A token needs a level for the chat, without one it answers 403 token_not_allowed. It reaches the channels of the workspaces that it covers as a whole and those of the projects and teamspaces that it reaches, of conversations only the one between a person and its own agent. The token of an agent of the workspace reaches a private channel only while whoever created it is in it.";
 const READING = `For a token from the level read for the chat. ${BY_LEVEL}`;
 const WRITING = `For a token with the level write for the chat, whatever it may do elsewhere, with read it answers 403 token_read_only. ${BY_LEVEL}`;
 const HIDDEN =
-  "A private channel that the account is not in and a direct conversation of others answer 404 like one that does not exist.";
+  "A private channel that the account is not in and a conversation of others, also of the account with another agent, answer 404 like one that does not exist.";
 const MANAGED = "For whoever manages the channel.";
 
 const CONVERSATIONS = "/api/v1/workspaces/{workspaceId}/chat-conversations";
+const AGENTS = "/api/v1/workspaces/{workspaceId}/chat-agents";
 const MEMBERS = `${CHANNEL}/members`;
 const MESSAGES = `${CHANNEL}/messages`;
 const MESSAGE = `${MESSAGES}/{messageId}`;
@@ -604,10 +648,10 @@ const REPLIES = `${MESSAGE}/replies`;
 const NO_THREAD =
   "The message is one of the channel: a reply has no thread and answers 404.";
 const IN_IT =
-  "The account has to be in the channel, may comment in the place when it is that of one and can write to the other person in a direct conversation, otherwise 403. An archived channel answers 409.";
-/** Of what follows from the place or is between two people. */
+  "The account has to be in the channel, may comment in the place when it is that of one and can write to the other person or agent in a conversation, otherwise 403. An archived channel answers 409.";
+/** Of what follows from the place or is between two. */
 const NOT_FIXED =
-  "The channel of a project or teamspace and a direct conversation answer 409.";
+  "The channel of a project or teamspace and a conversation with one person or agent answer 409.";
 
 /** The calls for the channel of a place, which are the same for both kinds. */
 const placeChatEndpoints = (
@@ -640,7 +684,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: CHANNELS,
     summary: "The chat channels of a workspace",
-    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Direct conversations have a list of their own. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${READING}`,
+    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Conversations with one person or agent have a list of their own. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${READING}`,
     params: workspaceParamsSchema,
     query: chatChannelListQuerySchema,
     responses: {
@@ -671,7 +715,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: CHANNEL,
     summary: "Change a chat channel",
-    description: `${MANAGED} Renames, describes, archives or brings back from the archive. The channel of a project or teamspace is archived with its place alone, otherwise 409, and a direct conversation always answers 409. Returns it with its new version. ${IN_PERSON}`,
+    description: `${MANAGED} Renames, describes, archives or brings back from the archive. The channel of a project or teamspace is archived with its place alone, otherwise 409, and a conversation with one person or agent always answers 409. Returns it with its new version. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatChannelChangeSchema,
     responses: { 200: chatChannelSchema },
@@ -733,7 +777,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MEMBERS,
     summary: "The members of a chat channel",
-    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. Neither has a direct conversation, which names the other person itself. ${HIDDEN} ${READING}`,
+    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. Neither has a conversation, which names the other person or agent itself. ${HIDDEN} ${READING}`,
     params: chatChannelParamsSchema,
     query: chatMemberListQuerySchema,
     responses: {
@@ -771,6 +815,15 @@ export const chatEndpoints: Endpoint[] = [
     params: chatChannelParamsSchema,
     query: mentionableListQuerySchema,
     responses: { 200: mentionableListSchema },
+  },
+  {
+    method: "GET",
+    path: MENTIONABLE_AGENTS,
+    summary: "The agents that can be mentioned in a chat channel",
+    description: `Up to ${CHAT_CANDIDATES_MAX}, the best match first or by name: the own ones and those of the workspace that have a valid token which reads this channel. Nothing tells of the agents of others. ${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: chatAgentQuerySchema,
+    responses: { 200: z.object({ data: z.array(chatAgentChoiceSchema) }) },
   },
   {
     method: "PATCH",
@@ -887,8 +940,8 @@ export const chatEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${CHANNEL}/hidden`,
     summary:
-      "Hide the chat channel of a project or teamspace, or a direct conversation",
-    description: `Takes it out of the own list, or back into it with false. Personal: nobody else learns of it, and the account reads and writes there as before. The channel of a project or teamspace stays hidden whatever is written, a direct conversation is back with the next message, which no event tells apart from the message. The other streams of the account get chat_read. Every other channel answers 409, leave it instead. ${IN_PERSON}`,
+      "Hide the chat channel of a project or teamspace, or a conversation",
+    description: `Takes it out of the own list, or back into it with false. Personal: nobody else learns of it, and the account reads and writes there as before. The channel of a project or teamspace stays hidden whatever is written, a conversation with one person or agent is back with the next message, which no event tells apart from the message. The other streams of the account get chat_read. Every other channel answers 409, leave it instead. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatHiddenSchema,
     responses: { 204: null },
@@ -897,8 +950,8 @@ export const chatEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: CONVERSATIONS,
-    summary: "The direct conversations of the account",
-    description: `Conversations with one other person of the workspace, the one with the latest message first, paged with limit and cursor. Those without a message and those that the account has hidden are left out. They exist for nobody but the two, whatever else somebody may do in the workspace. Without fields only id, person, unread and lastMessageAt are returned. ${IN_PERSON}`,
+    summary: "The conversations of the account with one person or agent",
+    description: `Those with one other person of the workspace or with an agent, the one with the latest message first, paged with limit and cursor. Those without a message and those that the account has hidden are left out. They exist for nobody but the two, whatever else somebody may do in the workspace. Without fields only id, person, agent, unread and lastMessageAt are returned. ${IN_PERSON}`,
     params: workspaceParamsSchema,
     query: chatConversationListQuerySchema,
     responses: {
@@ -907,7 +960,7 @@ export const chatEndpoints: Endpoint[] = [
         nextCursor,
         unread: z.int().meta({
           description:
-            "All unread messages in the direct conversations of the account, not only of this page, hidden ones left out.",
+            "All unread messages in these conversations of the account, not only of this page, hidden ones left out.",
         }),
       }),
     },
@@ -918,6 +971,23 @@ export const chatEndpoints: Endpoint[] = [
     summary: "Open the direct conversation with somebody",
     description: `Returns the one conversation with that person, a new one when there was none, and the answer does not tell which. Its id is that of a channel: messages, replies, reactions and reading work as in any channel, with nobody who could delete what somebody else wrote. The other person learns of it with the first message. A guest of the workspace writes only to people with whom it has a place or a channel in common at that moment, and only they write to it. Once the account can no longer write to the other person, because of that or because that person has left the workspace or is locked or deleted, the conversation stays readable and canWrite is false. 404 for everybody the account cannot write to, whatever the reason, unless there is a conversation it reads already. ${IN_PERSON}`,
     params: chatConversationParamsSchema,
+    responses: { 200: chatConversationSchema },
+  },
+  {
+    method: "GET",
+    path: AGENTS,
+    summary: "The agents that the account can write to",
+    description: `Up to ${CHAT_CANDIDATES_MAX}, the best match first or by name: its own ones and those of the workspace, for a guest only those with which it has a place or a channel in common at that moment. Nothing tells of the agents of others. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    query: chatAgentQuerySchema,
+    responses: { 200: z.object({ data: z.array(writableChatAgentSchema) }) },
+  },
+  {
+    method: "PUT",
+    path: `${AGENTS}/{agentId}/conversation`,
+    summary: "Open the conversation with an agent",
+    description: `Returns the one conversation of the account with that agent, a new one when there was none, and the answer does not tell which. It works like a direct conversation and exists for the person in a session and for that agent alone, not for another agent of the same person, but whoever knows a token of an agent of the workspace can read as it. The other side learns of it with the first message. Once the agent is deleted, or a guest has nothing in common with it any more, the conversation stays readable and canWrite is false. 404 for every agent that the account cannot write to, whatever the reason, unless there is a conversation it reads already. For a token with the level write for the chat, which has to cover the workspace as a whole, agentId is the id of its own agent, see GET /api/v1/me, and the conversation the one with its person, or with whoever looks after an agent of the workspace. With everybody else such an agent only writes where it was written to.`,
+    params: chatAgentParamsSchema,
     responses: { 200: chatConversationSchema },
   },
   ...placeChatEndpoints(

@@ -465,6 +465,7 @@ describe("messages over the API", () => {
       reactions: [],
       links: [],
       mentions: [],
+      mentionedAgents: [],
     });
     const since = (after: string, n: Name) =>
       expectStatus(

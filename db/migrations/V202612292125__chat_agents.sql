@@ -2,6 +2,7 @@
 --
 -- An agent writes under its own name, whoever it works for. The account next to it is that of the person, or the virtual one
 -- of an agent of the workspace. Direct conversations stay with the two people: for a token there is none, whatever its level.
+-- A person and an agent have a conversation of their own, which exists for nobody else.
 -- What a person keeps for itself, how far it has read and what it has hidden, is neither shown to a token nor changed by one.
 
 -- ------------------------------------------------------------------------------------- the level
@@ -150,9 +151,77 @@ AS $$
                 OR (app.acting_chat_level() <> 'none' AND app.is_workspace_member(ws) AND app.token_reaches_workspace(ws)) END
 $$;
 
+-- ------------------------------------------------------------------------------------- a person and an agent
+
+-- A conversation between a person and an agent, one of its own or of the workspace: like a direct one, and at most one for
+-- each pair and workspace. It exists for the two alone, so for no other agent of the person either. An agent has a token
+-- instead of an account, and whoever knows a token of an agent of the workspace can read as the agent.
+ALTER TABLE app.chat_channel
+  DROP CONSTRAINT chat_channel_kind_check,
+  ADD CONSTRAINT chat_channel_kind_check CHECK (kind IN ('open', 'private', 'place', 'direct', 'agent')),
+  DROP CONSTRAINT chat_channel_direct_check,
+  ADD CONSTRAINT chat_channel_direct_check CHECK (CASE WHEN kind IN ('direct', 'agent')
+    THEN name IS NULL AND description = '' AND created_by IS NULL AND NOT is_general AND archived_at IS NULL
+      AND deleted_at IS NULL
+    ELSE name IS NOT NULL END);
+
+-- Not in app.chat_direct_member: a person and its agent have the same account.
+CREATE TABLE app.chat_with_agent (
+  channel_id     uuid    PRIMARY KEY,
+  workspace_id   uuid    NOT NULL,
+  user_id        uuid    NOT NULL REFERENCES app.auth_user (id) ON DELETE CASCADE,
+  agent_id       uuid    NOT NULL REFERENCES app.agent (id) ON DELETE CASCADE,
+  -- As in app.chat_direct_member: whoever has not opened it does not learn of it before the first message.
+  shown          boolean NOT NULL DEFAULT false,
+  shown_to_agent boolean NOT NULL DEFAULT false,
+  -- Of the person.
+  read_position  bigint  NOT NULL DEFAULT 0,
+  hidden_through bigint,
+  UNIQUE (user_id, workspace_id, agent_id),
+  FOREIGN KEY (channel_id, workspace_id) REFERENCES app.chat_channel (id, workspace_id) ON DELETE CASCADE
+) WITH (fillfactor = 80);
+CREATE INDEX chat_with_agent_agent_idx ON app.chat_with_agent (agent_id, workspace_id);
+CREATE TRIGGER chat_with_agent_person BEFORE INSERT OR UPDATE OF user_id ON app.chat_with_agent
+  FOR EACH ROW EXECUTE FUNCTION app.refuse_agent_account('user_id');
+
+-- Which of these people and agents can write to each other in the workspace, without agents all of them. Somebody and its own
+-- agents, and everybody with the agents of the workspace, a guest only while the two have a place or a channel in common, see
+-- app.direct_chat_people. Internal, as it tells of people and agents that the actor may not know.
+CREATE FUNCTION app.agent_chat_pairs(ws uuid, people uuid[], agents uuid[]) RETURNS TABLE (person_id uuid, agent_id uuid)
+  LANGUAGE sql STABLE SECURITY DEFINER ROWS 20
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH person AS MATERIALIZED (
+    SELECT wm.user_id, EXISTS (SELECT 1 FROM app.role_permission rp WHERE rp.role_id = wm.role_id) AS is_full
+      FROM app.workspace_member wm
+      JOIN app.auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL AND NOT u.is_agent
+     WHERE wm.workspace_id = ws AND wm.user_id = ANY (people)
+       AND NOT EXISTS (SELECT 1 FROM app.deleted_workspace d WHERE d.workspace_id = ws)
+  ), guest_place AS MATERIALIZED (
+    SELECT p.user_id, a.place_id FROM person p CROSS JOIN LATERAL app.account_places(p.user_id, 'project.view') a
+     WHERE NOT p.is_full AND a.workspace_id = ws
+  )
+  SELECT p.user_id, a.id
+    FROM person p JOIN app.agent a ON a.user_id = p.user_id AND a.workspace_id IS NULL AND a.deleted_at IS NULL
+   WHERE agents IS NULL OR a.id = ANY (agents)
+  UNION ALL
+  SELECT p.user_id, a.id
+    FROM person p JOIN app.agent a ON a.workspace_id = ws AND a.deleted_at IS NULL
+   WHERE (agents IS NULL OR a.id = ANY (agents))
+     AND CASE WHEN p.is_full THEN true
+         ELSE EXISTS (SELECT 1 FROM app.chat_channel_member m
+                        JOIN app.chat_channel_member o ON o.channel_id = m.channel_id AND o.user_id = p.user_id
+                        JOIN app.chat_channel c ON c.id = m.channel_id AND c.deleted_at IS NULL
+                       WHERE m.user_id = a.user_id AND m.workspace_id = ws)
+           OR EXISTS (SELECT 1 FROM app.account_places(a.user_id, 'project.view') x
+                       WHERE x.place_id IN (SELECT g.place_id FROM guest_place g WHERE g.user_id = p.user_id)) END
+$$;
+REVOKE EXECUTE ON FUNCTION app.agent_chat_pairs(uuid, uuid[], uuid[]) FROM PUBLIC;
+
 -- ------------------------------------------------------------------------------------- what a token reads and writes
 
--- As before, and for a token with the level, but never a direct conversation.
+-- As before, and for a token with the level, but never a direct conversation. Those between a person and an agent are there
+-- for the person in its session and for that agent.
 --
 -- Whoever created the token of an agent of the workspace knows its secret and could read as the agent. A private channel is
 -- there only for those in it, so such a token reads one only while its creator is in it as well. Open ones everybody reads.
@@ -187,6 +256,14 @@ AS $$
   SELECT m.channel_id
     FROM own JOIN app.chat_direct_member m ON m.user_id = own.user_id AND m.workspace_id = own.workspace_id
    WHERE m.shown AND app.acting_token() IS NULL
+  UNION ALL
+  SELECT m.channel_id
+    FROM own JOIN app.chat_with_agent m ON m.user_id = own.user_id AND m.workspace_id = own.workspace_id
+   WHERE m.shown AND app.acting_token() IS NULL
+  UNION ALL
+  SELECT m.channel_id
+    FROM own JOIN app.chat_with_agent m ON m.agent_id = (SELECT app.acting_agent()) AND m.workspace_id = own.workspace_id
+   WHERE m.shown_to_agent
 $$;
 
 -- As before, and for a token with the level. In the channel of a place it needs no more than to reach the place, what its
@@ -213,6 +290,16 @@ AS $$
    CROSS JOIN LATERAL app.direct_chat_people(w.workspace_id, w.others) p (id)
     JOIN app.chat_direct_member m
       ON m.user_id = app.acting_account() AND m.workspace_id = w.workspace_id AND m.other_id = p.id AND m.shown
+  UNION ALL
+  SELECT m.channel_id
+    FROM (SELECT x.workspace_id, array_agg(x.user_id) AS people, array_agg(x.agent_id) AS agents
+            FROM app.chat_with_agent x
+           WHERE (app.acting_token() IS NULL AND x.user_id = app.acting_account() AND x.shown)
+              OR (x.agent_id = app.acting_agent() AND x.shown_to_agent)
+           GROUP BY x.workspace_id) w
+   CROSS JOIN LATERAL app.agent_chat_pairs(w.workspace_id, w.people, w.agents) p
+    JOIN app.chat_with_agent m ON m.workspace_id = w.workspace_id AND m.user_id = p.person_id AND m.agent_id = p.agent_id
+   WHERE app.acting_chat_level(w.workspace_id) = 'write'
 $$;
 
 -- As before, but only in person.
@@ -230,13 +317,28 @@ AS $$
                            WHERE m.channel_id = c.id AND m.user_id = app.acting_account() AND m.manages) END)
 $$;
 
--- As before, also for a token that reads the channel.
+CREATE FUNCTION app.hold_agent_chat(ws uuid, person uuid, of_agent uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM 1 FROM app.workspace_member wm
+    WHERE wm.workspace_id = ws AND wm.user_id IN (person, (SELECT a.user_id FROM app.agent a WHERE a.id = of_agent))
+    ORDER BY wm.user_id FOR KEY SHARE;
+  PERFORM 1 FROM app.agent a WHERE a.id = of_agent FOR SHARE;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.hold_agent_chat(uuid, uuid, uuid) FROM PUBLIC;
+
+-- As before, also for a token that reads the channel. In the conversation of a person and an agent it holds the memberships
+-- of both, of which an agent of the person has none, and the agent, so that whoever deletes that one waits.
 CREATE OR REPLACE FUNCTION app.hold_chat_channel(channel uuid) RETURNS text
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   is_in boolean;
+  talk  app.chat_with_agent;
 BEGIN
   PERFORM 1 FROM app.chat_channel_member m
     WHERE m.channel_id = channel AND m.user_id = app.acting_account()
@@ -246,6 +348,12 @@ BEGIN
     JOIN app.workspace_member wm ON wm.workspace_id = m.workspace_id AND wm.user_id IN (m.user_id, m.other_id)
     WHERE m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
     ORDER BY wm.user_id FOR KEY SHARE OF wm;
+  SELECT m.* INTO talk FROM app.chat_with_agent m
+   WHERE m.channel_id = channel
+     AND ((app.acting_token() IS NULL AND m.user_id = app.acting_account()) OR m.agent_id = app.acting_agent());
+  IF FOUND THEN
+    PERFORM app.hold_agent_chat(talk.workspace_id, talk.user_id, talk.agent_id);
+  END IF;
   IF is_in OR channel IN (SELECT app.writable_chat_channels()) THEN
     PERFORM 1 FROM app.chat_head h WHERE h.channel_id = channel FOR NO KEY UPDATE;
   END IF;
@@ -265,7 +373,17 @@ ALTER POLICY chat_place_state_select ON app.chat_place_state
   USING (user_id = (SELECT app.acting_account()) AND (SELECT app.acting_token()) IS NULL
     AND channel_id IN (SELECT app.readable_chat_channels()));
 
--- As before. For a token nothing is read or hidden, it only tells in which channels its account is.
+ALTER TABLE app.chat_with_agent ENABLE ROW LEVEL SECURITY;
+CREATE POLICY chat_with_agent_select ON app.chat_with_agent FOR SELECT
+  USING (channel_id IN (SELECT app.readable_chat_channels()));
+-- Only functions write.
+REVOKE INSERT, UPDATE, DELETE ON app.chat_with_agent FROM buketz_app;
+-- The other devices of the person follow.
+CREATE TRIGGER chat_with_agent_notify AFTER UPDATE ON app.chat_with_agent
+  FOR EACH ROW WHEN ((OLD.read_position, OLD.hidden_through) IS DISTINCT FROM (NEW.read_position, NEW.hidden_through))
+  EXECUTE FUNCTION app.notify_chat_reads();
+
+-- As before, and the conversations with agents. For a token nothing is read or hidden, it only tells in which channels its account is.
 CREATE OR REPLACE VIEW app.own_chat_channel WITH (security_invoker = true) AS
   SELECT m.channel_id, m.workspace_id, m.user_id, m.manages,
          CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.read_position END AS read_position, m.joined_at, false AS hidden
@@ -281,9 +399,15 @@ CREATE OR REPLACE VIEW app.own_chat_channel WITH (security_invoker = true) AS
   SELECT m.channel_id, m.workspace_id, m.user_id, false, m.read_position, NULL::timestamptz,
          COALESCE(h.last_position <= m.hidden_through, false)
     FROM app.chat_direct_member m JOIN app.chat_head h ON h.channel_id = m.channel_id
-   WHERE m.user_id = app.acting_account();
+   WHERE m.user_id = app.acting_account()
+  UNION ALL
+  -- The policy leaves only those of the actor.
+  SELECT m.channel_id, m.workspace_id, app.acting_account(), false,
+         CASE WHEN (SELECT app.acting_token()) IS NULL THEN m.read_position END, NULL::timestamptz,
+         (SELECT app.acting_token()) IS NULL AND COALESCE(h.last_position <= m.hidden_through, false)
+    FROM app.chat_with_agent m JOIN app.chat_head h ON h.channel_id = m.channel_id;
 
--- The next four as before, but only in person.
+-- The next four as before, but only in person, and in the conversation with an agent as in a direct one.
 CREATE OR REPLACE FUNCTION app.read_chat_channel(channel uuid, through bigint) RETURNS void
   LANGUAGE sql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -293,6 +417,10 @@ AS $$
    WHERE h.channel_id = channel AND m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
      AND channel IN (SELECT app.readable_chat_channels()) AND m.read_position < LEAST(through, h.last_position);
   UPDATE app.chat_direct_member m SET read_position = LEAST(through, h.last_position)
+    FROM app.chat_head h
+   WHERE h.channel_id = channel AND m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
+     AND channel IN (SELECT app.readable_chat_channels()) AND m.read_position < LEAST(through, h.last_position);
+  UPDATE app.chat_with_agent m SET read_position = LEAST(through, h.last_position)
     FROM app.chat_head h
    WHERE h.channel_id = channel AND m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
      AND channel IN (SELECT app.readable_chat_channels()) AND m.read_position < LEAST(through, h.last_position);
@@ -328,6 +456,10 @@ CREATE OR REPLACE FUNCTION app.hide_direct_chat(channel uuid, hide boolean) RETU
   SET search_path = pg_catalog, pg_temp
 AS $$
   UPDATE app.chat_direct_member m SET hidden_through = CASE WHEN hide THEN h.last_position END
+    FROM app.chat_head h
+   WHERE h.channel_id = channel AND m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
+     AND channel IN (SELECT app.readable_chat_channels());
+  UPDATE app.chat_with_agent m SET hidden_through = CASE WHEN hide THEN h.last_position END
     FROM app.chat_head h
    WHERE h.channel_id = channel AND m.channel_id = channel AND m.user_id = app.acting_account() AND app.acting_token() IS NULL
      AND channel IN (SELECT app.readable_chat_channels())
@@ -485,7 +617,32 @@ BEGIN
 END;
 $$;
 
--- As before, but only people: the agents of the workspace in a channel are not among them.
+-- As before, and the person of a conversation with an agent.
+CREATE OR REPLACE FUNCTION app.chat_channel_readers(channel uuid) RETURNS uuid[]
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT COALESCE(array_agg(r.user_id ORDER BY r.user_id), '{}')
+    FROM (SELECT p.user_id
+            FROM (SELECT wm.user_id, c.kind, m.user_id IS NOT NULL AS is_in, m.invited,
+                         EXISTS (SELECT 1 FROM app.role_permission rp WHERE rp.role_id = wm.role_id) AS is_full
+                    FROM app.chat_channel c
+                    JOIN app.workspace_member wm ON wm.workspace_id = c.workspace_id
+                    LEFT JOIN app.chat_channel_member m ON m.channel_id = c.id AND m.user_id = wm.user_id
+                   WHERE c.id = channel) p
+           WHERE (p.kind = 'open' AND p.is_full) OR (p.is_in AND (p.is_full OR p.invited))
+          UNION ALL
+          SELECT a.id FROM app.chat_channel c CROSS JOIN LATERAL app.accounts_with_permission(c.place_id, 'project.view') a (id)
+           WHERE c.id = channel AND c.place_id IS NOT NULL
+          UNION ALL
+          SELECT m.user_id
+            FROM (SELECT d.workspace_id, d.user_id FROM app.chat_direct_member d WHERE d.channel_id = channel AND d.shown
+                  UNION ALL
+                  SELECT g.workspace_id, g.user_id FROM app.chat_with_agent g WHERE g.channel_id = channel AND g.shown) m
+            JOIN app.workspace_member wm ON wm.workspace_id = m.workspace_id AND wm.user_id = m.user_id) r
+$$;
+
+-- As before, but only people: for the agents see app.mentionable_agents_in_chat.
 CREATE OR REPLACE FUNCTION app.mentionable_in_chat(channel uuid) RETURNS SETOF uuid
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -495,12 +652,98 @@ AS $$
    CROSS JOIN LATERAL unnest(app.chat_channel_readers(c.id)) r (id)
     JOIN app.auth_user u ON u.id = r.id AND u.locked_at IS NULL AND NOT u.is_agent
    WHERE c.id = channel AND c.id IN (SELECT app.readable_chat_channels())
-     AND (c.place_id IS NOT NULL OR c.kind = 'direct' OR app.is_full_member(c.workspace_id, app.acting_account())
+     AND (c.place_id IS NOT NULL OR c.kind IN ('direct', 'agent') OR app.is_full_member(c.workspace_id, app.acting_account())
        OR EXISTS (SELECT 1 FROM app.chat_channel_member m WHERE m.channel_id = c.id AND m.user_id = u.id))
 $$;
 
--- As before, for the message of an agent as well, which can mention its own person.
-CREATE OR REPLACE FUNCTION app.set_chat_links(message uuid, kinds text[], targets uuid[], short boolean[], mentioned uuid[])
+-- Whether an agent reads the chat of the workspace, or this channel, with any of its tokens. Asked as each of them, so that
+-- it is the rule of app.readable_chat_channels itself and no second one. Internal, as it tells of any agent.
+CREATE FUNCTION app.agent_reads_chat(of_agent uuid, ws uuid, channel uuid DEFAULT NULL) RETURNS boolean
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  account CONSTANT text := COALESCE(current_setting('buketz.acting_account', true), '');
+  token   CONSTANT text := COALESCE(current_setting('buketz.acting_token', true), '');
+  its     record;
+  reads   boolean := false;
+BEGIN
+  FOR its IN SELECT t.id, t.user_id FROM app.api_token t
+              WHERE t.agent_id = of_agent AND t.chat_level <> 'none' AND app.token_is_live(t.revoked_at, t.expires_at)
+  LOOP
+    PERFORM set_config('buketz.acting_account', its.user_id::text, true), set_config('buketz.acting_token', its.id::text, true);
+    reads := CASE WHEN channel IS NULL THEN app.acting_chat_level(ws) <> 'none'
+                  ELSE channel IN (SELECT app.readable_chat_channels()) END;
+    EXIT WHEN reads;
+  END LOOP;
+  -- An error ends the statement, and with it what was set here.
+  PERFORM set_config('buketz.acting_account', account, true), set_config('buketz.acting_token', token, true);
+  RETURN reads;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.agent_reads_chat(uuid, uuid, uuid) FROM PUBLIC;
+
+-- The agents that the actor can mention in the channel, or only these: its own, for an agent the others of its person, and
+-- those of the workspace, as far as they read the channel.
+-- shortcut: each agent is asked in turn, 200 with a token take half a second. Look only at those found by name when it is slow.
+CREATE FUNCTION app.mentionable_agents_in_chat(channel uuid, among uuid[] DEFAULT NULL)
+  RETURNS TABLE (agent_id uuid, name text, of_workspace boolean)
+  LANGUAGE sql STABLE SECURITY DEFINER ROWS 20
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.id, a.name, a.workspace_id IS NOT NULL
+    FROM app.chat_channel c
+    JOIN app.agent a ON a.deleted_at IS NULL
+         AND (a.workspace_id = c.workspace_id OR (a.workspace_id IS NULL AND a.user_id = app.acting_account()))
+   WHERE c.id = channel AND c.id IN (SELECT app.readable_chat_channels())
+     AND (among IS NULL OR a.id = ANY (among)) AND a.id IS DISTINCT FROM app.acting_agent()
+     AND app.agent_reads_chat(a.id, c.workspace_id, c.id)
+$$;
+
+-- The agents that a message mentions, beside app.chat_message_mention.
+CREATE TABLE app.chat_mentioned_agent (
+  message_id uuid NOT NULL REFERENCES app.chat_message (id) ON DELETE CASCADE,
+  agent_id   uuid NOT NULL REFERENCES app.agent (id) ON DELETE CASCADE,
+  -- That of the message, for the policy.
+  channel_id uuid NOT NULL,
+  PRIMARY KEY (message_id, agent_id)
+);
+CREATE INDEX chat_mentioned_agent_agent_idx ON app.chat_mentioned_agent (agent_id, channel_id);
+ALTER TABLE app.chat_mentioned_agent ENABLE ROW LEVEL SECURITY;
+CREATE POLICY chat_mentioned_agent_select ON app.chat_mentioned_agent FOR SELECT
+  USING (channel_id IN (SELECT app.readable_chat_channels()));
+-- Only the functions below write.
+REVOKE INSERT, UPDATE, DELETE ON app.chat_mentioned_agent FROM buketz_app;
+
+-- As app.change_chat_message does for the mentions of people.
+CREATE FUNCTION app.forget_mentioned_agents() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  DELETE FROM app.chat_mentioned_agent x WHERE x.message_id = NEW.id;
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.forget_mentioned_agents() FROM PUBLIC;
+CREATE TRIGGER chat_message_mentioned_agents AFTER UPDATE OF body ON app.chat_message
+  FOR EACH ROW WHEN (OLD.body IS NOT NULL AND NEW.body IS NULL) EXECUTE FUNCTION app.forget_mentioned_agents();
+
+-- The present name of an agent, for a channel where it is mentioned. Whoever reads that learns nothing else of the agent.
+CREATE FUNCTION app.mentioned_agent_name(of_agent uuid, channel uuid) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.name FROM app.agent a
+   WHERE a.id = of_agent
+     AND EXISTS (SELECT 1 FROM app.chat_mentioned_agent x WHERE x.agent_id = of_agent AND x.channel_id = channel)
+$$;
+
+-- As before, for the message of an agent as well, which can mention its own person, and with the agents it mentions.
+DROP FUNCTION app.set_chat_links(uuid, text[], uuid[], boolean[], uuid[]);
+CREATE FUNCTION app.set_chat_links(
+  message uuid, kinds text[], targets uuid[], short boolean[], mentioned uuid[], mentioned_agents uuid[] DEFAULT '{}'
+)
   RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -509,7 +752,9 @@ DECLARE
   channel CONSTANT uuid := (SELECT m.channel_id FROM app.chat_message m WHERE m.id = message);
   written app.chat_message;
   people  uuid[];
+  agents  uuid[];
   added   uuid[];
+  added_agents uuid[];
 BEGIN
   IF app.hold_chat_channel(channel) = 'open' THEN
     SELECT m.* INTO written FROM app.chat_message m
@@ -539,7 +784,18 @@ BEGIN
       RETURNING user_id
   )
   SELECT array_agg(f.user_id) INTO added FROM fresh f;
-  IF added IS NULL THEN
+
+  agents := CASE WHEN cardinality(mentioned_agents) = 0 THEN '{}' ELSE ARRAY(
+    SELECT a.agent_id FROM app.mentionable_agents_in_chat(channel, mentioned_agents) a ORDER BY a.agent_id) END;
+  DELETE FROM app.chat_mentioned_agent x WHERE x.message_id = message AND x.agent_id <> ALL (agents);
+  WITH fresh AS (
+    INSERT INTO app.chat_mentioned_agent AS x (message_id, agent_id, channel_id)
+      SELECT message, a.id, channel FROM unnest(agents) a (id)
+      ON CONFLICT DO NOTHING
+      RETURNING x.agent_id
+  )
+  SELECT array_agg(f.agent_id) INTO added_agents FROM fresh f;
+  IF added IS NULL AND added_agents IS NULL THEN
     RETURN;
   END IF;
 
@@ -557,6 +813,9 @@ BEGIN
   INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id, read_position)
     SELECT COALESCE(written.thread_id, message), a.id, channel, COALESCE(written.thread_position, 1) - 1
       FROM unnest(added) a (id)
+    ON CONFLICT DO NOTHING;
+  INSERT INTO app.chat_thread_agent (thread_id, agent_id, channel_id)
+    SELECT COALESCE(written.thread_id, message), a.id, channel FROM unnest(added_agents) a (id)
     ON CONFLICT DO NOTHING;
 END;
 $$;
@@ -751,5 +1010,270 @@ BEGIN
                                COALESCE(part.channels, '{}'), '{}');
   END LOOP;
   RETURN NULL;
+END;
+$$;
+
+-- ------------------------------------------------------------------------------------- opening a conversation with an agent
+
+-- The agents that the acting person can write to in the workspace. reachable: whether any of its tokens reads the chat there
+-- now. Without one it still finds the messages once it has.
+CREATE FUNCTION app.agents_to_write_to(ws uuid) RETURNS TABLE (agent_id uuid, name text, of_workspace boolean, reachable boolean)
+  LANGUAGE sql STABLE SECURITY DEFINER ROWS 20
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.id, a.name, a.workspace_id IS NOT NULL, app.agent_reads_chat(a.id, ws)
+    FROM app.agent_chat_pairs(ws, ARRAY[app.acting_account()], NULL) p JOIN app.agent a ON a.id = p.agent_id
+   WHERE app.acting_token() IS NULL
+$$;
+
+-- The agent of a conversation, for its person in its session. It keeps its name once it is deleted.
+CREATE FUNCTION app.agent_of_chat(channel uuid) RETURNS json
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT json_build_object(
+           'id', a.id, 'name', a.name, 'deleted', a.deleted_at IS NOT NULL, 'workspaceAgent', a.workspace_id IS NOT NULL,
+           'reachable', app.agent_reads_chat(a.id, m.workspace_id))
+    FROM app.chat_with_agent m JOIN app.agent a ON a.id = m.agent_id
+   WHERE m.channel_id = channel AND m.user_id = app.acting_account() AND m.shown AND app.acting_token() IS NULL
+$$;
+-- Its name alone.
+CREATE FUNCTION app.agent_chat_name(channel uuid) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.name FROM app.chat_with_agent m JOIN app.agent a ON a.id = m.agent_id
+   WHERE m.channel_id = channel AND m.user_id = app.acting_account() AND m.shown AND app.acting_token() IS NULL
+$$;
+
+-- As app.show_direct_chat, for one of the two or both. No entry tells an agent of it. Internal.
+CREATE FUNCTION app.show_agent_chat(channel uuid, to_person boolean, to_agent boolean) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  UPDATE app.chat_with_agent m SET shown_to_agent = true WHERE m.channel_id = channel AND to_agent AND NOT m.shown_to_agent;
+  WITH told AS (
+    UPDATE app.chat_with_agent m SET shown = true WHERE m.channel_id = channel AND to_person AND NOT m.shown
+    RETURNING m.workspace_id, m.user_id
+  )
+  SELECT app.append_chat_access(t.workspace_id, 'access_gained', ARRAY[channel], ARRAY[t.user_id]) FROM told t
+$$;
+REVOKE EXECUTE ON FUNCTION app.show_agent_chat(uuid, boolean, boolean) FROM PUBLIC;
+
+-- The conversation of the acting person with an agent, a new one when there is none, as app.open_direct_chat. An agent names
+-- itself and begins one only with whoever answers for it: its person, or who looks after an agent of the workspace. Null when
+-- the two cannot write to each other and the actor reads none with it already, whatever the reason.
+CREATE FUNCTION app.open_agent_chat(ws uuid, of_agent uuid) RETURNS uuid
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  in_person CONSTANT boolean := app.acting_token() IS NULL;
+  person    uuid := app.acting_account();
+  channel   uuid;
+BEGIN
+  IF NOT in_person THEN
+    SELECT CASE WHEN a.workspace_id IS NULL THEN a.user_id ELSE a.responsible_id END INTO person
+      FROM app.agent a WHERE a.id = of_agent AND a.id = app.acting_agent();
+    IF person IS NULL OR app.acting_chat_level(ws) <> 'write' THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+  SELECT m.channel_id INTO channel FROM app.chat_with_agent m
+   WHERE m.user_id = person AND m.workspace_id = ws AND m.agent_id = of_agent
+     AND m.channel_id IN (SELECT app.readable_chat_channels());
+  IF FOUND THEN
+    RETURN channel;
+  END IF;
+  -- Before anything is locked: nobody holds up an agent that it does not know.
+  IF NOT EXISTS (SELECT 1 FROM app.agent_chat_pairs(ws, ARRAY[person], ARRAY[of_agent])) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM app.hold_agent_chat(ws, person, of_agent);
+  IF NOT EXISTS (SELECT 1 FROM app.agent_chat_pairs(ws, ARRAY[person], ARRAY[of_agent])) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('agent-chat:' || ws || ' ' || person || ' ' || of_agent, 0));
+  -- A statement of its own sees what the other one did who held it before.
+  SELECT m.channel_id INTO channel FROM app.chat_with_agent m
+   WHERE m.user_id = person AND m.workspace_id = ws AND m.agent_id = of_agent;
+  IF NOT FOUND THEN
+    INSERT INTO app.chat_channel (workspace_id, kind) VALUES (ws, 'agent') RETURNING id INTO channel;
+    INSERT INTO app.chat_with_agent (channel_id, workspace_id, user_id, agent_id) VALUES (channel, ws, person, of_agent);
+  END IF;
+  PERFORM app.show_agent_chat(channel, in_person, NOT in_person);
+  RETURN channel;
+END;
+$$;
+
+-- With the first message the other one learns of the conversation.
+CREATE FUNCTION app.begin_agent_chat() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM app.show_agent_chat(NEW.channel_id, true, true);
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.begin_agent_chat() FROM PUBLIC;
+CREATE TRIGGER chat_head_first_message_agent AFTER UPDATE OF last_position ON app.chat_head
+  FOR EACH ROW WHEN (OLD.last_position = 0 AND NEW.last_position > 0) EXECUTE FUNCTION app.begin_agent_chat();
+
+-- ------------------------------------------------------------------------------------- what becomes of the two
+
+-- As before, and the conversations with agents, by the account of the person or of an agent of the workspace.
+CREATE OR REPLACE FUNCTION app.lock_chat_channels_of(accounts uuid[], ws uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM 1 FROM app.chat_channel c
+    WHERE c.id IN (SELECT m.channel_id FROM app.chat_channel_member m
+                    WHERE m.user_id = ANY (accounts) AND (ws IS NULL OR m.workspace_id = ws)
+                   UNION ALL
+                   SELECT m.channel_id FROM app.chat_direct_member m
+                    WHERE m.user_id = ANY (accounts) AND (ws IS NULL OR m.workspace_id = ws)
+                   UNION ALL
+                   SELECT m.channel_id FROM app.chat_with_agent m
+                    WHERE m.user_id = ANY (accounts) AND (ws IS NULL OR m.workspace_id = ws)
+                   UNION ALL
+                   SELECT m.channel_id FROM app.agent a JOIN app.chat_with_agent m ON m.agent_id = a.id
+                    WHERE a.user_id = ANY (accounts) AND a.workspace_id IS NOT NULL AND (ws IS NULL OR m.workspace_id = ws))
+    ORDER BY c.id FOR NO KEY UPDATE;
+END;
+$$;
+
+-- As before, and those with agents in the same way. An agent of the workspace is followed here by its account.
+CREATE OR REPLACE FUNCTION app.tell_direct_chats(ws uuid, account uuid) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT app.append_changes(ws, NULL, 'chat_channel_member', 'upsert', ARRAY(
+    SELECT m.channel_id FROM app.chat_direct_member m WHERE m.user_id = account AND m.workspace_id = ws
+    UNION ALL
+    SELECT m.channel_id FROM app.chat_with_agent m WHERE m.user_id = account AND m.workspace_id = ws
+    UNION ALL
+    SELECT m.channel_id FROM app.agent a JOIN app.chat_with_agent m ON m.agent_id = a.id
+     WHERE a.user_id = account AND a.workspace_id = ws
+     ORDER BY 1), '{}')
+$$;
+
+-- As before, and with an agent of the workspace, where only the person can be the guest who counts.
+CREATE OR REPLACE FUNCTION app.follow_access_in_direct_chats() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  -- Nearly every change.
+  IF NOT EXISTS (SELECT 1 FROM added a WHERE a.account_id IS NOT NULL) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM app.append_changes(t.workspace_id, NULL, 'chat_channel_member', 'upsert', t.channels, '{}')
+     FROM (SELECT m.workspace_id, array_agg(DISTINCT m.channel_id ORDER BY m.channel_id) AS channels
+             FROM added a
+             LEFT JOIN app.chat_channel c ON a.object_type = 'chat_channel' AND c.id = a.object_id
+            CROSS JOIN LATERAL (
+              SELECT d.channel_id, d.workspace_id, ARRAY[d.user_id, d.other_id] AS people FROM app.chat_direct_member d
+               WHERE d.user_id = a.account_id
+              UNION ALL
+              SELECT g.channel_id, g.workspace_id, ARRAY[g.user_id] FROM app.chat_with_agent g
+               WHERE g.user_id = a.account_id
+              UNION ALL
+              SELECT g.channel_id, g.workspace_id, ARRAY[g.user_id]
+                FROM app.agent x JOIN app.chat_with_agent g ON g.agent_id = x.id
+               WHERE x.user_id = a.account_id AND x.workspace_id IS NOT NULL) m
+            WHERE m.workspace_id = a.workspace_id
+              AND a.kind IN ('access_gained', 'access_lost') AND a.object_type <> 'workspace'
+              AND COALESCE(c.kind NOT IN ('direct', 'agent'), true)
+              AND (c.is_general OR EXISTS (
+                SELECT 1 FROM app.workspace_member wm
+                 WHERE wm.workspace_id = m.workspace_id AND wm.user_id = ANY (m.people)
+                   AND NOT EXISTS (SELECT 1 FROM app.role_permission rp WHERE rp.role_id = wm.role_id)))
+            GROUP BY m.workspace_id) t;
+  RETURN NULL;
+END;
+$$;
+
+-- An agent that is deleted or gets or loses a token for the chat: its people see at once whether it can be written to and
+-- whether it reads. At the end of the transaction, which locks more after them. That a token expires nobody tells.
+CREATE FUNCTION app.follow_agent_in_chats() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  its CONSTANT uuid := to_jsonb(NEW) ->> TG_ARGV[0];
+BEGIN
+  PERFORM app.append_changes(t.workspace_id, NULL, 'chat_channel_member', 'upsert', t.channels, '{}')
+     FROM (SELECT m.workspace_id, array_agg(m.channel_id ORDER BY m.channel_id) AS channels
+             FROM app.chat_with_agent m WHERE m.agent_id = its GROUP BY m.workspace_id ORDER BY m.workspace_id) t;
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.follow_agent_in_chats() FROM PUBLIC;
+CREATE CONSTRAINT TRIGGER agent_chats AFTER UPDATE OF deleted_at ON app.agent
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
+  EXECUTE FUNCTION app.follow_agent_in_chats('id');
+CREATE CONSTRAINT TRIGGER api_token_chats_added AFTER INSERT ON app.api_token
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (NEW.chat_level <> 'none') EXECUTE FUNCTION app.follow_agent_in_chats('agent_id');
+CREATE CONSTRAINT TRIGGER api_token_chats_changed AFTER UPDATE ON app.api_token
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN ((OLD.chat_level <> 'none' OR NEW.chat_level <> 'none')
+    AND (OLD.chat_level, OLD.revoked_at, OLD.expires_at, OLD.workspace_ids)
+        IS DISTINCT FROM (NEW.chat_level, NEW.revoked_at, NEW.expires_at, NEW.workspace_ids))
+  EXECUTE FUNCTION app.follow_agent_in_chats('agent_id');
+
+-- ------------------------------------------------------------------------------------- the end
+
+-- As before, and the conversations of a deleted account with agents that read nothing any more: its own, and deleted ones.
+CREATE OR REPLACE FUNCTION app.abandoned_direct_chats() RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER ROWS 10
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT m.channel_id
+    FROM app.auth_user u
+    JOIN app.chat_direct_member m ON m.user_id = u.id AND m.user_id < m.other_id
+    JOIN app.auth_user o ON o.id = m.other_id AND o.deleted_at IS NOT NULL
+   WHERE u.deleted_at IS NOT NULL
+  UNION ALL
+  SELECT m.channel_id
+    FROM app.auth_user u
+    JOIN app.chat_with_agent m ON m.user_id = u.id
+    JOIN app.agent a ON a.id = m.agent_id AND (a.workspace_id IS NULL OR a.deleted_at IS NOT NULL)
+   WHERE u.deleted_at IS NOT NULL
+$$;
+
+-- As before, and an abandoned conversation with an agent.
+CREATE OR REPLACE FUNCTION app.purge_chat_channel(channel uuid) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.chat_channel;
+BEGIN
+  PERFORM app.only_for_worker();
+  -- Before the audit log, as everywhere.
+  PERFORM 1 FROM app.workspace w
+    WHERE w.id = (SELECT c.workspace_id FROM app.chat_channel c WHERE c.id = channel) FOR KEY SHARE;
+  SELECT c.* INTO target FROM app.chat_channel c
+   WHERE c.id = channel
+     AND CASE WHEN c.kind IN ('direct', 'agent') THEN c.id IN (SELECT app.abandoned_direct_chats())
+              ELSE c.deleted_at IS NOT NULL
+                AND (c.purge_started_at IS NOT NULL OR app.trash_until(c.workspace_id, c.deleted_at) <= now()) END
+     FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  IF target.purge_started_at IS NULL THEN
+    UPDATE app.chat_channel c SET purge_started_at = now() WHERE c.id = channel;
+    RETURN true;
+  END IF;
+  IF app.purge_rows(ARRAY[['chat_message', 'x.channel_id = ANY ($1)']], ARRAY[channel], 2000) THEN
+    RETURN true;
+  END IF;
+  DELETE FROM app.chat_channel c WHERE c.id = channel;
+  RETURN false;
 END;
 $$;

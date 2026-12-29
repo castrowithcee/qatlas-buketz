@@ -1,7 +1,7 @@
 import type { Root } from "mdast";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import type { Processor } from "unified";
-import { mentionedAccount } from "@/lib/notifications/rules";
+import { mentionedAccount, mentionedAgent } from "@/lib/notifications/rules";
 import type { LinkPreviewCard } from "@/lib/link-previews";
 import type { TargetTitle } from "@/lib/pages/content-titles";
 // Not from the index, which brings code of the server along.
@@ -70,7 +70,9 @@ function render(
       },
     ],
     urlTransform: (url, key) =>
-      key === "href" && mentionedAccount(url) ? url : defaultUrlTransform(url),
+      key === "href" && (mentionedAccount(url) ?? mentionedAgent(url))
+        ? url
+        : defaultUrlTransform(url),
     components: {
       a: ({ href, title, children, node }) => {
         // Only showFormats, showShortIds and prepare set these, a source cannot.
@@ -89,6 +91,8 @@ function render(
             </a>
           );
         }
+        // No address that leads anywhere.
+        if (href && mentionedAgent(href)) return <>{children}</>;
         const account = href ? mentionedAccount(href) : null;
         if (!account) {
           return (
