@@ -49,7 +49,10 @@ export function ChatStart({
     <>
       <ChatHead title="Chat" />
       {status === "ready" && open.length === 0 && (
-        <div className={`${CHAT_CONTENT} overflow-y-auto p-4 md:p-6`}>
+        // A phone has the list in its place, which says the same.
+        <div
+          className={`${CHAT_CONTENT} overflow-y-auto p-4 max-md:hidden md:p-6`}
+        >
           <EmptyState title="Noch keine Channels">
             Sobald dich jemand in einen Channel einlädt, steht er hier.
           </EmptyState>

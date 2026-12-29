@@ -134,11 +134,12 @@ describe("QuickSearch", () => {
     expect(followed).toEqual(["/workspaces/w/projekte/p/aufgaben/1"]);
   });
 
-  it("has people first, whom Enter opens at the first common place", async () => {
+  it("has people first to whom one can write, and Enter opens the conversation", async () => {
     const onClose = await show();
     expect(asked[0]!.url.searchParams.get("people")).toBeNull();
     await type("ann");
     expect(asked[1]!.url.searchParams.get("people")).toBe("true");
+    expect(asked[1]!.url.searchParams.get("writableOnly")).toBe("true");
     const person = {
       id: "a",
       name: "Anna",
@@ -162,6 +163,7 @@ describe("QuickSearch", () => {
     );
     expect(options()).toHaveLength(3);
     expect(selected()).toContain("Umzug und Handbuch");
+    expect(selected()).toContain("Nachricht schreiben");
     expect(
       screen.getByRole("link", { name: "Alle 6 Treffer und Filter" }),
     ).toBeTruthy();
@@ -169,10 +171,30 @@ describe("QuickSearch", () => {
     // A click beside the links does the same.
     fireEvent.click(options()[1]!);
     expect(followed).toEqual([
-      "/workspaces/w/projekte/p1",
-      "/workspaces/x/projekte/p1",
+      "/workspaces/w/chat/mit/a",
+      "/workspaces/x/chat/mit/a",
     ]);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells in which workspace somebody would be written to", async () => {
+    render(<QuickSearch withWorkspace onClose={vi.fn()} />);
+    await wait(0);
+    await type("ann");
+    const person = {
+      ...{ id: "a", name: "Anna", email: null, external: false, groups: [] },
+      ...{ role: "Mitglied", places: [], placeCount: 0, managed: true },
+      workspace: { id: "w", name: "Werk" },
+    };
+    const people = {
+      data: [person, { ...person, workspace: { id: "x", name: "Verein" } }],
+      count: { count: 2, more: false },
+    };
+    await asked[1]!.answer(found([], 0, people));
+    expect(options().map(({ textContent }) => textContent)).toEqual([
+      expect.stringContaining("Nachricht schreibenWerk"),
+      expect.stringContaining("Nachricht schreibenVerein"),
+    ]);
   });
 
   it("shows what changed last, and titles with HTML as text", async () => {

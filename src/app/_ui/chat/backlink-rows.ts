@@ -36,7 +36,10 @@ export function toBacklinkRows(
       href: message.threadId
         ? chatThreadPath(workspaceId, channel.id, message.threadId, id)
         : chatMessagePath(workspaceId, channel.id, id),
-      channel: { name: channel.name, isPrivate: channel.kind === "private" },
+      channel: {
+        name: channel.name,
+        isPrivate: channel.kind === "private" || channel.kind === "direct",
+      },
       person: actorLabel(message.author),
       at: message.createdAt,
       moment: momentOf(message.createdAt, today),

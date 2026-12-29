@@ -89,6 +89,7 @@ describe("the statement that finds people", () => {
     { kind: "app_eyes", appId: id(8) },
     { kind: "handover", workspaceId },
     { kind: "chat_channel", workspaceId, channelId: id(8) },
+    { kind: "chat_direct", workspaceId },
     { kind: "inspection", workspaceId },
   ];
   beforeEach(() => {
@@ -117,7 +118,7 @@ describe("the statement that finds people", () => {
         { limit: 5, text: "an", byName: true as const, after },
       ]) {
         const found = await findPeople({ accountId: me }, scope, query);
-        expect(found).toEqual(NO_PEOPLE);
+        expect(found).toMatchObject(NO_PEOPLE);
       }
       expect(asked.filter(({ text }) => text.startsWith("WITH"))).toHaveLength(
         4,
@@ -125,6 +126,34 @@ describe("the statement that finds people", () => {
       expectComplete();
     },
   );
+
+  it("finds nobody to write to for a token, and knows itself who came last", async () => {
+    const scope = { kind: "chat_direct", workspaceId } as const;
+    const token = { accountId: me, tokenId: id(9) };
+    expect(await findPeople(token, scope, { limit: 5 })).toBeNull();
+    expect(asked.some(({ text }) => text.startsWith("WITH"))).toBe(false);
+    const recent = [id(2)];
+    // Those of the browser, who were chosen for anything, count only for a further page.
+    const first = await findPeople({ accountId: me }, scope, {
+      limit: 5,
+      recent,
+    });
+    expect(first!.recent).not.toEqual(recent);
+    const after = { rank: 1, name: "a", id: id(1) };
+    const next = { limit: 5, recent, after };
+    const second = await findPeople({ accountId: me }, scope, next);
+    expect(second).not.toHaveProperty("recent");
+    expect(asked.at(-1)!.values).toContainEqual(recent);
+  });
+
+  it("knows short forms of names only where somebody is to be written to", async () => {
+    for (const scope of scopes) {
+      await findPeople({ accountId: me }, scope, { limit: 5, text: "anbe" });
+      expect(asked.at(-1)!.text.includes("in_order"), scope.kind).toBe(
+        scope.kind === "chat_direct",
+      );
+    }
+  });
 
   it("takes a whole address from whoever does not see the others", async () => {
     totp.confirmed = false;

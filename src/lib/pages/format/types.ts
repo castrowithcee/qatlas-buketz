@@ -2,20 +2,32 @@
 
 /**
  * Goes up with every new type and attribute. 2 has added `board`, 3 `app`, 4 `form` and `button`,
- * 5 the callout kind `success` and its `color`.
+ * 5 the callout kind `success` and its `color`, 6 eleven colours of the palette.
  */
-export const FORMAT_VERSION = 5;
+export const FORMAT_VERSION = 6;
 
+/** In the order of the hues, as a menu shows them. */
 export const PALETTE = [
   "gray",
   "brown",
-  "orange",
-  "yellow",
-  "green",
-  "blue",
-  "purple",
-  "pink",
   "red",
+  "coral",
+  "orange",
+  "amber",
+  "yellow",
+  "lime",
+  "green",
+  "mint",
+  "teal",
+  "cyan",
+  "sky",
+  "blue",
+  "indigo",
+  "violet",
+  "purple",
+  "magenta",
+  "pink",
+  "rose",
 ] as const;
 export type PaletteColor = (typeof PALETTE)[number];
 

@@ -72,17 +72,17 @@ for (const { screen, size } of SCREENS) {
 
     await icon.click();
     await page.getByRole("menuitem", { name: "Andere Farbe" }).click();
-    await page.getByRole("menuitemradio", { name: "Violett" }).click();
-    await expect(first).toHaveAttribute("data-tone", "purple");
+    await page.getByRole("menuitemradio", { name: "Himmelblau" }).click();
+    await expect(first).toHaveAttribute("data-tone", "sky");
 
     await expect(saveMark(page)).toBeAttached();
     await expect
       .poll(markdown)
-      .toMatch(/:::callout\{#\w+ kind="danger" color="purple"\}\nText 0\n:::/);
+      .toMatch(/:::callout\{#\w+ kind="danger" color="sky"\}\nText 0\n:::/);
 
     await reload(page);
     await expect(callouts).toHaveCount(KINDS.length);
-    await expect(first).toHaveAttribute("data-tone", "purple");
+    await expect(first).toHaveAttribute("data-tone", "sky");
 
     await icon.click();
     await page.getByRole("menuitem", { name: "Löschen" }).click();

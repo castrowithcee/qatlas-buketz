@@ -477,7 +477,11 @@ export function ConversationView({
   return (
     <section
       ref={area}
-      aria-label={threadId ? "Antworten" : `Channel ${channel.name}`}
+      aria-label={
+        threadId
+          ? "Antworten"
+          : `${channel.person ? "Unterhaltung mit" : "Channel"} ${channel.name}`
+      }
       // A link in the text of a message that leads to something here, as any other in the app.
       onClick={(event) => {
         const link = (event.target as Element).closest(
@@ -506,7 +510,7 @@ export function ConversationView({
             label={
               threadId
                 ? "Antworten im Thread"
-                : `Nachrichten in ${channel.name}`
+                : `Nachrichten ${channel.person ? "mit" : "in"} ${channel.name}`
             }
             kept={[editing, choosing?.message.id ?? null]}
             isFromTop={threadId !== null}
@@ -749,6 +753,12 @@ function ClosedChannel({
           {channel.place
             ? `${channel.place.kind === "project" ? "Das Projekt" : "Der Teamspace"} ist archiviert. Hier schreibt niemand mehr.`
             : "Dieser Channel ist archiviert. Hier schreibt niemand mehr."}
+        </p>
+      ) : channel.person ? (
+        <p className="text-muted text-sm">
+          {channel.person.deleted
+            ? "Dieses Konto gibt es nicht mehr. Du kannst die Unterhaltung weiter lesen."
+            : "Du kannst dieser Person gerade nicht schreiben."}
         </p>
       ) : channel.place ? (
         <p className="text-muted text-sm">

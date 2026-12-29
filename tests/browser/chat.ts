@@ -68,4 +68,4 @@ COMMIT;`);
 export const field = (page: Page) =>
   page.getByRole("textbox", { name: /^Nachricht an/ });
 export const log = (page: Page) =>
-  page.getByRole("log", { name: /^Nachrichten in/ });
+  page.getByRole("log", { name: /^Nachrichten (in|mit)/ });
