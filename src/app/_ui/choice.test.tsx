@@ -24,7 +24,8 @@ describe("choice", () => {
         />
       </>,
     );
-    expect(html).toContain('<select class="');
+    expect(html).toContain('<select name="art"');
+    expect(html).not.toContain("combobox");
     expect(html).toContain('<option value="b" selected="">B</option>');
     expect(html).toMatch(/type="checkbox"[^>]*name="done"[^>]*checked=""/);
     expect(html).toMatch(
@@ -39,7 +40,7 @@ describe("choice", () => {
         <CheckButton checked aria-label="Erledigt" />
       </>,
     );
-    expect(html).toContain('<span class="sr-only">Rolle</span>');
+    expect(html).toMatch(/<select[^>]*aria-label="Rolle"/);
     expect(html).toMatch(/type="submit" role="checkbox" aria-checked="true"/);
   });
 });

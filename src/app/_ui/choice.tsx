@@ -2,42 +2,11 @@ import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
-  SelectHTMLAttributes,
 } from "react";
 import { StatusSign } from "./status";
 
-/** Look of text inputs, textareas and selects. */
-export const controlClass =
-  "border-control bg-bg text-fg min-h-9 w-full min-w-0 rounded-control border px-[0.6875rem] py-1 text-sm pointer-coarse:min-h-11";
-
-/** Native select. `empty` is the label of the option that stands for no value. */
-export function Select({
-  label,
-  options,
-  empty,
-  hideLabel,
-  ...select
-}: {
-  label: string;
-  options: { id: string; name: string }[];
-  empty?: string;
-  /** For a select in a row whose context already says what it chooses. */
-  hideLabel?: boolean;
-} & SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
-      <select className={controlClass} {...select}>
-        {empty !== undefined && <option value="">{empty}</option>}
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
+export { controlClass } from "./control-class";
+export { Select } from "./select";
 
 /** The sign of a switch, inside the element with `role="switch"`. */
 export function SwitchMark({ on }: { on: boolean }) {

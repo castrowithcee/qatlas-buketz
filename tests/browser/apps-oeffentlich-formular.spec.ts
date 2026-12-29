@@ -9,6 +9,7 @@ import {
   THANKS,
 } from "./apps";
 import { expect, goTo, hydrated, reload, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 const FULL = "Heute nimmt dieses Formular nichts mehr an.";
 
@@ -108,12 +109,14 @@ for (const width of [1280, 375]) {
     const sheet = page.getByRole("dialog", {
       name: "Ohne Konto erfasste Einträge löschen",
     });
-    await sheet
-      .getByRole("combobox", { name: "App" })
-      .selectOption({ label: "Weinprobe" });
-    await sheet
-      .getByRole("combobox", { name: "Zeitraum" })
-      .selectOption({ label: "Letzte Stunde" });
+    await chooseOption(
+      sheet.getByRole("combobox", { name: "App" }),
+      "Weinprobe",
+    );
+    await chooseOption(
+      sheet.getByRole("combobox", { name: "Zeitraum" }),
+      "Letzte Stunde",
+    );
     await expect(sheet).toContainText("2 Einträge kommen in den Papierkorb.");
     await sheet.getByRole("button", { name: "2 Einträge löschen" }).click();
     await expect(sheet).toContainText("2 Einträge liegen jetzt im Papierkorb.");

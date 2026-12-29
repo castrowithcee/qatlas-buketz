@@ -5,7 +5,7 @@ import type { NumberFormat } from "@/lib/bases/fields";
 import type { FormulaType } from "@/lib/formulas";
 import { Button } from "../button";
 import { Chip } from "../chip";
-import { controlClass, Segmented } from "../choice";
+import { Segmented, Select } from "../choice";
 import { Icon } from "../icons";
 import { Announce } from "./announce";
 import { typeLabel, type Outcome } from "./result";
@@ -52,21 +52,21 @@ export function ResultView({
   const text = status === "value" ? outcome.text : MESSAGES[status];
   return (
     <div className="bg-raise rounded-box grid gap-3 px-4 py-3.5 text-sm">
-      <label className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className="text-muted">Ergebnis für</span>
-        <select
-          className={`${controlClass} w-auto flex-1 basis-32`}
-          value={entryId ?? ""}
-          onChange={(event) => onEntry(event.target.value)}
-        >
-          {entries.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.name}
-            </option>
-          ))}
-          {entries.length === 0 && <option value="">Noch kein Eintrag</option>}
-        </select>
-      </label>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span aria-hidden="true" className="text-muted">
+          Ergebnis für
+        </span>
+        <div className="min-w-0 flex-1 basis-32">
+          <Select
+            label="Ergebnis für"
+            hideLabel
+            options={entries}
+            empty={entries.length === 0 ? "Noch kein Eintrag" : undefined}
+            value={entryId ?? ""}
+            onChange={(event) => onEntry(event.target.value)}
+          />
+        </div>
+      </div>
       <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
         {status === "value" && text !== "" ? (
           // Not read at each character, see below.

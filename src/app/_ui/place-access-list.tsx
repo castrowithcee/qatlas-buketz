@@ -310,12 +310,13 @@ function RoleForm({
           state={save.sending ? "saving" : save.state}
         />
         <span className="w-[9.25rem] max-md:w-[7.75rem]">
-          <select
+          <Select
             ref={select}
             name="roleId"
-            aria-label={`Rolle von ${entry.name}`}
+            label={`Rolle von ${entry.name}`}
+            hideLabel
+            options={entry.roles}
             value={save.value}
-            className={controlClass}
             onChange={({ target }) => {
               const [before, next] = [save.confirmed, target.value].map((id) =>
                 entry.roles.find((r) => r.id === id),
@@ -323,13 +324,7 @@ function RoleForm({
               if (takesPermissions(before, next)) setAsked(target.value);
               else store(target.value);
             }}
-          >
-            {entry.roles.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+          />
         </span>
         <NoScriptSubmit />
       </span>

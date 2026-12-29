@@ -1,17 +1,12 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppBlock, AppPage } from "@/lib/apps/format";
 import { NAME, ORDERS } from "../apps/test-app";
 import { BLOCK_KINDS } from "./kinds";
 import { options, WINES } from "./test-draft";
+import { selectOf } from "@/app/_ui/select-test";
 
 const found = vi.hoisted(() => ({ entries: vi.fn() }));
 vi.mock(
@@ -142,7 +137,7 @@ describe("the settings of a form", () => {
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Name ist Pflicht" }));
     fireEvent.change(
-      screen.getByRole("combobox", { name: "Vorgabe hinzufügen" }),
+      selectOf(screen.getByRole("combobox", { name: "Vorgabe hinzufügen" })),
       { target: { value: table.fields[1]!.id } },
     );
     fireEvent.change(screen.getByRole("textbox", { name: "Weingut" }), {
@@ -199,16 +194,14 @@ describe("the settings of a button without a chosen entry", () => {
       <Settings start={button} of={today} {...{ rules, entries, tables }} />,
     );
   const select = () =>
-    screen.getByRole("combobox", { name: "Löst diese Regel aus" });
+    selectOf(screen.getByRole("combobox", { name: "Löst diese Regel aus" }));
 
   it("takes an entry of the table of another rule along, and none without one", () => {
     show();
-    expect(
-      within(select())
-        .getAllByRole("option")
-        .map(({ textContent }) => textContent)
-        .slice(0, 2),
-    ).toEqual(["Inventur anstoßen (Weine)", "Melden (Weingüter)"]);
+    expect([...select().options].map(({ text }) => text).slice(0, 2)).toEqual([
+      "Inventur anstoßen (Weine)",
+      "Melden (Weingüter)",
+    ]);
     fireEvent.change(select(), { target: { value: "r2" } });
     expect(latest).toMatchObject({ ruleId: "r2", entryId: "e2" });
     expect(latest).toMatchObject({ label: "Melden" });

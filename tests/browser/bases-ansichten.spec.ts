@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { psql } from "../integration/stack";
 import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { chooseOption, typeOption } from "./choose-option";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -351,8 +352,7 @@ test("chooses, changes, marks and empties by keyboard alone", async ({
   const sheet = page.getByRole("dialog", { name: "In 3 Einträgen ändern" });
   const field = sheet.getByRole("combobox");
   await expect(field).toBeFocused();
-  // Each system has its own keys in a select.
-  await field.selectOption("Bestand");
+  await typeOption(field, "Bestand");
   await page.keyboard.press("Tab");
   await expect(sheet.getByRole("spinbutton")).toBeFocused();
   await page.keyboard.type("7");
@@ -412,7 +412,7 @@ test("chooses entries and adds a field on a phone", async ({
   await expectNoOverflow();
   await button(page, "Ändern").click();
   const sheet = page.getByRole("dialog", { name: "In 2 Einträgen ändern" });
-  await sheet.getByRole("combobox").selectOption("Bestand");
+  await chooseOption(sheet.getByRole("combobox"), "Bestand");
   await sheet.getByRole("spinbutton").fill("8");
   await expectNoOverflow();
   await sheet.getByRole("button", { name: "Wert setzen" }).click();

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import type { PublicDomain, PublicTarget } from "@/lib/shares";
 import { Button, buttonClass } from "./button";
-import { controlClass, SwitchMark } from "./choice";
+import { Select, SwitchMark } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { copyLink } from "./copy-link";
 import { Notice } from "./form";
@@ -190,19 +190,17 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
               </a>
             </div>
             {domainUrl && (
-              <label className="flex min-w-0 flex-col gap-1">
-                <span>Adresse</span>
-                <select
-                  value={onInstance ? "instance" : "domain"}
-                  onChange={(event) =>
-                    setOnInstance(event.target.value === "instance")
-                  }
-                  className={controlClass}
-                >
-                  <option value="domain">{domain!.hostname}</option>
-                  <option value="instance">Adresse der Instanz</option>
-                </select>
-              </label>
+              <Select
+                label="Adresse"
+                options={[
+                  { id: "domain", name: domain!.hostname },
+                  { id: "instance", name: "Adresse der Instanz" },
+                ]}
+                value={onInstance ? "instance" : "domain"}
+                onChange={(event) =>
+                  setOnInstance(event.target.value === "instance")
+                }
+              />
             )}
             {target.kind === "teamspace" && (
               <PublicDomainSettings

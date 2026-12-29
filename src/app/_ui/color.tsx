@@ -1,6 +1,6 @@
 import type { ChangeEventHandler } from "react";
 import { COLORS, type Color } from "@/lib/catalogs/rules";
-import { Select } from "./choice";
+import { Select } from "./select";
 
 export const COLOR_LABELS: Record<Color, string> = {
   gray: "Grau",
@@ -46,7 +46,10 @@ export function ColorSelect({
       label="Farbe"
       name="color"
       defaultValue={value}
-      options={COLOR_OPTIONS}
+      options={COLOR_OPTIONS.map((option) => ({
+        ...option,
+        sign: <ColorDot color={option.id} />,
+      }))}
     />
   );
 }

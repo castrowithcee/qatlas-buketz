@@ -15,6 +15,7 @@ import {
 } from "./apps";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { lift, pull } from "./touch";
+import { chooseOption } from "./choose-option";
 
 const FIRST = "Riesling vom Kalkstein";
 const LAST = "Nebbiolo Langhe";
@@ -515,9 +516,10 @@ test("moves a card to another column with the mouse, and back", async ({
   // The same without dragging.
   await card.getByRole("button").click();
   const sheet = page.getByRole("dialog", { name: "B-1039" });
-  await sheet
-    .getByRole("combobox", { name: "Status" })
-    .selectOption("Versendet");
+  await chooseOption(
+    sheet.getByRole("combobox", { name: "Status" }),
+    "Versendet",
+  );
   await expect(sheet.getByText("Vom Server bestätigt")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(shipped.getByRole("listitem")).toHaveText([/B-1039/, /B-1045/]);

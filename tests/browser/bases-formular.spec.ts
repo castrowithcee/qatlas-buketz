@@ -19,6 +19,7 @@ import {
   sql,
   test,
 } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 const NOTE = "Inventur angestoßen";
 
@@ -78,9 +79,10 @@ test("builds a form and a button, and uses them with access to edit", async ({
   const form = added(page, "Formular");
   await hydrated(form);
   await form.click();
-  await settings
-    .getByRole("combobox", { name: "Tabelle" })
-    .selectOption({ label: "Bestellungen" });
+  await chooseOption(
+    settings.getByRole("combobox", { name: "Tabelle" }),
+    "Bestellungen",
+  );
   await settings.getByLabel("Titel", { exact: true }).fill("Neue Bestellung");
   await settings.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
   await saved(page);
@@ -156,9 +158,10 @@ test("builds a form and a button, and uses them with access to edit", async ({
       .getByRole("button", { name: "Weiteren Eintrag erfassen" })
       .press("Enter");
     await number.fill("B-2002");
-    await order
-      .getByRole("combobox", { name: "Status" })
-      .selectOption({ label: "Versendet" });
+    await chooseOption(
+      order.getByRole("combobox", { name: "Status" }),
+      "Versendet",
+    );
     expect(
       await other.evaluate(
         () =>
@@ -283,7 +286,7 @@ test("puts a form into a page, and somebody else sends it once without losing a 
   const sheet = await choose(page, "Formular");
   const table = sheet.getByRole("combobox", { name: "Tabelle", exact: true });
   await expect(table).toBeFocused();
-  await table.selectOption({ label: "Bestellungen" });
+  await chooseOption(table, "Bestellungen");
   await sheet.getByLabel("Titel", { exact: true }).fill("Neue Bestellung");
   await sheet.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
   await sheet.getByRole("button", { name: "Einfügen" }).click();

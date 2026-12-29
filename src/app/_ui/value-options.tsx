@@ -1,0 +1,62 @@
+import type { StatusCategory } from "@/lib/catalogs";
+import { Avatar } from "./actor";
+import { Chip, type ChipTone } from "./chip";
+import { ColorDot } from "./color";
+import type { Option } from "./option";
+import { Status, statusMark } from "./status";
+
+/** A value that can be chosen, with what decides on its look. */
+export type ValueChoice = {
+  id: string;
+  name: string;
+  active?: boolean;
+  /** Of a status. */
+  category?: string | null;
+  /** Of an option of a field. */
+  color?: string | null;
+  /** Of a priority. */
+  tone?: ChipTone;
+};
+
+/** The choices as entries of a `Select` that look like the value they set. `all`: with those that are not offered. */
+export const valueOptions = (
+  offered: readonly ValueChoice[],
+  all = offered,
+): Option[] =>
+  offered.map((choice) => ({
+    id: choice.id,
+    name: choice.name,
+    look: lookOf(choice, all),
+  }));
+
+function lookOf(choice: ValueChoice, all: readonly ValueChoice[]) {
+  const { id, name, color, tone } = choice;
+  const category = choice.category as StatusCategory | undefined;
+  if (category) {
+    const mark = statusMark(all, id, category);
+    return <Status name={name} category={category} mark={mark} />;
+  }
+  if (tone) return <Chip tone={tone}>{name}</Chip>;
+  return color && <ColorChip color={color}>{name}</ColorChip>;
+}
+
+export const personOptions = (
+  people: readonly { id: string; name: string }[],
+): Option[] =>
+  people.map(({ id, name }) => ({
+    id,
+    name,
+    sign: <Avatar name={name} id={id} />,
+  }));
+
+/** An option of a field as its value. */
+function ColorChip({ color, children }: { color: string; children: string }) {
+  return (
+    <Chip>
+      <span className="mr-1 flex scale-75">
+        <ColorDot color={color} />
+      </span>
+      {children}
+    </Chip>
+  );
+}

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { Button } from "@/app/_ui/button";
-import { controlClass, Select } from "@/app/_ui/choice";
+import { Select } from "@/app/_ui/choice";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { DataTable } from "@/app/_ui/data-table";
 import { useDraft } from "@/app/_ui/draft";
@@ -199,20 +199,17 @@ export function ChangeRoleForm({
     >
       <HiddenInputs values={{ ...hidden, base: save.base }} />
       <span className="flex items-center gap-1">
-        <select
-          ref={select}
-          name="roleId"
-          aria-label={`Rolle von ${name}`}
-          value={save.value}
-          className={`${controlClass} w-[9.25rem] max-md:w-[7.75rem]`}
-          onChange={({ target }) => choose(target.value)}
-        >
-          {options.map((role) => (
-            <option key={role.id} value={role.id}>
-              {role.name}
-            </option>
-          ))}
-        </select>
+        <span className="w-[9.25rem] max-md:w-[7.75rem]">
+          <Select
+            ref={select}
+            name="roleId"
+            label={`Rolle von ${name}`}
+            hideLabel
+            options={options}
+            value={save.value}
+            onChange={({ target }) => choose(target.value)}
+          />
+        </span>
         <SaveMark
           compact="always"
           state={save.sending ? "saving" : save.state}

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 type Member = {
   userId: string;
@@ -95,9 +96,10 @@ test("shares a page with a guest, who edits it until the share ends", async ({
   const who = sheet.getByRole("combobox", {
     name: "E-Mail-Adresse oder Gruppe",
   });
-  await sheet
-    .getByRole("combobox", { name: "Rolle", exact: true })
-    .selectOption("Bearbeiter");
+  await chooseOption(
+    sheet.getByRole("combobox", { name: "Rolle", exact: true }),
+    "Bearbeiter",
+  );
   await who.fill(colleague.email);
   await who.press("Enter");
   await expect(list).toContainText(colleague.name);

@@ -13,6 +13,7 @@ import EntryPage from "./[appId]/page";
 import { AppList } from "./app-list";
 import { createAppAction } from "./actions";
 import AppsPage from "./page";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("@/lib/apps", () => ({
   getBaseApp: vi.fn(),
@@ -241,7 +242,7 @@ it("adds an app with a page from a template that the table can fill", async () =
     screen.getByRole<HTMLInputElement>("radio", { name });
   expect(radio(/^Liste mit Details/).checked).toBe(true);
   fireEvent.click(radio(/^Kanban/));
-  const table = screen.getByLabelText("Tabelle");
+  const table = selectOf(screen.getByLabelText("Tabelle"));
   fireEvent.change(table, { target: { value: "k" } });
   expect(radio(/^Kanban.*In „Kunden“ fehlt ein Feld/).disabled).toBe(true);
   expect(radio(/^Liste mit Details/).checked).toBe(true);

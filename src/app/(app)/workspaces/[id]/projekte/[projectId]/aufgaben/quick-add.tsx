@@ -6,6 +6,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { personOptions, valueOptions } from "@/app/_ui/value-options";
 import { quickAddAction } from "./actions";
 import type { Presets } from "./presets";
 import type { Choice, QuickAddOptions } from "./values";
@@ -125,7 +126,7 @@ export function QuickAdd({
               <Select
                 label="Zuständig"
                 name="assignee"
-                options={options.assignees}
+                options={personOptions(options.assignees)}
                 empty="Niemand"
                 defaultValue={value("assignee")}
               />
@@ -142,7 +143,7 @@ export function QuickAdd({
             <Select
               label="Priorität"
               name="priority"
-              options={options.priorities}
+              options={valueOptions(options.priorities)}
               defaultValue={value("priority") || "none"}
             />
           </div>

@@ -17,6 +17,7 @@ import {
 } from "vitest";
 import { setStorageLimitAction } from "./actions";
 import { LimitChoice } from "./limit-choice";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({ setStorageLimitAction: vi.fn() }));
 const change = vi.mocked(setStorageLimitAction);
@@ -41,7 +42,7 @@ const show = (maxBytes: number | null) =>
     <LimitChoice workspaceId="w" name="Werk" maxBytes={maxBytes} version={3} />,
   );
 const select = () =>
-  screen.getByRole<HTMLSelectElement>("combobox", { name: "Grenze für Werk" });
+  selectOf(screen.getByRole("combobox", { name: "Grenze für Werk" }));
 
 describe("the storage limit of a workspace", () => {
   it("shows a preset, an uneven value and none", () => {
@@ -82,6 +83,6 @@ describe("the storage limit of a workspace", () => {
   it("takes the focus when the address names it", () => {
     window.location.hash = "#workspace-w";
     show(null);
-    expect(document.activeElement).toBe(select());
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
   });
 });

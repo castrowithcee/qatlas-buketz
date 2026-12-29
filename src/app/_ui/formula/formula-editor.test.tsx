@@ -16,6 +16,7 @@ import {
   EXAMPLE_TABLE,
 } from "@/lib/formulas/example";
 import { FormulaEditor } from "./formula-editor";
+import { selectOf } from "@/app/_ui/select-test";
 
 const id = (name: string) =>
   `{#${EXAMPLE_FIELDS.find((field) => field.name === name)!.id}}`;
@@ -192,7 +193,9 @@ describe("FormulaEditor", () => {
     screen.getByText("Werte werden geladen …");
     const choose = (value: string) =>
       act(async () => {
-        const select = screen.getByRole("combobox", { name: "Ergebnis für" });
+        const select = selectOf(
+          screen.getByRole("combobox", { name: "Ergebnis für" }),
+        );
         fireEvent.change(select, { target: { value } });
       });
     await choose("other");

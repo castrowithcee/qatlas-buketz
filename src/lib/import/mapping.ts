@@ -20,7 +20,12 @@ export type MappingEntry = MappingDecision & {
   decided: boolean;
 };
 
-export type Target = { id: string; name: string };
+export type Target = {
+  id: string;
+  name: string;
+  /** Of a status. */
+  category?: string | null;
+};
 export type TargetField = Target & { type: FieldType; options: Target[] };
 /** What can be chosen in the project of the import. */
 export type Targets = Record<

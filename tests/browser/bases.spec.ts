@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 type Type = "text" | "number";
@@ -120,9 +121,9 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     await button(main, "Feld").click();
     await sheet.getByLabel("Name", { exact: true }).fill(field);
     // The options count as text of the label.
-    await sheet.getByLabel(/^Typ/).selectOption(type);
+    await chooseOption(sheet.getByLabel(/^Typ/), type);
     if (field === "Preis") {
-      await sheet.getByLabel("Zahlenformat").selectOption("Betrag");
+      await chooseOption(sheet.getByLabel("Zahlenformat"), "Betrag");
     }
     await expectNoOverflow(page);
     await button(sheet, "Anlegen").click();
@@ -175,7 +176,7 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     }
     await button(entry, /^Art /).click();
     const editor = editorOf(page, "Art");
-    await editor.getByLabel(/^Art/).selectOption(kind);
+    await chooseOption(editor.getByLabel(/^Art/), kind);
     // A choice is saved without a button.
     await expect(editor).toBeHidden();
     await expect(button(entry, /^Art /)).toContainText(kind);
