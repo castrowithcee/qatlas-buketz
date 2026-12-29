@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TokenRight } from "@/lib/tokens/levels";
 import type { ApiRoute } from "./route";
 
 /**
@@ -221,6 +222,8 @@ export type Endpoint = {
    * operations that write through withActingAccount alone, because an atomic group undoes them.
    */
   batch?: () => Promise<ApiRoute>;
+  /** The right a token needs besides its level: what deletes, exports or imports. See rights.test.ts. */
+  right?: TokenRight;
   /** A limit this call counts against besides that of all requests. The route reads it from here. */
   limit?: "search" | "exports";
   /** The answer goes out while it is read, so the call lasts until it is sent. Implied by "binary". */

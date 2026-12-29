@@ -381,6 +381,7 @@ export const dateiablageEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: FOLDER,
+    right: "delete",
     summary: "Delete an empty folder",
     description: `${EDIT} For good, there is no trash for folders. 409 when it holds a file or folder. Returns the folder as it was, to create one like it again. ${CHANGES}`,
     params: fileFolderParamsSchema,

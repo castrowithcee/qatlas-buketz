@@ -23,6 +23,14 @@ export type TokenLevels = Record<TokenArea, TokenLevel>;
 export const TOKEN_RIGHTS = ["delete", "export", "import"] as const;
 export type TokenRight = (typeof TOKEN_RIGHTS)[number];
 export type TokenRightsHeld = Record<TokenRight, boolean>;
+/** app.require_token_delete raises it, whichever way something goes to the trash. */
+export const DELETE_RIGHT_STATE = "BZ003";
+/** What the switch of each right is called in the interface. */
+export const TOKEN_RIGHT_SWITCHES: Record<TokenRight, string> = {
+  delete: "Löschen",
+  export: "Exportieren",
+  import: "Importieren",
+};
 
 export type TokenAccess = {
   /**

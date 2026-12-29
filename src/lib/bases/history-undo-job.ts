@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withSharedTransaction, withTransaction } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
+import { DELETE_RIGHT_STATE } from "@/lib/tokens/levels";
 import { undoNextPart, UndoStopped } from "./history-undo-part";
 
 /** An undo that is too large for one transaction, see history-undo.ts. Every part checks the rights of its actor anew. */
@@ -51,6 +52,11 @@ export async function undoInParts(
       );
     }
   } catch (error) {
+    // The token may not delete, so the undo stops where it would trash an entry.
+    if ((error as { code?: unknown }).code === DELETE_RIGHT_STATE) {
+      await endAs(undoId, "stopped", "forbidden");
+      return;
+    }
     if (error instanceof UndoStopped) {
       await endAs(undoId, "stopped", error.reason);
       return;

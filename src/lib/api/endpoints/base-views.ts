@@ -200,6 +200,7 @@ export const baseViewEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: VIEW,
+    right: "delete",
     summary: "Delete a view of a table",
     description: `${CHANGE_RIGHTS} Needs the version in If-Match.`,
     params: baseViewParamsSchema,

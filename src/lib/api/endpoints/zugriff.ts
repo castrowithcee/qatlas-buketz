@@ -672,6 +672,7 @@ const groupEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: GROUP,
+    right: "delete",
     summary: "Delete a group",
     description: `${BY_A_GROUP_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
     params: groupParamsSchema,

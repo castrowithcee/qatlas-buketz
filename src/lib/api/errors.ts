@@ -2,6 +2,11 @@ import type { AppEntry } from "@/lib/apps";
 import type { AppGap, AppIssue } from "@/lib/apps/format";
 import { StorageLimitError } from "@/lib/db/storage-limit";
 import type { FormulaError } from "@/lib/formulas";
+import {
+  DELETE_RIGHT_STATE,
+  TOKEN_RIGHT_SWITCHES,
+  type TokenRight,
+} from "@/lib/tokens/levels";
 
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
@@ -189,6 +194,13 @@ export const errors = {
       code: "token_read_only",
       message: "This API token may only read.",
       next: "Use a token that is not limited to reading.",
+    }),
+  tokenRightMissing: (right: TokenRight) =>
+    new ApiError({
+      status: 403,
+      code: "token_right_missing",
+      message: `This API token lacks the right to ${right}, the switch "${TOKEN_RIGHT_SWITCHES[right]}" is off.`,
+      next: "Turn the switch on for the token under /konto/tokens, or use a token that has it.",
     }),
   originMismatch: () =>
     new ApiError({
@@ -410,5 +422,9 @@ export const errors = {
 };
 
 /** What an operation throws instead of returning it as a refusal, any other error as it is. */
-export const namedRefusal = (error: unknown): unknown =>
-  error instanceof StorageLimitError ? errors.storageLimitReached() : error;
+export const namedRefusal = (error: unknown): unknown => {
+  if (error instanceof StorageLimitError) return errors.storageLimitReached();
+  return (error as { code?: unknown } | null)?.code === DELETE_RIGHT_STATE
+    ? errors.tokenRightMissing("delete")
+    : error;
+};

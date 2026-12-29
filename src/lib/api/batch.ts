@@ -20,6 +20,7 @@ import {
 } from "./idempotency";
 import { parseBody } from "./input";
 import { findEndpoint, type FoundEndpoint } from "./registry";
+import { requireTokenRight } from "./token-rights";
 import type { ApiContext } from "./route";
 
 /**
@@ -57,6 +58,7 @@ async function beginOperation(
       "Check method and path, or send the operation on its own.",
     );
   }
+  requireTokenRight(auth, found.endpoint);
   const { options, begin } = (await found.endpoint.batch!()).inner;
   if (
     options.access !== "any" ||

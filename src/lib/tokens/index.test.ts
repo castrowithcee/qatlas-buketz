@@ -460,6 +460,9 @@ describe("authenticateApiToken", () => {
     user_id: ACCOUNT,
     token_id: TOKEN_ID,
     read_only: true,
+    can_delete: false,
+    can_export: true,
+    can_import: false,
     request_limit: 30,
     change_limit: null,
     concurrency_limit: 2,
@@ -473,6 +476,7 @@ describe("authenticateApiToken", () => {
     expect(await tokens.authenticateApiToken(token)).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      rights: { delete: false, export: true, import: false },
       limits,
     });
     expect(query).toHaveBeenCalledWith(
@@ -507,6 +511,7 @@ describe("authenticateApiToken", () => {
     ).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      rights: { delete: false, export: true, import: false },
       limits,
     });
   });

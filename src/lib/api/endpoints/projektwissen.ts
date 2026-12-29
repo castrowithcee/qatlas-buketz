@@ -1042,6 +1042,7 @@ export const projektwissenEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/pages/{pageId}/export",
+    right: "export",
     summary: "Download a page as a Markdown file",
     description:
       "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
@@ -1257,6 +1258,7 @@ export const projektwissenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: PAGE,
+    right: "delete",
     summary: "Move a page to the trash",
     description: `Deletes the page with all its subpages. ${TRASH_RULE} Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of the place shows them. 409 for more than ${PAGE_MOVE_MAX_PAGES} pages at once. ${TREE_NOT_RESTRICTED}`,
     params: pageParamsSchema,

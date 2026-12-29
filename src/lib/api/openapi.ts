@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TOKEN_RIGHT_SWITCHES } from "@/lib/tokens/levels";
 import {
   ACCOUNT_FACTOR,
   DEFAULT_LIMIT_VALUES as LIMITS,
@@ -184,6 +185,11 @@ function operation(endpoint: Endpoint): Json {
     description: [
       description,
       ...(endpoint.batch ? ["Can be part of POST /api/v1/batch."] : []),
+      ...(endpoint.right
+        ? [
+            `A token needs the right "${TOKEN_RIGHT_SWITCHES[endpoint.right]}" (${endpoint.right}), otherwise 403 token_right_missing.`,
+          ]
+        : []),
       ...(endpoint.limit
         ? [`Counts against the limit "${endpoint.limit}" as well.`]
         : []),
@@ -262,7 +268,7 @@ export function buildOpenApiDocument(
           "Missing, unknown or revoked token, or no session (code unauthenticated).",
         ),
         Forbidden: errorResponse(
-          "Not allowed (codes forbidden, token_not_allowed, token_read_only, origin_mismatch, group_not_assignable, copy_only, for a page page_restricted, for a base base_restricted).",
+          "Not allowed (codes forbidden, token_not_allowed, token_read_only, token_right_missing, origin_mismatch, group_not_assignable, copy_only, for a page page_restricted, for a base base_restricted).",
         ),
         NotFound: errorResponse(
           "No such endpoint or resource (code not_found).",

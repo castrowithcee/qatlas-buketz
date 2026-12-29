@@ -553,23 +553,30 @@ export async function getActingToken(
 }
 
 /**
- * The actor behind a presented token, whether it may only read and its own limits, or null for an
+ * The actor behind a presented token, whether it may only read, its rights and its own limits, or null for an
  * unknown, malformed or revoked one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
-export async function authenticateApiToken(
-  presented: string,
-): Promise<{ actor: Actor; readOnly: boolean; limits: TokenLimits } | null> {
+export async function authenticateApiToken(presented: string): Promise<{
+  actor: Actor;
+  readOnly: boolean;
+  rights: TokenRightsHeld;
+  limits: TokenLimits;
+} | null> {
   if (!isApiTokenFormat(presented)) return null;
   const found = await query<{
     user_id: string;
     token_id: string;
     read_only: boolean;
+    can_delete: boolean;
+    can_export: boolean;
+    can_import: boolean;
     request_limit: number | null;
     change_limit: number | null;
     concurrency_limit: number | null;
   }>(
-    `SELECT user_id, token_id, read_only, request_limit, change_limit, concurrency_limit
+    `SELECT user_id, token_id, read_only, can_delete, can_export, can_import,
+            request_limit, change_limit, concurrency_limit
        FROM app.find_api_token($1)`,
     [hashApiToken(presented)],
   );
@@ -579,6 +586,11 @@ export async function authenticateApiToken(
   return {
     actor: { accountId: row.user_id, tokenId: row.token_id },
     readOnly: row.read_only,
+    rights: {
+      delete: row.can_delete,
+      export: row.can_export,
+      import: row.can_import,
+    },
     limits: {
       requests: row.request_limit,
       changes: row.change_limit,
