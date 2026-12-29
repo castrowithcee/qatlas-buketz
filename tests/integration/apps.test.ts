@@ -973,7 +973,7 @@ WITH w AS (UPDATE app.base_app_draft SET document = '{}' WHERE id = '${seen.id}'
       tokenName: `Baut ${run}`,
     });
     admin(
-      `UPDATE app.api_token SET name = 'Gelöschtes Token' WHERE id = '${tokenId}';`,
+      `UPDATE app.agent SET name = 'Gelöschtes Token' WHERE id = (SELECT agent_id FROM app.api_token WHERE id = '${tokenId}');`,
     );
     expect(await by()).toMatchObject({ tokenName: "Gelöschtes Token" });
   });

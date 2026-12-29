@@ -6,7 +6,7 @@ test("answers a refused form with the error page in the frame, and shows the for
 }) => {
   await member.signIn();
   await page.goto("/konto/tokens");
-  const add = page.getByRole("button", { name: "Token", exact: true });
+  const add = page.getByRole("button", { name: "Agent", exact: true });
   await hydrated(add);
   await add.click();
   const name = page.getByRole("textbox", { name: /^Name/ });

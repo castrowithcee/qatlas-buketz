@@ -24,6 +24,7 @@ export type PageCreation = {
   workspaceId: string;
   /** Whether the actor may add pages. Never in an archived place. */
   canCreate: boolean;
+  isArchived: boolean;
   /** Whether the actor manages the place and so may share single pages of it. */
   canShare: boolean;
   /** The active page types in their order. */
@@ -42,7 +43,9 @@ export function getPageCreation(
     const canEdit = await may("project.edit");
     const canShare = await may("project.manage");
     const { rows } = await client.query<
-      Omit<PageCreation, "canCreate" | "canShare"> & { archived: boolean }
+      Omit<PageCreation, "canCreate" | "canShare" | "isArchived"> & {
+        archived: boolean;
+      }
     >(
       `SELECT pl.workspace_id AS "workspaceId",
               EXISTS (SELECT 1 FROM project x WHERE x.id = pl.id AND x.archived_at IS NOT NULL)
@@ -54,7 +57,12 @@ export function getPageCreation(
       [place.id],
     );
     const { archived, ...creation } = rows[0]!;
-    return { ...creation, canCreate: canEdit && !archived, canShare };
+    return {
+      ...creation,
+      canCreate: canEdit && !archived,
+      canShare,
+      isArchived: archived,
+    };
   });
 }
 

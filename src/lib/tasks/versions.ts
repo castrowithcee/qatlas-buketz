@@ -7,7 +7,7 @@ import {
   type PreparedTaskChange,
 } from "./description-write";
 import { storeTaskChange, type ChangeTaskResult } from "./index";
-import { entryActor, instant, type EntryActor } from "./sql";
+import { entryActor, instant, isNewActor, type EntryActor } from "./sql";
 
 /**
  * The earlier versions of title and description. The database writes one with every new title, for a
@@ -33,7 +33,8 @@ export type TaskVersion = {
 export const VERSION_COLUMNS = `v.number, v.title, v.description,
   CASE WHEN v.created_at IS NOT NULL THEN ${entryActor("v")} END AS author,
   (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
-     FROM task_version_actor a WHERE a.task_id = v.task_id AND a.number = v.number) AS actors,
+     FROM task_version_actor a WHERE a.task_id = v.task_id AND a.number = v.number
+      AND ${isNewActor("task_version_actor", "task_id")}) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;
 
 type Refused = { status: "not_found" | "forbidden" };
