@@ -26,15 +26,18 @@ export async function OpenTask({
   if (!task) {
     // Null without project.edit, and for a task that never was in this project.
     const trashed = await getTrashedTask(actor, projectId, taskId);
+    // Around both, so that the open task keeps its state when it is deleted.
     return (
-      <TaskStand
-        {...place}
-        found={false}
-        controls={[]}
-        trash={trashed && { version: trashed.version }}
-      >
-        <NoTask />
-      </TaskStand>
+      <ShortIdProject hidden={project.hidesShortIds}>
+        <TaskStand
+          {...place}
+          found={false}
+          controls={[]}
+          trash={trashed && { version: trashed.version }}
+        >
+          <NoTask />
+        </TaskStand>
+      </ShortIdProject>
     );
   }
   const { canEdit, controls, values, statuses } = data;
