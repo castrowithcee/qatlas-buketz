@@ -267,6 +267,23 @@ CREATE TRIGGER api_token_expiry_claims AFTER UPDATE ON app.api_token
   FOR EACH ROW WHEN (OLD.expires_at IS DISTINCT FROM NEW.expires_at)
   EXECUTE FUNCTION app.schedule_token_claims_end();
 
+-- ------------------------------------------------------------------------------------- the agent of a task
+
+-- As before, for valid tokens. The end alone takes no agent off a task, as its account may extend the token.
+CREATE OR REPLACE FUNCTION app.agent_covers(of_agent uuid, p uuid, ws uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM app.api_token k
+     WHERE k.agent_id = of_agent AND app.token_is_live(k.revoked_at, k.expires_at) AND NOT k.read_only
+       AND k.projects_level IN ('edit', 'manage')
+       AND (k.workspace_ids IS NULL OR ws = ANY (k.workspace_ids) OR p = ANY (k.project_ids))
+       AND NOT (k.excludes_personal AND app.is_private_place(p)))
+    OR NOT EXISTS (
+      SELECT 1 FROM app.api_token k WHERE k.agent_id = of_agent AND app.token_is_live(k.revoked_at, k.expires_at))
+$$;
+
 -- ------------------------------------------------------------------------------------- changing the end
 
 -- As before, and for the end.

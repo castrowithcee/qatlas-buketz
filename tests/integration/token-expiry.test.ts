@@ -235,7 +235,7 @@ SELECT concat_ws(' ', (SELECT count(*) > 0 FROM app.workspace), (SELECT count(*)
     check_agent_end: "a later end must not bring back one of a deleted agent",
     follow_password: "revokes expired ones too, so that they never come back",
     hand_over_bases: "an expired token reads on from there once it is extended",
-    hand_over_projects:
+    hand_over_projects_outside_agents:
       "an expired token reads on from there once it is extended",
     is_api_token_expired: "tells an expired token from a revoked one",
     lock_account: "revokes expired ones too, so that they never come back",
