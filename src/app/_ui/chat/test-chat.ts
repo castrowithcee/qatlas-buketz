@@ -72,6 +72,7 @@ export function fakeChat(filled = 0) {
     description: "",
     archived: false,
     place: null,
+    person: null,
     guests: null,
     joined: true,
     canManage: false,

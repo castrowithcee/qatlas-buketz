@@ -6,6 +6,7 @@ import { lockPlace } from "@/lib/places";
 import {
   CHANNEL_COLUMNS,
   CHANNEL_TABLES,
+  fixedMembers,
   recordChannel,
   selectChannel,
   UUID,
@@ -129,13 +130,14 @@ export type HideChatChannelResult =
   | {
       status:
         | "not_found"
-        /** Any other channel is left instead. */
+        /** A channel with members is left instead. */
         | "not_of_place";
     };
 
 /**
- * Takes the channel of a place out of the list of the actor, or back into it. It stays hidden whatever
- * is written in it. Nobody else learns of it, and it ends with the access to the place.
+ * Takes the channel of a place or a direct conversation out of the list of the actor, or back into it.
+ * That of a place stays hidden whatever is written in it, until the access to the place ends, a direct
+ * conversation only until the next message. Nobody else learns of it.
  */
 export function hideChatChannel(
   actor: Actor,
@@ -153,11 +155,11 @@ export function hideChatChannel(
   return withActingAccount<HideChatChannelResult>(actor, async (client) => {
     const channel = await selectChannel(client, workspaceId, channelId);
     if (!channel) return { status: "not_found" };
-    if (!channel.place) return { status: "not_of_place" };
-    await client.query("SELECT app.hide_place_chat($1, $2)", [
-      channelId,
-      hidden,
-    ]);
+    if (!fixedMembers(channel)) return { status: "not_of_place" };
+    await client.query(
+      `SELECT app.${channel.place ? "hide_place_chat" : "hide_direct_chat"}($1, $2)`,
+      [channelId, hidden],
+    );
     return { status: "hidden" };
   });
 }

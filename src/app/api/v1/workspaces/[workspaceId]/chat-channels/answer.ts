@@ -4,6 +4,7 @@ import type {
   ChangeChatManagerResult,
   ChangeChatMessageResult,
   ChatChannel,
+  ChatConversation,
   ChatMessage,
   ChatThread,
   CreateChatChannelResult,
@@ -13,6 +14,7 @@ import type {
   HideChatChannelResult,
   InviteToChatChannelResult,
   JoinChatChannelResult,
+  OpenChatConversationResult,
   ReadChatChannelResult,
   ReadChatThreadResult,
   RestoreChatChannelResult,
@@ -31,6 +33,7 @@ export const toAnswer = ({
   description,
   archived,
   place,
+  person,
   guests,
   joined,
   canWrite,
@@ -49,6 +52,7 @@ export const toAnswer = ({
   description,
   archived,
   place,
+  person,
   guests,
   joined,
   canWrite,
@@ -59,6 +63,11 @@ export const toAnswer = ({
   readPosition,
   unread,
   version,
+});
+
+export const toConversationAnswer = (conversation: ChatConversation) => ({
+  ...toAnswer(conversation),
+  lastMessageAt: conversation.lastMessageAt,
 });
 
 /**
@@ -116,6 +125,7 @@ type Refusal = Exclude<
   | ReadChatChannelResult
   | HideChatChannelResult
   | SwitchPlaceChatResult
+  | OpenChatConversationResult
   | ReadChatThreadResult
   | SetChatReactionResult,
   {
@@ -130,7 +140,8 @@ type Refusal = Exclude<
       | "existing"
       | "read"
       | "hidden"
-      | "switched";
+      | "switched"
+      | "opened";
   }
 >;
 
@@ -167,7 +178,7 @@ export function throwChatRefusal(result: Refusal): never {
       );
     case "read_only":
       throw errors.forbidden(
-        "The account may only read here: it may not comment in the place of the channel.",
+        "The account may only read here: it may not comment in the place of the channel, or can no longer write to the other person.",
         "Ask somebody who manages the place for a role that may comment.",
       );
     case "of_place":
@@ -176,9 +187,15 @@ export function throwChatRefusal(result: Refusal): never {
         undefined,
         "Change the place or the roles in it, or switch its channel off.",
       );
+    case "direct":
+      throw errors.conflict(
+        "A direct conversation is between its two people, and nothing about it can be changed.",
+        undefined,
+        "Hide it instead, or create a channel for more people.",
+      );
     case "not_of_place":
       throw errors.conflict(
-        "Only the channel of a project or teamspace can be hidden.",
+        "Only the channel of a project or teamspace and a direct conversation can be hidden.",
         undefined,
         "Leave the channel instead.",
       );

@@ -26,10 +26,11 @@ export const personActor = (account: string) =>
 export type ChatChannel = {
   id: string;
   workspaceId: string;
-  /** place: that of a project or teamspace, which only switchPlaceChat makes. */
-  kind: ChatChannelKind | "place";
+  /** place: that of a project or teamspace, which only switchPlaceChat makes. direct: see direct.ts. */
+  kind: ChatChannelKind | "place" | "direct";
   /** The one that everybody in the workspace but its guests is in. */
   general: boolean;
+  /** A direct conversation has none of its own and is called like the other person. */
   name: string;
   /** Plain text, empty when there is none. */
   description: string;
@@ -37,6 +38,8 @@ export type ChatChannel = {
   archived: boolean;
   /** Whose channel it is, null for every other kind. */
   place: { id: string; kind: "project" | "teamspace"; name: string } | null;
+  /** With whom the direct conversation is, null for every other kind. */
+  person: (ChatPerson & { deleted: boolean }) | null;
   /** Of the channel of a place: whether a guest of the workspace sees that place as well. Null for every other kind. */
   guests: boolean | null;
   /** Whether the actor is in it. An open one can also be read without. In that of a place is whoever sees the place. */
@@ -45,9 +48,9 @@ export type ChatChannel = {
   canWrite: boolean;
   /** Whether the actor manages it. */
   canManage: boolean;
-  /** The actor has taken it out of its list. Only the channel of a place. */
+  /** The actor has taken it out of its list. Only the channel of a place, and a direct conversation until the next message. */
   hidden: boolean;
-  /** Null for the channel of a place, which has no members of its own. */
+  /** Null for the channel of a place, which has no members of its own, and for a direct conversation. */
   memberCount: number | null;
   /** The place of the last message, 0 when there is none. */
   lastPosition: number;
@@ -70,6 +73,10 @@ const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
 export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
        o.read_position::float8 AS "readPosition", ${UNREAD} AS unread`;
 
+const PARTNER_SQL = `FROM chat_direct_member cd JOIN auth_user cu ON cu.id = cd.other_id
+        WHERE cd.channel_id = c.id AND cd.user_id = app.acting_account()`;
+/** The name of the channel c. */
+export const CHANNEL_NAME = `COALESCE(c.name, (SELECT cu.name ${PARTNER_SQL}))`;
 /** Brings the place of the channel c along, for ARCHIVED. */
 export const PLACE_TABLES = `LEFT JOIN project cp ON cp.id = c.place_id
        LEFT JOIN teamspace ct ON ct.id = c.place_id`;
@@ -79,23 +86,30 @@ export const ARCHIVED = `COALESCE(c.archived_at, cp.archived_at, ct.archived_at)
  * Columns of the channel c, for the actor whose own membership in it is o. The rights in the places are
  * asked for once for all channels, not for each.
  */
-export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c.is_general AS general, c.name,
+export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c.is_general AS general, ${CHANNEL_NAME} AS name,
        c.description, ${ARCHIVED} AS archived,
        CASE WHEN c.place_id IS NOT NULL THEN json_build_object('id', c.place_id,
          'kind', CASE WHEN cp.id IS NULL THEN 'teamspace' ELSE 'project' END, 'name', COALESCE(cp.name, ct.name)) END AS place,
+       CASE WHEN c.kind = 'direct' THEN
+         (SELECT json_build_object('id', cu.id, 'name', cu.name, 'deleted', cu.deleted_at IS NOT NULL) ${PARTNER_SQL}) END AS person,
        CASE WHEN c.place_id IS NOT NULL THEN c.place_id IN (SELECT app.places_with_guests($1)) END AS guests,
        o.user_id IS NOT NULL AS joined, c.id IN (SELECT app.writable_chat_channels()) AS "canWrite",
        CASE c.kind WHEN 'place' THEN c.place_id IN (SELECT app.places_with_permission('project.manage'))
          ELSE COALESCE(o.manages, false)
            OR (c.kind = 'open' AND (SELECT app.has_workspace_permission($1, 'workspace_settings.manage'))) END AS "canManage",
        COALESCE(o.hidden, false) AS hidden,
-       CASE WHEN c.place_id IS NULL THEN
+       CASE WHEN c.kind IN ('open', 'private') THEN
          (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) END AS "memberCount",
        ${READ_COLUMNS}, c.version`;
 export const CHANNEL_TABLES = `chat_channel c
        JOIN chat_head h ON h.channel_id = c.id
        LEFT JOIN own_chat_channel o ON o.channel_id = c.id
        ${PLACE_TABLES}`;
+
+/** Why nobody comes into the channel or out of it: that follows from the place, or it is between two people. */
+export type Fixed = { status: "of_place" | "direct" };
+export const fixedMembers = ({ place, person }: ChatChannel): Fixed | null =>
+  place ? { status: "of_place" } : person ? { status: "direct" } : null;
 
 /** The channel, when it is one of the workspace that the acting account may read. */
 export async function selectChannel(
@@ -238,7 +252,7 @@ export type Closed = {
     | "not_found"
     /** It may read the channel, but is not in it. */
     | "not_joined"
-    /** It sees the place of the channel, but may not comment there. */
+    /** It sees the place of the channel, but may not comment there, or cannot write to the other person. */
     | "read_only"
     | "archived";
 };

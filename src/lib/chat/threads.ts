@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import { micros } from "@/lib/tasks/sql";
 import {
   ARCHIVED,
+  CHANNEL_NAME,
   mayExist,
   MESSAGE_COLUMNS,
   PLACE_TABLES,
@@ -55,7 +56,7 @@ const UNREAD = `(t.last_position - p.read_position
                AND x.created_by = p.user_id))::float8`;
 const STATE_COLUMNS = `p.read_position::float8 AS "readPosition", t.last_position::float8 AS "lastPosition",
        ${UNREAD} AS unread`;
-const CHANNEL_JSON = `json_build_object('id', c.id, 'name', c.name, 'kind', c.kind, 'archived', ${ARCHIVED})`;
+const CHANNEL_JSON = `json_build_object('id', c.id, 'name', ${CHANNEL_NAME}, 'kind', c.kind, 'archived', ${ARCHIVED})`;
 const MESSAGE_JSON = (id: string) =>
   `(SELECT row_to_json(j) FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m WHERE m.id = ${id}) j)`;
 

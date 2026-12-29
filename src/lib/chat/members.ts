@@ -2,22 +2,21 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { EXTERNAL_SQL } from "@/lib/places";
 import {
+  fixedMembers,
   pageOf,
   selectChannel,
   UUID,
   withChannel,
   type ChatCursor,
+  type Fixed,
 } from "./shared";
 
 /**
  * Who is in a channel. The changes are recorded by triggers, because memberships also end with the
  * one in the workspace. Triggers also give a private channel its next manager when the last one
- * leaves, and put it into the trash when nobody is left. The channel of a place has no members: its
- * list is empty, and every change here is refused.
+ * leaves, and put it into the trash when nobody is left. The channel of a place and a direct conversation
+ * have no members: their list is empty, and every change here is refused.
  */
-
-/** Who is in the channel follows from the place alone. */
-type OfPlace = { status: "of_place" };
 
 export type ChatChannelMember = {
   userId: string;
@@ -83,7 +82,7 @@ export function listChatChannelMembers(
 export type JoinChatChannelResult =
   | { status: "joined" }
   | { status: "not_found" | "already_member" | "archived" }
-  | OfPlace;
+  | Fixed;
 
 /** Joins an open channel, which is the only kind that the actor sees without being in it. */
 export function joinChatChannel(
@@ -96,7 +95,8 @@ export function joinChatChannel(
     workspaceId,
     channelId,
     async (client, channel) => {
-      if (channel.place) return { status: "of_place" };
+      const fixed = fixedMembers(channel);
+      if (fixed) return fixed;
       if (channel.joined) return { status: "already_member" };
       if (channel.archived) return { status: "archived" };
       await client.query(
@@ -118,7 +118,7 @@ export type EndChatMembershipResult =
         /** Everybody but the guests stays in the general channel. */
         | "general";
     }
-  | OfPlace;
+  | Fixed;
 
 /** Leaves a channel. A private one that nobody is left in goes into the trash, where the actor finds it. */
 export const leaveChatChannel = (
@@ -140,7 +140,8 @@ export function removeFromChatChannel(
     workspaceId,
     channelId,
     async (client, channel) => {
-      if (channel.place) return { status: "of_place" };
+      const fixed = fixedMembers(channel);
+      if (fixed) return fixed;
       if (!channel.canManage && userId !== actor.accountId) {
         return { status: "forbidden" };
       }
@@ -167,7 +168,7 @@ export type InviteToChatChannelResult =
         | "not_workspace_member"
         | "already_member";
     }
-  | OfPlace;
+  | Fixed;
 
 /** Puts another member of the workspace into a channel, also a guest. */
 export function inviteToChatChannel(
@@ -181,7 +182,8 @@ export function inviteToChatChannel(
     workspaceId,
     channelId,
     async (client, channel) => {
-      if (channel.place) return { status: "of_place" };
+      const fixed = fixedMembers(channel);
+      if (fixed) return fixed;
       const { rows } = await client.query<{ full: boolean }>(
         "SELECT app.is_full_member($1, $2) AS full",
         [workspaceId, actor.accountId],
@@ -232,7 +234,7 @@ export function findChatChannelCandidates(
 ): Promise<
   | { status: "ok"; candidates: ChatChannelCandidate[] }
   | { status: "not_found" | "forbidden" }
-  | OfPlace
+  | Fixed
 > {
   if (
     actor.tokenId !== undefined ||
@@ -244,7 +246,8 @@ export function findChatChannelCandidates(
   return withActingAccount(actor, async (client) => {
     const channel = await selectChannel(client, workspaceId, channelId);
     if (!channel) return { status: "not_found" as const };
-    if (channel.place) return { status: "of_place" as const };
+    const fixed = fixedMembers(channel);
+    if (fixed) return fixed;
     const { rows } = await client.query<{ full: boolean }>(
       "SELECT app.is_full_member($1, $2) AS full",
       [workspaceId, actor.accountId],
@@ -276,7 +279,7 @@ export type ChangeChatManagerResult =
         /** Nobody else who can sign in would manage the private channel. */
         | "last_manager";
     }
-  | OfPlace;
+  | Fixed;
 
 /** Lets a member manage the channel, or no longer, also the actor itself. For whoever manages it. */
 export function changeChatManager(
@@ -291,7 +294,8 @@ export function changeChatManager(
     workspaceId,
     channelId,
     async (client, channel) => {
-      if (channel.place) return { status: "of_place" };
+      const fixed = fixedMembers(channel);
+      if (fixed) return fixed;
       if (!channel.canManage) return { status: "forbidden" };
       if (!UUID.test(userId)) return { status: "unknown_member" };
       const { rowCount } = await client.query(

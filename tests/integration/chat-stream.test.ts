@@ -17,6 +17,7 @@ import {
   inviteToChatChannel,
   joinChatChannel,
   leaveChatChannel,
+  openChatConversation,
   readChatChannel,
   readChatThread,
   removeFromChatChannel,
@@ -623,6 +624,80 @@ NOTIFY buketz_chat_reads, '${ids.ben} ${randomUUID()}';`);
     await until(() => hears(streams.cara, "access_lost") === 1);
     expect(streams.ben.closed).toBe(false);
     expect(JSON.stringify(streams.token.events)).not.toContain(channel);
+  });
+
+  it("tells the two of a direct conversation, from the first message on, and nobody else", async () => {
+    const talk = async (n: Name, person: Name) => {
+      const result = await openChatConversation(as(n), ws.own, ids[person]);
+      if (result.status !== "opened") throw new Error(result.status);
+      return result.conversation.id;
+    };
+    const anna = await open("anna");
+    const ben = await open("ben");
+    const others = [
+      await open("owner"),
+      await open("admin"),
+      await open("cara"),
+      await open("guest"),
+      await open({ Authorization: `Bearer ${token.token}` }),
+    ];
+    const hears = ({ events }: Stream, type: string, kind: string) =>
+      events.filter(
+        ({ data }) =>
+          data.type === type && data.id === channel && data.kind === kind,
+      ).length;
+    const channel = await talk("anna", "ben");
+    await until(() => hears(anna, "chat_channel", "access_gained") === 1);
+    // Something that ben hears of, after which he would have heard of the conversation.
+    const shared = await filled("open", "ben", "owner", "admin", "cara");
+    await write("anna", shared, "daneben");
+    await sees(ben, shared, "daneben");
+    expect(JSON.stringify(ben.events)).not.toContain(channel);
+
+    const first = await write("anna", channel, "Vertraulich");
+    for (const stream of [anna, ben]) {
+      await sees(stream, channel, "Vertraulich");
+    }
+    expect(hears(ben, "chat_channel", "access_gained")).toBe(1);
+    expect(hears(anna, "chat_channel", "access_gained")).toBe(1);
+    await write("ben", channel, "Auch vertraulich");
+    await sees(anna, channel, "Auch vertraulich");
+    await writeChatReply(as("ben"), ws.own, channel, first.id, {
+      id: randomUUID(),
+      body: "Vertrauliche Antwort",
+    });
+    await until(() =>
+      anna.events.some(
+        ({ event, data }) =>
+          event === "chat_reply" && data.channelId === channel,
+      ),
+    );
+    await hideChatChannel(as("ben"), ws.own, channel, true);
+    await until(() =>
+      ben.events.some(
+        ({ event, data }) =>
+          event === "chat_read" && data.channelId === channel && data.hidden,
+      ),
+    );
+
+    // The other one can no longer be written to, and is again.
+    const lock = (at: string) =>
+      admin(
+        `UPDATE app.auth_user SET locked_at = ${at} WHERE id = '${ids.ben}';`,
+      );
+    lock("now()");
+    await until(() => hears(anna, "chat_channel_member", "upsert") === 1);
+    lock("NULL");
+    await until(() => hears(anna, "chat_channel_member", "upsert") === 2);
+
+    await write("anna", shared, "danach");
+    for (const stream of others.slice(0, 3)) {
+      await sees(stream, shared, "danach");
+    }
+    for (const { events } of others) {
+      expect(JSON.stringify(events)).not.toContain(channel);
+      expect(JSON.stringify(events)).not.toContain("ertraulich");
+    }
   });
 
   it("ends without a message written after signing out", async () => {
