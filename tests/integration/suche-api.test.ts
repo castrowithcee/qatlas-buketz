@@ -185,6 +185,7 @@ describe("GET /api/v1/search", () => {
     for (const name of [
       "workspace",
       "place",
+      "channel",
       "person",
       "status",
       "label",
@@ -213,6 +214,7 @@ describe("GET /api/v1/search", () => {
       base_field: none,
       base_entry: none,
       base_app: none,
+      message: none,
       page: none,
       board: none,
     });
@@ -240,6 +242,7 @@ describe("GET /api/v1/search", () => {
         "excerpt",
         "id",
         "kind",
+        "message",
         "parent",
         "path",
         "person",

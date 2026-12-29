@@ -487,6 +487,7 @@ describe("a direct conversation", () => {
             `chat_thread WHERE channel_id = '${id}'`,
             `chat_thread_member WHERE channel_id = '${id}'`,
             `chat_reaction WHERE channel_id = '${id}'`,
+            `chat_search_entry WHERE channel_id = '${id}'`,
             `chat_direct_member WHERE channel_id = '${id}'`,
             `own_chat_channel WHERE channel_id = '${id}'`,
             `change WHERE object_id = '${id}'`,
@@ -497,7 +498,7 @@ describe("a direct conversation", () => {
             )}, app.hold_chat_channel('${id}'), app.manages_chat_channel('${id}');`,
         ),
         n,
-      ).toBe("0|0|0|0|0|0|0|0|0|not_found|f");
+      ).toBe("0|0|0|0|0|0|0|0|0|0|not_found|f");
       for (const statement of [
         `SELECT app.write_chat_message(gen_random_uuid(), '${id}', 'x');`,
         `SELECT app.write_chat_reply(gen_random_uuid(), '${message}', 'x');`,

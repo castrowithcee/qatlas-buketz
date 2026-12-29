@@ -1,5 +1,6 @@
 import { cache } from "react";
 import {
+  CHANNEL,
   PEOPLE_TAB,
   PERSON,
   utcDay,
@@ -17,6 +18,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { checkPeople } from "@/lib/people";
 import {
   besideHits,
+  getChannelChoices,
   getSearchChoices,
   PEOPLE_BESIDE,
   search,
@@ -38,15 +40,16 @@ export async function loadHits(
   trash = false,
 ) {
   const choices = await searchChoices(actor);
+  const [named, channels] = await Promise.all([
+    checkPeople(actor, { kind: "search_filter" }, query.getAll(PERSON)),
+    // Messages have no trash.
+    trash ? [] : getChannelChoices(actor, query.getAll(CHANNEL)),
+  ]);
   // Nobody finds a page in the trash through a share.
-  const named = await checkPeople(
-    actor,
-    { kind: "search_filter" },
-    query.getAll(PERSON),
-  );
   const groups = searchGroups(
     trash ? { ...choices, shared: false } : choices,
     named,
+    channels,
   ).filter(({ id }) => !trash || id !== STATE);
   const state = readSearch(query, groups, trash);
   const today = utcDay(Date.now());

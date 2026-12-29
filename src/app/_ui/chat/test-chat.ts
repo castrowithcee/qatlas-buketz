@@ -429,6 +429,32 @@ export function fakeChat(filled = 0) {
         ),
       ),
     ),
+    /** Those that hold the text, the last one first. */
+    find: vi.fn<ChatApi["find"]>((channelId, text) =>
+      answer("find", () => ({
+        hits: stored
+          .filter(({ body }) => body?.includes(text))
+          .reverse()
+          .map(
+            ({ id, body, author, threadId, createdAt }) =>
+              ({
+                ...{ kind: "message", id, title: "Runde", deletion: null },
+                ...{ workspace: { id: "w", name: "Weingut" }, place: null },
+                excerpt: { text: body, matches: [] },
+                person: author,
+                message: {
+                  channel: {
+                    ...{ id: channelId, name: "Runde" },
+                    ...{ kind: "open", archived: false },
+                  },
+                  threadId,
+                  sentAt: createdAt,
+                },
+              }) as unknown as ShownHit,
+          ),
+        hasMore: false,
+      })),
+    ),
     linkTargets: vi.fn<ChatApi["linkTargets"]>((targets) =>
       answer("linkTargets", () =>
         targets.map(

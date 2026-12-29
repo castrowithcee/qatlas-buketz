@@ -465,7 +465,7 @@ const readState = {
   }),
 };
 const threadReadSchema = z.object(readState);
-const channelOfMessage = z.object({
+export const channelOfMessage = z.object({
   id: z.uuid(),
   name: z.string(),
   kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct"]),

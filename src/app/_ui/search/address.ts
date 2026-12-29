@@ -1,5 +1,10 @@
 import type { PeopleChoice } from "../people-search";
-import type { SearchChoices, SearchCount, SearchFilter } from "@/lib/search";
+import type {
+  ChannelChoice,
+  SearchChoices,
+  SearchCount,
+  SearchFilter,
+} from "@/lib/search";
 import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
 import type { FilterValue } from "../filter";
 import type { IconName } from "../icons";
@@ -51,6 +56,7 @@ export const TRASH_KINDS: Partial<
 
 /** People are no kind of object, see src/lib/search/people.ts. */
 export const PEOPLE_TAB = "personen";
+export const MESSAGES_TAB = "nachrichten";
 
 /** Every kind that is shown belongs to one tab. */
 export const SEARCH_TABS: {
@@ -63,6 +69,7 @@ export const SEARCH_TABS: {
   { id: "boards", name: "Boards", kinds: ["board"] },
   { id: "dateien", name: "Dateien", kinds: ["file"] },
   { id: "kommentare", name: "Kommentare", kinds: ["comment"] },
+  { id: MESSAGES_TAB, name: "Nachrichten", kinds: ["message"] },
   {
     id: "orte",
     name: "Projekte und Teamspaces",
@@ -120,6 +127,7 @@ export const countText = ({ count, more }: SearchCount) =>
 
 export const PERSON = "person";
 export const LABEL = "etikett";
+export const CHANNEL = "channel";
 export const PERIOD = "zeitraum";
 export const STATE = "zustand";
 export const ARCHIVED = "archiviert";
@@ -167,6 +175,7 @@ export function searchGroups(
   { workspaces, places, shared, agents, labels }: SearchChoices,
   /** Those that the address names, as far as the account may filter by them. */
   people: { id: string; name: string }[],
+  channels: ChannelChoice[] = [],
 ): SearchGroup[] {
   const workspaceOf = (id: string) =>
     workspaces.length > 1
@@ -230,6 +239,28 @@ export function searchGroups(
               detail: active ? undefined : "deaktiviert",
               group: workspaceOf(workspaceId),
             })),
+          },
+        ]
+      : []),
+    ...(channels.length > 0
+      ? [
+          {
+            id: CHANNEL,
+            name: "Channel",
+            icon: "chat" as const,
+            options: [false, true].flatMap((direct) =>
+              channels
+                .filter(({ isDirect }) => isDirect === direct)
+                .map(({ id, name, workspaceId, archived }) => ({
+                  id,
+                  name,
+                  group: direct ? "Direktnachrichten" : "Channels",
+                  detail:
+                    [workspaceOf(workspaceId), archived && "archiviert"]
+                      .filter(Boolean)
+                      .join(", ") || undefined,
+                })),
+            ),
           },
         ]
       : []),
@@ -325,6 +356,7 @@ export function searchFilter(
     person: filters.person,
     agent: filters.agent,
     label: filters[LABEL],
+    channel: filters[CHANNEL],
     kind: kindsOf(tab, deleted),
     from: ago(period?.from),
     until: ago(period?.until),

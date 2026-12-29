@@ -174,6 +174,7 @@ export function ConversationView({
   conversation,
   state,
   messageId,
+  jumps,
   unread,
   connection,
   problem = null,
@@ -190,7 +191,9 @@ export function ConversationView({
   threadId?: string | null;
   conversation: Conversation;
   state: ConversationState;
+  /** The one to go to, and with another number of jumps once more. */
   messageId: string | null;
+  jumps: number;
   unread: number;
   connection: Connection;
   /** A thread lies over it, so that nothing of it is in sight. */
@@ -294,7 +297,7 @@ export function ConversationView({
     return () => {
       isLeft = true;
     };
-  }, [conversation, view, isReady, messageId]);
+  }, [conversation, view, isReady, messageId, jumps]);
 
   useEffect(() => {
     const isWatched = () =>

@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import type { ChatThread } from "@/lib/chat";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { withSharedPages } from "@/lib/shares/access";
@@ -33,6 +34,7 @@ import {
 import { SEARCH_KINDS, SEARCH_MAX_COUNT, type SearchKind } from "./kinds";
 import { searchedTypes, typeSql } from "@/lib/pages/page-types";
 import { parseSearch, type ParsedSearch, type SearchNote } from "./language";
+import { FIRST_MESSAGE, searchMessages, type MessagePage } from "./messages";
 import { placeNameSql } from "./place-name";
 
 export * from "./choices";
@@ -46,7 +48,8 @@ export type { Excerpt, TextMatch } from "./excerpt";
  * The search over all workspaces of the account. app.search finds the objects and checks the rights,
  * what is shown of them is read under row level security. What is in the trash has an index and a
  * way of its own, app.search_trash, and is only for those who may edit where it was. A deleted place
- * is only for those who may restore it, and what is in it for nobody.
+ * is only for those who may restore it, and what is in it for nobody. Messages of the chat have both of their own as
+ * well, see messages.ts.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,6 +67,8 @@ export type SearchFilter = {
   workspace?: string[];
   /** Places of every kind. */
   place?: string[];
+  /** Only messages of these channels and direct conversations. */
+  channel?: string[];
   /**
    * The pages that are shared with the actor and that it finds in no place. true: they count like one
    * of `place`. false: without them. Otherwise they are there unless places are asked for. No filter
@@ -88,7 +93,7 @@ export type SearchFilter = {
   /** Calendar dates of the last change (YYYY-MM-DD) in UTC, including that day. */
   from?: string;
   until?: string;
-  /** An object is archived if every place where the actor sees it is. */
+  /** An object is archived if every place where the actor sees it is, a message with its channel. */
   archived?: boolean;
   titleOnly?: boolean;
   /** Only these objects. */
@@ -131,7 +136,7 @@ export type SearchHit = {
   id: string;
   /** Of a task, and of the task of a comment. Null for other kinds. */
   shortId: string | null;
-  /** Of the object it is a part of, where it has none itself, such as a comment. */
+  /** Of the object it is a part of, where it has none itself, such as a comment. Of a message its channel. */
   title: string;
   titleMatches: TextMatch[];
   /** What stands beside its name. Null without a symbol, for a kind without one and in the trash. */
@@ -150,7 +155,8 @@ export type SearchHit = {
   workspace: { id: string; name: string };
   /**
    * One where the actor sees the object, the one asked for if there was a filter. Null for a page that
-   * is only shared with the actor, which learns of nothing around it.
+   * is only shared with the actor, which learns of nothing around it, and for a message unless its channel is that of a
+   * place.
    */
   place: {
     id: string;
@@ -176,6 +182,13 @@ export type SearchHit = {
   person: EntryActor | ImportedAuthor | null;
   /** Null for everything that is not in the trash. */
   deletion: Deletion | null;
+  /** Where a message stands. Null for other kinds. */
+  message: {
+    channel: ChatThread["channel"];
+    /** The message that it replies to. */
+    threadId: string | null;
+    sentAt: string;
+  } | null;
 };
 
 export type SearchCount = {
@@ -211,7 +224,7 @@ type Found = {
 
 type Row = Omit<
   SearchHit,
-  "shortId" | "titleMatches" | "symbol" | "excerpt" | "deletion"
+  "shortId" | "titleMatches" | "symbol" | "excerpt" | "deletion" | "message"
 > & {
   deletion?: Deletion;
   ownTitle: boolean;
@@ -324,25 +337,98 @@ const isAhead = (
   (after.score === BY_SHORT_ID &&
     (at < after.at || (at === after.at && id < after.id)));
 
+type SearchInput = {
+  text: string;
+  /**
+   * Where a number alone is a short id, as in the only place that the filter asks for. Leaves out nothing.
+   */
+  projectId?: string;
+  filter: SearchFilter;
+  limit: number;
+  after: SearchCursor | null;
+  /** Whether to count the matches per kind. The same on every page, so the first is enough. */
+  counts: boolean;
+};
+
+const NO_OBJECTS: SearchPage = {
+  items: [],
+  next: null,
+  counts: null,
+  notes: [],
+};
+
 /**
  * What matches the text (see language.ts) and the filter, by relevance: the task whose short id the text is, then
- * titles before texts, and among equals what changed last. Without a text everything, what changed last first.
+ * titles before texts, and among equals what changed last. Without a text everything, what changed last first. Messages
+ * come behind everything else, so that they push nothing aside, and the last one first.
  */
-export function search(
+export async function search(
   actor: Actor,
-  input: {
-    text: string;
-    /**
-     * Where a number alone is a short id, as in the only place that the filter asks for. Leaves out nothing.
-     */
-    projectId?: string;
-    filter: SearchFilter;
-    limit: number;
-    after: SearchCursor | null;
-    /** Whether to count the matches per kind. The same on every page, so the first is enough. */
-    counts: boolean;
-  },
+  input: SearchInput,
 ): Promise<SearchPage> {
+  const { text, filter, limit, after, counts } = input;
+  const parsed = parseSearch(text);
+  const isInMessages = after?.kind === "message";
+  const wantsMessages = !filter.kind || filter.kind.includes("message");
+  const isOnlyMessages =
+    isInMessages ||
+    filter.channel !== undefined ||
+    (wantsMessages && filter.kind?.length === 1);
+  const readMessages = (limit: number, counts: boolean) =>
+    searchMessages(actor, {
+      parsed,
+      filter,
+      limit,
+      after: isInMessages ? after : null,
+      counts,
+    });
+  // At the same time, so that nobody waits longer for everything else. Next to it messages are only counted, which is
+  // much less than to find the last ones of a common word.
+  const [objects, early] = await Promise.all([
+    isInMessages || filter.channel ? NO_OBJECTS : searchObjects(actor, input),
+    counts || isOnlyMessages
+      ? readMessages(isOnlyMessages && wantsMessages ? limit : 0, counts)
+      : null,
+  ]);
+  const room = limit - objects.items.length;
+  const isEmpty = counts && early!.count === 0;
+  const messages: MessagePage | null =
+    objects.next || !wantsMessages
+      ? null
+      : isOnlyMessages || isEmpty
+        ? early
+        : await readMessages(Math.max(room, 1), false);
+  const shown = messages?.items.slice(0, room) ?? [];
+  const last = shown.at(-1);
+  const hasMore =
+    messages !== null && (messages.hasMore || messages.items.length > room);
+  return {
+    items: [...objects.items, ...shown.map(({ hit }) => hit)],
+    next:
+      objects.next ??
+      (hasMore ? { ...FIRST_MESSAGE, ...(last && last.key) } : null),
+    counts: counts
+      ? {
+          ...(objects.counts ?? noCounts()),
+          message: countOf(early!.count),
+        }
+      : null,
+    notes: parsed.notes,
+  };
+}
+
+const countOf = (count: number): SearchCount => ({
+  count: Math.min(count, SEARCH_MAX_COUNT),
+  more: count > SEARCH_MAX_COUNT,
+});
+const countsOf = (counts: Found["counts"]) =>
+  Object.fromEntries(
+    SEARCH_KINDS.map((kind) => [kind, countOf(counts[kind] ?? 0)]),
+  ) as Record<SearchKind, SearchCount>;
+const noCounts = () => countsOf({});
+
+/** Everything but messages. */
+function searchObjects(actor: Actor, input: SearchInput): Promise<SearchPage> {
   const parsed = parseSearch(input.text);
   const { limit, after, counts } = input;
   const { groups } = parsed;
@@ -432,6 +518,7 @@ export function search(
           shortId: shortIds.get(taskOf(hit) ?? "") ?? null,
           symbol: symbolOf(hit.id),
           deletion: hit.deletion ?? null,
+          message: null,
           titleMatches: ownTitle
             ? findMatches(hit.title, pattern?.js ?? null)
             : [],
@@ -452,20 +539,7 @@ export function search(
               byText: found.byText,
             }
           : null,
-      counts: counts
-        ? (Object.fromEntries(
-            SEARCH_KINDS.map((kind) => {
-              const count = found.counts[kind] ?? 0;
-              return [
-                kind,
-                {
-                  count: Math.min(count, SEARCH_MAX_COUNT),
-                  more: count > SEARCH_MAX_COUNT,
-                },
-              ];
-            }),
-          ) as Record<SearchKind, SearchCount>)
-        : null,
+      counts: counts ? countsOf(found.counts) : null,
       notes: parsed.notes,
     };
   });

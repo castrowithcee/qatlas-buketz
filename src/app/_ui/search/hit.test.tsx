@@ -23,6 +23,7 @@ const hit = (more: Partial<ShownHit> = {}): ShownHit => ({
   updatedOn: "2026-12-20",
   person: null,
   deletion: null,
+  message: null,
   ...more,
 });
 const show = (shown: ShownHit) =>
@@ -169,6 +170,64 @@ describe("HitRow", () => {
     show(hit({ ...shown, deletion: { ...deletion, daysLeft: null } }));
     expect(screen.getByText("Gelöscht, Gestern")).toBeTruthy();
     expect(screen.getByText("Ohne Frist")).toBeTruthy();
+  });
+});
+
+describe("a message", () => {
+  const anna = {
+    type: "account" as const,
+    tokenName: null,
+    account: { id: "a", name: "Anna" },
+  };
+  const message = (
+    kind: "open" | "private" | "place" | "direct",
+    {
+      name = "Kelter",
+      threadId = null as string | null,
+      archived = false,
+    } = {},
+  ) =>
+    hit({
+      kind: "message",
+      title: name,
+      place: null,
+      person: anna,
+      excerpt: { text: "Die Presse ist bestellt", matches: [[4, 10]] },
+      // One hour before midnight in UTC, the next day here.
+      message: {
+        channel: { id: "c", name, kind, archived },
+        threadId,
+        sentAt: "2026-12-21T23:30:00.000Z",
+      },
+    });
+
+  it("tells who wrote it, where and when, and leads to its place", () => {
+    const shown = message("private");
+    const box = show(shown);
+    const link = screen.getByRole("link", {
+      name: "Nachricht: Anna in Kelter",
+    });
+    expect(link.getAttribute("href")).toBe("/workspaces/w/chat/c?nachricht=id");
+    expect(box.textContent).toContain("Gestern, 00:30");
+    expect(box.textContent).toContain("Privater Channel");
+    expect(box.querySelector("mark")!.textContent).toBe("Presse");
+  });
+
+  it("leads into the thread of a reply", () => {
+    const reply = message("open", { threadId: "t", archived: true });
+    expect(hitPath(reply)).toBe("/workspaces/w/chat/c?thread=t&nachricht=id");
+    const box = show(reply);
+    expect(box.textContent).toContain("Channel / Thread");
+    expect(screen.getByText("Archiviert")).toBeTruthy();
+  });
+
+  it("names the other person of a direct conversation", () => {
+    show(message("direct", { name: "Bert" }));
+    show(message("direct", { name: "Anna" }));
+    expect(
+      screen.getAllByRole("link").map(({ textContent }) => textContent),
+    ).toEqual(["Nachricht: Anna an Bert", "Nachricht: Anna"]);
+    expect(screen.getAllByText("Direktnachricht")).toHaveLength(2);
   });
 });
 
