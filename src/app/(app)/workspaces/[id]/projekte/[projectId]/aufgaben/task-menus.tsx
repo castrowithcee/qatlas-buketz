@@ -35,6 +35,7 @@ export function TaskMenus({
 
 export const menuTaskOf = (place: TaskPlace, task: ListTask): MenuTask => ({
   id: task.id,
+  shortId: task.shortId,
   title: task.title,
   version: task.version,
   status: task.status,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SCHEDULE_MAX_TASKS, SCHEDULE_RULES } from "@/lib/tasks/schedule";
 import { versionField, type Endpoint } from "../contract";
+import { taskId } from "../task-ids";
 import { deadlineField, plannedField, taskParamsSchema } from "./aufgaben";
 
 /** Moving a task in time together with the tasks that wait for it. */
@@ -20,7 +21,7 @@ const changeShape = {
 };
 const revertSchema = z.strictObject({
   tasks: z
-    .array(z.strictObject({ id: z.uuid(), version: z.int(), ...datesShape }))
+    .array(z.strictObject({ id: taskId(), version: z.int(), ...datesShape }))
     .min(1)
     .max(SCHEDULE_MAX_TASKS + 1),
   proof: z.string().max(100).meta({

@@ -156,6 +156,9 @@ export const fileUsageSchema = z.object({
     description:
       "For a board its name, for an entry of a base the value of its first field, empty without one.",
   }),
+  shortId: z.string().nullable().meta({
+    description: "Of a task its short id, such as WEB-12. null for others.",
+  }),
   placeKind: z.enum(["project", "teamspace", "personal", "base"]),
   placeId: z.uuid().meta({
     description:

@@ -11,12 +11,14 @@ import { parseOwnAddress, type OwnTarget } from "@/lib/links/address";
 import { createBlockId } from "@/lib/pages/format/ids";
 import type { Change } from "../change";
 import { linkAt } from "../marks";
+import { shortIdAt } from "../short-ids";
 import { freshLink, LINK_ACTION, linkContext } from "./context";
 
 export type Form = "card" | "chip" | "link";
 
 export type FoundLink = {
-  form: Form;
+  /** A short id is text, whose link only leads to the task. */
+  form: Form | "shortId";
   from: number;
   to: number;
   /** A target of this instance, or the address of a foreign one. */
@@ -50,7 +52,7 @@ function nodeLink(node: Node, from: number): FoundLink | null {
   };
 }
 
-/** The selected chip or card, the chip just pasted, or the link the cursor is in. */
+/** The selected chip or card, the chip just pasted, or the link or short id the cursor is in. */
 export function linkTargetAt(state: EditorState): FoundLink | null {
   const { selection, doc } = state;
   if (selection instanceof NodeSelection) {
@@ -63,13 +65,12 @@ export function linkTargetAt(state: EditorState): FoundLink | null {
     return nodeLink(node, fresh!);
   }
   const link = linkAt(state);
-  return (
-    link && {
-      form: "link",
-      ...link,
-      text: doc.textBetween(link.from, link.to),
-    }
-  );
+  if (link) {
+    const text = doc.textBetween(link.from, link.to);
+    return { form: "link", ...link, text };
+  }
+  const shortId = shortIdAt(state);
+  return shortId && { form: "shortId", ...shortId };
 }
 
 /** The absolute address. None for a target the reader does not see. */

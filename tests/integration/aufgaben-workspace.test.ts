@@ -284,6 +284,7 @@ describe("the tasks of a workspace", () => {
     expect(Object.keys((await list())[0]!).sort()).toEqual([
       "id",
       "projects",
+      "shortId",
       "status",
       "title",
       "version",

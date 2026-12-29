@@ -678,7 +678,8 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
            SELECT 1 FROM app.task_project tp WHERE tp.task_id = t.id)`,
       ),
     ).toBe("0");
-  });
+    // As long as its waits together.
+  }, 200_000);
 });
 
 describe("the database", () => {

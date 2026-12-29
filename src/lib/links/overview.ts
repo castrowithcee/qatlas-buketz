@@ -26,6 +26,8 @@ export type LinkEntry = {
   kind: LinkKind;
   id: string;
   title: string;
+  /** Of a task. */
+  shortId: string | null;
   /** Of a page or board. */
   symbol: PageSymbol | null;
   /** Linked by hand, the only links that can be removed. */
@@ -158,6 +160,7 @@ export function getLinkOverview(
           kind: link.kind,
           id: link.id,
           title: link.title,
+          shortId: link.shortId,
           symbol: symbolOf(link.id),
           manual: false,
           named: null,

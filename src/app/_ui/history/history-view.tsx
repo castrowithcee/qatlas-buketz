@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { ShortId } from "../short-id";
 import { buttonClass } from "../button";
 import { Icon, type IconName } from "../icons";
 import { HistoryBack } from "./history-link";
@@ -88,6 +89,8 @@ export function HistoryView({
   object: {
     href: string;
     name: string;
+    /** Of a task. */
+    shortId?: string;
     icon: IconName;
     /** In place of the icon. */
     sign?: ReactNode;
@@ -141,6 +144,7 @@ export function HistoryView({
         </HistoryBack>
         {tools}
         <Title className="font-[650]">Verlauf</Title>
+        <ShortId copy id={object.shortId} />
         <HistoryBack
           href={object.href}
           className="text-muted hover:text-fg min-h-target ml-1 flex min-w-0 items-center gap-1.5 text-sm"

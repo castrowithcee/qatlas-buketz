@@ -461,6 +461,7 @@ describe("the links of a description", () => {
       kind,
       id: to,
       title,
+      shortId: kind === "task" ? expect.any(String) : null,
     });
     for (const who of [manager, actor("reader")]) {
       expect(await own(who, id)).toEqual({
@@ -478,6 +479,7 @@ describe("the links of a description", () => {
         kind: "base_entry",
         id,
         title: "Riesling",
+        shortId: null,
       });
     }
     expect(await own(editor, id)).toEqual({ items: [], hidden: 2, next: null });
@@ -855,6 +857,7 @@ describe("over the API", () => {
           kind: "task",
           id: task,
           title: "Regal bauen",
+          shortId: expect.any(String),
         },
       ],
       nextCursor: null,

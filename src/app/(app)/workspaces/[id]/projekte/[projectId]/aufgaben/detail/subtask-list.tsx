@@ -2,6 +2,7 @@
 
 import type { Color } from "@/lib/catalogs/rules";
 import Link from "next/link";
+import { ShortId } from "@/app/_ui/short-id";
 import { useState } from "react";
 import {
   CloseAdd,
@@ -163,6 +164,7 @@ export function SubtaskList({
                     />
                   )}
                   <span className="min-w-0 flex-1 basis-40 break-words">
+                    <ShortId copy id={entry.shortId} className="me-1.5" />
                     {entry.href ? (
                       <Link
                         href={entry.href}
@@ -295,6 +297,7 @@ export function SubtaskList({
               {hits.map((hit) => (
                 <li key={hit.id} className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 basis-40 break-words">
+                    <ShortId id={hit.shortId} />
                     {hit.title}
                   </span>
                   {parentForm(

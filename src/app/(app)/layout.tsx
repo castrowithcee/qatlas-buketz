@@ -6,6 +6,8 @@ import { fileAction } from "@/app/_ui/files/actions";
 import { OpenAsProvider } from "@/app/_ui/open-as";
 import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
 import { PublicMarksProvider } from "@/app/_ui/public-mark";
+import { ShortIdCodes } from "@/app/_ui/short-id";
+import { hiddenShortIdCodes } from "@/lib/projects/code";
 import { getOpenAs } from "@/lib/accounts/open-as";
 import { readAuthEnv } from "@/lib/auth/config";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
@@ -105,9 +107,15 @@ export default async function AppLayout({
         )}
       >
         <PushSync accountId={user.id} />
-        <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
-          {children}
-        </OpenAsProvider>
+        <ShortIdCodes
+          hidden={hiddenShortIdCodes(
+            workspaces.flatMap((it) => it.shortIdProjects),
+          )}
+        >
+          <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
+            {children}
+          </OpenAsProvider>
+        </ShortIdCodes>
       </AppFrame>
     </PublicMarksProvider>
   );

@@ -1,14 +1,21 @@
 import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { BASE_VIEW_PRESENTATIONS, MAX_PAGE_VIEWS } from "@/lib/bases/rules";
-import { baseViewOptionsSchema } from "@/lib/bases/view-options";
+import {
+  baseFilterSchema,
+  baseViewOptionsSchema,
+} from "@/lib/bases/view-options";
 import { VIEW_NAME_MAX_LENGTH } from "@/lib/views/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { withLinkConditions } from "../task-ids";
 import { baseFieldTableParamsSchema } from "./base-fields";
 import { NOT_LOCKED, pageParamsSchema } from "./projektwissen";
 
 /** Saved views of the tables of a base, part of the area of the bases. */
+
+// Wherever a request carries one, also in the document of an app.
+withLinkConditions(baseFilterSchema);
 
 const presentation = z.enum(BASE_VIEW_PRESENTATIONS);
 const options = baseViewOptionsSchema.meta({

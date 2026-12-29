@@ -115,6 +115,7 @@ const move = (
   });
 const linked = ({ id, title, statusCategory }: Task) => ({
   id,
+  shortId: expect.any(String),
   title,
   statusCategory,
 });
@@ -608,11 +609,8 @@ describe("the filter by parent", () => {
       expect(await listed(id, "editor")).toEqual([]);
       expect(await counted(id, "editor")).toBe(0);
     }
-    await refusal(
-      await request("GET", `/api/v1/projects/${projects[0]}/tasks?parent=oben`),
-      400,
-      "invalid_request",
-    );
+    // So does what is no id, like a misspelled short id.
+    expect(await listed("oben")).toEqual([]);
   });
 });
 

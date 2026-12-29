@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Endpoint } from "../contract";
 import type { ApiRoute } from "../route";
 import { DEFAULT_LIMIT, fieldsParam, listQuery } from "../query";
+import { linkedId, taskId } from "../task-ids";
 import { PROJECT_FIELDS, projectParamsSchema, projectSchema } from "./zugriff";
 
 const linkShape = {
@@ -23,6 +24,9 @@ const linkShape = {
   title: z.string().meta({
     description:
       "For a project, a board, a teamspace or an entry its name, empty for an entry without one.",
+  }),
+  shortId: z.string().nullable().meta({
+    description: "Of a task its short id, such as WEB-12. null for others.",
   }),
 };
 export const linkSchema = z.object(linkShape);
@@ -59,19 +63,19 @@ export const projectQuerySchema = z.strictObject({
 });
 
 export const taskLinkParamsSchema = z.object({
-  taskId: z.uuid(),
+  taskId: taskId(),
   kind: z.enum(["page", "board"]),
   linkedId: z.uuid(),
 });
 export const pageLinkParamsSchema = z.object({
   pageId: z.uuid(),
   kind: z.enum(["page", "task", "board"]),
-  linkedId: z.uuid(),
+  linkedId: linkedId(),
 });
 export const boardLinkParamsSchema = z.object({
   boardId: z.uuid(),
   kind: z.enum(["page", "task", "board"]),
-  linkedId: z.uuid(),
+  linkedId: linkedId(),
 });
 
 export function linkList(
@@ -181,7 +185,7 @@ export const verweiseEndpoints: Endpoint[] = [
   linkList(
     "task",
     "/api/v1/tasks/{taskId}/links",
-    z.object({ taskId: z.uuid() }),
+    z.object({ taskId: taskId() }),
   ),
   linkList(
     "page",
@@ -206,7 +210,7 @@ export const verweiseEndpoints: Endpoint[] = [
   entryList(
     "task",
     "/api/v1/tasks/{taskId}/base-entries",
-    z.object({ taskId: z.uuid() }),
+    z.object({ taskId: taskId() }),
   ),
   entryList(
     "page",

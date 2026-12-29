@@ -20,6 +20,7 @@ type Opened = {
   page: Uint8Array<ArrayBuffer>;
   targets: Target[];
   links: string[];
+  shortIds: Target[];
 };
 
 export const CONTENT_FORMATS = ["markdown", "html", "json"] as const;
@@ -72,7 +73,12 @@ async function render(
 ) {
   const { page } = opened;
   if (format === "json") return { body: page };
-  const titles = await titlesOf(actor, opened);
+  // Everywhere else a short id is only text.
+  const isShown = format === "html" && how.embedded;
+  const titles = await titlesOf(actor, {
+    ...opened,
+    targets: [...opened.targets, ...(isShown ? opened.shortIds : [])],
+  });
   const scans = format === "html" ? await scansOf(actor, opened) : [];
   const previews = format === "html" ? await previewsOf(actor, opened) : [];
   const rendered = await renderPage({
@@ -113,8 +119,8 @@ async function openCurrent(actor: Actor, pageId: string, section?: string) {
     return null;
   }
   if (!opened?.ok) throw new Error("The stored page cannot be read");
-  const { page, targets, links } = opened;
-  return { revision, placeId, page, targets, links };
+  const { page, targets, links, shortIds } = opened;
+  return { revision, placeId, page, targets, links, shortIds };
 }
 
 async function scansOf(actor: Actor, { targets }: Opened) {
@@ -142,7 +148,10 @@ async function previewsOf(actor: Actor, { placeId, links }: Opened) {
   });
 }
 
-async function titlesOf(actor: Actor, { placeId, targets }: Opened) {
+async function titlesOf(
+  actor: Actor,
+  { placeId, targets }: Pick<Opened, "placeId" | "targets">,
+) {
   return targets.length === 0
     ? []
     : withActingAccount(actor, (client) =>

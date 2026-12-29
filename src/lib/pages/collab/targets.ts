@@ -1,6 +1,7 @@
 /** The objects a page points to. */
 
 import { isObject, NODES, showsBase } from "../format/schema";
+import { findShortIds, MAX_SHORT_IDS, runsOf } from "../format/short-ids";
 import type { TitleKind } from "../format/write-inline";
 
 export interface Target {
@@ -56,6 +57,25 @@ export function listTargets(content: unknown[]): Target[] {
     }
   }
   return [...result.values()];
+}
+
+/**
+ * The short ids that are written in the text, each once. They are no targets of the page, which only has their text:
+ * only what is shown to a reader asks for them.
+ */
+export function listShortIds(content: unknown[]): Target[] {
+  const result = new Set<string>();
+  const stack = content.toReversed();
+  while (stack.length > 0 && result.size < MAX_SHORT_IDS) {
+    const node = stack.pop();
+    if (!isObject(node) || !NODES.has(node.type as string)) continue;
+    if (node.type === "codeBlock" || !Array.isArray(node.content)) continue;
+    for (const { id } of findShortIds(runsOf(node.content))) result.add(id);
+    for (const child of node.content.toReversed()) stack.push(child);
+  }
+  return [...result]
+    .slice(0, MAX_SHORT_IDS)
+    .map((id) => ({ kind: "short_id", id }));
 }
 
 export type BaseBlock = { baseId: string; viewId: string | null };

@@ -17,6 +17,7 @@ import { csvHeader, csvRow, type ExportedTask, type Names } from "./tasks-csv";
 const PAGE_SIZE = 200;
 const FIELDS = [
   "id",
+  "shortId",
   "title",
   "description",
   "status",
