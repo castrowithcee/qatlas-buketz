@@ -39,6 +39,7 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
     archived,
     titleOnly,
     people: withPeople,
+    writableOnly,
   } = parseQuery(searchQuerySchema, new URL(request.url));
   const fields = selectFields(requested, SEARCH_CORE_FIELDS);
   const text = q ?? "";
@@ -59,7 +60,16 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
     archived,
     titleOnly,
   };
-  const [page, people] = await Promise.all([
+  const peopleWith = (short: boolean) =>
+    searchPeople(auth.actor, {
+      text,
+      filter,
+      limit: PEOPLE_BESIDE,
+      counts: true,
+      writable: writableOnly,
+      short,
+    });
+  const [page, found] = await Promise.all([
     search(auth.actor, {
       text,
       projectId,
@@ -68,15 +78,11 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
       after: cursor ? decodeCursor(cursor, searchCursorSchema) : null,
       counts: !cursor,
     }),
-    withPeople && !cursor && text.trim()
-      ? searchPeople(auth.actor, {
-          text,
-          filter,
-          limit: PEOPLE_BESIDE,
-          counts: true,
-        })
-      : null,
+    withPeople && !cursor && text.trim() ? peopleWith(false) : null,
   ]);
+  // A short form counts only where nothing else is meant, so that it changes no other hits and no number of them.
+  const isShort = writableOnly && found?.named === 0 && page.items.length === 0;
+  const people = isShort ? await peopleWith(true) : found;
   return listResponse(
     request,
     page.items.map((hit) => project(hit, fields)),

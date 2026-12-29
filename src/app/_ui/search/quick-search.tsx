@@ -51,7 +51,7 @@ function useHits(term: string, projectId: string | undefined) {
         limit: String(LIMIT),
         archived: "false",
         kind: SHOWN_KINDS.join(","),
-        ...(term && { q: term, people: "true" }),
+        ...(term && { q: term, people: "true", writableOnly: "true" }),
         ...(projectId && { project: projectId }),
       });
       const response = await fetch(`${API_V1_PREFIX}search?${query}`, {
@@ -252,6 +252,7 @@ export function QuickSearch({
                 <PersonHitBody
                   hit={hit}
                   withWorkspace={withWorkspace}
+                  toWrite
                   tabIndex={-1}
                   onClick={follow}
                 />

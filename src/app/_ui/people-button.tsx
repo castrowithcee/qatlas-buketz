@@ -12,6 +12,8 @@ import type { PeopleChoice } from "./people-search";
  */
 export function PeopleButton({
   children: label,
+  list = label,
+  iconOnly = false,
   people,
   chosen = [],
   look,
@@ -20,6 +22,10 @@ export function PeopleButton({
   onPick,
 }: {
   children: string;
+  /** Name of the list, where it is another one than that of the button. */
+  list?: string;
+  /** The text is only its accessible name. */
+  iconOnly?: boolean;
   people: PeopleChoice;
   /** Ids of those that are there already. */
   chosen?: readonly string[];
@@ -57,6 +63,7 @@ export function PeopleButton({
         aria-expanded={isOpen}
         aria-controls={isOpen ? id : undefined}
         aria-busy={isBusy}
+        label={iconOnly ? label : undefined}
         className="self-start noscript:hidden"
         onPointerDown={() => {
           wasOpen.current = isOpen;
@@ -66,12 +73,12 @@ export function PeopleButton({
           wasOpen.current = false;
         }}
       >
-        {label}
+        {!iconOnly && label}
       </Button>
       {isOpen && (
         <PeoplePopover
           id={id}
-          label={label}
+          label={list}
           people={people}
           chosen={chosen}
           anchor={() => button.current!.getBoundingClientRect()}

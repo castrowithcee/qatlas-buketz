@@ -116,7 +116,9 @@ export type DeleteChatChannelResult =
         /** The one that everybody is in is never deleted. */
         | "general"
         /** It is deleted with its place, which can also switch it off. */
-        | "of_place";
+        | "of_place"
+        /** A direct conversation stays as long as one of the two has an account. */
+        | "direct";
     }
   | VersionConflict;
 
@@ -132,6 +134,7 @@ export function deleteChatChannel(
     workspaceId,
     channelId,
     async (client, channel) => {
+      if (channel.person) return { status: "direct" };
       if (!channel.canManage) return { status: "forbidden" };
       if (channel.general) return { status: "general" };
       if (channel.place) return { status: "of_place" };

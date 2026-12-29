@@ -130,6 +130,7 @@ describe("channels over the API", () => {
       description: "",
       archived: false,
       place: null,
+      person: null,
       guests: null,
       joined: true,
       canWrite: true,
