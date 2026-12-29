@@ -25,6 +25,7 @@ import {
   listQuery,
   selectFields,
 } from "../query";
+import { withLinkConditions } from "../task-ids";
 import { baseEntrySchema } from "./base-entries";
 import { baseFieldTableParamsSchema } from "./base-fields";
 
@@ -101,20 +102,22 @@ export const entryFilter = jsonParam.transform(
     return z.NEVER;
   },
 );
-const filterParam = entryFilter.optional().meta({
-  description: [
-    `Only entries that meet every condition, at most ${MAX_CONDITIONS} in all: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
-    `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
-    "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
-    "A field of type file takes only null, with eq for entries without a file and ne for those with one. Files that the account may not see and those in the trash do not count.",
-    "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
-    "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
-    "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
-    "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in the time zone of the base.",
-    'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
-    "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
-  ].join(" "),
-});
+const filterParam = withLinkConditions(
+  entryFilter.optional().meta({
+    description: [
+      `Only entries that meet every condition, at most ${MAX_CONDITIONS} in all: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
+      `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
+      "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist. A task can be named by its short id such as WEB-12 as well.",
+      "A field of type file takes only null, with eq for entries without a file and ne for those with one. Files that the account may not see and those in the trash do not count.",
+      "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
+      "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
+      "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
+      "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in the time zone of the base.",
+      'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
+      "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
+    ].join(" "),
+  }),
+);
 
 const withoutAccountParam = z.enum(["true"]).optional().meta({
   description:

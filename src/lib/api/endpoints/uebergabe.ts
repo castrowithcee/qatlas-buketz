@@ -8,6 +8,7 @@ import {
 } from "@/lib/pages/rules";
 import { HANDOVER_MAX_PLACES } from "@/lib/places/handover-rules";
 import type { Endpoint } from "../contract";
+import { shortIdField } from "./aufgaben";
 import {
   LEAVES_AREA,
   movedPageSchema,
@@ -153,10 +154,14 @@ export const projectHandoverPreviewSchema = z.object({
       losingReaders: readers(
         "Who has one of the tasks only in another personal area that the account sees, and loses it.",
       ),
-      leaving: z.array(z.object({ id: z.uuid(), title: z.string() })).meta({
-        description:
-          "Tasks of the team that the account may not share. They leave the projects and stay where they are besides.",
-      }),
+      leaving: z
+        .array(
+          z.object({ id: z.uuid(), shortId: shortIdField, title: z.string() }),
+        )
+        .meta({
+          description:
+            "Tasks of the team that the account may not share. They leave the projects and stay where they are besides.",
+        }),
       leavingHidden: z.int().meta({
         description: "How many more leave that the account does not see.",
       }),

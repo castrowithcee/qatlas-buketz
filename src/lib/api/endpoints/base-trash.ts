@@ -166,6 +166,10 @@ const restoredEntryShape = {
         kind: z.enum(["entry", "task", "project", "page"]),
         id: z.uuid(),
         name: z.string().nullable(),
+        shortId: z.string().nullable().meta({
+          description:
+            "Of a task its short id, such as WEB-12. null for others.",
+        }),
       }),
     )
     .meta({

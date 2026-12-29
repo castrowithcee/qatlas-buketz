@@ -3,6 +3,7 @@ import { withActingAccount } from "@/lib/db";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { DEPENDENT_TASK_SQL, type DependentTask } from "./dependencies";
 import { TITLE_MAX_LENGTH } from "./rules";
+import { selectByShortId } from "./short-id";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,8 +16,8 @@ export type SearchTasksResult = {
 };
 
 /**
- * The tasks of a project whose title contains the text, without the task `except`. Null when the
- * actor does not see the project.
+ * The tasks of a project whose title contains the text, without the task `except`. The one whose short id the text is
+ * comes first, the number alone is enough. Null when the actor does not see the project.
  */
 export function searchTasks(
   actor: Actor,
@@ -35,20 +36,24 @@ export function searchTasks(
     if (!wanted || wanted.length > TITLE_MAX_LENGTH || wanted.includes("\0")) {
       return { items: [], more: false };
     }
+    const named = (await selectByShortId(client, [wanted], { projectId })).get(
+      wanted,
+    );
     // The join with task is what hides deleted tasks.
     const result = await client.query<{ json: DependentTask }>(
       `SELECT ${DEPENDENT_TASK_SQL} AS json
          FROM task_project tp
          JOIN task o ON o.id = tp.task_id
          JOIN task_status os ON os.id = o.status_id
-        WHERE tp.project_id = $1 AND o.title ILIKE $2 AND o.id IS DISTINCT FROM $3
-        ORDER BY lower(o.title), o.id
+        WHERE tp.project_id = $1 AND (o.title ILIKE $2 OR o.id = ANY ($5::uuid[])) AND o.id IS DISTINCT FROM $3
+        ORDER BY o.id = ANY ($5::uuid[]) DESC, lower(o.title), o.id
         LIMIT $4`,
       [
         projectId,
         `%${wanted.replace(/[\\%_]/g, "\\$&")}%`,
         except,
         SEARCH_LIMIT + 1,
+        named?.map(({ taskId }) => taskId) ?? [],
       ],
     );
     return {

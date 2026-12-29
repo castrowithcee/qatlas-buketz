@@ -99,6 +99,8 @@ export {
   parseShortId,
   resolveShortId,
   selectByShortId,
+  selectShortIds,
+  toResolved,
   type ResolvedShortId,
   type ShortIdMatch,
   type ShortIdScope,

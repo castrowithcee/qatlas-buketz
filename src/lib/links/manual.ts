@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { shortIdSql } from "@/lib/tasks/short-id";
 import { UUID, type Link } from "./read";
 import { recordLinkChanges } from "./store";
 
@@ -109,7 +110,8 @@ async function selectManual(
   const { rows } = await client.query<Link>(
     `SELECT CASE WHEN source_id = $1 THEN 'outgoing' ELSE 'incoming' END AS direction,
             origin, $3::text AS kind, $2::uuid AS id,
-            (SELECT ${TITLE[to.kind]} FROM ${to.kind} WHERE id = $2) AS title
+            (SELECT ${TITLE[to.kind]} FROM ${to.kind} WHERE id = $2) AS title,
+            ${to.kind === "task" ? shortIdSql("$2::uuid") : "NULL"} AS "shortId"
        FROM link_end
       WHERE origin = 'manual'
         AND ((source_id = $1 AND target_id = $2) OR (source_id = $2 AND target_id = $1))`,

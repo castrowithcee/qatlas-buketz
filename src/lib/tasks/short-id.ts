@@ -13,13 +13,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * SQL for the short id of a task that the actor sees: the one of the project it was created in, also when it
  * left it, and where that is hidden the one of the first other project of the task, those with rights ahead.
+ * counts: SQL for a further condition on the id of a project whose number may be named.
  */
-export const shortIdSql = (taskId: string) =>
+export const shortIdSql = (
+  taskId: string,
+  counts: (projectId: string) => string = () => "true",
+) =>
   `(SELECT np.code || '-' || tn.number
       FROM task_number tn
       JOIN project np ON np.id = tn.project_id
       LEFT JOIN task_project ntp ON ntp.task_id = tn.task_id AND ntp.project_id = tn.project_id
-     WHERE tn.task_id = ${taskId} AND (tn.is_origin OR ntp.task_id IS NOT NULL)
+     WHERE tn.task_id = ${taskId} AND (tn.is_origin OR ntp.task_id IS NOT NULL) AND ${counts("tn.project_id")}
      ORDER BY tn.is_origin DESC, ntp.grants DESC, ntp.created_at, tn.project_id
      LIMIT 1)`;
 
@@ -40,8 +44,13 @@ export function parseShortId(
 export type ShortIdScope = {
   /** Only in this workspace, otherwise in all that the actor reaches. */
   workspaceId?: string;
-  /** The project in which a number without a code counts. Without it such a number finds nothing. */
+  /**
+   * The project in which a number without a code counts. Without it such a number finds nothing. Of several
+   * tasks that one text fits, the one with this number here is meant.
+   */
   projectId?: string;
+  /** Only what is in the trash, for a query inside withTrash. Otherwise nothing of that. */
+  deleted?: boolean;
 };
 
 export type ShortIdMatch = {
@@ -61,7 +70,7 @@ export type ShortIdMatch = {
 export async function selectByShortId(
   client: PoolClient,
   shortIds: string[],
-  { workspaceId, projectId }: ShortIdScope = {},
+  { workspaceId, projectId, deleted = false }: ShortIdScope = {},
 ): Promise<Map<string, ShortIdMatch[]>> {
   const wanted = [...new Set(shortIds)].flatMap((text) => {
     const parsed = parseShortId(text);
@@ -94,15 +103,16 @@ export async function selectByShortId(
               'project', json_build_object('id', p.id, 'name', p.name),
               'workspace', json_build_object('id', ws.id, 'name', ws.name)) AS match
        FROM named d
-       JOIN task t ON t.id = d.task_id
+       JOIN task t ON t.id = d.task_id AND (t.deleted_at IS NOT NULL) = $5
        JOIN project p ON p.id = d.project_id
        JOIN workspace ws ON ws.id = t.workspace_id
-      ORDER BY d.place, t.id, p.id`,
+      ORDER BY d.place, t.id, p.id IS DISTINCT FROM $4::uuid, p.id`,
     [
       wanted.map(({ code }) => code),
       wanted.map(({ number }) => number),
       workspaceId ?? null,
       projectId ?? null,
+      deleted,
     ],
   );
   for (const { index, match } of rows) {
@@ -119,18 +129,45 @@ export type ResolvedShortId =
   /** Several workspaces, or the team and a personal area, use the code. */
   | { status: "ambiguous"; tasks: ShortIdMatch[] };
 
+/** What one of the texts of selectByShortId means in the same scope. */
+export function toResolved(
+  tasks: ShortIdMatch[] = [],
+  { projectId }: ShortIdScope = {},
+): ResolvedShortId {
+  const own = projectId?.toLowerCase();
+  const here = tasks.filter(({ project }) => project.id === own);
+  const [task, ...others] = here.length > 0 ? here : tasks;
+  if (!task) return { status: "not_found" };
+  return others.length > 0
+    ? { status: "ambiguous", tasks }
+    : { status: "found", task };
+}
+
 /** The one task that a short id leads to. */
 export function resolveShortId(
   actor: Actor,
   shortId: string,
   scope?: ShortIdScope,
 ): Promise<ResolvedShortId> {
-  return withActingAccount<ResolvedShortId>(actor, async (client) => {
-    const tasks =
-      (await selectByShortId(client, [shortId], scope)).get(shortId) ?? [];
-    if (tasks.length > 1) return { status: "ambiguous", tasks };
-    return tasks[0]
-      ? { status: "found", task: tasks[0] }
-      : { status: "not_found" };
-  });
+  return withActingAccount(actor, async (client) =>
+    toResolved(
+      (await selectByShortId(client, [shortId], scope)).get(shortId),
+      scope,
+    ),
+  );
+}
+
+/** The short ids of tasks as the actor sees them, by the ids. A hidden task has none. */
+export async function selectShortIds(
+  client: PoolClient,
+  taskIds: string[],
+): Promise<Map<string, string>> {
+  if (taskIds.length === 0) return new Map();
+  const { rows } = await client.query<{ id: string; shortId: string | null }>(
+    `SELECT x.id, ${shortIdSql("x.id")} AS "shortId" FROM unnest($1::uuid[]) AS x (id)`,
+    [[...new Set(taskIds)]],
+  );
+  return new Map(
+    rows.flatMap(({ id, shortId }) => (shortId ? [[id, shortId]] : [])),
+  );
 }

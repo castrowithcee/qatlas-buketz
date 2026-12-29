@@ -211,6 +211,8 @@ describe("the content", () => {
     expect(document.projects.find(({ id }) => id === project.open)).toEqual({
       id: project.open,
       name: "Offenes Projekt",
+      code: "OP",
+      hidesShortIds: false,
       archived: false,
       statusId: status,
       lead: { id: ids.owner, name: "Name owner" },

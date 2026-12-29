@@ -530,7 +530,13 @@ describe("list", () => {
   it("carries core fields, or those asked for", async () => {
     const core = await list("limit=1", "manager", projects[1]);
     expect(core.data).toEqual([
-      { id: made.eins!.id, title: "eins", status: status.open, version: 1 },
+      {
+        id: made.eins!.id,
+        shortId: made.eins!.shortId,
+        title: "eins",
+        status: status.open,
+        version: 1,
+      },
     ]);
     const all = await list(
       `fields=${Object.keys(made.zwei!).join(",")}&label=${label.a}&priority=`,

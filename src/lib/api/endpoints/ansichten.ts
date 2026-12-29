@@ -9,6 +9,7 @@ import {
 } from "@/lib/views/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { withTaskList } from "../task-ids";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const presentation = z.enum(PRESENTATIONS).meta({
@@ -91,10 +92,13 @@ export const viewChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
-const taskViewOptions = z.record(z.string(), z.string()).meta({
-  description:
-    'Query parameters of GET /api/v1/workspaces/{workspaceId}/tasks to keep: its filters, sort and order, and groupBy of the task counts, each as the string sent there and checked the same way. "me" means whoever opens the view. Left out parts are the default.',
-});
+const taskViewOptions = withTaskList(
+  "parent",
+  z.record(z.string(), z.string()).meta({
+    description:
+      'Query parameters of GET /api/v1/workspaces/{workspaceId}/tasks to keep: its filters, sort and order, and groupBy of the task counts, each as the string sent there and checked the same way. "me" means whoever opens the view. Left out parts are the default.',
+  }),
+);
 const taskViewSchema = z.object({
   id: z.uuid(),
   name: z.string(),

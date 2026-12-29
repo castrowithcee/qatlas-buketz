@@ -14,6 +14,7 @@ const known = {
     [id(7)]: "Aufwand",
     [id(8)]: "Kunde",
   },
+  shortIds: {},
   fieldTypes: { [id(7)]: "number" as const, [id(8)]: "single_select" as const },
 };
 const text = (field: string, oldValue: unknown, newValue: unknown) =>

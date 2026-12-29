@@ -202,6 +202,7 @@ describe("BaseSheet", () => {
     kind: "base",
     id: `id-${title}`,
     title,
+    shortId: null,
     symbol: null,
     place: "",
     restricted,
@@ -349,7 +350,7 @@ describe("PartSheet", () => {
     allowModals();
     const hit: TargetHit<"base"> = {
       ...{ kind: "base", id: "b1", title: "Lager", place: "" },
-      ...{ symbol: null, archived: false, restricted: true },
+      ...{ shortId: null, symbol: null, archived: false, restricted: true },
     };
     const source: BaseSource = {
       ...{ pageId: "p", blocks: new LiveBlocks(), canCreate: true },

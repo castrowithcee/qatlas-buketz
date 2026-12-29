@@ -58,6 +58,7 @@ const used = row("logo", {
         kind: "page",
         id: "s",
         title: "Start",
+        shortId: null,
         symbol: null,
         placeKind: "project",
         placeId: "p",

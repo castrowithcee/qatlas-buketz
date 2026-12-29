@@ -18,6 +18,7 @@ import {
   recordTasks,
 } from "./record";
 import { lockOrder } from "./sections";
+import { shortIdSql } from "./short-id";
 import {
   entryActor,
   instant,
@@ -50,7 +51,7 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Opens the trash for the queries in fn. Others may follow in the same transaction. */
-async function withTrash<T>(
+export async function withTrash<T>(
   client: PoolClient,
   fn: () => Promise<T>,
 ): Promise<T> {
@@ -64,6 +65,7 @@ async function withTrash<T>(
 
 export type TrashedTask = {
   id: string;
+  shortId: string;
   title: string;
   /** Null without project.history, like deletedBy. */
   deletedAt: string | null;
@@ -77,7 +79,7 @@ export type TrashedTask = {
   version: number;
 };
 const forHistory = (value: string) => `CASE WHEN r.sees THEN ${value} END`;
-const COLUMNS = `t.id, t.title, ${forHistory(instant("t.deleted_at"))} AS "deletedAt",
+const COLUMNS = `t.id, ${shortIdSql("t.id")} AS "shortId", t.title, ${forHistory(instant("t.deleted_at"))} AS "deletedAt",
   ${utcDate("t.deleted_at")} AS "deletedOn",
   ${forHistory(entryActor("t", "deleted_by", "deleted_token_name"))} AS "deletedBy",
   CASE WHEN r.sees THEN ${restorableUntil("t.workspace_id", "t.deleted_at")}

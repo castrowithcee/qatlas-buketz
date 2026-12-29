@@ -136,6 +136,7 @@ describe("BoardSheet", () => {
     kind: "board",
     id: `id-${title}`,
     title,
+    shortId: null,
     symbol: null,
     place: "Relaunch",
     restricted,

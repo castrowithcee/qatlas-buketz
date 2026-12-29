@@ -26,6 +26,7 @@ import { ATTACHMENT_TABLES } from "./attachments";
 import { COMMENT_COLUMNS, type Comment } from "./comments";
 import { HISTORY_COLUMNS, historyFrom, type HistoryEntry } from "./history";
 import { selectTasks, type Task, type TaskField } from "./index";
+import { shortIdSql } from "./short-id";
 import { VERSION_COLUMNS, type TaskVersion } from "./versions";
 
 /**
@@ -66,13 +67,15 @@ type Person = { id: string; name: string };
 
 /** Other tasks, projects and files by id, as far as the actor sees them. */
 type Relations = {
+  /** By a project that the export is about, because its code tells of it. */
+  shortId: string;
   projects: { id: string; section: string | null; position: string }[];
   parent: string | null;
   blockedBy: string[];
   blocks: string[];
   /** Ids of the files. */
   attachments: string[];
-  links: Omit<Link, "title">[];
+  links: Omit<Link, "title" | "shortId">[];
   /** Number of further ones. */
   hiddenLinks: number;
 };
@@ -138,6 +141,7 @@ async function selectRelations(
     Relations & LeftOut & { id: string; customFields: ExportedFieldValues }
   >(
     `SELECT t.id,
+            ${shortIdSql("t.id", (project) => inScopeSql(scope, project))} AS "shortId",
             (SELECT COALESCE(json_agg(json_build_object(
                       'id', tp.project_id, 'section', tp.section_id, 'position', tp.position::text)
                       ORDER BY tp.project_id), '[]'::json)

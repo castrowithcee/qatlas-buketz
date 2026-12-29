@@ -3,6 +3,7 @@ import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
+import { shortIdSql } from "@/lib/tasks/short-id";
 
 /**
  * Where a file is used: the tasks it is attached to, the entries of bases that have it attached or in a
@@ -18,6 +19,8 @@ export type FileUsage = {
   id: string;
   /** Of an entry the value of its first field, empty without one. */
   title: string;
+  /** Of a task alone. */
+  shortId: string | null;
   /** Of a page or board. Not part of the API. */
   symbol: PageSymbol | null;
   /** Where it lies; of a task the project of the attachment. */
@@ -49,7 +52,7 @@ export function listFileUsages(
     if (!file.rowCount) return null;
     // One extra row tells whether another page follows.
     const { rows } = await client.query<FileUsage>(
-      `SELECT * FROM (
+      `SELECT x.*, CASE WHEN x.kind = 'task' THEN ${shortIdSql("x.id")} END AS "shortId" FROM (
          (SELECT 'board' AS kind, b.id, b.name AS title, ${pageSymbolSql("b.id")} AS symbol,
                  pl.kind AS "placeKind", b.place_id AS "placeId",
                  COALESCE(pr.name, ts.name, app.personal_name(b.place_id)) AS "placeName",

@@ -401,6 +401,7 @@ describe("every pair of types", () => {
               target: "task",
               id: gone,
               name: "Geht",
+              shortId: expect.any(String),
               value: lost,
               text: expect.any(String),
             },

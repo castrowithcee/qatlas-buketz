@@ -62,6 +62,8 @@ export type OwnProject = Pick<
   Project,
   | "id"
   | "name"
+  | "code"
+  | "hidesShortIds"
   | "color"
   | "statusId"
   | "targetDate"
@@ -102,7 +104,7 @@ export function listOwnProjects(
     const { member, canCreate } = access.rows[0]!;
     if (!member) return null;
     const { rows } = await client.query<Omit<OwnProject, "progress">>(
-      `SELECT p.id, p.name, p.color, p.status_id AS "statusId", p.target_date::text AS "targetDate",
+      `SELECT p.id, p.name, p.code, p.hides_short_ids AS "hidesShortIds", p.color, p.status_id AS "statusId", p.target_date::text AS "targetDate",
               p.archived_at IS NOT NULL AS archived, p.version, pl.area_id AS "personalAreaId",
               (SELECT json_build_object('id', u.id, 'name', u.name)
                  FROM auth_user u WHERE u.id = app.area_owner(p.id)) AS owner,

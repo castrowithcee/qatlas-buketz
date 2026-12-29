@@ -6,6 +6,7 @@ import {
 import { errorSchema, type Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { OPERATION_HEADER } from "./operation-key";
+import { takesShortId } from "./task-ids";
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
@@ -19,7 +20,15 @@ function jsonSchema(
   schema: z.ZodType,
   io: "input" | "output" = "output",
 ): Json {
-  const result = z.toJSONSchema(schema, { io }) as Json;
+  const result = z.toJSONSchema(schema, {
+    io,
+    override: ({ zodSchema, jsonSchema }) => {
+      if (io !== "input" || !takesShortId(zodSchema as unknown as z.ZodType))
+        return;
+      delete jsonSchema.format;
+      delete jsonSchema.pattern;
+    },
+  }) as Json;
   delete result.$schema;
   return result;
 }
@@ -234,8 +243,9 @@ export function buildOpenApiDocument(
         `Limits per token, unless the instance or the token sets others: "requests" ${LIMITS.requests} per minute, "changes" ${LIMITS.changes} created, changed or deleted objects per minute, "concurrent" ${LIMITS.concurrent} requests at the same time, "search" ${LIMITS.search} and "exports" ${LIMITS.exports} per minute, which count as requests too. All tokens of an account together get ${ACCOUNT_FACTOR} times as much, calls with the session cookie count on their own. A limit may be used up at once and then fills up again steadily, there is none per hour or day.`,
         'Every response to an authenticated call names the limits it counts against, the tighter one of token and account: RateLimit-Policy with q (the limit) and w (seconds), RateLimit with r (what is left) and t (seconds until it is full again), for example RateLimit: "requests";r=599;t=1, "concurrent";r=9. Beyond a limit nothing is counted and the API answers 429 with Retry-After in seconds and error.limit. To write a lot, use POST /api/v1/batch: it counts as one request, its operations count as changes.',
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it). format=toon or Accept: ${TOON_MEDIA_TYPE} returns the same data as TOON (Token-Oriented Object Notation), which is smaller than JSON. Errors stay JSON.`,
-        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
+        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429, an authentication error or ambiguous_short_id is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
         "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion. The content of a page or board and the description of a task have a revision of their own and join changes instead, and that of an entry of a base has one of its own as well, see their endpoints.",
+        "Short ids: a task also has a short id such as WEB-12, the code of a project and a number, which people use. Wherever a request names a task by its id, it can send the short id instead, small letters included, below /api/v1/projects/{projectId} the number alone as well. It counts in the workspace that the path names, without one in all that the account reaches. One that leads to no task the account sees is answered like an unknown id. One that fits several tasks answers 400 ambiguous_short_id with them in matches, repeat the request with the id of one of them. A short id changes with the code of the project and with the projects that the account sees, so store the id.",
         "Batch: POST /api/v1/batch carries several writes at once, each with its own result. The operations that can be part of it say so.",
         "History of bases: writes of entries that belong together can carry the same Operation-Key, then they are one operation in the history of the base. See its endpoints.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",
@@ -256,7 +266,7 @@ export function buildOpenApiDocument(
       schemas: { Error: jsonSchema(errorSchema) },
       responses: {
         BadRequest: errorResponse(
-          "Invalid request, 'field' names the parameter (codes invalid_request, idempotency_key_required).",
+          "Invalid request, 'field' names the parameter (codes invalid_request, idempotency_key_required, ambiguous_short_id with matches).",
         ),
         Unauthenticated: errorResponse(
           "Missing, unknown or revoked token, or no session (code unauthenticated).",
