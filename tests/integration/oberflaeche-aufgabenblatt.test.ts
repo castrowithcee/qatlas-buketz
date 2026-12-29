@@ -138,7 +138,7 @@ const save = async (
   (
     await postForm(taskPath, cookies[who], valueFormOf(html, control), entered)
   ).text();
-const SAVED = "Vom Server bestätigt";
+const SAVED = 'data-save="confirmed"';
 
 describe("the sheet of a task", () => {
   it("is a whole page on a direct call, and closing leads to the tasks of the project", async () => {

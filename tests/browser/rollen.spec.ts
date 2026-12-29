@@ -1,6 +1,7 @@
 import { baseUrl } from "../integration/stack";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { chooseOption } from "./choose-option";
+import { saveMark } from "./save-mark";
 
 /** Every administration asks for a confirmed second factor. */
 function confirmTotp(userId: string) {
@@ -76,7 +77,7 @@ for (const width of [375, 1280]) {
       .click();
     await expect(choice).toHaveText(name);
     // The list shows the choice before the server has it.
-    await expect(page.getByText("Vom Server bestätigt")).toHaveCount(1);
+    await expect(saveMark(page)).toHaveCount(1);
     await noOverflow();
 
     await other.goto(`${base}/gruppen`);

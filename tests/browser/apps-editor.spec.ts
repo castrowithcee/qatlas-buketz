@@ -4,6 +4,7 @@ import { baseUrl } from "../integration/stack";
 import { addStore, frame, free, partId, type Store } from "./apps";
 import { expect, goTo, hydrated, reload, test } from "./fixtures";
 import { chooseOption, typeOption } from "./choose-option";
+import { saveMark } from "./save-mark";
 
 /** Of a row with the gap below it, as long as nothing in it is higher. */
 const ROW = 56;
@@ -13,8 +14,7 @@ const block = (page: Page, name: string | RegExp) =>
   grid(page).getByRole("group", { name });
 const added = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const saved = (page: Page) =>
-  expect(page.locator("[data-save-state=saved]")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 const nothingFound = (page: Page) =>
   page.getByRole("heading", { name: "Nicht gefunden" });
 

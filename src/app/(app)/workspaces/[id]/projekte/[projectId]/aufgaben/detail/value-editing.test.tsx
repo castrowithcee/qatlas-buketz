@@ -15,6 +15,7 @@ import type { EditedTask } from "./edited-task";
 import { StatusCheck } from "./status-check";
 import { TitleEditor } from "./title-editor";
 import { ValueList } from "./value-list";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const server = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("../actions", () => ({ saveValueAction: server.save }));
@@ -224,11 +225,11 @@ describe("a value that is chosen", () => {
     expect(line("status").textContent).toBe("Status Offen");
     await open("status");
     choose("Fertig");
-    expect(screen.getByText("Wird gespeichert")).toBeTruthy();
+    expect(saveMark("saving")).toBeTruthy();
     expect(line("status").textContent).toBe("Status Fertig");
     expect(document.activeElement).toBe(line("status"));
     await answer(0, saved({ status: ["done"] }));
-    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    expect(saveMark("confirmed")).toBeTruthy();
     expect(server.save).toHaveBeenCalledOnce();
     expect(sent()).toEqual({
       control: ["status"],
@@ -272,7 +273,7 @@ describe("a value that is chosen", () => {
       base: { labels: ["a", "b"] },
     });
     await answer(1, saved({ labels: ["b"] }, 3));
-    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    expect(saveMark("confirmed")).toBeTruthy();
     expect(line("labels").textContent).toBe("Etiketten Blau");
   });
 
@@ -328,7 +329,7 @@ describe("a value that is chosen", () => {
     await open("type");
     choose("Leer");
     expect(sent()).toEqual({ control: ["type"], base: { type: ["bug"] } });
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
     rerender(list(taskWith({ type: [] }, 2), [status, type]));
     expect(formOf("type").className).not.toContain("hidden");
     expect(line("type").textContent).toBe("Typ Leer");
@@ -352,7 +353,7 @@ describe("a value that is chosen", () => {
     fireEvent.click(check);
     expect(check.getAttribute("aria-checked")).toBe("true");
     expect(line("status").textContent).toBe("Status Fertig");
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
     expect(sent()).toMatchObject({
       status: ["done"],
       base: { status: ["open"] },
@@ -377,7 +378,7 @@ describe("a value that is entered", () => {
     fireEvent.submit(formOf("field.1"));
     expect(isOpen("field.1")).toBe(false);
     expect(document.activeElement).toBe(line("field.1"));
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
     expect(server.save).toHaveBeenCalledOnce();
     expect(sent()).toEqual({
       control: ["field.1"],
@@ -445,7 +446,7 @@ describe("a value that is entered", () => {
     fireEvent.keyDown(field("field.1"), { key: "Escape" });
     await answer(0, saved({ "field.1": ["8"] }));
     expect(line("field.1").textContent).toBe("Aufwand 8");
-    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    expect(saveMark("confirmed")).toBeTruthy();
     expect(server.save).toHaveBeenCalledOnce();
   });
 
@@ -479,7 +480,7 @@ describe("a value that is entered", () => {
     fireEvent.keyDown(area, { key: "Enter", ctrlKey: true });
     expect(isOpen("field.2")).toBe(false);
     expect(sent()).toMatchObject({ "field.2": ["Neu"] });
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
   });
 
   it("with several parts is left only when the focus leaves all of them", async () => {
@@ -555,7 +556,7 @@ describe("a value that is entered", () => {
 
     server.save.mockResolvedValueOnce(saved({ "field.1": ["9"] }, 3));
     fireEvent.click(button("Deine Eingabe übernehmen")!);
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
     expect(sent(2)).toEqual({
       control: ["field.1"],
       "field.1": ["9"],
@@ -594,7 +595,7 @@ describe("a value that is entered", () => {
     expect(line("field.1").textContent).toBe("Aufwand 8");
     server.save.mockResolvedValue(saved({ "field.1": ["8"] }));
     fireEvent.click(button("Erneut senden")!);
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
     expect(sent(1)).toEqual(sent(0));
     expect(button("Erneut senden")).toBeNull();
     expect(document.activeElement).toBe(line("field.1"));
@@ -721,7 +722,7 @@ describe("the texts of a task", () => {
 
     change("Neuer Titel");
     fireEvent.submit(formOf("title"));
-    await screen.findByText("Vom Server bestätigt");
+    await waitFor(() => saveMark("confirmed"));
     expect(server.save).toHaveBeenCalledOnce();
     expect(heading()).toBe("Neuer Titel");
     expect(document.activeElement).toBe(line("title"));

@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { listOf } from "./choose-option";
 import { expect, hydrated, reload, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 /** Opens a task of the list as a sheet and returns it. */
 async function openSheet(page: Page, projectPath: string, title: string) {
@@ -22,9 +23,8 @@ async function newTaskInView(page: Page) {
 const newName = (page: Page) =>
   page.getByRole("textbox", { name: /^Name der neuen Aufgabe/ });
 
-/** That a value is stored. The description always says it of itself, but is no status. */
-const saved = (task: Locator) =>
-  task.getByRole("status").filter({ hasText: "Vom Server bestätigt" });
+/** That a value is stored. The description always says it of itself, but is no value of these. */
+const saved = (task: Locator) => saveMark(task.locator("[data-control]"));
 
 test("creates a task and changes its title", async ({ page, member }) => {
   await member.signIn();
@@ -46,7 +46,7 @@ test("creates a task and changes its title", async ({ page, member }) => {
   await edit.click();
   await sheet.getByRole("textbox", { name: "Titel" }).fill(changed);
   await sheet.getByRole("textbox", { name: "Titel" }).press("Enter");
-  await expect(saved(sheet)).toBeVisible();
+  await expect(saved(sheet)).toBeAttached();
 
   await reload(page);
   await expect(
@@ -128,7 +128,7 @@ test("saves nothing while going through a choice with the keyboard", async ({
     await expect(entry(name)).toBeFocused();
   }
   await page.keyboard.press("Enter");
-  await expect(saved(sheet)).toBeVisible();
+  await expect(saved(sheet)).toBeAttached();
   expect(posts).toBe(1);
 
   await reload(page);
@@ -152,7 +152,7 @@ test("saves a title on leaving it and takes it back with Escape", async ({
   await edit.click();
   await input.fill(changed);
   await input.press("Tab");
-  await expect(saved(sheet)).toBeVisible();
+  await expect(saved(sheet)).toBeAttached();
 
   await edit.click();
   await input.fill("Doch nicht");
@@ -191,7 +191,7 @@ test("offers both titles when somebody else changed it meanwhile", async ({
     sheet.getByRole("region", { name: "Deine Eingabe" }),
   ).toContainText(mine);
   await sheet.getByRole("button", { name: "Deine Eingabe übernehmen" }).click();
-  await expect(saved(sheet)).toBeVisible();
+  await expect(saved(sheet)).toBeAttached();
 
   await reload(page);
   await expect(
@@ -229,7 +229,7 @@ test("keeps a title without a connection and sends it after a reload", async ({
   const again = main.getByRole("button", { name: "Erneut senden" });
   await hydrated(again);
   await again.click();
-  await expect(saved(main)).toBeVisible();
+  await expect(saved(main)).toBeAttached();
 
   await reload(page);
   await expect(
@@ -266,7 +266,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
     await menu.getByRole("option", { name, exact: true }).click();
     await expect(menu).toBeVisible();
   }
-  await expect(saved(sheet)).toBeVisible();
+  await expect(saved(sheet)).toBeAttached();
 
   await reload(page);
   const line = page.getByRole("main").getByTitle("Etiketten ändern");

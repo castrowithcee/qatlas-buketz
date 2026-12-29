@@ -16,6 +16,7 @@ import {
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { lift, pull } from "./touch";
 import { chooseOption } from "./choose-option";
+import { saveMark } from "./save-mark";
 
 const FIRST = "Riesling vom Kalkstein";
 const LAST = "Nebbiolo Langhe";
@@ -249,9 +250,9 @@ test("saves a changed value at once and takes it back, in the list as in a view"
   await expect(stock(page)).toHaveValue("84");
   await hydrated(stock(page));
   await stock(page).fill("80");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(saveMark(page, "local")).toBeAttached();
   await stock(page).press("Enter");
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
   // The other blocks of the page follow.
   await expect(region(page, "Flaschen")).toContainText("227");
   expect(await stockOf(store, FIRST)).toBe(80);
@@ -320,7 +321,7 @@ test("shows what somebody else has changed, and lets the person choose", async (
   await expect(stock(other)).toHaveValue("80");
   expect(await stockOf(store, FIRST)).toBe(90);
   await other.getByRole("button", { name: "Deine Eingabe übernehmen" }).click();
-  await expect(other.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(other)).toBeAttached();
   expect(await stockOf(store, FIRST)).toBe(80);
 
   // Taking back leaves alone what came after it.
@@ -392,7 +393,7 @@ test("keeps the input while the connection is gone, and writes it once", async (
   await expect(stock(page)).toHaveValue("80");
   isAnswered = true;
   await page.getByRole("button", { name: "Erneut senden" }).click();
-  await expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(page)).toBeAttached();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
   const after = await store.readEntry("wines", FIRST);
@@ -520,7 +521,7 @@ test("moves a card to another column with the mouse, and back", async ({
     sheet.getByRole("combobox", { name: "Status" }),
     "Versendet",
   );
-  await expect(sheet.getByText("Vom Server bestätigt")).toBeVisible();
+  await expect(saveMark(sheet)).toBeAttached();
   await page.keyboard.press("Escape");
   await expect(shipped.getByRole("listitem")).toHaveText([/B-1039/, /B-1045/]);
 });
