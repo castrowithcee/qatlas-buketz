@@ -33,7 +33,7 @@ import { consentTo } from "./provider";
  * several devices, and none of them ends the others. One that has ended leaves its agent to the next.
  */
 
-type AssistantName = Pick<Assistant, "name" | "provider">;
+type AssistantName = Pick<Assistant, "name" | "provider" | "key">;
 
 /** With the name and the empty prefix of the token, which say nothing here: people know it by its agent. */
 export type Connection = ApiTokenSummary & {
@@ -43,10 +43,12 @@ export type Connection = ApiTokenSummary & {
 
 const nameOf = (clientId: string): AssistantName | null => {
   const known = assistantOf(clientId);
-  return known && { name: known.name, provider: known.provider };
+  return (
+    known && { name: known.name, provider: known.provider, key: known.key }
+  );
 };
 
-type AskedConnection = { clientId: string; name: string; provider: string };
+type AskedConnection = { clientId: string } & AssistantName;
 
 /** Null for a request that Buketz did not hand to the page like this, or longer than an hour ago. */
 async function readAsked(
@@ -86,10 +88,10 @@ export async function readConnectionRequest(
   if (!assistantApi()) return { status: "unavailable" };
   const asked = await readAsked(request);
   if (!asked) return { status: "invalid_request" };
-  const { name, provider, redirectUri } = asked;
+  const { name, provider, key, redirectUri } = asked;
   return {
     status: "ok",
-    request: { assistant: { name, provider }, redirectUri },
+    request: { assistant: { name, provider, key }, redirectUri },
   };
 }
 
@@ -136,6 +138,8 @@ export type ApproveConnectionResult =
         | "unavailable"
         | "invalid_request"
         | "limit_reached"
+        /** A chosen workspace keeps the assistant out. */
+        | "blocked_assistant"
         /** The assistant could not be told. Nothing is connected. */
         | "failed";
     };
@@ -150,12 +154,17 @@ export async function approveConnection(
   if (!server) return { status: "unavailable" };
   const asked = await readAsked(request);
   if (!asked) return { status: "invalid_request" };
-  const { clientId, name } = asked;
+  const { clientId, name, key } = asked;
   const added = await addToken(
     headers,
     { ...inputOf(input), name },
     // Not the hash of anything, so no value is the one of the connection. The database takes nothing else.
-    { hash: `assistant:${randomUUID()}`, prefix: "", clientId },
+    {
+      hash: `assistant:${randomUUID()}`,
+      prefix: "",
+      clientId,
+      assistant: key,
+    },
     (client, accountId) => agentToGoOn(client, accountId, clientId),
   );
   if (added.status === "agent_not_found") return { status: "failed" };

@@ -24,6 +24,7 @@ export function ConnectForm({
   query,
   assistant,
   workspaces,
+  blocked,
   preset,
   children,
 }: {
@@ -31,6 +32,8 @@ export function ConnectForm({
   query: string;
   assistant: string;
   workspaces: ScopeOption[];
+  /** Those that keep the assistant out, which cannot be chosen. */
+  blocked: string[];
   /** The workspace that is ticked. */
   preset: string | undefined;
   /** What to know before saying yes. */
@@ -70,14 +73,21 @@ export function ConnectForm({
           <p className="text-muted text-sm">Du gehörst zu keinem Workspace.</p>
         )}
         {workspaces.map((workspace) => (
-          <Check
-            key={workspace.id}
-            name="workspace"
-            value={workspace.id}
-            defaultChecked={workspace.id === preset}
-          >
-            <Named kind="workspace" id={workspace.id} name={workspace.name} />
-          </Check>
+          <div key={workspace.id} className="flex flex-col">
+            <Check
+              name="workspace"
+              value={workspace.id}
+              defaultChecked={workspace.id === preset}
+              disabled={blocked.includes(workspace.id)}
+            >
+              <Named kind="workspace" id={workspace.id} name={workspace.name} />
+            </Check>
+            {blocked.includes(workspace.id) && (
+              <p className="text-muted pl-8 text-sm">
+                Dieser Workspace erlaubt {assistant} nicht.
+              </p>
+            )}
+          </div>
         ))}
       </fieldset>
       <fieldset className="flex min-w-0 flex-col gap-2">

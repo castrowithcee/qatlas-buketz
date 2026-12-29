@@ -176,6 +176,7 @@ describe("createApiToken", () => {
       ...WRITES,
       // Not the connection of an assistant.
       null,
+      null,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
@@ -204,6 +205,7 @@ describe("createApiToken", () => {
       null,
       null,
       ...READS,
+      null,
       null,
     ]);
 
@@ -260,6 +262,7 @@ describe("createApiToken", () => {
     expect(insert.values.slice(12)).toEqual([
       ...["read", "none", "read"],
       ...[true, false, false],
+      null,
       null,
     ]);
 

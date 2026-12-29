@@ -61,6 +61,7 @@ export function TokenFields({
   readOnlyFromBefore = false,
   refusal,
   isConnection = false,
+  blocked = [],
 }: {
   shown: TokenValues;
   workspaces: ScopeOption[];
@@ -71,6 +72,8 @@ export function TokenFields({
   stored?: TokenLimits;
   /** The present state of the token, which can be kept but not chosen anew. */
   readOnlyFromBefore?: boolean;
+  /** Workspaces that keep the assistant of this connection out: nothing of them can be chosen anew. */
+  blocked?: string[];
   /** Of an assistant: it has no name and no limits of its own to choose. */
   isConnection?: boolean;
   /** invalid: names of the limits the message is about, or "scope" or "levels". */
@@ -82,6 +85,9 @@ export function TokenFields({
     defaultChecked: shown[name]!.includes(value),
   });
   const isListed = workspaces.length > 0 || held.length > 0;
+  /** What is chosen already stays choosable, so that saving does not drop it. */
+  const closed = (workspaceId: string, name: string, value: string) =>
+    blocked.includes(workspaceId) && !shown[name]!.includes(value);
   const scopeRefused = refusal?.invalid?.includes("scope");
   const described = scopeRefused
     ? { "aria-invalid": true, "aria-describedby": "token-scope-error" }
@@ -203,13 +209,21 @@ export function TokenFields({
             </p>
             {workspaces.map((workspace) => (
               <div key={workspace.id} className="flex flex-col">
-                <Check {...chosen("workspace", workspace.id)}>
+                <Check
+                  {...chosen("workspace", workspace.id)}
+                  disabled={closed(workspace.id, "workspace", workspace.id)}
+                >
                   <Named
                     kind="workspace"
                     id={workspace.id}
                     name={`Workspace ${workspace.name}`}
                   />
                 </Check>
+                {blocked.includes(workspace.id) && (
+                  <p className="text-muted pl-8 text-sm">
+                    Dieser Workspace erlaubt den Assistenten nicht.
+                  </p>
+                )}
                 {workspace.projects.length +
                   workspace.teamspaces.length +
                   workspace.bases.length +
@@ -222,6 +236,7 @@ export function TokenFields({
                         <Check
                           key={project.id}
                           {...chosen("project", project.id)}
+                          disabled={closed(workspace.id, "project", project.id)}
                         >
                           <Named
                             kind="project"
@@ -234,6 +249,11 @@ export function TokenFields({
                       <Check
                         key={teamspace.id}
                         {...chosen("teamspace", teamspace.id)}
+                        disabled={closed(
+                          workspace.id,
+                          "teamspace",
+                          teamspace.id,
+                        )}
                       >
                         <Named
                           kind="teamspace"
@@ -245,7 +265,11 @@ export function TokenFields({
                     {workspace.bases
                       .filter((base) => !base.personal)
                       .map((base) => (
-                        <Check key={base.id} {...chosen("base", base.id)}>
+                        <Check
+                          key={base.id}
+                          {...chosen("base", base.id)}
+                          disabled={closed(workspace.id, "base", base.id)}
+                        >
                           <Named
                             kind="base"
                             id={base.id}
@@ -254,7 +278,11 @@ export function TokenFields({
                         </Check>
                       ))}
                     {workspace.personal.map((area) => (
-                      <Check key={area.id} {...chosen("personal", area.id)}>
+                      <Check
+                        key={area.id}
+                        {...chosen("personal", area.id)}
+                        disabled={closed(workspace.id, "personal", area.id)}
+                      >
                         {area.name}
                       </Check>
                     ))}
@@ -264,6 +292,7 @@ export function TokenFields({
                         <Check
                           key={project.id}
                           {...chosen("project", project.id)}
+                          disabled={closed(workspace.id, "project", project.id)}
                         >
                           Persönliches Projekt {project.name}
                           {project.archived && " (archiviert)"}
@@ -272,7 +301,11 @@ export function TokenFields({
                     {workspace.bases
                       .filter((base) => base.personal)
                       .map((base) => (
-                        <Check key={base.id} {...chosen("base", base.id)}>
+                        <Check
+                          key={base.id}
+                          {...chosen("base", base.id)}
+                          disabled={closed(workspace.id, "base", base.id)}
+                        >
                           Persönliche Base {base.name}
                           {archivedText(base)}
                         </Check>
