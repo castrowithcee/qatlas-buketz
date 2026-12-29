@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import type { Locator, Page } from "@playwright/test";
 import { expect, hydrated, reload, test } from "./fixtures";
 
@@ -227,7 +228,7 @@ test("offers the own text also when a refresh ends before the page is loaded ane
       if (request.resourceType() === "document") {
         load();
         // Time to end the refresh and to show its answer.
-        await page.waitForTimeout(1000);
+        await setTimeout(1000);
       } else if (headers["rsc"] && !headers["next-router-prefetch"]) {
         refreshing = true;
         await loading;
