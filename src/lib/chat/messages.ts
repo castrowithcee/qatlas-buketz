@@ -5,7 +5,9 @@ import type { VersionConflict } from "@/lib/db/version";
 import { isComment } from "@/lib/tasks/rules";
 import { instant, type EntryActor } from "@/lib/tasks/sql";
 import {
+  CHANNEL_TABLES,
   personActor,
+  READ_COLUMNS,
   selectChannel,
   UUID,
   versionConflict,
@@ -157,16 +159,54 @@ export function listChatMessageChanges(
   });
 }
 
-/** Where the sequence of every channel ends that the actor may read. */
+export type ChatHead = {
+  channelId: string;
+  /** Where the sequence of the channel ends. */
+  seq: number;
+  /** How far the actor has read, null when it is not in the channel. */
+  readPosition: number | null;
+};
+
+/** Every channel that the actor may read. */
 export function listChatHeads(
   actor: Actor,
   workspaceId: string,
-): Promise<{ channelId: string; seq: number }[]> {
+): Promise<ChatHead[]> {
   if (!mayExist(actor, workspaceId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{ channelId: string; seq: number }>(
-      `SELECT channel_id AS "channelId", last_seq::float8 AS seq FROM chat_head WHERE workspace_id = $1`,
+    const { rows } = await client.query<ChatHead>(
+      `SELECT h.channel_id AS "channelId", h.last_seq::float8 AS seq, o.read_position::float8 AS "readPosition"
+         FROM chat_head h
+         LEFT JOIN chat_channel_member o
+           ON o.workspace_id = h.workspace_id AND o.channel_id = h.channel_id AND o.user_id = app.acting_account()
+        WHERE h.workspace_id = $1`,
       [workspaceId],
+    );
+    return rows;
+  });
+}
+
+/** How far the actor has read in a channel, all of one moment. */
+export type ChatReadState = {
+  channelId: string;
+  readPosition: number;
+  /** Of the last message. */
+  lastPosition: number;
+  unread: number;
+};
+
+/** Of these channels, those that the actor is in and may read. */
+export function listChatReadStates(
+  actor: Actor,
+  workspaceId: string,
+  channelIds: string[],
+): Promise<ChatReadState[]> {
+  if (!mayExist(actor, workspaceId, ...channelIds)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<ChatReadState>(
+      `SELECT c.id AS "channelId", ${READ_COLUMNS} FROM ${CHANNEL_TABLES}
+        WHERE c.workspace_id = $1 AND c.id = ANY ($2) AND c.deleted_at IS NULL AND o.user_id IS NOT NULL`,
+      [workspaceId, channelIds],
     );
     return rows;
   });

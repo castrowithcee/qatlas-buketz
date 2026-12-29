@@ -5,7 +5,12 @@ const listChanges = vi.fn();
 vi.mock("./index", () => ({ listChanges }));
 const listChatHeads = vi.fn();
 const listChatNews = vi.fn();
-vi.mock("@/lib/chat", () => ({ listChatHeads, listChatNews }));
+const listChatReadStates = vi.fn();
+vi.mock("@/lib/chat", () => ({
+  listChatHeads,
+  listChatNews,
+  listChatReadStates,
+}));
 let notified: {
   notify: (payload: string, channel?: string) => void;
   connect: () => void;
@@ -74,11 +79,25 @@ function record(...added: ReturnType<typeof change>[]) {
 let written: Record<string, number[]>;
 /** Those it is in. */
 let joined: Set<string>;
+/** How far it has read. */
+let readUpTo: Record<string, number>;
 const heads = () =>
   Object.entries(written).map(([channelId, seqs]) => ({
     channelId,
     seq: seqs.at(-1) ?? 0,
+    readPosition: joined.has(channelId) ? (readUpTo[channelId] ?? 0) : null,
   }));
+const readState = (channelId: string) => ({
+  channelId,
+  readPosition: readUpTo[channelId] ?? 0,
+  lastPosition: written[channelId]!.length,
+  unread: 0,
+});
+/** Reads and tells of it as the database does, to the account alone. */
+function readTo(channelId: string, position: number) {
+  readUpTo[channelId] = position;
+  notified.notify(`${ACTOR.accountId} ${channelId}`, "buketz_chat_reads");
+}
 const news = async (
   _actor: unknown,
   _workspace: unknown,
@@ -134,6 +153,13 @@ beforeEach(() => {
   listChanges.mockImplementation(answer);
   written = {};
   joined = new Set();
+  readUpTo = {};
+  listChatReadStates.mockReset();
+  listChatReadStates.mockImplementation(async (_actor, _workspace, channels) =>
+    (channels as string[])
+      .filter((channelId) => joined.has(channelId) && written[channelId])
+      .map(readState),
+  );
   listChatHeads.mockReset();
   listChatHeads.mockImplementation(async () => heads());
   listChatNews.mockReset();
@@ -549,6 +575,68 @@ describe("the chat in the stream", () => {
     expect(listChatNews).toHaveBeenCalledOnce();
     say(OTHER, 2);
     expect((await next).value).toMatchObject([{ channelId: OTHER }]);
+    await stream.return(undefined);
+  });
+
+  it("tells the streams of the account where it has read, and nobody else", async () => {
+    const { stream } = await open();
+    await stream.next();
+    const others = await Promise.all(
+      [
+        { accountId: "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e99" },
+        { ...ACTOR, tokenId: "t" },
+      ].map(async (actor) => {
+        const opened = await openChangeStream(actor, WORKSPACE, {
+          after: null,
+          authenticated: async () => true,
+        });
+        if (opened.status !== "ok") throw new Error(opened.status);
+        const other = opened.follow(new AbortController().signal);
+        await other.next();
+        return other;
+      }),
+    );
+    const waiting = others.map((other) => other.next());
+    const next = stream.next();
+    await settled();
+    const changes = listChanges.mock.calls.length;
+    // In a channel of another workspace, or one it cannot read any more.
+    readTo("elsewhere", 1);
+    await settled();
+    expect(listChatReadStates).not.toHaveBeenCalled();
+    readTo(CHAT, 2);
+    expect((await next).value).toEqual([
+      { type: "chat_read", ...readState(CHAT) },
+    ]);
+    expect(listChatReadStates).toHaveBeenCalledOnce();
+    expect(listChatNews).not.toHaveBeenCalled();
+    expect(listChanges).toHaveBeenCalledTimes(changes);
+    record(change(6));
+    notified.notify(WORKSPACE);
+    for (const { value } of await Promise.all(waiting)) {
+      expect(value).toMatchObject([{ type: "change" }]);
+    }
+    for (const other of [stream, ...others]) await other.return(undefined);
+  });
+
+  it("finds for itself where the account has read while the listener was away", async () => {
+    readUpTo[CHAT] = 1;
+    const { stream } = await open();
+    // Nothing of what was before.
+    expect((await stream.next()).value).toEqual([{ type: "cursor", seq: 5 }]);
+    const next = stream.next();
+    await settled();
+    readUpTo[CHAT] = 2;
+    notified.connect();
+    expect((await next).value).toEqual([
+      { type: "chat_read", ...readState(CHAT) },
+    ]);
+    // After leaving there is nothing to tell, now and later.
+    joined.delete(CHAT);
+    notified.connect();
+    say(OTHER, 2);
+    expect((await stream.next()).value).toMatchObject([{ channelId: OTHER }]);
+    expect(listChatReadStates).toHaveBeenCalledOnce();
     await stream.return(undefined);
   });
 

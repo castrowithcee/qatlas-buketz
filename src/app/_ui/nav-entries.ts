@@ -1,5 +1,6 @@
 import {
   basePath,
+  chatPath,
   filesPath,
   HOME_PATH,
   KNOWLEDGE_PATH,
@@ -79,6 +80,8 @@ export type NavCounts = {
   unread: number;
   /** Open tasks of the account in the chosen workspace. */
   openTasks: number;
+  /** Messages in the channels of the account in the chosen workspace. */
+  chat: number;
 };
 
 export type NavEntry = {
@@ -109,6 +112,7 @@ export const within = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
 const TASK_PAGES = /^\/workspaces\/[^/]+\/aufgaben(\/|$)/;
+const CHAT_PAGES = /^\/workspaces\/[^/]+\/chat(\/|$)/;
 const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
 const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/(wissen|geteilt)(\/|$)/;
 const FILE_PAGES = /^\/workspaces\/[^/]+\/dateien(\/|$)/;
@@ -139,7 +143,6 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     href: () => SEARCH_PATH,
     owns: (pathname) => within(pathname, SEARCH_PATH),
     section: "top",
-    bar: 4,
     quickSearch: true,
   },
   {
@@ -159,6 +162,16 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     section: "top",
     bar: 1,
     count: "openTasks",
+    needsWorkspace: true,
+  },
+  {
+    title: "Chat",
+    icon: "chat",
+    href: (id) => (id ? chatPath(id) : HOME_PATH),
+    owns: (pathname) => CHAT_PAGES.test(pathname),
+    section: "top",
+    bar: 4,
+    count: "chat",
     needsWorkspace: true,
   },
   {
