@@ -193,13 +193,15 @@ export function BlockHandle({
         const { left } = isItem(nodesOf(blocks!)[0]!)
           ? dom.parentElement!.getBoundingClientRect()
           : rect;
-        const isTable = nodesOf(blocks!)[0]!.type.name === "table";
         const origin = host.getBoundingClientRect();
         hovered.current = { x: Math.max(x, rect.left + 2), y };
         setPlace({
           left: left - origin.left,
           // Beside a table stands the handle of its first row.
-          top: rect.top - origin.top - (isTable ? LINE : 0),
+          top:
+            rect.top -
+            origin.top -
+            (nodesOf(blocks!)[0]!.type.name === "table" ? LINE : 0),
         });
       });
     };

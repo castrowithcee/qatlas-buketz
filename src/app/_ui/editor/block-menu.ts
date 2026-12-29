@@ -142,12 +142,6 @@ export const colorEntries = (
   })),
 ];
 
-/** Why a row or column cannot be moved now. */
-function heldEntry(state: EditorState, part: Part): MenuEntry[] {
-  const label = heldNotice(state, part);
-  return label ? [{ id: `${part}-held`, label, info: true }] : [];
-}
-
 function tableEntries(state: EditorState): MenuEntry[] {
   const place = tableAt(state);
   if (!place) return [];
@@ -276,6 +270,12 @@ function tableEntries(state: EditorState): MenuEntry[] {
       ],
     },
   ];
+}
+
+/** Why a row or column cannot be moved now. */
+function heldEntry(state: EditorState, part: Part): MenuEntry[] {
+  const label = heldNotice(state, part);
+  return label ? [{ id: `${part}-held`, label, info: true }] : [];
 }
 
 function pageColumnEntries(state: EditorState): MenuEntry[] {
