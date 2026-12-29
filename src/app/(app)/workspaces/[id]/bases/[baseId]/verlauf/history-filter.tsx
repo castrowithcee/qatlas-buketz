@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { useRef, type ComponentProps } from "react";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { DatePeriod } from "@/app/_ui/date-field";
@@ -13,14 +13,17 @@ type Choice = { id: string; name: string };
 /** Each choice replaces the address at once. Without JavaScript the button sends the form. */
 export function HistoryFilterForm({
   path,
+  baseId,
   asked,
   tables,
   people,
   agents,
 }: {
   path: string;
+  baseId: string;
   asked: AskedFilter;
   tables: Choice[];
+  /** Whom the filter names. All others are searched. */
   people: Choice[];
   agents: Choice[];
 }) {
@@ -36,12 +39,16 @@ export function HistoryFilterForm({
     );
     router.replace(query.size ? `${path}?${query}` : path, { scroll: false });
   }
-  const select = (key: FilterKey, label: string, options: Choice[]) => (
+  const select = (
+    key: FilterKey,
+    label: string,
+    from: Pick<ComponentProps<typeof Select>, "options" | "people">,
+  ) => (
     <Select
       label={label}
       name={key}
       empty="Alle"
-      options={options}
+      {...from}
       defaultValue={asked[key] ?? ""}
     />
   );
@@ -58,9 +65,11 @@ export function HistoryFilterForm({
       }}
       className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-3"
     >
-      {select("tabelle", "Tabelle", tables)}
-      {select("person", "Person", people)}
-      {select("agent", "Agent", agents)}
+      {select("tabelle", "Tabelle", { options: tables })}
+      {select("person", "Person", {
+        people: { scope: { kind: "base_history", baseId }, known: people },
+      })}
+      {select("agent", "Agent", { options: agents })}
       <DatePeriod
         from={{
           label: "Von",

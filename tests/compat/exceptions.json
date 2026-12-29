@@ -1,5 +1,10 @@
 [
   {
+    "operation": "GET /api/v1/bases/{baseId}/apps/{appId}/access",
+    "change": "the response property `data/items/holder/oneOf[subschema #1]/email` became nullable for the status `200`",
+    "reason": "A guest of the workspace who manages a base learns no addresses of others. For everybody else the address stays."
+  },
+  {
     "operation": "GET /api/v1/notifications",
     "change": "the response property `data/items/workspaceId` became nullable for the status `200`",
     "reason": "Only the new event token_expiry has null: a token may reach several workspaces or none, so its end is told to the account. A call with a token never gets it."

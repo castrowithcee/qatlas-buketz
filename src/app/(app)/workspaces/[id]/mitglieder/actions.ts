@@ -10,7 +10,7 @@ import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import {
   addMember,
   changeMemberRole,
-  listMembers,
+  getMemberRole,
   removeMember,
   resendInvitation,
   revokeInvitation,
@@ -188,10 +188,13 @@ export async function changeRoleAction(
   });
   // `base` is the role the person saw.
   if (form.has("base")) {
-    const list = await listMembers(who, workspaceId);
-    if (list.status !== "ok") return refused(DENIED[list.status]);
-    const now = list.members.find((member) => member.userId === userId);
-    if (now && now.roleId !== roleId && now.roleId !== field(form, "base")) {
+    const now = await getMemberRole(who, workspaceId, userId);
+    if (now.status !== "ok") return refused(DENIED[now.status]);
+    if (
+      now.roleId &&
+      now.roleId !== roleId &&
+      now.roleId !== field(form, "base")
+    ) {
       refresh();
       return refused(
         "Die Rolle wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",

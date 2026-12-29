@@ -1,6 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { AdministrationDenied } from "@/lib/permissions";
+import { matchSql, NO_MATCH } from "@/lib/people/match";
+import { searchWords } from "@/lib/people/rules";
 import { EXTERNAL_SQL, isLastManagerError } from "@/lib/places";
 import {
   groupAdministrationDenied,
@@ -31,19 +33,20 @@ export type GroupMemberPage = {
   items: GroupMember[];
   /** Where the next page starts; null on the last page. */
   next: GroupCursor | null;
+  /** How many match on all pages. */
+  total: number;
 };
 
-/**
- * The members of a group, sorted by lower(name), account: a page of them, or all without a limit.
- * Null when the group does not exist for the actor.
- */
+/** A page of the members of a group, sorted by lower(name), account. Null when the group does not exist for the actor. */
 export function listGroupMembers(
   actor: Actor,
   workspaceId: string,
   groupId: string,
-  input: { limit: number | null; after: GroupCursor | null } = {
-    limit: null,
-    after: null,
+  input: {
+    limit: number;
+    after: GroupCursor | null;
+    /** What somebody typed. Every word has to be in the name or in an address that is shown. */
+    search?: string;
   },
 ): Promise<GroupMemberPage | null> {
   return withActingAccount(actor, async (client) => {
@@ -51,23 +54,27 @@ export function listGroupMembers(
     const denied = await groupAdministrationDenied(client, actor, workspaceId);
     // One extra row tells whether another page follows.
     const { rows } = await client.query<
-      GroupMember & { id: string; sortName: string }
+      GroupMember & { id: string; sortName: string; total: number }
     >(
-      `SELECT u.id, u.id AS "userId", u.name, lower(u.name) AS "sortName",
+      `WITH found AS MATERIALIZED (
+       SELECT u.id, u.id AS "userId", u.name, lower(u.name) AS "sortName",
               CASE WHEN $2::boolean THEN u.email END AS email, ${EXTERNAL_SQL} AS external, gm.lead
          FROM account_group_member gm
          JOIN workspace_member wm ON wm.workspace_id = gm.workspace_id AND wm.user_id = gm.user_id
          JOIN auth_user u ON u.id = gm.user_id
-        WHERE gm.group_id = $1
-          AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
-        ORDER BY lower(u.name), u.id
+        CROSS JOIN ${matchSql("$6", "u.name", "CASE WHEN $2::boolean THEN u.email END")} m
+        WHERE gm.group_id = $1 AND m.rank IS DISTINCT FROM ${NO_MATCH})
+       SELECT f.*, t.total FROM found f CROSS JOIN (SELECT count(*)::integer AS total FROM found) t
+        WHERE $3::text IS NULL OR (f."sortName", f.id) > ($3::text, $4::uuid)
+        ORDER BY f."sortName", f.id
         LIMIT $5`,
       [
         groupId,
         denied === null,
         input.after?.name ?? null,
         input.after?.id ?? null,
-        input.limit === null ? null : input.limit + 1,
+        input.limit + 1,
+        searchWords(input.search ?? ""),
       ],
     );
     const { items, next } = pageOf(rows, input.limit);
@@ -80,40 +87,8 @@ export function listGroupMembers(
         lead,
       })),
       next,
+      total: rows[0]?.total ?? 0,
     };
-  });
-}
-
-export type GroupMemberCandidate = {
-  userId: string;
-  name: string;
-  email: string;
-};
-
-/**
- * The members of the workspace that are not in the group yet, by email. Null unless the actor may
- * change the group: managing groups alone does not open the member list.
- */
-export function listGroupMemberCandidates(
-  actor: Actor,
-  workspaceId: string,
-  groupId: string,
-): Promise<GroupMemberCandidate[] | null> {
-  return withActingAccount(actor, async (client) => {
-    if (await groupAdministrationDenied(client, actor, workspaceId))
-      return null;
-    if (!(await selectGroup(client, workspaceId, groupId))) return null;
-    const { rows } = await client.query<GroupMemberCandidate>(
-      `SELECT u.id AS "userId", u.name, u.email
-         FROM workspace_member wm
-         JOIN auth_user u ON u.id = wm.user_id
-        WHERE wm.workspace_id = $1
-          AND NOT EXISTS (SELECT 1 FROM account_group_member gm
-                           WHERE gm.group_id = $2 AND gm.user_id = u.id)
-        ORDER BY lower(u.email), u.id`,
-      [workspaceId, groupId],
-    );
-    return rows;
   });
 }
 

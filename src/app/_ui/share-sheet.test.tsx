@@ -17,6 +17,7 @@ import {
   type ShareAnswer,
   type ShareList,
 } from "./share-actions";
+import { finderOf, pickPerson, WithPeople } from "./people-test";
 import { ShareSheet } from "./share-sheet";
 import { selectOf } from "@/app/_ui/select-test";
 
@@ -80,7 +81,7 @@ const listOf = (shares: PageShare[], more?: Partial<ShareList>): ShareList => ({
   roles,
   takesGroups: true,
   canInvite: true,
-  groups: ["Technik"],
+  groups: [{ id: "tech", name: "Technik" }],
   ...more,
 });
 const answer = (
@@ -99,13 +100,15 @@ async function show(
   );
   const onClose = vi.fn();
   render(
-    <ShareSheet
-      workspaceId="w"
-      place={{ kind, id: "t" }}
-      placeName="Handbuch"
-      page={page}
-      onClose={onClose}
-    />,
+    <WithPeople find={finderOf([{ id: "a", name: "Anna" }])}>
+      <ShareSheet
+        workspaceId="w"
+        place={{ kind, id: "t" }}
+        placeName="Handbuch"
+        page={page}
+        onClose={onClose}
+      />
+    </WithPeople>,
   );
   await settle();
   return onClose;
@@ -115,7 +118,7 @@ const rows = () =>
     "listitem",
   );
 const who = () =>
-  screen.getByRole<HTMLInputElement>("combobox", { name: /E-/ });
+  screen.getByRole("combobox", { name: /^Person( oder Gruppe)?$/ });
 async function submit() {
   fireEvent.submit(who().closest("form")!);
   await settle();
@@ -146,9 +149,9 @@ describe("the shares of a page", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("shares with what was entered and is ready for the next one", async () => {
+  it("shares with who was chosen and is ready for the next one", async () => {
     await show(listOf([]));
-    fireEvent.change(who(), { target: { value: address("anna") } });
+    await pickPerson(who(), "Anna");
     fireEvent.change(
       selectOf(screen.getByRole("combobox", { name: "Rolle" })),
       {
@@ -161,20 +164,33 @@ describe("the shares of a page", () => {
     );
     await submit();
     expect(screen.getByRole("alert").textContent).toBe("Nein.");
-    expect(who().value).toBe(address("anna"));
+    expect(selectOf(who()).value).toBe("a");
     vi.mocked(sharePageAction).mockResolvedValueOnce(
       answer(listOf([anna]), "Anna findet die Seite jetzt."),
     );
     await submit();
     expect(sharePageAction).toHaveBeenLastCalledWith({
       pageId: "s",
-      who: address("anna"),
+      who: "a",
       roleId: "edit",
       subpages: true,
     });
     expect(screen.getByRole("status").textContent).toContain("Anna");
-    expect(who().value).toBe("");
+    expect(selectOf(who()).value).toBe("");
     expect(rows()).toHaveLength(2);
+  });
+
+  it("takes a group and an address that nobody has", async () => {
+    vi.mocked(sharePageAction).mockResolvedValue(answer(listOf([])));
+    await show(listOf([]));
+    await pickPerson(who(), "Technik", "tech");
+    await submit();
+    await pickPerson(who(), address("neu"), address("neu"));
+    expect(who().textContent).toContain(address("neu"));
+    await submit();
+    expect(
+      vi.mocked(sharePageAction).mock.calls.map(([{ who }]) => who),
+    ).toEqual(["group:tech", address("neu")]);
   });
 
   it("asks before access is taken away, and not before more is given", async () => {
@@ -259,7 +275,7 @@ describe("the shares of a page", () => {
 
   it("offers no groups in a personal area", async () => {
     await show(listOf([], { takesGroups: false, groups: [] }), "personal");
-    expect(who().placeholder).toBe("E-Mail-Adresse");
+    expect(who().textContent).toBe("Person suchen");
     expect(rows()[0]!.textContent).toContain("deinen persönlichen Bereich");
   });
 

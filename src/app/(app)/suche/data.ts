@@ -1,15 +1,28 @@
 import { cache } from "react";
 import {
+  PEOPLE_TAB,
+  PERSON,
   utcDay,
   searchFilter,
   searchGroups,
   readSearch,
   STATE,
 } from "@/app/_ui/search/address";
-import { searchCursorSchema } from "@/lib/api/endpoints/suche";
+import {
+  personHitCursorSchema,
+  searchCursorSchema,
+} from "@/lib/api/endpoints/suche";
 import { decodeCursor, encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
-import { getSearchChoices, search } from "@/lib/search";
+import { checkPeople } from "@/lib/people";
+import {
+  besideHits,
+  getSearchChoices,
+  PEOPLE_BESIDE,
+  search,
+  searchPeople,
+} from "@/lib/search";
+import { shownPerson, type AnyHit } from "@/app/_ui/search/shown-person";
 
 const PAGE = 25;
 
@@ -26,28 +39,66 @@ export async function loadHits(
 ) {
   const choices = await searchChoices(actor);
   // Nobody finds a page in the trash through a share.
+  const named = await checkPeople(
+    actor,
+    { kind: "search_filter" },
+    query.getAll(PERSON),
+  );
   const groups = searchGroups(
     trash ? { ...choices, shared: false } : choices,
+    named,
   ).filter(({ id }) => !trash || id !== STATE);
   const state = readSearch(query, groups, trash);
   const today = utcDay(Date.now());
-  const { items, next, counts, notes } = await search(actor, {
-    text: state.text,
-    filter: searchFilter(state, today),
-    limit: PAGE,
-    after: after === null ? null : decodeCursor(after, searchCursorSchema),
-    counts: after === null,
-  });
+  const { text } = state;
+  const filter = searchFilter(state, today);
+  const isFirst = after === null;
+  const ofPeople = state.tab === PEOPLE_TAB;
+  const [found, people] = await Promise.all([
+    ofPeople && !isFirst
+      ? null
+      : search(actor, {
+          text,
+          filter,
+          limit: PAGE,
+          after: isFirst ? null : decodeCursor(after, searchCursorSchema),
+          counts: isFirst,
+        }),
+    !ofPeople && !isFirst
+      ? null
+      : searchPeople(actor, {
+          text,
+          filter,
+          limit: ofPeople
+            ? PAGE
+            : state.tab === null && text
+              ? PEOPLE_BESIDE
+              : 0,
+          after: isFirst ? null : decodeCursor(after, personHitCursorSchema),
+          counts: isFirst,
+        }),
+  ]);
+  // Buttons and messages name it as well.
+  const hits: AnyHit[] = (found?.items ?? []).map((hit) => ({
+    ...hit,
+    title: hit.title || "Ohne Namen",
+  }));
+  const persons = !people
+    ? []
+    : ofPeople
+      ? people.items
+      : besideHits(people, hits.length);
+  const next = ofPeople ? people?.next : found?.next;
   return {
     groups,
     state,
     today,
     first: {
-      // Buttons and messages name it as well.
-      items: items.map((hit) => ({ ...hit, title: hit.title || "Ohne Namen" })),
-      next: next && encodeCursor(next),
+      items: [...persons.map(shownPerson), ...hits],
+      next: next ? encodeCursor(next) : null,
     },
-    counts,
-    notes,
+    counts: found?.counts &&
+      people && { ...found.counts, people: people.count },
+    notes: found?.notes ?? [],
   };
 }

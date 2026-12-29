@@ -20,7 +20,7 @@ import {
   test,
   type Member,
 } from "./fixtures";
-import { chooseOption } from "./choose-option";
+import { chooseOption, choosePerson } from "./choose-option";
 
 const mailpitUrl =
   process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
@@ -70,17 +70,16 @@ async function openAccess(page: Page, name: string) {
   await expect(sheet).toBeVisible();
   const list = sheet.getByRole("list", { name: "Zugang", exact: true });
   await expect(list).toBeVisible();
-  const who = sheet.getByRole("combobox", { name: /^E-Mail-Adresse/ });
+  const who = sheet.getByRole("combobox", { name: /^Person/ });
   return {
     sheet,
     list,
     async give(entered: string) {
-      await who.fill(entered);
-      // Not with Enter: with a group that is suggested, WebKit takes that first.
+      await choosePerson(who, entered);
       await sheet
         .getByRole("button", { name: "Einladen", exact: true })
         .click();
-      await expect(who).toHaveValue("");
+      await expect(who).toHaveText(/ suchen$/);
     },
     async take(name: string) {
       await sheet
@@ -139,7 +138,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('
     await expect(nothingFound(other)).toBeVisible();
 
     const { sheet, list, give, take } = await openAccess(page, "Lager");
-    await give(colleague.email);
+    await give(colleague.name);
     await expect(list).toContainText(colleague.name);
     await give(group);
     await expect(list).toContainText(group);

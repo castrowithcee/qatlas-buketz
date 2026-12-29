@@ -306,12 +306,12 @@ export function TaskList({
 export function CommentList({
   of,
   first,
-  mentions,
+  people = {},
 }: {
   of: CommentedObject;
   first: CommentPart;
-  /** Names by the id of the account. */
-  mentions: Record<string, string>;
+  /** Names by the id of the account, besides those that each comment brings along. */
+  people?: Record<string, string>;
 }) {
   const { inspectionId } = useInspected();
   const list = useOlder(first, (after) =>
@@ -326,37 +326,43 @@ export function CommentList({
         <ol aria-label="Kommentare" className="flex flex-col gap-4 text-sm">
           {list.items
             .toReversed()
-            .map(({ id, author, body, time, createdAt, isEdited }) => (
-              <li key={id} className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-x-2">
-                  {author.type === "import" ? (
-                    <>
-                      <span className="min-w-0 break-words">{author.name}</span>
-                      <span className="text-muted">
-                        {`importiert durch ${actorLabel(author.importedBy)}`}
+            .map(
+              ({ id, author, body, time, createdAt, isEdited, mentions }) => (
+                <li key={id} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    {author.type === "import" ? (
+                      <>
+                        <span className="min-w-0 break-words">
+                          {author.name}
+                        </span>
+                        <span className="text-muted">
+                          {`importiert durch ${actorLabel(author.importedBy)}`}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-semibold">
+                        <Actor actor={author} />
                       </span>
-                    </>
-                  ) : (
-                    <span className="font-semibold">
-                      <Actor actor={author} />
-                    </span>
-                  )}
-                  <time dateTime={createdAt} className="text-muted text-xs">
-                    {time}
-                  </time>
-                  {body !== null && isEdited && (
-                    <span className="text-muted text-xs">bearbeitet</span>
-                  )}
-                </div>
-                <div className="min-w-0 pl-[1.875rem]">
-                  {body === null ? (
-                    <p className="text-muted">Kommentar gelöscht.</p>
-                  ) : (
-                    <SafeMarkdown mentions={mentions}>{body}</SafeMarkdown>
-                  )}
-                </div>
-              </li>
-            ))}
+                    )}
+                    <time dateTime={createdAt} className="text-muted text-xs">
+                      {time}
+                    </time>
+                    {body !== null && isEdited && (
+                      <span className="text-muted text-xs">bearbeitet</span>
+                    )}
+                  </div>
+                  <div className="min-w-0 pl-[1.875rem]">
+                    {body === null ? (
+                      <p className="text-muted">Kommentar gelöscht.</p>
+                    ) : (
+                      <SafeMarkdown mentions={{ ...people, ...mentions }}>
+                        {body}
+                      </SafeMarkdown>
+                    )}
+                  </div>
+                </li>
+              ),
+            )}
         </ol>
       )}
     </>

@@ -157,9 +157,7 @@ const show = (
       source={source}
       options={{ ...DEFAULT_VIEW, ...options }}
       more={[]}
-      quickAdd={
-        canEdit ? { required: [], assignees: [], priorities: [] } : null
-      }
+      quickAdd={canEdit ? { required: [], priorities: [] } : null}
       sections={[{ id: "s1", name: "Planung", version: 1 }]}
     />,
   );

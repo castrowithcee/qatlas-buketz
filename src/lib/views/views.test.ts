@@ -17,6 +17,7 @@ const source: ViewSource = {
   types: [],
   labels: [],
   sections: [],
+  peopleScope: { kind: "search_filter" },
   people: [],
   fields: [
     {

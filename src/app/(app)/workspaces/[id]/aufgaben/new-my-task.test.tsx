@@ -24,7 +24,7 @@ const projects = [
 ];
 const form = {
   status: "ok",
-  options: { required: [], assignees: [], priorities: [] },
+  options: { required: [], priorities: [] },
   sections: [],
 };
 

@@ -72,6 +72,8 @@ export function ShareSheet({
           <HolderForm
             takesGroups={list.takesGroups}
             groups={list.groups}
+            scope={{ kind: "page_share", pageId: page.id }}
+            canInvite={list.canInvite}
             label="Rolle"
             choices={list.roles}
             hint={

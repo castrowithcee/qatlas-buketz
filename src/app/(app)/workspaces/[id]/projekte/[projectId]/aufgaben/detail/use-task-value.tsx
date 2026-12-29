@@ -2,6 +2,7 @@
 
 import { useActionState, type FormEvent } from "react";
 import { SaveBar } from "@/app/_ui/save-state";
+import { noteName } from "@/app/_ui/picked-people";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
 import { saveValueAction, type Fill } from "../actions";
 import {
@@ -43,6 +44,7 @@ export function useTaskValue(
         for (const text of texts) form.append(key, text);
       }
       const answer = await saveValueAction(null, form);
+      if (answer.status === "refused") answer.people?.forEach(noteName);
       if (answer.status === "refused" && answer.fill && onIncomplete) {
         onIncomplete(answer.fill);
         return { status: "dropped" };

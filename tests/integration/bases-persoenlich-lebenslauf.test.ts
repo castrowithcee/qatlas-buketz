@@ -15,7 +15,6 @@ import {
   getBaseField,
   handOverBases,
   listBaseEntries,
-  listBaseMembers,
   listBasesPage,
   listLackingBaseFields,
   listOwnBases,
@@ -29,6 +28,7 @@ import {
   listFormerAreas,
   type DepartureDays,
 } from "@/lib/personal";
+import { getPlaceMemberSummary } from "@/lib/places";
 import { deletePlace } from "@/lib/places/trash";
 import { purgePlaces } from "@/lib/places/purge";
 import {
@@ -388,8 +388,9 @@ UPDATE app.workspace_member SET role_id = '${personalOnly}' WHERE workspace_id =
       personalAreaId: null,
       roleName: "Verwalter",
     });
-    const members = await listBaseMembers(actor("owner"), bases.reading);
-    expect(members).toMatchObject({ status: "ok", canManage: true });
+    expect(
+      await getPlaceMemberSummary("base", actor("owner"), bases.reading),
+    ).toMatchObject({ canManage: true });
     expect(
       sql(`SELECT string_agg(m.user_id || ' ' || r.key, ',' ORDER BY r.key) FROM app.place_member m
   JOIN app.role r ON r.id = m.role_id WHERE m.place_id = '${bases.reading}'`),

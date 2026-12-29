@@ -46,7 +46,7 @@ export async function loadMapping(
   const entries = mapping.items;
   const [tables, people] = await Promise.all([
     listBaseTables(actor, baseId, { limit: 500, after: null }),
-    listBasePeople(actor, baseId, []),
+    listBasePeople(actor, baseId),
   ]);
   if (!tables) return null;
   const targetsOf = entries.filter((e) => e.kind === "table" && e.target);
@@ -148,12 +148,16 @@ export async function loadMapping(
     }));
   const persons = entries
     .filter((e) => e.kind === "person")
-    .map((person) =>
-      row(person, [
-        { id: "skip", name: "Nicht zuordnen" },
-        ...people.map(({ id, name }) => ({ id, name })),
-      ]),
-    );
+    .map((person): MappingRow => ({
+      ...row(person, [{ id: "skip", name: "Nicht zuordnen" }]),
+      people: {
+        scope: { kind: "viewers", at: { placeIds: [baseId] } },
+        // The form never gets everybody.
+        known: people
+          .filter(({ id }) => id === person.target)
+          .map(({ id, name }) => ({ id, name })),
+      },
+    }));
 
   // What the preview and the result call the ids in values.
   const names = new Map<string, string>([

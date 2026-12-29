@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import type { ValueAnswer } from "../actions";
 import type { Control, Values } from "../values";
 import type { EditedTask } from "./edited-task";
@@ -279,24 +280,36 @@ describe("a value that is chosen", () => {
     expect(line("labels").textContent).toBe("Etiketten Blau");
   });
 
-  it("narrows nine people down by their name, accents aside", async () => {
-    const people = Array.from({ length: 8 }, (_, at) => ({
-      id: `p${at}`,
-      name: `Person ${String.fromCharCode(65 + at)}`,
-    }));
+  it("finds people on the server and shows the name of a new one at once", async () => {
+    const answer = answers();
     render(
-      list(taskWith({ assignee: ["p0"] }), [
-        {
-          name: "assignee",
-          label: "Zuständig",
-          kind: "choice",
-          choices: [...people, { id: "r", name: "René" }],
-        },
-      ]),
+      <WithPeople find={finderOf([{ id: "r", name: "René" }])}>
+        {list(taskWith({ assignee: ["gone"] }), [
+          {
+            name: "assignee",
+            label: "Zuständig",
+            kind: "choice",
+            // All that the page knows of people.
+            choices: [{ id: "gone", name: "Cy" }],
+            people: { kind: "assignees", at: { projectId: "p", taskId: "t" } },
+          },
+        ])}
+      </WithPeople>,
     );
+    expect(line("assignee").textContent).toContain("Cy");
     await open("assignee");
+    // Whoever is chosen stays, also when no search finds them any more.
+    expect(offered()).toEqual(["Leer", "CCy", "RRené"]);
     search("Zuständig", "rene");
-    expect(offered()).toEqual([expect.stringContaining("René")]);
+    press("Enter");
+    await waitFor(() => expect(line("assignee").textContent).toContain("René"));
+    expect(sent()).toMatchObject({ assignee: ["r"] });
+    // Somebody else was faster, and the page does not know that person.
+    await answer(0, {
+      ...conflict({ assignee: ["r"] }, { assignee: ["b"] }),
+      people: [{ id: "b", name: "Bela" }],
+    } as ValueAnswer);
+    expect((await side("Aktueller Stand")).getByText("Bela")).toBeTruthy();
   });
 
   it("keeps the value seen on opening the list as its basis", async () => {

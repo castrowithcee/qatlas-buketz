@@ -20,6 +20,8 @@ import { HiddenInputs } from "./field-admin";
 import { NoScriptSubmit, Notice } from "./form";
 import { Icon } from "./icons";
 import { linksText, parseLinks } from "./link-text";
+import type { PeopleChoice } from "./people-search";
+import { pickedName } from "./picked-people";
 import { saveSettingAction, type SettingName } from "./place-setting-actions";
 import { flatList, propertyName } from "./property";
 import { SaveBar, SaveMark } from "./save-state";
@@ -306,7 +308,8 @@ export function SwitchSetting({
 export function SelectSetting({
   label,
   hideLabel = false,
-  options,
+  options = [],
+  people,
   empty,
   hint,
   question,
@@ -315,7 +318,9 @@ export function SelectSetting({
   label: string;
   /** For a choice below a heading that already names it. */
   hideLabel?: boolean;
-  options: { id: string; name: string }[];
+  options?: { id: string; name: string }[];
+  /** People to choose from, as in `Select`. */
+  people?: PeopleChoice;
   /** Names the choice of nothing. Missing: there is always a choice. */
   empty?: string;
   hint?: ReactNode;
@@ -331,7 +336,9 @@ export function SelectSetting({
   const select = useRef<HTMLSelectElement>(null);
   const setting = useSetting(
     one,
-    (value) => options.find((option) => option.id === value)?.name ?? empty,
+    (value) =>
+      [...options, ...(people?.known ?? [])].find(({ id }) => id === value)
+        ?.name ?? (people && value ? pickedName(value) : empty),
     select,
   );
   const [asked, setAsked] = useState<string | null>(null);
@@ -345,6 +352,7 @@ export function SelectSetting({
         // Either the row or a heading shows it.
         hideLabel
         options={options}
+        people={people}
         empty={empty}
         value={setting.value}
         aria-describedby={hint ? `${id}-hint` : undefined}

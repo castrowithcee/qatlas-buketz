@@ -60,6 +60,7 @@ function show(
       unavailable={false}
       canShare
       fields={fields}
+      baseId="b"
       people={[]}
       managed={null}
     >

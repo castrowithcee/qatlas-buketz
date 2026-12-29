@@ -8,7 +8,7 @@ import {
   type AdministrationDenied,
   type ContentPlaceKind,
 } from "@/lib/permissions";
-import { EXTERNAL_SQL, lockPlace } from "@/lib/places";
+import { EMAIL_SQL, EXTERNAL_SQL, lockPlace } from "@/lib/places";
 
 /** What the files of this module share. */
 
@@ -23,7 +23,8 @@ export type ShareHolder =
       kind: "account";
       id: string;
       name: string;
-      email: string;
+      /** Null for a guest of the workspace, who manages the place but learns no addresses. */
+      email: string | null;
       /** Guest of the workspace. Display only. */
       external: boolean;
     }
@@ -58,7 +59,7 @@ const COLUMNS = `s.id, s.version, s.subpages,
   json_build_object('id', r.id, 'name', r.name) AS role,
   CASE
     WHEN s.user_id IS NOT NULL THEN json_build_object(
-      'kind', 'account', 'id', u.id, 'name', u.name, 'email', u.email, 'external', ${EXTERNAL_SQL})
+      'kind', 'account', 'id', u.id, 'name', u.name, 'email', ${EMAIL_SQL("s.workspace_id")}, 'external', ${EXTERNAL_SQL})
     WHEN s.group_id IS NOT NULL THEN json_build_object(
       'kind', 'group', 'id', s.group_id, 'name', g.name, 'memberCount',
       CASE WHEN g.id IS NOT NULL THEN

@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -12,7 +13,8 @@ import {
 import { Button, type ButtonLook } from "./button";
 import { controlClass } from "./control-class";
 import { Icon, type IconName } from "./icons";
-import { findOptions, SEARCH_FROM } from "./option";
+import { findOptions, SEARCH_FROM, type Lookup } from "./option";
+import { useMoreAtEnd } from "./people-search";
 import { placeBox } from "./place-box";
 import { PullHandle, usePullDown } from "./pull-down";
 import { PHONE } from "./touch";
@@ -22,6 +24,8 @@ export type MenuItem = {
   label: ReactNode;
   /** What a search looks at when the label is not a text. */
   text?: string;
+  /** What tells it apart from others, behind the label. */
+  detail?: string;
   disabled?: boolean;
   icon?: IconName;
   /** In place of an icon, such as the symbol of a project. Decorative. */
@@ -139,6 +143,11 @@ export function MenuItems({
             />
           ))}
         <span className="min-w-0 flex-1 break-words">{item.label}</span>
+        {item.detail && (
+          <span className="text-muted max-w-1/2 min-w-0 text-right text-xs wrap-anywhere">
+            {item.detail}
+          </span>
+        )}
         {item.checked && <Icon name="check" />}
         {item.more && <Icon name="chevron" className="size-3 -rotate-90" />}
       </button>
@@ -224,6 +233,7 @@ export function MenuPopover({
   onClose,
   onToggle,
   searchable = false,
+  lookup,
   footer,
   description,
 }: {
@@ -240,6 +250,8 @@ export function MenuPopover({
   onToggle?: (isOpen: boolean) => void;
   /** From nine choices on, a field above them narrows them down. */
   searchable?: boolean;
+  /** The items are found elsewhere, see `peopleItems`. There is always a search then. */
+  lookup?: Lookup;
   /** Below the items, such as a field for a typed value. */
   footer?: ReactNode;
   /** Above the items, what the menu is about. With `id` it has `descriptionId(id)`. */
@@ -248,10 +260,12 @@ export function MenuPopover({
   const [isOpen, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const choice = (item: MenuItem) =>
-    item.checked !== undefined || item.more === true;
-  const search = searchable && items.filter(choice).length >= SEARCH_FROM;
+    !item.info && (item.checked !== undefined || item.more === true);
+  const search =
+    lookup !== undefined ||
+    (searchable && items.filter(choice).length >= SEARCH_FROM);
   const found =
-    search && query.trim()
+    search && !lookup && query.trim()
       ? new Set(
           findOptions(
             items.filter(choice).map((item) => ({
@@ -265,6 +279,27 @@ export function MenuPopover({
   const visible = found
     ? items.filter((item) => !choice(item) || found.has(item.id))
     : items;
+  /** Enter came before the answer that has the first hit. */
+  const awaitsFirst = useRef(false);
+  function enterQuery(next: string) {
+    awaitsFirst.current = false;
+    setQuery(next);
+    lookup?.search(next);
+  }
+  function pickFirst() {
+    const first = visible.find((item) => choice(item) && !item.disabled);
+    if (first) pick(first);
+  }
+  const isPending = lookup?.isPending ?? false;
+  const pickAwaited = useEffectEvent(() => {
+    if (!awaitsFirst.current) return;
+    awaitsFirst.current = false;
+    pickFirst();
+  });
+  useEffect(() => {
+    if (!isPending) pickAwaited();
+  }, [isPending]);
+  useMoreAtEnd(ref, isOpen ? lookup?.more : undefined);
   // Fields beside the items make it more than a menu.
   const composite = search || Boolean(footer);
   function close() {
@@ -286,15 +321,19 @@ export function MenuPopover({
     return () => window.removeEventListener("resize", place);
   });
   // Other items of the same menu: the focus was on one that is gone.
-  const shown = items.map((item) => item.id).join();
+  const shown = items.flatMap((item) => (item.info ? [] : item.id)).join();
   const before = useRef(shown);
   useEffect(() => {
     if (before.current === shown) return;
     before.current = shown;
     const menu = ref.current!;
-    // An item that stays open for more keeps the focus where it is.
+    // An item that stays open for more keeps the focus where it is, and so does a list that others are added to.
     const active = document.activeElement;
-    if (menu.contains(active) && active!.hasAttribute("data-keep")) {
+    if (
+      menu.contains(active) &&
+      active !== menu &&
+      (lookup || active!.hasAttribute("data-keep"))
+    ) {
       place();
       return;
     }
@@ -309,7 +348,7 @@ export function MenuPopover({
   function pick(item: MenuItem) {
     if (!item.more && !item.keep) close();
     // What leads elsewhere starts the search anew.
-    if (item.checked === undefined) setQuery("");
+    if (item.checked === undefined) enterQuery("");
     onSelect(item);
   }
   const list = <MenuItems items={visible} onSelect={pick} />;
@@ -336,11 +375,10 @@ export function MenuPopover({
           // Enter in the search must not send a form around the menu.
           if (event.target.type === "search" && event.key === "Enter") {
             event.preventDefault();
-            const first =
-              found &&
-              !event.nativeEvent.isComposing &&
-              visible.find((item) => choice(item) && !item.disabled);
-            if (first) pick(first);
+            if (query.trim() && !event.nativeEvent.isComposing) {
+              if (isPending) awaitsFirst.current = true;
+              else pickFirst();
+            }
           }
           if (event.target.type !== "search" || event.key !== "ArrowDown") {
             return;
@@ -362,7 +400,7 @@ export function MenuPopover({
       onToggle={(event) => {
         const isOpen = event.newState === "open";
         setOpen(isOpen);
-        if (!isOpen) setQuery("");
+        if (!isOpen) enterQuery("");
         if (isOpen) {
           place();
           if (!ref.current!.contains(document.activeElement)) {
@@ -371,7 +409,7 @@ export function MenuPopover({
         }
         onToggle?.(isOpen);
       }}
-      className={`${menuBox} max-md:before:text-faint overflow-y-auto max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]`}
+      className={`${menuBox} ${lookup ? "md:w-[18.125rem]" : ""} max-md:before:text-faint overflow-y-auto max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]`}
     >
       <PullHandle className="absolute top-1.5 left-1/2 -translate-x-1/2 md:hidden" />
       {description && (
@@ -390,7 +428,7 @@ export function MenuPopover({
           autoComplete="off"
           value={query}
           className={`${controlClass} mb-1 w-full`}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => enterQuery(event.target.value)}
         />
       )}
       {composite ? (
@@ -420,6 +458,7 @@ export function Menu({
   children,
   onToggle,
   searchable,
+  lookup,
   footer,
   description,
   autoFocus = false,
@@ -438,6 +477,8 @@ export function Menu({
   children?: ReactNode;
   onToggle?: (isOpen: boolean) => void;
   searchable?: boolean;
+  /** See MenuPopover. */
+  lookup?: Lookup;
   footer?: ReactNode;
   /** See MenuPopover; it describes the trigger as well. */
   description?: string;
@@ -483,6 +524,7 @@ export function Menu({
           onToggle?.(open);
         }}
         searchable={searchable}
+        lookup={lookup}
         footer={footer}
         description={description}
       />

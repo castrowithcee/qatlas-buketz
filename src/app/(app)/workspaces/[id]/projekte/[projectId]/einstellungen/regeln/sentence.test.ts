@@ -19,8 +19,8 @@ const context: RuleContext = {
     statuses: [{ id: "s", name: "Erledigt" }],
     types: [],
     labels: [{ id: "l", name: "Eilt" }],
-    assignable: [{ id: "a", name: "Anna" }],
     people: [{ id: "a", name: "Anna" }],
+    peopleAt: { placeIds: [] },
     custom: [
       {
         fieldId: "f",

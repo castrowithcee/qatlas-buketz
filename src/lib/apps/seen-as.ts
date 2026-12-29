@@ -2,29 +2,14 @@ import type { Actor } from "@/lib/auth/actor";
 import { UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { knownSymbol } from "@/lib/symbols/library";
-import type { AppPerson } from "./entries";
 import type { OpenApp } from "./use";
 
 /**
  * An app with the eyes of a person who has access to it, for whoever manages its base and only with a session. The
  * database decides with every call who may look and at whom, see app.app_people, and makes the transaction read only.
- * What changes something takes no person.
+ * What changes something takes no person. Whose eyes can be chosen is searched, see the scope "app_eyes" of
+ * src/lib/people/.
  */
-
-/** Whose eyes the actor may choose, by name. None for whoever may not, and when there is no such app. */
-export function listAppPeople(
-  actor: Actor,
-  appId: string,
-): Promise<AppPerson[]> {
-  if (!UUID.test(appId)) return Promise.resolve([]);
-  return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<AppPerson>(
-      "SELECT p.id, p.name FROM app.app_people($1) p ORDER BY lower(p.name), p.id",
-      [appId],
-    );
-    return rows;
-  });
-}
 
 /** Whether the app is in the workspace and the actor manages its base. */
 export function managesAppIn(

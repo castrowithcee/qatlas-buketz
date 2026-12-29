@@ -40,6 +40,7 @@ import { pageTools } from "./page-tools";
 import type { Presence } from "./presence";
 import { remoteCursors } from "./remote-cursors";
 import { SlashMenu } from "./slash-menu";
+import { TableHandles } from "./table-handles";
 import { references, type FindTargets } from "./reference";
 import { ReferenceMenu } from "./reference-menu";
 import { PageTitles, type LoadTitles } from "./titles";
@@ -276,7 +277,18 @@ export function EditorArea({
         }
       }}
     >
-      {ready && isWritable && <BlockHandle editor={ready} area={area} />}
+      {ready && isWritable && (
+        <>
+          <BlockHandle editor={ready} area={area} />
+          {/* Before the other bars: with Alt+F10 each of them comes first. */}
+          <TableHandles
+            editor={ready}
+            area={area}
+            isTouch={isTouch}
+            onNotice={onNotice}
+          />
+        </>
+      )}
       <div ref={host} />
       {ready && presence && (
         <AgentMarks

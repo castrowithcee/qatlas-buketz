@@ -9,6 +9,7 @@ import { Select } from "../choice";
 import { DateField } from "../date-field";
 import { TextArea } from "../form";
 import { FormSheet } from "../form-sheet";
+import { pickedName } from "../picked-people";
 import {
   approversAction,
   startInspectionAction,
@@ -40,14 +41,14 @@ function toldText({ name, leftAt }: Member, opening: Opening): string {
 export function OpenAreaSheet({
   opening,
   member: chosen,
-  members = [],
+  former = [],
   onClose,
   onAnswer,
 }: {
   opening: Opening;
-  /** Null: to be chosen from the members. */
+  /** Null: to be chosen from the members of today and those who have left. */
   member: Member | null;
-  members?: Member[];
+  former?: Member[];
   onClose: () => void;
   /** Once there is nothing more to do here. */
   onAnswer: (answer: InspectionAnswer) => void;
@@ -55,7 +56,10 @@ export function OpenAreaSheet({
   const router = useRouter();
   const { workspaceId, today, asksSecondPerson } = opening;
   const [memberId, setMemberId] = useState(chosen?.id ?? "");
-  const member = chosen ?? members.find(({ id }) => id === memberId);
+  const member =
+    chosen ??
+    former.find(({ id }) => id === memberId) ??
+    (memberId ? { id: memberId, name: pickedName(memberId) } : null);
   const [isOpenEnded, setOpenEnded] = useState(false);
   const [error, setError] = useState<string>();
   /** Null while they are loading. */
@@ -117,7 +121,13 @@ export function OpenAreaSheet({
           name="memberId"
           required
           empty="Mitglied wählen"
-          options={members}
+          people={{
+            scope: { kind: "inspection", workspaceId },
+            besides: former.map(({ id, name }) => ({
+              ...{ id, name },
+              group: "Ausgeschieden",
+            })),
+          }}
           value={memberId}
           onChange={({ target }) => {
             setMemberId(target.value);
@@ -194,10 +204,10 @@ export function OpenAreaSheet({
 /** For whoever has the right without the list of members. */
 export function OpenAreaButton({
   opening,
-  members,
+  former,
 }: {
   opening: Opening;
-  members: Member[];
+  former: Member[];
 }) {
   const [isOpen, setOpen] = useState(false);
   return (
@@ -214,7 +224,7 @@ export function OpenAreaButton({
         <OpenAreaSheet
           opening={opening}
           member={null}
-          members={members}
+          former={former}
           onClose={() => setOpen(false)}
           // The bar of the request appears with it.
           onAnswer={() => {}}

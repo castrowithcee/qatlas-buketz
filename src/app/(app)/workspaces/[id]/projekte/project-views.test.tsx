@@ -20,7 +20,14 @@ const show = (options: object) =>
     <ProjectViews
       path="/p"
       act={vi.fn()}
-      source={{ me: "me", statuses: [], people: [], groups: [], fields: [] }}
+      source={{
+        me: "me",
+        statuses: [],
+        peopleScope: { kind: "search_filter" },
+        people: [],
+        groups: [],
+        fields: [],
+      }}
       options={{ ...DEFAULT_PROJECT_VIEW, presentation: "table", ...options }}
       items={[]}
       unavailable={false}

@@ -48,7 +48,6 @@ afterEach(() => {
 
 const options: QuickAddOptions = {
   required: [],
-  assignees: [],
   priorities: [{ id: "none", name: "Keine" }],
 };
 const TARGETS = [

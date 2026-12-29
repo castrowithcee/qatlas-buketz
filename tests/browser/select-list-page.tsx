@@ -2,6 +2,7 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { ColorDot } from "@/app/_ui/color";
 import { Sheet } from "@/app/_ui/sheet";
 import { valueOptions } from "@/app/_ui/value-options";
@@ -32,6 +33,19 @@ const MANY = Array.from({ length: 500 }, (_, at) => ({
   name: `Eintrag ${at}`,
 }));
 
+const GROUPS = ["Design", "Vertrieb", "Technik"].map((name) => ({
+  id: name,
+  name,
+}));
+const NAMES = ["Anna", "Bela", "Cem", "Dora", "Emil"];
+const find = finderOf(
+  Array.from({ length: 500 }, (_, at) => ({
+    id: `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
+    name: `${NAMES[at % 5]} Nummer ${at}`,
+    groups: [GROUPS[at % 3]!],
+  })),
+);
+
 function Page() {
   const [isOpen, setOpen] = useState(false);
   const [sent, setSent] = useState("");
@@ -40,6 +54,17 @@ function Page() {
       <Button onClick={() => setOpen(true)}>Blatt öffnen</Button>
       <Select label="Farbe" options={COLORS} />
       <Select label="Viele" options={MANY} defaultValue="250" />
+      <WithPeople find={find}>
+        <Select
+          label="Person"
+          empty="Niemand"
+          people={{
+            scope: { kind: "search_filter" },
+            known: [{ id: "gone", name: "Frida Fort" }],
+          }}
+          defaultValue="gone"
+        />
+      </WithPeople>
       <output>{sent}</output>
       {isOpen && (
         <Sheet title="Blatt" onClose={() => setOpen(false)}>
