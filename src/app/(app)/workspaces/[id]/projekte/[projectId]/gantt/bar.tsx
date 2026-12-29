@@ -97,7 +97,7 @@ export function Bar({
             ? `ArrowLeft ArrowRight${isMilestone ? "" : " Shift+ArrowLeft Shift+ArrowRight"}`
             : undefined
         }
-        title={`${title}\n${facts}`}
+        data-tip={`${title}\n${facts}`}
         style={
           isMilestone
             ? { left: days(at + 0.5) }

@@ -44,7 +44,8 @@ export function PageLabels({
           key={id}
           href={`${SEARCH_PATH}${searchQuery({ text: "", tab: "seiten", filters: { [LABEL]: [id] }, titleOnly: false })}`}
           prefetch={false}
-          title={`Seiten mit „${name}“ suchen`}
+          data-tip={`Seiten mit „${name}“ suchen`}
+          aria-description={`Seiten mit „${name}“ suchen`}
           className="min-h-target rounded-control inline-flex max-w-full items-center max-md:min-h-[44px]"
         >
           <ColorChip color={color}>{name}</ColorChip>

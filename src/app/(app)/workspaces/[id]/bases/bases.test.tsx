@@ -15,6 +15,9 @@ import { useOfferMainAction } from "./[baseId]/main-action";
 import { TableBar, TableLink } from "./[baseId]/table-bar";
 import { TableSwitcher } from "./[baseId]/table-switcher";
 
+const tipped = (text: string, root: ParentNode = document) =>
+  root.querySelector<HTMLElement>(`[data-tip="${text}"]`);
+
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 const shown = vi.hoisted(() => ({ segments: [] as string[] }));
 vi.mock("next/navigation", () => ({
@@ -125,10 +128,10 @@ describe("the pages of a base", () => {
     fireEvent.click(screen.getByRole("button", { name: "Eintrag" }));
     expect(run).toHaveBeenCalledOnce();
     rerender(page("Feld"));
-    expect(screen.getByTitle("Feld anlegen")).toBeTruthy();
-    expect(screen.queryByTitle("Eintrag anlegen")).toBeNull();
+    expect(tipped("Feld anlegen")).toBeTruthy();
+    expect(tipped("Eintrag anlegen")).toBeNull();
     rerender(page(null));
-    expect(screen.queryByTitle("Feld anlegen")).toBeNull();
+    expect(tipped("Feld anlegen")).toBeNull();
   });
 
   it.each([

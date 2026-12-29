@@ -62,7 +62,7 @@ describe("DependencyList", () => {
     expect(screen.getByText("2 Aufgaben ohne Zugriff")).toBeTruthy();
     expect(
       container.querySelector(
-        "form, input, button:not([title='Nummer kopieren'])",
+        "form, input, button:not([data-tip='Nummer kopieren'])",
       ),
     ).toBeNull();
   });

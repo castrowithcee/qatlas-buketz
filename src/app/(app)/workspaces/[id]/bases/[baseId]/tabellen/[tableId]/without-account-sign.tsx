@@ -9,7 +9,7 @@ export function WithoutAccountSign({
 }) {
   if (!withoutAccount) return null;
   return (
-    <span title="Ohne Konto erfasst" className="text-muted flex shrink-0">
+    <span data-tip="Ohne Konto erfasst" className="text-muted flex shrink-0">
       <Icon name="globe" className="size-3.5" />
       <span className="sr-only"> Ohne Konto erfasst</span>
     </span>

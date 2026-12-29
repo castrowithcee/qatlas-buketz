@@ -24,7 +24,8 @@ export function NewTaskButton(
       <Link
         href={newTaskPath(props.workspaceId, props.projectId)}
         aria-haspopup={openInView ? undefined : "dialog"}
-        title="Aufgabe anlegen"
+        data-tip="Aufgabe anlegen"
+        aria-description="Aufgabe anlegen"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();

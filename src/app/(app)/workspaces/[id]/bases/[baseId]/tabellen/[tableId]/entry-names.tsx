@@ -57,7 +57,8 @@ function NameLink({
     <button
       type="button"
       data-cell={at}
-      title="Eintrag öffnen"
+      data-tip="Eintrag öffnen"
+      aria-description="Eintrag öffnen"
       aria-haspopup="dialog"
       aria-keyshortcuts={onEdit && "F2"}
       onClick={onOpen}
@@ -98,7 +99,8 @@ function EditedName({
       />
       <button
         {...button}
-        aria-label={`${button.title}: ${entryName(entry, fields, people)}`}
+        aria-label={`${button["data-tip"]}: ${entryName(entry, fields, people)}`}
+        aria-description={undefined}
         tabIndex={-1}
         // Its room stays free, so that nothing moves when it shows.
         className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] shrink-0 items-center justify-center pointer-coarse:size-[44px] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100"

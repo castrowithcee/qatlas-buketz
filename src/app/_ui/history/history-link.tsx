@@ -21,7 +21,7 @@ export function HistoryLink({ href }: { href: string }) {
   return (
     <Link
       href={href}
-      title="Verlauf"
+      data-tip="Verlauf"
       onClick={({ currentTarget }) =>
         opened.set(href, currentTarget.closest("dialog") !== null)
       }
@@ -54,7 +54,7 @@ export function HistoryBack({
     <Link
       href={href}
       aria-label={label}
-      title={label}
+      data-tip={label}
       data-edge-back
       className={className}
       onClick={(event) => {

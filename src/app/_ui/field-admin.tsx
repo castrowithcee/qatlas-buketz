@@ -252,7 +252,7 @@ export function FieldOptions({
                   // Only for pointers; the arrow buttons do the same.
                   <span
                     aria-hidden="true"
-                    title="Zum Ordnen ziehen"
+                    data-tip="Zum Ordnen ziehen"
                     draggable
                     onDragStart={(event) => {
                       event.dataTransfer.setData("text/plain", option.name);

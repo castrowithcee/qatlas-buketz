@@ -38,7 +38,7 @@ export function PersonalChip(owner: PersonalOwner) {
 export function PersonalMark(owner: PersonalOwner) {
   const text = personalText(owner);
   return (
-    <span title={text} className="text-muted inline-flex shrink-0">
+    <span data-tip={text} className="text-muted inline-flex shrink-0">
       <Icon name="lock" className="size-3.5" />
       <span className="sr-only">{text}</span>
     </span>

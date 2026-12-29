@@ -373,7 +373,8 @@ export function EditedCell({
     <button
       type="button"
       data-cell={id}
-      title={`${control.label} ändern`}
+      data-tip={`${control.label} ändern`}
+      aria-description={`${control.label} ändern`}
       {...(isChoice(control) && {
         "aria-haspopup": "listbox",
         "aria-expanded": openId === id,

@@ -52,7 +52,7 @@ function Swatches({
       {colors.map((color) => (
         <label
           key={color}
-          title={nameOf(color)}
+          data-tip={nameOf(color)}
           className="has-checked:outline-fg border-control relative flex min-h-9 items-center justify-center rounded-lg border forced-color-adjust-none has-checked:outline-2 has-checked:outline-offset-2 pointer-coarse:min-h-11"
           style={{ background: css(color) }}
         >

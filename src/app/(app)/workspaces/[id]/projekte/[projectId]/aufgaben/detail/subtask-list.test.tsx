@@ -75,7 +75,7 @@ describe("SubtaskList", () => {
     expect(screen.getByText("3 Unteraufgaben ohne Zugriff")).toBeTruthy();
     expect(
       container.querySelector(
-        "form, input, button:not([title='Nummer kopieren'])",
+        "form, input, button:not([data-tip='Nummer kopieren'])",
       ),
     ).toBeNull();
   });
