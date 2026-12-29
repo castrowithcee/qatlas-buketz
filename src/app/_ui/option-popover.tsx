@@ -1,7 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { findOptions, SEARCH_CLASS, SEARCH_FROM, type Option } from "./option";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import {
+  findOptions,
+  SEARCH_CLASS,
+  SEARCH_FROM,
+  type Lookup,
+  type Option,
+} from "./option";
+import { useMoreAtEnd } from "./people-search";
 import { placeByRoom } from "./place-box";
 import { PopoverBox, type Anchor } from "./popover-box";
 import { loadedOnce } from "./use-loaded";
@@ -16,6 +29,7 @@ export function OptionPopover({
   chosen,
   multiple = false,
   typed = "",
+  lookup,
   anchor,
   onPick,
   onClose,
@@ -30,6 +44,8 @@ export function OptionPopover({
   multiple?: boolean;
   /** What the search starts with. */
   typed?: string;
+  /** The entries are found elsewhere. There is always a search then. */
+  lookup?: Lookup;
   anchor: () => Anchor;
   /** The list is closed by then, unless several can be chosen. */
   onPick: (id: string) => void;
@@ -39,13 +55,28 @@ export function OptionPopover({
   const box = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(typed);
   const { state, part: loaded } = useList();
-  const [hasSearch] = useState(options.length >= SEARCH_FROM);
+  const [hasSearch] = useState(
+    lookup !== undefined || options.length >= SEARCH_FROM,
+  );
   /** Whether the arrows went to an entry since the last letter. */
   const hasMoved = useRef(false);
   /** Pressed before there was a list. */
   const early = useRef<string[]>([]);
-  const shown = hasSearch ? findOptions(options, query) : options;
-  const isLong = loaded?.isLong(options);
+  /** Enter came before the answer that has the first hit. */
+  const awaitsFirst = useRef(false);
+  const shown = hasSearch && !lookup ? findOptions(options, query) : options;
+  const isLong = lookup !== undefined || loaded?.isLong(options);
+  /** Its size goes by the first answer, and then it stays. */
+  const [isFilled, setFilled] = useState(false);
+  if (lookup && !lookup.isPending && !isFilled) setFilled(true);
+  useMoreAtEnd(box, state === "ready" ? lookup?.more : undefined);
+
+  function enterQuery(next: string) {
+    hasMoved.current = false;
+    awaitsFirst.current = false;
+    setQuery(next);
+    lookup?.search(next);
+  }
 
   function arrange(element: HTMLElement, beside: Anchor) {
     const { style } = element;
@@ -73,6 +104,22 @@ export function OptionPopover({
     early.current = [];
     if (keys.length > 0) void replay(box.current!, keys);
   }, [state]);
+
+  const isPending = lookup?.isPending ?? false;
+  const pickAwaited = useEffectEvent(() => {
+    if (!awaitsFirst.current) return;
+    awaitsFirst.current = false;
+    // An effect is no place to render at once, which a pick may ask for.
+    queueMicrotask(pickFirst);
+  });
+  useEffect(() => {
+    if (!isPending) pickAwaited();
+  }, [isPending]);
+
+  function pickFirst() {
+    const first = shown.find(({ disabled }) => !disabled);
+    if (first) pick(first.id);
+  }
 
   function pick(option: string) {
     // First, so that what follows from the choice finds the focus where it was before.
@@ -105,8 +152,8 @@ export function OptionPopover({
     const isAtOption = event.target.hasAttribute("aria-activedescendant");
     if (isAtOption && (hasMoved.current || !query.trim())) return;
     take();
-    const first = shown.find(({ disabled }) => !disabled);
-    if (first) pick(first.id);
+    if (isPending) awaitsFirst.current = true;
+    else pickFirst();
   }
 
   return (
@@ -114,7 +161,7 @@ export function OptionPopover({
       box={box}
       id={id}
       label={label}
-      state={state}
+      state={isFilled ? `${state} filled` : state}
       // While searching, it stays as high as it is with all of them.
       isSteady={hasSearch}
       anchor={anchor}
@@ -136,10 +183,8 @@ export function OptionPopover({
           chosen={chosen}
           multiple={multiple}
           query={hasSearch ? query : null}
-          onQuery={(next) => {
-            hasMoved.current = false;
-            setQuery(next);
-          }}
+          lookup={lookup}
+          onQuery={enterQuery}
           onPick={pick}
         />
       ) : (
@@ -151,7 +196,7 @@ export function OptionPopover({
               placeholder="Suchen"
               autoComplete="off"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => enterQuery(event.target.value)}
               className={SEARCH_CLASS}
             />
           )}

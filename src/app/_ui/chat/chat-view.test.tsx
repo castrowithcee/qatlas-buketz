@@ -23,6 +23,7 @@ import { ChatFrame } from "./chat-frame";
 import { ChatStart } from "./chat-start";
 import { ThreadsView } from "./threads-view";
 import { READ_MS } from "./reads";
+import { finderOf, WithPeople } from "../people-test";
 import { CHANNEL, FakeSource, fakeChat, ME } from "./test-chat";
 import { createChat, type WorkspaceChat } from "./workspace-chat";
 
@@ -109,16 +110,25 @@ async function start(server: Server): Promise<WorkspaceChat> {
   await wait();
   return chat;
 }
+const ANNA = "00000000-0000-4000-8000-00000000000a";
+const find = vi.fn(
+  finderOf([
+    { id: ANNA, name: "Anna Muster" },
+    { id: ME, name: "Mira" },
+  ]),
+);
 const view = (channel: ChatChannel, messageId: string | null = null) => (
-  <ChatFrame workspaceId="w" accountId={ME}>
-    <ChannelView
-      key={channel.id}
-      workspaceId="w"
-      account={{ id: ME, name: "Mira" }}
-      channel={channel}
-      messageId={messageId}
-    />
-  </ChatFrame>
+  <WithPeople find={find}>
+    <ChatFrame workspaceId="w" accountId={ME}>
+      <ChannelView
+        key={channel.id}
+        workspaceId="w"
+        account={{ id: ME, name: "Mira" }}
+        channel={channel}
+        messageId={messageId}
+      />
+    </ChatFrame>
+  </WithPeople>
 );
 async function open(server: Server, messageId: string | null = null) {
   await start(server);
@@ -408,8 +418,33 @@ describe("writing", () => {
     fireEvent.keyDown(field(), { key: "Enter" });
     await wait();
     expect(server.api.write.mock.lastCall![1].body).toBe(
-      "Hallo [@Anna Muster](buketz:account/anna)",
+      `Hallo [@Anna Muster](buketz:account/${ANNA})`,
     );
+    expect(find.mock.lastCall![0]).toEqual({
+      kind: "chat_member",
+      workspaceId: (current.chat as WorkspaceChat).workspaceId,
+      channelId: "c",
+    });
+  });
+
+  it("asks only for the names of those who are mentioned, and once", async () => {
+    const server = fakeChat(1);
+    const gone = "00000000-0000-4000-8000-00000000000b";
+    server.members.push({
+      ...server.members[0]!,
+      id: ANNA,
+      name: "Anna Neu",
+    });
+    const mention = (id: string) => `Hallo [@Anna](buketz:account/${id})`;
+    server.write("anna", mention(ANNA));
+    server.write("anna", mention(gone));
+    await open(server);
+    expect(log().textContent).toContain("Anna Neu");
+    say(server, server.write("anna", mention(ANNA)));
+    await wait();
+    expect(server.api.members.mock.calls).toEqual([
+      ["c", { ids: [ANNA, gone] }],
+    ]);
   });
 
   it("offers to join in place of the field, and says when the channel is archived", async () => {

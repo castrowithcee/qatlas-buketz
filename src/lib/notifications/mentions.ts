@@ -2,16 +2,15 @@ import type { Nodes } from "mdast";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { BY_NAME, findPeople } from "@/lib/people";
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import {
   MENTION_PREFIX,
-  PERSON_NAME_MAX_LENGTH,
   mentionedAccount,
   mentionedAccountId,
   type WatchedKind,
 } from "./rules";
-import { seesObject } from "./watch";
 
 /**
  * Who can be mentioned, and mentions in the comments of a task or an entry of a base. For pages and descriptions, which are
@@ -117,12 +116,12 @@ export async function getMentionNames(
 }
 
 /**
- * Whom the actor can mention in a task, on a page or at an entry of a base, by name, optionally only names that contain a
- * text. Null when it does not see the object.
+ * Whom the actor can mention in a task, on a page or at an entry of a base, by name, optionally only those who have every
+ * word of a text in their name or that of a group. Null when it does not see the object.
  */
-export function listMentionable(
+export async function listMentionable(
   actor: Actor,
-  { kind, id }: MentionPlace,
+  at: MentionPlace,
   input: {
     name?: string;
     limit: number;
@@ -132,32 +131,20 @@ export function listMentionable(
   items: MentionablePerson[];
   next: MentionablePerson | null;
 } | null> {
-  if (!UUID.test(id)) return Promise.resolve(null);
-  const wanted = input.name?.trim() ?? "";
-  return withActingAccount(actor, async (client) => {
-    if (!(await seesObject(client, kind, id))) return null;
-    if (wanted.length > PERSON_NAME_MAX_LENGTH || wanted.includes("\0")) {
-      return { items: [], next: null };
+  const page = await findPeople(
+    actor,
+    { kind: "mentionable", at },
+    {
+      text: input.name,
+      limit: input.limit,
+      after: input.after && { rank: BY_NAME, ...input.after },
+      byName: true,
+    },
+  );
+  return (
+    page && {
+      items: page.items.map(({ id, name }) => ({ id, name })),
+      next: page.next && { id: page.next.id, name: page.next.name },
     }
-    const result = await client.query<MentionablePerson>(
-      `SELECT u.id, u.name FROM auth_user u
-        WHERE u.id IN (${MENTIONABLE_SQL[kind]}) AND u.locked_at IS NULL
-          AND u.name ILIKE $2
-          AND ($3::text IS NULL OR (lower(u.name), u.id) > (lower($3), $4::uuid))
-        ORDER BY lower(u.name), u.id
-        LIMIT $5`,
-      [
-        id,
-        `%${wanted.replace(/[\\%_]/g, "\\$&")}%`,
-        input.after?.name ?? null,
-        input.after?.id ?? null,
-        input.limit + 1,
-      ],
-    );
-    const items = result.rows.slice(0, input.limit);
-    return {
-      items,
-      next: result.rows.length > input.limit ? items.at(-1)! : null,
-    };
-  });
+  );
 }

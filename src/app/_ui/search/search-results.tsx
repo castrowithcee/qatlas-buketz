@@ -4,10 +4,12 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { OlderButton } from "../older-button";
 import { useOlder } from "../use-older";
 import { HitPreview, HitRow, type ShownHit } from "./hit";
+import { PersonPreview, PersonRow } from "./person-hit";
+import { isPerson, type AnyHit } from "./shown-person";
 import { useRestore, type TrashActions } from "./restore";
 
 export type HitPage = {
-  items: ShownHit[];
+  items: AnyHit[];
   /** Where the next page starts, null on the last one. */
   next: string | null;
 };
@@ -40,10 +42,15 @@ export function SearchResults({
 }) {
   const list = useOlder(first, load);
   const box = useRef<HTMLDivElement>(null);
-  const trash = useRestore(trashActions, list.items, box);
+  const trash = useRestore(
+    trashActions,
+    list.items.filter((hit): hit is ShownHit => !isPerson(hit)),
+    box,
+  );
+  // They come first, or are all there is.
+  const items: AnyHit[] = [...list.items.filter(isPerson), ...trash.items];
   const [chosen, setChosen] = useState<string>();
-  const selected =
-    trash.items.find(({ id }) => id === chosen) ?? trash.items[0];
+  const selected = items.find(({ id }) => id === chosen) ?? items[0];
 
   // The button for more goes with the last page, so the focus moves on to what it brought.
   const focusFrom = useRef<number>(undefined);
@@ -66,16 +73,28 @@ export function SearchResults({
           )}
           {selected ? (
             <ul ref={ref} aria-label="Treffer">
-              {trash.items.map((hit) => (
-                <HitRow
-                  key={hit.id}
-                  hit={hit}
-                  {...shown}
-                  selected={hit === selected}
-                  onSelect={() => setChosen(hit.id)}
-                  actions={trash.actionsOf(hit, "row")}
-                />
-              ))}
+              {items.map((hit) => {
+                const row = {
+                  selected: hit === selected,
+                  onSelect: () => setChosen(hit.id),
+                };
+                return isPerson(hit) ? (
+                  <PersonRow
+                    key={hit.id}
+                    hit={hit}
+                    withWorkspace={withWorkspace}
+                    {...row}
+                  />
+                ) : (
+                  <HitRow
+                    key={hit.id}
+                    hit={hit}
+                    {...shown}
+                    {...row}
+                    actions={trash.actionsOf(hit, "row")}
+                  />
+                );
+              })}
             </ul>
           ) : (
             <div className="px-2 py-4">{empty}</div>
@@ -85,7 +104,7 @@ export function SearchResults({
               list={{
                 ...list,
                 loadOlder: () => {
-                  focusFrom.current = trash.items.length;
+                  focusFrom.current = items.length;
                   void list.loadOlder();
                 },
               }}
@@ -100,11 +119,18 @@ export function SearchResults({
         >
           {selected && (
             <div className="sticky top-(--search-head) max-h-[calc(100dvh-var(--search-head))] overflow-y-auto p-6">
-              <HitPreview
-                hit={selected}
-                {...shown}
-                actions={trash.actionsOf(selected, "preview")}
-              />
+              {isPerson(selected) ? (
+                <PersonPreview
+                  person={selected.person}
+                  withWorkspace={withWorkspace}
+                />
+              ) : (
+                <HitPreview
+                  hit={selected}
+                  {...shown}
+                  actions={trash.actionsOf(selected, "preview")}
+                />
+              )}
             </div>
           )}
         </aside>

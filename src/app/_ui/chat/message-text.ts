@@ -1,5 +1,9 @@
 import { useRef, useState } from "react";
-import { MENTION_PREFIX, mentionMarkdown } from "@/lib/notifications/rules";
+import {
+  MENTION_PREFIX,
+  mentionedAccountId,
+  mentionMarkdown,
+} from "@/lib/notifications/rules";
 import type { Person } from "../editor/mention-field";
 import type { Draft } from "./kept-text";
 
@@ -13,6 +17,19 @@ const MENTION = new RegExp(
   `\\[@((?:\\\\.|[^\\\\[\\]])*)\\]\\(${MENTION_PREFIX}([0-9a-f-]{36})\\)`,
   "gi",
 );
+
+const MENTIONED = new RegExp(`${MENTION_PREFIX}([0-9a-f-]{36})`, "gi");
+
+/** The ids of the accounts that these texts mention, each of them once. */
+export const mentionedIn = (texts: string[]): string[] => [
+  ...new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(MENTIONED)].flatMap(
+        ([, id]) => mentionedAccountId(id) ?? [],
+      ),
+    ),
+  ),
+];
 
 /** A second person of the same name stays as it is stored, or the mention would go to the first. */
 export function toShown(markdown: string): WrittenText {

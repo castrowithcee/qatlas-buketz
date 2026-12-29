@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Lock, LockChange, LockPeople, LockPerson } from "./lock-people";
+import { finderOf, pickPerson, WithPeople } from "./people-test";
 import { LockWindow, useLockChange, type LockWindowProps } from "./lock-window";
 
 const Window = (shown: LockWindowProps & { onClose: () => void }) => (
@@ -25,9 +26,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const anna: LockPerson = { kind: "account", id: "a", name: "Anna" };
-const bea: LockPerson = { kind: "account", id: "b", name: "Bea" };
-const kitchen: LockPerson = { kind: "group", id: "g", name: "Küche" };
+const ID = {
+  a: "00000000-0000-4000-8000-000000000001",
+  b: "00000000-0000-4000-8000-000000000002",
+  g: "00000000-0000-4000-8000-000000000003",
+};
+const anna: LockPerson = { kind: "account", id: ID.a, name: "Anna" };
+const bea: LockPerson = { kind: "account", id: ID.b, name: "Bea" };
+const kitchen: LockPerson = { kind: "group", id: ID.g, name: "Küche" };
 const ALL = [anna, bea, kitchen];
 const list = (
   entered: LockPerson[],
@@ -53,7 +59,7 @@ function View({
       name="Plan"
       lock={lock}
       people={people}
-      me="a"
+      me={ID.a}
       isIn
       mayEdit
       mayRestrict
@@ -74,14 +80,22 @@ function View({
         });
         return { ok: true, message: "Gespeichert" };
       }}
-      load={async () => ({ candidates: ALL })}
+      editors={{ kind: "page_editors", pageId: "p" }}
+      loadGroups={async () => ({ groups: [kitchen] })}
       onClose={() => {}}
       {...more}
     />
   );
 }
 const show = (props: Partial<LockWindowProps> = {}) =>
-  act(async () => void render(<View {...props} />));
+  act(
+    async () =>
+      void render(
+        <WithPeople find={finderOf([anna, bea])}>
+          <View {...props} />
+        </WithPeople>,
+      ),
+  );
 const click = (element: HTMLElement) =>
   act(async () => void fireEvent.click(element));
 const button = (name: string) => screen.getByRole("button", { name });
@@ -105,7 +119,7 @@ describe("for who manages the place", () => {
     await show();
     expect(stage(OPEN).checked).toBe(true);
     await click(stage(PEOPLE));
-    expect(asked).toHaveBeenLastCalledWith(restricted(["a"]));
+    expect(asked).toHaveBeenLastCalledWith(restricted([ID.a]));
     expect(entered()).toEqual(["AAnna"]);
     await click(stage(LOCKED));
     expect(asked).toHaveBeenLastCalledWith({ lock: "locked" });
@@ -115,26 +129,22 @@ describe("for who manages the place", () => {
 
   it("enters people and groups, each only once", async () => {
     await show({ lock: "restricted", people: list([anna]) });
-    const menu = screen.getByRole("dialog", {
-      name: "Wer darf „Plan“ bearbeiten?",
-    });
-    const offered = () =>
-      within(menu)
-        .getAllByRole("menuitemcheckbox")
-        .map(({ textContent }) => textContent);
-    expect(offered()).toEqual(["BBea", "Gruppe Küche"]);
-    await click(screen.getByRole("menuitemcheckbox", { name: "Bea" }));
-    expect(asked).toHaveBeenLastCalledWith(restricted(["a", "b"]));
-    expect(offered()).toEqual(["Gruppe Küche"]);
-    await click(screen.getByRole("menuitemcheckbox", { name: "Gruppe Küche" }));
-    expect(asked).toHaveBeenLastCalledWith(restricted(["a", "b"], ["g"]));
+    const add = () => button("Person oder Gruppe hinzufügen");
+    // Already there: nothing changes.
+    await pickPerson(add(), "Anna");
+    expect(asked).not.toHaveBeenCalled();
+    await pickPerson(add(), "Bea", "bea");
+    expect(asked).toHaveBeenLastCalledWith(restricted([ID.a, ID.b]));
+    await pickPerson(add(), "Küche");
+    expect(asked).toHaveBeenLastCalledWith(restricted([ID.a, ID.b], [ID.g]));
     expect(entered()).toEqual(["AAnna", "BBea", "Gruppe Küche"]);
-    screen.getByText(/sind schon eingetragen/);
 
     await click(screen.getByRole("switch", { name: "Gilt auch darunter" }));
-    expect(asked).toHaveBeenLastCalledWith(restricted(["a", "b"], ["g"], true));
+    expect(asked).toHaveBeenLastCalledWith(
+      restricted([ID.a, ID.b], [ID.g], true),
+    );
     await click(button("Bea entfernen"));
-    expect(asked).toHaveBeenLastCalledWith(restricted(["a"], ["g"], true));
+    expect(asked).toHaveBeenLastCalledWith(restricted([ID.a], [ID.g], true));
   });
 
   it("says what follows before who acts is taken off, and before the last one is", async () => {
@@ -148,7 +158,7 @@ describe("for who manages the place", () => {
     expect(asked).not.toHaveBeenCalled();
     await click(button("Anna entfernen"));
     await click(button("Entfernen"));
-    expect(asked).toHaveBeenLastCalledWith(restricted(["b"]));
+    expect(asked).toHaveBeenLastCalledWith(restricted([ID.b]));
 
     await click(button("Bea entfernen"));
     expect(
@@ -201,7 +211,7 @@ describe("for who manages the place", () => {
     await click(button("Bea entfernen"));
     expect(asked).toHaveBeenLastCalledWith({
       lock: "restricted",
-      accounts: ["a"],
+      accounts: [ID.a],
       groups: [],
       covers: false,
     });
@@ -210,18 +220,18 @@ describe("for who manages the place", () => {
 
   it("leaves a list of something above to the place where it is", async () => {
     const from = { where: "dem Ordner", name: "Oben", href: "/oben" };
-    const load = vi.fn();
+    const loadGroups = vi.fn();
     await show({
       lock: "restricted",
       people: list([bea], { from, covers: true }),
-      load,
+      loadGroups,
     });
     screen.getByRole("link", { name: "„Oben“" });
     for (const one of screen.getAllByRole<HTMLInputElement>("radio")) {
       expect(one.disabled).toBe(true);
     }
     expect(screen.queryByRole("button", { name: /entfernen/ })).toBeNull();
-    expect(load).not.toHaveBeenCalled();
+    expect(loadGroups).not.toHaveBeenCalled();
   });
 });
 

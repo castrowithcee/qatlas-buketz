@@ -46,11 +46,14 @@ import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { getBase } from "@/lib/bases";
 import { INVITATION_DAYS } from "@/lib/invitations";
+import { checkPeople } from "@/lib/people";
 import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import { holderName } from "../ending-shares";
+import { readHolder } from "../holder-choice";
 import {
   AMBIGUOUS_GROUP,
   INVITE_REFUSED,
+  UNKNOWN_CHOICE,
   UNKNOWN_GROUP_NAME,
 } from "../invite-text";
 import type { SharingAnswer } from "../share-parts";
@@ -72,8 +75,8 @@ export type AppAccessList = {
   isArchived: boolean;
   /** False over a personal base. */
   takesGroups: boolean;
-  /** Names of the groups without access. */
-  groups: string[];
+  /** The groups without access. */
+  groups: { id: string; name: string }[];
   canInvite: boolean;
   /**
    * Whether everybody opens the app without an account, how much they send and whether they change that again, and why
@@ -131,7 +134,7 @@ async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
     isPublished: details.publishedAt !== null,
     isArchived: base.archived,
     takesGroups: choices.takesGroups,
-    groups: choices.groups.map(({ name }) => name),
+    groups: choices.groups.map(({ id, name }) => ({ id, name })),
     canInvite: choices.canInvite,
     opening: {
       isPublic: opening.isPublic,
@@ -192,27 +195,38 @@ const REFUSED: Record<
 };
 
 const GIVE = APP.extend({
-  /** An address or the name of a group. */
+  /** Who was chosen, see HolderChoice. As text an address or the name of a group. */
   who: z.string().max(500),
   level: z.enum(APP_LEVELS),
 });
 
-/** Gives access to a group by its name or to a person by the address, who is invited if nobody has it. */
+/** Gives access to the group or person that was chosen, or to whoever has the address, who is invited if nobody has it. */
 export async function giveAppAccessAction(
   input: z.infer<typeof GIVE>,
 ): Promise<AppAccessAnswer> {
   return answer(GIVE, input, async (actor, { baseId, appId, level, ...is }) => {
-    const who = is.who.trim();
+    const chosen = readHolder(is.who);
+    const who = chosen.kind === "typed" ? chosen.text : "";
     const choices = await getAppAccessChoices(actor, baseId, appId);
     if (choices.status !== "ok") return refused(APP_GONE);
-    const [group, another] = choices.groups.filter(
-      ({ name }) => name.toLowerCase() === who.toLowerCase(),
+    const [group, another] = choices.groups.filter(({ id, name }) =>
+      chosen.kind === "group"
+        ? id === chosen.id
+        : who !== "" && name.toLowerCase() === who.toLowerCase(),
     );
     // Names are not unique, and the wrong group must not get access.
     if (another) return refused(AMBIGUOUS_GROUP);
     let holder: AppGrantHolder;
     if (group) {
       holder = { groupId: group.id };
+    } else if (chosen.kind === "group") {
+      return refused(UNKNOWN_CHOICE);
+    } else if (chosen.kind === "user") {
+      // Only whom a search finds: otherwise an id would tell a name.
+      const scope = { kind: "app_access" as const, baseId, appId };
+      const [person] = await checkPeople(actor, scope, [chosen.id]);
+      if (!person) return refused(UNKNOWN_CHOICE);
+      holder = { accountId: person.id };
     } else if (!who.includes("@")) {
       return refused(
         choices.groups.length > 0 ? UNKNOWN_GROUP_NAME : REFUSED.invalid_email,

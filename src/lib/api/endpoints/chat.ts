@@ -11,9 +11,11 @@ import {
 import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
+import { anyOf } from "../params";
 import { listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
 import { nextCursor, teamspaceParamsSchema } from "./projektwissen";
+import { peopleSearch } from "./people-search";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
@@ -209,7 +211,13 @@ export const CHAT_MEMBER_FIELDS = Object.keys(chatMemberSchema.shape);
 export const chatMemberListQuerySchema = listQuery(
   CHAT_MEMBER_FIELDS,
   CHAT_MEMBER_FIELDS,
-);
+).extend({
+  q: peopleSearch(" or in the name of a group"),
+  id: anyOf(
+    z.guid(),
+    "Only these accounts, as far as they are in the channel.",
+  ),
+});
 export const chatMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });
@@ -601,7 +609,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${NOT_FIXED} ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },

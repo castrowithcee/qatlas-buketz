@@ -427,6 +427,7 @@ const PEOPLE: readonly BaseFieldType[] = ["person", "created_by", "updated_by"];
 function conditionField(
   field: EntryField,
   people: BasePerson[],
+  baseId: string,
 ): ConditionField {
   const as = comparedAs(field);
   const type = as?.type ?? "link";
@@ -461,7 +462,13 @@ function conditionField(
     name: field.name,
     icon: BASE_FIELD_TYPE_ICONS[field.type],
     kind,
-    ...(PEOPLE.includes(type) && { isPeople: true }),
+    ...(PEOPLE.includes(type) && {
+      people: {
+        scope: { kind: "viewers", at: { placeIds: [baseId] } },
+        // Entries still name them.
+        outside: people.filter(({ member }) => !member),
+      },
+    }),
     comparisons: [
       ...offered.filter((one) => one === first),
       ...offered.filter((one) => one !== first && one !== "ne"),
@@ -501,7 +508,9 @@ function columnFields(
 /** What filter, sorting and display of the page offer. */
 export function entryDisplay(
   fields: EntryField[],
+  /** Those whose names are known. */
   people: BasePerson[],
+  baseId: string,
   options: CardOptions = {},
 ): DisplayChoices {
   const choice = ({ id, name, description, type }: EntryField): Choice => ({
@@ -514,7 +523,7 @@ export function entryDisplay(
   return {
     presentations: PAGE_PRESENTATIONS,
     filters: [],
-    conditions: fields.map((field) => conditionField(field, people)),
+    conditions: fields.map((field) => conditionField(field, people, baseId)),
     groups: [
       { id: NO_GROUP, name: "Keine", icon: "close" },
       ...fields.filter(canGroupBy).map(choice),

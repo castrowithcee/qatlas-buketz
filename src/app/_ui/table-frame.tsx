@@ -275,6 +275,7 @@ function Heading({
           if (!isOpen) level.reset();
         }}
         searchable
+        lookup={level.lookup}
         footer={level.footer}
         description={level.description}
       >

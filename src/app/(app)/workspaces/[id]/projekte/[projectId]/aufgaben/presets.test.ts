@@ -33,6 +33,7 @@ const source: ViewSource = {
   types: [entry("bug")],
   labels: [entry("gone", false), entry("ui")],
   sections: [{ id: "start", name: "Start" }],
+  peopleScope: { kind: "search_filter" },
   people: [
     { id: "me", name: "Ada" },
     { id: "reader", name: "Bo" },

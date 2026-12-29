@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -12,10 +13,24 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { mentionDirective, mentionMarkdown } from "@/lib/notifications/rules";
+import { PeopleContext } from "../people-search";
+import { recentPeople, rememberPerson } from "../picked-people";
 import type { MentionStyle } from "./mention-menu";
 
-export type Person = { id: string; name: string };
-export type SearchPeople = (name: string) => Promise<Person[]>;
+export type Person = {
+  id: string;
+  name: string;
+  /** What tells them apart from others of the same name, such as their groups. */
+  detail?: string;
+};
+/** The best first. Without a text those chosen last count, whose ids `recent` has. */
+export type SearchPeople = (
+  text: string,
+  recent: string[],
+) => Promise<Person[]>;
+
+/** Whoever types on finds the others. */
+const SUGGESTIONS = 8;
 
 // An "@" within a word, such as in an e-mail address, opens nothing. Names may hold one space.
 const TRIGGER =
@@ -35,6 +50,7 @@ export function usePeople(
   choose: (person: Person) => void,
 ) {
   const listId = `${useId()}-list`;
+  const accountId = useContext(PeopleContext)?.accountId;
   /** Where the "@" stands whose list was closed with Escape. */
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [found, setFound] = useState<{ text: string; items: Person[] }>();
@@ -52,10 +68,11 @@ export function usePeople(
     // Also guards the order: an answer to an earlier text is dropped.
     let stale = false;
     const timer = setTimeout(() => {
-      latest.current!(wanted).then(
+      const recent = wanted || !accountId ? [] : recentPeople(accountId);
+      latest.current!(wanted, recent).then(
         (items) => {
           if (stale) return;
-          setFound({ text: wanted, items });
+          setFound({ text: wanted, items: items.slice(0, SUGGESTIONS) });
           setActive(0);
         },
         () => {},
@@ -65,7 +82,12 @@ export function usePeople(
       stale = true;
       clearTimeout(timer);
     };
-  }, [wanted]);
+  }, [wanted, accountId]);
+
+  function pick(person: Person) {
+    if (accountId) rememberPerson(accountId, person.id);
+    choose(person);
+  }
 
   const answered = wanted !== null && found?.text === wanted;
   const items = answered ? found.items : [];
@@ -107,7 +129,7 @@ export function usePeople(
         !(shiftKey || ctrlKey || metaKey || altKey)
       ) {
         event.stopPropagation();
-        choose(items[active]!);
+        pick(items[active]!);
       } else if (key === "Escape") {
         // Closes the list alone, not the sheet around it.
         event.stopPropagation();
@@ -135,10 +157,15 @@ export function usePeople(
                 aria-selected={index === active}
                 // Keeps the focus and with it the keyboard of a phone.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(person)}
-                className="min-h-target rounded-control aria-selected:bg-active aria-selected:border-accent hover:bg-active flex cursor-pointer items-center border-l-4 border-transparent px-2 py-1 wrap-anywhere"
+                onClick={() => pick(person)}
+                className="min-h-target rounded-control aria-selected:bg-active aria-selected:border-accent hover:bg-active flex cursor-pointer items-center gap-2 border-l-4 border-transparent px-2 py-1 wrap-anywhere"
               >
-                {person.name}
+                <span className="min-w-0">{person.name}</span>
+                {person.detail && (
+                  <span className="text-muted ml-auto min-w-0 text-right text-xs">
+                    {person.detail}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -9,11 +9,15 @@ import {
   type Ref,
   type SelectHTMLAttributes,
 } from "react";
+import { flushSync } from "react-dom";
 import { CARRIER_CLASS, leadToFirst, useDrawn, useShownFocus } from "./carrier";
 import { controlClass } from "./control-class";
 import { Icon } from "./icons";
 import { nextOption, OptionLook, SEARCH_FROM, type Option } from "./option";
 import { OptionPopover } from "./option-popover";
+import { PeoplePopover } from "./people-popover";
+import { personOption, type PeopleChoice } from "./people-search";
+import { pickedName } from "./picked-people";
 import { useScript } from "./use-script";
 
 /**
@@ -25,7 +29,8 @@ export function Select({
   ref,
   id,
   label,
-  options,
+  options = [],
+  people,
   empty,
   hideLabel,
   name,
@@ -42,7 +47,12 @@ export function Select({
   /** The select that carries the value. Its `focus()` leads to what is seen. */
   ref?: Ref<HTMLSelectElement>;
   label: string;
-  options: readonly Option[];
+  options?: readonly Option[];
+  /**
+   * People can be chosen besides the options, searched on the server. Without a script only those that are known are
+   * there.
+   */
+  people?: PeopleChoice;
   empty?: string;
   /** For a select in a row whose context already says what it chooses. */
   hideLabel?: boolean;
@@ -72,12 +82,16 @@ export function Select({
   const wasOpen = useRef(false);
   /** What was typed on the closed control in one go. */
   const typed = useRef({ text: "", until: 0 });
-  const entries =
+  const [picked, setPicked] = useState("");
+  const drawn = useDrawn(carrier);
+  const fixed =
     empty === undefined ? options : [{ id: "", name: empty }, ...options];
+  const entries = people
+    ? withPeople(fixed, people, [value, defaultValue, drawn, picked])
+    : fixed;
   const entryOf = (value: unknown) =>
     entries.find(({ id }) => id === String(value));
 
-  const drawn = useDrawn(carrier);
   const chosen =
     (value !== undefined && entryOf(value)) ||
     entryOf(drawn ?? defaultValue) ||
@@ -100,6 +114,8 @@ export function Select({
   function pick(id: string) {
     const select = carrier.current!;
     if (select.value === id) return;
+    // Somebody who was only found now has to be an option of it first.
+    if (people) flushSync(() => setPicked(id));
     select.value = id;
     for (const type of ["input", "change"]) {
       select.dispatchEvent(new Event(type, { bubbles: true }));
@@ -119,7 +135,7 @@ export function Select({
       event.altKey
     ) {
       return;
-    } else if (entries.length >= SEARCH_FROM) setOpen(key);
+    } else if (people || entries.length >= SEARCH_FROM) setOpen(key);
     else {
       typed.current = {
         text: isTyping ? typed.current.text + key : key,
@@ -138,6 +154,15 @@ export function Select({
   const named = hideLabel
     ? { "aria-label": label }
     : { "aria-labelledby": `${controlId}-label` };
+  const list = {
+    id: `${controlId}-list`,
+    label,
+    chosen: chosen ? [chosen.id] : [],
+    typed: open ?? "",
+    anchor: () => button.current!.getBoundingClientRect(),
+    onPick: pick,
+    onClose: close,
+  };
   return (
     <div className="flex min-w-0 flex-col gap-1 text-sm">
       {!hideLabel && (
@@ -227,18 +252,40 @@ export function Select({
           Bitte ausfüllen
         </span>
       )}
-      {open !== null && (
-        <OptionPopover
-          id={`${controlId}-list`}
-          label={label}
-          options={entries}
-          chosen={chosen ? [chosen.id] : []}
-          typed={open}
-          anchor={() => button.current!.getBoundingClientRect()}
-          onPick={pick}
-          onClose={close}
-        />
-      )}
+      {open !== null &&
+        (people ? (
+          <PeoplePopover
+            {...list}
+            people={people}
+            // Nothing is no answer there, and would only stand in front of them.
+            fixed={required ? options : fixed}
+          />
+        ) : (
+          <OptionPopover {...list} options={entries} />
+        ))}
     </div>
   );
+}
+
+/** The entries of the native select: the fixed ones, and those of the people that count or did. */
+function withPeople(
+  fixed: readonly Option[],
+  { known = [], besides = [] }: PeopleChoice,
+  chosen: unknown[],
+): Option[] {
+  const ids = [...known.map(({ id }) => id), ...chosen].filter(
+    (id): id is string =>
+      typeof id === "string" &&
+      id !== "" &&
+      ![...fixed, ...besides].some((one) => one.id === id),
+  );
+  return [
+    ...fixed,
+    ...[...new Set(ids)].map((id) =>
+      personOption(
+        known.find((one) => one.id === id) ?? { id, name: pickedName(id) },
+      ),
+    ),
+    ...besides,
+  ];
 }

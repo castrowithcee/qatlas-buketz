@@ -1,5 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { findPeople, isSearchable, searchWords } from "@/lib/people";
+import { groupNamesSql, matchSql, NO_MATCH } from "@/lib/people/match";
 import { EXTERNAL_SQL } from "@/lib/places";
 import {
   fixedMembers,
@@ -32,12 +34,21 @@ export type ChatChannelMemberPage = {
   next: ChatCursor | null;
 };
 
-/** The members of a channel, sorted by lower(name), account. Null when it does not exist for the actor. */
+/**
+ * The members of a channel, sorted by lower(name), account, with a text only those who match it by their name or a group.
+ * Null when it does not exist for the actor.
+ */
 export function listChatChannelMembers(
   actor: Actor,
   workspaceId: string,
   channelId: string,
-  input: { limit: number; after: ChatCursor | null },
+  input: {
+    text?: string;
+    /** Only these. */
+    ids?: string[];
+    limit: number;
+    after: ChatCursor | null;
+  },
 ): Promise<ChatChannelMemberPage | null> {
   if (
     actor.tokenId !== undefined ||
@@ -48,6 +59,8 @@ export function listChatChannelMembers(
   }
   return withActingAccount(actor, async (client) => {
     if (!(await selectChannel(client, workspaceId, channelId))) return null;
+    const { text = "" } = input;
+    if (!isSearchable(text)) return { items: [], next: null };
     // One extra row tells whether another page follows.
     const { rows } = await client.query<{
       id: string;
@@ -60,7 +73,9 @@ export function listChatChannelMembers(
          FROM chat_channel_member m
          JOIN workspace_member wm ON wm.workspace_id = m.workspace_id AND wm.user_id = m.user_id
          JOIN auth_user u ON u.id = m.user_id
-        WHERE m.channel_id = $1
+        CROSS JOIN ${matchSql("$5", "u.name", groupNamesSql("u.id", "m.workspace_id"))} f
+        WHERE m.channel_id = $1 AND f.rank IS DISTINCT FROM ${NO_MATCH}
+          AND ($6::uuid[] IS NULL OR u.id = ANY ($6::uuid[]))
           AND ($2::text IS NULL OR (lower(u.name), u.id) > ($2::text, $3::uuid))
         ORDER BY lower(u.name), u.id
         LIMIT $4`,
@@ -69,6 +84,8 @@ export function listChatChannelMembers(
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
+        searchWords(text),
+        input.ids?.filter((id) => UUID.test(id)) ?? null,
       ],
     );
     const { items, next } = pageOf(rows, input.limit);
@@ -222,51 +239,44 @@ export type ChatChannelCandidate = {
 };
 
 /**
- * Members of the workspace by a part of their name who are not in the channel, for whoever may
- * invite them, without locked and deleted accounts. Never for a guest, also one who manages the
- * channel: it does not learn of the others.
+ * Members of the workspace who are not in the channel, for whoever may invite them, see the scope "chat_channel" in
+ * src/lib/people. Never for a guest, also one who manages the channel: it does not learn of the others.
  */
-export function findChatChannelCandidates(
+export async function findChatChannelCandidates(
   actor: Actor,
   workspaceId: string,
   channelId: string,
-  input: { search: string; limit: number },
+  { search, limit }: { search: string; limit: number },
 ): Promise<
   | { status: "ok"; candidates: ChatChannelCandidate[] }
   | { status: "not_found" | "forbidden" }
   | Fixed
 > {
+  const found = await findPeople(
+    actor,
+    { kind: "chat_channel", workspaceId, channelId },
+    { text: search, limit },
+  );
+  if (found) {
+    return {
+      status: "ok",
+      candidates: found.items.map(({ id, name, external }) => ({
+        ...{ id, name, external },
+      })),
+    };
+  }
   if (
     actor.tokenId !== undefined ||
     !UUID.test(workspaceId) ||
     !UUID.test(channelId)
   ) {
-    return Promise.resolve({ status: "not_found" });
+    return { status: "not_found" };
   }
-  return withActingAccount(actor, async (client) => {
-    const channel = await selectChannel(client, workspaceId, channelId);
-    if (!channel) return { status: "not_found" as const };
-    const fixed = fixedMembers(channel);
-    if (fixed) return fixed;
-    const { rows } = await client.query<{ full: boolean }>(
-      "SELECT app.is_full_member($1, $2) AS full",
-      [workspaceId, actor.accountId],
-    );
-    const may = channel.kind === "private" ? channel.canManage : channel.joined;
-    if (!may || !rows[0]!.full) return { status: "forbidden" as const };
-    const found = await client.query<ChatChannelCandidate>(
-      `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external
-         FROM workspace_member wm
-         JOIN auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL
-        WHERE wm.workspace_id = $1 AND strpos(lower(u.name), lower($3)) > 0
-          AND NOT EXISTS (SELECT 1 FROM chat_channel_member m
-                           WHERE m.channel_id = $2 AND m.user_id = u.id)
-        ORDER BY lower(u.name), u.id
-        LIMIT $4`,
-      [workspaceId, channelId, input.search, input.limit],
-    );
-    return { status: "ok" as const, candidates: found.rows };
-  });
+  const channel = await withActingAccount(actor, (client) =>
+    selectChannel(client, workspaceId, channelId),
+  );
+  if (!channel) return { status: "not_found" };
+  return fixedMembers(channel) ?? { status: "forbidden" };
 }
 
 export type ChangeChatManagerResult =

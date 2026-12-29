@@ -30,6 +30,7 @@ import {
  * the stream that the tab has anyway and tells the list and the open channels.
  */
 export type WorkspaceChat = {
+  workspaceId: string;
   /** Follows the stream and loads the list, until everybody who asked has called what it returns. */
   start: () => () => void;
   channels: Store<ChannelListState>;
@@ -41,7 +42,7 @@ export type WorkspaceChat = {
   refresh: (channelId: string) => void;
   /** Null when the account is in it now, which the list shows a moment later. */
   join: (channelId: string) => Promise<ChatError | null>;
-  /** Who is in a channel, sorted by name. */
+  /** A page of who is in a channel, sorted by name. */
   members: ChatApi["members"];
   /** For what is not kept here: pages of channels and what manages one. */
   api: ChatApi;
@@ -254,6 +255,7 @@ export function createChat(
   let followers = 0;
   let end = () => {};
   return {
+    workspaceId,
     start() {
       if (followers++ === 0) end = follow();
       let stopped = false;

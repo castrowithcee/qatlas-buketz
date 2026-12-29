@@ -29,3 +29,6 @@ export const TRASH_ONLY_KINDS: readonly SearchKind[] = [
 
 /** More objects of a kind than this are only "more than". The same number as in app.search. */
 export const SEARCH_MAX_COUNT = 1000;
+
+/** How many people stand before the other hits. */
+export const PEOPLE_BESIDE = 3;

@@ -9,6 +9,7 @@ import {
   listBaseHistory,
   listBaseUndos,
 } from "@/lib/bases";
+import { checkPeople } from "@/lib/people";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../base";
 import { askedFilter, toHistoryFilter } from "./filter";
@@ -28,13 +29,18 @@ export default async function BaseHistoryPage({
   const { id, baseId } = await params;
   const { actor, takesChanges, tables } = await requireBaseTables(id, baseId);
   const asked = askedFilter(await searchParams);
-  const [lines, choices, undos, mayEdit] = await Promise.all([
+  const [lines, choices, people, undos, mayEdit] = await Promise.all([
     listBaseHistory(actor, baseId, {
       ...toHistoryFilter(asked),
       limit: HISTORY_PAGE,
       after: null,
     }),
     getBaseHistoryChoices(actor, baseId),
+    checkPeople(
+      actor,
+      { kind: "base_history", baseId },
+      asked.person ? [asked.person] : [],
+    ),
     listBaseUndos(actor, baseId),
     hasPlacePermission("base", actor, baseId, "project.edit"),
   ]);
@@ -47,9 +53,10 @@ export default async function BaseHistoryPage({
       <h2 className="text-base font-semibold">Verlauf</h2>
       <HistoryFilterForm
         path={path}
+        baseId={baseId}
         asked={asked}
         tables={tables.map(({ id, name }) => ({ id, name }))}
-        people={choices.people}
+        people={people.map(({ id, name }) => ({ id, name }))}
         agents={choices.agents}
       />
       {undos.status === "ok" && (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef } from "react";
+import { useId, useRef, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { FieldDescription } from "@/app/_ui/field-description";
 import { NoScriptSubmit } from "@/app/_ui/form";
@@ -9,6 +9,7 @@ import { Avatar } from "@/app/_ui/actor";
 import { Icon } from "@/app/_ui/icons";
 import type { Option } from "@/app/_ui/option";
 import { OptionPopover } from "@/app/_ui/option-popover";
+import { PeoplePopover } from "@/app/_ui/people-popover";
 import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
 import { ControlInput } from "../control-input";
 import { useFillSheet } from "../fill-sheet";
@@ -135,12 +136,12 @@ export function ValueForm({
         <NoScriptSubmit />
       </form>
       {choice && place.isOpen && (
-        <OptionPopover
+        <ChoiceList
           id={listId}
           label={control.label}
-          options={choiceOptions(control, statuses, place.value[control.name])}
-          chosen={chosenIds(control, place.value[control.name] ?? [])}
-          multiple={control.kind === "choices"}
+          control={control}
+          statuses={statuses}
+          chosen={place.value[control.name] ?? []}
           anchor={() =>
             trigger.current!.lastElementChild!.getBoundingClientRect()
           }
@@ -159,6 +160,41 @@ export function ValueForm({
       )}
       {fill.sheet}
     </>
+  );
+}
+
+const EMPTY: Option = { id: "", name: "Leer" };
+
+/** The list to choose the value of a control from. */
+export function ChoiceList({
+  control,
+  statuses,
+  chosen,
+  ...list
+}: Omit<
+  ComponentProps<typeof OptionPopover>,
+  "options" | "multiple" | "typed" | "lookup"
+> & {
+  control: Control;
+  statuses: StatusEntry[];
+}) {
+  const { kind, people, choices } = control;
+  // A single choice without a value has the entry that stands for none.
+  const ids = kind === "choice" && chosen.length === 0 ? [""] : chosen;
+  return people ? (
+    <PeoplePopover
+      {...list}
+      people={{ scope: people, known: choices }}
+      fixed={[EMPTY]}
+      chosen={ids}
+    />
+  ) : (
+    <OptionPopover
+      {...list}
+      options={choiceOptions(control, statuses, chosen)}
+      chosen={ids}
+      multiple={kind === "choices"}
+    />
   );
 }
 
@@ -187,11 +223,11 @@ function agentOptions(
 }
 
 /** The choices of a control as the entries of a list, each looking like the value it sets. */
-export function choiceOptions(
+function choiceOptions(
   control: Control,
   statuses: StatusEntry[],
   /** What is chosen now. */
-  chosen: string[] = [],
+  chosen: readonly string[] = [],
 ): Option[] {
   const { choices = [], kind, required, agents } = control;
   if (agents) return agentOptions(agents, chosen.length > 0);
@@ -203,14 +239,8 @@ export function choiceOptions(
     name: choice.name,
     look: <ChoiceText control={control} choice={choice} statuses={statuses} />,
   }));
-  return kind === "choices" || required
-    ? options
-    : [{ id: "", name: "Leer" }, ...options];
+  return kind === "choices" || required ? options : [EMPTY, ...options];
 }
-
-/** The chosen entries: a single choice without a value has the one that stands for none. */
-export const chosenIds = ({ kind }: Control, chosen: string[]) =>
-  kind === "choice" && chosen.length === 0 ? [""] : chosen;
 
 /** What is chosen once the item was, in the order of the choices. */
 export function chosenAfter(

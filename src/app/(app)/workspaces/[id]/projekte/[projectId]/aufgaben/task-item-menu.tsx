@@ -10,12 +10,12 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Avatar } from "@/app/_ui/actor";
 import { COPY, copyLink, copyText } from "@/app/_ui/copy-link";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { peopleItems, usePeopleSearch } from "@/app/_ui/people-search";
 import { useShownShortId } from "@/app/_ui/short-id";
 import { Status } from "@/app/_ui/status";
 import { offerUndo } from "@/app/_ui/undo";
@@ -70,8 +70,8 @@ type Said = {
 };
 type TaskMenus = {
   statuses: StatusChoice[];
-  /** By project, whom its tasks can be assigned to. */
-  people: Record<string, Choice[]>;
+  /** Those whose names are known, at least of whom the tasks are assigned to. */
+  people: Choice[];
   /** A choice was made in the menu of this entry. */
   begin: (entry: string) => void;
   tell: Tell;
@@ -99,7 +99,7 @@ export function TaskMenusProvider({
 }: {
   workspaceId: string;
   statuses: StatusChoice[];
-  people: Record<string, Choice[]>;
+  people: Choice[];
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -395,6 +395,7 @@ export function SetDeadline({
 }
 
 const TO_PROJECT = "to-project";
+const NOBODY = [{ id: "", name: "Niemand" }];
 const LEVELS = {
   status: "Status von",
   assignee: "Zuständig für",
@@ -427,6 +428,18 @@ export function TaskItemMenu({
   const schedule = useSchedule();
   const [level, setLevel] = useState<Level | null>(null);
   const shortId = useShownShortId(task.shortId);
+
+  const { projectId, id: taskId } = task;
+  const chosen = [task.assignee ?? ""];
+  const found = usePeopleSearch(
+    level === "assignee"
+      ? {
+          scope: { kind: "assignees", at: { projectId, taskId } },
+          known: people,
+        }
+      : null,
+    { fixed: NOBODY, chosen },
+  );
 
   const places: MenuItem[] = move
     ? moves.map(({ id, label, disabled }) => ({ id, label, disabled }))
@@ -464,14 +477,7 @@ export function TaskItemMenu({
           checked: id === task.status,
         }))
       : level === "assignee"
-        ? [{ id: "", name: "Niemand" }, ...(people[task.projectId] ?? [])].map(
-            ({ id, name }) => ({
-              id,
-              label: name,
-              sign: id ? <Avatar name={name} id={id} /> : undefined,
-              checked: id === (task.assignee ?? ""),
-            }),
-          )
+        ? peopleItems(found, chosen)
         : level === "move"
           ? [...places, ...toProject]
           : level === "waitsFor"
@@ -541,6 +547,7 @@ export function TaskItemMenu({
     if (level === "status") {
       if (id !== task.status) setStatus(task.id, task.version, id);
     } else if (level === "assignee") {
+      found.note(id);
       if (id !== (task.assignee ?? "")) assign(task, id);
     } else if (level === "move") {
       const { section, after } = moves.find((one) => one.id === id)!;
@@ -564,6 +571,7 @@ export function TaskItemMenu({
         items={level === null ? withWatch(items, watch.items) : items}
         onSelect={select}
         searchable
+        lookup={level === "assignee" ? found.lookup : undefined}
         onToggle={(isOpen) => {
           watch.load(isOpen);
           if (!isOpen) setLevel(null);

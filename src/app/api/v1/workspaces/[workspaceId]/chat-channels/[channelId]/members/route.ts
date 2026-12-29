@@ -36,6 +36,8 @@ export const GET = apiRoute(
       workspaceId,
       channelId,
       {
+        text: query.q,
+        ids: query.id,
         limit: query.limit,
         after: query.cursor
           ? decodeCursor(query.cursor, chatCursorSchema)

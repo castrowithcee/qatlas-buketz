@@ -33,6 +33,10 @@ export const OFFERED_ROLE_COLUMNS = `r.id, r.name,
 export const OFFERED_ROLE_ORDER = `(SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
        r.workspace_id IS NOT NULL, lower(r.name), r.id`;
 
+/** The address of the account "u" for whoever manages what it has access to. A guest who does learns none. */
+export const EMAIL_SQL = (workspaceId: string) =>
+  `CASE WHEN app.is_full_member(${workspaceId}, app.acting_account()) THEN u.email END`;
+
 /**
  * SQL telling whether the workspace_member "wm" is a guest. A label for lists and confirmations,
  * not an access check.

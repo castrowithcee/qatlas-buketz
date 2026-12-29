@@ -4,9 +4,9 @@ import {
   listBaseEntries,
   listBaseFieldOptions,
   listBaseFields,
-  listBasePeople,
   listBaseTables,
   listBaseViews,
+  nameBasePeople,
   type BaseField,
   type BaseFieldCursor,
   type BaseFieldOption,
@@ -79,7 +79,7 @@ export type AppEditorOptions = {
   }[];
   /** Of each table with such a rule the first one, and those that buttons of the draft name, as far as they are there. */
   entries: { id: string; tableId: string; name: string | null }[];
-  /** Whom a filter can name: those who see the base. */
+  /** Whom filters of the draft name, as far as they see the base. All others are searched. */
   people: BasePerson[];
   /** What visibleTo can name. */
   grants: AppGrant[];
@@ -163,6 +163,20 @@ const listButtonRules = (
       [baseId],
     );
     return rows;
+  });
+
+/** The texts that filters of the draft compare with. Those of fields for a person are ids of accounts. */
+const listFilterPeople = (actor: Actor, appId: string): Promise<string[]> =>
+  withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ value: string }>(
+      `SELECT DISTINCT n.value #>> '{}' AS value
+         FROM base_app_draft d
+        CROSS JOIN LATERAL jsonb_path_query(
+          d.document, '$.pages[*].blocks[*].filter.**.values[*] ? (@.type() == "string")') n (value)
+        WHERE d.id = $1`,
+      [appId],
+    );
+    return rows.map(({ value }) => value);
   });
 
 async function listPressedEntries(
@@ -277,7 +291,12 @@ export async function getAppEditorOptions(
     entries: await listPressedEntries(actor, baseId, appId, [
       ...new Set(rules.map(({ tableId }) => tableId)),
     ]),
-    people: await listBasePeople(actor, baseId, []),
+    people: await nameBasePeople(
+      actor,
+      baseId,
+      [],
+      await listFilterPeople(actor, appId),
+    ),
     grants: await all(async (after: AppGrantCursor | null) => {
       const found = await listAppGrants(actor, baseId, appId, {
         limit: 200,

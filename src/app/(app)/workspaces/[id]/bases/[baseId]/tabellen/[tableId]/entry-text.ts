@@ -1,4 +1,5 @@
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
+import { pickedName } from "@/app/_ui/picked-people";
 import type { BaseEntry, BaseEntryValues, BasePerson } from "@/lib/bases";
 import type { BaseFieldSummary } from "@/lib/bases";
 import type { NumberFormat } from "@/lib/bases/fields";
@@ -89,13 +90,12 @@ function oneText(
   if (type === "created_at" || type === "updated_at") {
     return moment.format(new Date(text));
   }
-  const choices = NAMED.includes(type)
-    ? people
-    : type === "single_select" || type === "multi_select"
-      ? options
-      : null;
-  if (!choices) return text;
-  return choices.find(({ id }) => id === value)?.name ?? "Unbekannt";
+  if (NAMED.includes(type)) {
+    // Chosen just now, before the server tells of them.
+    return people.find(({ id }) => id === value)?.name ?? pickedName(text);
+  }
+  if (type !== "single_select" && type !== "multi_select") return text;
+  return options.find(({ id }) => id === value)?.name ?? "Unbekannt";
 }
 
 /** The parts of a value as German text, none when it is empty. */

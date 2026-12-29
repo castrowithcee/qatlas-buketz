@@ -18,6 +18,7 @@ const source: ViewSource = {
   types: [],
   labels: [],
   sections: [],
+  peopleScope: { kind: "search_filter" },
   people: [],
   fields: FIELD_TYPES.map((type) => ({
     fieldId: type,
@@ -48,6 +49,7 @@ describe("the items of a column", () => {
         projectDisplay({
           me: "me",
           statuses: [],
+          peopleScope: { kind: "search_filter" },
           people: [],
           groups: [],
           fields: [],

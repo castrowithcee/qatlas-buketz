@@ -13,7 +13,6 @@ import {
   SIGN_IN_PATH,
 } from "@/lib/auth/routes";
 import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
-import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { copyLink, copyText } from "../copy-link";
@@ -22,7 +21,7 @@ import type { Connection } from "../follow-changes";
 import { Notice } from "../form";
 import { Icon } from "../icons";
 import { OwnTexts } from "../own-text";
-import type { ChatChannel, ChatMessage } from "./api";
+import { MEMBERS_PER_PAGE, type ChatChannel, type ChatMessage } from "./api";
 import {
   messageCount,
   problemText,
@@ -43,7 +42,7 @@ import {
 } from "./message-item";
 import { MessageLog } from "./message-log";
 import { dayOf, rowsOf } from "./message-rows";
-import { toShown } from "./message-text";
+import { mentionedIn, toShown } from "./message-text";
 import { NO_WISHES, withWishes } from "./reactions";
 import { createStore } from "./store";
 import { NO_THREADS } from "./thread-list";
@@ -116,24 +115,28 @@ export function useToday() {
 function useNames(
   chat: WorkspaceChat,
   channelId: string,
-  isNeeded: boolean,
+  root: ChatMessage | null,
+  messages: ChatMessage[],
 ): Names {
   const [names, setNames] = useState<Names>({});
+  const asked = useRef(new Set<string>());
   useEffect(() => {
-    if (!isNeeded) return;
-    let isLeft = false;
-    chat.members(channelId).then(
-      (members) => {
-        if (isLeft) return;
-        setNames(Object.fromEntries(members.map(({ id, name }) => [id, name])));
-      },
-      // Until the channel is opened again they stay plain text.
-      () => {},
-    );
-    return () => {
-      isLeft = true;
-    };
-  }, [chat, channelId, isNeeded]);
+    const texts = [root, ...messages].map((message) => message?.body ?? "");
+    const fresh = mentionedIn(texts).filter((id) => !asked.current.has(id));
+    for (let at = 0; at < fresh.length; at += MEMBERS_PER_PAGE) {
+      const ids = fresh.slice(at, at + MEMBERS_PER_PAGE);
+      for (const id of ids) asked.current.add(id);
+      chat.members(channelId, { ids }).then(
+        ({ data }) =>
+          setNames((known) => ({
+            ...known,
+            ...Object.fromEntries(data.map(({ id, name }) => [id, name])),
+          })),
+        // Until the channel is opened again they stay plain text.
+        () => {},
+      );
+    }
+  }, [chat, channelId, root, messages]);
   return names;
 }
 
@@ -233,11 +236,7 @@ export function ConversationView({
     () => NO_WISHES,
   );
   const news = useNews(conversation, account.id);
-  const names = useNames(
-    chat,
-    channelId,
-    [root, ...messages].some((one) => one?.body?.includes(MENTION_PREFIX)),
-  );
+  const names = useNames(chat, channelId, root, messages);
   const { byId: unreadIn } = useSyncExternalStore(
     chat.threads.subscribe,
     chat.threads.snapshot,

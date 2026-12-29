@@ -24,6 +24,7 @@ const source: ViewSource = {
   types: [],
   labels: [],
   sections: [{ id: "s", name: "Start" }],
+  peopleScope: { kind: "search_filter" },
   people: [],
   fields: [],
 };

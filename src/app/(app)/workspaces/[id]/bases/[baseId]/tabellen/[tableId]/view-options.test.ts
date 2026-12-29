@@ -210,7 +210,8 @@ describe("the address of the entries", () => {
 });
 
 describe("what a table offers", () => {
-  const people = [{ id: "p", name: "Anna", member: true }];
+  const former = { id: "f", name: "Früher", member: false };
+  const people = [{ id: "p", name: "Anna", member: true }, former];
   const hidden = fieldOf("lookup", { id: "hidden", lookup: null });
   const list = fieldOf("lookup", {
     id: "list",
@@ -241,6 +242,7 @@ describe("what a table offers", () => {
       hidden,
     ],
     people,
+    "b",
   );
   const comparisons = (field: string) =>
     choices.conditions!.find(({ id }) => id === field)!.comparisons;
@@ -269,7 +271,25 @@ describe("what a table offers", () => {
     expect(options("list")).toEqual([
       { value: "o", name: "Weiß", color: "gray" },
     ]);
-    expect(options("person").map(({ name }) => name)).toEqual(["Ich", "Anna"]);
+    expect(options("person").map(({ name }) => name)).toEqual([
+      "Ich",
+      "Anna",
+      "Früher",
+    ]);
+    // All others are searched among those who see the base, which does not find who has left it.
+    expect(
+      choices.conditions!.flatMap(({ id, people }) =>
+        people ? [[id, people]] : [],
+      ),
+    ).toEqual([
+      [
+        "person",
+        {
+          scope: { kind: "viewers", at: { placeIds: ["b"] } },
+          outside: [former],
+        },
+      ],
+    ]);
   });
 
   it("sorts and groups by what has an order and a value of its own", () => {
@@ -301,7 +321,7 @@ describe("a gallery", () => {
     fieldOf("url"),
   ];
   const offered = (imageField?: string) =>
-    entryDisplay(fields, [], { presentation: "gallery", imageField });
+    entryDisplay(fields, [], "b", { presentation: "gallery", imageField });
   const ids = (list: { id: string }[]) => list.map(({ id }) => id);
 
   it("shows two values of its own, and offers every field but the image", () => {
@@ -361,7 +381,7 @@ describe("a board", () => {
 
   it("shows two values besides that of the column, and an image only when chosen", () => {
     const offered = (imageField?: string) =>
-      entryDisplay(fields, [], {
+      entryDisplay(fields, [], "b", {
         presentation: "board",
         group: "kind",
         imageField,

@@ -16,6 +16,10 @@ import {
   withParentLinks,
   withSubtasksBelow,
 } from "../projekte/[projectId]/aufgaben/hierarchy-data";
+import {
+  withPeopleOf,
+  withTaskPeople,
+} from "../projekte/[projectId]/aufgaben/list-data";
 import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
 import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
 import { Board } from "../projekte/[projectId]/board/board";
@@ -40,8 +44,8 @@ import {
   loadMyTasks,
   myViewItems,
   openDisplay,
+  placeOf,
   placeOwnTasks,
-  withPeople,
 } from "./data";
 
 export const metadata: Metadata = { title: "Meine Aufgaben – Buketz" };
@@ -60,7 +64,7 @@ export default async function MyTasksPage({
   const loaded = actor && (await loadMyTasks(actor, id));
   const views = loaded && (await listMyViews(actor, id));
   if (!loaded || !views) notFound();
-  const { source, place } = loaded;
+  const { place } = loaded;
 
   if (!(await hasTasks(actor, id))) {
     return (
@@ -80,6 +84,11 @@ export default async function MyTasksPage({
   }
 
   const query = toSearchParams(await searchParams);
+  const source = await withPeopleOf(actor, loaded.source, [
+    query,
+    ...views.map(({ options }) => options.filters),
+  ]);
+  const own = { ...loaded, source };
   const items = myViewItems(views, place.path, source);
   const options = openDisplay(query, items, source);
   const more = query.getAll(MORE_PARAM);
@@ -99,14 +108,15 @@ export default async function MyTasksPage({
 
   let content;
   if (options.presentation === "board") {
-    const groups = await loadMyTaskGroups(
+    const found = await loadMyTaskGroups(
       actor,
-      loaded,
+      own,
       { ...options, group: options.columns },
       more,
       true,
     );
-    if (!groups) notFound();
+    if (!found) notFound();
+    const { groups } = found;
     content = (
       <>
         <SavedViews
@@ -118,7 +128,8 @@ export default async function MyTasksPage({
         />
         <Board
           {...shared}
-          place={await withPeople(actor, place, groups)}
+          place={placeOf(place, groups)}
+          source={found.source}
           groups={await withParentLinks(actor, anyProject, groups)}
         />
       </>
@@ -147,7 +158,8 @@ export default async function MyTasksPage({
         <SavedViews {...bar} carried={shown.params.toString()} />
         <Calendar
           {...shared}
-          place={await withPeople(actor, place, [{ tasks: tasksOf(month) }])}
+          place={placeOf(place, [{ tasks: tasksOf(month) }])}
+          source={await withTaskPeople(actor, id, source, tasksOf(month))}
           month={{ ...month, chosen: chosen!, undated: undated! }}
           canEdit={addTo.length > 0}
           addTo={addTo.map(({ id, name }) => ({ id, name }))}
@@ -155,21 +167,23 @@ export default async function MyTasksPage({
       </>
     );
   } else if (options.presentation === "gantt") {
-    const groups = await loadMyTaskGroups(
+    const found = await loadMyTaskGroups(
       actor,
-      loaded,
+      own,
       options,
       more,
       false,
       GANTT_FIELDS,
     );
-    if (!groups) notFound();
+    if (!found) notFound();
+    const { groups } = found;
     content = (
       <>
         <SavedViews {...bar} />
         <Gantt
           {...shared}
-          place={await withPeople(actor, place, groups)}
+          place={placeOf(place, groups)}
+          source={found.source}
           groups={groups as GanttGroup[]}
           timeZone={await getTimeZone(actor)}
           scale={scaleOf((await cookies()).get(GANTT_SCALE_COOKIE)?.value)}
@@ -178,16 +192,21 @@ export default async function MyTasksPage({
     );
   } else {
     const table = options.presentation === "table";
-    const groups = await loadMyTaskGroups(
+    const found = await loadMyTaskGroups(
       actor,
-      loaded,
+      own,
       options,
       more,
       false,
       table ? ["type", "planned", "customFields"] : [],
     );
-    if (!groups) notFound();
-    const named = { ...shared, place: await withPeople(actor, place, groups) };
+    if (!found) notFound();
+    const { groups } = found;
+    const named = {
+      ...shared,
+      place: placeOf(place, groups),
+      source: found.source,
+    };
     content = table ? (
       <SavedViews {...bar} fieldLinks={await fieldLinks(actor, id)}>
         <TaskTable {...named} groups={groups as TableGroup[]} />

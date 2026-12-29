@@ -30,7 +30,10 @@ const grantShape = {
         kind: z.literal("account"),
         id: z.uuid(),
         name: z.string(),
-        email: z.string(),
+        email: z.string().nullable().meta({
+          description:
+            "null for a guest of the workspace who manages the base.",
+        }),
         external: z
           .boolean()
           .meta({ description: "Whether it is a guest of the workspace." }),

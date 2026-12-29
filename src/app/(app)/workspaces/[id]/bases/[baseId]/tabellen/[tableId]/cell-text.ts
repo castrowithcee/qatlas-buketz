@@ -18,15 +18,18 @@ const NO_NUMBER = "Das ist keine Zahl.";
 const NO_DATE =
   "Das ist kein Datum. Möglich sind etwa 31.12.2026 und 2026-12-31.";
 
+/** Names that differ only in this count as the same unless one is exact. */
+export const plainName = (name: string) => name.toLocaleLowerCase("de");
+
 type Named = { id: string; name: string };
 /** The ids that a name can stand for. */
 function idsOf(choices: Named[], name: string): string[] {
   const exact = choices.filter((one) => one.name === name);
-  const low = name.toLocaleLowerCase("de");
+  const low = plainName(name);
   const found =
     exact.length > 0
       ? exact
-      : choices.filter((one) => one.name.toLocaleLowerCase("de") === low);
+      : choices.filter((one) => plainName(one.name) === low);
   return found.map(({ id }) => id);
 }
 

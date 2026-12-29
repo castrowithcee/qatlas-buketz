@@ -1,8 +1,10 @@
 import { vi } from "vitest";
 import {
   ChatError,
+  MEMBERS_PER_PAGE,
   type ChatApi,
   type ChatChannel,
+  type ChatMember,
   type ChatMessage,
   type ChatThread,
 } from "./api";
@@ -40,6 +42,10 @@ export function fakeChat(filled = 0) {
   const parts = new Map<string, Map<string, number>>();
   /** Of the cursors before a restored backup. */
   let epoch = 0;
+  const members: ChatMember[] = [
+    { id: "anna", name: "Anna Muster", external: false, manages: false },
+    { id: ME, name: "Mira", external: false, manages: true },
+  ];
   /** What the channel is, apart from its messages. */
   const about: Partial<ChatChannel> = {};
   /** Requests by name that wait, or fail. */
@@ -281,11 +287,20 @@ export function fakeChat(filled = 0) {
         return null;
       }),
     ),
-    members: vi.fn(() =>
-      answer("members", () => [
-        { id: "anna", name: "Anna Muster", external: false, manages: false },
-        { id: ME, name: "Mira", external: false, manages: true },
-      ]),
+    members: vi.fn<ChatApi["members"]>(
+      (_id, { text = "", ids, cursor = null } = {}) =>
+        answer("members", () => {
+          const found = members.filter(
+            ({ id, name }) =>
+              name.toLowerCase().includes(text.toLowerCase()) &&
+              (!ids || ids.includes(id)),
+          );
+          const end = Number(cursor) + MEMBERS_PER_PAGE;
+          return {
+            data: found.slice(Number(cursor), end),
+            nextCursor: end < found.length ? String(end) : null,
+          };
+        }),
     ),
     page: vi.fn<ChatApi["page"]>(() =>
       answer("page", () => ({ data: [channel()], nextCursor: null })),
@@ -319,11 +334,6 @@ export function fakeChat(filled = 0) {
     ),
     removeMember: vi.fn<ChatApi["removeMember"]>(() =>
       answer("removeMember", () => null),
-    ),
-    candidates: vi.fn<ChatApi["candidates"]>(() =>
-      answer("candidates", () => [
-        { id: "gast", name: "Gabi Gast", external: true },
-      ]),
     ),
     message: vi.fn((_channel: string, id: string) =>
       answer("message", () => shown(find(id))),
@@ -413,6 +423,8 @@ export function fakeChat(filled = 0) {
 
   return {
     api,
+    /** Who is in the channel. */
+    members,
     write,
     reply,
     amend,

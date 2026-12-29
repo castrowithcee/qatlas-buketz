@@ -4,11 +4,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within as inside,
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { dateInputOf } from "@/app/_ui/date-test";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { FilterChips, ViewMenus } from "@/app/_ui/view-menus";
 import {
   DEFAULT_VIEW,
@@ -28,6 +30,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  changed.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -37,12 +40,15 @@ const source: ViewSource = {
   types: [],
   labels: [],
   sections: [],
-  people: Array.from({ length: 9 }, (_, n) => ({
-    id: `p${n}`,
-    name: `Person ${n}`,
-  })),
+  people: [],
+  peopleScope: { kind: "search_filter" },
+  outside: [{ id: "gone", name: "Person 33" }],
   fields: [],
 };
+
+const find = finderOf(
+  Array.from({ length: 9 }, (_, n) => ({ id: `p${n}`, name: `Person ${n}` })),
+);
 
 const changed = vi.fn();
 function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
@@ -56,10 +62,10 @@ function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
     },
   };
   return (
-    <>
+    <WithPeople find={find}>
       <ViewMenus {...props} />
       <FilterChips {...props} />
-    </>
+    </WithPeople>
   );
 }
 
@@ -79,19 +85,29 @@ describe("the menus of the view", () => {
     );
   });
 
-  it("filters by several values of a field, searches long lists and removes", () => {
+  it("filters by several people, searched on the server, and removes", async () => {
     render(<Host />);
     fireEvent.click(item("menuitem", "Zuständig"));
     const search = screen.getByRole("searchbox", {
       name: "Filter: Zuständig durchsuchen",
     });
+    await screen.findByRole("menuitemcheckbox", { name: "Person 4" });
     fireEvent.change(search, { target: { value: "son 3" } });
+    // Before the answer, so it waits for the first hit.
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(changed).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(changed).toHaveBeenLastCalledWith("?zustaendig=p3"),
+    );
     expect(
       screen.queryByRole("menuitemcheckbox", { name: "Person 4" }),
     ).toBeNull();
-    fireEvent.click(item("menuitemcheckbox", "Person 3"));
+    // Found by no search, but named in a task.
+    expect(item("menuitemcheckbox", "Person 33")).toBeTruthy();
     fireEvent.change(search, { target: { value: "" } });
-    fireEvent.click(item("menuitemcheckbox", "Ich"));
+    fireEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Ich" }),
+    );
     expect(changed).toHaveBeenLastCalledWith("?zustaendig=ich&zustaendig=p3");
     expect(within("Filter 1")).toBeTruthy();
     fireEvent.click(within("Filter Zuständig: Person 3, Ich entfernen"));

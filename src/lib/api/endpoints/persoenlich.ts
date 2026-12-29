@@ -19,6 +19,7 @@ import {
   teamspaceMemberSchema,
 } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
+import { placeMemberSearch } from "./people-search";
 
 export const personalParamsSchema = z.object({ personalId: z.uuid() });
 export const personalMemberParamsSchema = personalParamsSchema.extend({
@@ -64,7 +65,7 @@ export const PERSONAL_MEMBER_CORE_FIELDS = ["id", "name", "role"] as const;
 export const personalMemberListQuerySchema = listQuery(
   PERSONAL_MEMBER_FIELDS,
   PERSONAL_MEMBER_CORE_FIELDS,
-);
+).extend({ q: placeMemberSearch });
 
 const instant = (description: string) =>
   z.iso.datetime().nullable().meta({ description });
