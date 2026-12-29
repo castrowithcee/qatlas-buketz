@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
-import { expect, hydrated, reload, test, type Member } from "./fixtures";
+import { expect, reload, test, type Member } from "./fixtures";
 import { saveMark } from "./save-mark";
 
 const field = (page: Page) =>
@@ -128,12 +128,11 @@ test("loads a board only near the view, and shows those of a task on a phone", a
     await page.goto(task);
   }).toPass();
   const links = page.locator("[data-links=task]");
+  await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Verknüpfung" }).click();
   await expect(
     links.getByRole("heading", { name: "Verknüpfte Inhalte" }),
   ).toBeVisible();
-  const summary = links.getByText("Verknüpfen", { exact: true });
-  await hydrated(links.locator("[data-control=link-search]"));
-  await summary.click();
   await links
     .getByLabel("Seite oder Board über den Titel suchen")
     .fill("Ablauf");
@@ -145,7 +144,8 @@ test("loads a board only near the view, and shows those of a task on a phone", a
   ).toBeVisible();
   await fits();
   await links
-    .getByRole("button", { name: "Verknüpfung mit „Ablauf“ lösen" })
+    .getByRole("button", { name: "Aktionen für die Verknüpfung mit „Ablauf“" })
     .click();
+  await page.getByRole("menuitem", { name: "Verknüpfung lösen" }).click();
   await expect(preview(page, "Ablauf")).toBeHidden();
 });

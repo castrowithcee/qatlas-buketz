@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { shownClass, useAddPanel } from "@/app/_ui/add-part";
 import { Button, type ButtonLook } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { NewReaders, TeamDecides } from "@/app/_ui/new-readers";
@@ -38,7 +39,13 @@ export function ProjectList({
 }) {
   const share = useSend<ShareAnswer>(shareTaskAction, lost);
   const answer = share.answer;
-  const section = useRef<HTMLElement>(null);
+  const { isOpen: isAsked, panelRef: section } = useAddPanel("project", true);
+  // The project it is opened in alone says nothing new, so the menu of actions asks for this.
+  const isShown =
+    isAsked ||
+    answer !== null ||
+    projects.length + hidden > 1 ||
+    projects.some(({ removable }) => removable);
   const router = useRouter();
   const left = answer?.status === "left";
   const { workspaceId, projectId } = target;
@@ -55,7 +62,7 @@ export function ProjectList({
     } else {
       router.replace(projectPath(workspaceId, projectId));
     }
-  }, [left, router, workspaceId, projectId]);
+  }, [left, router, section, workspaceId, projectId]);
 
   const button = (
     fields: Record<string, string>,
@@ -172,9 +179,12 @@ export function ProjectList({
   const chosen = answer && "targetId" in answer ? answer.targetId : undefined;
 
   return (
-    <section ref={section} className={sectionClass}>
+    <section
+      ref={section}
+      className={`${sectionClass.replace("flex", "")} ${shownClass(isShown)}`}
+    >
       <Disclosure
-        reveal={answer !== null}
+        reveal={isAsked || answer !== null}
         summary={<h3 className={sectionHeading}>Weitere Projekte</h3>}
       >
         <ul aria-label="Projekte der Aufgabe" className="flex flex-col gap-1">

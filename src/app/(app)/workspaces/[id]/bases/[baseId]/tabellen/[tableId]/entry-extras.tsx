@@ -1,10 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { AddMenu, AddScope } from "@/app/_ui/add-part";
 import { Button } from "@/app/_ui/button";
 import {
   CommentSection,
+  commentsLine,
   CommentsHeading,
   NewComment,
   type CommentPlace,
@@ -15,7 +17,6 @@ import { mentionsFrom } from "@/app/_ui/editor/mention-search";
 import { findFrom } from "@/app/_ui/editor/reference-search";
 import {
   Attachments,
-  AttachmentsHeading,
   unanswered,
   type AttachmentAnswer,
 } from "@/app/_ui/files/attachments";
@@ -101,63 +102,51 @@ export function EntryExtras({
   return (
     <fieldset role="none" disabled={isDeleted} className="contents">
       <ItemDeleted value={isDeleted}>
-        {shown && (
-          <EntryFiles
-            target={target}
-            held={shown.files}
-            detach={thenReload(detachEntryFileAction)}
-            reload={reload}
-          />
-        )}
-        {isWaiting && (
-          <Waiting heading={<AttachmentsHeading />}>
-            Die Anhänge werden geladen
-          </Waiting>
-        )}
-        {shown && (
-          <EntryComments
-            place={comments}
-            first={shown.comments}
-            canComment={canComment}
-            asked={asked}
-            notificationId={notificationId}
-          />
-        )}
-        {isWaiting && (
-          <Waiting heading={<CommentsHeading />}>
-            Die Kommentare werden geladen
-          </Waiting>
-        )}
-        {/* Last, where it moves nothing. */}
-        {hasFailed && !isDeleted && (
-          <div role="status" className="flex flex-wrap items-center gap-2">
-            <Notice tone="error">
-              {parts
-                ? "Anhänge und Kommentare sind möglicherweise nicht aktuell."
-                : "Die Anhänge und Kommentare wurden nicht geladen."}
-            </Notice>
-            <Button onClick={() => void reload()}>Erneut versuchen</Button>
-          </div>
-        )}
-        {canComment && <NewComment place={comments} draft="" />}
+        <AddScope>
+          {shown && (
+            <EntryFiles
+              target={target}
+              held={shown.files}
+              detach={thenReload(detachEntryFileAction)}
+              reload={reload}
+            />
+          )}
+          {isWaiting && (
+            <span className="sr-only">Die Anhänge werden geladen</span>
+          )}
+          <AddMenu />
+          {shown && (
+            <EntryComments
+              place={comments}
+              first={shown.comments}
+              canComment={canComment}
+              asked={asked}
+              notificationId={notificationId}
+            />
+          )}
+          {isWaiting && (
+            <section className={`${sectionClass} ${commentsLine} min-h-12`}>
+              <CommentsHeading />
+              <span className="sr-only">Die Kommentare werden geladen</span>
+            </section>
+          )}
+          {/* Last, where it moves nothing. */}
+          {hasFailed && !isDeleted && (
+            <div role="status" className="flex flex-wrap items-center gap-2">
+              <Notice tone="error">
+                {parts
+                  ? "Anhänge und Kommentare sind möglicherweise nicht aktuell."
+                  : "Die Anhänge und Kommentare wurden nicht geladen."}
+              </Notice>
+              <Button onClick={() => void reload()}>Erneut versuchen</Button>
+            </div>
+          )}
+          {canComment && <NewComment place={comments} draft="" />}
+        </AddScope>
       </ItemDeleted>
     </fieldset>
   );
 }
-
-/** As high as a section that has nothing in it. */
-const Waiting = ({
-  heading,
-  children,
-}: {
-  heading: ReactNode;
-  children: string;
-}) => (
-  <section className={`${sectionClass} min-h-12`}>
-    {heading}
-    <span className="sr-only">{children}</span>
-  </section>
-);
 
 function EntryComments({
   asked,

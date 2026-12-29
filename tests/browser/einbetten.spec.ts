@@ -287,7 +287,9 @@ test("attaches a file from the device dropped anywhere on a task", async ({
       .getByRole("region", { name: "Anhänge" })
       .getByRole("link", { name, exact: true });
   const drop = async (target: Locator, name: string) => {
-    await hydrated(page.getByRole("button", { name: "Datei hochladen" }));
+    await expect(
+      page.getByRole("button", { name: "Hinzufügen", exact: true }).first(),
+    ).toBeVisible();
     // The mark goes by itself when nothing follows, so it is asked for again.
     await expect(async () => {
       expect(await send(target, "dragover", name)).toBe(true);
