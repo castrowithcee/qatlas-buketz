@@ -266,7 +266,7 @@ test("takes a file and a comment, which stand elsewhere at once", async ({
   await button(entry, "Nächster Eintrag").click();
   const next = entryOf(page, "Säge");
   await expect(next.getByText("Noch keine Kommentare.")).toBeVisible();
-  await expect(next.getByText("Noch keine Anhänge.")).toBeVisible();
+  await expect(button(next, "Hinzufügen")).toBeVisible();
   await expect(next.getByRole("link", name)).toHaveCount(0);
 });
 
@@ -318,14 +318,14 @@ test("keeps an entry that somebody deletes to be read, with what was written", a
   const entry = entryOf(page, "Bohrer");
   const comment = await editorOf(entry, "Neuer Kommentar");
   await comment.fill("Halb fertig");
-  await expect(button(entry, "Datei hochladen")).toBeVisible();
+  await expect(button(entry, "Hinzufügen")).toBeVisible();
 
   await base.remove(page, 0);
   await expect(entry.getByText("Dieser Eintrag wurde gelöscht.")).toBeVisible();
   await expect(comment).toHaveAttribute("contenteditable", "false");
   await expect(comment).toHaveText("Halb fertig");
   await expect(button(entry, "Senden")).toBeDisabled();
-  await expect(button(entry, "Datei hochladen")).toHaveCount(0);
+  await expect(button(entry, "Hinzufügen")).toHaveCount(0);
   await expect(button(entry, "Aktionen")).toHaveCount(0);
 
   await button(entry, "Wiederherstellen").click();

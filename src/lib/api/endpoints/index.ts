@@ -27,6 +27,7 @@ import { verweiseEndpoints } from "./verweise";
 import { basesEndpoints } from "./bases";
 import { boardInhaltEndpoints } from "./board-inhalt";
 import { boardsEndpoints } from "./boards";
+import { chatEndpoints } from "./chat";
 import { persoenlichEndpoints } from "./persoenlich";
 import { symboleEndpoints } from "./symbole";
 import { uebergabeEndpoints } from "./uebergabe";
@@ -62,6 +63,7 @@ export const endpoints = collectEndpoints([
   basesEndpoints,
   boardsEndpoints,
   boardInhaltEndpoints,
+  chatEndpoints,
   persoenlichEndpoints,
   symboleEndpoints,
   uebergabeEndpoints,

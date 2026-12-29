@@ -3,6 +3,12 @@
 import type { Color } from "@/lib/catalogs/rules";
 import Link from "next/link";
 import { useState } from "react";
+import {
+  CloseAdd,
+  PartHeading,
+  shownClass,
+  useAddPanel,
+} from "@/app/_ui/add-part";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
@@ -91,6 +97,24 @@ export function SubtaskList({
     found?.hits.filter(({ id, editable }) => editable && id !== parentId) ?? [];
   const progress = subtaskProgress(counts);
   const hidden = counts.hiddenSubtasks;
+  const {
+    isOpen: isAddingOpen,
+    open: openAdding,
+    close: closeAdding,
+    panelRef: addingRef,
+    onKeyDown: onAddingKeyDown,
+  } = useAddPanel("subtask", canEdit);
+  const {
+    isOpen: isMovingOpen,
+    close: closeMoving,
+    panelRef: movingRef,
+    onKeyDown: onMovingKeyDown,
+  } = useAddPanel("parent", canEdit);
+  // What an answer says is seen, also in a page that is new without JavaScript.
+  const isAdding = isAddingOpen || add.answer?.status === "refused";
+  const isMoving =
+    isMovingOpen || search.answer !== null || move.answer !== null;
+  const layout = sectionClass.replace("flex ", "");
 
   const parentForm = (
     intent: "set" | "remove",
@@ -110,164 +134,186 @@ export function SubtaskList({
   );
 
   return (
-    <section className={sectionClass}>
-      <h3 className={sectionHeading}>Unteraufgaben</h3>
-      {progress && <p className="text-muted">{progress} abgeschlossen</p>}
-      {done && counts.openSubtasks > 0 && (
-        <Notice>{openPartsNote(counts.openSubtasks)}</Notice>
-      )}
-      {progress && (
-        <ul aria-label="Unteraufgaben" className="flex flex-col">
-          {entries.map((entry) => {
-            const closed = entry.statusCategory !== "open";
-            const row = (
-              <div className="min-h-target flex flex-wrap items-center gap-x-2">
-                {entry.check && (
-                  <TaskCheck
-                    taskId={entry.id}
-                    version={entry.check.version}
-                    title={entry.title}
-                    done={entry.statusCategory === "done"}
-                    color={entry.check.color}
-                    nextStatus={entry.check.nextStatus}
-                  />
-                )}
-                <span className="min-w-0 flex-1 basis-40 break-words">
-                  {entry.href ? (
-                    <Link
-                      href={entry.href}
-                      className="min-h-target inline-flex items-center hover:underline"
-                    >
-                      {entry.title}
-                    </Link>
-                  ) : (
-                    entry.title
+    <>
+      <section
+        className={`group/part ${layout} ${shownClass(progress !== null || isAdding)}`}
+      >
+        <PartHeading
+          title="Unteraufgaben"
+          onAdd={canEdit && progress ? openAdding : undefined}
+        />
+        {progress && <p className="text-muted">{progress} abgeschlossen</p>}
+        {done && counts.openSubtasks > 0 && (
+          <Notice>{openPartsNote(counts.openSubtasks)}</Notice>
+        )}
+        {progress && (
+          <ul aria-label="Unteraufgaben" className="flex flex-col">
+            {entries.map((entry) => {
+              const closed = entry.statusCategory !== "open";
+              const row = (
+                <div className="min-h-target flex flex-wrap items-center gap-x-2">
+                  {entry.check && (
+                    <TaskCheck
+                      taskId={entry.id}
+                      version={entry.check.version}
+                      title={entry.title}
+                      done={entry.statusCategory === "done"}
+                      color={entry.check.color}
+                      nextStatus={entry.check.nextStatus}
+                    />
                   )}
-                  {closed ? " (abgeschlossen)" : ""}
-                </span>
-              </div>
-            );
-            return (
-              <li key={entry.id}>
-                {entry.check ? (
-                  <StatusChangeProvider projectId={entry.check.projectId}>
-                    {row}
-                  </StatusChangeProvider>
-                ) : (
-                  row
-                )}
-              </li>
-            );
-          })}
-          {hidden > 0 && <li>{hiddenSubtasksText(hidden)}</li>}
-        </ul>
-      )}
-      {canEdit && (
-        <>
-          <form
-            {...add.form}
-            data-control="subtask-add"
-            className="flex flex-wrap items-end gap-2"
+                  <span className="min-w-0 flex-1 basis-40 break-words">
+                    {entry.href ? (
+                      <Link
+                        href={entry.href}
+                        className="min-h-target inline-flex items-center hover:underline"
+                      >
+                        {entry.title}
+                      </Link>
+                    ) : (
+                      entry.title
+                    )}
+                    {closed ? " (abgeschlossen)" : ""}
+                  </span>
+                </div>
+              );
+              return (
+                <li key={entry.id}>
+                  {entry.check ? (
+                    <StatusChangeProvider projectId={entry.check.projectId}>
+                      {row}
+                    </StatusChangeProvider>
+                  ) : (
+                    row
+                  )}
+                </li>
+              );
+            })}
+            {hidden > 0 && <li>{hiddenSubtasksText(hidden)}</li>}
+          </ul>
+        )}
+        {canEdit && (
+          <div
+            ref={addingRef}
+            onKeyDown={onAddingKeyDown}
+            className={`${shownClass(isAdding)} flex-col gap-1.5`}
           >
-            <Hidden fields={target} />
-            <label className="flex min-w-0 flex-1 basis-40 flex-col">
-              <span className="sr-only">Neue Unteraufgabe</span>
-              <input
-                name="title"
-                placeholder="Unteraufgabe hinzufügen"
-                required
-                autoComplete="off"
-                readOnly={add.busy}
-                className={controlClass}
-                value={title}
-                onChange={({ target: { value } }) => setTyped(value)}
-              />
-            </label>
-            {/* Enter sends; the button joins once there is something to send. */}
-            <span className={title ? "" : "hidden noscript:inline"}>
-              <Button type="submit" disabled={add.busy}>
-                Anlegen
-              </Button>
-            </span>
-          </form>
-          <div aria-live="polite">
-            {add.answer?.status === "refused" && (
-              <Notice tone="error">{add.answer.message}</Notice>
-            )}
-            {add.answer?.status === "added" && (
-              <Notice>„{add.answer.title}“ angelegt.</Notice>
-            )}
+            <form
+              {...add.form}
+              data-control="subtask-add"
+              className="flex flex-wrap items-end gap-2"
+              onBlur={(event) => {
+                // Left empty, the field goes again.
+                if (
+                  !title &&
+                  !event.currentTarget.contains(event.relatedTarget)
+                ) {
+                  closeAdding();
+                }
+              }}
+            >
+              <Hidden fields={target} />
+              <label className="flex min-w-0 flex-1 basis-40 flex-col">
+                <span className="sr-only">Neue Unteraufgabe</span>
+                <input
+                  name="title"
+                  placeholder="Unteraufgabe hinzufügen"
+                  required
+                  autoComplete="off"
+                  readOnly={add.busy}
+                  className={controlClass}
+                  value={title}
+                  onChange={({ target: { value } }) => setTyped(value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setTyped("");
+                  }}
+                />
+              </label>
+              {/* Enter sends; the button joins once there is something to send. */}
+              <span className={title ? "" : "hidden noscript:inline"}>
+                <Button type="submit" disabled={add.busy}>
+                  Anlegen
+                </Button>
+              </span>
+            </form>
+            <div aria-live="polite">
+              {add.answer?.status === "refused" && (
+                <Notice tone="error">{add.answer.message}</Notice>
+              )}
+              {add.answer?.status === "added" && (
+                <Notice>„{add.answer.title}“ angelegt.</Notice>
+              )}
+            </div>
           </div>
+        )}
+      </section>
+      {canEdit && (
+        <section
+          ref={movingRef}
+          onKeyDown={onMovingKeyDown}
+          aria-label="Hauptaufgabe"
+          className={`${layout} ${shownClass(isMoving)}`}
+        >
+          <h3 className={sectionHeading}>Hauptaufgabe</h3>
           {move.answer?.status === "refused" && (
             <Notice tone="error">{move.answer.message}</Notice>
           )}
           {hasParent &&
             parentForm("remove", {}, "parent-remove", "Von Hauptaufgabe lösen")}
-          <details open={search.answer !== null || undefined}>
-            <summary className="min-h-target flex cursor-pointer items-center underline">
-              Unter eine andere Aufgabe hängen
-            </summary>
-            <div className="flex flex-col gap-2">
-              <form
-                {...search.form}
-                data-control="parent-search"
-                className="flex flex-wrap items-end gap-2"
-              >
-                <Hidden fields={target} />
-                <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-                  <span>Hauptaufgabe über den Titel suchen</span>
-                  <input
-                    type="search"
-                    name="query"
-                    required
-                    className={controlClass}
-                    value={query}
-                    onChange={({ target: { value } }) => {
-                      setWanted(value);
-                      move.reset();
-                    }}
-                  />
-                </label>
-                <Button type="submit" disabled={search.busy}>
-                  Suchen
-                </Button>
-              </form>
-              {search.answer?.status === "refused" && (
-                <Notice tone="error">{search.answer.message}</Notice>
-              )}
-              {found && hits.length === 0 && (
-                <Notice>Keine passende Aufgabe in diesem Projekt.</Notice>
-              )}
-              {hits.length > 0 && (
-                <ul aria-label="Mögliche Hauptaufgaben">
-                  {hits.map((hit) => (
-                    <li
-                      key={hit.id}
-                      className="flex flex-wrap items-center gap-2"
-                    >
-                      <span className="min-w-0 flex-1 basis-40 break-words">
-                        {hit.title}
-                      </span>
-                      {parentForm(
-                        "set",
-                        { parentId: hit.id },
-                        `parent-set-${hit.id}`,
-                        "Darunter hängen",
-                        `Unter „${hit.title}“ hängen`,
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {found?.more && (
-                <Notice>
-                  Es gibt weitere Treffer. Gib mehr vom Titel ein.
-                </Notice>
-              )}
-            </div>
-          </details>
-        </>
+          <form
+            {...search.form}
+            data-control="parent-search"
+            className="flex flex-wrap items-end gap-2"
+          >
+            <Hidden fields={target} />
+            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+              <span>Hauptaufgabe über den Titel suchen</span>
+              <input
+                type="search"
+                name="query"
+                required
+                className={controlClass}
+                value={query}
+                onChange={({ target: { value } }) => {
+                  setWanted(value);
+                  move.reset();
+                }}
+              />
+            </label>
+            <Button type="submit" disabled={search.busy}>
+              Suchen
+            </Button>
+          </form>
+          {search.answer?.status === "refused" && (
+            <Notice tone="error">{search.answer.message}</Notice>
+          )}
+          {found && hits.length === 0 && (
+            <Notice>Keine passende Aufgabe in diesem Projekt.</Notice>
+          )}
+          {hits.length > 0 && (
+            <ul aria-label="Mögliche Hauptaufgaben">
+              {hits.map((hit) => (
+                <li key={hit.id} className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1 basis-40 break-words">
+                    {hit.title}
+                  </span>
+                  {parentForm(
+                    "set",
+                    { parentId: hit.id },
+                    `parent-set-${hit.id}`,
+                    "Darunter hängen",
+                    `Unter „${hit.title}“ hängen`,
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {found?.more && (
+            <Notice>Es gibt weitere Treffer. Gib mehr vom Titel ein.</Notice>
+          )}
+          <CloseAdd onClose={closeMoving} />
+        </section>
       )}
-    </section>
+    </>
   );
 }

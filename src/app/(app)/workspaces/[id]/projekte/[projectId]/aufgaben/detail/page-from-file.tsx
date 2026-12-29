@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Notice } from "@/app/_ui/form";
-import { Menu } from "@/app/_ui/menu";
+import type { RowMenu } from "@/app/_ui/files/attachments";
 import type { NoteCode } from "@/lib/pages/format/read-context";
 import {
   createPageFromFileAction,
@@ -25,8 +25,8 @@ const NOTES: Record<NoteCode, string> = {
   characters_removed: "Steuerzeichen wurden entfernt",
 };
 
-/** The menu of a Markdown attachment, and what came of taking it over as a page. */
-export function PageFromFile({ file, name }: { file: string; name: string }) {
+/** Taking a Markdown attachment over as a page, from the menu of its row, and what came of it. */
+export function PageFromFile({ file, menu }: { file: string; menu: RowMenu }) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<FilePageAnswer | null>(null);
 
@@ -44,12 +44,10 @@ export function PageFromFile({ file, name }: { file: string; name: string }) {
 
   return (
     <>
-      <Menu
-        label={`Aktionen: „${name}“`}
-        look="quiet"
-        items={[{ id: "page", label: "Als Seite übernehmen", disabled: busy }]}
-        onSelect={() => void create()}
-      />
+      {menu(
+        [{ id: "page", label: "Als Seite übernehmen", disabled: busy }],
+        () => void create(),
+      )}
       {busy && <Notice>Seite wird angelegt.</Notice>}
       {answer?.status === "refused" && (
         <Notice tone="error">{answer.message}</Notice>

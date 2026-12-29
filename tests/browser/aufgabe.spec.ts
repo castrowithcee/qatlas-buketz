@@ -249,7 +249,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
   member.addLabel("Dach");
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const add = sheet.getByRole("button", { name: "Hinzufügen", exact: true });
+  const add = sheet.getByRole("button", { name: "Angabe", exact: true });
   await hydrated(add);
   await add.click();
   await page.getByRole("menuitem", { name: "Etiketten" }).click();
@@ -292,7 +292,7 @@ test("keeps what stands below the description in its place while its editor open
   });
   await page.goto(path);
   await asked;
-  const below = page.getByRole("heading", { name: "Verknüpfte Inhalte" });
+  const below = page.getByRole("heading", { name: "Kommentare" });
   const before = await below.boundingBox();
   const editor = page.getByRole("textbox", {
     name: "Beschreibung",
@@ -302,4 +302,51 @@ test("keeps what stands below the description in its place while its editor open
   release();
   await expect(editor).toBeVisible();
   expect(await below.boundingBox()).toEqual(before);
+});
+
+test("adds a subtask and a file through the one button, by keyboard", async ({
+  page,
+  member,
+}) => {
+  const title = `Zusätze ${member.workspace.name}`;
+  member.addTask(title);
+  await member.signIn();
+  const sheet = await openSheet(page, member.project.path, title);
+  const add = sheet.getByRole("button", { name: "Hinzufügen", exact: true });
+  const heading = (name: string) => sheet.getByRole("heading", { name });
+  await expect(add).toBeVisible();
+  await expect(heading("Unteraufgaben")).toHaveCount(0);
+  await expect(heading("Anhänge")).toHaveCount(0);
+
+  const entry = (name: string) => page.getByRole("menuitem", { name });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(entry("Unteraufgabe")).toBeFocused();
+  await page.keyboard.press("Enter");
+  const field = sheet.getByRole("textbox", { name: "Neue Unteraufgabe" });
+  await expect(field).toBeFocused();
+  // Left empty, it goes again, and the task stays open.
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(add).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(entry("Unteraufgabe")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Regal");
+  await page.keyboard.press("Enter");
+  await expect(sheet.getByRole("link", { name: "Regal" })).toBeVisible();
+  await expect(heading("Unteraufgaben")).toBeVisible();
+
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(entry("Unteraufgabe")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(entry("Datei")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    sheet.getByRole("button", { name: "Datei hochladen" }),
+  ).toBeFocused();
 });

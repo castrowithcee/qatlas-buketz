@@ -60,9 +60,12 @@ test("creates an own project, adds a task, invites and previews sharing it", asy
 
   const list = await openBeside(page, project);
   await list.getByRole("link", { name: "Dielen ölen" }).click();
-  const more = list.getByRole("heading", { name: "Weitere Projekte" });
-  await hydrated(more);
-  await more.click();
+  const actions = list
+    .getByRole("dialog")
+    .getByRole("button", { name: "Aktionen", exact: true });
+  await hydrated(actions);
+  await actions.click();
+  await list.getByRole("menuitem", { name: "Weitere Projekte" }).click();
   await choosePlace(list, "Weiteres Projekt", member.project.name);
   await list.getByRole("button", { name: "Vorschau" }).click();
   await expect(list.getByRole("region", { name: "Vorschau" })).toBeVisible();

@@ -3,6 +3,7 @@ import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { chatCursor } from "@/app/api/v1/workspaces/[workspaceId]/chat-channels/cursor";
 import { expandEntries } from "../expand-entries";
 import { changeCursorAt } from "./change-cursor";
 import { idOf } from "./forms";
@@ -573,6 +574,16 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`,
     );
     expect(out).not.toContain("ERROR");
+    const channel = psql(
+      "postgres",
+      `SELECT id FROM app.chat_channel WHERE workspace_id = '${data[0]!.id}' AND is_general`,
+    );
+    psqlSession(
+      "postgres",
+      `INSERT INTO app.chat_channel (workspace_id, kind, name, created_by, deleted_at) VALUES ('${data[0]!.id}', 'private', 'K', '${ids.u}', now());
+INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES (gen_random_uuid(), '${channel}', 1, 1, '${ids.u}', 'A, B');
+UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${channel}';`,
+    );
     const auditLine = psql(
       "postgres",
       `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}' AND action = 'deleted'`,
@@ -633,6 +644,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
           .replace("{groupId}", group)
           .replace("{accountId}", ids.u)
           .replace("{placeId}", projects[0]!)
+          .replace("{channelId}", channel)
           .replace(
             "{webhookId}",
             path.includes("/bases/") ? baseWebhook : webhook,
@@ -657,13 +669,14 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
           ),
       );
     const start = changeCursorAt(data[0]!.id, 0);
+    const chatStart = chatCursor("changes", channel, 0);
     expect(lists).toContain("/api/v1/workspaces");
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks, access to apps and deleted places are only for a person.
+      // Webhooks, access to apps, deleted places and the chat are only for a person.
       const who: Record<string, string> =
-        /\/webhooks|\/access$|\/trash\/places$/.test(path)
+        /\/webhooks|\/access$|\/trash\/places$|\/chat-channels/.test(path)
           ? { Cookie: cookies.u }
           : // The files of all places that may go are only for an owner, who has the second factor here that the
             // overview of access and the audit log need.
@@ -692,7 +705,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
-          ? `${list}&after=${start}`
+          ? `${list}&after=${path.endsWith("/messages/changes") ? chatStart : start}`
           : path.endsWith("/conversion")
             ? `${list}&type=number`
             : path.endsWith("/files/search")
@@ -716,7 +729,9 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
         ).toEqual(
           path.endsWith("/changes")
             ? { ...json, nextCursor: expect.any(String) }
-            : json,
+            : path.endsWith("/messages")
+              ? { ...json, changesCursor: expect.any(String) }
+              : json,
         );
       }
     }
