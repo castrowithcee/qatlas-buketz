@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { viewQuery } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
-import { loadViewSource } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/list-data";
+import {
+  loadViewSource,
+  withPeopleOf,
+} from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/list-data";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
@@ -146,12 +149,17 @@ export function getView(
 }
 
 /** What the project offers the actor, to judge options with; null when it does not see it. */
-async function sourceOf(actor: Actor, projectId: string) {
+async function sourceOf(
+  actor: Actor,
+  projectId: string,
+  { filters }: Pick<StoredViewOptions, "filters">,
+) {
   const workspaceId = await withActingAccount(actor, (client) =>
     visibleWorkspace(client, projectId),
   );
   if (workspaceId === null) return null;
-  return (await loadViewSource(actor, workspaceId, projectId))?.source ?? null;
+  const loaded = await loadViewSource(actor, workspaceId, projectId);
+  return loaded && withPeopleOf(actor, loaded.source, [filters]);
 }
 
 export type ResolvedView = {
@@ -169,7 +177,7 @@ export async function resolveView(
   viewId: string,
 ): Promise<ResolvedView | null> {
   const view = await getView(actor, projectId, viewId);
-  const source = view && (await sourceOf(actor, projectId));
+  const source = view && (await sourceOf(actor, projectId, view.options));
   if (!view || !source) return null;
   const { options, ignored } = resolveOptions(view.options, source);
   const query = viewQuery({ ...options, presentation: view.presentation });
@@ -192,9 +200,14 @@ async function checkOptions(
   | InvalidOptions
   | { status: "not_found" }
 > {
-  const source = await sourceOf(actor, projectId);
-  if (!source) return { status: "not_found" };
   const parsed = viewOptionsSchema.safeParse(input);
+  const source = await sourceOf(
+    actor,
+    projectId,
+    parsed.success ? parsed.data : { filters: {} },
+  );
+  // Before the shape: whoever does not see the project learns nothing else.
+  if (!source) return { status: "not_found" };
   if (!parsed.success) return { status: "invalid_options", ignored: [] };
   const { options, ignored } = resolveOptions(parsed.data, source);
   return ignored.length > 0

@@ -32,7 +32,7 @@ export default async function PersonalAreasPage({
   const actor = await currentActor();
   const workspace = actor && (await ownWorkspace(id));
   if (!workspace) notFound();
-  const [isOwner, { denied, settings, timeZone, bars, opening, members }] =
+  const [isOwner, { denied, settings, timeZone, bars, opening, former: left }] =
     await Promise.all([
       hasWorkspacePermission(actor, id, "places.manage"),
       loadInspections(actor, id),
@@ -56,8 +56,7 @@ export default async function PersonalAreasPage({
   const areas = former?.status === "ok" ? former.areas : [];
   // The list of members, where areas are opened otherwise, lacks those who have left.
   const opensHere =
-    !workspace.canManageMembers ||
-    (!isOwner && members.some(({ leftAt }) => leftAt));
+    !workspace.canManageMembers || (!isOwner && left.length > 0);
 
   return (
     <AppPage
@@ -70,9 +69,7 @@ export default async function PersonalAreasPage({
                 Zu den Mitgliedern
               </Link>
             )}
-            {opensHere && (
-              <OpenAreaButton opening={opening} members={members} />
-            )}
+            {opensHere && <OpenAreaButton opening={opening} former={left} />}
           </>
         )
       }

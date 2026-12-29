@@ -130,6 +130,8 @@ export type CommentItem = Pick<
 > & {
   time: string;
   isEdited: boolean;
+  /** Names of those it mentions, by the id of the account. */
+  mentions: Record<string, string>;
 };
 export type CommentPart = Part<CommentItem>;
 
@@ -137,7 +139,12 @@ export function commentPart(
   {
     items,
     next,
-  }: Part<Pick<Comment, "id" | "author" | "body" | "createdAt" | "editedAt">>,
+    mentions = {},
+  }: Part<
+    Pick<Comment, "id" | "author" | "body" | "createdAt" | "editedAt">
+  > & {
+    mentions?: Record<string, string>;
+  },
   timeZone: string,
 ): CommentPart {
   const time = new Intl.DateTimeFormat("de-DE", {
@@ -150,6 +157,7 @@ export function commentPart(
       ...{ id, author, body, createdAt },
       time: time.format(new Date(createdAt)),
       isEdited: editedAt !== null,
+      mentions,
     })),
     next,
   };

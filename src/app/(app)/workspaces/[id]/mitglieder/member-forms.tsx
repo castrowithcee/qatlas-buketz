@@ -246,6 +246,7 @@ export type MemberRow = Person & {
   id: string;
   email: string;
   canChange: boolean;
+  groups: { id: string; name: string }[];
   /** "3 Orte"; missing where the overview refused. */
   access?: string;
 };
@@ -354,6 +355,8 @@ export function MemberTable({
         : []),
     ];
   };
+  const groupsOf = (row: MemberRow) =>
+    row.groups.map(({ name }) => name).join(", ");
   const nameOf = (row: Row) =>
     row.kind === "invitation"
       ? row.email
@@ -364,114 +367,134 @@ export function MemberTable({
       <div ref={region} tabIndex={-1} className="empty:hidden">
         {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
       </div>
-      <DataTable<Row>
-        label="Mitglieder"
-        groups={groups}
-        name={nameOf}
-        icon={(row) =>
-          row.kind === "member" ? (
-            <Avatar name={row.name} id={row.userId} />
-          ) : (
-            <Avatar name={row.email} />
-          )
-        }
-        renderName={(row, usual) =>
-          row.kind === "member" ? (
-            usual
-          ) : (
-            <span className="flex flex-col pb-1">
-              {usual}
-              <span className="text-muted pl-8 text-[0.8125rem]">
-                {row.validity}
-              </span>
-            </span>
-          )
-        }
-        subline={(row) => (row.kind === "member" ? row.email : "")}
-        columns={[
-          {
-            key: "email",
-            title: "E-Mail",
-            render: (row) =>
-              row.kind === "member" && (
-                <span className="block min-w-32 break-all">{row.email}</span>
-              ),
-          },
-          {
-            key: "role",
-            title: "Rolle",
-            keep: true,
-            render: (row) => {
-              if (row.kind === "member" && row.canChange) {
-                return (
-                  <ChangeRoleForm
-                    accountId={accountId}
-                    workspaceId={workspaceId}
-                    readAt={readAt}
-                    roles={roles}
-                    member={row}
-                  />
-                );
-              }
-              return (
-                <span className="flex flex-col">
-                  {row.roleName}
-                  {!row.canChange && (
-                    <span className="text-xs">
-                      Nur ein Owner kann das ändern
-                    </span>
-                  )}
+      {members.length + invitations.length > 0 && (
+        <DataTable<Row>
+          label="Mitglieder"
+          groups={groups}
+          name={nameOf}
+          icon={(row) =>
+            row.kind === "member" ? (
+              <Avatar name={row.name} id={row.userId} />
+            ) : (
+              <Avatar name={row.email} />
+            )
+          }
+          renderName={(row, usual) =>
+            row.kind === "member" ? (
+              usual
+            ) : (
+              <span className="flex flex-col pb-1">
+                {usual}
+                <span className="text-muted pl-8 text-[0.8125rem]">
+                  {row.validity}
                 </span>
-              );
-            },
-          },
-          {
-            key: "access",
-            title: "Zugriff",
-            render: (row) =>
-              row.kind === "member" &&
-              row.access && (
-                <Link
-                  href={workspaceAccessPath(workspaceId, {
-                    person: row.userId,
-                  })}
-                  className="text-accent min-h-target inline-flex items-center whitespace-nowrap tabular-nums underline"
-                >
-                  {row.access}
-                </Link>
-              ),
-          },
-        ]}
-        menu={(row) => {
-          const items = menuOf(row);
-          return (
-            items.length > 0 && (
-              <span className="noscript:hidden">
-                <Menu
-                  look="quiet"
-                  label={`Aktionen für ${row.kind === "member" ? row.name : row.email}`}
-                  items={items}
-                  onSelect={(id) => {
-                    if (id === "resend") {
-                      run(resendInvitationAction, { invitationId: row.id });
-                    } else if (id === INSPECT.id && row.kind === "member") {
-                      const open = opening?.open[row.userId];
-                      if (open) router.push(inspectionPath(workspaceId, open));
-                      else setInspected(row);
-                    } else if (id === SHOW_ACCESS.id && row.kind === "member") {
-                      router.push(
-                        workspaceAccessPath(workspaceId, {
-                          person: row.userId,
-                        }),
-                      );
-                    } else setAsked(row);
-                  }}
-                />
               </span>
             )
-          );
-        }}
-      />
+          }
+          subline={(row) =>
+            row.kind === "member"
+              ? [row.email, groupsOf(row)].filter(Boolean).join(" · ")
+              : ""
+          }
+          columns={[
+            {
+              key: "groups",
+              title: "Gruppen",
+              render: (row) =>
+                row.kind === "member" && (
+                  <span className="block min-w-24 wrap-anywhere">
+                    {groupsOf(row)}
+                  </span>
+                ),
+            },
+            {
+              key: "email",
+              title: "E-Mail",
+              render: (row) =>
+                row.kind === "member" && (
+                  <span className="block min-w-32 break-all">{row.email}</span>
+                ),
+            },
+            {
+              key: "role",
+              title: "Rolle",
+              keep: true,
+              render: (row) => {
+                if (row.kind === "member" && row.canChange) {
+                  return (
+                    <ChangeRoleForm
+                      accountId={accountId}
+                      workspaceId={workspaceId}
+                      readAt={readAt}
+                      roles={roles}
+                      member={row}
+                    />
+                  );
+                }
+                return (
+                  <span className="flex flex-col">
+                    {row.roleName}
+                    {!row.canChange && (
+                      <span className="text-xs">
+                        Nur ein Owner kann das ändern
+                      </span>
+                    )}
+                  </span>
+                );
+              },
+            },
+            {
+              key: "access",
+              title: "Zugriff",
+              render: (row) =>
+                row.kind === "member" &&
+                row.access && (
+                  <Link
+                    href={workspaceAccessPath(workspaceId, {
+                      person: row.userId,
+                    })}
+                    className="text-accent min-h-target inline-flex items-center whitespace-nowrap tabular-nums underline"
+                  >
+                    {row.access}
+                  </Link>
+                ),
+            },
+          ]}
+          menu={(row) => {
+            const items = menuOf(row);
+            return (
+              items.length > 0 && (
+                <span className="noscript:hidden">
+                  <Menu
+                    look="quiet"
+                    label={`Aktionen für ${row.kind === "member" ? row.name : row.email}`}
+                    items={items}
+                    onSelect={(id) => {
+                      if (id === "resend") {
+                        run(resendInvitationAction, { invitationId: row.id });
+                      } else if (id === INSPECT.id && row.kind === "member") {
+                        const open = opening?.open[row.userId];
+                        if (open)
+                          router.push(inspectionPath(workspaceId, open));
+                        else setInspected(row);
+                      } else if (
+                        id === SHOW_ACCESS.id &&
+                        row.kind === "member"
+                      ) {
+                        router.push(
+                          workspaceAccessPath(workspaceId, {
+                            person: row.userId,
+                          }),
+                        );
+                      } else setAsked(row);
+                    }}
+                  />
+                </span>
+              )
+            );
+          }}
+        />
+      )}
       {opening && inspected && (
         <OpenAreaSheet
           opening={opening}

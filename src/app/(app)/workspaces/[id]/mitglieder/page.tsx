@@ -8,6 +8,13 @@ import { listMembers } from "@/lib/workspaces/members";
 import { AppPage } from "@/app/_ui/app-page";
 import { InspectionBars } from "@/app/_ui/inspection/bars";
 import { loadInspections } from "@/app/_ui/inspection/data";
+import {
+  readPeopleList,
+  type PeopleListQuery,
+  type SearchParams,
+} from "@/app/_ui/people-list";
+import { MorePeople, PeopleListSearch } from "@/app/_ui/people-list-search";
+import { listGroups } from "@/lib/groups";
 import { currentActor } from "../../../own-workspaces";
 import { accessCount } from "../zugriffe/view";
 import { InviteButton, MemberTable } from "./member-forms";
@@ -19,32 +26,55 @@ const date = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
 });
 
-async function readMembers(workspaceId: string) {
+async function readMembers(
+  workspaceId: string,
+  { text, roleId, groupId, shown }: PeopleListQuery & { shown: number },
+) {
   // Before reading, so that an answer from after it counts as newer.
   const readAt = Date.now();
-  return {
-    readAt,
-    result: await listMembers(await headers(), workspaceId),
-  };
+  const result = await listMembers(await headers(), workspaceId, {
+    text,
+    roleId: roleId ?? undefined,
+    groupId: groupId ?? undefined,
+    limit: shown,
+  });
+  return { readAt, result };
 }
 
 export default async function MembersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: SearchParams;
 }) {
   const { id } = await params;
+  const { shown, ...query } = await readPeopleList(searchParams);
   const session = await requireSession();
-  const { readAt, result } = await readMembers(id);
+  const { readAt, result } = await readMembers(id, { ...query, shown });
   if (result.status === "unauthenticated") redirect(SIGN_IN_PATH);
   if (result.status === "totp_required") redirect(TOTP_SETUP_PATH);
   // Without the permission the page does not exist for this account.
   if (result.status !== "ok") notFound();
 
-  const { members, roles, invitations } = result;
+  const { members, total, roles, allRoles } = result;
+  // An invitation has a role as well, but nobody has it yet.
+  const invitations =
+    query.roleId || query.groupId
+      ? []
+      : result.invitations.filter(({ email }) =>
+          email.includes(query.text.toLowerCase()),
+        );
   const actor = await currentActor();
   const inspections = actor && (await loadInspections(actor, id));
-  const access = actor && (await getMemberAccessCounts(actor, id));
+  const access =
+    actor &&
+    (await getMemberAccessCounts(
+      actor,
+      id,
+      members.map(({ userId }) => userId),
+    ));
+  const groups = actor && (await listGroups(actor, id));
   const accessOf = (userId: string) =>
     access?.status === "ok"
       ? accessCount(
@@ -63,6 +93,13 @@ export default async function MembersPage({
       {inspections && (
         <InspectionBars workspaceId={id} bars={inspections.bars} />
       )}
+      <PeopleListSearch
+        what="Mitglieder"
+        query={query}
+        total={total + (query.text ? invitations.length : 0)}
+        roles={allRoles}
+        groups={(groups?.items ?? []).map(({ id, name }) => ({ id, name }))}
+      />
       <div data-wide className="min-w-0">
         <MemberTable
           opening={inspections?.opening ?? null}
@@ -86,6 +123,12 @@ export default async function MembersPage({
               canChange,
             }),
           )}
+        />
+        <MorePeople
+          what="Mitglieder"
+          query={query}
+          count={members.length}
+          total={total}
         />
       </div>
     </AppPage>

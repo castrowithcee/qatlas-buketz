@@ -16,7 +16,7 @@ vi.mock("./actions", () => ({
 const props = {
   workspaceId: "w",
   projectId: "p",
-  options: { required: [], assignees: [], priorities: [] },
+  options: { required: [], priorities: [] },
 };
 
 afterEach(cleanup);

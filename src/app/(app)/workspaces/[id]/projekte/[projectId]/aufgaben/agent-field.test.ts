@@ -14,6 +14,7 @@ const source = (more: Partial<FormSource> = {}): FormSource => ({
   types: [],
   labels: [],
   people: [],
+  peopleAt: { placeIds: ["p"] },
   fields: [],
   ...more,
 });

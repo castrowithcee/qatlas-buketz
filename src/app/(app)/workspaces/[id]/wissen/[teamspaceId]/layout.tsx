@@ -8,8 +8,8 @@ import {
   placeSettingsPath,
   teamspacePath,
 } from "@/lib/auth/routes";
+import { hasPlacePermission } from "@/lib/permissions";
 import { getPlaceChat } from "@/lib/chat";
-import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { requireTeamspace } from "./teamspace";
 import { TeamspaceHeader } from "./teamspace-header";
 
@@ -24,8 +24,8 @@ export default async function TeamspaceLayout({
   const { id, teamspaceId } = await params;
   const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
   const place = { kind: "teamspace" as const, id: teamspaceId };
-  const [members, chat] = await Promise.all([
-    listTeamspaceMembers(actor, teamspaceId),
+  const [canManage, chat] = await Promise.all([
+    hasPlacePermission("teamspace", actor, teamspaceId, "project.manage"),
     getPlaceChat(actor, place),
   ]);
 
@@ -46,7 +46,7 @@ export default async function TeamspaceLayout({
               version: teamspace.version,
               archived: teamspace.archived,
             }}
-            canManage={members.status === "ok" && members.canManage}
+            canManage={canManage}
             canEdit={teamspace.canEdit}
           />
         }

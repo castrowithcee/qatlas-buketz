@@ -12,8 +12,8 @@ import {
 } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { getPeople } from "@/lib/people";
 import {
-  listProjectLeadCandidates,
   PROJECT_CODE_MAX_LENGTH,
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
@@ -74,7 +74,7 @@ export default async function ProjectSettingsPage({
   }
   const [workspace, leads, chat] = await Promise.all([
     getWorkspaceCatalogs(actor, id),
-    listProjectLeadCandidates(actor, projectId),
+    getPeople(actor, id, project.leadId ? [project.leadId] : []),
     getPlaceChat(actor, { kind: "project", id: projectId }),
   ]);
   const place = {
@@ -118,7 +118,7 @@ export default async function ProjectSettingsPage({
           setting="leadId"
           label="Leitung"
           value={project.leadId ?? ""}
-          options={leads}
+          people={{ scope: { kind: "project_lead", projectId }, known: leads }}
           empty="Keine"
           hint="Die Leitung ist Ansprechperson. Rechte bekommt sie dadurch nicht."
         />

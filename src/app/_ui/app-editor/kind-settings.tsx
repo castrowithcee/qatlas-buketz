@@ -169,7 +169,7 @@ const likeness = (view: View | undefined) =>
 /** What the filter of the bases offers for the fields of a table. */
 function conditionFields(
   table: Table,
-  people: AppEditorOptions["people"],
+  { people, baseId }: Pick<AppEditorOptions, "people" | "baseId">,
 ): ConditionField[] {
   const fields = table.fields.filter(({ type }) => type !== "button");
   if (fields.length === 0) return [];
@@ -181,6 +181,7 @@ function conditionFields(
       ...{ format: null, description: "", required: false, defaultValue: null },
     })),
     people,
+    baseId,
   ).conditions!;
 }
 
@@ -194,13 +195,13 @@ export function ViewSettings({
   const [isNesting, setNesting] = useState(false);
   if (block.type !== "view") return null;
   const change = changeOf(onChange, "view");
-  const { tables, people } = options;
+  const { tables } = options;
   const all = tables.flatMap((table) =>
     table.views.map((view) => ({ view, table })),
   );
   const chosen = all.find(({ view }) => view.id === block.viewId);
   const like = likeness(chosen?.view);
-  const fields = chosen ? conditionFields(chosen.table, people) : [];
+  const fields = chosen ? conditionFields(chosen.table, options) : [];
   const filter = block.filter ?? NO_CONDITIONS;
   const setFilter = (next: BaseFilter) =>
     change((one) =>

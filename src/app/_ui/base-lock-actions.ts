@@ -7,7 +7,7 @@ import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/auf
 import { getSessionActor } from "@/lib/auth/access";
 import {
   getBaseProtection,
-  listBaseEditorCandidates,
+  listBaseEditorGroups,
   protectBase,
   restrictBase,
   unrestrictBase,
@@ -95,16 +95,16 @@ export async function changeBaseLockAction(
   );
 }
 
-/** Whom the account can put on the list of the base. */
-export async function loadBaseEditorsAction(
+/** The groups that the account can put on the list of the base. The people are searched for. */
+export async function loadBaseEditorGroupsAction(
   baseId: string,
-): Promise<{ candidates: LockPerson[] } | { message: string }> {
+): Promise<{ groups: LockPerson[] } | { message: string }> {
   const actor = await getSessionActor(await headers());
   if (!actor) return { message: SIGNED_OUT };
   const id = z.guid().safeParse(baseId);
   if (!id.success) return { message: INVALID };
-  const found = await listBaseEditorCandidates(actor, id.data);
+  const found = await listBaseEditorGroups(actor, id.data);
   return found.status === "ok"
-    ? { candidates: found.candidates }
+    ? { groups: found.groups }
     : { message: MANAGED[found.status] };
 }

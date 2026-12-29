@@ -31,7 +31,13 @@ function ValueInput({
   type,
   options,
   people,
-}: Choices & { label: string; value: FieldValue; attempt?: number }) {
+  projectId,
+}: Choices & {
+  label: string;
+  value: FieldValue;
+  attempt?: number;
+  projectId: string;
+}) {
   return (
     <FieldInput
       key={attempt}
@@ -41,6 +47,7 @@ function ValueInput({
       value={value}
       options={options}
       people={people}
+      scope={{ kind: "viewers", at: { placeIds: [projectId] } }}
     />
   );
 }
@@ -95,6 +102,7 @@ export function ValueForm({
         type={type}
         options={shown.options}
         people={shown.people}
+        projectId={projectId}
       />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <ActionButton
@@ -182,6 +190,7 @@ export function BindingForm({
         type={type}
         options={shown.options}
         people={shown.people}
+        projectId={projectId}
       />
       <p className="text-muted text-sm">
         Standardwerte wirken nur bei neuen Aufgaben.

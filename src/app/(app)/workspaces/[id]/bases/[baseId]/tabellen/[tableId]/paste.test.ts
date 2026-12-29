@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { planCells } from "./paste";
+import { pastedNames, planCells } from "./paste";
 import { entryOf, fieldOf, first } from "./test-table";
 
 const number = fieldOf("number");
@@ -18,6 +18,17 @@ const plan = (more: Partial<Parameters<typeof planCells>[0]>) =>
     people: [],
     ...more,
   });
+
+it("tells whose names are pasted into cells for a person, each once", () => {
+  const cells = [first, fieldOf("person"), number, fieldOf("person")];
+  const rows = [
+    ["Kiste", " Anna ", "1", "Bela"],
+    ["Fass", "Anna"],
+    ["", ""],
+  ];
+  expect(pastedNames(rows, cells)).toEqual(["Anna", "Bela"]);
+  expect(pastedNames([["5"]], [number])).toEqual([]);
+});
 
 it("takes every valid value and tells the others with place, text and reason", () => {
   const entries = [

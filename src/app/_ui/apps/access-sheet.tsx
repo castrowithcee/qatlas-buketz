@@ -196,6 +196,8 @@ export function AppAccessSheet({
             <HolderForm
               takesGroups={list.takesGroups}
               groups={list.groups}
+              scope={{ kind: "app_access", baseId, appId: app.id }}
+              canInvite={list.canInvite}
               label="Zugang"
               choices={LEVELS}
               hint={

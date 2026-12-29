@@ -67,7 +67,7 @@ export async function loadBaseTargets(
   );
   const targets: BaseTargets = {
     tables: [],
-    persons: (await listBasePeople(actor, baseId, [])).map(({ id, name }) => ({
+    persons: (await listBasePeople(actor, baseId)).map(({ id, name }) => ({
       id,
       name,
     })),

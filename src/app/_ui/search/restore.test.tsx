@@ -12,7 +12,8 @@ import { SEARCH_KINDS } from "@/lib/search/kinds";
 import { readSearch, searchFilter, searchGroups, STATE } from "./address";
 import type { ShownHit } from "./hit";
 import type { RestorePreview, TrashActions } from "./restore";
-import { SearchView, type SearchCounts } from "./search-view";
+import type { SearchCounts } from "./address";
+import { SearchView } from "./search-view";
 import { offerUndo, UndoHost } from "../undo";
 
 vi.mock("next/navigation", () => ({
@@ -73,14 +74,16 @@ const hit = (
   ...more,
 });
 
-const groups = searchGroups({
-  workspaces: [{ id: "w", name: "Werk" }],
-  places: [],
-  shared: false,
-  agents: [],
-  people: [],
-  labels: [],
-}).filter(({ id }) => id !== STATE);
+const groups = searchGroups(
+  {
+    workspaces: [{ id: "w", name: "Werk" }],
+    places: [],
+    shared: false,
+    agents: [],
+    labels: [],
+  },
+  [],
+).filter(({ id }) => id !== STATE);
 
 const targets = [
   { id: "p1", kind: "project", name: "Relaunch", shareable: false },
@@ -236,9 +239,9 @@ it("restores a file and leads to it", async () => {
     (await openTargets("Plan.pdf")).getByRole("menuitem", { name: "Vertrieb" }),
   );
   expect(screen.getByText("Kommt nach „Vertrieb“.")).toBeDefined();
-  expect(screen.getByRole("dialog").textContent).toContain(
-    "sieht sie nicht mehr",
-  );
+  expect(
+    screen.getByRole("dialog", { name: /wiederherstellen$/ }).textContent,
+  ).toContain("sieht sie nicht mehr");
   await click(screen.getByRole("button", { name: "Jetzt wiederherstellen" }));
   expect(sent.restore.mock.calls[0]![0]).toMatchObject({
     kind: "file",
@@ -293,14 +296,18 @@ it.each([
       (await openTargets("Eins")).getByRole("menuitem", { name: "Katalog" }),
     );
     expect(screen.getByText("Kommt nach „Katalog“, mit 2 Unteraufgaben."));
-    expect(screen.getByRole("dialog").textContent).toContain(text);
+    expect(
+      screen.getByRole("dialog", { name: /wiederherstellen$/ }).textContent,
+    ).toContain(text);
     expect(sent.restore).not.toHaveBeenCalled();
     await click(screen.getByRole("button", { name: "Jetzt wiederherstellen" }));
     expect(sent.restore.mock.calls[0]![0]).toMatchObject({
       targetId: "p2",
       seen: "s",
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: /wiederherstellen$/ }),
+    ).toBeNull();
     expect(screen.getByText(/„Eins“ in „Katalog“/)).toBeDefined();
   },
 );

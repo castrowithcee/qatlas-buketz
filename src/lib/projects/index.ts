@@ -264,24 +264,6 @@ export function getProject(
   return withActingAccount(actor, (client) => selectProject(client, projectId));
 }
 
-/** Who can be named lead: the members of the project, own or through a group. */
-export function listProjectLeadCandidates(
-  actor: Actor,
-  projectId: string,
-): Promise<ProjectLead[]> {
-  if (!UUID.test(projectId)) return Promise.resolve([]);
-  return withActingAccount(actor, async (client) => {
-    const result = await client.query<ProjectLead>(
-      `SELECT u.id, u.name
-         FROM auth_user u
-        WHERE u.id IN (SELECT app.project_member_accounts($1))
-        ORDER BY lower(u.name), u.id`,
-      [projectId],
-    );
-    return result.rows;
-  });
-}
-
 export type ProjectChange = ProjectDetailsChange & {
   /** The version the change is based on. */
   version: number;

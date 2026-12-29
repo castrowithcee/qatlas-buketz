@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState, useTransition } from "react";
 import { Button } from "@/app/_ui/button";
-import { Select } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton, TextArea } from "@/app/_ui/form";
+import { PeopleButton } from "@/app/_ui/people-button";
 import { Sheet } from "@/app/_ui/sheet";
 import {
   GROUP_DESCRIPTION_MAX_LENGTH,
@@ -13,8 +13,10 @@ import {
 import {
   addGroupMemberAction,
   changeGroupAction,
+  changeGroupLeadAction,
   createGroupAction,
   deleteGroupAction,
+  type GroupState,
 } from "./actions";
 
 function NameAndDescription({
@@ -126,38 +128,40 @@ export function DeleteGroupSheet({
   );
 }
 
-/** `candidates` are the members of the workspace who are not in the group. */
-export function AddGroupMemberForm({
-  workspaceId,
-  groupId,
-  candidates,
-}: GroupRef & { candidates: { id: string; name: string }[] }) {
-  const [state, action, pending] = useActionState(addGroupMemberAction, null);
+/** Adds members of the workspace, and makes some of the group its leads. */
+export function AddGroupPeople({ workspaceId, groupId }: GroupRef) {
+  const [state, setState] = useState<GroupState>(null);
+  const [pending, start] = useTransition();
+  function run(action: typeof addGroupMemberAction, userId: string) {
+    const form = new FormData();
+    const sent = { workspaceId, groupId, userId, lead: "true" };
+    for (const [name, text] of Object.entries(sent)) form.set(name, text);
+    setState(null);
+    start(async () => {
+      const answer = await action(null, form);
+      start(() => setState(answer));
+    });
+  }
   return (
-    <div className="flex flex-col gap-4">
-      {candidates.length === 0 ? (
-        <p className="text-muted text-sm">
-          Alle Mitglieder des Workspace sind schon in dieser Gruppe.
-        </p>
-      ) : (
-        <form action={action} className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="workspaceId" value={workspaceId} />
-          <input type="hidden" name="groupId" value={groupId} />
-          <div className="min-w-0 flex-1 basis-40">
-            <Select
-              label="Person"
-              hideLabel
-              name="userId"
-              options={candidates}
-              empty="Person wählen"
-              required
-            />
-          </div>
-          <Button type="submit" disabled={pending}>
-            Hinzufügen
-          </Button>
-        </form>
-      )}
+    <div className="flex flex-col gap-2.5 text-sm">
+      <div className="flex flex-wrap gap-2">
+        <PeopleButton
+          people={{ scope: { kind: "group_member", groupId } }}
+          icon="userPlus"
+          isBusy={pending}
+          onPick={(id) => run(addGroupMemberAction, id)}
+        >
+          Person hinzufügen
+        </PeopleButton>
+        <PeopleButton
+          people={{ scope: { kind: "group_lead", groupId } }}
+          icon="shield"
+          isBusy={pending}
+          onPick={(id) => run(changeGroupLeadAction, id)}
+        >
+          Leitung geben
+        </PeopleButton>
+      </div>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </div>
   );

@@ -129,7 +129,6 @@ export function NewEntry({
       key={field.id}
       field={field}
       texts={values[field.id]!}
-      people={people}
       // Nobody could tell a nameless one apart.
       required={index === 0 || field.required}
       rows={field.type === "text" ? 1 : undefined}

@@ -3,15 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { isUnreadable } from "@/app/_ui/carrier";
-import { OptionPopover } from "@/app/_ui/option-popover";
 import type { Fill } from "../aufgaben/actions";
 import { ControlInput, TimeZones } from "../aufgaben/control-input";
 import { isChoice, useInPlace } from "../aufgaben/detail/use-in-place";
 import { useTaskValue } from "../aufgaben/detail/use-task-value";
 import {
-  choiceOptions,
+  ChoiceList,
   chosenAfter,
-  chosenIds,
   NEW_AGENT,
   TOKENS_PATH,
 } from "../aufgaben/detail/value-form";
@@ -68,12 +66,12 @@ function CellList({
   const listId = useId();
   const place = useRef({ left: 8, right: 8, top: 8, bottom: 8 });
   return (
-    <OptionPopover
+    <ChoiceList
       id={listId}
       label={nameOf(cell)}
-      options={choiceOptions(control, statuses, chosen)}
-      chosen={chosenIds(control, chosen)}
-      multiple={control.kind === "choices"}
+      control={control}
+      statuses={statuses}
+      chosen={chosen}
       // A task that left the table leaves its list where it was.
       anchor={() =>
         (place.current = anchor()?.getBoundingClientRect() ?? place.current)

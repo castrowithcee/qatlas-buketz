@@ -34,9 +34,69 @@ export async function typeOption(select: Locator, name: string) {
   await expect(control).toHaveAttribute("aria-expanded", "false");
   await control.focus();
   const { keyboard } = control.page();
-  await keyboard.type(name);
-  if ((await control.getAttribute("aria-expanded")) === "true") {
-    await keyboard.press("Enter");
-  }
-  await expect(control).toHaveText(name);
+  // For a second what is typed continues what was typed there before.
+  await expect(async () => {
+    await keyboard.type(name);
+    if ((await control.getAttribute("aria-expanded")) === "true") {
+      await keyboard.press("Enter");
+    }
+    await expect(control).toHaveText(name, { timeout: 500 });
+  }).toPass({ intervals: [1100] });
+}
+
+/** A person in an open list, whatever stands beside the name. */
+export const personIn = (list: Locator, name: string) =>
+  list
+    .getByRole("option")
+    .filter({ has: list.page().getByText(name, { exact: true }) });
+
+/**
+ * Chooses a person by name in a `Select` with people, or in what else opens such a list and says so with
+ * `aria-expanded`. They are searched on the server.
+ */
+export async function choosePerson(control: Locator, name: string) {
+  await expect(control).toHaveAttribute("aria-expanded", "false");
+  await control.click();
+  const list = await listOf(control);
+  await list.getByRole("searchbox").fill(name);
+  await personIn(list, name).click();
+  await expect(list).toBeHidden();
+  await expect(control).toContainText(name);
+}
+
+/** The same with nothing but a keyboard. `typed` has to find that person first. */
+export async function typePerson(
+  control: Locator,
+  name: string,
+  typed = name.slice(0, 4),
+) {
+  await expect(control).toHaveAttribute("aria-expanded", "false");
+  await control.focus();
+  const { keyboard } = control.page();
+  await keyboard.press("Enter");
+  const list = await listOf(control);
+  await expect(list.getByRole("searchbox")).toBeFocused();
+  await keyboard.type(typed);
+  // It waits for the first hit.
+  await keyboard.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(control).toBeFocused();
+  await expect(control).toContainText(name);
+}
+
+/**
+ * Adds a person or group from the list that a button opens, or an address that nobody has. By keyboard alone. `typed` has
+ * to find that one first.
+ */
+export async function addPerson(button: Locator, typed: string) {
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.focus();
+  const { keyboard } = button.page();
+  await keyboard.press("Enter");
+  const list = await listOf(button);
+  await expect(list.getByRole("searchbox")).toBeFocused();
+  await keyboard.type(typed);
+  // It waits for the first hit.
+  await keyboard.press("Enter");
+  await expect(list).toBeHidden();
 }

@@ -13,7 +13,7 @@ import {
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
-import { BACK, filterLevel } from "./filter-level";
+import { BACK, useFilterLevel } from "./filter-level";
 import type { MenuItem } from "./menu";
 
 const NEW_CONDITION: ConditionPlace = { group: null, at: null };
@@ -234,17 +234,14 @@ export function useColumnLevel<Options extends DisplayOptions>({
     only: column,
   });
   const href = fieldLinks?.[column];
-  const filter = !isFiltering
-    ? null
-    : choices.conditions
-      ? condition
-      : filterLevel({
-          choices,
-          options,
-          onChange,
-          field: column,
-          back: "Zurück",
-        });
+  const values = useFilterLevel({
+    choices,
+    options,
+    onChange,
+    field: isFiltering && !choices.conditions ? column : undefined,
+    back: "Zurück",
+  });
+  const filter = !isFiltering ? null : choices.conditions ? condition : values;
   const own = columnItems(
     choices,
     options,
@@ -284,6 +281,7 @@ export function useColumnLevel<Options extends DisplayOptions>({
         : []),
     ],
     footer: filter?.footer,
+    lookup: filter?.lookup,
     select(id: string) {
       if (filter) {
         if (id === BACK) setFiltering(false);

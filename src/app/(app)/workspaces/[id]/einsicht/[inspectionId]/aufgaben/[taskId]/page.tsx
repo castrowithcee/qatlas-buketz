@@ -52,6 +52,8 @@ export default async function InspectedTaskPage({
     types: catalogs?.["task-types"] ?? [],
     labels: catalogs?.labels ?? [],
     people,
+    // Nothing can be chosen here.
+    peopleAt: { placeIds: [] },
     fields,
   };
   const controls = controlsOf(source);
@@ -119,7 +121,6 @@ export default async function InspectedTaskPage({
         <CommentList
           of={{ kind: "task", id: taskId }}
           first={commentPart(comments, await getTimeZone(actor))}
-          mentions={mentions}
         />
       </Section>
     </ObjectPage>

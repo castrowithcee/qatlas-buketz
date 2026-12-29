@@ -1,5 +1,11 @@
 import { expect, type Page } from "@playwright/test";
-import { chooseOption, listOf } from "./choose-option";
+import {
+  chooseOption,
+  choosePerson,
+  listOf,
+  personIn,
+  typePerson,
+} from "./choose-option";
 import { componentTest } from "./component-page";
 
 const control = (page: Page, name: string) =>
@@ -120,6 +126,41 @@ test("opens 500 entries at the chosen one and draws only what is seen", async ({
   await chooseOption(many, "Eintrag 499");
   await expect(many).toHaveText("Eintrag 499");
 });
+
+for (const [where, size] of [
+  ["wide screen", { width: 1280, height: 800 }],
+  ["phone", { width: 375, height: 667 }],
+] as const) {
+  test(`finds one of 500 people by keyboard on a ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const person = control(page, "Person");
+    await expect(person).toHaveText(/Frida Fort$/);
+    await typePerson(person, "Emil Nummer 44", "nummer 44");
+    await choosePerson(person, "Dora Nummer 3");
+
+    // Whoever was chosen last comes first, with the group beside the name.
+    await person.click();
+    const list = await listOf(person);
+    await expect(list.getByRole("group", { name: "Zuletzt" })).toContainText(
+      "Dora Nummer 3Design",
+    );
+    await expect(personIn(list, "Dora Nummer 3")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    // The arrows lead beyond those that were there at first.
+    for (let n = 0; n < 30; n++) await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(() => page.getByRole("option").count())
+      .toBeGreaterThan(30);
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(person).toBeFocused();
+    await expect(person).toHaveText(/Dora Nummer 3$/);
+  });
+}
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`opens from the bottom on a phone, ${colorScheme}`, async ({ page }) => {

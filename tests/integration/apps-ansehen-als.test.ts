@@ -9,7 +9,6 @@ import {
   getAppFile,
   giveAppAccess,
   listAppEntries,
-  listAppPeople,
   openApp,
   openAppAs,
   prepareAppGuest,
@@ -34,6 +33,7 @@ import {
 import type { BaseFilter } from "@/lib/bases/entry-filter";
 import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { createBlockId } from "@/lib/pages/format/ids";
+import { findPeople } from "@/lib/people";
 import { got, type Table } from "./bases-papierkorb-daten";
 import {
   addEntry,
@@ -341,8 +341,14 @@ async function newApp({ at = base, by = owner } = {}): Promise<string> {
 }
 const sees = async (who: Actor, of: string, n: Name) =>
   (await openAppAs(who, of, ids[n])) !== null;
-const peopleOf = async (who: Actor, of: string) =>
-  (await listAppPeople(who, of)).map(({ id }) => id).sort();
+const peopleOf = async (who: Actor, of: string) => {
+  const found = await findPeople(
+    who,
+    { kind: "app_eyes", appId: of },
+    { limit: 50 },
+  );
+  return (found?.items ?? []).map(({ id }) => id).sort();
+};
 
 /** What the page loads, of the part as the API names it. */
 const load = (
@@ -844,7 +850,7 @@ describe("whoever may not look", () => {
       for (const n of ["member", "friend", "guest"] as const) {
         expect(await answers(who, app, ids[n]), name).toEqual(NOTHING);
       }
-      expect(await listAppPeople(who, app), name).toEqual([]);
+      expect(await peopleOf(who, app), name).toEqual([]);
     }
     // Nor is there anything of a person without access, of oneself, of nobody and of an app that is not there.
     for (const id of [
@@ -869,7 +875,7 @@ describe("whoever may not look", () => {
     deleted("now()");
     try {
       expect(await answers(owner, app, ids.guest)).toEqual(NOTHING);
-      expect(await listAppPeople(owner, app)).toEqual([]);
+      expect(await peopleOf(owner, app)).toEqual([]);
     } finally {
       deleted("NULL");
     }
@@ -878,7 +884,7 @@ describe("whoever may not look", () => {
     );
     try {
       expect(await answers(owner, app, ids.guest)).toEqual(NOTHING);
-      expect(await listAppPeople(owner, app)).toEqual([]);
+      expect(await peopleOf(owner, app)).toEqual([]);
     } finally {
       admin(`DELETE FROM app.trashed_place WHERE place_id = '${base}';`);
     }
@@ -933,14 +939,14 @@ describe("whoever may not look", () => {
     expect((await visit(address, "owner")).status).toBe(200);
   });
 
-  it("finds no name and no choice in the page, and those who manage the base do", async () => {
+  it("finds no choice in the page, and those who manage the base do, without a name before they search", async () => {
     const read = async (path: string, who: Name) =>
       (await visit(path, who)).text();
     const own = appAddressPath(app);
     const names = ["guest", "admin", "member"].map((n) => `Konto ${n}`);
     const managed = await read(own, "owner");
     expect(managed).toContain("Ansehen als");
-    for (const name of names) expect(managed).toContain(name);
+    for (const name of names) expect(managed).not.toContain(name);
     const used = await read(own, "friend");
     expect(used).toContain("Portal");
     for (const word of ["Ansehen als", ...names]) {
@@ -994,7 +1000,7 @@ describe("it ends with the next request", () => {
     roleOf("project_editor");
     try {
       expect(await sees(narrow, app, "guest")).toBe(false);
-      expect(await listAppPeople(narrow, app)).toEqual([]);
+      expect(await peopleOf(narrow, app)).toEqual([]);
     } finally {
       roleOf("project_manager");
     }
@@ -1035,7 +1041,7 @@ describe("it ends with the next request", () => {
       "prepared",
     );
     await give(at, { guest });
-    expect(await listAppPeople(owner, at)).toEqual([]);
+    expect(await peopleOf(owner, at)).toEqual([]);
   });
 
   it("over a personal area only its owner looks", async () => {
@@ -1047,7 +1053,7 @@ describe("it ends with the next request", () => {
     expect((await openAppAs(by, of, ids.friend))!.canEdit).toBe(true);
     for (const n of ["owner", "admin", "colleague", "friend"] as const) {
       expect(await sees(actor(n), of, "friend"), n).toBe(false);
-      expect(await listAppPeople(actor(n), of), n).toEqual([]);
+      expect(await peopleOf(actor(n), of), n).toEqual([]);
     }
   });
 });

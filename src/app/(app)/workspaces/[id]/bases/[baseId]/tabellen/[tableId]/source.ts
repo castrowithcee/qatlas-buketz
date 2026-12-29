@@ -11,6 +11,7 @@ export type EntrySource = {
   canComment: boolean;
   /** In their order, the first one names the entry. */
   fields: EntryField[];
+  /** Whom the entries name, as far as they are loaded, and whom new ones start with. All others are searched. */
   people: BasePerson[];
   /** An entry as far as it is loaded. */
   find: (entryId: string) => BaseEntry | undefined;

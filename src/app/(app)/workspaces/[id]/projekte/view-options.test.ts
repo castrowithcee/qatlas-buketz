@@ -46,6 +46,7 @@ const source: ProjectSource = {
     entry(11, "Gefährdet"),
     entry(12, "Alt", false),
   ],
+  peopleScope: { kind: "search_filter" },
   people: [
     { id: ME, name: "Ada" },
     { id: id(2), name: "Bo" },

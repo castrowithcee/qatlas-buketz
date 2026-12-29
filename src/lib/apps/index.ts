@@ -106,12 +106,7 @@ export {
   type BaseAppVersionContent,
 } from "./read";
 export { WITHOUT_ACCOUNT, type AppReader } from "./reader";
-export {
-  listAppPeople,
-  managesAppIn,
-  openAppAs,
-  type AppSeenAs,
-} from "./seen-as";
+export { managesAppIn, openAppAs, type AppSeenAs } from "./seen-as";
 export {
   createAppPage,
   listTemplateTables,

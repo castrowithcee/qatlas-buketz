@@ -1,12 +1,15 @@
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import type { BringGuestResult } from "@/lib/workspaces/guests";
 
-/** What the actions say that give single pages and apps to an address or to a group by its name. */
+/** What the actions say that give single pages and apps to a person or group. */
 
 export const AMBIGUOUS_GROUP =
   "Mehrere Gruppen heißen so. Gib der gemeinten zuerst einen eigenen Namen.";
 export const UNKNOWN_GROUP_NAME =
   "Eine Gruppe mit diesem Namen lässt sich hier nicht hinzufügen. Eine Person gibst du mit ihrer E-Mail-Adresse an.";
+
+export const UNKNOWN_CHOICE =
+  "Wen du gewählt hast, lässt sich hier nicht mehr hinzufügen. Schließe das Fenster, öffne es neu und prüfe den Stand.";
 
 export const INVITE_REFUSED = {
   unauthenticated: SIGNED_OUT,

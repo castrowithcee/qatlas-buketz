@@ -1,6 +1,8 @@
 import { readFieldValue } from "@/app/_ui/field-value";
+import { pickedName } from "@/app/_ui/picked-people";
 import type { ValueChoice } from "@/app/_ui/value-options";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
+import type { PeopleAt, PeopleScope } from "@/lib/people/rules";
 import {
   agentLabel,
   type OfferedAgent,
@@ -48,6 +50,8 @@ export type Control = {
   label: string;
   kind: "line" | "text" | "number" | "day" | "moment" | "choice" | "choices";
   choices?: Choice[];
+  /** Of a person: from whom to choose. The choices are then only those whose names are known. */
+  people?: PeopleScope;
   /** Of the control of the agent, the same as its choices. */
   agents?: AgentEntry[];
   /** A choice without an empty entry, a line that must be filled. */
@@ -149,7 +153,10 @@ export type FormSource = {
   statuses: Entry[];
   types: Entry[];
   labels: Entry[];
-  people: (Choice & { assignable: boolean })[];
+  /** Those whose names are known, at least of whom the task and the defaults of its fields name. */
+  people: Choice[];
+  /** What tells who can be chosen. */
+  peopleAt: PeopleAt;
   agents?: AgentEntry[];
   fields: ShownField[];
 };
@@ -167,7 +174,7 @@ export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
 }
 
 export function controlsOf(source: FormSource): Control[] {
-  const { task, people } = source;
+  const { task, people, peopleAt: at } = source;
   const controls: Control[] = [
     {
       name: "title",
@@ -222,9 +229,8 @@ export function controlsOf(source: FormSource): Control[] {
       name: "assignee",
       label: "Zuständig",
       kind: "choice",
-      choices: people.filter(
-        ({ id, assignable }) => assignable || id === task?.assignee,
-      ),
+      choices: people,
+      people: { kind: "assignees", at },
     },
     ...agentControls(source),
     { name: "planned", label: "Geplant", kind: "moment" },
@@ -238,7 +244,11 @@ export function controlsOf(source: FormSource): Control[] {
       archived: field.archived,
       ...(field.description && { description: field.description }),
       field: { id: field.fieldId, type: field.type },
-      ...fieldControl(field, value, people),
+      ...fieldControl(field, value),
+      ...(field.type === "person" && {
+        choices: people,
+        people: { kind: "viewers", at },
+      }),
     });
   }
   return controls;
@@ -269,7 +279,6 @@ function agentControls({ task, agents = [] }: FormSource): Control[] {
 function fieldControl(
   field: ShownField,
   value: FieldValue,
-  people: Choice[],
 ): Pick<Control, "kind" | "choices"> {
   switch (field.type) {
     case "text":
@@ -291,7 +300,7 @@ function fieldControl(
     case "multi_select":
       return { kind: "choices", choices: choicesOf(field.options, value) };
     case "person":
-      return { kind: "choice", choices: people };
+      return { kind: "choice" };
   }
 }
 
@@ -526,7 +535,12 @@ export function displayValue(control: Control, values: Values): string | null {
   if (control.kind === "number") return all[0]!.replace(".", ",");
   return control.choices
     ? all
-        .map((id) => control.choices!.find((choice) => choice.id === id)?.name)
+        .map(
+          (id) =>
+            control.choices!.find((choice) => choice.id === id)?.name ??
+            // Chosen just now, or by somebody else.
+            (control.people && pickedName(id)),
+        )
         .filter(Boolean)
         .join(", ")
     : all.join(", ");
@@ -599,7 +613,10 @@ export function deadlineText(
 
 /** What adding a task by its title offers besides the title. */
 export type QuickAddOptions = {
-  assignees: Choice[];
+  /** Missing where nobody can be chosen. */
+  assignees?: PeopleScope;
+  /** Those whose names are known, at least of whom the presets name. */
+  people?: Choice[];
   priorities: Choice[];
   /** Required fields without a default, so they have to be entered right away. */
   required: Control[];
@@ -612,17 +629,17 @@ export function quickAddOf(
 ): QuickAddOptions {
   const controls = controlsOf(source);
   const defaults = valuesOf(source, controls);
-  const choices = (name: string) =>
-    controls.find((control) => control.name === name)?.choices ?? [];
+  const named = (name: string) =>
+    controls.find((control) => control.name === name)!;
   return {
-    assignees: choices("assignee"),
-    priorities: choices("priority"),
+    assignees: named("assignee").people,
+    priorities: named("priority").choices!,
     required: controls.filter(
-      ({ name, field, archived, choices }) =>
+      ({ name, field, archived, choices, people }) =>
         !archived &&
         (defaults[name] ?? []).length === 0 &&
         // Without anything to choose it could never be filled.
-        choices?.length !== 0 &&
+        (people || choices?.length !== 0) &&
         source.fields.some(
           ({ fieldId, required }) => required && fieldId === field?.id,
         ),

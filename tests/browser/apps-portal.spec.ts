@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { addStore, frame, partId, SECRET, send } from "./apps";
+import { choosePerson } from "./choose-option";
 import { expect, goTo, hydrated, sql, test, type Member } from "./fixtures";
 
 const mailpitUrl =
@@ -98,7 +99,7 @@ for (const width of [1280, 375]) {
       sheet.getByRole("checkbox", { name: /^Anmeldeseite zeigt/ }),
     ).toBeChecked();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
-    await sheet.getByRole("combobox", { name: /^E-Mail-Adresse/ }).fill(email);
+    await choosePerson(sheet.getByRole("combobox", { name: /^Person/ }), email);
     await sheet.getByRole("button", { name: "Einladen", exact: true }).click();
     await expect(sheet.getByText(/^Einladung an .* verschickt/)).toBeVisible();
 

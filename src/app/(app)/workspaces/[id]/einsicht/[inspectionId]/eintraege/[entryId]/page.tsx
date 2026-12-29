@@ -100,7 +100,7 @@ export default async function InspectedEntryPage({
         <CommentList
           of={{ kind: "base_entry", id: entryId }}
           first={commentPart(comments, await getTimeZone(actor))}
-          mentions={people}
+          people={people}
         />
       </Section>
     </ObjectPage>

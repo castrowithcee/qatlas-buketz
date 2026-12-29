@@ -13,8 +13,8 @@ const choices: RuleChoices = {
     statuses: [{ id: "s", name: "Offen" }],
     types: [],
     labels: [{ id: "l", name: "Eilt" }],
-    assignable: [],
     people: [],
+    peopleAt: { placeIds: [] },
     custom: [
       {
         fieldId: "n",
@@ -34,6 +34,7 @@ const choices: RuleChoices = {
   }),
   projects: [{ id: "p", name: "P" }],
   people: [{ id: "a", name: "Anna" }],
+  peopleScope: { kind: "viewers", at: { placeIds: [] } },
   webhooks: [],
 };
 const build = (change: Partial<Draft>) =>
