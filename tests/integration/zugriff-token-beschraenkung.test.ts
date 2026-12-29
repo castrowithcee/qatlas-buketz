@@ -350,7 +350,12 @@ describe("the restriction itself", () => {
     const me = async (name: TokenName) =>
       (await (await api("/api/v1/me", name)).json()).token;
     const levels = { projects: "manage", knowledge: "manage", bases: "manage" };
-    const rights = { delete: true, export: true, import: true };
+    const rights = {
+      delete: true,
+      export: true,
+      import: true,
+      automate: false,
+    };
     expect(await me("free")).toEqual({
       id: tokens.free.id,
       name: "free",

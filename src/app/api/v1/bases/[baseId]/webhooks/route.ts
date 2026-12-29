@@ -26,7 +26,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const GET = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { baseId } = parseInput(baseParamsSchema, params, "parameter");
     const { limit, cursor, fields } = parseQuery(
@@ -54,7 +54,7 @@ export const GET = apiRoute(
 
 // Runs once itself: the stored answer must not hold the secret, so it joins the first one afterwards.
 export const POST = apiRoute(
-  { access: "session", idempotent: "operations" },
+  { access: "any", idempotent: "operations" },
   async ({ request, auth, params, charge }) => {
     let secret: string | null = null;
     const create = async () => {

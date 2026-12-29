@@ -5,7 +5,7 @@ import { approveConnection, denyConnection } from "@/lib/assistants";
 import { errorFields, log } from "@/lib/log";
 import {
   TOKEN_AREAS,
-  TOKEN_RIGHTS,
+  COMMON_RIGHTS,
   type TokenLevels,
   type TokenRightsHeld,
 } from "@/lib/tokens/levels";
@@ -29,8 +29,8 @@ export async function approveAction(
       TOKEN_AREAS.map((area) => [area, String(form.get(`level.${area}`))]),
     ) as TokenLevels,
     rights: Object.fromEntries(
-      TOKEN_RIGHTS.map((right) => [right, form.has(`right.${right}`)]),
-    ) as TokenRightsHeld,
+      COMMON_RIGHTS.map((right) => [right, form.has(`right.${right}`)]),
+    ) as Omit<TokenRightsHeld, "automate">,
     workspaceIds: form.getAll("workspace").map(String),
     projectIds: [],
     teamspaceIds: [],

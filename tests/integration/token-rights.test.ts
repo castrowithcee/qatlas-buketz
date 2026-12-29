@@ -26,7 +26,7 @@ import {
   ws,
 } from "./persoenlicher-bereich-daten";
 
-// The rights of a token besides its levels: what deletes, exports or imports, every address of it in the
+// The rights of a token besides its levels: what deletes, exports, imports or automates, every address of it in the
 // directory with the right and without, alone and in a batch. The member manages all places of the team.
 vi.mock("@/lib/db", async () => import("./psql-db"));
 vi.mock("@/lib/auth/access", () => ({
@@ -36,7 +36,12 @@ vi.mock("@/lib/auth/access", () => ({
   }),
 }));
 
-const EVERY: TokenRightsHeld = { delete: true, export: true, import: true };
+const EVERY: TokenRightsHeld = {
+  delete: true,
+  export: true,
+  import: true,
+  automate: true,
+};
 const without = (right: TokenRight) => ({ ...EVERY, [right]: false });
 
 type Token = { id: string; token: string };
@@ -48,9 +53,10 @@ function tokenOf(
   const value = createApiTokenValue();
   const id = randomUUID();
   admin(`INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, read_only, projects_level, knowledge_level,
-    bases_level, can_delete, can_export, can_import)
+    bases_level, can_delete, can_export, can_import, can_automate)
   VALUES ('${id}', '${ids.member}', 'Rechte', '${value.hash}', '${value.displayPrefix}', ${level === "read"},
-    '${level}', '${knowledge}', '${level}', ${rights.delete}, ${rights.export}, ${rights.import});`);
+    '${level}', '${knowledge}', '${level}', ${rights.delete}, ${rights.export}, ${rights.import},
+    ${rights.automate});`);
   return { id, token: value.token };
 }
 
@@ -316,7 +322,7 @@ describe("the right to export", () => {
 });
 
 describe("a token from before the rights", () => {
-  it("keeps everything when it writes", async () => {
+  it("keeps everything but what is new when it writes", async () => {
     forgetRequests();
     const value = createApiTokenValue();
     // As such rows were written: without a word on levels and rights.
@@ -326,9 +332,15 @@ describe("a token from before the rights", () => {
     for (const endpoint of endpoints.filter((e) => e.right)) {
       if (endpoint.method !== "GET") continue;
       forgetRequests();
+      const { code } = await send(
+        { id: "", ...old },
+        endpoint,
+        unknown(endpoint.path),
+      );
       expect(
-        (await send({ id: "", ...old }, endpoint, unknown(endpoint.path))).code,
-      ).not.toBe("token_right_missing");
+        code === "token_right_missing",
+        `${endpoint.method} ${endpoint.path}`,
+      ).toBe(endpoint.right === "automate");
     }
     const made = await ok(
       call(old, "POST", `/projects/${team.project}/tasks`, { title: "Weg" }),
@@ -357,6 +369,7 @@ describe("a token from before the rights", () => {
       delete: false,
       export: true,
       import: false,
+      automate: false,
     });
     for (const path of [
       `/teamspaces/${team.teamspace}/export/pages`,
