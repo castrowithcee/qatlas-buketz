@@ -148,10 +148,15 @@ UPDATE app.workspace_member SET role_id = '${without}' WHERE workspace_id = '${w
     expect(
       await status(call("member", "POST", PROJECTS, { ...body, name: " " })),
     ).toBe(400);
-    // Projects of the team are not made here.
-    expect(await status(call("owner", "POST", PROJECTS, { name: "X" }))).toBe(
-      400,
-    );
+    // Groups have no role in a personal area, and only true asks for one.
+    for (const more of [
+      { personal: false },
+      { responsibleGroup: { id: randomUUID(), roleId: randomUUID() } },
+    ]) {
+      expect(
+        await status(call("member", "POST", PROJECTS, { ...body, ...more })),
+      ).toBe(400);
+    }
   });
 
   it("keeps its mark, which only the functions of the database set and take away", () => {

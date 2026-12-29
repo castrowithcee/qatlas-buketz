@@ -10,6 +10,7 @@ import {
   test,
   type Member,
 } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 const NAME = "Workshop";
 const ENDED = "Dieser Link öffnet kein Board";
@@ -123,7 +124,7 @@ test("somebody without an account draws until the link ends", async ({
 
     await reload(theirs);
     await expect(canvas(theirs, NAME)).toBeVisible();
-    await expect(theirs.getByText("Vom Server bestätigt")).toBeVisible();
+    await expect(saveMark(theirs)).toBeAttached();
     await expect(theirs).toHaveURL(address.split("#")[0]!);
     expect(await theirs.content()).not.toContain(member.workspace.id);
     await expect(theirs.locator('a[href^="/"]')).toHaveCount(0);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { devices, type Locator, type Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, openBeside, test } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 type Member = {
   project: { id: string; path: string };
@@ -35,8 +36,7 @@ async function addPage(
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 const bar = (page: Page) =>
   page.getByRole("toolbar", { name: "Text formatieren" });
 const convert = (scope: Locator) =>

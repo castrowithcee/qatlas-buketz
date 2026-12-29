@@ -368,14 +368,34 @@ export const projectListSchema = z.object({
   }),
 });
 
-export const projectCreationSchema = z.strictObject({
-  name: z.string().meta({
-    description: "1 to 100 characters after trimming.",
-  }),
-  personal: z.literal(true).meta({
-    description: "Creates it in the personal area of the calling account.",
-  }),
-});
+export const projectCreationSchema = z
+  .strictObject({
+    name: z.string().meta({
+      description: "1 to 100 characters after trimming.",
+    }),
+    personal: z.literal(true).optional().meta({
+      description:
+        "Creates it in the personal area of the calling account, without it for the team. Not together with responsibleGroup, groups have no role there.",
+    }),
+    responsibleGroup: z
+      .strictObject({
+        id: z.uuid().meta({
+          description: "A group of the workspace that the account belongs to.",
+        }),
+        roleId: z.uuid().meta({
+          description: "The role all members of the group get in the project.",
+        }),
+      })
+      .optional()
+      .meta({
+        description:
+          "The group responsible for the project, whose leads manage it. Needs a session, a token answers 403 token_not_allowed.",
+      }),
+  })
+  .refine(
+    ({ personal, responsibleGroup }) => !personal || !responsibleGroup,
+    "Send either 'personal' or 'responsibleGroup'.",
+  );
 
 export const workspaceParamsSchema = z.object({ workspaceId: z.uuid() });
 export const projectParamsSchema = z.object({ projectId: z.uuid() });
@@ -870,9 +890,9 @@ export const zugriffEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: "/api/v1/workspaces/{workspaceId}/projects",
-    summary: "Create a project in the own personal area",
+    summary: "Create a project",
     description:
-      "Nobody else sees it without an invitation into the project, owners of the workspace neither. The area is created with it when there is none yet. 403 for an account that may not have one, such as a guest, and for a token that leaves personal areas out or is restricted to single places. Projects of the team are created by a signed-in person.",
+      "Needs the permission to create projects in the workspace, which a token restricted to single places never has. The account becomes its manager, and with responsibleGroup that group gets its role. With personal it lies in the personal area of the account and needs the permission to have one instead: Nobody else sees it without an invitation into the project, owners of the workspace neither. The area is created with it when there is none yet. 403 for an account that may not have one, such as a guest, and for a token that leaves personal areas out or is restricted to single places.",
     params: workspaceParamsSchema,
     body: projectCreationSchema,
     responses: { 201: projectSchema },

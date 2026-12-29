@@ -21,6 +21,7 @@ import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
 import { RescuedTextSheet } from "./rescued-text";
 import { SignOutButton } from "./sign-out-button";
+import { saveMark } from "@/app/_ui/test-save-mark";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -134,7 +135,7 @@ describe("EditablePage", () => {
     expect(screen.getByText("HTML vom Server")).toBeTruthy();
     await soon(() => expect(field().textContent).toContain("Teil eins"));
     expect(screen.queryByText("HTML vom Server")).toBeNull();
-    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    expect(saveMark("confirmed")).toBeTruthy();
     const outline = await screen.findByRole("navigation", {
       name: "Inhaltsverzeichnis",
     });
@@ -163,7 +164,7 @@ describe("EditablePage", () => {
       expect(service.doc.getXmlFragment(FRAGMENT).get(0).toString()).toContain(
         "Mein Teil eins",
       );
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+      expect(saveMark("confirmed")).toBeTruthy();
     });
   });
 
@@ -205,13 +206,11 @@ describe("EditablePage", () => {
     );
     expect(field().textContent).toContain("Noch da Teil eins");
     expect(field().getAttribute("contenteditable")).toBe("false");
-    expect(screen.getByText("Lokal gespeichert")).toBeTruthy();
+    expect(saveMark("local")).toBeTruthy();
 
     service.isStoring = true;
     fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
-    await soon(() =>
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
-    );
+    await soon(() => expect(saveMark("confirmed")).toBeTruthy());
     expect(field().getAttribute("contenteditable")).toBe("true");
   });
 
@@ -264,7 +263,7 @@ describe("EditablePage", () => {
     // What stands around the text is asked for, and gives the same answer.
     expect(router.refresh).toHaveBeenCalledOnce();
     rerender(show("locked", true, "locked"));
-    expect(screen.queryByText("Vom Server bestätigt")).toBeNull();
+    expect(document.querySelector('[data-save="confirmed"]')).toBeNull();
     expect(router.refresh).toHaveBeenCalledOnce();
 
     service.isStoring = true;
@@ -351,9 +350,7 @@ describe("a page that is shared", () => {
       FILE,
     ]);
     write("Von außen ");
-    await soon(() =>
-      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
-    );
+    await soon(() => expect(saveMark("confirmed")).toBeTruthy());
   });
 
   it("goes back to the HTML when the account may only read it from now on", async () => {

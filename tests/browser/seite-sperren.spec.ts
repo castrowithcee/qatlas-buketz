@@ -9,6 +9,7 @@ import {
   sql,
   test,
 } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 type Member = {
   userId: string;
@@ -58,8 +59,7 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const lockIn = (page: Page) => button(page, "Offen, sperren");
 const unlockIn = (page: Page) => button(page, "Gesperrt, entsperren");
-const saved = (page: Page) =>
-  expect(page.getByText("Vom Server bestätigt")).toBeVisible();
+const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 const reads = (page: Page) =>
   expect(field(page)).toHaveAttribute("contenteditable", "false");
 const writes = (page: Page) =>
@@ -158,7 +158,7 @@ test("offers what was not stored, and never writes it later", async ({
   await saved(page);
   await service.take();
   await writeAfter(page, "Ein Anfang.", " Zu spät.");
-  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(saveMark(page, "local")).toBeAttached();
 
   await protect("locked");
   await expect(page.getByText(NOTE)).toBeVisible();
