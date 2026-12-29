@@ -377,7 +377,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MESSAGES,
     summary: "The messages of a chat channel",
-    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. ${HIDDEN} ${IN_PERSON}`,
+    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. The stream of the changes in the workspace tells of new messages as they happen. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMessageListQuerySchema,
     responses: {

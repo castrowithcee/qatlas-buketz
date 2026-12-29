@@ -172,6 +172,81 @@ export function listChatHeads(
   });
 }
 
+/** What happened in a channel after a position of its sequence. */
+export type ChatNews = {
+  channelId: string;
+  /** Everything up to here is told. Beyond `after` when anything happened. */
+  seq: number;
+  after: number;
+  /**
+   * Each once and as it is now, in the order of their last write. Null in an open channel that the
+   * actor is not in: it learns only that something happened.
+   */
+  messages: ChatMessage[] | null;
+  hasMore: boolean;
+};
+
+/**
+ * How long ago somebody can have got into a channel that a stream has only now learned of: longer
+ * than a stream waits until it looks for itself.
+ */
+const LATELY = "interval '30 seconds'";
+
+/**
+ * What is new in some channels, for streams. Those that the actor may not read are left out. Without
+ * a position the news begin when the actor got into the channel, or a moment ago when that is longer
+ * past.
+ */
+export function listChatNews(
+  actor: Actor,
+  workspaceId: string,
+  channels: { channelId: string; after: number | null }[],
+  limit: number,
+): Promise<ChatNews[]> {
+  const ids = channels.map(({ channelId }) => channelId);
+  if (!mayExist(actor, workspaceId, ...ids)) {
+    return Promise.resolve([]);
+  }
+  return withActingAccount(actor, async (client) => {
+    // One statement and thereby one snapshot: whether the actor is in the channel belongs to the
+    // text. The number of a message grows with the time of its last write.
+    const { rows } = await client.query<{
+      channelId: string;
+      after: number;
+      last: number;
+      messages: ChatMessage[] | null;
+    }>(
+      // Apart from the messages, so that they are found by the number, not by reading the channel.
+      `WITH told AS MATERIALIZED (
+         SELECT h.channel_id, h.last_seq, o.user_id IS NOT NULL AS joined,
+                COALESCE(w.seq,
+                  (SELECT m.seq FROM chat_message m
+                    WHERE m.channel_id = h.channel_id
+                      AND GREATEST(m.created_at, m.edited_at, m.deleted_at)
+                          < GREATEST(o.joined_at, now() - ${LATELY})
+                    ORDER BY m.seq DESC LIMIT 1), 0) AS seq
+           FROM unnest($2::uuid[], $3::bigint[]) w (channel_id, seq)
+           JOIN chat_head h ON h.channel_id = w.channel_id AND h.workspace_id = $1
+           LEFT JOIN chat_channel_member o
+             ON o.channel_id = h.channel_id AND o.user_id = app.acting_account())
+       SELECT t.channel_id AS "channelId", t.seq::float8 AS after, t.last_seq::float8 AS last,
+              CASE WHEN t.joined THEN
+                (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY e.seq), '[]')
+                   FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m
+                          WHERE m.channel_id = t.channel_id AND m.seq > t.seq
+                          ORDER BY m.seq LIMIT $4) e) END AS messages
+         FROM told t`,
+      [workspaceId, ids, channels.map(({ after }) => after), limit + 1],
+    );
+    return rows.map(({ last, messages, ...row }) => {
+      const items = messages && messages.slice(0, limit);
+      const hasMore = messages !== null && messages.length > limit;
+      const seq = hasMore ? items!.at(-1)!.seq : last;
+      return { ...row, seq, messages: items, hasMore };
+    });
+  });
+}
+
 async function selectMessage(
   client: PoolClient,
   channelId: string,
