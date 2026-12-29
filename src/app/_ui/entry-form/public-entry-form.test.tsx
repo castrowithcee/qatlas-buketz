@@ -81,7 +81,7 @@ it("shows the link once something was sent, and opens what that was", async () =
   enter(name(), "Clara");
   fireEvent.submit(name().form!);
   const copy = await screen.findByRole("button", { name: "Link kopieren" });
-  expect(document.activeElement).toBe(copy);
+  await waitFor(() => expect(document.activeElement).toBe(copy));
   expect(screen.getByTestId("edit-link").textContent).toBe(
     `http://app.test/a/x#${SECRET}`,
   );
@@ -97,8 +97,10 @@ it("shows the link once something was sent, and opens what that was", async () =
   expect(name().value).toBe("Clara");
   expect(count().value).toBe("2");
   expect(screen.getByText("Riesling")).toBeTruthy();
-  expect(document.activeElement).toBe(
-    screen.getByRole("region", { name: "Anmeldung" }),
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "Anmeldung" }),
+    ),
   );
   enter(count(), "3");
   press("Änderungen speichern");
@@ -116,7 +118,7 @@ it("shows the link once something was sent, and opens what that was", async () =
 
   press("Noch etwas eintragen");
   expect(name().value).toBe("");
-  expect(document.activeElement).toBe(name());
+  await waitFor(() => expect(document.activeElement).toBe(name()));
   // Nothing of what was opened is left for whoever comes next, neither the secret nor the values.
   expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/geheim|Clara/);
 });
