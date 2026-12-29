@@ -164,18 +164,20 @@ export type PageField = {
   archived: boolean;
   /** Whether the page can get a new value of it. If not, it has one that can only stay or go. */
   selectable: boolean;
+  /** Of the project the page lies in, not of the workspace. */
+  own: boolean;
   /** In their order, inactive ones too. Null for a type without options. */
   options: FieldOption[] | null;
 };
 
 /**
  * The fields a page can get a value of, and those it has one of, by name. Null when the actor does not see the page.
- * Without a limit all of them.
+ * Without a limit all of them. With ids instead those of them that the actor sees, whatever the page has now.
  */
 export function listPageFields(
   actor: Actor,
   pageId: string,
-  input: { limit?: number; after?: NameCursor | null } = {},
+  input: { limit?: number; after?: NameCursor | null; ids?: string[] } = {},
 ): Promise<Page<PageField, NameCursor> | null> {
   if (!UUID.test(pageId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
@@ -185,19 +187,22 @@ export function listPageFields(
     );
     const page = found.rows[0];
     if (!page) return null;
-    const { limit, after } = input;
+    const { limit, after, ids } = input;
     const { rows } = await withPageFields(client, [pageId], () =>
       client.query<{ json: PageField; sortKey: string }>(
         `SELECT lower(f.name) AS "sortKey", json_build_object(
                   'id', f.id, 'name', f.name, 'description', f.description, 'type', f.type,
                   'archived', f.archived, 'selectable', ${IS_OF_PLACE} AND NOT f.archived,
+                  'own', f.project_id IS NOT DISTINCT FROM $2::uuid,
                   'options', (SELECT COALESCE(json_agg(json_build_object(
                                        'id', o.id, 'name', o.name, 'color', o.color,
                                        'active', o.active, 'version', o.version)
                                      ORDER BY o.position, o.id), '[]'::json)
                                 FROM field_option o WHERE o.definition_id = f.id)) AS json
            FROM field_definition f
-          WHERE f.workspace_id = $3 AND (${IS_OF_PLACE} AND NOT f.archived OR ${IS_ON_PAGE})
+          WHERE f.workspace_id = $3
+            AND CASE WHEN $7::uuid[] IS NULL THEN ${IS_OF_PLACE} AND NOT f.archived OR ${IS_ON_PAGE}
+                     ELSE f.id = ANY ($7) END
             AND ($4::text IS NULL OR (lower(f.name), f.id) > ($4::text, $5::uuid))
           ORDER BY lower(f.name), f.id
           LIMIT $6`,
@@ -208,6 +213,7 @@ export function listPageFields(
           after?.name ?? null,
           after?.id ?? null,
           limit === undefined ? null : limit + 1,
+          ids?.filter((id) => UUID.test(id)) ?? null,
         ],
       ),
     );

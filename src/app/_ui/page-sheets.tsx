@@ -9,6 +9,7 @@ import { EndingSharesNote } from "./ending-shares";
 import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
+import { KeptFields } from "./kept-fields";
 import { MovingFiles } from "./moving-files-note";
 import { HistoryReaders, LosingReaders } from "./new-readers";
 import { useOwnPlaces } from "./own-places";
@@ -437,6 +438,7 @@ type Preview = Pick<
   | "files"
   | "endingShares"
   | "publicChange"
+  | "unselectableFields"
 >;
 
 /** Whether the choice is still offered after the preview has changed. */
@@ -452,6 +454,7 @@ export function MovePreview({
     files,
     endingShares,
     publicChange,
+    unselectableFields,
   },
   name,
   team = false,
@@ -505,6 +508,7 @@ export function MovePreview({
       )}
       <EndingSharesNote {...endingShares} />
       <PublicChangeNote {...publicChange} />
+      <KeptFields fields={unselectableFields} />
       <MovingFiles files={files} {...choice} />
     </section>
   );

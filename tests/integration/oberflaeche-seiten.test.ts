@@ -518,6 +518,42 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, label_ids, c
     expect(main(await html(`${roomPath}/seiten/${b}`))).toContain("Plan");
   });
 
+  it("gives a page a value of a custom field, and shows it by the name of the option", async () => {
+    const [field, open, done] = Array.from({ length: 3 }, () => randomUUID());
+    const out = psqlSession(
+      "postgres",
+      `INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${field}', '${ws.own}', 'Reife ${run}', 'single_select');
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position) VALUES
+  ('${open}', '${ws.own}', '${field}', 'Entwurf ${run}', 'red', 1), ('${done}', '${ws.own}', '${field}', 'Gültig ${run}', 'green', 2);`,
+    );
+    expect(out).not.toContain("ERROR");
+    const path = `${roomPath}/seiten/${b}`;
+    const set = (value: string[], base: string[], who: Name = "editor") =>
+      callWithValues("savePageFieldAction", path, cookies[who], [
+        {
+          place: { kind: "teamspace", id: room },
+          pageId: b,
+          fieldId: field,
+          value,
+          base,
+        },
+      ]);
+    expect(main(await html(path))).not.toContain(`Reife ${run}`);
+    expect(await set([open!], [])).toContain('"status":"saved"');
+    const late = await set([done!], []);
+    expect(late).toContain(`„Reife ${run}“ inzwischen geändert`);
+    expect(await set([done!], [open!], "reader")).toContain("nur noch lesen");
+    expect(await set([], [open!], "outsider")).toContain("gibt es nicht mehr");
+    for (const who of ["editor", "reader"] as const) {
+      const shown = main(await html(path, who));
+      expect(shown, who).toContain('id="customFields"');
+      expect(shown, who).toContain(`Reife ${run}`);
+      expect(shown, who).toContain(`Entwurf ${run}`);
+    }
+    expect(await set([], [open!])).toContain('"status":"saved"');
+    expect(main(await html(path, "reader"))).not.toContain(`Reife ${run}`);
+  });
+
   it("refuses readers, others and ids that do not belong together", async () => {
     const before = tree();
     const forbidden = "Dafür fehlt dir die Berechtigung.";

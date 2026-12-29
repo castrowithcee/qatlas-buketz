@@ -1,7 +1,7 @@
-import { isDeepStrictEqual } from "node:util";
 import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { listPageFields } from "@/lib/fields";
 import {
   listPageHistory,
   listPageVersions,
@@ -16,6 +16,7 @@ import {
 } from "./history/items";
 import type { VersionOption, VersionPart } from "./history/version-choice";
 import { labelChanges } from "./page-comparison";
+import { changedFields } from "./page-field-data";
 import { versionName } from "./page-version-meta";
 
 const VERSIONS_PER_PART = 50;
@@ -38,13 +39,27 @@ export async function labelNames(
 export const labelsText = (names: string[]) =>
   `${names.length === 1 ? "das Etikett" : "die Etiketten"} „${names.join("“, „")}“`;
 
+/** Undefined for a field that the reader does not see. */
+export type FieldName = (id: string) => string | undefined;
+
+function fieldsText(names: (string | undefined)[]) {
+  const seen = names.filter((name) => name !== undefined);
+  if (seen.length === 0) return "Eigenschaften";
+  const others = seen.length < names.length ? " und weitere" : "";
+  return `${seen.length === 1 ? "die Eigenschaft" : "die Eigenschaften"} „${seen.join("“, „")}“${others}`;
+}
+
 /** Not the first entry, but what was before belongs to the history of another place. */
 const isCut = ({ isFirst, before }: PageHistoryEntry) =>
   !isFirst && before === null;
 
+const changedOf = ({ before, customFields }: PageHistoryEntry) =>
+  before ? changedFields(before.customFields, customFields) : [];
+
 export function pageHistoryItem(
   entry: PageHistoryEntry,
   labelName: LabelName,
+  fieldName: FieldName,
   filter: HistoryFilter = null,
 ): HistoryItem {
   const { number, title, labels, before } = entry;
@@ -52,7 +67,9 @@ export function pageHistoryItem(
   const done: string[] = [];
   if (isFirst) done.push("die Seite angelegt");
   else if (hasContent) done.push("die Seite bearbeitet");
-  else if (isCut(entry)) done.push("den Titel oder die Etiketten geändert");
+  else if (isCut(entry)) {
+    done.push("den Titel, die Etiketten oder Eigenschaften geändert");
+  }
   if (before && before.title !== title) {
     done.push(`den Titel von „${before.title}“ auf „${title}“ geändert`);
   }
@@ -63,8 +80,9 @@ export function pageHistoryItem(
   if (removed.length > 0) {
     done.push(`${labelsText(removed.map(labelName))} entfernt`);
   }
-  if (before && !isDeepStrictEqual(before.customFields, entry.customFields)) {
-    done.push("Eigenschaften geändert");
+  const fields = changedOf(entry);
+  if (fields.length > 0) {
+    done.push(`${fieldsText(fields.map(fieldName))} geändert`);
   }
   return {
     id: String(number),
@@ -103,8 +121,14 @@ export async function pageHistory(
   )
     ? await labelNames(actor, workspaceId)
     : () => "";
+  const ids = [...new Set(list.items.flatMap(changedOf))];
+  const fields =
+    ids.length > 0 ? await listPageFields(actor, pageId, { ids }) : null;
+  const names = new Map(fields?.items.map(({ id, name }) => [id, name]));
   return {
-    items: list.items.map((entry) => pageHistoryItem(entry, labelName, about)),
+    items: list.items.map((entry) =>
+      pageHistoryItem(entry, labelName, (id) => names.get(id), about),
+    ),
     next: list.next === null ? null : String(list.next),
   };
 }

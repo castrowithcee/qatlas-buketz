@@ -20,7 +20,11 @@ const entry = (rest: Partial<PageHistoryEntry>): PageHistoryEntry => ({
   ...rest,
 });
 const item = (rest: Partial<PageHistoryEntry>) =>
-  pageHistoryItem(entry(rest), (id) => id.toUpperCase());
+  pageHistoryItem(
+    entry(rest),
+    (id) => id.toUpperCase(),
+    (id) => (id === "x" ? undefined : id.toUpperCase()),
+  );
 
 describe("pageHistoryItem", () => {
   it("names the title before and after, and the labels that came and went", () => {
@@ -49,14 +53,30 @@ describe("pageHistoryItem", () => {
     });
   });
 
-  it("tells of values that changed", () => {
+  it("names the fields whose values changed, as far as the reader sees them", () => {
     const before = {
       ...{ title: "Neu", labels: ["l"], type: "plan" },
       customFields: { f: ["a", "b"] },
     };
     expect(item({ before })).toMatchObject({
-      text: "hat Eigenschaften geändert",
+      text: "hat die Eigenschaft „F“ geändert",
     });
+    const several = (...ids: string[]) =>
+      item({ customFields: Object.fromEntries(ids.map((id) => [id, 1])) });
+    expect(several("f", "g")).toMatchObject({
+      text: "hat die Eigenschaften „F“, „G“ geändert",
+    });
+    expect(several("f", "x")).toMatchObject({
+      text: "hat die Eigenschaft „F“ und weitere geändert",
+    });
+    expect(several("x")).toMatchObject({ text: "hat Eigenschaften geändert" });
+    // The order of several options means nothing.
+    expect(
+      item({
+        before: { ...before, title: "Alt" },
+        customFields: { f: ["b", "a"] },
+      }),
+    ).toMatchObject({ text: "hat den Titel von „Alt“ auf „Neu“ geändert" });
     const customFields = { f: ["a", "b"] };
     expect(
       item({ before: { ...before, title: "Alt" }, customFields }),
@@ -85,7 +105,7 @@ describe("pageHistoryItem", () => {
   it("takes an entry behind a hidden one neither for the first nor for more than it is", () => {
     expect(item({ before: null })).toMatchObject({
       kind: "details",
-      text: "hat den Titel oder die Etiketten geändert",
+      text: "hat den Titel, die Etiketten oder Eigenschaften geändert",
       alone: false,
     });
     expect(item({ hasContent: true, before: null })).toMatchObject({

@@ -119,7 +119,7 @@ describe("a change that makes a page public", () => {
 });
 
 const PREVIEW = {
-  status: "ok",
+  status: "ok" as const,
   pages: 1,
   newReaders: [],
   losingReaders: [],
@@ -131,10 +131,13 @@ const PREVIEW = {
     leftHidden: 0,
     copyable: 0,
     isTooMuchToCopy: false,
+    folders: {},
+    copied: [],
   },
   endingShares: { total: 0, shares: [] },
   publicChange: { ending: 0, hidden: false, opened: true },
-} as never;
+  unselectableFields: [],
+};
 const SHOP = { kind: "project" as const, id: "x", name: "Shop" };
 
 it("asks for a drop that only makes the pages public", async () => {
@@ -144,6 +147,29 @@ it("asks for a drop that only makes the pages public", async () => {
     status: "preview",
     publicChange: { opened: true },
   });
+});
+
+it("asks for a drop that leaves fields behind, and again when they change", async () => {
+  const etat = { id: "f", name: "Etat" };
+  const publicChange = { ending: 0, hidden: false, opened: false };
+  vi.mocked(listPageMoveTargets).mockResolvedValue([SHOP]);
+  vi.mocked(previewPageMove).mockResolvedValue({
+    ...{ ...PREVIEW, publicChange },
+    unselectableFields: [etat],
+  });
+  const shown = await ask({ intent: "drop", targetId: "x" });
+  if (shown.status !== "preview") throw new Error(shown.status);
+  expect(shown.unselectableFields).toEqual([etat]);
+  const { seen } = shown;
+  vi.mocked(previewPageMove).mockResolvedValue({
+    ...{ ...PREVIEW, publicChange },
+    unselectableFields: [etat, { id: "g", name: "Stand" }],
+  });
+  expect(await ask({ intent: "relocate", targetId: "x", seen })).toMatchObject({
+    status: "preview",
+    message: expect.any(String),
+  });
+  expect(movePageToPlace).not.toHaveBeenCalled();
 });
 
 describe("a page that only who manages its place may move there", () => {

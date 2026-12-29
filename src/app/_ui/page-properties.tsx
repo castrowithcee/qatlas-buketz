@@ -3,18 +3,26 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { IconName } from "./icons";
 import { Menu } from "./menu";
+import {
+  CUSTOM_FIELD,
+  FIELDS_ID,
+  PageFields,
+  type FieldsOfPage,
+} from "./page-fields";
 import { LABELS, PageLabels, type LabelsOfPage } from "./page-labels";
 import { ADDS_PROPERTY, type PropertyState } from "./page-property";
 import { PROPERTY_ASKED } from "./property-ask";
 
 /**
  * What somebody has set on a page, between its title and the text, and the way to add more. A property is an entry in
- * `properties`; its line is nothing as long as there is no value. A line below them all shows only with one.
+ * `properties`; its line is nothing as long as there is no value. Behind them come those that people define themselves.
+ * A line below them all shows only with one.
  */
 export function PageProperties({
   canChange,
+  custom,
   ...page
-}: LabelsOfPage & { canChange: boolean }) {
+}: LabelsOfPage & { canChange: boolean; custom: FieldsOfPage }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!canChange && open !== null) setOpen(null);
   const add = useRef<HTMLSpanElement>(null);
@@ -54,10 +62,21 @@ export function PageProperties({
   }, [canChange]);
 
   return (
-    <div className="border-rule flex flex-wrap items-start gap-x-7 gap-y-1 empty:hidden has-[[data-property]]:border-b has-[[data-property]]:pb-3">
+    <div
+      id={FIELDS_ID}
+      className="border-rule flex scroll-mt-16 flex-wrap items-start gap-x-7 gap-y-1 empty:hidden has-[[data-property]]:border-b has-[[data-property]]:pb-3"
+    >
       {properties.map(({ id, line }) => (
         <Fragment key={id}>{line}</Fragment>
       ))}
+      <PageFields
+        {...page}
+        {...custom}
+        open={open}
+        setOpen={setOpen}
+        stateOf={stateOf}
+        addButton={() => add.current!.querySelector("button")!}
+      />
       {canChange && (
         <span
           ref={add}
@@ -69,7 +88,7 @@ export function PageProperties({
             look="quiet"
             icon="plus"
             className="-ml-1.5 px-1.5! text-[0.8125rem] font-normal! max-md:min-h-[44px]! md:pointer-fine:opacity-0 md:pointer-fine:group-hover/page:opacity-100 md:pointer-fine:focus-visible:opacity-100 md:pointer-fine:aria-expanded:opacity-100"
-            items={properties.map(({ id, name, icon }) => ({
+            items={[...properties, CUSTOM_FIELD].map(({ id, name, icon }) => ({
               id,
               label: name,
               icon,
