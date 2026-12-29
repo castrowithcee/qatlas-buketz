@@ -24,6 +24,11 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   const heading = (shown: Page) =>
     shown.getByRole("heading", { name: title, exact: true });
   await expect(heading(page)).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("textbox", { name: "Inhalt der Seite" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   // The path line names the place, the title stands over the text and is written in place.
   const way = page.getByRole("navigation", { name: "Pfad" });
   await expect(way).toContainText(title);
