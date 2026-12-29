@@ -239,7 +239,7 @@ describe("the color of a status", () => {
   it("is taken over from the sign when the column comes", () => {
     const own = `FROM app.task_status WHERE workspace_id = '${ws.other}'`;
     const migration = readFileSync(
-      "db/migrations/V202612290504__task_status_color.sql",
+      "db/migrations/V202612290553__task_status_color.sql",
       "utf8",
     );
     const out = psqlSession(
