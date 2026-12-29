@@ -316,11 +316,10 @@ test("adds a subtask and a file through the one button, by keyboard", async ({
   await expect(heading("Unteraufgaben")).toHaveCount(0);
   await expect(heading("Anhänge")).toHaveCount(0);
 
+  const entry = (name: string) => page.getByRole("menuitem", { name });
   await add.focus();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("menuitem", { name: "Unteraufgabe" }),
-  ).toBeFocused();
+  await expect(entry("Unteraufgabe")).toBeFocused();
   await page.keyboard.press("Enter");
   const field = sheet.getByRole("textbox", { name: "Neue Unteraufgabe" });
   await expect(field).toBeFocused();
@@ -331,7 +330,9 @@ test("adds a subtask and a file through the one button, by keyboard", async ({
   await expect(add).toBeFocused();
 
   await page.keyboard.press("Enter");
+  await expect(entry("Unteraufgabe")).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(field).toBeFocused();
   await page.keyboard.type("Regal");
   await page.keyboard.press("Enter");
   await expect(sheet.getByRole("link", { name: "Regal" })).toBeVisible();
@@ -339,7 +340,9 @@ test("adds a subtask and a file through the one button, by keyboard", async ({
 
   await add.focus();
   await page.keyboard.press("Enter");
+  await expect(entry("Unteraufgabe")).toBeFocused();
   await page.keyboard.press("End");
+  await expect(entry("Datei")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(
     sheet.getByRole("button", { name: "Datei hochladen" }),
