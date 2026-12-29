@@ -25,18 +25,22 @@ export const claimDurationSchema = z.strictObject({
 });
 
 const assigneeValue = z.union([z.enum(["me", "none"]), z.uuid()]);
+const agentValue = z.enum(["me", "none"]);
 const FILTERS = {
   project: "Only tasks of these projects.",
   type: "Only tasks of these types.",
   label: "Only tasks with one of these labels.",
   assignee:
     "Only tasks assigned to these accounts: me for the own account, none for nobody, or an account id.",
+  agent:
+    "me: only tasks for the agent of the token, none: only those without an agent. Default both. A task for another agent is never the next one. A session has no agent.",
 };
 export const nextTaskQuerySchema = taskQuerySchema.extend({
   project: anyOf(z.uuid(), FILTERS.project),
   type: anyOf(z.uuid(), FILTERS.type),
   label: anyOf(z.uuid(), FILTERS.label),
   assignee: anyOf(assigneeValue, FILTERS.assignee),
+  agent: anyOf(agentValue, FILTERS.agent),
 });
 const oneOf = <T extends z.ZodType>(value: T, description: string) =>
   z.array(value).min(1).max(50).optional().meta({ description });
@@ -46,6 +50,7 @@ export const nextTaskClaimSchema = claimDurationSchema.extend({
   type: oneOf(z.uuid(), FILTERS.type),
   label: oneOf(z.uuid(), FILTERS.label),
   assignee: oneOf(assigneeValue, FILTERS.assignee),
+  agent: oneOf(agentValue, FILTERS.agent),
 });
 const INSTRUCTIONS = "/api/v1/me/instructions";
 const instructionsSourceSchema = z.object({
@@ -102,7 +107,7 @@ const nextTaskSchema = z.object({
 
 const NEXT_TASK = "/api/v1/next-task";
 const EXECUTABLE =
-  "A task counts when its status has the category open, it is not a milestone, no open task blocks it, no task directly below it is open, also not one the account does not see, nobody has claimed it, nobody has changed its description in person within the last two minutes and the account may edit it. The highest priority comes first, then the earliest deadline, tasks without one last, then the oldest task.";
+  "A task counts when its status has the category open, it is not a milestone, no open task blocks it, no task directly below it is open, also not one the account does not see, nobody has claimed it, no other agent is to do it, nobody has changed its description in person within the last two minutes and the account may edit it. The highest priority comes first, then the earliest deadline, tasks without one last, then the oldest task.";
 
 const CLAIM = "/api/v1/tasks/{taskId}/claim";
 const CLAIMANT =
@@ -140,7 +145,7 @@ export const agentenarbeitEndpoints: Endpoint[] = [
     path: CLAIM,
     summary: "Claim a task",
     description:
-      "Before working on it. Needs the permission to edit the task. Also claims one whose description somebody is writing. 409 task_claimed while a claim is active, also one of the same token. A claim ends when it expires, when it is released, and at once when its claimant may no longer edit the task. The version of the task stays.",
+      "Before working on it. Needs the permission to edit the task. Also claims one whose description somebody is writing. 409 task_claimed while a claim is active, also one of the same token. 409 other_agent for an agent when the field agent of the task names another one. A claim ends when it expires, when it is released, and at once when its claimant may no longer edit the task. The version of the task stays.",
     params: taskParamsSchema,
     body: claimDurationSchema,
     responses: { 201: claimSchema },

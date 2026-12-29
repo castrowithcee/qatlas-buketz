@@ -40,7 +40,7 @@ export type WebhookMessage =
       Exclude<WebhookEvent, "comment.created">,
       InProject,
       TaskData & {
-        /** Fields and values as in the history of a task. Empty for created, deleted and restored. */
+        /** Fields and values as in the history of a task, an agent as its id. Empty for created, deleted and restored. */
         changes: { field: string; oldValue: unknown; newValue: unknown }[];
       }
     >

@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import {
+  ACTING_AGENT_SQL,
   CLAIM_HOLDS,
   CLAIM_SQL,
   recordTaskEvent,
@@ -24,6 +25,8 @@ type Access = {
   workspaceId: string;
   version: number;
   editable: boolean;
+  /** Whether another agent is to do it than the one that acts. A person in a session is none. */
+  reserved: boolean;
   /** Whether the actor may extend and release the claim. Null without one. */
   changeable: boolean | null;
   claim: Claim | null;
@@ -37,6 +40,7 @@ async function selectAccess(
   const result = await client.query<Access>(
     `SELECT t.id, t.workspace_id AS "workspaceId", t.version,
             app.has_task_permission(t.id, 'project.edit') AS editable,
+            COALESCE(app.acting_token() IS NOT NULL AND t.agent_id <> ${ACTING_AGENT_SQL}, false) AS reserved,
             (SELECT app.may_change_claim(c.task_id, c.created_by, c.created_by_token)
                FROM task_claim c WHERE c.task_id = t.id AND ${CLAIM_HOLDS}) AS changeable,
             ${CLAIM_SQL} AS claim
@@ -68,9 +72,10 @@ export type ClaimTaskResult =
   | { status: "claimed"; claim: Claim }
   /** Null when that claim ended in the meantime. */
   | { status: "task_claimed"; claim: Claim | null }
+  | { status: "other_agent" }
   | Denied;
 
-/** Claims a task that nobody has claimed. Needs project.edit. */
+/** Claims a task that nobody has claimed and that no other agent is to do. Needs project.edit. */
 export function claimTask(
   actor: Actor,
   taskId: string,
@@ -90,6 +95,7 @@ export async function addClaim(
   const task = await selectAccess(client, taskId);
   if (!task) return { status: "not_found" as const };
   if (!task.editable) return { status: "forbidden" as const };
+  if (task.reserved) return { status: "other_agent" as const };
   await client.query(
     `DELETE FROM task_claim c WHERE c.task_id = $1 AND NOT ${CLAIM_HOLDS}`,
     [task.id],

@@ -25,6 +25,19 @@ export function ChoiceText({
   choice: { id: string; name: string };
   statuses: StatusEntry[];
 }): ReactNode {
+  if (control.agents) {
+    const entry = control.agents.find((one) => one.id === id);
+    if (!entry) return name;
+    return (
+      <span className="inline-flex max-w-full items-center gap-2 align-top">
+        <Avatar name="" agent />
+        <span className="min-w-0 wrap-anywhere">
+          {entry.agent}{" "}
+          <span className="text-muted text-xs">für {entry.person}</span>
+        </span>
+      </span>
+    );
+  }
   if (control.name === "status") {
     const look = statusLook(statuses, id);
     return look ? <Status name={name} {...look} /> : name;
@@ -62,7 +75,7 @@ export function ValueText({
     return control.missing ? (
       <Chip tone="notice">Fehlt</Chip>
     ) : (
-      <span className="text-muted">Leer</span>
+      <span className="text-muted">{control.agents ? "Keiner" : "Leer"}</span>
     );
   }
   if (control.name === "deadline" && text === late) {
