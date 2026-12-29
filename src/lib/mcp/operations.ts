@@ -1,0 +1,180 @@
+import type { Endpoint } from "@/lib/api/contract";
+import type { ApiRoute } from "@/lib/api/route";
+
+/**
+ * Everything of /api/v1 that a tool may call. A tool names one of these, never a path, so nothing that a caller
+ * sends chooses the endpoint.
+ */
+
+export type Operation = {
+  method: Endpoint["method"];
+  /** As in the contract of the endpoint, with parameters in braces. */
+  path: string;
+  load: () => Promise<ApiRoute>;
+};
+
+type Handlers = Record<"GET", ApiRoute>;
+const get = (path: string, load: () => Promise<Handlers>): Operation => ({
+  method: "GET",
+  path,
+  load: async () => (await load()).GET,
+});
+
+const change = <M extends Exclude<Endpoint["method"], "GET">>(
+  method: M,
+  path: string,
+  load: () => Promise<Record<M, ApiRoute>>,
+): Operation => ({
+  method,
+  path,
+  load: async () => (await load())[method],
+});
+
+const WORKSPACE = "/api/v1/workspaces/{workspaceId}";
+const TASK = "/api/v1/tasks/{taskId}";
+const PAGE = "/api/v1/pages/{pageId}";
+const SHARED_PAGE = "/api/v1/shared-pages/{pageId}";
+const BASE = "/api/v1/bases/{baseId}";
+const TABLE = `${BASE}/tables/{tableId}`;
+
+export const OPERATIONS = {
+  readInstructions: get(
+    "/api/v1/me/instructions",
+    () => import("@/app/api/v1/me/instructions/route"),
+  ),
+  listWorkspaces: get(
+    "/api/v1/workspaces",
+    () => import("@/app/api/v1/workspaces/route"),
+  ),
+  search: get("/api/v1/search", () => import("@/app/api/v1/search/route")),
+  listCatalog: get(
+    `${WORKSPACE}/catalogs/{catalog}`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/catalogs/[catalog]/route"),
+  ),
+  listTaskFields: get(
+    `${WORKSPACE}/fields`,
+    () => import("@/app/api/v1/workspaces/[workspaceId]/fields/route"),
+  ),
+  listTaskFieldOptions: get(
+    `${WORKSPACE}/fields/{fieldId}/options`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/fields/[fieldId]/options/route"),
+  ),
+  readTask: get(TASK, () => import("@/app/api/v1/tasks/[taskId]/route")),
+  listComments: get(
+    `${TASK}/comments`,
+    () => import("@/app/api/v1/tasks/[taskId]/comments/route"),
+  ),
+  readNextTask: get(
+    "/api/v1/next-task",
+    () => import("@/app/api/v1/next-task/route"),
+  ),
+  readPage: get(PAGE, () => import("@/app/api/v1/pages/[pageId]/route")),
+  readPageContent: get(
+    `${PAGE}/content`,
+    () => import("@/app/api/v1/pages/[pageId]/content/route"),
+  ),
+  readPageOutline: get(
+    `${PAGE}/outline`,
+    () => import("@/app/api/v1/pages/[pageId]/outline/route"),
+  ),
+  readSharedPage: get(
+    SHARED_PAGE,
+    () => import("@/app/api/v1/shared-pages/[pageId]/route"),
+  ),
+  readSharedPageContent: get(
+    `${SHARED_PAGE}/content`,
+    () => import("@/app/api/v1/shared-pages/[pageId]/content/route"),
+  ),
+  readBase: get(BASE, () => import("@/app/api/v1/bases/[baseId]/route")),
+  listTables: get(
+    `${BASE}/tables`,
+    () => import("@/app/api/v1/bases/[baseId]/tables/route"),
+  ),
+  readTable: get(
+    TABLE,
+    () => import("@/app/api/v1/bases/[baseId]/tables/[tableId]/route"),
+  ),
+  listFields: get(
+    `${TABLE}/fields`,
+    () => import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/route"),
+  ),
+  listFieldOptions: get(
+    `${TABLE}/fields/{fieldId}/options`,
+    () =>
+      import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/[fieldId]/options/route"),
+  ),
+  listEntries: get(
+    `${TABLE}/entries`,
+    () => import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/route"),
+  ),
+  readEntry: get(
+    `${TABLE}/entries/{entryId}`,
+    () =>
+      import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
+  ),
+  createTask: change(
+    "POST",
+    "/api/v1/projects/{projectId}/tasks",
+    () => import("@/app/api/v1/projects/[projectId]/tasks/route"),
+  ),
+  changeTask: change(
+    "PATCH",
+    TASK,
+    () => import("@/app/api/v1/tasks/[taskId]/route"),
+  ),
+  addComment: change(
+    "POST",
+    `${TASK}/comments`,
+    () => import("@/app/api/v1/tasks/[taskId]/comments/route"),
+  ),
+  claimTask: change(
+    "POST",
+    `${TASK}/claim`,
+    () => import("@/app/api/v1/tasks/[taskId]/claim/route"),
+  ),
+  releaseClaim: change(
+    "DELETE",
+    `${TASK}/claim`,
+    () => import("@/app/api/v1/tasks/[taskId]/claim/route"),
+  ),
+  claimNextTask: change(
+    "POST",
+    "/api/v1/next-task",
+    () => import("@/app/api/v1/next-task/route"),
+  ),
+  createProjectPage: change(
+    "POST",
+    "/api/v1/projects/{projectId}/pages",
+    () => import("@/app/api/v1/projects/[projectId]/pages/route"),
+  ),
+  createTeamspacePage: change(
+    "POST",
+    "/api/v1/teamspaces/{teamspaceId}/pages",
+    () => import("@/app/api/v1/teamspaces/[teamspaceId]/pages/route"),
+  ),
+  createPersonalPage: change(
+    "POST",
+    "/api/v1/personal-areas/{personalId}/pages",
+    () => import("@/app/api/v1/personal-areas/[personalId]/pages/route"),
+  ),
+  replacePageContent: change(
+    "PUT",
+    `${PAGE}/content`,
+    () => import("@/app/api/v1/pages/[pageId]/content/route"),
+  ),
+  createEntry: change(
+    "POST",
+    `${TABLE}/entries`,
+    () => import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/route"),
+  ),
+  changeEntry: change(
+    "PATCH",
+    `${TABLE}/entries/{entryId}`,
+    () =>
+      import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
+  ),
+} satisfies Record<string, Operation>;
+
+export type OperationName = keyof typeof OPERATIONS;
