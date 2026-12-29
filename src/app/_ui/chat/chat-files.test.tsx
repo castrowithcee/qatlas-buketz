@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { finderOf, WithPeople } from "../people-test";
 import type { ChatMessage } from "./api";
 import { ChannelView } from "./channel-view";
 import { ChatFrame } from "./chat-frame";
@@ -98,13 +99,15 @@ async function start(server: Server) {
 async function open(server: Server) {
   await start(server);
   render(
-    <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
-      <ChannelView
-        workspaceId="w"
-        account={{ id: ME, name: "Mira" }}
-        channel={server.channel()}
-      />
-    </ChatFrame>,
+    <WithPeople find={finderOf([])}>
+      <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
+        <ChannelView
+          workspaceId="w"
+          account={{ id: ME, name: "Mira" }}
+          channel={server.channel()}
+        />
+      </ChatFrame>
+    </WithPeople>,
   );
   await wait();
 }

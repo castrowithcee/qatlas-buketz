@@ -213,7 +213,6 @@ export function CellEditor({
         <ValueInput
           field={field}
           texts={save.value[id] ?? []}
-          people={people}
           rows={field.type === "long_text" ? 8 : undefined}
           onChange={(texts) => {
             save.edit({ [id]: texts });

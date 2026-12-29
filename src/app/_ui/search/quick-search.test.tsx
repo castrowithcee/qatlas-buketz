@@ -33,9 +33,10 @@ const hit = (id: string, title = id): ShownHit => ({
   person: null,
   deletion: null,
 });
-const found = (hits: ShownHit[], count = hits.length) =>
+const found = (hits: ShownHit[], count = hits.length, people?: object) =>
   Response.json({
     data: hits,
+    people,
     counts: Object.fromEntries(
       SEARCH_KINDS.map((kind) => [
         kind,
@@ -131,6 +132,47 @@ describe("QuickSearch", () => {
     await asked[1]!.answer(found([hit("1", "Zwölfte"), hit("2", "12 Stühle")]));
     key("Enter");
     expect(followed).toEqual(["/workspaces/w/projekte/p/aufgaben/1"]);
+  });
+
+  it("has people first, whom Enter opens at the first common place", async () => {
+    const onClose = await show();
+    expect(asked[0]!.url.searchParams.get("people")).toBeNull();
+    await type("ann");
+    expect(asked[1]!.url.searchParams.get("people")).toBe("true");
+    const person = {
+      id: "a",
+      name: "Anna",
+      email: null,
+      external: false,
+      groups: [{ id: "g", name: "Verkauf" }],
+      role: "Mitglied",
+      places: [
+        { id: "p1", kind: "project", name: "Umzug", archived: false },
+        { id: "t1", kind: "teamspace", name: "Handbuch", archived: false },
+      ],
+      placeCount: 2,
+      workspace: { id: "w", name: "Werk" },
+      managed: false,
+    };
+    await asked[1]!.answer(
+      found([hit("1", "Annahme")], 1, {
+        data: [person, { ...person, workspace: { id: "x", name: "Verein" } }],
+        count: { count: 5, more: false },
+      }),
+    );
+    expect(options()).toHaveLength(3);
+    expect(selected()).toContain("Umzug und Handbuch");
+    expect(
+      screen.getByRole("link", { name: "Alle 6 Treffer und Filter" }),
+    ).toBeTruthy();
+    key("Enter");
+    // A click beside the links does the same.
+    fireEvent.click(options()[1]!);
+    expect(followed).toEqual([
+      "/workspaces/w/projekte/p1",
+      "/workspaces/x/projekte/p1",
+    ]);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it("shows what changed last, and titles with HTML as text", async () => {

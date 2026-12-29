@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { peopleItems, usePeopleSearch } from "@/app/_ui/people-search";
 import { useHeightVar } from "@/app/_ui/use-height-var";
 import type { AppPerson } from "@/lib/apps";
 import {
@@ -28,19 +29,30 @@ const ownPath = ({ workspaceId, appId }: Address, pageId: string | null) =>
     : baseAppPath(workspaceId, appId);
 
 export function SeenAsMenu({
-  people,
-  personId,
+  others,
+  person,
   pageId,
   ...address
 }: Address & {
-  /** Those who have access to the app, and one without an account while it is public. */
-  people: AppPerson[];
+  /** Beside those who have access to the app, who are searched: one without an account while it is public. */
+  others: AppPerson[];
   /** Whose eyes it is seen with, null for the own ones. */
-  personId: string | null;
+  person: AppPerson | null;
   /** The page in the address, null for the first one. */
   pageId: string | null;
 }) {
   const router = useRouter();
+  const [isOpen, setOpen] = useState(false);
+  const chosen = person?.id ?? OWN;
+  const people = usePeopleSearch(
+    isOpen
+      ? {
+          scope: { kind: "app_eyes", appId: address.appId },
+          known: person ? [person] : [],
+        }
+      : null,
+    { fixed: [{ id: OWN, name: OWN_NAME }, ...others], chosen: [chosen] },
+  );
   const label = "Ansehen als";
   return (
     <>
@@ -53,15 +65,13 @@ export function SeenAsMenu({
       <Menu
         label={label}
         look="secondary"
-        value={personId ?? OWN}
-        items={[
-          { id: OWN, label: OWN_NAME },
-          ...people.map(({ id, name }, at) => ({
-            ...{ id, label: name, separated: at === 0 },
-          })),
-        ]}
+        value={chosen}
+        items={peopleItems(people, [chosen])}
+        lookup={people.lookup}
+        onToggle={setOpen}
         onSelect={(id) => {
-          if (id === (personId ?? OWN)) return;
+          people.note(id);
+          if (id === chosen) return;
           router.push(
             id === OWN
               ? ownPath(address, pageId)
@@ -73,13 +83,10 @@ export function SeenAsMenu({
                 ),
           );
         }}
-        searchable
         className="max-w-[min(16rem,38vw)] font-normal! md:max-w-[min(16rem,28vw)]"
       >
         <span className="sr-only">{label}: </span>
-        <span className="min-w-0 truncate">
-          {people.find(({ id }) => id === personId)?.name ?? OWN_NAME}
-        </span>
+        <span className="min-w-0 truncate">{person?.name ?? OWN_NAME}</span>
       </Menu>
     </>
   );

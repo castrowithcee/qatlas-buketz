@@ -189,7 +189,7 @@ export const table = (
   return (
     <DisplayContext
       value={{
-        choices: entryDisplay(fields, people, shown),
+        choices: entryDisplay(fields, people, place.baseId, shown),
         options: shown,
         onChange,
       }}

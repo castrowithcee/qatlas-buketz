@@ -33,6 +33,7 @@ export const GET = apiRoute(
     const fields = selectFields(query.fields, GROUP_MEMBER_CORE_FIELDS);
     const page = await listGroupMembers(auth.actor, workspaceId, groupId, {
       limit: query.limit,
+      search: query.q,
       after: query.cursor
         ? decodeCursor(query.cursor, groupCursorSchema)
         : null,

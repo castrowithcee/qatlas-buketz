@@ -23,6 +23,7 @@ import {
   pageParamsSchema,
   teamspaceParamsSchema,
 } from "./projektwissen";
+import { peopleSearch } from "./people-search";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 import {
   mentionableListQuerySchema,
@@ -186,7 +187,9 @@ export const CHAT_MEMBER_FIELDS = Object.keys(chatMemberSchema.shape);
 export const chatMemberListQuerySchema = listQuery(
   CHAT_MEMBER_FIELDS,
   CHAT_MEMBER_FIELDS,
-);
+).extend({
+  q: peopleSearch(" or in the name of a group"),
+});
 export const chatMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });
@@ -726,7 +729,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },

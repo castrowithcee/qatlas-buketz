@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { AppFrame } from "@/app/_ui/app-frame";
 import { devicePrefs } from "@/app/_ui/device-prefs";
+import { findPeopleAction } from "@/app/_ui/people-actions";
+import { PeopleProvider } from "@/app/_ui/people-search";
 import { PushSync } from "@/app/_ui/push-sync";
 import { fileAction } from "@/app/_ui/files/actions";
 import { OpenAsProvider } from "@/app/_ui/open-as";
@@ -113,7 +115,9 @@ export default async function AppLayout({
           )}
         >
           <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
-            {children}
+            <PeopleProvider accountId={user.id} find={findPeopleAction}>
+              {children}
+            </PeopleProvider>
           </OpenAsProvider>
         </ShortIdCodes>
       </AppFrame>

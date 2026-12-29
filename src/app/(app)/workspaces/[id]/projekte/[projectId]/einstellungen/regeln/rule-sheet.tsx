@@ -127,6 +127,7 @@ export function RuleSheet({
           key={watched.id}
           type={watched.type}
           options={watched.options}
+          people={watched.people}
           canEmpty={watched.canEmpty}
           label={watched.id === "status" ? "Neuer Status" : "Wert"}
           any={watched.id === "status" ? "Jeder Status" : "Jeder Wert"}
@@ -160,6 +161,7 @@ export function RuleSheet({
               empty={target.canEmpty ? "Kein Wert (leeren)" : PICK}
               options={target.options}
               people={target.options}
+              scope={target.people}
               value={
                 target.type === "multi_select" ? texts : (texts[0] ?? null)
               }
@@ -205,10 +207,8 @@ export function RuleSheet({
         <Select
           label="Person"
           empty={draft.accountId ? undefined : PICK}
-          options={[
-            { id: RESPONSIBLE, name: "Zuständige Person" },
-            ...choices.people,
-          ]}
+          options={[{ id: RESPONSIBLE, name: "Zuständige Person" }]}
+          people={{ scope: choices.peopleScope, known: choices.people }}
           value={draft.accountId}
           onChange={({ target }) => set({ accountId: target.value })}
         />

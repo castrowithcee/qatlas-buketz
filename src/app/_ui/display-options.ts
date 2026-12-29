@@ -12,6 +12,7 @@ import type { BaseSummary, ChartOptions } from "@/lib/bases/view-options";
 import { COLUMN_WIDTH } from "@/lib/views/rules";
 import type { ConditionField } from "./conditions";
 import type { IconName } from "./icons";
+import { pickedName } from "./picked-people";
 import type { AnyPresentation } from "./presentations";
 
 /**
@@ -139,8 +140,7 @@ const OPTION_KEYS = [
   VIEW_PARAM,
   PRESENTATION_PARAM,
 ];
-const VIEW_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const GROUPABLE: FieldType[] = ["single_select", "person", "checkbox"];
 
@@ -179,8 +179,11 @@ export const groupableFields = (fields: DisplayField[]) =>
   fields.filter(({ type }) => GROUPABLE.includes(type));
 
 export function fieldFilterGroup(
+  /** Those whose names are known. */
   people: Choice[],
   field: DisplayField,
+  /** From whom a field for a person can be filtered. */
+  from: NonNullable<FilterGroup["people"]>,
 ): FilterGroup {
   const empty = { id: emptyToken(field.type), name: "Ohne Wert" };
   const group = { id: fieldKey(field), name: fieldName(field) };
@@ -197,7 +200,7 @@ export function fieldFilterGroup(
     case "person":
       return {
         ...group,
-        isPeople: true,
+        people: from,
         options: [ME_CHOICE, NOBODY_CHOICE, ...people],
       };
   }
@@ -347,7 +350,7 @@ export function readDisplay(
   );
   return {
     ...(presentation && { presentation }),
-    ...(view && (VIEW_ID.test(view) || fixedViews.includes(view)) && { view }),
+    ...(view && (UUID.test(view) || fixedViews.includes(view)) && { view }),
     group: chosen("gruppe", choices.groups, defaults.group),
     sort: chosen("sortierung", choices.sorts, defaults.sort),
     descending: params.get("richtung") === "ab",
@@ -436,11 +439,27 @@ export const oneMore = (more: string[], key: string) =>
 export function filterValueName(group: FilterGroup, value: string): string {
   const known = group.options.find(({ id }) => id === value)?.name;
   if (known !== undefined) return known;
+  // The page does not know them before it is loaded with the filter.
+  if (group.people) return pickedName(value);
   if (group.input === "date") {
     const date = value.split("-").reverse().join(".");
     return group.until ? `bis ${date}` : date;
   }
   return group.input === "number" ? value.replace(".", ",") : value;
+}
+
+/** The ids that these filters choose people by, to look them up before the filters are read. */
+export function filterPeople(
+  groups: FilterGroup[],
+  filters: readonly (URLSearchParams | FilterValue)[],
+): string[] {
+  const keys = groups.flatMap(({ id, people }) => (people ? [id] : []));
+  const ids = filters.flatMap((one) =>
+    keys.flatMap((key) =>
+      one instanceof URLSearchParams ? one.getAll(key) : (one[key] ?? []),
+    ),
+  );
+  return [...new Set(ids)].filter((id) => UUID.test(id));
 }
 
 /** The filtered fields in the order of the filters, each with its chosen values in words. */
@@ -518,6 +537,19 @@ export function fieldGroups(
         : catalogGroups(field.options);
   return [...values, groupWithout("Ohne Wert")];
 }
+
+/** The values of the fields for a person of an object. */
+export const fieldPeople = (
+  fields: DisplayField[],
+  values: Record<string, FieldValue> = {},
+): FieldValue[] =>
+  fields.flatMap(({ type, fieldId }) =>
+    type === "person" ? [values[fieldId] ?? null] : [],
+  );
+
+/** Whether the groups by this field are people. */
+export const isPersonField = (fields: DisplayField[], key: string) =>
+  fieldOf(fields, key)?.type === "person";
 
 /** A filter by several values narrowed to one of them; null when it excludes that one. */
 export const narrowTo = <T>(accepted: T[] | undefined, one: T) =>

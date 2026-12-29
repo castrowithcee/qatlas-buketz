@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { finderOf, pickPerson, WithPeople } from "./people-test";
 import {
   LockMark,
   LockNotice,
@@ -137,7 +138,8 @@ describe("what is left to certain people", () => {
         mayEdit={opens}
         mayRestrict={false}
         change={vi.fn()}
-        load={vi.fn()}
+        editors={{ kind: "page_editors", pageId: "p" }}
+        loadGroups={vi.fn()}
       >
         <LockMark
           lock="restricted"
@@ -198,36 +200,41 @@ it("still knows a change that is under way when the window is opened again", asy
   // happy-dom has no popover API.
   HTMLElement.prototype.hidePopover ??= () => {};
   const asked = vi.fn(() => new Promise<never>(() => {}));
-  const [anna, bea] = ["Anna", "Bea"].map((name) => ({
+  const [anna] = ["Anna"].map((name) => ({
     ...{ kind: "account" as const, id: name, name },
   }));
+  const kitchen = {
+    ...{ kind: "group" as const, name: "Küche" },
+    id: "00000000-0000-4000-8000-000000000001",
+  };
   render(
-    <LockScope
-      what="diese Sache"
-      name="Plan"
-      lock="restricted"
-      people={{ entered: [anna!], hidden: 0, covers: false, from: null }}
-      me="Anna"
-      isIn
-      mayEdit
-      mayRestrict
-      change={asked}
-      load={async () => ({ candidates: [anna!, bea!] })}
-    >
-      <LockMark lock="restricted" opens />
-    </LockScope>,
+    <WithPeople find={finderOf([])}>
+      <LockScope
+        what="diese Sache"
+        name="Plan"
+        lock="restricted"
+        people={{ entered: [anna!], hidden: 0, covers: false, from: null }}
+        me="Anna"
+        isIn
+        mayEdit
+        mayRestrict
+        change={asked}
+        editors={{ kind: "page_editors", pageId: "p" }}
+        loadGroups={async () => ({ groups: [kitchen] })}
+      >
+        <LockMark lock="restricted" opens />
+      </LockScope>
+    </WithPeople>,
   );
   const open = () => click("Festlegen, wer bearbeiten darf");
   await open();
-  await act(
-    async () =>
-      void fireEvent.click(
-        screen.getByRole("menuitemcheckbox", { name: "Bea" }),
-      ),
+  await pickPerson(
+    screen.getByRole("button", { name: "Person oder Gruppe hinzufügen" }),
+    "Küche",
   );
   await click("Fertig");
   await open();
-  // Otherwise the list would go with Bea on it, and nobody would have been asked.
+  // Otherwise the list would go with the group on it, and nobody would have been asked.
   await act(
     async () =>
       void fireEvent.click(

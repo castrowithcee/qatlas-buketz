@@ -13,12 +13,15 @@ import {
   getBaseEntry,
   getBaseField,
   listBaseFields,
+  listBasePeople,
   MAX_WRITTEN_ENTRIES,
   writeBaseEntries,
   type BaseEntry,
   type BaseField,
+  type BasePerson,
   type WriteBaseEntryResult,
 } from "@/lib/bases";
+import { plainName } from "./[baseId]/tabellen/[tableId]/cell-text";
 import {
   readTexts,
   sameTexts,
@@ -267,6 +270,24 @@ const writesSchema = z
     }),
   )
   .max(MAX_WRITTEN_ENTRIES);
+
+/**
+ * Who sees the base and has one of the pasted names, to be chosen by it. Null when it cannot be told. Names are equal as
+ * for the options of a field, see readCell.
+ */
+export async function findNamedAction(
+  place: Place,
+  names: string[],
+): Promise<BasePerson[] | null> {
+  const at = placeSchema.safeParse(place);
+  const asked = z.array(z.string()).safeParse(names);
+  if (!at.success || !asked.success) return null;
+  const found = await targetAt(at.data);
+  if (typeof found === "string") return null;
+  const wanted = new Set(asked.data.map(plainName));
+  const people = await listBasePeople(found.who, found.baseId);
+  return people.filter(({ name }) => wanted.has(plainName(name)));
+}
 
 /** One entry of a paste or of a change of many, a new one without an id. */
 export type EntryWrite = z.infer<typeof writesSchema>[number];

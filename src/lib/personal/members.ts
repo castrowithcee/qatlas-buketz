@@ -2,7 +2,6 @@ import {
   addPlaceMember,
   changePlaceMemberRole,
   findAddCandidate,
-  listPlaceMembers,
   listPlaceMembersPage,
   removePlaceMember,
 } from "@/lib/places";
@@ -12,7 +11,6 @@ import {
  * guests too, each with a role that does not manage. No groups.
  */
 
-export const listPersonalMembers = listPlaceMembers.bind(null, "personal");
 export const listPersonalMembersPage = listPlaceMembersPage.bind(
   null,
   "personal",

@@ -8,7 +8,7 @@ import { loadFields } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/
 import { entryDisplay } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/view-options";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
-import { listBasePeople } from "@/lib/bases";
+import { nameBasePeople } from "@/lib/bases";
 import type { BaseFilter } from "@/lib/bases/entry-filter";
 import { namedPeople } from "@/lib/bases/view-options";
 import {
@@ -108,8 +108,8 @@ async function filterWords(
   const fields = await loadFields(actor, baseId, tableId);
   if (!fields) return null;
   const named = namedPeople(filter, fields).map(({ accountId }) => accountId);
-  const people = await listBasePeople(actor, baseId, named);
-  return filterText(entryDisplay(fields, people).conditions!, filter);
+  const people = await nameBasePeople(actor, baseId, named);
+  return filterText(entryDisplay(fields, people, baseId).conditions!, filter);
 }
 
 /** `seen` is that of the preview. Where it is another one by now, the answer is the new preview. */

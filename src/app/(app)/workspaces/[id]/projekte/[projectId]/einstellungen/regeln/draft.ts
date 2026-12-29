@@ -8,6 +8,7 @@ import {
   type AutomationTrigger,
   type TriggerType,
 } from "@/lib/automations/rules";
+import type { PeopleScope } from "@/lib/people/rules";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import type { Named, RuleField } from "./sentence";
 
@@ -39,8 +40,9 @@ export type RuleChoices = {
   fields: RuleField[];
   /** In which the person may create tasks. */
   projects: Named[];
-  /** Who sees the project. */
+  /** Whom the rules name, as far as they see the project. */
   people: Named[];
+  peopleScope: PeopleScope;
   webhooks: Named[];
 };
 

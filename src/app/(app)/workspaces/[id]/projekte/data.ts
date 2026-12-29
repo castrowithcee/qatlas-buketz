@@ -1,9 +1,12 @@
 import { cache } from "react";
 import {
+  fieldPeople,
+  isPersonField,
   NO_VALUE,
   type DisplayGroup,
   type DisplayOptions,
 } from "@/app/_ui/display-options";
+import { withFilterPeople, withNamedPeople } from "@/app/_ui/named-people";
 import { ignoredNotes, type SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
@@ -34,11 +37,20 @@ export const loadProjectSource = cache(
       data && {
         me: actor.accountId,
         statuses: data.catalogs["project-statuses"],
+        people: [],
+        peopleScope: { kind: "project_filter", workspaceId },
         ...choices,
       }
     );
   },
 );
+
+/** The source with those by whom the address or the saved views filter. It has to come before these are read. */
+export const withPeopleOf = (
+  actor: Actor,
+  source: ProjectSource,
+  filters: Parameters<typeof withFilterPeople>[3],
+) => withFilterPeople(actor, source, projectDisplay(source).filters, filters);
 
 export const projectViewItems = (
   views: ProjectView[],
@@ -95,7 +107,8 @@ const FIRST_ROWS = 500;
 
 /**
  * The groups that are shown, each with its first projects. Every occurrence of a group key in
- * `more` adds one more page to that group. Empty groups are left out, except with `empty`.
+ * `more` adds one more page to that group. Empty groups are left out, except with `empty`. The source comes back with
+ * everybody who is a group or a value of a shown project.
  */
 export async function loadProjectGroups(
   actor: Actor,
@@ -108,7 +121,7 @@ export async function loadProjectGroups(
     members,
     datedFirst = false,
   }: { empty: boolean; members: boolean; datedFirst?: boolean },
-): Promise<ListedProjects[] | null> {
+): Promise<{ groups: ListedProjects[]; source: ProjectSource } | null> {
   const { filter, sort, descending } = projectQuery(options, source);
   const extra: Record<string, number> = {};
   for (const key of more) {
@@ -131,11 +144,23 @@ export async function loadProjectGroups(
     datedFirst,
   });
   if (listed.status !== "ok") return null;
-  return projectGroups(options, source, listed.groups)
+  const named = await withNamedPeople(actor, workspaceId, source, [
+    ...(options.group === "leitung" ||
+    isPersonField(source.fields, options.group)
+      ? listed.groups.map(({ value }) => value)
+      : []),
+    ...listed.groups.flatMap(({ items }) =>
+      items.flatMap(({ customFields }) =>
+        fieldPeople(source.fields, customFields),
+      ),
+    ),
+  ]);
+  const groups = projectGroups(options, named, listed.groups)
     .filter(({ count }) => empty || count > 0)
     .map((group) => {
       const found = listed.groups.find(({ value }) => value === group.value);
       const projects = found?.items ?? [];
       return { ...group, projects, more: projects.length < group.count };
     });
+  return { groups, source: named };
 }

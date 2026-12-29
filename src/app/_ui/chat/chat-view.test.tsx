@@ -23,6 +23,7 @@ import { ChatFrame } from "./chat-frame";
 import { ChatStart } from "./chat-start";
 import { ThreadsView } from "./threads-view";
 import { READ_MS } from "./reads";
+import { finderOf, WithPeople } from "../people-test";
 import { CHANNEL, FakeSource, fakeChat, ME } from "./test-chat";
 import { createChat, type WorkspaceChat } from "./workspace-chat";
 
@@ -110,16 +111,26 @@ async function start(server: Server): Promise<WorkspaceChat> {
   await wait();
   return chat;
 }
+const ANNA = "00000000-0000-4000-8000-00000000000a";
+const find = vi.fn(
+  finderOf([
+    { id: ANNA, name: "Anna Muster" },
+    { id: ME, name: "Mira" },
+    { id: "tom", name: "Tom" },
+  ]),
+);
 const view = (channel: ChatChannel, messageId: string | null = null) => (
-  <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
-    <ChannelView
-      key={channel.id}
-      workspaceId="w"
-      account={{ id: ME, name: "Mira" }}
-      channel={channel}
-      messageId={messageId}
-    />
-  </ChatFrame>
+  <WithPeople find={find}>
+    <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
+      <ChannelView
+        key={channel.id}
+        workspaceId="w"
+        account={{ id: ME, name: "Mira" }}
+        channel={channel}
+        messageId={messageId}
+      />
+    </ChatFrame>
+  </WithPeople>
 );
 async function open(server: Server, messageId: string | null = null) {
   await start(server);
@@ -409,8 +420,12 @@ describe("writing", () => {
     fireEvent.keyDown(field(), { key: "Enter" });
     await wait();
     expect(server.api.write.mock.lastCall![1].body).toBe(
-      "Hallo [@Anna Muster](buketz:account/anna)",
+      `Hallo [@Anna Muster](buketz:account/${ANNA})`,
     );
+    expect(find.mock.lastCall![0]).toEqual({
+      kind: "mentionable",
+      at: { kind: "chat_channel", id: "c" },
+    });
   });
 
   it("offers to join in place of the field, and says when the channel is archived", async () => {
@@ -747,6 +762,8 @@ describe("what a message names", () => {
     expect(document.activeElement).toBe(field());
     fireEvent.click(button);
     await wait(200);
+    // The own account comes first.
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
     fireEvent.keyDown(search(), { key: "ArrowDown" });
     fireEvent.keyDown(search(), { key: "Enter" });
     expect(field().value).toBe("Danke @Tom ");
@@ -927,9 +944,11 @@ describe("the list of channels", () => {
       : "/workspaces/w/chat";
     const element = (id: string | null) =>
       id === null ? (
-        <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
-          <ChatStart workspaceId="w" account={{ id: ME, name: "Mira" }} />
-        </ChatFrame>
+        <WithPeople find={find}>
+          <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
+            <ChatStart workspaceId="w" account={{ id: ME, name: "Mira" }} />
+          </ChatFrame>
+        </WithPeople>
       ) : (
         view(channels.find((one) => one.id === id)!)
       );

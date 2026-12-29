@@ -5,7 +5,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { getProjectFields } from "@/lib/fields";
-import { getTaskView } from "@/lib/tasks";
+import { listProjectPeople } from "@/lib/tasks";
 import { lockImport, selectImportState, type ImportState } from "./index";
 import type { LinkedTask } from "./links";
 import {
@@ -32,8 +32,8 @@ export async function loadTargets(
   { projectId, workspaceId }: { projectId: string; workspaceId: string },
 ): Promise<Targets | null> {
   const workspace = await getWorkspaceCatalogs(actor, workspaceId);
-  const view = await getTaskView(actor, projectId, null);
-  if (!workspace || !view) return null;
+  const people = await listProjectPeople(actor, projectId);
+  if (!workspace || !people) return null;
   const { catalogs } = workspace;
   const active = <T extends { active: boolean }>(entries: T[]) =>
     entries.filter((entry) => entry.active);
@@ -42,7 +42,7 @@ export async function loadTargets(
     status: active(catalogs.statuses),
     type: active(catalogs["task-types"]),
     label: active(catalogs.labels),
-    person: view.people.filter(({ assignable }) => assignable),
+    person: people.filter(({ assignable }) => assignable),
     field: fields
       .filter(({ archived }) => !archived)
       .map(({ fieldId, name, type, options }) => ({

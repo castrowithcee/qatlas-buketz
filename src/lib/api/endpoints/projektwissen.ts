@@ -35,6 +35,7 @@ import {
   responsibleGroupSchema,
   workspaceParamsSchema,
 } from "./zugriff";
+import { placeMemberSearch } from "./people-search";
 
 export const MARKDOWN_MEDIA_TYPE = "text/markdown";
 
@@ -948,7 +949,7 @@ export const TEAMSPACE_MEMBER_CORE_FIELDS = ["id", "name", "role"] as const;
 export const teamspaceMemberListQuerySchema = listQuery(
   TEAMSPACE_MEMBER_FIELDS,
   TEAMSPACE_MEMBER_CORE_FIELDS,
-);
+).extend({ q: placeMemberSearch });
 export const teamspaceMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
   roleId: roleIdField,

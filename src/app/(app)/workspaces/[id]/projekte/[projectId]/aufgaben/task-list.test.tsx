@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { dateInputOf } from "@/app/_ui/date-test";
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import type { ListGroup, ListTask } from "./list-data";
@@ -131,10 +132,7 @@ const place = (canEdit: boolean): TaskPlace => ({
   projects: {
     p: {
       canEdit,
-      members: [
-        { id: "me", name: "Mara Vogt", assignable: true },
-        { id: "guest", name: "Gast", assignable: false },
-      ],
+      members: [],
     },
   },
   moveProjects: canEdit
@@ -144,6 +142,7 @@ const place = (canEdit: boolean): TaskPlace => ({
       ]
     : [],
 });
+const find = vi.fn(finderOf([{ id: "me", name: "Mara Vogt" }]));
 const show = (
   groups: ListGroup[],
   {
@@ -152,20 +151,18 @@ const show = (
   }: Partial<ViewOptions> & { canEdit?: boolean } = {},
 ) =>
   render(
-    <>
+    <WithPeople find={find}>
       <TaskList
         place={place(canEdit)}
         groups={groups}
         source={source}
         options={{ ...DEFAULT_VIEW, ...options }}
         more={[]}
-        quickAdd={
-          canEdit ? { required: [], assignees: [], priorities: [] } : null
-        }
+        quickAdd={canEdit ? { required: [], priorities: [] } : null}
         sections={[{ id: "s1", name: "Planung", version: 1 }]}
       />
       <UndoHost />
-    </>,
+    </WithPeople>,
   );
 const bySection = () => [
   group("s1", "Planung", "s1", [task("a"), task("b", { assignee: "me" })]),
@@ -475,15 +472,20 @@ describe("the menu of a task", () => {
     });
   });
 
-  it("assigns only whom the project lets, and says when it is refused", async () => {
+  it("assigns whom the server finds for the task, and says when it is refused", async () => {
     actions.saveValueAction.mockResolvedValue({
       status: "refused",
       message: "Dafür fehlt dir die Berechtigung.",
     });
     show(bySection());
     await choose("Zuständig");
+    await screen.findByRole("menuitemradio", { name: "Mara Vogt" });
     // With the initials of the avatar.
     expect(offered("menuitemradio")).toEqual(["Niemand", "MVMara Vogt"]);
+    expect(find).toHaveBeenLastCalledWith(
+      { kind: "assignees", at: { projectId: "p", taskId: "a" } },
+      { text: "", recent: [] },
+    );
     await act(async () => {
       fireEvent.click(item("Mara Vogt", "menuitemradio"));
     });

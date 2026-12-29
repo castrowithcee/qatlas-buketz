@@ -86,7 +86,7 @@ function ChangeSheet({
   onClose: () => void;
   onChange: (field: EntryField, texts: string[]) => Promise<void>;
 }) {
-  const { fields, people } = useSource();
+  const { fields } = useSource();
   const [fieldId, setFieldId] = useState("");
   const [texts, setTexts] = useState<string[]>([]);
   const offered = fields.filter(isEditable);
@@ -120,7 +120,6 @@ function ChangeSheet({
             key={field.id}
             field={field}
             texts={texts}
-            people={people}
             onChange={setTexts}
           />
           <p className="text-muted">

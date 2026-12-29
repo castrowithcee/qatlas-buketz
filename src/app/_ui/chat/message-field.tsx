@@ -1,13 +1,14 @@
-import { useRef, useState, type RefObject } from "react";
+import { useContext, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
-import { MentionTextarea } from "../editor/mention-field";
+import { MentionTextarea, type SearchPeople } from "../editor/mention-field";
 import { Avatar } from "../actor";
 import { Button } from "../button";
 import { Icon, type IconName } from "../icons";
 import { hitPath } from "../search/hit";
+import { PeopleContext } from "../people-search";
+import { recentPeople, rememberPerson } from "../picked-people";
 import { ShortId } from "../short-id";
-import type { ChatPerson } from "./api";
 import { FindPopover, FoundLook, isFocusLost } from "./find-popover";
 import { LinkCards, LinkSign } from "./link-cards";
 import {
@@ -22,12 +23,39 @@ import type { WorkspaceChat } from "./workspace-chat";
 
 /** With a finger there is no other key for a new line. */
 export const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
+
+/** Whom a message can mention, the best match first. */
+function useMentionSearch(channelId: string) {
+  const find = useContext(PeopleContext)!.find;
+  return useMemo<SearchPeople>(
+    () => async (text, recent) => {
+      const at = { kind: "chat_channel" as const, id: channelId };
+      const { items } = await find(
+        { kind: "mentionable", at },
+        { text, recent },
+      );
+      return items.map(({ id, name, groups }) => ({
+        ...{ id, name },
+        detail: groups.map((group) => group.name).join(", "),
+      }));
+    },
+    [find, channelId],
+  );
+}
+
+type SearchedPerson = Awaited<ReturnType<SearchPeople>>[number];
 type Written = ReturnType<typeof useMessageText>;
 
-const personLook = ({ id, name }: ChatPerson) => ({
+const personLook = ({ id, name, detail }: SearchedPerson) => ({
   id,
   value: { id, name },
-  look: <FoundLook sign={<Avatar id={id} name={name} />} name={name} />,
+  look: (
+    <FoundLook
+      sign={<Avatar id={id} name={name} />}
+      name={name}
+      detail={detail}
+    />
+  ),
 });
 
 /** The objects of the workspace that fit to a text, each with its address. */
@@ -138,6 +166,8 @@ export function MessageField({
   /** Lets files be chosen. Without it none can be attached. */
   onAttach?: (way: AttachWay) => void;
 }) {
+  const searchPeople = useMentionSearch(channelId);
+  const { accountId } = useContext(PeopleContext)!;
   /** What is looked for, and the button that asked for it. */
   const [finding, setFinding] = useState<{
     what: "object" | "person";
@@ -197,12 +227,12 @@ export function MessageField({
           isGrowing
           value={written.text}
           onText={(text) => written.write(text, ref.current!.selectionEnd)}
-          search={async (name) =>
+          search={async (name, recent) =>
             // Right behind a mention, where the space may be the beginning of a second name.
             written.isChosen(name, ref.current!.selectionEnd)
               ? []
               : // The server finds them, there may be thousands.
-                chat.api.mentionable(channelId, name)
+                searchPeople(name, recent)
           }
           writeMention={written.mention}
           onKeyDown={(event) => {
@@ -274,9 +304,14 @@ export function MessageField({
             yet: "Hier gibt es noch niemanden zum Erwähnen.",
           }}
           find={async (text) =>
-            (await chat.api.mentionable(channelId, text)).map(personLook)
+            (await searchPeople(text, text ? [] : recentPeople(accountId))).map(
+              personLook,
+            )
           }
-          onPick={(person) => insert(written.mention(person))}
+          onPick={(person) => {
+            rememberPerson(accountId, person.id);
+            insert(written.mention(person));
+          }}
           anchor={anchor}
           onClose={close}
         />

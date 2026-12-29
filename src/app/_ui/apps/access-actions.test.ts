@@ -22,6 +22,7 @@ import {
 } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
 import { getBase, type Base } from "@/lib/bases";
+import { checkPeople } from "@/lib/people";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
@@ -39,6 +40,7 @@ import {
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/auth/access", () => ({ getSessionActor: vi.fn() }));
+vi.mock("@/lib/people", () => ({ checkPeople: vi.fn() }));
 vi.mock("@/lib/bases", () => ({ getBase: vi.fn() }));
 vi.mock("@/lib/invitations", () => ({ INVITATION_DAYS: 7 }));
 vi.mock("@/lib/apps", () => ({
@@ -127,7 +129,10 @@ describe("giving access to an app", () => {
     expect(await give(" lager ")).toMatchObject({
       tone: "info",
       message: "Die Gruppe „Lager“ hat jetzt Zugang.",
-      list: { isPublished: false, groups: ["Lager", "Doppelt", "doppelt"] },
+      list: {
+        isPublished: false,
+        groups: [{ name: "Lager" }, { name: "Doppelt" }, { name: "doppelt" }],
+      },
     });
     expect(giveAppAccess).toHaveBeenCalledWith(
       { accountId: "a" },
@@ -137,6 +142,54 @@ describe("giving access to an app", () => {
     );
     expect(prepareAppGuest).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("takes a group that was chosen even if another has its name", async () => {
+    vi.mocked(giveAppAccess).mockResolvedValue({
+      status: "granted",
+      grant: grantOf({
+        kind: "group",
+        id: id(7),
+        name: "doppelt",
+        memberCount: 1,
+      }),
+    });
+    expect((await give(`group:${id(7)}`)).tone).toBe("info");
+    expect(vi.mocked(giveAppAccess).mock.calls[0]![3].holder).toEqual({
+      groupId: id(7),
+    });
+    expect(await give(`group:${id(9)}`)).toMatchObject({
+      tone: "error",
+      message: expect.stringContaining("nicht mehr hinzufügen"),
+    });
+  });
+
+  it("takes a person only if a search finds them there", async () => {
+    vi.mocked(giveAppAccess).mockResolvedValue({
+      status: "granted",
+      grant: grantOf({
+        ...{ kind: "account", id: id(4), name: "Anna" },
+        ...{ email: "anna@example.test", external: false },
+      }),
+    });
+    vi.mocked(checkPeople).mockResolvedValueOnce([]);
+    expect(await give(id(4))).toMatchObject({
+      tone: "error",
+      message: expect.stringContaining("nicht mehr hinzufügen"),
+    });
+    expect(giveAppAccess).not.toHaveBeenCalled();
+    vi.mocked(checkPeople).mockResolvedValueOnce([
+      { id: id(4), name: "Anna", email: null, groups: [], external: false },
+    ]);
+    expect((await give(id(4))).message).toBe("Anna hat jetzt Zugang.");
+    expect(checkPeople).toHaveBeenLastCalledWith(
+      { accountId: "a" },
+      { kind: "app_access", baseId: app.baseId, appId: app.appId },
+      [id(4)],
+    );
+    expect(vi.mocked(giveAppAccess).mock.calls[0]![3].holder).toEqual({
+      accountId: id(4),
+    });
   });
 
   it("invites an unknown address, and says when no mail was sent", async () => {

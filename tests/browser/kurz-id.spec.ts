@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { psql } from "../integration/stack";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, sql, test } from "./fixtures";
 
 const sizes = [
   { name: "on a computer", viewport: { width: 1280, height: 800 } },
@@ -85,7 +85,7 @@ for (const { name, viewport } of sizes) {
     ).toBeVisible();
     await list.close();
 
-    await page.goto(member.project.path);
+    await goTo(page, member.project.path);
     await expect(copyButton(page, renamed)).toHaveCount(0);
     await hydrated(
       page.getByRole("main").getByRole("link", { name: "Wartung" }),

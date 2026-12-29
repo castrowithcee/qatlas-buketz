@@ -9,10 +9,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { SEARCH_KINDS, type SearchKind } from "@/lib/search/kinds";
-import { searchGroups, type SearchState } from "./address";
+import { finderOf, WithPeople } from "../people-test";
+import { searchGroups, type SearchCounts, type SearchState } from "./address";
 import type { ShownHit } from "./hit";
+import { shownPerson, type AnyHit } from "./shown-person";
 import type { HitPage } from "./search-results";
-import { SearchView, type SearchCounts } from "./search-view";
+import { SearchView } from "./search-view";
 import { TYPING_MS } from "./use-search-address";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -29,6 +31,7 @@ vi.mock("next/link", () => ({
       href={href}
       className={className}
       data-hit={(rest as { "data-hit"?: string })["data-hit"]}
+      data-place={(rest as { "data-place"?: string })["data-place"]}
       onFocus={rest.onFocus}
       onClick={(event) => {
         event.preventDefault();
@@ -79,17 +82,20 @@ const hit = (title: string, kind: SearchKind = "task"): ShownHit => ({
   person: null,
   deletion: null,
 });
-const groups = searchGroups({
-  workspaces: [{ id: "w", name: "Werk" }],
-  places: [],
-  shared: false,
-  agents: [],
-  people: [
-    { id: "a", name: "Anna" },
-    { id: "b", name: "Bert" },
-  ],
-  labels: [{ id: "l", name: "Shop", active: true, workspaceId: "w" }],
-});
+const groups = searchGroups(
+  {
+    workspaces: [{ id: "w", name: "Werk" }],
+    places: [],
+    shared: false,
+    agents: [],
+    labels: [{ id: "l", name: "Shop", active: true, workspaceId: "w" }],
+  },
+  [{ id: "a", name: "Anna" }],
+);
+const find = finderOf([
+  { id: "a", name: "Anna" },
+  { id: "b", name: "Bert" },
+]);
 const nothing: SearchState = {
   text: "",
   tab: null,
@@ -100,39 +106,45 @@ const nothing: SearchState = {
 const load = vi.fn<(query: string, after: string) => Promise<HitPage | null>>();
 function show(
   loaded: Partial<SearchState>,
-  hits: ShownHit[],
+  hits: AnyHit[],
   {
     next = null,
     count = hits.length,
-  }: { next?: string | null; count?: number } = {},
+    people = 0,
+  }: { next?: string | null; count?: number; people?: number } = {},
 ) {
   const view = (state: Partial<SearchState>, first: HitPage, tasks: number) => (
-    <SearchView
-      path="/suche"
-      loaded={{ ...nothing, ...state }}
-      groups={groups}
-      first={first}
-      counts={
-        Object.fromEntries(
-          SEARCH_KINDS.map((kind) => [
-            kind,
-            { count: kind === "task" ? tasks : 0, more: tasks > 1000 },
-          ]),
-        ) as SearchCounts
-      }
-      notes={[]}
-      load={load}
-      today="2026-12-23"
-      trashActions={{
-        restore: vi.fn(),
-        takeBack: vi.fn(),
-        preview: vi.fn(),
-        targets: vi.fn(),
-      }}
-    />
+    <WithPeople find={find}>
+      <SearchView
+        path="/suche"
+        loaded={{ ...nothing, ...state }}
+        groups={groups}
+        first={first}
+        counts={
+          {
+            ...Object.fromEntries(
+              SEARCH_KINDS.map((kind) => [
+                kind,
+                { count: kind === "task" ? tasks : 0, more: tasks > 1000 },
+              ]),
+            ),
+            people: { count: people, more: false },
+          } as SearchCounts
+        }
+        notes={[]}
+        load={load}
+        today="2026-12-23"
+        trashActions={{
+          restore: vi.fn(),
+          takeBack: vi.fn(),
+          preview: vi.fn(),
+          targets: vi.fn(),
+        }}
+      />
+    </WithPeople>
   );
   const { rerender } = render(view(loaded, { items: hits, next }, count));
-  return (state: Partial<SearchState>, items: ShownHit[]) =>
+  return (state: Partial<SearchState>, items: AnyHit[]) =>
     rerender(view(state, { items, next: null }, items.length));
 }
 const field = () =>
@@ -268,7 +280,7 @@ it("announces the number of hits, as far as they are counted", () => {
   expect(status()).toBe("Nichts gefunden");
 });
 
-it("chooses kinds and filters and takes them back", () => {
+it("chooses kinds and filters and takes them back", async () => {
   show({ text: "wein", tab: "aufgaben", filters: { person: ["a"] } }, [
     hit("Eins"),
   ]);
@@ -280,6 +292,10 @@ it("chooses kinds and filters and takes them back", () => {
   ).toBe("true");
   fireEvent.click(tabs.getByRole("button", { name: "Alles 1" }));
   fireEvent.click(screen.getByRole("button", { name: "Person: Anna" }));
+  const menu = document.querySelector('[popover][aria-label="Person"]')!;
+  const toggle = Object.assign(new Event("toggle"), { newState: "open" });
+  fireEvent(menu, toggle);
+  await wait();
   fireEvent.click(
     screen.getByRole("menuitemcheckbox", { name: "Bert", hidden: true }),
   );
@@ -314,4 +330,62 @@ it("offers the trash and fewer filters when nothing is found", () => {
   expect(screen.getByText("Der Papierkorb ist leer")).toBeTruthy();
   arrive({}, []);
   expect(screen.getByText("Noch nichts da")).toBeTruthy();
+});
+
+const person = (
+  name: string,
+  more: Partial<Parameters<typeof shownPerson>[0]> = {},
+) =>
+  shownPerson({
+    id: name,
+    name,
+    email: null,
+    external: false,
+    groups: [{ id: "g", name: "Verkauf" }],
+    role: "Mitglied",
+    places: [{ id: "p1", kind: "project", name: "Umzug", archived: false }],
+    placeCount: 1,
+    workspace: { id: "w", name: "Werk" },
+    managed: false,
+    ...more,
+  });
+it("shows people with what is known of them, and leads to the common places", () => {
+  show(
+    { text: "anna", tab: "personen" },
+    [
+      person("Anna Alt", { placeCount: 4 }),
+      person("Anna Neu", { managed: true }),
+      person("Anna Weg", { places: [], placeCount: 0 }),
+    ],
+    { count: 0, people: 3 },
+  );
+  expect(screen.getByRole("button", { name: "Personen 3" })).toBeTruthy();
+  expect(status()).toBe("3 Treffer");
+  const [old, managed, away] = within(
+    screen.getByRole("list", { name: "Treffer" }),
+  ).getAllByRole("listitem");
+  expect(old!.textContent).toContain("Mitglied");
+  expect(old!.textContent).toContain("Verkauf");
+  expect(old!.textContent).toContain("Umzug und 3 weitere");
+  const links = (row: HTMLElement) =>
+    within(row)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+  expect(links(old!)).toEqual(["/workspaces/w/projekte/p1"]);
+  expect(links(managed!)).toEqual([
+    "/workspaces/w/mitglieder?suche=Anna+Neu",
+    "/workspaces/w/projekte/p1",
+  ]);
+  expect(links(away!)).toEqual(["/suche?q=Anna+Weg&art=personen"]);
+});
+
+it("reaches people with the arrows, and Enter opens the first common place", () => {
+  show({ text: "a" }, [person("Anna"), hit("Eins")], { people: 1 });
+  field().focus();
+  key("ArrowDown");
+  expect(document.activeElement!.textContent).toBe("Person: Anna");
+  key("Enter");
+  expect(opened).toHaveBeenCalledWith("/workspaces/w/projekte/p1");
+  key("ArrowDown");
+  expect(document.activeElement!.textContent).toBe("Aufgabe: Eins");
 });

@@ -6,7 +6,7 @@ import { changeView, createView, removeView } from "@/lib/views";
 import { PRESENTATIONS } from "@/lib/views/rules";
 import { readProject } from "../project";
 import { sessionActor } from "./data";
-import { loadViewSource } from "./list-data";
+import { loadViewSource, withPeopleOf } from "./list-data";
 import { readView } from "./view-options";
 
 export async function savedViewAction(
@@ -25,7 +25,10 @@ export async function savedViewAction(
           project &&
           (await loadViewSource(actor, project.workspaceId, projectId));
         if (!loaded) return null;
-        const options = readView(query, loaded.source);
+        const options = readView(
+          query,
+          await withPeopleOf(actor, loaded.source, [query]),
+        );
         delete options.view;
         delete options.presentation;
         return options;

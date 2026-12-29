@@ -85,6 +85,7 @@ const status = (id: string, name: string, active = true) => ({
 const source: ProjectSource = {
   me: "me",
   statuses: [status("s1", "Im Plan"), status("s2", "Alt", false)],
+  peopleScope: { kind: "search_filter" },
   people: [],
   groups: [],
   fields: [],

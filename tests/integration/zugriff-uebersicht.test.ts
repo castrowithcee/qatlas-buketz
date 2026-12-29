@@ -109,7 +109,7 @@ async function totals(who: Actor) {
   return result.totals;
 }
 async function counts(who: Actor) {
-  const result = await getMemberAccessCounts(who, ws.own);
+  const result = await getMemberAccessCounts(who, ws.own, Object.values(ids));
   if (result.status !== "ok") throw new Error(result.status);
   return Object.fromEntries(result.counts);
 }
@@ -799,7 +799,7 @@ describe("the permission", () => {
     externals: (who) => listAccessExternals(who, ws.own, at),
     links: (who) => listAccessLinks(who, ws.own, at),
     totals: (who) => getAccessTotals(who, ws.own),
-    counts: (who) => getMemberAccessCounts(who, ws.own),
+    counts: (who) => getMemberAccessCounts(who, ws.own, [ids.direct]),
   };
 
   it("is that to manage members, with a second factor", async () => {
@@ -848,7 +848,7 @@ ROLLBACK;`,
       `read_access_places('${ws.own}', NULL, NULL, 5, ${none})`,
       `read_access_to_place('${ws.own}', '${place.project}', 5, ${none})`,
       `read_access_links('${ws.own}', NULL, 5, NULL, NULL)`,
-      `read_access_counts('${ws.own}')`,
+      `read_access_counts('${ws.own}', ARRAY['${ids.direct}']::uuid[])`,
     ];
     for (const call of calls) {
       expect(as("owner", `SELECT app.${call}`), call).not.toContain("ERROR");
@@ -1056,18 +1056,22 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
       const single = await measured(() => list(1));
       expect(await measured(() => list(100))).toBe(single);
     }
-    let counted: Awaited<ReturnType<typeof getMemberAccessCounts>> | undefined;
-    await measured(async () => {
-      counted = await getMemberAccessCounts(who, ws.large);
-    });
-    if (counted?.status !== "ok") throw new Error("no counts");
-    expect(counted.counts.size).toBe(MANY + 1);
     const listed = await listAccessPeople(who, ws.large, {
       limit: 100,
       after: null,
     });
     if (listed.status !== "ok") throw new Error(listed.status);
     expect(listed.total).toBe(MANY + 1);
+    const shown = listed.items.map(({ id }) => id);
+    let counted: Awaited<ReturnType<typeof getMemberAccessCounts>> | undefined;
+    await measured(async () => {
+      counted = await getMemberAccessCounts(who, ws.large, [
+        ...shown,
+        ids.outsider,
+      ]);
+    });
+    if (counted?.status !== "ok") throw new Error("no counts");
+    expect([...counted.counts.keys()].sort()).toEqual(shown.sort());
     // The own one is among those of the group.
     expect(listed.items.at(-1)!.placeCount).toBe(MANY / 10);
     expect(first).toMatchObject({ total: MANY, hiddenPlaces: 0 });

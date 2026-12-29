@@ -15,7 +15,8 @@ import {
 } from "react-aria-components";
 import { Icon } from "./icons";
 import { menuHeading, menuItem } from "./menu";
-import { OptionLook, SEARCH_CLASS, type Option } from "./option";
+import { OptionLook, SEARCH_CLASS, type Lookup, type Option } from "./option";
+import { LookupMessage } from "./people-search";
 
 /** From here on only what is seen is drawn. */
 const LONG_FROM = 50;
@@ -35,6 +36,7 @@ export function OptionList({
   chosen,
   multiple,
   query,
+  lookup,
   onQuery,
   onPick,
 }: {
@@ -46,6 +48,8 @@ export function OptionList({
   multiple: boolean;
   /** Null: no search. */
   query: string | null;
+  /** The entries come from elsewhere. */
+  lookup?: Lookup;
   onQuery: (query: string) => void;
   onPick: (id: string) => void;
 }) {
@@ -80,12 +84,14 @@ export function OptionList({
       escapeKeyBehavior="none"
       selectionMode={multiple ? "multiple" : "single"}
       selectedKeys={chosen.map(keyOf)}
-      renderEmptyState={() => (
-        <span className="text-muted min-h-target flex items-center px-[0.5625rem] text-sm">
-          {options.length === 0 ? "Keine Einträge" : "Nichts gefunden"}
-        </span>
-      )}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+      renderEmptyState={() =>
+        lookup ? null : (
+          <span className="text-muted min-h-target flex items-center px-[0.5625rem] text-sm">
+            {options.length === 0 ? "Keine Einträge" : "Nichts gefunden"}
+          </span>
+        )
+      }
+      className={`min-h-0 overflow-y-auto overscroll-contain outline-none ${lookup ? "" : "flex-1"}`}
     >
       {runs.flatMap((run, at) =>
         run[0]!.group === undefined
@@ -99,7 +105,16 @@ export function OptionList({
       )}
     </ListBox>
   );
-  const body = isLong(options) ? (
+  // One that grows while it is scrolled must not be drawn anew in another way.
+  const body = lookup ? (
+    <div
+      aria-busy={lookup.isPending}
+      className="flex min-h-0 flex-1 flex-col transition-opacity aria-busy:opacity-60 aria-busy:delay-300"
+    >
+      {list}
+      <LookupMessage message={lookup.message} />
+    </div>
+  ) : isLong(options) ? (
     <Virtualizer layout={ListLayout} layoutOptions={LAYOUT}>
       {list}
     </Virtualizer>

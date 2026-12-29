@@ -216,7 +216,8 @@ export function handOverProjects(
 export type HandoverCandidate = {
   accountId: string;
   name: string;
-  email: string;
+  /** Null for one who was not named by it. */
+  email: string | null;
   /** Guest of the workspace. Display only. */
   external: boolean;
   /** Whether they may create such places of the team, which one of the managers has to when the actor may not. */
@@ -229,16 +230,20 @@ export type FindHandoverCandidateResult =
         "not_found" | "forbidden" | "invalid_email" | "not_workspace_member";
     };
 
-/** The member of the workspace with an address, as in src/lib/places nobody searches by name. */
+/**
+ * The member of the workspace with an address, or behind an id that a search has found. One from outside is checked first,
+ * see checkPeople.
+ */
 export function findHandoverCandidate(
   actor: Actor,
   workspaceId: string,
-  rawEmail: string,
+  who: string | { accountId: string },
   /** What is to be handed over. */
   kind: HandoverKind = "project",
 ): Promise<FindHandoverCandidateResult> {
   if (!UUID.test(workspaceId)) return Promise.resolve({ status: "not_found" });
-  const email = normalizeEmail(rawEmail);
+  const accountId = typeof who === "string" ? null : who.accountId;
+  const email = typeof who === "string" ? normalizeEmail(who) : null;
   return withActingAccount<FindHandoverCandidateResult>(
     actor,
     async (client) => {
@@ -257,14 +262,14 @@ export function findHandoverCandidate(
       ) {
         return { status: "forbidden" };
       }
-      if (!email) return { status: "invalid_email" };
+      if (!email && !accountId) return { status: "invalid_email" };
       const { rows } = await client.query<HandoverCandidate>(
-        `SELECT u.id AS "accountId", u.name, u.email, ${EXTERNAL_SQL} AS external,
+        `SELECT u.id AS "accountId", u.name, $2::text AS email, ${EXTERNAL_SQL} AS external,
                 app.role_has_permission(wm.role_id, $3) AS "mayCreate"
            FROM workspace_member wm JOIN auth_user u ON u.id = wm.user_id
-          WHERE wm.workspace_id = $1 AND u.email = $2
+          WHERE wm.workspace_id = $1 AND (u.email = $2 OR u.id = $4::uuid)
             AND u.locked_at IS NULL AND u.deleted_at IS NULL`,
-        [workspaceId, email, CREATION_RIGHTS[kind]],
+        [workspaceId, email, CREATION_RIGHTS[kind], accountId],
       );
       return rows[0]
         ? { status: "ok", candidate: rows[0] }

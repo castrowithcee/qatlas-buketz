@@ -37,6 +37,7 @@ const choices: RuleChoices = {
   ],
   projects: [{ id: "p", name: "Lager" }],
   people: [{ id: "a", name: "Anna" }],
+  peopleScope: { kind: "viewers", at: { placeIds: ["b"] } },
   webhooks: [{ id: "w", name: "https://example.org/hook" }],
   taken: { used: "r" },
 };

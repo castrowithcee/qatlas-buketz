@@ -1,7 +1,7 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import {
   changeBaseLockAction,
-  loadBaseEditorsAction,
+  loadBaseEditorGroupsAction,
   setBaseLockAction,
 } from "@/app/_ui/base-lock-actions";
 import { baseLockOf } from "@/app/_ui/base-locked";
@@ -86,7 +86,8 @@ export default async function BaseLayout({
         mayEdit={mayEdit}
         mayRestrict={canManage}
         change={changeBaseLockAction.bind(null, baseId)}
-        load={loadBaseEditorsAction.bind(null, baseId)}
+        editors={{ kind: "base_editors", baseId }}
+        loadGroups={loadBaseEditorGroupsAction.bind(null, baseId)}
       >
         <PlacePage
           header={

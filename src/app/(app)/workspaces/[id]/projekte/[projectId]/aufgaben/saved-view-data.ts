@@ -8,10 +8,11 @@ import {
   type SavedView,
   type ViewCursor,
 } from "@/lib/views";
+import { withPeopleOf } from "./list-data";
 import {
   filterGroups,
+  readView,
   savedViewHref,
-  type ViewOptions,
   type ViewSource,
 } from "./view-options";
 
@@ -30,16 +31,22 @@ async function allViews(actor: Actor, projectId: string) {
 /**
  * The saved views of a task page and the display it shows: the presentation of the address, else
  * that of the open view. A view the actor does not see, or that is gone, is dropped from the
- * options, without telling which of the two it is.
+ * options, without telling which of the two it is. The source comes back with everybody by whom these filter.
  */
 export async function loadSavedViews(
   actor: Actor,
   workspaceId: string,
   projectId: string,
-  source: ViewSource,
-  asked: ViewOptions,
+  offered: ViewSource,
+  query: URLSearchParams,
 ) {
-  const items: SavedViewItem[] = (await allViews(actor, projectId)).map(
+  const views = await allViews(actor, projectId);
+  const source = await withPeopleOf(actor, offered, [
+    query,
+    ...views.map(({ options }) => options.filters),
+  ]);
+  const asked = readView(query, source);
+  const items: SavedViewItem[] = views.map(
     ({ id, name, shared, canChange, version, presentation, ...view }) => {
       const { options, ignored } = resolveOptions(view.options, source);
       return {
@@ -60,6 +67,7 @@ export async function loadSavedViews(
   );
   const open = items.find(({ id }) => id === asked.view);
   return {
+    source,
     items,
     options: {
       ...asked,

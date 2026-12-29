@@ -13,15 +13,18 @@ import {
   listPlaceGroups,
   removePlaceGroup,
 } from "@/lib/groups";
+import { checkPeople } from "@/lib/people";
 import type { PlaceKind } from "@/lib/permissions";
 import {
   addPlaceMember,
   changePlaceMemberRole,
   findAddCandidate,
-  listPlaceMembers,
+  getOwnPlaceRole,
   removePlaceMember,
+  type FindCandidateResult,
   type PlaceRole,
 } from "@/lib/places";
+import { readHolder } from "./holder-choice";
 
 // Who has access to a place, people and groups. The hidden inputs name the place and
 // the holder of a role, and the operations treat an id of another kind as unknown.
@@ -33,6 +36,10 @@ const MESSAGES = {
     "Diese Rolle umfasst Rechte, die du hier selbst nicht hast. Wähle eine andere Rolle oder bitte einen Owner darum.",
   invalid_email:
     "Es gibt keine Gruppe mit diesem Namen, die du hinzufügen kannst. Eine Person gibst du mit ihrer E-Mail-Adresse an.",
+  unknown_group_choice:
+    "Diese Gruppe lässt sich hier nicht mehr hinzufügen. Lade die Seite neu und prüfe den Stand.",
+  unknown_choice:
+    "Diese Person lässt sich hier nicht mehr hinzufügen. Lade die Seite neu und prüfe den Stand.",
   ambiguous_group:
     "Mehrere Gruppen heißen so. Gib der gemeinten zuerst einen eigenen Namen.",
   not_workspace_member:
@@ -97,7 +104,10 @@ export type AddAccessState = {
 const people = (count: number) =>
   count === 1 ? "1 Person erhält" : `${count} Personen erhalten`;
 
-/** Finds a group by its name or a person by the address, and says who gets access. */
+/**
+ * Finds the group or person that was chosen, or a group by its name and a person by the address, and says who gets
+ * access.
+ */
 async function findCandidate(
   who: Actor,
   { kind, id }: Place,
@@ -107,12 +117,15 @@ async function findCandidate(
     notice: { tone: "error", message },
     entered,
   });
-  const name = entered.trim().toLowerCase();
+  const chosen = readHolder(entered);
+  if (chosen.kind === "user") return personCandidate(who, { kind, id }, chosen);
   // A personal area takes people only.
   const candidates =
     kind === "personal" ? [] : await listGroupCandidates(kind, who, id);
-  const [group, another] = (candidates ?? []).filter(
-    (candidate) => candidate.name.toLowerCase() === name,
+  const [group, another] = (candidates ?? []).filter((candidate) =>
+    chosen.kind === "group"
+      ? candidate.id === chosen.id
+      : candidate.name.toLowerCase() === chosen.text.toLowerCase(),
   );
   // Names are not unique, and the wrong group must not get access.
   if (another) return refused(MESSAGES.ambiguous_group);
@@ -137,6 +150,7 @@ async function findCandidate(
       },
     };
   }
+  if (chosen.kind === "group") return refused(MESSAGES.unknown_group_choice);
   const found = await findAddCandidate(kind, who, id, entered);
   if (found.status !== "ok") {
     return refused(
@@ -145,21 +159,57 @@ async function findCandidate(
         : MESSAGES[found.status],
     );
   }
-  const { candidate, roles } = found;
-  return {
-    candidate: {
-      kind: "user",
-      id: candidate.userId,
-      message:
-        `${candidate.name} <${candidate.email}> erhält Zugriff.` +
-        (candidate.external
-          ? " Achtung: Das Konto ist ein Gast und damit extern."
-          : ""),
-      roles,
-      roleId: candidate.defaultRoleId,
-    },
-  };
+  return confirming(
+    found,
+    `${found.candidate.name} <${found.candidate.email}>`,
+  );
 }
+
+/** Somebody whom a search found, with what tells them apart from others of the same name. */
+async function personCandidate(
+  who: Actor,
+  { kind, id }: Place,
+  chosen: { id: string },
+): Promise<AddAccessState> {
+  const scope = { kind: "place_access" as const, placeId: id };
+  const [person] = await checkPeople(who, scope, [chosen.id]);
+  const found =
+    person && (await findAddCandidate(kind, who, id, { accountId: person.id }));
+  if (found?.status !== "ok") {
+    return {
+      notice: {
+        tone: "error",
+        message: MESSAGES[found?.status ?? "unknown_choice"],
+      },
+    };
+  }
+  const groups = person!.groups.map(({ name }) => name).join(", ");
+  return confirming(
+    found,
+    [
+      person!.name,
+      ...(person!.email ? [`<${person!.email}>`] : []),
+      ...(groups ? [`(${groups})`] : []),
+    ].join(" "),
+  );
+}
+
+const confirming = (
+  { candidate, roles }: Extract<FindCandidateResult, { status: "ok" }>,
+  name: string,
+): AddAccessState => ({
+  candidate: {
+    kind: "user",
+    id: candidate.userId,
+    message:
+      `${name} erhält Zugriff.` +
+      (candidate.external
+        ? " Achtung: Das Konto ist ein Gast und damit extern."
+        : ""),
+    roles,
+    roleId: candidate.defaultRoleId,
+  },
+});
 
 /** Two steps: with `who` it shows who would get access and writes nothing, with a role it gives it. */
 export async function addAccessAction(
@@ -206,12 +256,8 @@ async function ownRole(who: Actor, place: Place, { kind, id }: Holder) {
       list.status === "ok" && list.groups.find((entry) => entry.id === id);
     return group ? { roleId: group.roleId, version: group.version } : null;
   }
-  const list = await listPlaceMembers(place.kind, who, place.id);
-  const member =
-    list.status === "ok" && list.members.find((entry) => entry.userId === id);
-  return member && member.ownRoleId !== null
-    ? { roleId: member.ownRoleId, version: null }
-    : null;
+  const roleId = await getOwnPlaceRole(place.kind, who, place.id, id);
+  return roleId === null ? null : { roleId, version: null };
 }
 
 export type RoleAnswer =

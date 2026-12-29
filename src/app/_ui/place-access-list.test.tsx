@@ -14,6 +14,7 @@ import {
   removeAccessAction,
   saveRoleAction,
 } from "./place-access-actions";
+import { finderOf, pickPerson, WithPeople } from "./people-test";
 import { AccessList, AddAccess } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { dropUnsent } from "./use-save";
@@ -47,7 +48,7 @@ const member = (
 ): PlaceMember => ({
   userId,
   name: userId,
-  email: "",
+  email: null,
   roleId: ownRoleId ?? "editor",
   roleName: nameOf(ownRoleId ?? "editor"),
   ownRoleId,
@@ -196,10 +197,16 @@ describe("the list of who has access", () => {
   });
 });
 
-describe("adding through one input", () => {
+describe("adding a person or group", () => {
   const adding = vi.mocked(addAccessAction);
-  const input = () =>
-    screen.getByLabelText<HTMLInputElement>("Person oder Gruppe hinzufügen");
+  const show = (groups: { id: string; name: string }[]) =>
+    render(
+      <WithPeople find={finderOf([{ id: "anna", name: "Anna" }])}>
+        <AddAccess place={place} groups={groups} />
+      </WithPeople>,
+    );
+  const add = () =>
+    screen.getByRole("button", { name: "Person oder Gruppe hinzufügen" });
 
   it("shows who gets access before it gives it, and keeps the role after a refusal", async () => {
     const candidate = {
@@ -218,12 +225,11 @@ describe("adding through one input", () => {
       .mockResolvedValueOnce({
         notice: { tone: "info", message: "Gruppe hinzugefügt." },
       });
-    render(<AddAccess place={place} groups={["Team"]} />);
-    fireEvent.change(input(), { target: { value: "Team" } });
-    await press("Hinzufügen");
+    show([{ id: "g", name: "Team" }]);
+    await pickPerson(add(), "Team");
     expect(Object.fromEntries(adding.mock.calls[0]![1])).toEqual({
       projectId: "p",
-      who: "Team",
+      who: "group:g",
     });
     expect(screen.getByText(/davon 1 extern/)).toBeTruthy();
     const select = () => selectOf(screen.getByLabelText("Rolle"));
@@ -241,15 +247,31 @@ describe("adding through one input", () => {
     expect(screen.getByText("Gruppe hinzugefügt.")).toBeTruthy();
   });
 
-  it("keeps what was not found", async () => {
-    adding.mockResolvedValue({
+  it("asks for a person by the id, and for an unknown address as it is", async () => {
+    adding.mockReset().mockResolvedValue({
       notice: { tone: "error", message: "Kein Mitglied." },
       entered: "a@example.org",
     });
-    render(<AddAccess place={place} groups={[]} />);
-    fireEvent.change(input(), { target: { value: "a@example.org" } });
+    show([]);
+    await pickPerson(add(), "Anna", "ann");
+    await pickPerson(add(), "a@example.org", "a@example.org");
+    expect(adding.mock.calls.map(([, form]) => form.get("who"))).toEqual([
+      "anna",
+      "a@example.org",
+    ]);
+    expect(screen.getByRole("alert").textContent).toBe("Kein Mitglied.");
+  });
+
+  it("is a field for an address without a script", async () => {
+    adding.mockReset().mockResolvedValue({
+      notice: { tone: "error", message: "Kein Mitglied." },
+      entered: "a@example.org",
+    });
+    show([]);
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    fireEvent.change(input, { target: { value: "a@example.org" } });
     await press("Hinzufügen");
-    expect(input().value).toBe("a@example.org");
+    expect(input.value).toBe("a@example.org");
   });
 });
 

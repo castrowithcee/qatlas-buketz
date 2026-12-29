@@ -48,6 +48,56 @@ test("finds and opens a task with Strg+K alone", async ({ page, member }) => {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 
+test("finds a person with Strg+K alone and opens the common project", async ({
+  page,
+  member,
+  colleague,
+}) => {
+  await member.signIn();
+  await page.goto("/suche");
+  await hydrated(field(page));
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Suchen", exact: true });
+  await expect(
+    dialog.getByRole("combobox", { name: "Alles durchsuchen" }),
+  ).toBeFocused();
+  // Four letters are enough, and nothing else is called that.
+  await page.keyboard.type(colleague.name.slice(0, 4));
+  const option = dialog.getByRole("option").first();
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await expect(option).toContainText(colleague.name);
+  await expect(option).toContainText("Mitglied");
+  await expect(option).toContainText(member.project.name);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(member.project.path));
+});
+
+test("filters by a person who is searched for", async ({
+  page,
+  member,
+  colleague,
+}) => {
+  await member.signIn();
+  await page.goto("/suche");
+  const filter = page
+    .getByRole("group", { name: "Filter" })
+    .getByRole("button", { name: "Person", exact: true });
+  await hydrated(filter);
+  await filter.press("Enter");
+  await expect(
+    page.getByRole("searchbox", { name: "Person durchsuchen" }),
+  ).toBeFocused();
+  await page.keyboard.type(colleague.name);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`person=${colleague.userId}`));
+  await page.keyboard.press("Escape");
+  await reload(page);
+  await expect(
+    page.getByRole("button", { name: `Person: ${colleague.name}` }),
+  ).toBeVisible();
+});
+
 test("keeps term and filter through opening, going back and reloading", async ({
   page,
   member,
@@ -205,6 +255,35 @@ test.describe("on a phone", () => {
       document.documentElement.style.fontSize = "";
     });
   }
+
+  test("finds a person and leads to a common place", async ({
+    page,
+    member,
+    colleague,
+  }) => {
+    await member.signIn();
+    await page.goto(member.project.path);
+    const more = page
+      .getByRole("list", { name: "Menüleiste" })
+      .getByRole("button", { name: /^Mehr/ });
+    await hydrated(more);
+    await more.tap();
+    await page
+      .getByRole("dialog", { name: "Mehr" })
+      .getByRole("link", { name: "Suchen", exact: true })
+      .tap();
+    await hydrated(field(page));
+    await field(page).fill(colleague.name);
+    await page.getByRole("button", { name: /^Personen 1$/ }).tap();
+    await expect(page).toHaveURL(/art=personen/);
+    await expect(hits(page)).toHaveText([`Person: ${colleague.name}`]);
+    await expectToFit(page);
+    await page
+      .getByRole("list", { name: "Treffer" })
+      .getByRole("link", { name: member.project.name })
+      .tap();
+    await expect(page).toHaveURL(new RegExp(member.project.path));
+  });
 
   test("reaches the search and restores a page elsewhere from the trash", async ({
     page,

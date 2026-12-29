@@ -40,11 +40,7 @@ const header = (canManage: boolean, archived: boolean, add: boolean) =>
       project={{ id: "p", name: "Dach", version: 1, archived }}
       canManage={canManage}
       canAddPages={add}
-      quickAdd={
-        add
-          ? { options: { required: [], assignees: [], priorities: [] } }
-          : null
-      }
+      quickAdd={add ? { options: { required: [], priorities: [] } } : null}
     />,
   );
 const items = () =>

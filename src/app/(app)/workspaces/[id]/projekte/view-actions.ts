@@ -11,7 +11,7 @@ import {
 } from "@/lib/views/projects";
 import { PROJECT_VIEW_PRESENTATIONS } from "@/lib/views/rules";
 import { currentActor } from "../../../own-workspaces";
-import { loadProjectSource } from "./data";
+import { loadProjectSource, withPeopleOf } from "./data";
 import { readProjectView } from "./view-options";
 
 /** Like savedViewAction for the views of the project overview. */
@@ -29,7 +29,10 @@ export async function projectViewAction(
       async readOptions(query) {
         const source = await loadProjectSource(actor, workspaceId);
         if (!source) return null;
-        const options = readProjectView(query, source);
+        const options = readProjectView(
+          query,
+          await withPeopleOf(actor, source, [query]),
+        );
         delete options.view;
         delete options.presentation;
         return options;

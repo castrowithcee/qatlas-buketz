@@ -21,6 +21,7 @@ import {
   loadProjectSource,
   openProjectView,
   projectViewItems,
+  withPeopleOf,
 } from "./data";
 import { scaleOf } from "./[projectId]/gantt/scale";
 import { fieldLinks } from "./field-links";
@@ -57,9 +58,9 @@ export default async function ProjectsPage({
   const actor = await currentActor();
   // Without membership in the workspace the page does not exist for this account.
   const data = await workspaceProjects(id);
-  const source = actor && data && (await loadProjectSource(actor, id));
-  const views = source && (await listProjectViews(actor, id));
-  if (!data || !source || !views) notFound();
+  const offered = actor && data && (await loadProjectSource(actor, id));
+  const views = offered && (await listProjectViews(actor, id));
+  if (!data || !offered || !views) notFound();
   const { canCreate } = data;
   const choice = canCreate ? await listNewPlaceGroups(actor, id) : null;
 
@@ -74,6 +75,10 @@ export default async function ProjectsPage({
   } else {
     const path = workspaceProjectsPath(id);
     const query = toSearchParams(await searchParams);
+    const source = await withPeopleOf(actor, offered, [
+      query,
+      ...views.items.map(({ options }) => options.filters),
+    ]);
     const items = projectViewItems(views.items, path, source);
     const { options, unavailable } = openProjectView(
       readProjectView(query, source),
@@ -82,7 +87,7 @@ export default async function ProjectsPage({
     const more = query.getAll(MORE_PARAM);
     const board = options.presentation === "board";
     const gantt = options.presentation === "gantt";
-    const groups = await loadProjectGroups(
+    const found = await loadProjectGroups(
       actor,
       id,
       source,
@@ -97,8 +102,9 @@ export default async function ProjectsPage({
         datedFirst: gantt,
       },
     );
-    if (!groups) notFound();
-    const list = { workspaceId: id, path, groups, source, options, more };
+    if (!found) notFound();
+    const { groups } = found;
+    const list = { workspaceId: id, path, ...found, options, more };
     let shown;
     if (board) shown = <ProjectBoard {...list} />;
     else if (gantt) {
@@ -159,7 +165,7 @@ export default async function ProjectsPage({
   return (
     <ProjectActions
       workspaceId={id}
-      statuses={source.statuses.flatMap(({ id, name, active }) =>
+      statuses={offered.statuses.flatMap(({ id, name, active }) =>
         active ? [{ id, name }] : [],
       )}
     >

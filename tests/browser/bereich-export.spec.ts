@@ -1,5 +1,6 @@
 import { buffer } from "node:stream/consumers";
 import { baseUrl } from "../integration/stack";
+import { addPerson } from "./choose-option";
 import { expect, hydrated, reload, test } from "./fixtures";
 
 test("exports the own area, and nobody invited finds it", async ({
@@ -45,10 +46,9 @@ test("exports the own area, and nobody invited finds it", async ({
   await expect(download).toBeVisible();
 
   await page.goto(`${area}/einstellungen/personen`);
-  const who = page.getByLabel("Person hinzufügen", { exact: true });
+  const who = page.getByRole("button", { name: "Person hinzufügen" });
   await hydrated(who);
-  await who.fill(colleague.email);
-  await who.press("Enter");
+  await addPerson(who, colleague.name.slice(0, 12));
   await page.getByRole("button", { name: "Zugriff bestätigen" }).press("Enter");
   await expect(page.getByText("Person hinzugefügt.")).toBeVisible();
 
