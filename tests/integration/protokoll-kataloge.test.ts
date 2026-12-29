@@ -64,7 +64,12 @@ afterAll(tearDown);
 
 describe("a catalog", () => {
   it.each([
-    ["statuses", "task_status", { category: "open" }, { isDefaultDone: false }],
+    [
+      "statuses",
+      "task_status",
+      { category: "open" },
+      { isDefaultDone: false, color: "orange" },
+    ],
     ["task-types", "task_type", {}, {}],
     ["labels", "label", { color: "red" }, {}],
     ["page-types", "page_type", {}, {}],

@@ -25,6 +25,7 @@ export type Target = {
   name: string;
   /** Of a status. */
   category?: string | null;
+  color?: string | null;
 };
 export type TargetField = Target & { type: FieldType; options: Target[] };
 /** What can be chosen in the project of the import. */

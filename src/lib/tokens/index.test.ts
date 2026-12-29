@@ -39,6 +39,7 @@ const PERSONAL = "7b1e4c80-2a9d-4c3e-9f16-5d8a0b3c6e28";
 const input = (name: string) => ({
   name,
   readOnly: false,
+  allWorkspaces: true,
   workspaceIds: [] as string[],
   projectIds: [] as string[],
   teamspaceIds: [] as string[],
@@ -196,9 +197,21 @@ describe("createApiToken", () => {
     expect(
       await tokens.createApiToken(signedIn, {
         ...input("Agent"),
+        allWorkspaces: false,
         workspaceIds: [TOKEN_ID],
       }),
     ).toEqual({ status: "invalid_scope" });
+    expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
+  });
+
+  it("creates an unrestricted token only when all workspaces are asked for", async () => {
+    respond = creating;
+    for (const [asked, status] of [
+      [{ ...input("Agent"), allWorkspaces: false }, "empty_scope"],
+      [{ ...input("Agent"), workspaceIds: [WORKSPACE] }, "mixed_scope"],
+    ] as [ReturnType<typeof input>, string][]) {
+      expect(await tokens.createApiToken(signedIn, asked)).toEqual({ status });
+    }
     expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
   });
 
@@ -213,6 +226,7 @@ describe("createApiToken", () => {
     expect(
       await tokens.createApiToken(signedIn, {
         ...asked,
+        allWorkspaces: false,
         personalIds: [PERSONAL],
       }),
     ).toEqual({ status: "invalid_scope" });

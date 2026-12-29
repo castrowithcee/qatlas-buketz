@@ -47,6 +47,8 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
       agent={{ id: "g", name: "Martina", description: "" }}
       onNotice={() => {}}
       offered={{
+        accountId: "u",
+        lastWorkspaceId: null,
         accountName: "Miriam",
         workspaces: [
           {
@@ -73,7 +75,8 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     target: { value: "Agent" },
   });
   fireEvent.click(input("checkbox", /^Nur lesen/));
-  fireEvent.click(input("checkbox", /^Workspace W/));
+  // The only workspace is preset.
+  expect(input("checkbox", /^Workspace W/).checked).toBe(true);
   fireEvent.input(input("spinbutton", /^Anfragen/), { target: { value: "0" } });
 
   vi.mocked(createApiToken).mockResolvedValue({
@@ -86,6 +89,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     expect.objectContaining({
       agentId: "g",
       readOnly: true,
+      allWorkspaces: false,
       workspaceIds: ["w"],
       limits: { requests: 0, changes: null, concurrent: null },
     }),
@@ -125,7 +129,8 @@ it("asks before it revokes a token, and offers nothing for a revoked one", async
   const token = {
     agent: { id: "g", name: "Martina" },
     prefix: "bkt_abc…",
-    scope: "Nur lesen: Workspace W",
+    scope: "Workspace W",
+    rights: "Nur lesen",
     limits: null,
     created: "1. Jan. 2026",
     used: "nie",
@@ -176,6 +181,8 @@ it("offers own projects and bases apart from those of the team", () => {
   render(
     <CreateTokenForm
       agent={{ id: "g", name: "Martina" }}
+      accountId="u"
+      lastWorkspaceId={null}
       accountName="Miriam"
       onDone={() => {}}
       workspaces={[
@@ -218,6 +225,8 @@ it("previews the name of the agent as the history will show it", () => {
   render(
     <CreateTokenForm
       agent={{ id: "g", name: "Martina" }}
+      accountId="u"
+      lastWorkspaceId={null}
       accountName="Miriam Vogt"
       workspaces={[]}
       most={{ requests: 600, changes: 6000, concurrent: 10 }}
@@ -227,6 +236,94 @@ it("previews the name of the agent as the history will show it", () => {
   expect(screen.getByText(/^Erscheint als/).textContent).toBe(
     `Erscheint als ${actorLabel({ type: "agent", tokenName: "Martina", account: { name: "Miriam Vogt" } })}`,
   );
+});
+
+const place = (id: string) => ({
+  id,
+  name: id.toUpperCase(),
+  projects: [],
+  teamspaces: [],
+  bases: [],
+  personal: [],
+});
+
+it("presets the workspace somebody comes from and keeps a choice after a refusal", async () => {
+  const open = (last: string | null, chosen: string | null = null) => {
+    cleanup();
+    sessionStorage.clear();
+    if (last) sessionStorage.setItem("buketz-last-work:u", last);
+    render(
+      <CreateTokenForm
+        agent={{ id: "g", name: "Martina" }}
+        accountId="u"
+        lastWorkspaceId={chosen}
+        accountName="Miriam"
+        workspaces={[place("a"), place("b")]}
+        most={{ requests: 600, changes: 6000, concurrent: 10 }}
+        onDone={() => {}}
+      />,
+    );
+  };
+  const boxes = () =>
+    ["A", "B"].map(
+      (name) => input("checkbox", new RegExp(`^Workspace ${name}`)).checked,
+    );
+  for (const last of [null, "/hinweise", "/workspaces/fremd/projekte"]) {
+    open(last);
+    expect(boxes(), String(last)).toEqual([false, false]);
+  }
+  open("/workspaces/b?x=1");
+  expect(boxes()).toEqual([false, true]);
+  open("/workspaces/b", "a");
+  expect(boxes()).toEqual([false, true]);
+  open("/hinweise", "fremd");
+  expect(boxes()).toEqual([false, false]);
+  open("/hinweise", "b");
+  expect(boxes()).toEqual([false, true]);
+
+  fireEvent.click(input("checkbox", /^Workspace B/));
+  vi.mocked(createApiToken).mockResolvedValue({ status: "empty_scope" });
+  await submit();
+  expect(boxes()).toEqual([false, false]);
+  const some = screen.getByRole("radio", { name: /^Einzelne/ });
+  expect(some.getAttribute("aria-invalid")).toBe("true");
+  expect(some.getAttribute("aria-describedby")).toBe("token-scope-error");
+  expect(document.getElementById("token-scope-error")!.textContent).toContain(
+    "mindestens einen",
+  );
+
+  // Behind "all" the ticked boxes do not count.
+  fireEvent.click(input("checkbox", /^Workspace A/));
+  fireEvent.click(screen.getByRole("radio", { name: /^Alle Workspaces/ }));
+  await submit();
+  expect(createApiToken).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ allWorkspaces: true, workspaceIds: [] }),
+  );
+});
+
+it("marks a token for all workspaces in the list", () => {
+  render(
+    <TokenTable
+      agents={[{ id: "g", name: "Martina", description: "" }]}
+      offered={null}
+      tokens={[
+        {
+          id: "a",
+          name: "Nachtlauf",
+          agent: { id: "g", name: "Martina" },
+          prefix: "bkt_abc…",
+          scope: null,
+          rights: "Nur lesen",
+          limits: null,
+          created: "1. Jan. 2026",
+          used: "nie",
+          revoked: null,
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText("Alle Workspaces, auch künftige").tagName).toBe("B");
 });
 
 it("creates an agent and keeps the input after a refusal", async () => {

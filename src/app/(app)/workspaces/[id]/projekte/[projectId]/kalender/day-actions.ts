@@ -57,6 +57,7 @@ export async function dayTasksAction(
       id: task.id,
       title: task.title,
       mark: statusOf(task, source).mark,
+      color: statusOf(task, source).color,
       projectId: projectId ?? projectIdOf(own!.place, task),
     })),
   };

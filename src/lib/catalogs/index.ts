@@ -33,7 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFINITIONS: Record<Catalog, { table: string; columns: string }> = {
   statuses: {
     table: "task_status",
-    columns: ', c.category, c.is_default_done AS "isDefaultDone"',
+    columns: ', c.category, c.is_default_done AS "isDefaultDone", c.color',
   },
   "task-types": { table: "task_type", columns: "" },
   labels: { table: "label", columns: ", c.color" },
@@ -50,7 +50,7 @@ export type CatalogEntry = {
   category?: StatusCategory;
   /** Statuses only: the one status of the workspace that the checkbox of a task sets. */
   isDefaultDone?: boolean;
-  /** Labels and project statuses only. */
+  /** Statuses, labels and project statuses only. */
   color?: Color;
 };
 
@@ -221,7 +221,13 @@ async function recordEntries(
 
 /** What only one catalog knows comes with it; the category of a status never changes. */
 export type NewCatalogEntry =
-  | { catalog: "statuses"; name: string; category: StatusCategory }
+  | {
+      catalog: "statuses";
+      name: string;
+      category: StatusCategory;
+      /** Left out, the database picks one for the stage. */
+      color?: Color;
+    }
   | { catalog: "labels" | "project-statuses"; name: string; color: Color }
   | { catalog: "task-types" | "page-types"; name: string };
 
@@ -238,12 +244,9 @@ export async function createCatalogEntry(
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
   const { table } = DEFINITIONS[input.catalog];
-  const own: [string, string] | null =
-    input.catalog === "statuses"
-      ? ["category", input.category]
-      : input.catalog === "labels" || input.catalog === "project-statuses"
-        ? ["color", input.color]
-        : null;
+  const own: [string, string][] = [];
+  if (input.catalog === "statuses") own.push(["category", input.category]);
+  if ("color" in input && input.color) own.push(["color", input.color]);
   return withActingAccount(actor, async (client) => {
     const denied = await clientWorkspaceAdministrationDenied(
       client,
@@ -255,10 +258,10 @@ export async function createCatalogEntry(
     await lockCatalog(client, workspaceId, table);
     const id = randomUUID();
     await client.query(
-      `INSERT INTO ${table} (id, workspace_id, name, position${own ? `, ${own[0]}` : ""})
-       SELECT $1::uuid, $2::uuid, $3::text, COALESCE(max(position), 0) + 1${own ? ", $4::text" : ""}
+      `INSERT INTO ${table} (id, workspace_id, name, position${own.map(([column]) => `, ${column}`).join("")})
+       SELECT $1::uuid, $2::uuid, $3::text, COALESCE(max(position), 0) + 1${own.map((_, i) => `, $${i + 4}::text`).join("")}
          FROM ${table} WHERE workspace_id = $2`,
-      [id, workspaceId, name, ...(own ? [own[1]] : [])],
+      [id, workspaceId, name, ...own.map(([, value]) => value)],
     );
     const entry = await selectEntry(client, workspaceId, input.catalog, id);
     await recordEntries(client, workspaceId, table, [entry!]);
@@ -275,7 +278,7 @@ export type CatalogEntryChange = {
   after?: string | null;
   /** Statuses only: takes the role over from the status that had it. */
   isDefaultDone?: true;
-  /** Labels and project statuses only. */
+  /** Statuses, labels and project statuses only. */
   color?: Color;
 };
 

@@ -151,6 +151,7 @@ export function Calendar({
                 id: task.id,
                 title: task.title,
                 mark: statusOf(task, source).mark,
+                color: statusOf(task, source).color,
                 projectId: projectIdOf(place, task),
               })),
             },

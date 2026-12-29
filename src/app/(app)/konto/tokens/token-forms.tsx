@@ -3,7 +3,8 @@
 import { useActionState } from "react";
 import type { ScopeOption } from "@/lib/tokens";
 import { Button } from "@/app/_ui/button";
-import { Check } from "@/app/_ui/choice";
+import { pathnameOf, useLastPages } from "@/app/_ui/app-return";
+import { Check, RadioRow } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { SecretOnce } from "@/app/_ui/secret-once";
@@ -29,6 +30,7 @@ const EMPTY: Record<string, string[]> = Object.fromEntries(
   [
     "name",
     "readOnly",
+    "scope",
     "workspace",
     "project",
     "teamspace",
@@ -40,17 +42,22 @@ const EMPTY: Record<string, string[]> = Object.fromEntries(
 );
 
 export type Offered = {
+  accountId: string;
   /** As the history names the account. */
   accountName: string;
   workspaces: ScopeOption[];
+  /** As this device remembers it, null when it does not. */
+  lastWorkspaceId: string | null;
   /** What the instance allows a token. */
   most: Record<keyof TokenLimits, number>;
 };
 
 export function CreateTokenForm({
   agent,
+  accountId,
   accountName,
   workspaces,
+  lastWorkspaceId,
   most,
   onDone,
 }: Offered & {
@@ -58,8 +65,23 @@ export function CreateTokenForm({
   onDone: () => void;
 }) {
   const [state, action, pending] = useActionState(createTokenAction, null);
+  // The workspace somebody comes from, else the one last chosen on this device. Neither value is
+  // trustworthy: only an offered one counts.
+  const last = useLastPages(accountId).work;
+  const opened = /^\/workspaces\/([^/]+)/.exec(pathnameOf(last ?? ""))?.[1];
+  const from =
+    workspaces.length === 1
+      ? workspaces[0]!.id
+      : [opened, lastWorkspaceId].find((id) =>
+          workspaces.some((workspace) => workspace.id === id),
+        );
   // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
-  const { shown, form } = useDraft(EMPTY, {
+  const initial: typeof EMPTY = {
+    ...EMPTY,
+    scope: workspaces.length > 0 ? ["some"] : [],
+    workspace: workspaces.filter(({ id }) => id === from).map(({ id }) => id),
+  };
+  const { shown, form } = useDraft(initial, {
     answer: state,
     unsaved: state?.entered && { ...EMPTY, ...state.entered },
     fields: (values) => values,
@@ -74,6 +96,10 @@ export function CreateTokenForm({
     value,
     defaultChecked: shown[name]!.includes(value),
   });
+  const scopeRefused = state?.invalid?.includes("scope");
+  const described = scopeRefused
+    ? { "aria-invalid": true, "aria-describedby": "token-scope-error" }
+    : {};
   if (state?.token) {
     // Only here, in the response to the creating request: the server keeps no copy, and it goes with the sheet.
     return (
@@ -117,99 +143,121 @@ export function CreateTokenForm({
           Base geht das nicht.
         </p>
       </fieldset>
-      {workspaces.length > 0 && (
-        <fieldset className="border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
-          <legend className="px-1 text-sm">Beschränken auf (optional)</legend>
-          <p className="text-muted text-sm">
-            Ohne Auswahl erreicht das Token alle deine Workspaces, Projekte,
-            Teamspaces, Bases und persönlichen Bereiche. Wählst du einzelne
-            Projekte, Teamspaces, Bases oder persönliche Bereiche, erreicht es
-            in deren Workspace nur diese. Zu einem ganzen Workspace gehört auch
-            dein persönlicher Bereich darin. Die Beschränkung lässt sich später
-            nicht ändern.
-          </p>
-          {workspaces.map((workspace) => (
-            <div key={workspace.id} className="flex flex-col">
-              <Check {...chosen("workspace", workspace.id)}>
-                <Named
-                  kind="workspace"
-                  id={workspace.id}
-                  name={`Workspace ${workspace.name}`}
-                />
-              </Check>
-              {workspace.projects.length +
-                workspace.teamspaces.length +
-                workspace.bases.length +
-                workspace.personal.length >
-                0 && (
-                <div className="flex flex-col pl-8">
-                  {workspace.projects
-                    .filter((project) => !project.personal)
-                    .map((project) => (
+      <fieldset
+        className="group/scope border-line rounded-box flex min-w-0 flex-col gap-1 border p-3"
+        aria-describedby={described["aria-describedby"]}
+      >
+        <legend className="px-1 text-sm">Gilt für</legend>
+        {workspaces.length > 0 && (
+          <RadioRow
+            {...chosen("scope", "some")}
+            {...described}
+            label="Einzelne Workspaces oder Orte"
+            detail="Nur was du hier ankreuzt."
+          />
+        )}
+        <RadioRow
+          {...chosen("scope", "all")}
+          {...described}
+          label="Alle Workspaces, auch künftige"
+          detail="Alles, was du erreichst, auch was erst später dazukommt."
+        />
+        {scopeRefused && (
+          <div id="token-scope-error">
+            <Notice tone="error">{state!.message}</Notice>
+          </div>
+        )}
+        {workspaces.length > 0 && (
+          <div className="flex flex-col gap-1 group-has-[input[value=all]:checked]/scope:hidden">
+            <p className="text-muted text-sm">
+              Wählst du einzelne Projekte, Teamspaces, Bases oder persönliche
+              Bereiche, erreicht das Token in deren Workspace nur diese. Zu
+              einem ganzen Workspace gehört auch dein persönlicher Bereich
+              darin. Die Beschränkung lässt sich später nicht ändern.
+            </p>
+            {workspaces.map((workspace) => (
+              <div key={workspace.id} className="flex flex-col">
+                <Check {...chosen("workspace", workspace.id)}>
+                  <Named
+                    kind="workspace"
+                    id={workspace.id}
+                    name={`Workspace ${workspace.name}`}
+                  />
+                </Check>
+                {workspace.projects.length +
+                  workspace.teamspaces.length +
+                  workspace.bases.length +
+                  workspace.personal.length >
+                  0 && (
+                  <div className="flex flex-col pl-8">
+                    {workspace.projects
+                      .filter((project) => !project.personal)
+                      .map((project) => (
+                        <Check
+                          key={project.id}
+                          {...chosen("project", project.id)}
+                        >
+                          <Named
+                            kind="project"
+                            id={project.id}
+                            name={`Projekt ${project.name}${archivedText(project)}`}
+                          />
+                        </Check>
+                      ))}
+                    {workspace.teamspaces.map((teamspace) => (
                       <Check
-                        key={project.id}
-                        {...chosen("project", project.id)}
+                        key={teamspace.id}
+                        {...chosen("teamspace", teamspace.id)}
                       >
                         <Named
-                          kind="project"
-                          id={project.id}
-                          name={`Projekt ${project.name}${archivedText(project)}`}
+                          kind="teamspace"
+                          id={teamspace.id}
+                          name={`Teamspace ${teamspace.name}${archivedText(teamspace)}`}
                         />
                       </Check>
                     ))}
-                  {workspace.teamspaces.map((teamspace) => (
-                    <Check
-                      key={teamspace.id}
-                      {...chosen("teamspace", teamspace.id)}
-                    >
-                      <Named
-                        kind="teamspace"
-                        id={teamspace.id}
-                        name={`Teamspace ${teamspace.name}${archivedText(teamspace)}`}
-                      />
-                    </Check>
-                  ))}
-                  {workspace.bases
-                    .filter((base) => !base.personal)
-                    .map((base) => (
-                      <Check key={base.id} {...chosen("base", base.id)}>
-                        <Named
-                          kind="base"
-                          id={base.id}
-                          name={`Base ${base.name}${archivedText(base)}`}
-                        />
+                    {workspace.bases
+                      .filter((base) => !base.personal)
+                      .map((base) => (
+                        <Check key={base.id} {...chosen("base", base.id)}>
+                          <Named
+                            kind="base"
+                            id={base.id}
+                            name={`Base ${base.name}${archivedText(base)}`}
+                          />
+                        </Check>
+                      ))}
+                    {workspace.personal.map((area) => (
+                      <Check key={area.id} {...chosen("personal", area.id)}>
+                        {area.name}
                       </Check>
                     ))}
-                  {workspace.personal.map((area) => (
-                    <Check key={area.id} {...chosen("personal", area.id)}>
-                      {area.name}
-                    </Check>
-                  ))}
-                  {workspace.projects
-                    .filter((project) => project.personal)
-                    .map((project) => (
-                      <Check
-                        key={project.id}
-                        {...chosen("project", project.id)}
-                      >
-                        Persönliches Projekt {project.name}
-                        {project.archived && " (archiviert)"}
-                      </Check>
-                    ))}
-                  {workspace.bases
-                    .filter((base) => base.personal)
-                    .map((base) => (
-                      <Check key={base.id} {...chosen("base", base.id)}>
-                        Persönliche Base {base.name}
-                        {archivedText(base)}
-                      </Check>
-                    ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </fieldset>
-      )}
+                    {workspace.projects
+                      .filter((project) => project.personal)
+                      .map((project) => (
+                        <Check
+                          key={project.id}
+                          {...chosen("project", project.id)}
+                        >
+                          Persönliches Projekt {project.name}
+                          {project.archived && " (archiviert)"}
+                        </Check>
+                      ))}
+                    {workspace.bases
+                      .filter((base) => base.personal)
+                      .map((base) => (
+                        <Check key={base.id} {...chosen("base", base.id)}>
+                          Persönliche Base {base.name}
+                          {archivedText(base)}
+                        </Check>
+                      ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </fieldset>
       <Disclosure
         summary="Grenzen enger setzen (optional)"
         summaryClass="flex text-sm"
@@ -237,7 +285,7 @@ export function CreateTokenForm({
           />
         ))}
       </Disclosure>
-      {state && (
+      {state && !scopeRefused && (
         <div id="token-error">
           <Notice tone={state.tone}>{state.message}</Notice>
         </div>

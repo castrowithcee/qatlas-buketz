@@ -282,6 +282,9 @@ describe("the content", () => {
         { id: option.off, name: "Aus", color: "gray", active: false },
       ],
     });
+    expect(
+      document.catalogs.statuses.map((entry) => entry.color),
+    ).not.toContain(undefined);
     for (const [catalog, table] of [
       ["statuses", "task_status"],
       ["task-types", "task_type"],

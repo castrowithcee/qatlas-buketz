@@ -100,6 +100,7 @@ export async function LinkSection({
         name: status.name,
         category: status.category,
         mark: statusMark(statuses, status.id, status.category),
+        color: status.color,
       },
     };
   });
