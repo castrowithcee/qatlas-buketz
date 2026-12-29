@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { isUnreadable } from "@/app/_ui/carrier";
 import { OptionPopover } from "@/app/_ui/option-popover";
@@ -11,6 +12,8 @@ import {
   choiceOptions,
   chosenAfter,
   chosenIds,
+  NEW_AGENT,
+  TOKENS_PATH,
 } from "../aufgaben/detail/value-form";
 import type { StatusEntry } from "../aufgaben/detail/value-text";
 import { timeZones } from "../aufgaben/time-zones";
@@ -59,6 +62,7 @@ function CellList({
   onIncomplete: (fill: Fill) => void;
 }) {
   const { task, control } = cell;
+  const router = useRouter();
   const value = useTaskValue(task, control, true, onIncomplete);
   const chosen = value.value[control.name] ?? [];
   const listId = useId();
@@ -67,7 +71,7 @@ function CellList({
     <OptionPopover
       id={listId}
       label={nameOf(cell)}
-      options={choiceOptions(control, statuses)}
+      options={choiceOptions(control, statuses, chosen)}
       chosen={chosenIds(control, chosen)}
       multiple={control.kind === "choices"}
       // A task that left the table leaves its list where it was.
@@ -80,6 +84,7 @@ function CellList({
         onClose(list?.contains(document.activeElement) ? "cell" : null);
       }}
       onPick={(id) => {
+        if (id === NEW_AGENT) return router.push(TOKENS_PATH);
         value.edit({ [control.name]: chosenAfter(control, chosen, id) });
         value.save();
       }}

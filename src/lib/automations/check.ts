@@ -90,7 +90,9 @@ async function readTrigger(
   if (value === undefined) return { ok: { type, field, value: null } };
   if (
     value === null &&
-    ["type", "labels", "assignee", "planned", "deadline"].includes(field)
+    ["type", "labels", "assignee", "agent", "planned", "deadline"].includes(
+      field,
+    )
   ) {
     return stored(field, { ok: null });
   }

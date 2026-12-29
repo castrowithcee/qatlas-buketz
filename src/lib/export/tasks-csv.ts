@@ -15,6 +15,7 @@ export type ExportedTask = {
   priority: string;
   labels: string[];
   assignee: string | null;
+  agent: { name: string; account: { name: string } } | null;
   planned: TaskDate | null;
   deadline: TaskDate | null;
   milestone: boolean;
@@ -51,6 +52,8 @@ const AFTER = [
   "Blockiert von außerhalb",
   "Verborgene Hauptaufgabe",
   "Verborgene Abhängigkeiten",
+  // The import enters nobody's agent.
+  "Agent",
   "Kurz-ID",
 ];
 
@@ -126,6 +129,7 @@ export function csvRow(
       task.hiddenDependencies.blockedBy
         ? String(task.hiddenDependencies.blockedBy)
         : "",
+      task.agent ? `${task.agent.name} (${task.agent.account.name})` : "",
       task.shortId,
     ],
     delimiter,

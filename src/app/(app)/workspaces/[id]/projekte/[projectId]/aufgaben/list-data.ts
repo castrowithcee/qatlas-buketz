@@ -7,6 +7,7 @@ import {
   countTaskGroups,
   getTaskView,
   listOutsidePeople,
+  listViewAgents,
   listSections,
   listTasksPage,
   type ListField,
@@ -26,6 +27,7 @@ import {
   type ViewOptions,
   type ViewSource,
 } from "./view-options";
+import { agentEntry } from "./values";
 import { quickAddOf, type QuickAddOptions } from "./values";
 
 export type ListTask = Pick<
@@ -40,6 +42,7 @@ export type ListTask = Pick<
   | "priority"
   | "labels"
   | "assignee"
+  | "agent"
   | "deadline"
   | "claim"
   | "milestone"
@@ -94,6 +97,7 @@ async function readViewSource(
   const outside = sections && (await listOutsidePeople(actor, projectId));
   if (!view || !data || !sections || !outside) return null;
   const fields = await getProjectFields(actor, projectId, "task");
+  const agents = await listViewAgents(actor, projectId);
   const source: ViewSource = {
     me: actor.accountId,
     statuses: data.catalogs.statuses,
@@ -101,6 +105,7 @@ async function readViewSource(
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
+    agents: agents.map(agentEntry),
     fields: fields.map(
       ({ fieldId, name, description, type, archived, options }) => ({
         fieldId,
@@ -119,6 +124,7 @@ async function readViewSource(
         types: source.types,
         labels: source.labels,
         people: view.people,
+        agents: source.agents,
         fields,
       })
     : null;
@@ -180,6 +186,7 @@ export const LIST_FIELDS = [
   "priority",
   "labels",
   "assignee",
+  "agent",
   "deadline",
   "claim",
   "milestone",
