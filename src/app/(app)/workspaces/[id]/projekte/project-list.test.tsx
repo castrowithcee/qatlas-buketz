@@ -113,6 +113,7 @@ const project = (over: Partial<OverviewProject> = {}): OverviewProject => ({
   description: "",
   webLinks: [],
   progress: { done: 2, total: 9 },
+  instructionsVersion: null,
   ...over,
 });
 /** Without the setting of who shares, the account does not manage the project. */

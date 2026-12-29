@@ -37,7 +37,8 @@ export type OwnPlace = {
 export type OwnAreaHead = {
   /** The time of the transaction. */
   asOf: Date;
-  workspace: { id: string; name: string };
+  /** instructions: what agents are told, empty without a text. */
+  workspace: { id: string; name: string; instructions: string };
   exportedBy: { id: string; name: string };
 };
 
@@ -54,7 +55,8 @@ export function getOwnAreaForExport(
     if (!(await clientMayExportArea(client, workspaceId))) return null;
     const { rows } = await client.query<OwnAreaHead>(
       `SELECT now() AS "asOf",
-              json_build_object('id', w.id, 'name', w.name) AS workspace,
+              json_build_object('id', w.id, 'name', w.name, 'instructions',
+                COALESCE((SELECT i.text FROM instructions i WHERE i.id = w.id), '')) AS workspace,
               json_build_object('id', u.id, 'name', u.name) AS "exportedBy"
          FROM workspace w JOIN auth_user u ON u.id = app.acting_account()
         WHERE w.id = $1`,

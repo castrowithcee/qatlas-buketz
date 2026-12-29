@@ -94,6 +94,15 @@ const ifMatchParameter = (field: "version" | "revision"): Json => ({
   schema: { type: "string" },
 });
 
+const IF_NONE_MATCH_PARAMETER: Json = {
+  name: "If-None-Match",
+  in: "header",
+  required: false,
+  description:
+    "The ETag of an earlier answer to the same request. While that is still the answer, the API sends 304 without a body.",
+  schema: { type: "string" },
+};
+
 // OpenAPI 3.1 describes raw bytes by a media type without a schema.
 const BINARY_CONTENT: Json = { "application/octet-stream": {} };
 
@@ -154,6 +163,9 @@ function responses(endpoint: Endpoint): Json {
         : {}),
     };
   }
+  if (endpoint.revalidates) {
+    result[304] = { description: "Nothing changed, see If-None-Match." };
+  }
   const described = [400, 401, 403, 404, 429, ...(endpoint.errors ?? [])];
   if (endpoint.method !== "GET" && !endpoint.storesNothing) described.push(422);
   if (endpoint.versioned) described.push(409);
@@ -173,6 +185,7 @@ function operation(endpoint: Endpoint): Json {
     ...(endpoint.method === "GET" || endpoint.storesNothing
       ? []
       : [IDEMPOTENCY_PARAMETER]),
+    ...(endpoint.revalidates ? [IF_NONE_MATCH_PARAMETER] : []),
     ...(endpoint.operationKey ? [OPERATION_PARAMETER] : []),
     ...(endpoint.versioned
       ? [

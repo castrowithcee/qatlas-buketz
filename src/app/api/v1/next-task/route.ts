@@ -24,9 +24,9 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
     );
   }
   const { fields, ...filter } = parseQuery(nextTaskQuerySchema, url);
-  return Response.json({
-    task: await getNextTask(auth.actor, filter, taskFields(fields)),
-  });
+  return Response.json(
+    await getNextTask(auth.actor, filter, taskFields(fields)),
+  );
 });
 
 export const POST = apiRoute({ access: "any" }, async ({ request, auth }) => {
@@ -34,7 +34,7 @@ export const POST = apiRoute({ access: "any" }, async ({ request, auth }) => {
     nextTaskClaimSchema,
     request,
   );
-  return Response.json({
-    task: await claimNextTask(auth.actor, filter, minutes, taskFields(fields)),
-  });
+  return Response.json(
+    await claimNextTask(auth.actor, filter, minutes, taskFields(fields)),
+  );
 });

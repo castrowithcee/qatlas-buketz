@@ -238,6 +238,8 @@ export type Endpoint = {
   batch?: () => Promise<ApiRoute>;
   /** A limit this call counts against besides that of all requests. The route reads it from here. */
   limit?: "search" | "exports";
+  /** A GET whose answer has an ETag, so that If-None-Match gets a 304 while nothing changed. */
+  revalidates?: true;
   /** The answer goes out while it is read, so the call lasts until it is sent. Implied by "binary". */
   streamed?: true;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
