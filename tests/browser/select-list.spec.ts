@@ -87,6 +87,19 @@ test("goes with the arrows past what is disabled, and leaves with Tab", async ({
   await expect(place).toHaveText("Essen");
 });
 
+test("has the focus on its entry each time it opens with a key", async ({
+  page,
+}) => {
+  const color = control(page, "Farbe");
+  for (let round = 0; round < 3; round++) {
+    await color.focus();
+    await page.keyboard.press("Enter");
+    await expect(option(page, "Türkis")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(color).toBeFocused();
+  }
+});
+
 test("closes with a second click and with one beside it", async ({ page }) => {
   const color = control(page, "Farbe");
   await color.click();
