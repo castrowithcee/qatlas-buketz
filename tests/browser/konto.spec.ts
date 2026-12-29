@@ -9,7 +9,7 @@ import {
   sql,
   test,
 } from "./fixtures";
-import { typeOption } from "./choose-option";
+import { chooseOption, typeOption } from "./choose-option";
 import { solveSignIn } from "../integration/sign-in";
 
 const button = (page: Page, name: string) =>
@@ -143,7 +143,8 @@ for (const width of [375, 1280]) {
       "mindestens einem Bereich",
     );
     for (const area of areas) {
-      await typeOption(level(less, area), "Lesen");
+      // Typed this soon, it would continue what was typed there before.
+      await chooseOption(level(less, area), "Lesen");
     }
     await expect(less.getByText(/wirken erst, wenn/)).toBeVisible();
     await expect(switchOf(less, "Löschen")).toBeChecked();
