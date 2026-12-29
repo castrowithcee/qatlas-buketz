@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   BrowserContext,
   BrowserContextOptions,
@@ -41,11 +42,26 @@ export const generalChannel = (workspaceId: string) =>
     `SELECT id FROM app.chat_channel WHERE workspace_id = '${workspaceId}' AND is_general`,
   ).trim();
 
-/** Writes a message as somebody else would, the open pages hear of it. */
+/** Writes a message as somebody else would, the open pages hear of it. Returns its id. */
 export function say(accountId: string, channelId: string, body: string) {
+  const id = randomUUID();
   sql(`BEGIN;
 SELECT set_config('buketz.acting_account', '${accountId}', true);
-SELECT app.write_chat_message(gen_random_uuid(), '${channelId}', '${body}');
+SELECT app.write_chat_message('${id}', '${channelId}', '${body}');
+COMMIT;`);
+  return id;
+}
+
+/** The same for replies to a message, each with its number. */
+export function reply(
+  accountId: string,
+  threadId: string,
+  body: string,
+  count = 1,
+) {
+  sql(`BEGIN;
+SELECT set_config('buketz.acting_account', '${accountId}', true);
+SELECT app.write_chat_reply(gen_random_uuid(), '${threadId}', '${body} ' || n) FROM generate_series(1, ${count}) n;
 COMMIT;`);
 }
 

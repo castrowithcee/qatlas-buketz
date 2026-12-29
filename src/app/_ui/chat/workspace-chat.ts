@@ -1,6 +1,12 @@
 import { joinStream } from "../follow-changes";
 import type { OwnText } from "../own-text";
-import { chatApi, ChatError, type ChatApi, type ChatChannel } from "./api";
+import {
+  chatApi,
+  ChatError,
+  type ChatApi,
+  type ChatChannel,
+  type ChatMessage,
+} from "./api";
 import { createChannelList, type ChannelListState } from "./channel-list";
 import {
   createConversation,
@@ -9,8 +15,15 @@ import {
 } from "./conversation";
 import { draftOf, takeChatTexts, type Draft } from "./kept-text";
 import { createOutbox, type Outbox } from "./outbox";
+import { createReactions, type Wishes } from "./reactions";
 import { createReads } from "./reads";
-import type { Store } from "./store";
+import { createStore, type Store } from "./store";
+import { createThreadList, type ThreadListState } from "./thread-list";
+import {
+  createThreadPages,
+  type ThreadPages,
+  type ThreadPagesInput,
+} from "./thread-pages";
 
 /**
  * The chat of a workspace in this tab, the same for everything that shows some of it. It follows
@@ -20,6 +33,10 @@ export type WorkspaceChat = {
   /** Follows the stream and loads the list, until everybody who asked has called what it returns. */
   start: () => () => void;
   channels: Store<ChannelListState>;
+  /** How many replies are unread in the threads that the account takes part in. */
+  threads: Store<ThreadListState>;
+  /** All unread messages and replies together. */
+  unread: Store<number>;
   /** Reads a channel again after it was changed here, such as joined. */
   refresh: (channelId: string) => void;
   /** Null when the account is in it now, which the list shows a moment later. */
@@ -28,6 +45,10 @@ export type WorkspaceChat = {
   members: ChatApi["members"];
   /** For what is not kept here: pages of channels and what manages one. */
   api: ChatApi;
+  /** Reactions that are on their way. */
+  wishes: Store<Wishes>;
+  /** Sets a reaction. Null unless it failed. */
+  react: ReturnType<typeof createReactions>["set"];
   /** Takes a channel into the list that was made or changed here. */
   show: (channel: ChatChannel) => void;
   /** Takes a channel out that was deleted or left here. */
@@ -42,9 +63,21 @@ export type WorkspaceChat = {
     channel: ChatChannel,
     options?: { messageId?: string | null },
   ) => Conversation;
-  /** For the text of a new message, or for that of a change. */
-  draft: (channelId: string, messageId?: string) => Draft;
-  /** Takes everything out that was written for a channel, once it is gone. */
+  /** The same for the thread of one of its messages, whether there is a reply or not. */
+  openThread: (
+    channel: ChatChannel,
+    threadId: string,
+    options?: { messageId?: string | null; root?: ChatMessage | null },
+  ) => Conversation;
+  /** The threads that the account takes part in. Close it afterwards. */
+  openThreadPages: () => ThreadPages;
+  /** For the text of a new message or, with a thread, reply, or for that of a change. */
+  draft: (
+    channelId: string,
+    messageId?: string | null,
+    threadId?: string | null,
+  ) => Draft;
+  /** Takes everything out that was written for a channel and its threads, once it is gone. */
   takeTexts: (channelId: string) => OwnText[];
 };
 
@@ -69,30 +102,73 @@ export function createChat(
     onState: list.readState,
     onRefused: list.unread,
   });
+  const threads = createThreadList(api);
+  const unread = createStore(0);
+  const count = () => {
+    const now = list.snapshot().unread + threads.snapshot().unread;
+    if (now !== unread.snapshot()) unread.set(now);
+  };
+  list.subscribe(count);
+  threads.subscribe(count);
+  /** By placeKey. */
   const outboxes = new Map<string, Outbox>();
   const listeners = new Set<(channelId: string | null) => void>();
   const changed = (channelId: string | null) => {
     for (const listener of listeners) listener(channelId);
   };
-  const open = new Set<{ channelId: string } & ConversationInput>();
-  const each = (channelId: string, tell: (one: ConversationInput) => void) => {
+  type Open = {
+    channelId: string;
+    /** Null for the channel itself. */
+    threadId: string | null;
+  } & ConversationInput;
+  const open = new Set<Open>();
+  const pages = new Set<ThreadPagesInput>();
+  /** All that is open of a channel, its threads as well. */
+  const each = (channelId: string, tell: (one: Open) => void) => {
     for (const one of open) if (one.channelId === channelId) tell(one);
   };
+  const placeKey = (channelId: string, threadId: string | null) =>
+    threadId === null ? channelId : `${channelId} ${threadId}`;
+  const reactions = createReactions(api, (channelId, message) => {
+    const taken: Promise<void>[] = [];
+    each(channelId, (one) => void taken.push(one.written(message)));
+    return Promise.all(taken);
+  });
 
-  function outboxOf(channelId: string): Outbox {
+  function outboxOf(channelId: string, threadId: string | null): Outbox {
+    const key = placeKey(channelId, threadId);
     const outbox =
-      outboxes.get(channelId) ??
+      outboxes.get(key) ??
       createOutbox({
         accountId,
         channelId,
+        threadId,
         api,
         onSent(message) {
-          if (message) list.said(channelId, message);
-          each(channelId, (one) => one.sent(message));
+          if (message && threadId === null) list.said(channelId, message);
+          each(channelId, (one) => {
+            if (one.threadId === threadId) one.sent(message);
+          });
         },
       });
-    outboxes.set(channelId, outbox);
+    outboxes.set(key, outbox);
     return outbox;
+  }
+
+  /** Keeps it up to date until it is closed. */
+  function hold(
+    place: Pick<Open, "channelId" | "threadId">,
+    channel: ChatChannel,
+    create: (onClose: () => void) => Conversation & ConversationInput,
+  ): Conversation {
+    const unwatch = list.watch(channel);
+    const conversation = create(() => {
+      open.delete(entry);
+      unwatch();
+    });
+    const entry = { ...conversation, ...place };
+    open.add(entry);
+    return conversation;
   }
 
   function follow(): () => void {
@@ -102,7 +178,8 @@ export function createChat(
       connected() {
         isConnected = true;
         list.reload();
-        for (const one of open) one.missed();
+        threads.reload();
+        for (const one of [...open, ...pages]) one.missed();
         changed(null);
       },
       // Of the changes. The list is read again with every connection, which is more often.
@@ -113,11 +190,15 @@ export function createChat(
           // It may be gone, or be one that the stream did not follow yet.
           each(id, (one) => one.missed());
           changed(id);
+          // Those of a channel count only for whoever is in it.
+          threads.refresh();
+          for (const one of pages) one.missed();
         } else if (
           type === "role" ||
           (type === "workspace_member" && id === accountId)
         ) {
           list.reload();
+          threads.refresh();
           changed(null);
         }
       },
@@ -126,20 +207,46 @@ export function createChat(
         if (message) {
           outboxes.get(channelId)?.arrived(message.id);
           list.said(channelId, message);
+          for (const one of pages) one.message(message);
         }
-        each(channelId, (one) => one.said(said));
+        each(channelId, (one) => {
+          if (one.threadId === null) one.said(said);
+          else if (message?.id === one.threadId) one.root(message);
+          // It may have been a reply. To whoever is not in the channel nobody tells more.
+          else if (!message) one.said(said);
+        });
       },
       chatRead: list.readState,
+      chatReply(channelId, threadId, said) {
+        const { message } = said;
+        if (message) {
+          outboxes.get(placeKey(channelId, threadId))?.arrived(message.id);
+        }
+        each(channelId, (one) => {
+          if (one.threadId === threadId) one.said(said);
+        });
+      },
+      chatThread(channelId, threadId, state) {
+        threads.changed(channelId, threadId, state);
+        for (const one of pages) one.changed(threadId);
+      },
     });
     // It may take a while, or there are too many streams already.
-    if (!isConnected) list.reload();
+    if (!isConnected) {
+      list.reload();
+      threads.reload();
+    }
+    const flush = () => {
+      reads.flush();
+      threads.flush();
+    };
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") reads.flush();
+      if (document.visibilityState === "hidden") flush();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
-      reads.flush();
+      flush();
       leave();
     };
   }
@@ -157,6 +264,8 @@ export function createChat(
       };
     },
     channels: { subscribe: list.subscribe, snapshot: list.snapshot },
+    threads: { subscribe: threads.subscribe, snapshot: threads.snapshot },
+    unread: { subscribe: unread.subscribe, snapshot: unread.snapshot },
     refresh: list.refresh,
     async join(channelId) {
       try {
@@ -170,6 +279,11 @@ export function createChat(
     },
     members: api.members,
     api,
+    wishes: {
+      subscribe: reactions.subscribe,
+      snapshot: reactions.snapshot,
+    },
+    react: reactions.set,
     show: list.add,
     drop: list.drop,
     watchChanges(listener) {
@@ -178,32 +292,54 @@ export function createChat(
     },
     open(channel, { messageId } = {}) {
       const { id: channelId } = channel;
-      const unwatch = list.watch(channel);
-      const { readPosition, lastPosition, unread } =
-        list.snapshot().byId.get(channelId) ?? channel;
-      const conversation = createConversation({
-        accountId,
-        channelId,
-        api,
-        outbox: outboxOf(channelId),
-        readPosition: unread ? readPosition : null,
-        lastPosition,
-        messageId,
-        seen(position) {
-          if (list.readTo(channelId, position)) reads.read(channelId, position);
-        },
-        onClose() {
-          open.delete(entry);
-          unwatch();
-        },
+      return hold({ channelId, threadId: null }, channel, (onClose) => {
+        const { readPosition, lastPosition, unread } =
+          list.snapshot().byId.get(channelId) ?? channel;
+        return createConversation({
+          accountId,
+          channelId,
+          api,
+          outbox: outboxOf(channelId, null),
+          readPosition: unread ? readPosition : null,
+          lastPosition,
+          messageId,
+          seen(position) {
+            if (list.readTo(channelId, position))
+              reads.read(channelId, position);
+          },
+          onClose,
+        });
       });
-      const entry = { channelId, ...conversation };
-      open.add(entry);
-      return conversation;
     },
-    draft: (channelId, messageId) => draftOf(accountId, channelId, messageId),
+    openThread(channel, threadId, { messageId, root = null } = {}) {
+      const { id: channelId } = channel;
+      return hold({ channelId, threadId }, channel, (onClose) =>
+        createConversation({
+          accountId,
+          channelId,
+          thread: { threadId, root, onThread: threads.know },
+          api,
+          outbox: outboxOf(channelId, threadId),
+          messageId,
+          seen: (position) => threads.readTo(threadId, position),
+          onClose,
+        }),
+      );
+    },
+    openThreadPages() {
+      const opened = createThreadPages(api, {
+        onRead: threads.know,
+        onClose: () => void pages.delete(opened),
+      });
+      pages.add(opened);
+      return opened;
+    },
+    draft: (channelId, messageId, threadId) =>
+      draftOf(accountId, channelId, messageId, threadId),
     takeTexts(channelId) {
-      outboxes.delete(channelId);
+      for (const key of outboxes.keys()) {
+        if (key.split(" ")[0] === channelId) outboxes.delete(key);
+      }
       return takeChatTexts(accountId, channelId);
     },
   };

@@ -18,6 +18,7 @@ export function MessageLog({
   isComplete,
   label,
   kept,
+  isFromTop = false,
   top,
   children,
 }: {
@@ -28,6 +29,8 @@ export function MessageLog({
   isComplete: boolean;
   label: string;
   kept: readonly (string | null)[];
+  /** A list shorter than the window stands at its upper end. */
+  isFromTop?: boolean;
   /** Above the rows. */
   top: ReactNode;
   children: (index: number) => ReactNode;
@@ -123,7 +126,10 @@ export function MessageLog({
       // From below, so that the browser counts the position from the end. The correction in log-view.ts replaces its own.
       className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain px-4 [overflow-anchor:none] focus-visible:-outline-offset-2 md:px-[1.375rem]"
     >
-      <div ref={content} className="w-full shrink-0 pt-2 pb-2.5">
+      <div
+        ref={content}
+        className={`w-full shrink-0 pt-2 pb-2.5 ${isFromTop ? "mb-auto" : ""}`}
+      >
         {top}
         {parts}
       </div>

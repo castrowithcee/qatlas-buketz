@@ -6,7 +6,7 @@ import type { OwnText } from "../own-text";
  * by its prefix.
  */
 const PREFIX = "buketz.unsent:chat:";
-export const OUTGOING = "outgoing";
+const OUTGOING = "outgoing";
 
 /** What the storage did not take. */
 const memory = new Map<string, string>();
@@ -49,20 +49,30 @@ export type Draft = {
   write: (text: string) => void;
 };
 
-/** What was begun for a channel, or for the change of one of its messages. */
+/** The name of what belongs to one of the threads of a channel, or to the channel itself. */
+const nameIn = (threadId: string | null, name: string) =>
+  threadId === null ? name : `thread:${threadId}:${name}`;
+
+/** Of what is on its way to a channel or thread. */
+export const outgoingIn = (threadId: string | null) =>
+  nameIn(threadId, OUTGOING);
+
+/** What was begun for a channel or thread, or for the change of a message or reply. */
 export function draftOf(
   accountId: string,
   channelId: string,
-  messageId?: string,
+  messageId: string | null = null,
+  threadId: string | null = null,
 ): Draft {
-  const name = messageId ? `edit:${messageId}` : "draft";
+  const name =
+    messageId === null ? nameIn(threadId, "draft") : `edit:${messageId}`;
   return {
     read: () => readKept(accountId, channelId, name) ?? "",
     write: (text) => writeKept(accountId, channelId, name, text || null),
   };
 }
 
-/** Takes everything out that was written for a channel, once it is not there any more. */
+/** Takes everything out that was written for a channel and its threads, once it is not there any more. */
 export function takeChatTexts(accountId: string, channelId: string): OwnText[] {
   const start = channelKey(accountId, channelId);
   let keys = [...memory.keys()];
@@ -81,7 +91,7 @@ export function takeChatTexts(accountId: string, channelId: string): OwnText[] {
       const name = key.slice(start.length);
       const text = readKept(accountId, channelId, name) ?? "";
       writeKept(accountId, channelId, name, null);
-      return name === OUTGOING
+      return name.endsWith(OUTGOING)
         ? readOutgoing(text).map(({ body }) => body)
         : text;
     })

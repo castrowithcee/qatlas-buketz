@@ -1,9 +1,9 @@
 import type { ChatMessage } from "./api";
 
 /**
- * The part of a channel that is held, in the order of the positions. It has no gap, except while a
+ * The part of a channel or thread that is held, in the order of the positions. It has no gap, except while a
  * message that was changed right after it was written is still to come. What is held stays below
- * MAX_HELD, so that no event costs more the longer the channel is.
+ * MAX_HELD, so that no event costs more the longer all of it is.
  */
 export type MessageWindow = {
   messages: ChatMessage[];
@@ -31,7 +31,7 @@ export function put(held: MessageWindow, message: ChatMessage): MessageWindow {
   const index = indexAt(messages, message.position);
   const before = messages[index];
   const isHeld = before?.position === message.position;
-  if (isHeld && before.version >= message.version) return held;
+  if (isHeld && before.revision >= message.revision) return held;
   const belongs = index === messages.length ? atEnd : index > 0;
   if (!isHeld && !belongs) return held;
   return {
@@ -62,7 +62,7 @@ export function extend(
   const all = new Map(page.map((message) => [message.position, message]));
   for (const message of held.messages) {
     const other = all.get(message.position);
-    if (!other || other.version <= message.version) {
+    if (!other || other.revision <= message.revision) {
       all.set(message.position, message);
     }
   }

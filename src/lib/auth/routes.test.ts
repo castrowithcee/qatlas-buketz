@@ -82,6 +82,13 @@ describe("classifyPath", () => {
     expect(classifyPath("/v1/api")).toBe("page");
   });
 
+  it("leaves the MCP endpoint to its handler, and nothing around it", () => {
+    expect(classifyPath("/mcp")).toBe("api-v1");
+    for (const path of ["/mcp/", "/mcp/x", "/mcpx", "/MCP", "/x/mcp"]) {
+      expect(classifyPath(path), path).toBe("page");
+    }
+  });
+
   it("keeps what is public by a link apart from both", () => {
     for (const path of ["/s/abc", "/s/abc/1", "/s/abc/1/dateien/2", "/s/"]) {
       expect(classifyPath(path), path).toBe("public-share");

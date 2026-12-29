@@ -3,7 +3,8 @@ import { sealer } from "@/lib/api/seal";
 /**
  * Positions in a channel as clients keep them. Sealed, as the numbers of the sequence would tell how
  * often something was changed or deleted. One of another channel or for the other use is as good as
- * none. `older` continues the messages, `changes` what happened since.
+ * none. `older` continues the messages, `changes` what happened since. For the replies in a thread
+ * the id is that of the thread.
  */
 const SEALERS = {
   older: sealer("buketz older chat messages cursor"),

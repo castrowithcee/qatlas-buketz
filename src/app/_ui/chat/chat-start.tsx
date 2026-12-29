@@ -1,16 +1,14 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { chatPath } from "@/lib/auth/routes";
 import { EmptyState } from "../empty-state";
 import { useMedia } from "../use-media";
 import type { ChatChannel } from "./api";
 import { NO_CHANNELS } from "./channel-list";
-import {
-  ChannelView,
-  CHAT_CONTENT,
-  ChatHead,
-  type ChatAccount,
-} from "./channel-view";
+import { ChannelView, CHAT_CONTENT, ChatHead } from "./channel-view";
+import type { ChatAccount } from "./conversation-view";
 import { chatOf } from "./workspace-chat";
 
 /** The chat without a channel in the address: beside the list the first one, a phone has the list alone. */
@@ -28,13 +26,15 @@ export function ChatStart({
     () => NO_CHANNELS,
   );
   const isWide = useMedia("(width >= 48rem)");
+  // A thread that was opened here has the address of its channel.
+  const isStart = usePathname() === chatPath(workspaceId);
   // It stays the same, whatever becomes of the list.
   const [chosen, setChosen] = useState<ChatChannel | null>(null);
   const open = channels.filter(({ archived }) => !archived);
   const first = open.find(({ general }) => general) ?? open[0];
   if (!chosen && first) setChosen(first);
 
-  if (isWide && chosen) {
+  if ((isWide || !isStart) && chosen) {
     return (
       <ChannelView
         key={chosen.id}
