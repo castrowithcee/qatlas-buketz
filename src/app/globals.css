@@ -129,6 +129,9 @@
 
   --panel-width: 27rem;
 
+  /* A url() cannot use light-dark(), so the tick of a checkbox is switched with the theme below. */
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+
   /* Smallest target: compact for a mouse, 44px at the default text size for a finger. */
   --target: 2rem;
 }
@@ -155,6 +158,15 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+}
+
+:root[data-theme="dark"] {
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230f1115' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230f1115' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  }
 }
 
 /* A board is drawn for a light background. In the dark its picture looks like the board itself, see excalidraw-theme.css. */
@@ -287,6 +299,65 @@ body {
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--control) transparent;
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  /* One look for checkboxes and radio buttons. `appearance-none` marks one that draws nothing itself. */
+  input:where([type="checkbox"], [type="radio"]):not(.appearance-none) {
+    appearance: none;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    vertical-align: middle;
+    border: 1px solid var(--control);
+    border-radius: 0.25rem;
+    background: var(--bg) center / 100% no-repeat;
+
+    &[type="radio"] {
+      border-radius: 50%;
+    }
+    &:checked {
+      border-color: var(--accent);
+    }
+    &[type="checkbox"]:checked {
+      background-color: var(--accent);
+      background-image: var(--check-mark);
+    }
+    &[type="radio"]:checked {
+      background-image: radial-gradient(
+        closest-side,
+        var(--accent) 55%,
+        transparent 60%
+      );
+    }
+    /* Not for radio buttons: a group without a choice is indeterminate too. */
+    &[type="checkbox"]:indeterminate {
+      border-color: var(--accent);
+      background-color: var(--accent);
+      background-image: linear-gradient(var(--accent-fg), var(--accent-fg));
+      background-size: 60% 2px;
+    }
+    &:disabled {
+      opacity: 0.5;
+    }
+
+    /* The colours of the system show every state better than anything drawn here. */
+    @media (forced-colors: active) {
+      appearance: auto;
+    }
   }
 }
 
@@ -781,7 +852,6 @@ body {
       height: 1.125rem;
       min-width: 0;
       min-height: 0;
-      accent-color: var(--accent);
     }
   }
 
