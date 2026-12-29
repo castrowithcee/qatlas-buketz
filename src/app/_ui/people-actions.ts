@@ -28,7 +28,7 @@ const SCOPE = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("assignees"), at }),
   z.object({
     kind: z.literal("mentionable"),
-    at: z.object({ kind: z.enum(WATCHED_KINDS), id }),
+    at: z.object({ kind: z.enum([...WATCHED_KINDS, "chat_channel"]), id }),
   }),
   z.object({ kind: z.literal("project_lead"), projectId: id }),
   z.object({ kind: z.literal("project_filter"), workspaceId: id }),
@@ -46,11 +46,6 @@ const SCOPE = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("handover"), workspaceId: id }),
   z.object({
     kind: z.literal("chat_channel"),
-    workspaceId: id,
-    channelId: id,
-  }),
-  z.object({
-    kind: z.literal("chat_member"),
     workspaceId: id,
     channelId: id,
   }),

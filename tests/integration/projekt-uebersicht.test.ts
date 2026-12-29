@@ -277,6 +277,7 @@ describe("the project overview", () => {
       [{ targetDate: day(10) }, ["Alpha", "bravo"]],
       [{ archive: "active" }, ["Alpha", "bravo", "Charlie"]],
       [{ archive: "archived" }, ["delta"]],
+      [{ editable: "true" }, ["bravo"], "guest"],
       [{ customFields: JSON.stringify({ [field]: option.first }) }, ["bravo"]],
       [
         {

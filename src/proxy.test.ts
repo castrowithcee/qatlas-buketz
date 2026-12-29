@@ -1224,3 +1224,37 @@ describe("a public app", () => {
     expect((await send(`${block}/submissions`, own)).status).toBe(429);
   });
 });
+
+describe("the page that connects an assistant", () => {
+  const ask = (headers: Record<string, string> = {}) =>
+    proxy(
+      new NextRequest("https://app.test/verbinden?client_id=a&sig=b%3D", {
+        headers,
+      }),
+    );
+  const isGuarded = ({ headers }: Response) => {
+    expect(headers.get("x-frame-options")).toBe("DENY");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("cache-control")).toContain("no-store");
+  };
+
+  it("stands in no frame and is handed its query as it came, whoever claims another", async () => {
+    const response = await ask({ "x-buketz-query": "error=spoofed" });
+    isGuarded(response);
+    expect(
+      response.headers.get("content-security-policy")!.split("; "),
+    ).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("x-middleware-request-x-buketz-query")).toBe(
+      "client_id=a&sig=b%3D",
+    );
+  });
+
+  it("leads to the sign-in with the same query without a session", async () => {
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+    const response = await ask();
+    isGuarded(response);
+    expect(response.headers.get("location")).toBe(
+      "https://app.test/anmelden?client_id=a&sig=b%3D",
+    );
+  });
+});

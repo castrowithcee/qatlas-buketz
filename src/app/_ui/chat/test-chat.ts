@@ -1,10 +1,13 @@
 import { vi } from "vitest";
+import { findNamed } from "@/lib/chat/named";
+import type { ShownHit } from "../search/hit";
 import {
   ChatError,
   MEMBERS_PER_PAGE,
   type ChatApi,
   type ChatChannel,
   type ChatMember,
+  type ChatLinkTarget,
   type ChatMessage,
   type ChatThread,
 } from "./api";
@@ -13,6 +16,8 @@ import {
 
 export const ME = "me";
 export const CHANNEL = "c";
+/** Of the ids of the tasks that are made here. */
+const TASK_END = "-0000-4000-8000-0000000000ff";
 type Stored = ChatMessage & { seq: number };
 
 export class FakeSource extends EventTarget {
@@ -51,6 +56,16 @@ export function fakeChat(filled = 0) {
   /** Requests by name that wait, or fail. */
   const gates = new Map<string, Promise<void>>();
   const faults = new Map<string, ChatError>();
+
+  /** What messages can name, by id, as the account sees it. */
+  const objects = new Map<string, ChatLinkTarget>();
+  let projects = [{ id: "p1", name: "Website" }];
+  const linksIn = (body: string | null) =>
+    findNamed(
+      body ?? "",
+      "w",
+      new URL(globalThis.window?.location.origin ?? "https://buketz.test"),
+    ).flatMap((one) => ("kind" in one ? [{ ...one, madeHere: false }] : []));
 
   const without = <T extends object, K extends keyof T>(from: T, key: K) => {
     const rest: Omit<T, K> & Partial<T> = { ...from };
@@ -177,6 +192,7 @@ export function fakeChat(filled = 0) {
       deletedAt: null,
       version: 1,
       ...{ threadId, revision: 1, thread: null, reactions: [] },
+      ...{ links: linksIn(body), mentions: [] },
     };
     stored.push(message);
     return shown(message);
@@ -184,6 +200,7 @@ export function fakeChat(filled = 0) {
   function amend(id: string, body: string | null) {
     const message = find(id);
     message.body = body;
+    message.links = linksIn(body);
     message.version += 1;
     message.revision += 1;
     message.seq = ++seq;
@@ -236,6 +253,21 @@ export function fakeChat(filled = 0) {
     return made;
   };
   const written = (message: ChatMessage) => without(message, "body");
+  /** Lets the account see something, as it is from now on. */
+  function show(
+    kind: ChatLinkTarget["kind"],
+    id: string,
+    title: string,
+    status = "Offen",
+  ) {
+    objects.set(id, {
+      ...{ kind, id, title, access: true, href: `/ziel/${id}` },
+      ...{ place: "Website", symbol: null, picture: null },
+      shortId: kind === "task" ? "WEB-1" : null,
+      status:
+        kind === "task" ? { name: status, color: "gray", mark: "open" } : null,
+    });
+  }
 
   const api = {
     channels: vi.fn(() => answer("channels", () => [channel()])),
@@ -287,12 +319,10 @@ export function fakeChat(filled = 0) {
       }),
     ),
     members: vi.fn<ChatApi["members"]>(
-      (_id, { text = "", ids, cursor = null } = {}) =>
+      (_id, { text = "", cursor = null } = {}) =>
         answer("members", () => {
-          const found = members.filter(
-            ({ id, name }) =>
-              name.toLowerCase().includes(text.toLowerCase()) &&
-              (!ids || ids.includes(id)),
+          const found = members.filter(({ name }) =>
+            name.toLowerCase().includes(text.toLowerCase()),
           );
           const end = Number(cursor) + MEMBERS_PER_PAGE;
           return {
@@ -300,6 +330,49 @@ export function fakeChat(filled = 0) {
             nextCursor: end < found.length ? String(end) : null,
           };
         }),
+    ),
+    linkable: vi.fn<ChatApi["linkable"]>((text) =>
+      answer("linkable", () =>
+        [...objects.values()].flatMap((one) =>
+          one.access && one.title.includes(text)
+            ? [
+                {
+                  ...{ kind: one.kind, id: one.id, title: one.title },
+                  ...{ shortId: one.shortId, symbol: null, section: null },
+                  ...{ workspace: { id: "w", name: "Weingut" }, parent: null },
+                  place: { id: "p1", kind: "project", name: "Website" },
+                } as ShownHit,
+              ]
+            : [],
+        ),
+      ),
+    ),
+    linkTargets: vi.fn<ChatApi["linkTargets"]>((targets) =>
+      answer("linkTargets", () =>
+        targets.map(
+          ({ kind, id }) => objects.get(id) ?? { kind, id, access: false },
+        ),
+      ),
+    ),
+    taskProjects: vi.fn<ChatApi["taskProjects"]>(() =>
+      answer("taskProjects", () => projects),
+    ),
+    makeTask: vi.fn<ChatApi["makeTask"]>((_channel, id, projectId) =>
+      answer("makeTask", () => {
+        const message = find(id);
+        if (message.links.some(({ madeHere }) => madeHere)) {
+          throw new ChatError(409, "task_exists");
+        }
+        const taskId = `${objects.size}`.padStart(8, "0") + TASK_END;
+        show("task", taskId, message.body!);
+        message.links = [
+          ...message.links,
+          { kind: "task", id: taskId, madeHere: true },
+        ];
+        message.revision += 1;
+        message.seq = ++seq;
+        return { id: taskId, projectId, message: written(shown(message)) };
+      }),
     ),
     page: vi.fn<ChatApi["page"]>(() =>
       answer("page", () => ({ data: [channel()], nextCursor: null })),
@@ -428,6 +501,9 @@ export function fakeChat(filled = 0) {
     reply,
     amend,
     react,
+    show,
+    hide: (id: string) => void objects.delete(id),
+    setProjects: (now: typeof projects) => void (projects = now),
     threadState,
     get: (id: string) => shown(find(id)),
     state,

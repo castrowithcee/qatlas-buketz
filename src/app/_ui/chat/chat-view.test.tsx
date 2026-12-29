@@ -89,6 +89,7 @@ afterEach(() => {
   for (const end of ends) end();
   ends = [];
   sessionStorage.clear();
+  document.cookie = "buketz-chat-projects=; Path=/; Max-Age=0";
   router.push.mockClear();
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
@@ -115,6 +116,7 @@ const find = vi.fn(
   finderOf([
     { id: ANNA, name: "Anna Muster" },
     { id: ME, name: "Mira" },
+    { id: "tom", name: "Tom" },
   ]),
 );
 const view = (channel: ChatChannel, messageId: string | null = null) => (
@@ -421,30 +423,9 @@ describe("writing", () => {
       `Hallo [@Anna Muster](buketz:account/${ANNA})`,
     );
     expect(find.mock.lastCall![0]).toEqual({
-      kind: "chat_member",
-      workspaceId: (current.chat as WorkspaceChat).workspaceId,
-      channelId: "c",
+      kind: "mentionable",
+      at: { kind: "chat_channel", id: "c" },
     });
-  });
-
-  it("asks only for the names of those who are mentioned, and once", async () => {
-    const server = fakeChat(1);
-    const gone = "00000000-0000-4000-8000-00000000000b";
-    server.members.push({
-      ...server.members[0]!,
-      id: ANNA,
-      name: "Anna Neu",
-    });
-    const mention = (id: string) => `Hallo [@Anna](buketz:account/${id})`;
-    server.write("anna", mention(ANNA));
-    server.write("anna", mention(gone));
-    await open(server);
-    expect(log().textContent).toContain("Anna Neu");
-    say(server, server.write("anna", mention(ANNA)));
-    await wait();
-    expect(server.api.members.mock.calls).toEqual([
-      ["c", { ids: [ANNA, gone] }],
-    ]);
   });
 
   it("offers to join in place of the field, and says when the channel is archived", async () => {
@@ -483,6 +464,7 @@ describe("what can be done with a message", () => {
     const all = [
       "Im Thread antworten",
       "Alle Emojis",
+      "Aufgabe daraus machen",
       "Link kopieren",
       "Text kopieren",
     ];
@@ -613,6 +595,262 @@ describe("what can be done with a message", () => {
   });
 });
 
+describe("what a message names", () => {
+  const TASK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+  const PAGE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+  const task = `:ref[]{task="${TASK}"}`;
+  const cards = (inside: HTMLElement = row("m1")) =>
+    [...inside.querySelectorAll<HTMLElement>("[data-card]")].map(
+      ({ textContent }) => textContent,
+    );
+  const popover = (name: string) =>
+    within(screen.getByRole("dialog", { name, hidden: true }));
+  const make = (id: string) =>
+    within(row(id)).getByRole("button", {
+      name: "Aufgabe daraus machen",
+      hidden: true,
+    });
+  const change = (type: string, id: string) =>
+    act(() =>
+      source().send("change", { type, id, kind: "upsert", projectId: null }),
+    );
+
+  it("stands on a card that keeps up, and in place of a text that is nothing else", async () => {
+    const server = fakeChat();
+    server.show("task", TASK, "Etiketten");
+    server.write("anna", task);
+    server.write("anna", `Siehe ${task} und :ref[Geheim]{page="${PAGE}"}`);
+    await open(server);
+    await wait(100);
+    expect(row("m1").querySelector("[data-markdown]")).toBeNull();
+    expect(cards()).toEqual(["Aufgabe: WEB-1 Etiketten, Status: Offen"]);
+    const markdown = row("m2").querySelector("[data-markdown]")!;
+    expect(markdown.textContent).toBe("Siehe Etiketten und Kein Zugriff");
+    expect(cards(row("m2"))[1]).toBe("Seite: Kein Zugriff");
+    expect(log().innerHTML).not.toContain("Geheim");
+    fireEvent.click(within(row("m2")).getByRole("link", { name: "Etiketten" }));
+    expect(router.push).toHaveBeenCalledWith(`/ziel/${TASK}`);
+
+    server.show("task", TASK, "Etiketten", "Erledigt");
+    change("task", TASK);
+    await wait(500);
+    expect(cards()).toEqual(["Aufgabe: WEB-1 Etiketten, Status: Erledigt"]);
+    server.hide(TASK);
+    change("task", TASK);
+    await wait(500);
+    expect(log().innerHTML).not.toContain("Etiketten");
+    expect(cards()).toEqual(["Aufgabe: Kein Zugriff"]);
+  });
+
+  it("shows a few cards and the rest on demand", async () => {
+    const server = fakeChat();
+    const ids = [1, 2, 3, 4, 5].map((n) => TASK.slice(0, -1) + n);
+    server.write("anna", ids.map((id) => `:ref[]{page="${id}"}`).join(" "));
+    await open(server);
+    expect(cards()).toHaveLength(3);
+    fireEvent.click(
+      within(row("m1")).getByRole("button", { name: "2 weitere" }),
+    );
+    expect(cards()).toHaveLength(5);
+  });
+
+  it("is found with the plus, stands in the field by its title and is sent as an address", async () => {
+    const server = fakeChat(1);
+    const FILE = TASK.slice(0, -1) + "9";
+    server.show("file", FILE, "Preisliste");
+    server.show("page", PAGE, "Anforderungen");
+    const { rerender } = await open(server);
+    write("Siehe hier");
+    field().setSelectionRange(5, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Verlinken" }));
+    await wait(200);
+    const search = popover("Verlinken").getByRole("combobox", { hidden: true });
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "Preis" } });
+    await wait(200);
+    expect(
+      popover("Verlinken")
+        .getAllByRole("option", { hidden: true })
+        .map(({ textContent }) => textContent),
+    ).toEqual(["PreislisteDatei in Website"]);
+    // The form around it does not get the key.
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(server.count()).toBe(1);
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe("Siehe Preisliste hier");
+    expect(field().selectionStart).toBe("Siehe Preisliste ".length);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait();
+    expect(server.api.write.mock.lastCall![1].body).toMatch(
+      /^Siehe http\S+ hier$/,
+    );
+
+    const address = `${window.location.origin}/api/v1/files/${FILE}/content`;
+    write(`Neu: ${address}`);
+    // It comes in later, and changes nothing under whoever writes.
+    await wait(100);
+    expect(field().value).toBe(`Neu: ${address}`);
+    expect(cards(field().form!)).toEqual(["Datei: Preisliste"]);
+    // What was begun comes back by the title that is known by now.
+    rerender(view({ ...server.channel(), id: "other", name: "Andere" }));
+    await wait();
+    rerender(view(server.channel()));
+    await wait();
+    expect(field().value).toBe("Neu: Preisliste");
+    write("Neu: Preislisten");
+    expect(cards(field().form!)).toEqual([]);
+    write("");
+    write(`Neu: ${address}`);
+    await wait(100);
+    expect(cards(field().form!)).toEqual(["Datei: Preisliste"]);
+    // It is the same while it is not sent.
+    server.fail("write", 0);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait(100);
+    const failed = [...log().querySelectorAll<HTMLElement>("[data-row]")].at(
+      -1,
+    )!;
+    expect(cards(failed)).toEqual(["Datei: Preisliste"]);
+    expect(failed.querySelector("[data-markdown]")!.textContent).toBe(
+      "Neu: Preisliste",
+    );
+    expect(field().value).toBe("");
+  });
+
+  it("stands by its title in a message that is changed, which stores the address", async () => {
+    const server = fakeChat();
+    const FILE = TASK.slice(0, -1) + "9";
+    const address = `${window.location.origin}/api/v1/files/${FILE}/content`;
+    server.show("file", FILE, "Preisliste");
+    server.write(ME, `Siehe ${address}`);
+    await open(server);
+    await wait(100);
+    const edited = () =>
+      screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Nachricht bearbeiten",
+      });
+    pick("m1", "Bearbeiten");
+    expect(edited().value).toBe("Siehe Preisliste");
+    // Nothing was changed.
+    fireEvent.keyDown(edited(), { key: "Enter" });
+    await wait();
+    expect(server.api.change).not.toHaveBeenCalled();
+    pick("m1", "Bearbeiten");
+    write("Siehe Preisliste.", edited());
+    fireEvent.keyDown(edited(), { key: "Enter" });
+    await wait();
+    expect(server.get("m1").body).toBe(`Siehe ${address}.`);
+  });
+
+  it("mentions somebody whom the button finds, and Enter sends right after", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    write("Danke");
+    field().setSelectionRange(5, 5);
+    const button = screen.getByRole("button", { name: "Jemanden erwähnen" });
+    fireEvent.click(button);
+    await wait(200);
+    const search = () =>
+      popover("Jemanden erwähnen").getByRole("combobox", { hidden: true });
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(document.activeElement).toBe(field());
+    fireEvent.click(button);
+    await wait(200);
+    // The own account comes first.
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(field().value).toBe("Danke @Tom ");
+    fireEvent.select(field());
+    await wait(200);
+    expect(screen.queryByRole("option")).toBeNull();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait();
+    expect(server.api.write.mock.lastCall![1].body).toBe(
+      "Danke [@Tom](buketz:account/tom)",
+    );
+  });
+
+  it("becomes a task with two clicks, which stands at the message from then on", async () => {
+    const server = fakeChat(1);
+    server.setProjects([
+      { id: "p1", name: "Alpha" },
+      { id: "p2", name: "Website" },
+    ]);
+    await open(server);
+    const options = () =>
+      popover("Aufgabe anlegen in")
+        .getAllByRole("option", { hidden: true })
+        .map(({ textContent }) => textContent);
+    fireEvent.click(make("m1"));
+    await wait(200);
+    expect(options()).toEqual(["Alpha", "Website"]);
+    fireEvent.click(
+      popover("Aufgabe anlegen in").getByRole("option", {
+        name: "Website",
+        hidden: true,
+      }),
+    );
+    await wait(100);
+    expect(server.api.makeTask).toHaveBeenCalledWith(CHANNEL, "m1", "p2");
+    expect(cards()).toEqual(["Aufgabe: WEB-1 Text 1, Status: Offen"]);
+    expect(screen.getByText(/Aufgabe in „Website“ angelegt/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Aufgabe öffnen" }).getAttribute("href"),
+    ).toMatch(/^\/workspaces\/w\/projekte\/p2\/aufgaben\//);
+    // Now it leads there.
+    pick("m1", "Zur Aufgabe");
+    expect(router.push).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/ziel\//),
+    );
+
+    server.write("anna", "Zwei");
+    say(server, server.get("m2"));
+    fireEvent.click(make("m2"));
+    await wait(200);
+    expect(options()).toEqual(["Website", "Alpha"]);
+  });
+
+  it("says why there is no task", async () => {
+    const server = fakeChat(1);
+    server.setProjects([]);
+    await open(server);
+    fireEvent.click(make("m1"));
+    await wait(200);
+    expect(
+      popover("Aufgabe anlegen in").getByText(/noch kein Projekt/),
+    ).toBeTruthy();
+    fireEvent.keyDown(
+      popover("Aufgabe anlegen in").getByRole("combobox", { hidden: true }),
+      { key: "Escape" },
+    );
+    server.setProjects([{ id: "p1", name: "Alpha" }]);
+    const makeOne = async () => {
+      fireEvent.click(make("m1"));
+      await wait(200);
+      fireEvent.click(
+        popover("Aufgabe anlegen in").getByRole("option", { hidden: true }),
+      );
+      await wait(100);
+    };
+    server.fail("makeTask", 403);
+    await makeOne();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Keine Aufgabe angelegt. Dir fehlt das Recht dazu, im Projekt oder in diesem Channel.",
+    );
+    // Somebody else was faster, and this browser has not heard of it yet.
+    server.fail("makeTask", null);
+    await server.api.makeTask(CHANNEL, "m1", "p1");
+    await makeOne();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Aus dieser Nachricht gibt es schon eine Aufgabe.",
+    );
+    expect(cards()).toHaveLength(1);
+  });
+});
+
 describe("a finger that rests on a message", () => {
   it("opens its menu once it is lifted, and not after it moved", async () => {
     await open(fakeChat(1));
@@ -702,9 +940,11 @@ describe("the list of channels", () => {
       : "/workspaces/w/chat";
     const element = (id: string | null) =>
       id === null ? (
-        <ChatFrame workspaceId="w" accountId={ME}>
-          <ChatStart workspaceId="w" account={{ id: ME, name: "Mira" }} />
-        </ChatFrame>
+        <WithPeople find={find}>
+          <ChatFrame workspaceId="w" accountId={ME}>
+            <ChatStart workspaceId="w" account={{ id: ME, name: "Mira" }} />
+          </ChatFrame>
+        </WithPeople>
       ) : (
         view(channels.find((one) => one.id === id)!)
       );
@@ -808,6 +1048,37 @@ describe("the channel of a place", () => {
     expect(
       screen.getByRole("menuitem", { name: "Einblenden", hidden: true }),
     ).toBeTruthy();
+  });
+
+  const make = () =>
+    screen.getByRole("button", { name: "Aufgabe daraus machen" });
+  it("makes a task from a message in its project without a choice, once", async () => {
+    const server = ofPlace();
+    await open(server);
+    fireEvent.click(make());
+    fireEvent.click(make());
+    await wait(100);
+    expect(server.api.makeTask).toHaveBeenCalledExactlyOnceWith(
+      CHANNEL,
+      "m1",
+      "p",
+    );
+    expect(server.api.taskProjects).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(new RegExp(`Aufgabe in „${place.name}“ angelegt`)),
+    ).toBeTruthy();
+  });
+
+  it("asks for the project in the channel of a teamspace", async () => {
+    const server = ofPlace({ place: { ...place, kind: "teamspace" } });
+    server.setProjects([{ id: "p1", name: "Alpha" }]);
+    await open(server);
+    fireEvent.click(make());
+    await wait(200);
+    expect(
+      screen.getByRole("option", { name: "Alpha", hidden: true }),
+    ).toBeTruthy();
+    expect(server.api.makeTask).not.toHaveBeenCalled();
   });
 
   it("gives whoever may only read the reason in place of the field", async () => {

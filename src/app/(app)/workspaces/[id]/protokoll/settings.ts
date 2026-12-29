@@ -1,4 +1,5 @@
 import type { AuditContent, AuditPlace } from "@/lib/audit";
+import { assistantOf } from "@/lib/assistants/catalog";
 import type { BaseProtection } from "@/lib/bases/rules";
 import type { StatusCategory } from "@/lib/catalogs/rules";
 import { SYMBOL_COLORS } from "@/lib/symbols/rules";
@@ -49,6 +50,18 @@ export function settingsSentence({
     : `${words.the} ${kind === "webhook" ? "an " : ""}„${title}“`;
   if (kind === "token") {
     const cause = after?.cause;
+    if ("assistant" in (before ?? after ?? {})) {
+      const whom = title ? `den Assistenten „${title}“` : "einen Assistenten";
+      if (before && !cause && after) return `hat ${whom} geändert`;
+      if (!before) return `hat ${whom} mit dem Workspace verbunden`;
+      const how =
+        cause === "password"
+          ? "mit einem neuen Passwort "
+          : cause === "locked"
+            ? "mit der Sperre des Kontos "
+            : "";
+      return `hat ${how}${whom} vom Workspace getrennt`;
+    }
     if (cause === "password")
       return `hat mit einem neuen Passwort ${what} beendet`;
     if (cause === "locked")
@@ -118,6 +131,7 @@ const names = listOf((item) => `„${String(item)}“`);
 
 const WORDS: Record<string, [string, Format]> = {
   name: ["Name", text],
+  assistant: ["Assistent", (value) => assistantOf(value)?.name],
   readOnly: ["Recht", (value) => (value ? "Nur lesen" : "Lesen und schreiben")],
   levels: ["Stufen", (value) => levelsText(value as TokenLevels)],
   withheld: [
@@ -148,6 +162,8 @@ const WORDS: Record<string, [string, Format]> = {
         from({
           password: "Neues Passwort",
           locked: "Konto gesperrt",
+          unused: "90 Tage nicht benutzt",
+          reused: "Zugang ein zweites Mal verwendet",
           ...pauseLabels(inBase ? "die Base" : "das Projekt"),
         })(value, inBase) ??
         (inBase ? basePauseText : pauseText)(value as never, account) ??

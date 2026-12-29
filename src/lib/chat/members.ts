@@ -45,8 +45,6 @@ export function listChatChannelMembers(
   channelId: string,
   input: {
     text?: string;
-    /** Only these. */
-    ids?: string[];
     limit: number;
     after: ChatCursor | null;
   },
@@ -76,7 +74,6 @@ export function listChatChannelMembers(
          JOIN auth_user u ON u.id = m.user_id
         CROSS JOIN ${matchSql("$5", "u.name", groupNamesSql("u.id", "m.workspace_id"))} f
         WHERE m.channel_id = $1 AND f.rank IS DISTINCT FROM ${NO_MATCH}
-          AND ($6::uuid[] IS NULL OR u.id = ANY ($6::uuid[]))
           AND ($2::text IS NULL OR (lower(u.name), u.id) > ($2::text, $3::uuid))
         ORDER BY lower(u.name), u.id
         LIMIT $4`,
@@ -86,7 +83,6 @@ export function listChatChannelMembers(
         input.after?.id ?? null,
         input.limit + 1,
         searchWords(text),
-        input.ids?.filter((id) => UUID.test(id)) ?? null,
       ],
     );
     const { items, next } = pageOf(rows, input.limit);
