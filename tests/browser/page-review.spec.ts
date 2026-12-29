@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { SCREENS } from "./save-mark";
 
 const add = (page: Page) =>
@@ -51,7 +51,7 @@ for (const { screen, size } of SCREENS) {
 
     sql(`UPDATE app.page_review SET since = current_date - 31, due_on = current_date - 1 WHERE page_id = '${id}';
 SELECT app.tell_page_reviews(now());`);
-    await page.goto("/hinweise");
+    await goTo(page, "/hinweise");
     const note = page
       .getByRole("main")
       .getByRole("link", { name: new RegExp(title) });
@@ -69,7 +69,7 @@ SELECT app.tell_page_reviews(now());`);
     // From the list itself as well.
     sql(`UPDATE app.page_review SET since = current_date - 32, due_on = current_date - 2 WHERE page_id = '${id}';
 SELECT app.tell_page_reviews(now());`);
-    await page.goto("/hinweise");
+    await goTo(page, "/hinweise");
     const check = page.getByRole("button", { name: "Jetzt geprüft" });
     await hydrated(check);
     await check.click();

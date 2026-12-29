@@ -595,7 +595,11 @@ describe("when the pages of an archive are to be checked again", () => {
         ...{ version: 1, days: 90 },
       }),
     );
-    await execute(await prepare(archive, place), "editor", "different");
+    await execute(
+      await prepare(archive, place, "manager"),
+      "manager",
+      "different",
+    );
     expect(await reviewOf(created[0]!)).toMatchObject({ version: 2, days: 90 });
   });
 });
