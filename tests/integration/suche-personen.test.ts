@@ -176,8 +176,10 @@ describe("people in the search", () => {
 
   it("are found by a group as well, unless only titles count", async () => {
     const group = ["both", "grouped", "twice"];
-    expect(await found(actor("friend"), "bearb")).toEqual(group);
-    expect(await found(actor("friend"), "bearb", { titleOnly: true })).toEqual(
+    expect(await found(actor("owner"), "bearb")).toEqual(group);
+    // Does not see the group.
+    expect(await found(actor("friend"), "bearb")).toEqual([]);
+    expect(await found(actor("owner"), "bearb", { titleOnly: true })).toEqual(
       [],
     );
     expect(await found(actor("friend"), "both", { titleOnly: true })).toEqual([

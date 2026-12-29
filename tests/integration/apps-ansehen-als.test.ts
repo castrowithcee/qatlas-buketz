@@ -939,14 +939,14 @@ describe("whoever may not look", () => {
     expect((await visit(address, "owner")).status).toBe(200);
   });
 
-  it("finds no name and no choice in the page, and those who manage the base do", async () => {
+  it("finds no choice in the page, and those who manage the base do, without a name before they search", async () => {
     const read = async (path: string, who: Name) =>
       (await visit(path, who)).text();
     const own = appAddressPath(app);
     const names = ["guest", "admin", "member"].map((n) => `Konto ${n}`);
     const managed = await read(own, "owner");
     expect(managed).toContain("Ansehen als");
-    for (const name of names) expect(managed).toContain(name);
+    for (const name of names) expect(managed).not.toContain(name);
     const used = await read(own, "friend");
     expect(used).toContain("Portal");
     for (const word of ["Ansehen als", ...names]) {

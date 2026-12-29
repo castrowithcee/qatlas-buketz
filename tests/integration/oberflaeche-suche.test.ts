@@ -215,12 +215,16 @@ describe("the search page", () => {
     }
   });
 
-  it("offers a guest the persons of the places it sees, by groups and owners too", async () => {
-    expect(choicesOf(await open("gast", "/suche"), "Person")).toEqual(
-      ["admin", "editor", "gast", "gruppe", "owner", "viewer"].map(
-        (name) => `Konto ${name}`,
-      ),
-    );
+  it("names only the persons of the filter, not those who could be chosen", async () => {
+    const plain = await open("gast", "/suche");
+    expect(choicesOf(plain, "Person")).toEqual([]);
+    for (const name of ["editor", "gruppe", "owner"] as const) {
+      expect(plain).not.toContain(`Konto ${name}`);
+      expect(
+        await open("gast", `/suche?person=${accounts[name]}`),
+        name,
+      ).toContain(`Konto ${name}`);
+    }
   });
 
   it("delivers term, title and content with HTML as text", async () => {
