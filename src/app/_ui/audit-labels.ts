@@ -82,6 +82,12 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
     "Workspaces",
   ),
   member: label("Mitglied", "das Mitglied", "ein Mitglied", "Mitglieder"),
+  agent: label(
+    "Agent des Workspace",
+    "den Agent des Workspace",
+    "einen Agent des Workspace",
+    "Agents des Workspace",
+  ),
   invitation: label(
     "Einladung",
     "die Einladung",

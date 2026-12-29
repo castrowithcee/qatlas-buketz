@@ -44,6 +44,7 @@ const SCOPE = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("app_access"), baseId: id, appId: id }),
   z.object({ kind: z.literal("app_eyes"), appId: id }),
   z.object({ kind: z.literal("handover"), workspaceId: id }),
+  z.object({ kind: z.literal("agent_responsible"), workspaceId: id }),
   z.object({
     kind: z.literal("chat_channel"),
     workspaceId: id,

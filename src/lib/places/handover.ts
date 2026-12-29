@@ -143,7 +143,7 @@ export async function selectHandoverPlan(
     `SELECT u.id, app.role_has_permission(wm.role_id, $3) AS "mayCreate"
        FROM workspace_member wm JOIN auth_user u ON u.id = wm.user_id
       WHERE wm.workspace_id = $1 AND u.id = ANY ($2::uuid[])
-        AND u.locked_at IS NULL AND u.deleted_at IS NULL`,
+        AND u.locked_at IS NULL AND u.deleted_at IS NULL AND NOT u.is_agent`,
     [
       workspaceId,
       managers.filter((id) => UUID.test(id)),

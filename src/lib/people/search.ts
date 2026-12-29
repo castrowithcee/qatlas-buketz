@@ -78,6 +78,7 @@ export function foundSql(
   const rank = byName ? `${BY_NAME}` : `COALESCE(m.rank, ${first})`;
   const conditions = [
     `m.rank IS DISTINCT FROM ${NO_MATCH}`,
+    ...(pool.withAgents ? [] : ["NOT u.is_agent"]),
     ...(pool.withLocked || only ? [] : ["u.locked_at IS NULL"]),
     ...(typed ? [`u.email = ${arg(typed)}`] : []),
     ...(only ? [`u.id = ANY (${arg(only)}::uuid[])`] : []),
@@ -237,6 +238,7 @@ export function getPeople(
       accounts: `SELECT x.id FROM unnest(${parts.arg(known)}::uuid[]) x (id)`,
       email: "none",
       withLocked: true,
+      withAgents: true,
     };
     const { items } = await selectPeople(
       client,

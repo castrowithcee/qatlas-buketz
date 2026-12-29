@@ -33,7 +33,9 @@ export function ChoiceText({
         <Avatar name="" agent />
         <span className="min-w-0 wrap-anywhere">
           {entry.agent}{" "}
-          <span className="text-muted text-xs">für {entry.person}</span>
+          <span className="text-muted text-xs">
+            {entry.workspace ? "des Workspace" : `für ${entry.person}`}
+          </span>
         </span>
       </span>
     );
