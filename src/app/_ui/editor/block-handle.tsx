@@ -189,10 +189,13 @@ export function BlockHandle({
         const dom = blocks && view.nodeDOM(blocks.start);
         if (!(dom instanceof HTMLElement)) return setPlace(null);
         const rect = dom.getBoundingClientRect();
-        // The bullet of an item stands outside of it.
-        const { left } = isItem(nodesOf(blocks!)[0]!)
-          ? dom.parentElement!.getBoundingClientRect()
-          : rect;
+        // The bullet of an item stands outside of it, and the icon of a callout beside its content.
+        const outside = isItem(nodesOf(blocks!)[0]!)
+          ? dom.parentElement
+          : blocks!.parent.type.name === "callout"
+            ? dom.closest("aside")
+            : null;
+        const { left } = (outside ?? dom).getBoundingClientRect();
         const origin = host.getBoundingClientRect();
         hovered.current = { x: Math.max(x, rect.left + 2), y };
         setPlace({

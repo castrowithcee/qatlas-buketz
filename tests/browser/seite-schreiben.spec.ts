@@ -211,7 +211,7 @@ test("writes a page with every block with the keyboard alone", async ({
   }
   await keyboard.type("2");
   await leave();
-  await insert("hinw", "Hinweis");
+  await insert("info", "Information");
   await keyboard.type("Achtung");
   await leave();
   await insert("aufk", "Aufklappbarer Abschnitt");
@@ -382,7 +382,8 @@ test.describe("on a phone", () => {
     const { path, markdown } = await addPage(page, member, "Eins.\n\nZwei.");
     await page.goto(path);
     const bar = page.getByRole("toolbar", { name: "Seite bearbeiten" });
-    const tool = (name: string) => bar.getByRole("button", { name });
+    const tool = (name: string) =>
+      bar.getByRole("button", { name, exact: true });
     await expect(field(page)).toContainText("Zwei.");
     await expect(bar).toBeHidden();
     await field(page).getByText("Zwei.").tap();
@@ -404,7 +405,7 @@ test.describe("on a phone", () => {
     const insert = page.getByRole("dialog", { name: "Baustein einfügen" });
     await insert.getByRole("searchbox", { name: "Baustein suchen" }).tap();
     await page.keyboard.type("hinw");
-    await insert.getByRole("menuitem", { name: "Hinweis" }).tap();
+    await insert.getByRole("menuitem", { name: "Information" }).tap();
     await expect(insert).toBeHidden();
     await expect(field(page)).toBeFocused();
     await page.keyboard.type("Achtung");
@@ -421,10 +422,10 @@ test.describe("on a phone", () => {
 
     await tool("Baustein").tap();
     await page
-      .getByRole("menuitem", { name: "Umgebender Baustein: Hinweis" })
+      .getByRole("menuitem", { name: "Umgebender Baustein: Information" })
       .tap();
     await page
-      .getByRole("dialog", { name: "Hinweis" })
+      .getByRole("dialog", { name: "Information" })
       .getByRole("menuitem", { name: "Nach oben verschieben" })
       .tap();
     await expect(field(page)).toHaveText(/Eins\.\s*.*Achtung\s*Zwei\./s);

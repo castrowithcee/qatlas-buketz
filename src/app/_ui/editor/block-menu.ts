@@ -2,12 +2,13 @@
 
 import type { EditorState } from "@tiptap/pm/state";
 import {
-  CALLOUT_KINDS,
   CALLOUT_LABELS,
+  OFFERED_CALLOUT_KINDS,
   PALETTE,
   type PaletteColor,
 } from "@/lib/pages/format/types";
 import type { IconName } from "../icons";
+import { CALLOUT_ICONS } from "./callout-icons";
 import {
   addParagraph,
   deleteBlock,
@@ -17,7 +18,12 @@ import {
   styleBlock,
   styleOf,
 } from "./block-commands";
-import { blocksAt, nameOfBlocks, nodesOf } from "./block-range";
+import {
+  blocksAt,
+  nameOfBlocks,
+  nodesOf,
+  type FindBlocks,
+} from "./block-range";
 import { catalogOf } from "./catalog";
 import { canChange, type Change } from "./change";
 import {
@@ -139,6 +145,39 @@ export const colorEntries = (
     color: { part, value },
     checked: value === current,
     change: change(value),
+  })),
+];
+
+export const calloutKindEntries = (
+  current: unknown,
+  find: FindBlocks,
+): MenuEntry[] =>
+  choice(
+    "kind",
+    OFFERED_CALLOUT_KINDS.map((it) => [it, CALLOUT_LABELS[it]] as const),
+    current,
+    (kind) => setCallout({ kind }, find),
+  ).map((entry, at) => ({
+    ...entry,
+    icon: CALLOUT_ICONS[OFFERED_CALLOUT_KINDS[at]!],
+  }));
+
+export const calloutColorEntries = (
+  current: unknown,
+  find: FindBlocks,
+): MenuEntry[] => [
+  {
+    id: "callout-color-none",
+    label: "Farbe der Art",
+    checked: current === null,
+    change: setCallout({ color: null }, find),
+  },
+  ...PALETTE.map((value) => ({
+    id: `callout-color-${value}`,
+    label: COLOR_LABELS[value],
+    color: { part: "text" as const, value },
+    checked: value === current,
+    change: setCallout({ color: value }, find),
   })),
 ];
 
@@ -421,13 +460,13 @@ export function blockMenu(
             id: "kind",
             label: "Art des Hinweises",
             icon: "callout" as const,
-            entries: () =>
-              choice(
-                "kind",
-                CALLOUT_KINDS.map((it) => [it, CALLOUT_LABELS[it]] as const),
-                own.attrs.kind,
-                (kind) => setCallout({ kind }, find),
-              ),
+            entries: () => calloutKindEntries(own.attrs.kind, find),
+          },
+          {
+            id: "callout-color",
+            label: "Farbe des Hinweises",
+            icon: "palette" as const,
+            entries: () => calloutColorEntries(own.attrs.color, find),
           },
           {
             id: "icon",

@@ -413,6 +413,7 @@ export function randomPage(
         ...id(),
         kind: pick(CALLOUT_KINDS),
         ...maybe(0.5, () => ({ icon: pick(["💡", '"', "}", "&lt;", "]"]) })),
+        ...maybe(0.5, () => ({ color: pick(PALETTE) })),
       },
       content: blocks(depth, 1, 3),
     }),

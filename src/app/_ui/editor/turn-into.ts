@@ -25,7 +25,11 @@ const LABELS: Record<string, string> = {
   orderedList: "Nummerierung",
   taskList: "Checkliste",
   blockquote: "Zitat",
-  callout: "Hinweis",
+  "callout-note": "Information",
+  "callout-success": "Bestätigung",
+  "callout-warning": "Warnung",
+  "callout-danger": "Kritisch",
+  "callout-tip": "Tipp",
   codeBlock: "Code",
 };
 
@@ -63,7 +67,7 @@ export function kindOf(state: EditorState): { id: string; label: string } {
   const [node] = nodesOf(blocks);
   const { parent } = blocks;
   const { name } = node!.type;
-  const id =
+  const type =
     isQuoted(parent.type.name) && name === "paragraph"
       ? parent.type.name
       : name === "heading"
@@ -71,6 +75,9 @@ export function kindOf(state: EditorState): { id: string; label: string } {
         : isItem(node!) && isList(parent)
           ? parent.type.name
           : name;
+  // A callout stands in the menu once for each kind.
+  const callout = node!.type.name === "callout" ? node! : parent;
+  const id = type === "callout" ? `callout-${callout.attrs.kind}` : type;
   return { id, label: LABELS[id] ?? nameOfBlocks(blocks) };
 }
 
