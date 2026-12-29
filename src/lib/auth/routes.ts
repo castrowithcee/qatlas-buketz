@@ -20,6 +20,22 @@ export const placeTrashPath = (placeId: string) =>
 export const SIGN_IN_PATH = "/anmelden";
 /** Gives the challenge against bots of a sign-in, and takes the token of one. See APP_PARAM. */
 export const SIGN_IN_PROTECTION_PATH = `${SIGN_IN_PATH}/schutz`;
+/**
+ * Where a person connects an assistant (src/lib/assistants), or reads in the parameter `error` why that did not work. For
+ * a session only: whoever has none comes to SIGN_IN_PATH with the same parameters.
+ */
+export const CONNECT_ASSISTANT_PATH = "/verbinden";
+/**
+ * The query of a page as it came, which src/proxy.ts hands on: a page gets it only taken apart, and a signed one does not
+ * survive that.
+ */
+export const PAGE_QUERY_HEADER = "x-buketz-query";
+/** For assistants. It lets in no session, and what its tools do goes through the API. */
+export const MCP_PATH = "/mcp";
+/** Where an assistant finds out how to sign in, also with the path of what it wants to use after it. */
+export const PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource";
+export const AUTHORIZATION_SERVER_PATH =
+  "/.well-known/oauth-authorization-server";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
 /** Source code and licenses, open to everybody who reaches the instance (AGPL-3.0 section 13). */
@@ -214,6 +230,10 @@ const PUBLIC_PAGES = new Set([
   FAVICON_PATH,
   SERVICE_WORKER_PATH,
   ...Object.values(ICON_PATHS),
+  ...[PROTECTED_RESOURCE_PATH, AUTHORIZATION_SERVER_PATH].flatMap((path) => [
+    path,
+    path + MCP_PATH,
+  ]),
 ]);
 
 /**
@@ -221,8 +241,6 @@ const PUBLIC_PAGES = new Set([
  * src/lib/api/route.ts), so the proxy does not look for a session there.
  */
 export const API_V1_PREFIX = "/api/v1/";
-/** For assistants. It lets in a token alone, and what its tools do goes through the API. */
-export const MCP_PATH = "/mcp";
 
 /** The current version of a file, as a download. */
 export function fileContentPath(fileId: string): string {

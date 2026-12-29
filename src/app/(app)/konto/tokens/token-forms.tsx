@@ -19,6 +19,7 @@ import type { TokenLimits } from "@/lib/rate-limit/values";
 import { Avatar } from "@/app/_ui/actor";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import {
+  changeConnectionAction,
   changeTokenAction,
   createTokenAction,
   type ChangeTokenState,
@@ -251,14 +252,18 @@ export function EditTokenForm({
   today,
   onDone,
   onSaved,
+  isConnection = false,
 }: Pick<Offered, "workspaces" | "most" | "today"> & {
+  /** The settings of a connection, whose name is that of the assistant. */
+  isConnection?: boolean;
   token: TokenSettings;
   onDone: () => void;
   onSaved: () => void;
 }) {
   const [state, action, pending] = useActionState(
     async (_previous: ChangeTokenState, data: FormData) => {
-      const refused = await changeTokenAction(data);
+      const change = isConnection ? changeConnectionAction : changeTokenAction;
+      const refused = await change(data);
       if (!refused) onSaved();
       return refused;
     },
@@ -290,15 +295,18 @@ export function EditTokenForm({
           held={heldOf(token.scope, workspaces)}
           stored={token.limits}
           readOnlyFromBefore={isReadOnlyFromBefore(token)}
+          isConnection={isConnection}
           refusal={state && !state.gains ? state : null}
           expiry={
-            <ExpiryField
-              value={shown.expiry![0]!}
-              until={shown.until![0]}
-              today={today}
-              end={token.end}
-              error={expiryError(state)}
-            />
+            !isConnection && (
+              <ExpiryField
+                value={shown.expiry![0]!}
+                until={shown.until![0]}
+                today={today}
+                end={token.end}
+                error={expiryError(state)}
+              />
+            )
           }
         />
         <div className="flex flex-wrap justify-end gap-2">
@@ -313,7 +321,10 @@ export function EditTokenForm({
           onClose={() => setAnswered(state)}
           onConfirm={confirm}
         >
-          <p>Das Token „{token.name}“ darf dann zusätzlich:</p>
+          <p>
+            {isConnection ? "Die Verbindung" : "Das Token"} „{token.name}“ darf
+            dann zusätzlich:
+          </p>
           <ul className="mt-2 list-disc pl-5">
             {gains.map(({ key, text }) => (
               <li key={key}>{text}</li>
