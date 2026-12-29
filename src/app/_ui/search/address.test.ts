@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { SearchChoices } from "@/lib/search";
 import { SEARCH_KINDS } from "@/lib/search/kinds";
 import {
+  countText,
+  PEOPLE_TAB,
   readSearch,
   searchFilter,
   searchGroups,
   searchQuery,
   SEARCH_TABS,
+  tabCount,
+  type SearchCounts,
   type SearchState,
 } from "./address";
 
@@ -36,12 +40,12 @@ const choices: SearchChoices = {
     },
   ],
   shared: false,
-  people: [
-    { id: "a", name: "Anna" },
-    { id: "b", name: "Bert" },
-  ],
 };
-const groups = searchGroups(choices);
+const people = [
+  { id: "a", name: "Anna" },
+  { id: "b", name: "Bert" },
+];
+const groups = searchGroups(choices, people);
 const read = (query: string) => readSearch(new URLSearchParams(query), groups);
 const nothing: SearchState = {
   text: "",
@@ -136,7 +140,7 @@ describe("the filter of a search", () => {
 });
 
 it("offers what is shared with the account as one of the places", () => {
-  const all = searchGroups({ ...choices, shared: true });
+  const all = searchGroups({ ...choices, shared: true }, people);
   const filter = (query: string) =>
     searchFilter(readSearch(new URLSearchParams(query), all), "2026-03-01");
   expect(all.find(({ id }) => id === "ort")!.options[0]).toEqual({
@@ -152,6 +156,37 @@ it("offers what is shared with the account as one of the places", () => {
   expect(filter("").shared).toBeUndefined();
   // Without anything shared the value is none.
   expect(read("ort=geteilt").filters).toEqual({});
+});
+
+describe("the number of hits in a tab", () => {
+  const none = { count: 0, more: false };
+  const counts = {
+    ...(Object.fromEntries(
+      SEARCH_KINDS.map((kind) => [kind, none]),
+    ) as SearchCounts),
+    task: { count: 4, more: false },
+    people: { count: 3, more: false },
+  };
+  const count = (tab: string | null, text: string) =>
+    tabCount(counts, { tab, text }, false).count;
+
+  it("has people in their own tab, and with a text among all of them", () => {
+    expect(count(PEOPLE_TAB, "")).toBe(3);
+    expect(count(null, "anna")).toBe(7);
+    expect(count(null, "")).toBe(4);
+    expect(count("aufgaben", "anna")).toBe(4);
+  });
+
+  it("is exact until counting stopped", () => {
+    expect(countText({ count: 1000, more: false })).toBe("1.000");
+    expect(countText({ count: 1012, more: true })).toBe("über 1.000");
+    // Where the right of every single person has to be asked for, it stops earlier.
+    expect(countText({ count: 104, more: true })).toBe("über 104");
+  });
+});
+
+it("asks for no kind of object in the tab of the people", () => {
+  expect(searchFilter(read("art=personen"), "2026-03-01").kind).toEqual([]);
 });
 
 it("every kind of object that is shown has exactly one tab", () => {

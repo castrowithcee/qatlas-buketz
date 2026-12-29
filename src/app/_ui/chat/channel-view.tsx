@@ -13,7 +13,6 @@ import {
   type ReactNode,
 } from "react";
 import { chatMessagePath, chatPath, SIGN_IN_PATH } from "@/lib/auth/routes";
-import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { Button, buttonClass } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { copyLink, copyText } from "../copy-link";
@@ -23,7 +22,7 @@ import { Notice } from "../form";
 import { Icon } from "../icons";
 import { OfferedTexts, OwnTexts, UNAVAILABLE, type OwnText } from "../own-text";
 import { PageHeader } from "../page-header";
-import type { ChatChannel, ChatMessage } from "./api";
+import { MEMBERS_PER_PAGE, type ChatChannel, type ChatMessage } from "./api";
 import { isMember, NO_CHANNELS } from "./channel-list";
 import { ChannelMenu } from "./channel-menu";
 import { useShowOpened } from "./chat-frame";
@@ -40,7 +39,7 @@ import {
 } from "./message-item";
 import { MessageLog } from "./message-log";
 import { dayOf, rowsOf } from "./message-rows";
-import { toShown } from "./message-text";
+import { mentionedIn, toShown } from "./message-text";
 import { createStore } from "./store";
 import { useHold } from "./use-hold";
 import { chatOf, type WorkspaceChat } from "./workspace-chat";
@@ -127,24 +126,28 @@ function useToday() {
 function useNames(
   chat: WorkspaceChat,
   channelId: string,
-  isNeeded: boolean,
+  messages: ChatMessage[],
 ): Names {
   const [names, setNames] = useState<Names>({});
+  const asked = useRef(new Set<string>());
   useEffect(() => {
-    if (!isNeeded) return;
-    let isLeft = false;
-    chat.members(channelId).then(
-      (members) => {
-        if (isLeft) return;
-        setNames(Object.fromEntries(members.map(({ id, name }) => [id, name])));
-      },
-      // Until the channel is opened again they stay plain text.
-      () => {},
+    const fresh = mentionedIn(messages.map(({ body }) => body ?? "")).filter(
+      (id) => !asked.current.has(id),
     );
-    return () => {
-      isLeft = true;
-    };
-  }, [chat, channelId, isNeeded]);
+    for (let at = 0; at < fresh.length; at += MEMBERS_PER_PAGE) {
+      const ids = fresh.slice(at, at + MEMBERS_PER_PAGE);
+      for (const id of ids) asked.current.add(id);
+      chat.members(channelId, { ids }).then(
+        ({ data }) =>
+          setNames((known) => ({
+            ...known,
+            ...Object.fromEntries(data.map(({ id, name }) => [id, name])),
+          })),
+        // Until the channel is opened again they stay plain text.
+        () => {},
+      );
+    }
+  }, [chat, channelId, messages]);
   return names;
 }
 
@@ -304,11 +307,7 @@ function OpenChannel({
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const news = useNews(conversation, account.id);
-  const names = useNames(
-    chat,
-    channelId,
-    messages.some(({ body }) => body?.includes(MENTION_PREFIX)),
-  );
+  const names = useNames(chat, channelId, messages);
   const area = useRef<HTMLElement>(null);
   useHold(area);
 

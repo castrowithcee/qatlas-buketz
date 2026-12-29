@@ -8,9 +8,11 @@ import {
 import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
+import { anyOf } from "../params";
 import { listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
 import { nextCursor } from "./projektwissen";
+import { peopleSearch } from "./people-search";
 import { workspaceParamsSchema } from "./zugriff";
 
 const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
@@ -119,7 +121,13 @@ export const CHAT_MEMBER_FIELDS = Object.keys(chatMemberSchema.shape);
 export const chatMemberListQuerySchema = listQuery(
   CHAT_MEMBER_FIELDS,
   CHAT_MEMBER_FIELDS,
-);
+).extend({
+  q: peopleSearch(" or in the name of a group"),
+  id: anyOf(
+    z.guid(),
+    "Only these accounts, as far as they are in the channel.",
+  ),
+});
 export const chatMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });

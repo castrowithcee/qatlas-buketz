@@ -36,6 +36,7 @@ import { placeNameSql } from "./place-name";
 export * from "./choices";
 export * from "./kinds";
 export * from "./language";
+export * from "./people";
 export * from "./synonyms";
 export type { Excerpt, TextMatch } from "./excerpt";
 

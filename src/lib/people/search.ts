@@ -32,6 +32,8 @@ export type PeopleQuery = {
 type Order = {
   /** By name alone, whatever is typed and whoever asks. */
   byName?: true;
+  /** Nothing is compared but the name. */
+  nameOnly?: boolean;
   /** Only these, also locked ones. */
   only?: string[];
   /** Comes first without a text, before those chosen last. */
@@ -61,6 +63,7 @@ export function foundSql(
     text = "",
     recent = [],
     byName,
+    nameOnly,
     only,
     me,
   }: Pick<PeopleQuery, "text" | "recent"> & Order,
@@ -80,7 +83,7 @@ export function foundSql(
     ...(only ? [`u.id = ANY (${arg(only)}::uuid[])`] : []),
   ];
   const beside =
-    words.length > 0
+    words.length > 0 && !nameOnly
       ? `concat_ws(' ', gr.names, ${pool.email === "all" ? "u.email" : "NULL"})`
       : "NULL";
   return `pool AS MATERIALIZED (SELECT DISTINCT x.id FROM (${pool.accounts}) x),

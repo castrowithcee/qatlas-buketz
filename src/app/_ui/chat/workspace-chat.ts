@@ -25,7 +25,7 @@ export type WorkspaceChat = {
   refresh: (channelId: string) => void;
   /** Null when the account is in it now, which the list shows a moment later. */
   join: (channelId: string) => Promise<ChatError | null>;
-  /** Who is in a channel, sorted by name. */
+  /** A page of who is in a channel, sorted by name. */
   members: ChatApi["members"];
   /** For what is not kept here: pages of channels and what manages one. */
   api: ChatApi;

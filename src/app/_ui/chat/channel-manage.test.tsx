@@ -323,6 +323,37 @@ describe("the members of a channel", () => {
     expect(server.api.invite).toHaveBeenCalledWith("c", "gast");
   });
 
+  it("are read page by page and searched on the server", async () => {
+    const server = fakeChat();
+    server.become({ memberCount: 122 });
+    for (let n = 1; n <= 120; n++) {
+      server.members.push({
+        id: `p${n}`,
+        name: `Person ${n}`,
+        external: false,
+        manages: false,
+      });
+    }
+    await members(server);
+    const listed = () =>
+      within(
+        screen.getByRole("list", { name: "Mitglieder", hidden: true }),
+      ).queryAllByRole("listitem", { hidden: true }).length;
+    expect(server.api.members).toHaveBeenCalledOnce();
+    expect(listed()).toBe(50);
+    expect(dialog().textContent).toContain("122 Mitglieder");
+    await click("button", "Weitere Mitglieder laden");
+    expect(listed()).toBe(100);
+    type("Mitglieder suchen", "mira");
+    await wait(300);
+    expect(listed()).toBe(1);
+    expect(dialog().textContent).toContain("1 gefunden");
+    expect(server.api.members).toHaveBeenLastCalledWith("c", {
+      text: "mira",
+      cursor: null,
+    });
+  });
+
   it("are invited into a private channel only by its managers", async () => {
     const server = fakeChat();
     server.become({ kind: "private" });

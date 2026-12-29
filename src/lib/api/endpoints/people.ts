@@ -7,7 +7,7 @@ import { workspaceParamsSchema } from "./zugriff";
 /** The people of a workspace, to find somebody by name. */
 
 const named = z.object({ id: z.uuid(), name: z.string() });
-const personSchema = z.object({
+export const personSchema = z.object({
   id: z.uuid().meta({ description: "Id of the account." }),
   name: z.string(),
   email: z.string().nullable().meta({

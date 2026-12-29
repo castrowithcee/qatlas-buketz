@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { TeamPlaceKind } from "@/lib/permissions";
@@ -47,10 +48,20 @@ export function findWorkspacePeople(
       query,
       parts,
     );
-    const { rows } = await client.query<
-      Pick<WorkspacePerson, "id" | "role" | "places" | "placeCount">
-    >(
-      `WITH named AS MATERIALIZED (
+    return { items: await withPlaces(client, workspaceId, items), next };
+  });
+}
+
+/** Adds the role and the common places, for people who are in the workspace. */
+export async function withPlaces(
+  client: PoolClient,
+  workspaceId: string,
+  people: FoundPerson[],
+): Promise<WorkspacePerson[]> {
+  const { rows } = await client.query<
+    Pick<WorkspacePerson, "id" | "role" | "places" | "placeCount">
+  >(
+    `WITH named AS MATERIALIZED (
               SELECT c.*, row_number() OVER (PARTITION BY c.account_id
                                              ORDER BY c.archived, lower(c.name), c.place_id) AS nth
                 FROM app.common_places($2::uuid[], $1) c)
@@ -62,9 +73,8 @@ export function findWorkspacePeople(
                  FROM named n WHERE n.account_id = wm.user_id AND n.nth <= ${PLACES_SHOWN}) AS places
          FROM workspace_member wm LEFT JOIN role r ON r.id = wm.role_id
         WHERE wm.workspace_id = $1 AND wm.user_id = ANY ($2::uuid[])`,
-      [workspaceId, items.map(({ id }) => id)],
-    );
-    const more = new Map(rows.map((row) => [row.id, row]));
-    return { items: items.map((it) => ({ ...it, ...more.get(it.id)! })), next };
-  });
+    [workspaceId, people.map(({ id }) => id)],
+  );
+  const more = new Map(rows.map((row) => [row.id, row]));
+  return people.map((person) => ({ ...person, ...more.get(person.id)! }));
 }

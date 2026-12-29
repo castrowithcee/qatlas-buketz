@@ -282,6 +282,30 @@ export function HitLink({
   );
 }
 
+/** The element of a row in a list of hits. */
+export function HitItem({
+  selected,
+  onSelect,
+  children,
+}: {
+  /** The one that the preview shows. */
+  selected: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <li
+      data-selected={selected || undefined}
+      onPointerMove={(event) => {
+        if (event.pointerType === "mouse" && !selected) onSelect();
+      }}
+      className="rounded-box has-[[data-hit]:focus-visible]:outline-accent data-selected:@min-[58rem]:bg-raise group relative flex gap-3 px-2 py-2.5 has-[[data-hit]:focus-visible]:outline-2 has-[[data-hit]:focus-visible]:-outline-offset-2 md:scroll-mt-(--search-head)"
+    >
+      {children}
+    </li>
+  );
+}
+
 /** One row of a list of hits, the whole of it leads to the hit. */
 export function HitRow({
   hit,
@@ -301,13 +325,7 @@ export function HitRow({
   actions?: ReactNode;
 }) {
   return (
-    <li
-      data-selected={selected || undefined}
-      onPointerMove={(event) => {
-        if (event.pointerType === "mouse" && !selected) onSelect();
-      }}
-      className="rounded-box has-[[data-hit]:focus-visible]:outline-accent data-selected:@min-[58rem]:bg-raise group relative flex gap-3 px-2 py-2.5 has-[[data-hit]:focus-visible]:outline-2 has-[[data-hit]:focus-visible]:-outline-offset-2 md:scroll-mt-(--search-head)"
-    >
+    <HitItem selected={selected} onSelect={onSelect}>
       <HitIcon hit={hit} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-baseline gap-x-3">
@@ -342,7 +360,7 @@ export function HitRow({
           {actions}
         </div>
       )}
-    </li>
+    </HitItem>
   );
 }
 

@@ -13,6 +13,7 @@ import {
   type PeoplePage,
   type PeopleScope,
 } from "@/lib/people";
+import { searchPeople } from "@/lib/search";
 import { listOutsidePeople } from "@/lib/tasks/view";
 import { listMembers, type MembersQuery } from "@/lib/workspaces/members";
 import { baseUrl } from "./stack";
@@ -801,6 +802,8 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
       const reads: Record<string, (text?: string) => Promise<unknown>> = {
         search: (text) =>
           findWorkspacePeople(who, ws.large, { limit: 20, text }),
+        everywhere: (text = "") =>
+          searchPeople(who, { text, filter: {}, limit: 25, counts: true }),
         ...Object.fromEntries(
           Object.entries(scopes)
             .filter(([name]) => n === "owner" || name !== "access")

@@ -52,7 +52,8 @@ export const isStatus = (error: unknown, status: number) =>
 const ANSWER_TIMEOUT_MS = 20_000;
 const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
-const MEMBERS_PER_PAGE = 100;
+/** Also the most names to ask for at once, see `members`. */
+export const MEMBERS_PER_PAGE = 50;
 const TRASHED_PER_PAGE = 50;
 const CHANNEL_FIELDS: (keyof ChatChannel)[] = [
   "id",
@@ -194,24 +195,25 @@ export function chatApi(workspaceId: string) {
       ask<ChatChannel>(`${channels}/${channelId}`),
     join: (channelId: string) =>
       send<null>("POST", `${channels}/${channelId}/join`),
-    /** All members, sorted by name. */
-    async members(channelId: string): Promise<ChatMember[]> {
-      const all: ChatMember[] = [];
-      let cursor: string | null = null;
-      do {
-        const query = new URLSearchParams({
-          limit: String(MEMBERS_PER_PAGE),
-          fields: "id,name,external,manages",
-          ...(cursor && { cursor }),
-        });
-        const page: {
-          data: ChatMember[];
-          nextCursor: string | null;
-        } = await ask(`${channels}/${channelId}/members?${query}`);
-        all.push(...page.data);
-        cursor = page.nextCursor;
-      } while (cursor);
-      return all;
+    /** A page of the members, sorted by name: of those who match the text, or among these ids. */
+    members(
+      channelId: string,
+      {
+        text = "",
+        ids = [],
+        cursor = null,
+      }: { text?: string; ids?: string[]; cursor?: string | null } = {},
+    ) {
+      const query = new URLSearchParams({
+        limit: String(MEMBERS_PER_PAGE),
+        fields: "id,name,external,manages",
+        ...(text && { q: text }),
+        ...(ids.length > 0 && { id: ids.join() }),
+        ...(cursor && { cursor }),
+      });
+      return ask<{ data: ChatMember[]; nextCursor: string | null }>(
+        `${channels}/${channelId}/members?${query}`,
+      );
     },
     /** The last ones before a position, or of all without one, the oldest first. */
     async messages(

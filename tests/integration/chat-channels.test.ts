@@ -19,6 +19,7 @@ import {
   restoreChatChannel,
   type ChatChannelKind,
 } from "@/lib/chat";
+import { findPeople } from "@/lib/people";
 import { listChanges } from "@/lib/sync";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
@@ -180,6 +181,73 @@ afterAll(() => {
 DELETE FROM app.account_event WHERE target_id IN (${accounts}) OR actor_id IN (${accounts});
 DELETE FROM app.instance_admin WHERE user_id = '${ids.instance}';
 DELETE FROM app.auth_user WHERE id IN (${accounts});`);
+});
+
+describe("the members of a channel", () => {
+  it("are searched by name and group, and read by their ids", async () => {
+    const { id } = await filled("anna", "private", ["ben", "guest"]);
+    const group = randomUUID();
+    admin(`INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', 'Einkauf');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES
+  ('${group}', '${ws.own}', '${ids.ben}', false), ('${group}', '${ws.own}', '${ids.cara}', false);`);
+    const read = async (who: Actor, input: { text?: string; ids?: string[] }) =>
+      (
+        await listChatChannelMembers(who, ws.own, id, {
+          ...input,
+          limit: 10,
+          after: null,
+        })
+      )?.items.map(({ name }) => name);
+    try {
+      for (const n of ["anna", "guest"] as const) {
+        expect(await read(as(n), {}), n).toEqual(["anna", "ben", "guest"]);
+        expect(await read(as(n), { text: "AN" }), n).toEqual(["anna"]);
+        // Not in the channel, so not even by the id.
+        expect(await read(as(n), { text: "cara" }), n).toEqual([]);
+        expect(
+          await read(as(n), { ids: [ids.cara, ids.guest, "x"] }),
+          n,
+        ).toEqual(["guest"]);
+      }
+      expect(await read(as("anna"), { text: "einkauf" })).toEqual(["ben"]);
+      expect(await read(as("anna"), { text: `${run}@buketz` })).toEqual([]);
+      expect(await read(as("cara"), { text: "ben" })).toBeUndefined();
+    } finally {
+      admin(`DELETE FROM app.account_group WHERE id = '${group}';`);
+    }
+  });
+
+  it("are offered to mention to whoever reads the channel, and nobody else", async () => {
+    const { id } = await filled("anna", "private", ["ben", "guest"]);
+    const mention = async (who: Actor, text = "", workspaceId = ws.own) =>
+      (
+        await findPeople(
+          who,
+          { kind: "chat_member", workspaceId, channelId: id },
+          { text, limit: 10 },
+        )
+      )?.items.map(({ name, email }) => [name, email]);
+    expect(await mention(as("anna"))).toEqual([
+      ["anna", null],
+      ["ben", null],
+      ["guest", null],
+    ]);
+    // The own account first.
+    expect((await mention(as("guest")))!.map(([name]) => name)).toEqual([
+      "guest",
+      "anna",
+      "ben",
+    ]);
+    expect(await mention(as("guest"), "be")).toEqual([["ben", null]]);
+    expect(await mention(as("guest"), "cara")).toEqual([]);
+    for (const who of [
+      ...(["owner", "cara", "client", "outsider", "instance"] as const).map(as),
+      agent("anna"),
+    ]) {
+      expect(await mention(who)).toBeUndefined();
+    }
+    expect(await mention(as("anna"), "", ws.other)).toBeUndefined();
+  });
 });
 
 describe("an open channel", () => {

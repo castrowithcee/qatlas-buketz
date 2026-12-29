@@ -56,7 +56,7 @@ async function select<T extends object>(
 }
 
 /** Whoever has the permission in one of the places, which the actor has to see. */
-function holders(
+export function holders(
   places: Place[],
   permission: "project.view" | "project.edit",
   arg: Arg,
@@ -71,7 +71,7 @@ function holders(
 }
 
 /** Of these ids the places that the actor sees. */
-const seenPlaces = (client: Client, ids: string[]) =>
+export const seenPlaces = (client: Client, ids: string[]) =>
   select<Place>(
     client,
     `SELECT id, workspace_id AS "workspaceId" FROM place WHERE id = ANY ($1::uuid[])`,
@@ -442,6 +442,17 @@ export async function resolveScope(
         workspaceIds: [workspaceId],
         accounts: `(${everybody(workspaceId, arg)}) EXCEPT
                    (SELECT user_id FROM chat_channel_member WHERE channel_id = ${arg(channelId)}::uuid)`,
+        email: "none",
+      };
+    }
+    case "chat_member": {
+      const { workspaceId, channelId } = scope;
+      if (!isPerson || !(await selectChannel(client, workspaceId, channelId))) {
+        return null;
+      }
+      return {
+        workspaceIds: [workspaceId],
+        accounts: `SELECT user_id AS id FROM chat_channel_member WHERE channel_id = ${arg(channelId)}::uuid`,
         email: "none",
       };
     }

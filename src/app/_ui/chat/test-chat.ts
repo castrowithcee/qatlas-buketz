@@ -1,8 +1,10 @@
 import { vi } from "vitest";
 import {
   ChatError,
+  MEMBERS_PER_PAGE,
   type ChatApi,
   type ChatChannel,
+  type ChatMember,
   type ChatMessage,
 } from "./api";
 
@@ -37,6 +39,10 @@ export function fakeChat(filled = 0) {
   let readPosition = 0;
   /** Of the cursors before a restored backup. */
   let epoch = 0;
+  const members: ChatMember[] = [
+    { id: "anna", name: "Anna Muster", external: false, manages: false },
+    { id: ME, name: "Mira", external: false, manages: true },
+  ];
   /** What the channel is, apart from its messages. */
   const about: Partial<ChatChannel> = {};
   /** Requests by name that wait, or fail. */
@@ -159,11 +165,20 @@ export function fakeChat(filled = 0) {
         return null;
       }),
     ),
-    members: vi.fn(() =>
-      answer("members", () => [
-        { id: "anna", name: "Anna Muster", external: false, manages: false },
-        { id: ME, name: "Mira", external: false, manages: true },
-      ]),
+    members: vi.fn<ChatApi["members"]>(
+      (_id, { text = "", ids, cursor = null } = {}) =>
+        answer("members", () => {
+          const found = members.filter(
+            ({ id, name }) =>
+              name.toLowerCase().includes(text.toLowerCase()) &&
+              (!ids || ids.includes(id)),
+          );
+          const end = Number(cursor) + MEMBERS_PER_PAGE;
+          return {
+            data: found.slice(Number(cursor), end),
+            nextCursor: end < found.length ? String(end) : null,
+          };
+        }),
     ),
     page: vi.fn<ChatApi["page"]>(() =>
       answer("page", () => ({ data: [channel()], nextCursor: null })),
@@ -239,6 +254,8 @@ export function fakeChat(filled = 0) {
 
   return {
     api,
+    /** Who is in the channel. */
+    members,
     write,
     amend,
     state,
