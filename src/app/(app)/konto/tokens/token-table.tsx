@@ -30,6 +30,19 @@ export type TokenRow = {
   settings: TokenSettings;
 };
 
+function End({ end }: { end: TokenSettings["end"] }) {
+  if (!end?.isOver) {
+    return <span>{end ? `Gültig bis ${end.date}` : "Unbegrenzt gültig"}</span>;
+  }
+  return (
+    <span>
+      <b className="bg-raise text-fg rounded-control px-1.5">
+        Abgelaufen am {end.date}
+      </b>
+    </span>
+  );
+}
+
 export function TokenTable({
   agents,
   tokens,
@@ -99,7 +112,11 @@ export function TokenTable({
         )}
       </span>
       <span className="wrap-anywhere">{token.rights}</span>
-      {token.revoked && <span>{`Agent „${token.agent.name}“`}</span>}
+      {token.revoked ? (
+        <span>{`Agent „${token.agent.name}“`}</span>
+      ) : (
+        <End end={token.settings.end} />
+      )}
       {token.limits && <span>{token.limits}</span>}
       <span>
         {`Zuletzt genutzt: ${token.used} · Erzeugt: ${token.created} · Beginnt mit `}
@@ -135,6 +152,10 @@ export function TokenTable({
               {own.length === 0 && (
                 <span>Noch kein Token, er kann sich noch nicht anmelden.</span>
               )}
+              {own.length > 0 &&
+                own.every(({ settings }) => settings.end?.isOver) && (
+                  <span>Kein gültiges Token, er kann sich nicht anmelden.</span>
+                )}
             </SettingsRow>
             {own.map(row)}
           </SettingsList>
@@ -158,6 +179,7 @@ export function TokenTable({
             token={edited.settings}
             workspaces={offered.workspaces}
             most={offered.most}
+            today={offered.today}
             onDone={() => setEditedId(null)}
             onSaved={() => {
               setEditedId(null);

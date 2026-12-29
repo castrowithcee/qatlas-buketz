@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/auth/page";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { listAgents } from "@/lib/agents";
+import { todayIn } from "@/lib/tasks/calendar-days";
 import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
 import { AppPage } from "@/app/_ui/app-page";
 import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
@@ -87,6 +88,11 @@ export default async function TokensPage() {
     timeStyle: "short",
     timeZone,
   });
+  const day = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone,
+  });
+  const now = new Date();
   return (
     <AppPage title="Agents und Tokens" action={<NewAgentButton />}>
       <p className="text-muted text-sm">
@@ -115,6 +121,7 @@ export default async function TokensPage() {
                   workspaces: options.workspaces,
                   lastWorkspaceId,
                   most,
+                  today: todayIn(timeZone, now),
                 }
               : null
           }
@@ -139,6 +146,10 @@ export default async function TokensPage() {
               excludesPersonal: token.excludesPersonal,
               scope: token.scope,
               limits: token.limits,
+              end: token.expiresAt && {
+                date: day.format(token.expiresAt),
+                isOver: token.expiresAt <= now,
+              },
             },
           }))}
         />

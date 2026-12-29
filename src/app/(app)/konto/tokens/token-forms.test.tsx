@@ -43,6 +43,7 @@ const settings: TokenSettings = {
   levels: { projects: "manage", knowledge: "manage", bases: "manage" },
   rights: { delete: true, export: true, import: true },
   limits: { requests: null, changes: null, concurrent: null },
+  end: null,
 };
 const input = (role: "textbox" | "spinbutton" | "checkbox", name: RegExp) =>
   screen.getByRole<HTMLInputElement>(role, { name, hidden: true });
@@ -69,6 +70,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
       onNotice={() => {}}
       offered={{
         accountId: "u",
+        today: "2026-01-01",
         lastWorkspaceId: null,
         accountName: "Miriam",
         workspaces: [
@@ -210,6 +212,7 @@ it("offers own projects and bases apart from those of the team", () => {
     <CreateTokenForm
       agent={{ id: "g", name: "Martina" }}
       accountId="u"
+      today="2026-01-01"
       lastWorkspaceId={null}
       accountName="Miriam"
       onDone={() => {}}
@@ -254,6 +257,7 @@ it("previews the name of the agent as the history will show it", () => {
     <CreateTokenForm
       agent={{ id: "g", name: "Martina" }}
       accountId="u"
+      today="2026-01-01"
       lastWorkspaceId={null}
       accountName="Miriam Vogt"
       workspaces={[]}
@@ -284,6 +288,7 @@ it("presets the workspace somebody comes from and keeps a choice after a refusal
       <CreateTokenForm
         agent={{ id: "g", name: "Martina" }}
         accountId="u"
+        today="2026-01-01"
         lastWorkspaceId={chosen}
         accountName="Miriam"
         workspaces={[place("a"), place("b")]}
@@ -365,6 +370,7 @@ it("changes a token from what it is, and asks before it gets more", async () => 
       agents={[{ id: "g", name: "Martina", description: "" }]}
       offered={{
         ...{ accountId: "u", accountName: "Miriam", lastWorkspaceId: "b" },
+        today: "2026-01-01",
         workspaces: [{ ...place("a"), projects: [project] }, place("b")],
         most: { requests: 600, changes: 6000, concurrent: 10 },
       }}
@@ -574,6 +580,7 @@ it("says at the levels that a token needs access somewhere, and offers reading o
     <CreateTokenForm
       agent={{ id: "g", name: "Martina" }}
       accountId="u"
+      today="2026-01-01"
       lastWorkspaceId={null}
       accountName="Miriam"
       workspaces={[]}
@@ -616,5 +623,120 @@ it("words what a token may do in the list", () => {
     }),
   ).toBe(
     "Projekte: Lesen, Wissen: kein Zugriff, Bases: Bearbeiten · Zusatzrechte: keine",
+  );
+});
+
+const EXPIRY = { name: "Gültig", hidden: true } as const;
+const expiry = () => selectOf(screen.getByRole("combobox", EXPIRY));
+const chooseExpiry = (value: string) =>
+  act(async () => void fireEvent.change(expiry(), { target: { value } }));
+const until = () =>
+  document.querySelector<HTMLInputElement>('input[name="until"]')!;
+const offeredEnds = () => [...expiry().options].map((option) => option.text);
+const sentExpiry = (input: unknown) => (input as { expiry?: unknown }).expiry;
+
+it("offers every end for a new token, 90 days to begin with, and an own date from today", async () => {
+  render(
+    <CreateTokenForm
+      agent={{ id: "g", name: "Martina" }}
+      accountId="u"
+      today="2026-01-01"
+      lastWorkspaceId={null}
+      accountName="Miriam"
+      workspaces={[]}
+      most={{ requests: 600, changes: 6000, concurrent: 10 }}
+      onDone={() => {}}
+    />,
+  );
+  expect(offeredEnds()).toEqual([
+    ...["7 Tage", "30 Tage", "90 Tage", "6 Monate", "12 Monate"],
+    ...["Eigenes Datum", "Unbegrenzt"],
+  ]);
+  expect(expiry().value).toBe("90d");
+  const sent = () => sentExpiry(vi.mocked(createApiToken).mock.lastCall![1]);
+  vi.mocked(createApiToken).mockResolvedValue({ status: "invalid_expiry" });
+  await submit();
+  expect(sent()).toBe("90d");
+  await chooseExpiry("never");
+  await submit();
+  expect(sent()).toBe("never");
+
+  await chooseExpiry("date");
+  expect(until().min).toBe("2026-01-01");
+  // A day that is over does not hold back another choice.
+  fireEvent.change(until(), { target: { value: "2025-01-01" } });
+  await chooseExpiry("7d");
+  await submit();
+  expect(sent()).toBe("7d");
+
+  await chooseExpiry("date");
+  fireEvent.change(until(), { target: { value: "2026-03-01" } });
+  await submit();
+  expect(sent()).toEqual({ until: "2026-03-01" });
+  expect([expiry().value, until().value]).toEqual(["date", "2026-03-01"]);
+  expect(document.getElementById("token-expiry-error")!.textContent).toContain(
+    "Ablaufdatum",
+  );
+  expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(1);
+});
+
+it("marks an expired token apart from a revoked one and keeps its end unless it is changed", async () => {
+  const token = {
+    ...{ agent: { id: "g", name: "Martina" }, prefix: "bkt_abc…" },
+    ...{ scope: null, rights: "Nur lesen", limits: null },
+    ...{ created: "1. Jan. 2026", used: "nie", revoked: null },
+  };
+  render(
+    <TokenTable
+      agents={[{ id: "g", name: "Martina", description: "" }]}
+      offered={{
+        ...{ accountId: "u", accountName: "Miriam", lastWorkspaceId: null },
+        today: "2026-03-01",
+        workspaces: [],
+        most: { requests: 600, changes: 6000, concurrent: 10 },
+      }}
+      tokens={[
+        {
+          ...{ ...token, id: "a", name: "Nachtlauf" },
+          settings: {
+            ...settings,
+            end: { date: "2. Feb. 2026", isOver: true },
+          },
+        },
+      ]}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Agent Martina" });
+  expect(list.textContent).toContain("Abgelaufen am 2. Feb. 2026");
+  expect(list.textContent).toContain("Kein gültiges Token");
+  expect(screen.queryByRole("list", { name: "Widerrufene Tokens" })).toBeNull();
+
+  await click(
+    screen.getByRole("button", { name: "Aktionen für Token Nachtlauf" }),
+  );
+  const menu = screen.getByRole("menu", {
+    name: "Aktionen für Token Nachtlauf",
+    hidden: true,
+  });
+  expect(
+    within(menu).getByRole("menuitem", { name: "Widerrufen…", hidden: true }),
+  ).toBeDefined();
+  await click(
+    within(menu).getByRole("menuitem", { name: "Bearbeiten…", hidden: true }),
+  );
+  expect(expiry().value).toBe("keep");
+  expect(offeredEnds()[0]).toBe("Bleibt abgelaufen (2. Feb. 2026)");
+  const sent = () => sentExpiry(vi.mocked(changeApiToken).mock.lastCall![2]);
+  vi.mocked(changeApiToken).mockResolvedValue({ status: "invalid_name" });
+  await submit();
+  expect(sent()).toBeUndefined();
+
+  await chooseExpiry("30d");
+  vi.mocked(changeApiToken).mockResolvedValue({ status: "limit_reached" });
+  await submit();
+  expect(sent()).toBe("30d");
+  expect(expiry().getAttribute("value") ?? expiry().value).toBe("30d");
+  expect(document.getElementById("token-expiry-error")!.textContent).toContain(
+    "zu viele aktive Tokens",
   );
 });

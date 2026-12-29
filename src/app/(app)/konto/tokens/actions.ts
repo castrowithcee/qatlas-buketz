@@ -10,6 +10,7 @@ import {
   type CreateApiTokenResult,
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
+import type { TokenExpiry } from "@/lib/tokens/expiry";
 import { gainKey } from "@/lib/tokens/gains";
 import {
   TOKEN_AREAS,
@@ -32,7 +33,7 @@ export type CreateTokenState =
       tone: "error";
       message: string;
       token?: undefined;
-      /** Names of the limits the message is about, or "scope" or "levels". */
+      /** Names of the limits the message is about, or "scope", "levels" or "expiry". */
       invalid?: string[];
       /** What stays in the form, by the names of its inputs without the empty ones. */
       entered: Record<string, string[]>;
@@ -116,6 +117,14 @@ function enteredAccess(form: FormData): AccessInput {
   };
 }
 
+/** Undefined: as it is, or the default of a new token. The operation refuses what is no choice. */
+function enteredExpiry(form: FormData): TokenExpiry | undefined {
+  const choice = form.get("expiry");
+  if (choice === null || choice === "keep") return undefined;
+  if (choice === "date") return { until: String(form.get("until") ?? "") };
+  return String(choice) as TokenExpiry;
+}
+
 /** What both forms send. */
 function readForm(form: FormData) {
   // The boxes stay ticked behind "all"; they are hidden then and do not count.
@@ -124,6 +133,7 @@ function readForm(form: FormData) {
     allWorkspaces ? [] : form.getAll(name).map(String);
   return {
     name: String(form.get("name") ?? ""),
+    expiry: enteredExpiry(form),
     allWorkspaces,
     workspaceIds: listed("workspace"),
     projectIds: listed("project"),
@@ -175,7 +185,11 @@ function refusalOf(
           ? ["scope"]
           : result.status === "no_access" || result.status === "invalid_levels"
             ? ["levels"]
-            : undefined,
+            : // Only changing the end of a token that is over meets the limit at that field.
+              result.status === "invalid_expiry" ||
+                (result.status === "limit_reached" && form.has("tokenId"))
+              ? ["expiry"]
+              : undefined,
     entered: enteredIn(form),
   };
 }
