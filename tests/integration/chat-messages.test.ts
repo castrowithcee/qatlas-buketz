@@ -17,6 +17,7 @@ import {
   listChatHeads,
   listChatMessageChanges,
   listChatMessages,
+  listChatReadStates,
   purgeChatChannels,
   readChatChannel,
   restoreChatChannel,
@@ -689,6 +690,8 @@ describe("reading on", () => {
     expect(await listChatHeads(as("ben"), ws.own)).toContainEqual({
       channelId: id,
       seq: 6,
+      // Not in it.
+      readPosition: null,
     });
   });
 
@@ -758,6 +761,9 @@ describe("what is unread", () => {
       readPosition: 4,
       unread: 1,
     });
+    expect(
+      await listChatReadStates(as("ben"), ws.own, [id, randomUUID()]),
+    ).toEqual([{ channelId: id, readPosition: 4, lastPosition: 5, unread: 1 }]);
     // Nobody else learns of it, and nobody sets it for somebody else.
     expect(
       acting(
@@ -765,6 +771,26 @@ describe("what is unread", () => {
         `UPDATE app.chat_channel_member SET read_position = 0 WHERE channel_id = '${id}';`,
       ),
     ).toContain("permission denied");
+  });
+
+  it("tells the database only who has read and where, and only when that is news", async () => {
+    const { id } = await filled("anna", "private", ["ben"]);
+    const { body } = await written("anna", id, "Vertraulich");
+    const read = (position: number) =>
+      `UPDATE app.chat_channel_member SET read_position = ${position} WHERE channel_id = '${id}' AND user_id = '${ids.ben}';`;
+    const out = psqlSession(
+      "postgres",
+      `LISTEN buketz_chat_reads;\n${read(1)}\n${read(1)}\nSELECT 1;`,
+    );
+    expect(out.match(/Asynchronous notification/g)).toHaveLength(1);
+    expect(out).toContain(
+      `"buketz_chat_reads" with payload "${ids.ben} ${id}"`,
+    );
+    expect(out).not.toContain(body);
+    // Whoever is not in it learns nothing about it, nor does a token.
+    for (const who of [as("owner"), agent]) {
+      expect(await listChatReadStates(who, ws.own, [id])).toEqual([]);
+    }
   });
 
   it("begins with what comes after joining, inviting or coming back", async () => {

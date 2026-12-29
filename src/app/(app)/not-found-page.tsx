@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppPage } from "@/app/_ui/app-page";
+import { toShown } from "@/app/_ui/chat/message-text";
+import { chatOf } from "@/app/_ui/chat/workspace-chat";
 import { followPlaces } from "@/app/_ui/follow-changes";
 import { NotFoundText, notFoundTitle } from "@/app/_ui/not-found";
 import { hasKeptTexts, takeKeptTexts } from "@/app/_ui/open-pages";
@@ -22,10 +24,11 @@ import { collabTaskName } from "@/lib/pages/collab-protocol";
 
 const PLACE =
   /^\/workspaces\/[^/]+\/(projekte|bases)\/([^/]+)(?:\/aufgaben\/([^/]+))?/;
+const CHANNEL = /^\/workspaces\/([^/]+)\/chat\/([^/]+)/;
 const WORKSPACE = /^\/workspaces\/([^/]+)\/./;
 
 /**
- * An address without a page. It is also what is left of a project, base or task that got lost while it was
+ * An address without a page. It is also what is left of a project, base, task or channel that got lost while it was
  * open, once the page is loaded again, so it offers what was entered there.
  */
 export function NotFoundPage({ accountId }: { accountId?: string }) {
@@ -44,6 +47,18 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
     const offer = (own: OwnText[] | null) =>
       own && setTexts((all) => [...(all ?? []), ...own]);
     if (accountId) offer(takeHandedOver(accountId));
+    const [, chatIn, channelId] = CHANNEL.exec(pathname) ?? [];
+    if (accountId && chatIn && channelId) {
+      const written = chatOf(chatIn, accountId).takeTexts(channelId);
+      if (written.length > 0) {
+        offer(
+          written.map(({ label, text }) => ({
+            label,
+            text: toShown(text).text,
+          })),
+        );
+      }
+    }
     const [, area, placeId, taskId] = PLACE.exec(pathname) ?? [];
     if (!accountId || !placeId) return;
     const place = projectKey(accountId, placeId);

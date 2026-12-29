@@ -432,7 +432,7 @@ describe("AppFrame", () => {
     expect(document.cookie).toContain("buketz-sidebar-collapsed=0");
   });
 
-  it("leads to the search from the top of the sidebar and the fourth place of the bar", () => {
+  it("leads to the search from the top of the sidebar, and on a phone from the top of Mehr", () => {
     const nav = show("/suche");
     const link = nav.getByRole("link", { name: "Suchen" });
     expect(link.getAttribute("href")).toBe("/suche");
@@ -442,14 +442,60 @@ describe("AppFrame", () => {
       "Meine Aufgaben",
       "Projekte",
       "Wissen",
-      "Suchen",
+      "Chat",
       "Mehr",
     ]);
-    // Also for an account without a workspace.
+    const inMore = () => {
+      fireEvent.click(bar().getByRole("button", { name: "Mehr" }));
+      const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
+      return sheet.getAllByRole("link")[0]!.textContent;
+    };
+    expect(inMore()).toBe("Suchen");
+    // Also for an account without a workspace, which has no chat.
     cleanup();
     expect(
       show("/", { list: [] }).getByRole("link", { name: "Suchen" }),
     ).toBeTruthy();
+    expect(bar().queryByRole("link", { name: "Chat" })).toBeNull();
+    expect(inMore()).toBe("Suchen");
+  });
+
+  it("counts the unread messages of the chat, in the sidebar and on a phone, as they come", async () => {
+    const channel = {
+      ...{ id: "c", name: "allgemein", kind: "open", general: true },
+      ...{ description: "", archived: false, joined: true, canManage: false },
+      ...{ memberCount: 2, lastPosition: 5, readPosition: 2, version: 1 },
+      unread: 3,
+    };
+    const answers = fetch;
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.includes("/chat-channels")
+        ? Response.json({ data: [channel], nextCursor: null })
+        : answers(path),
+    );
+    const nav = show("/workspaces/w/projekte");
+    expect(
+      await nav.findByRole("link", { name: "Chat , 3 ungelesen" }),
+    ).toBeTruthy();
+    expect(FakeSource.all).toHaveLength(1);
+    act(() =>
+      FakeSource.all[0]!.send("chat", {
+        channelId: "c",
+        changesCursor: "1",
+        message: {
+          ...{ id: "m", position: 6, version: 1, body: "Neu" },
+          author: { type: "account", account: { id: "anna", name: "Anna" } },
+          ...{ createdAt: "2026-01-01T00:00:00Z", editedAt: null },
+          deletedAt: null,
+        },
+      }),
+    );
+    expect(nav.getByRole("link", { name: "Chat , 4 ungelesen" })).toBeTruthy();
+    expect(
+      bar()
+        .getByRole("link", { name: "Chat , 4 ungelesen" })
+        .getAttribute("href"),
+    ).toBe("/workspaces/w/chat");
   });
 
   it("opens the quick search from the sidebar, unless a key is held", async () => {
@@ -462,7 +508,6 @@ describe("AppFrame", () => {
     for (const held of ["ctrlKey", "metaKey", "shiftKey"]) {
       fireEvent.click(link, { [held]: true });
     }
-    fireEvent.click(bar().getByRole("link", { name: "Suchen" }));
     await act(() => vi.dynamicImportSettled());
     expect(screen.queryByRole("combobox")).toBeNull();
     window.removeEventListener("click", stop);

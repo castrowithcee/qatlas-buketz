@@ -38,6 +38,9 @@ export const chatChannelSchema = z.object({
       "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace.",
   }),
   memberCount: z.int(),
+  lastPosition: z.int().meta({
+    description: "Position of the last message, 0 when there is none.",
+  }),
   readPosition: z.int().nullable().meta({
     description:
       "Up to which position the account has read the messages, 0 for none. null when it is not in the channel.",
@@ -120,6 +123,17 @@ export const chatMemberListQuerySchema = listQuery(
 export const chatMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });
+export const chatCandidateQuerySchema = z.strictObject({
+  search: z.string().trim().min(1).max(200).meta({
+    description: "A part of the name, without regard to case.",
+  }),
+});
+export const chatCandidateSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z.string(),
+  external: z.boolean().meta({ description: "Guest of the workspace." }),
+});
+export const CHAT_CANDIDATES_MAX = 20;
 export const chatMemberChangeSchema = z.strictObject({
   manages: z.boolean().meta({
     description: "Whether the member manages the channel from now on.",
@@ -163,11 +177,19 @@ const writtenChatMessageSchema = z.object(messageShape).meta({
     "The message without its text, because answers to writes are kept for a day.",
 });
 export const CHAT_MESSAGE_FIELDS = Object.keys(chatMessageSchema.shape);
-export const chatMessageListQuerySchema = listQuery(
-  CHAT_MESSAGE_FIELDS,
-  CHAT_MESSAGE_FIELDS,
-);
-const { cursor: after, ...listParams } = chatMessageListQuerySchema.shape;
+const messageList = listQuery(CHAT_MESSAGE_FIELDS, CHAT_MESSAGE_FIELDS);
+export const chatMessageListQuerySchema = messageList
+  .extend({
+    before: z.coerce.number().int().min(1).optional().meta({
+      description:
+        "Only messages before this position, instead of cursor. As positions have no gap, this finds the place of a known message and pages forwards as well: before = position + limit + 1 gives those after the position. When the first one is not right before it, the channel ends there.",
+    }),
+  })
+  .refine(
+    ({ before, cursor }) => before === undefined || cursor === undefined,
+    { message: "Name either before or cursor.", path: ["before"] },
+  );
+const { cursor: after, ...listParams } = messageList.shape;
 export const chatMessageChangesQuerySchema = z.strictObject({
   after: after.meta({
     description:
@@ -356,6 +378,15 @@ export const chatEndpoints: Endpoint[] = [
     errors: [409],
   },
   {
+    method: "GET",
+    path: `${CHANNEL}/candidates`,
+    summary: "Whom to invite to a chat channel",
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: chatCandidateQuerySchema,
+    responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },
+  },
+  {
     method: "PATCH",
     path: `${MEMBERS}/{accountId}`,
     summary: "Make a member a manager of a chat channel, or no longer",
@@ -455,11 +486,15 @@ export const chatEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${CHANNEL}/read`,
     summary: "Mark the messages of a chat channel as read",
-    description: `Personal: nobody else learns of it. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
+    description: `Personal: nobody else learns of it, only the other streams of the account. For whoever is in the channel, otherwise 403. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatReadSchema,
     responses: {
-      200: chatChannelSchema.pick({ readPosition: true, unread: true }),
+      200: chatChannelSchema.pick({
+        readPosition: true,
+        lastPosition: true,
+        unread: true,
+      }),
     },
   },
 ];

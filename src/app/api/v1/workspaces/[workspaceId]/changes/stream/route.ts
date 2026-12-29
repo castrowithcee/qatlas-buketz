@@ -51,6 +51,10 @@ export const GET = apiRoute(
           },
         };
       }
+      if (event.type === "chat_read") {
+        const { type, ...data } = event;
+        return { event: type, data };
+      }
       return {
         event: event.type,
         id: changeCursor(workspaceId, event.seq),
