@@ -856,6 +856,12 @@ export function boardPath(
   return `${placeBoardsPath(workspaceId, place)}/${boardId}`;
 }
 
+/** The channel of a project or teamspace at the place itself. */
+export const placeChatPath = (
+  workspaceId: string,
+  place: { kind: "project" | "teamspace"; id: string },
+) => `${placeHomePath(workspaceId, place)}/chat`;
+
 export const chatPath = (workspaceId: string) =>
   `/workspaces/${workspaceId}/chat`;
 /** No channel has this as its id. */

@@ -9,6 +9,7 @@ import {
   type ChatChannelKind,
 } from "./rules";
 import {
+  ARCHIVED,
   CHANNEL_COLUMNS,
   CHANNEL_TABLES,
   pageOf,
@@ -29,7 +30,8 @@ export type ChatChannelPage = {
 
 /**
  * The channels that the actor may read, sorted by lower(name), id. Null when the workspace does not
- * exist for the actor. Nothing in it tells that there are others.
+ * exist for the actor. Nothing in it tells that there are others. The channel of a place is among them
+ * once somebody has written in it, unless the actor has hidden it.
  */
 export function listChatChannels(
   actor: Actor,
@@ -40,6 +42,8 @@ export function listChatChannels(
     /** Only those the actor is in, or only the others. */
     joined?: boolean;
     archive?: ChatChannelArchiveFilter;
+    /** Instead only those that the actor has hidden. */
+    hidden?: boolean;
   },
 ): Promise<ChatChannelPage | null> {
   if (actor.tokenId !== undefined || !UUID.test(workspaceId)) {
@@ -58,7 +62,9 @@ export function listChatChannels(
         WHERE c.workspace_id = $1 AND c.deleted_at IS NULL
           AND ($2::text IS NULL OR (lower(c.name), c.id) > ($2::text, $3::uuid))
           AND ($4::boolean IS NULL OR (o.user_id IS NOT NULL) = $4::boolean)
-          AND ($5::boolean IS NULL OR (c.archived_at IS NOT NULL) = $5::boolean)
+          AND ($5::boolean IS NULL OR (${ARCHIVED}) = $5::boolean)
+          AND CASE WHEN $7::boolean THEN o.hidden
+                   ELSE c.place_id IS NULL OR (h.last_position > 0 AND NOT o.hidden) END
         ORDER BY lower(c.name), c.id
         LIMIT $6`,
       [
@@ -70,6 +76,7 @@ export function listChatChannels(
           ? null
           : input.archive === "archived",
         input.limit + 1,
+        input.hidden ?? false,
       ],
     );
     return pageOf(rows, input.limit);
@@ -154,7 +161,9 @@ export type ChangeChatChannelResult =
         | "invalid_name"
         | "invalid_description"
         /** The one that everybody is in is never archived. */
-        | "general";
+        | "general"
+        /** It is archived with its place. */
+        | "of_place";
     }
   | VersionConflict;
 
@@ -185,6 +194,9 @@ export async function changeChatChannel(
     async (client, before) => {
       if (!before.canManage) return { status: "forbidden" };
       if (before.general && change.archived) return { status: "general" };
+      if (before.place && change.archived !== undefined) {
+        return { status: "of_place" };
+      }
       const conflict = versionConflict(before, change.version);
       if (conflict) return conflict;
       await client.query(
