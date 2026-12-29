@@ -38,9 +38,20 @@ import {
   type HookContext,
 } from "./attempts";
 import { readAppAddress } from "@/lib/apps/address-rules";
+import {
+  assistantPlugins,
+  assistantServer,
+  closedEndpoints,
+  prepareAssistantRequest,
+} from "@/lib/assistants/provider";
 import { readAppSignIn } from "@/lib/apps/sign-in";
 import { isInstanceAdmin } from "./instance-admin";
-import { APP_PARAM, NEW_PASSWORD_PATH, passwordPath } from "./routes";
+import {
+  APP_PARAM,
+  CONNECT_ASSISTANT_PATH,
+  NEW_PASSWORD_PATH,
+  passwordPath,
+} from "./routes";
 import {
   claimTotpStep,
   matchingTotpStep,
@@ -155,6 +166,9 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
   const deliver = deps.sendMail ?? sendMail;
   const mailText = deps.passwordMailText ?? resetMailText;
   const deliverInBackground = deps.deliverInBackground ?? true;
+  const assistants = assistantServer(publicUrl);
+  const plugins = assistants ? assistantPlugins(assistants) : [];
+  const closed = closedEndpoints(plugins);
   const requestReset = (email: string, app: string | null): Promise<unknown> =>
     auth.api.requestPasswordReset({
       body: {
@@ -176,7 +190,9 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
     // its own plain-text logger, bypassing this one. authLogger drops info itself.
     logger: { level: "info", log: authLogger },
     // Accounts come from the bootstrap command or an invitation only.
-    disabledPaths: ["/sign-up/email"],
+    disabledPaths: ["/sign-up/email", ...closed],
+    // For a request of an assistant that names no address to go back to. Nothing else leads there.
+    onAPIError: { errorURL: publicUrl.origin + CONNECT_ASSISTANT_PATH },
 
     emailAndPassword: {
       enabled: true,
@@ -355,6 +371,16 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // What only the app itself calls has no path.
+        if (typeof ctx.path !== "string") return;
+        if (assistants) {
+          const prepared = await prepareAssistantRequest(
+            ctx,
+            assistants,
+            closed,
+          );
+          if (prepared) return prepared;
+        }
         // A trusted device would skip the second factor on later sign-ins.
         if (
           ctx.path.startsWith("/two-factor/verify-") &&
@@ -425,10 +451,13 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           },
         },
       }),
+      // Not in the type: whether they are there depends on the address of the instance. See src/lib/assistants/api.ts.
+      ...(plugins as never[]),
     ],
   });
   return {
     ...auth,
+    assistants,
     handler: (request: Request) => settleAttempt(() => auth.handler(request)),
   };
 }

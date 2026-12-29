@@ -191,3 +191,27 @@ export const withPublicPool = <T>(fn: () => T): T => fn();
 
 /** Now, also in a shared transaction. */
 export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();
+
+/**
+ * For Better Auth, which writes its statements itself. Needs driverDates. Only the values that the driver turns into
+ * text, and what the driver tells of a statement, are of its own here.
+ */
+export const getPool = () => ({
+  connect: async () => {
+    const session = new Session();
+    return {
+      query: async (text: string, values: readonly unknown[] = []) => {
+        const sent = values.map((value) =>
+          value instanceof Date
+            ? value.toISOString()
+            : value && typeof value === "object" && !Array.isArray(value)
+              ? JSON.stringify(value)
+              : value,
+        );
+        const command = /^\s*(\w+)/.exec(text)![1]!.toUpperCase();
+        return { ...(await session.query(text, sent)), command };
+      },
+      release: () => session.end(),
+    };
+  },
+});

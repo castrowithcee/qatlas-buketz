@@ -20,6 +20,17 @@ export const placeTrashPath = (placeId: string) =>
 export const SIGN_IN_PATH = "/anmelden";
 /** Gives the challenge against bots of a sign-in, and takes the token of one. See APP_PARAM. */
 export const SIGN_IN_PROTECTION_PATH = `${SIGN_IN_PATH}/schutz`;
+/**
+ * Where a person connects an assistant (src/lib/assistants), or reads in the parameter `error` why that did not work. For
+ * a session only: whoever has none comes to SIGN_IN_PATH with the same parameters.
+ */
+export const CONNECT_ASSISTANT_PATH = "/verbinden";
+/** What assistants connect to. */
+export const MCP_PATH = "/mcp";
+/** Where an assistant finds out how to sign in, also with the path of what it wants to use after it. */
+export const PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource";
+export const AUTHORIZATION_SERVER_PATH =
+  "/.well-known/oauth-authorization-server";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
 /** Source code and licenses, open to everybody who reaches the instance (AGPL-3.0 section 13). */
@@ -210,6 +221,10 @@ const PUBLIC_PAGES = new Set([
   FAVICON_PATH,
   SERVICE_WORKER_PATH,
   ...Object.values(ICON_PATHS),
+  ...[PROTECTED_RESOURCE_PATH, AUTHORIZATION_SERVER_PATH].flatMap((path) => [
+    path,
+    path + MCP_PATH,
+  ]),
 ]);
 
 /**

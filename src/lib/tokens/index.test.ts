@@ -174,6 +174,8 @@ describe("createApiToken", () => {
       // Without an agent, the database gives it one of its own.
       null,
       ...WRITES,
+      // Not the connection of an assistant.
+      null,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
@@ -202,6 +204,7 @@ describe("createApiToken", () => {
       null,
       null,
       ...READS,
+      null,
     ]);
 
     calls.length = 0;
@@ -257,6 +260,7 @@ describe("createApiToken", () => {
     expect(insert.values.slice(12)).toEqual([
       ...["read", "none", "read"],
       ...[true, false, false],
+      null,
     ]);
 
     calls.length = 0;
