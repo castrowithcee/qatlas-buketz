@@ -57,7 +57,7 @@ describe("PageTreePanel", () => {
     await settle();
     const tree = within(column()!);
     expect(tree.getByRole("link", { name: "Eins" })).toBeTruthy();
-    expect(tree.getByRole("link", { name: /^Neue Seite/ })).toBeTruthy();
+    expect(tree.getByRole("button", { name: /^Neue Seite/ })).toBeTruthy();
     const button = screen.getByRole("button", { name: "Seitenbaum" });
     expect(button.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(button);

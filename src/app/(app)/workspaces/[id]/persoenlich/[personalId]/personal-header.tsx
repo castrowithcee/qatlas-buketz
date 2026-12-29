@@ -8,6 +8,7 @@ import { buttonClass } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { createNewPage } from "@/app/_ui/new-page";
 import { PageHeader } from "@/app/_ui/page-header";
 import { PlaceActionSlot } from "@/app/_ui/place-action";
 import { UploadList } from "@/app/_ui/uploads/upload-list";
@@ -18,11 +19,7 @@ import {
   useUploads,
   type Upload,
 } from "@/app/_ui/uploads/uploads";
-import {
-  newPagePath,
-  personalPath,
-  placeSettingsPath,
-} from "@/lib/auth/routes";
+import { personalPath, placeSettingsPath } from "@/lib/auth/routes";
 import { NewPlaceSheet, type NewPlaceKind } from "./new-place";
 
 /** Name of a personal area with its actions, for its layout. The server decides what is allowed. */
@@ -57,6 +54,13 @@ export function PersonalHeader({
   const isFiles = area === "dateien";
   const isBoards = area === "boards";
   const board = useNewBoard(workspaceId, place);
+  /** Why no page was added. */
+  const [refused, setRefused] = useState<string | null>(null);
+
+  async function addPage() {
+    setRefused(null);
+    setRefused(await createNewPage(router, workspaceId, place, null));
+  }
 
   function settled(upload?: Upload) {
     if (upload) removeUpload(scope, upload.key);
@@ -155,7 +159,7 @@ export function PersonalHeader({
                     ]}
                     onSelect={(id) => {
                       if (id === "page") {
-                        router.push(newPagePath(workspaceId, place));
+                        void addPage();
                       } else if (id === "board") {
                         void board.create();
                       } else if (id === "project" || id === "base") {
@@ -173,6 +177,7 @@ export function PersonalHeader({
         }
       />
       {board.error && <Notice tone="error">{board.error}</Notice>}
+      {refused && <Notice tone="error">{refused}</Notice>}
       {added && (
         <NewPlaceSheet
           workspaceId={workspaceId}

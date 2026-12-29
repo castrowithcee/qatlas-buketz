@@ -3,6 +3,8 @@
 import { withoutMarkdownExtension } from "../files/rules";
 
 export const PAGE_TITLE_MAX_LENGTH = 200;
+/** What a page without a title is stored and shown as. */
+export const UNTITLED_PAGE = "Ohne Titel";
 /** In bytes as UTF-8. */
 export const CONTENT_MAX_BYTES = 1_000_000;
 /** A page and everything below it, moved to another place in one transaction. */
@@ -31,7 +33,7 @@ export function titleFromName(name: string): string {
     normalizePageTitle(value.slice(0, PAGE_TITLE_MAX_LENGTH).toWellFormed());
   // Control characters are no reason to have no title.
   const clean = name.replace(/\p{Cc}/gu, " ");
-  return cut(withoutMarkdownExtension(clean)) ?? cut(clean) ?? "Ohne Titel";
+  return cut(withoutMarkdownExtension(clean)) ?? cut(clean) ?? UNTITLED_PAGE;
 }
 
 export function checkContent(

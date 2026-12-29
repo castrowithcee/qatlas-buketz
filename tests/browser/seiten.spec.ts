@@ -1,5 +1,13 @@
 import { devices, type Page } from "@playwright/test";
-import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
+import {
+  addPage,
+  choosePlace,
+  expect,
+  hydrated,
+  openBeside,
+  reload,
+  test,
+} from "./fixtures";
 
 test.use({
   viewport: devices["iPhone 13"].viewport,
@@ -16,15 +24,13 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   await member.signIn();
   await page.goto(`${member.project.path}/dokumentation`);
 
-  const add = page.getByRole("link", { name: "Erste Seite anlegen" });
+  const add = page.getByRole("button", { name: "Erste Seite anlegen" });
   await hydrated(add);
-  await add.tap();
-  await page.getByLabel("Titel", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Seite anlegen" }).tap();
+  await addPage(page, () => add.tap(), title);
   const heading = (shown: Page) =>
     shown.getByRole("heading", { name: title, exact: true });
   await expect(heading(page)).toBeVisible();
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("textbox", { name: "Inhalt der Seite" }),
   ).toBeVisible();
@@ -89,30 +95,16 @@ test("deletes an open page with its subpage and takes it back", async ({
 }) => {
   await member.signIn();
   const docs = `${member.project.path}/dokumentation`;
-  const add = async (path: string, title: string) => {
-    await page.goto(path);
-    const field = page.getByLabel("Titel", { exact: true });
-    await hydrated(field);
-    await field.fill(title);
-    await page.getByRole("button", { name: "Seite anlegen" }).tap();
-    await expect(
-      page.getByRole("heading", { name: title, exact: true }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/dokumentation\/[0-9a-f-]{36}$/);
-    return new URL(page.url()).pathname;
-  };
-  const above = await add(`${docs}/neu`, "Oben");
-  const work = await openBeside(
-    page,
-    `${docs}/neu?unter=${above.split("/").at(-1)}`,
-  );
-  const field = work.getByLabel("Titel", { exact: true });
-  await hydrated(field);
-  await field.fill("Darunter");
-  await work.getByRole("button", { name: "Seite anlegen" }).tap();
-  await expect(
-    work.getByRole("heading", { name: "Darunter", exact: true }),
-  ).toBeVisible();
+  await page.goto(docs);
+  const first = page.getByRole("button", { name: "Erste Seite anlegen" });
+  await hydrated(first);
+  await addPage(page, () => first.tap(), "Oben");
+  const work = await openBeside(page, docs);
+  const below = work.getByRole("button", {
+    name: "Unterseite in Oben anlegen",
+  });
+  await hydrated(below);
+  await addPage(work, () => below.tap(), "Darunter");
 
   // The other tab shows the subpage while the page above it is deleted.
   const menu = page.getByRole("button", { name: "Aktionen für Oben" });

@@ -89,7 +89,7 @@ describe("the header of a project", () => {
     shown.segments = ["dokumentation"];
     header(false, false, true);
     expect(screen.getByRole("heading", { name: "Dach" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Seite" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Seite" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
     cleanup();
 

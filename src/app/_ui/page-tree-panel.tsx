@@ -1,14 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useSelectedLayoutSegment } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { newPagePath } from "@/lib/auth/routes";
 import type { PagePlace } from "@/lib/pages";
 import { Button } from "./button";
 import { PAGE_TREE_CLOSED_COOKIE, remember } from "./device-prefs";
 import { Icon } from "./icons";
-import { PageCommands } from "./page-commands";
+import { NewPageHere, PageCommands } from "./page-commands";
 import { PageTree } from "./page-tree";
 import type { LevelPart } from "./page-tree-part";
 import { Sheet } from "./sheet";
@@ -20,7 +18,7 @@ type Panel = {
 };
 const Context = createContext<Panel | null>(null);
 
-/** Leads to the form for a new page of the place. */
+/** Adds a top page to the place. */
 export function NewPageLink({
   workspaceId,
   place,
@@ -29,14 +27,15 @@ export function NewPageLink({
   place: PagePlace;
 }) {
   return (
-    <Link
-      href={newPagePath(workspaceId, place)}
-      aria-label="Neue Seite anlegen"
+    <NewPageHere
+      workspaceId={workspaceId}
+      place={place}
+      label="Neue Seite anlegen"
       className="text-muted hover:text-fg hover:bg-hover rounded-control min-h-target flex items-center gap-2 px-2 text-sm"
     >
       <Icon name="plus" />
       Seite
-    </Link>
+    </NewPageHere>
   );
 }
 
