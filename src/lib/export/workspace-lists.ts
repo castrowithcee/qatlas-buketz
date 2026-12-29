@@ -568,6 +568,7 @@ export function ownAreaLists(context: Omit<ExportContext, "scope">) {
   return {
     ...content,
     teamspaces: [],
+    agents: [],
     taskReferences: new StreamedList(taskReferences(own)),
     catalogs,
     fields,

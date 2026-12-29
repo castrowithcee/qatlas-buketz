@@ -27,7 +27,7 @@ import {
 import { listAccessPeople, listAccessPlaces } from "@/lib/access";
 import { listAgentsForExport } from "@/lib/agents/export";
 import { listMemberAgents } from "@/lib/agents/members";
-import { listAuditLines } from "@/lib/audit";
+import { listAuditContents, listAuditLines } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { TokenLevel } from "@/lib/tokens/levels";
 import { addGroupMember, listGroupMemberCandidates } from "@/lib/groups";
@@ -287,9 +287,10 @@ describe("an agent of the workspace is no person", () => {
         `DELETE FROM app.workspace_member WHERE user_id = '${account}';`,
       ),
     ).toMatch(/goes with the agent/);
-    const group = sql(
-      `INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', '${account}') RETURNING id`,
-    ).split("\n")[0]!;
+    const group = randomUUID();
+    sql(
+      `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${group}')`,
+    );
     expect(
       await addGroupMember(actor("owner"), ws.own, group, account),
     ).toEqual({
@@ -961,8 +962,9 @@ describe("an agent of the workspace where it shows", () => {
     expect(people.map(({ id }) => id)).not.toContain(agent.account);
     const choices = await getProjectChoices(actor("member"), ws.own);
     expect(choices!.people.map(({ id }) => id)).not.toContain(agent.account);
-    const group = sql(
-      `INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', '${randomUUID()}') RETURNING id`,
+    const group = randomUUID();
+    sql(
+      `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${group}')`,
     );
     const candidates = await listGroupMemberCandidates(
       actor("owner"),
@@ -1025,12 +1027,21 @@ describe("an agent of the workspace where it shows", () => {
       after: null,
     });
     if (lines.status !== "ok") throw new Error(lines.status);
-    const about = lines.items.flatMap(({ content }) =>
-      content?.subject?.type === "account" &&
-      content.subject.id === agent.account
-        ? [content]
-        : [],
+    // What somebody does in a row shares a line, so its contents are asked for.
+    const contents = await Promise.all(
+      lines.items.map(({ id }) =>
+        listAuditContents(actor("owner"), ws.own, id, {
+          limit: 1000,
+          after: null,
+        }),
+      ),
     );
+    const about = contents
+      .flatMap((page) => (page.status === "ok" ? page.items : []))
+      .filter(
+        ({ subject }) =>
+          subject?.type === "account" && subject.id === agent.account,
+      );
     expect(about.map(({ kind }) => kind)).toContain("agent");
     expect(about.map(({ kind }) => kind)).not.toContain("member");
     const exported = await listAgentsForExport(actor("owner"), ws.own);

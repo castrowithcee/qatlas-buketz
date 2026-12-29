@@ -1,5 +1,12 @@
 import { listOf, chooseOption } from "./choose-option";
-import { expect, hydrated, ownerWithTotp, reload, test } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  ownerWithTotp,
+  reload,
+  test,
+} from "./fixtures";
 import { saveMark, SCREENS } from "./save-mark";
 
 for (const { screen, size } of SCREENS) {
@@ -27,7 +34,7 @@ for (const { screen, size } of SCREENS) {
     const listed = page.getByRole("list", { name: `Agent ${name}` });
     await expect(listed).toContainText("Verantwortlich: Browser");
 
-    await page.goto(`${member.project.path}/einstellungen/personen`);
+    await goTo(page, `${member.project.path}/einstellungen/personen`);
     const role = page.getByRole("combobox", { name: "Rolle des Agent" });
     await chooseOption(role, "Bearbeiter");
     await page
@@ -38,13 +45,13 @@ for (const { screen, size } of SCREENS) {
       "Agent des Workspace",
     );
 
-    await page.goto(`${member.project.path}/einstellungen/agents`);
+    await goTo(page, `${member.project.path}/einstellungen/agents`);
     const offer = page.getByRole("switch", { name: `${name} freigeben` });
     await hydrated(offer);
     await offer.click();
     await expect(offer).toHaveAttribute("aria-checked", "true");
 
-    await page.goto(address);
+    await goTo(page, address);
     const add = page
       .getByRole("main")
       .getByRole("button", { name: "Angabe", exact: true });
