@@ -19,6 +19,7 @@ import {
   namedRefusal,
 } from "./errors";
 import { callLimits, type CallLimits, type Charge } from "./limits";
+import { requireTokenRight } from "./token-rights";
 import { withRequestedOperation } from "./operation-key";
 import { findEndpoint } from "./registry";
 import { withTaskIds } from "./resolve-task-ids";
@@ -28,8 +29,9 @@ import { withTaskIds } from "./resolve-task-ids";
  * session so that Bearer tokens can arrive, which makes this wrapper the access check: it
  * authenticates before the handler runs, answers 401 in the error format instead of redirecting,
  * counts it against the limits and tells them in every response, refuses writes with a read-only
- * token, checks the Origin of cookie writes, runs a write once per Idempotency-Key, puts
- * Cache-Control: no-store on every response and logs every error answer.
+ * token and calls that need a right the token lacks, checks the Origin of cookie writes, runs a
+ * write once per Idempotency-Key, puts Cache-Control: no-store on every response and logs every
+ * error answer.
  * route.test.ts fails for a route file under /api/v1 that does not use it.
  */
 
@@ -143,6 +145,16 @@ export function apiRoute<Prepared = undefined>(
     if (options.access === "session" && auth.via !== "session") {
       throw errors.tokenNotAllowed();
     }
+    // Before anything is looked up. By the running route too, in case it is not what the path reads like.
+    requireTokenRight(
+      auth,
+      endpoint,
+      findEndpoint(
+        endpoints,
+        request.method === "HEAD" ? "GET" : request.method,
+        routePattern(),
+      )?.endpoint,
+    );
     if (
       auth.via === "session" &&
       writes &&

@@ -10,12 +10,12 @@ import { inScopeSql } from "@/lib/places/private";
 
 /**
  * SQL for the area that the actor may export in the workspace $1: its own one, while the account is
- * open and still a member. A token has to reach the whole workspace, otherwise projects would be
- * missing without a word.
+ * open and still a member. A token has to reach the whole workspace and to see projects and bases,
+ * otherwise some would be missing without a word.
  */
 const EXPORTABLE = `SELECT pe.id FROM personal pe
   WHERE pe.workspace_id = $1 AND pe.owner_id = app.acting_account()
-    AND app.token_covers_workspace(pe.workspace_id)
+    AND app.token_covers_workspace(pe.workspace_id, '{personal,project,base}')
     AND EXISTS (SELECT 1 FROM auth_user u WHERE u.id = pe.owner_id AND u.locked_at IS NULL)`;
 
 export async function clientMayExportArea(

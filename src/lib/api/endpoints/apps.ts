@@ -306,6 +306,7 @@ export const appsEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: APP,
+    right: "delete",
     summary: "Move an app to the trash",
     description: `${RULE} Whoever uses it loses it at once. Its draft and versions go along, tables and entries stay. Needs the version of the app in If-Match, not that of the draft. Until restorableUntil it can be restored, meanwhile only the trash of the base shows it, to those who may manage the base.`,
     params: baseAppParamsSchema,

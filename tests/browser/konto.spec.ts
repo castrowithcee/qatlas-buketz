@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   expect,
   goTo,
@@ -9,6 +9,7 @@ import {
   sql,
   test,
 } from "./fixtures";
+import { chooseOption, typeOption } from "./choose-option";
 import { solveSignIn } from "../integration/sign-in";
 
 const button = (page: Page, name: string) =>
@@ -79,6 +80,18 @@ for (const width of [375, 1280]) {
       sheet.getByRole("radio", { name: /^Alle Workspaces/ }),
     ).not.toBeChecked();
     await noOverflow();
+    const areas = ["Projekte", "Wissen", "Bases"];
+    const level = (form: Locator, area: string) =>
+      form.getByRole("combobox", { name: area, exact: true });
+    const switchOf = (form: Locator, name: string) =>
+      form.getByRole("checkbox", { name, exact: true });
+    for (const area of areas) {
+      await expect(level(sheet, area)).toHaveText("Bearbeiten");
+    }
+    await expect(switchOf(sheet, "Löschen")).toBeChecked();
+    await expect(switchOf(sheet, "Exportieren")).not.toBeChecked();
+    await expect(switchOf(sheet, "Importieren")).not.toBeChecked();
+    await expect(sheet.getByText(/wirken erst, wenn/)).toBeHidden();
     await sheet
       .getByRole("checkbox", { name: `Projekt ${member.project.name}` })
       .press("Space");
@@ -93,7 +106,10 @@ for (const width of [375, 1280]) {
     await expect(menu).toBeFocused();
     const main = page.getByRole("main");
     await expect(main).toContainText(
-      `Projekt ${member.project.name} (Workspace ${member.workspace.name}) · Lesen und schreiben`,
+      `Projekt ${member.project.name} (Workspace ${member.workspace.name})`,
+    );
+    await expect(main).toContainText(
+      "Projekte: Bearbeiten, Wissen: Bearbeiten, Bases: Bearbeiten · Zusatzrechte: Löschen",
     );
     expect(await page.content()).not.toContain(token);
     await noOverflow();
@@ -119,29 +135,49 @@ for (const width of [375, 1280]) {
     };
     const saved = page.getByText("Das Token ist geändert.");
     const less = await change();
-    await less.getByRole("checkbox", { name: "Nur lesen" }).press("Space");
+    for (const area of areas) {
+      await typeOption(level(less, area), "Kein Zugriff");
+    }
+    await less.getByRole("button", { name: "Speichern" }).press("Enter");
+    await expect(less.getByRole("alert")).toContainText(
+      "mindestens einem Bereich",
+    );
+    for (const area of areas) {
+      // Typed this soon, it would continue what was typed there before.
+      await chooseOption(level(less, area), "Lesen");
+    }
+    await expect(less.getByText(/wirken erst, wenn/)).toBeVisible();
+    await expect(switchOf(less, "Löschen")).toBeChecked();
     await noOverflow();
     await less.getByRole("button", { name: "Speichern" }).press("Enter");
     await expect(saved).toBeVisible();
     await expect(less).toHaveCount(0);
-    await expect(main).toContainText("· Nur lesen");
+    const reading =
+      "Projekte: Lesen, Wissen: Lesen, Bases: Lesen · Zusatzrechte: keine";
+    await expect(main).toContainText(reading);
+    await noOverflow();
 
     const more = await change();
-    await more.getByRole("checkbox", { name: "Nur lesen" }).press("Space");
+    await expect(level(more, "Projekte")).toHaveText("Lesen");
+    await typeOption(level(more, "Projekte"), "Bearbeiten");
+    await switchOf(more, "Exportieren").press("Space");
     await more.getByRole("button", { name: "Speichern" }).press("Enter");
     const question = page.getByRole("dialog", { name: "Mehr Rechte geben" });
-    await expect(question).toContainText("Schreiben, bisher nur lesen");
+    await expect(question).toContainText("Projekte: Bearbeiten, bisher Lesen");
+    await expect(question).toContainText("Exportieren");
     await noOverflow();
     await question.getByRole("button", { name: "Abbrechen" }).press("Enter");
     await expect(question).toHaveCount(0);
-    await expect(main).toContainText("· Nur lesen");
+    await expect(main).toContainText(reading);
     await more.getByRole("button", { name: "Speichern" }).press("Enter");
     await question
       .getByRole("button", { name: "Rechte erweitern" })
       .press("Enter");
     await expect(more).toHaveCount(0);
     await expect(saved).toBeVisible();
-    await expect(main).toContainText("· Lesen und schreiben");
+    await expect(main).toContainText(
+      "Projekte: Bearbeiten, Wissen: Lesen, Bases: Lesen · Zusatzrechte: Löschen, Exportieren",
+    );
     // The agent goes on with the same value.
     expect(await works()).toBe(200);
 

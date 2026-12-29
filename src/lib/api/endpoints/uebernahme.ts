@@ -615,6 +615,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/projects/{projectId}/export/tasks",
+    right: "export",
     summary: "Download the tasks of a project as CSV",
     description:
       "Needs project.view. UTF-8 with byte order mark, one row per task with a column per custom field, readable again by the CSV import. Values that a spreadsheet would run as a formula start with an apostrophe. Parents and blocking tasks outside the project have columns of their own, hidden ones are only counted. Attachments are not part of it.",
@@ -626,6 +627,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/projects/{projectId}/export/pages",
+    right: "export",
     summary: "Download the pages and boards of a project as a ZIP",
     description:
       "Needs project.view. One Markdown file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
@@ -637,6 +639,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/pages/{pageId}/export/archive",
+    right: "export",
     summary: "Download a page, or it with its subpages, as an archive",
     description: `Needs project.view in the place of the page. ${PAGE_ARCHIVE}`,
     params: pageParamsSchema,
@@ -648,6 +651,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/teamspaces/{teamspaceId}/export/archive",
+    right: "export",
     summary: "Download the pages of a teamspace as an archive",
     description: `Needs project.view in the teamspace. ${PAGE_ARCHIVE}`,
     params: teamspaceParamsSchema,
@@ -658,6 +662,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/teamspaces/{teamspaceId}/export/pages",
+    right: "export",
     summary: "Download the pages and boards of a teamspace as a ZIP",
     description:
       "Needs project.view in the teamspace. One Markdown file per page with title, type and id as front matter, the current content only. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
@@ -684,6 +689,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: IMPORTS,
+    right: "import",
     summary: "Upload tasks for an import into a project",
     description: `Needs the permission to edit in the project. Creates no task: the upload is kept for the mapping of its values and the preview. The body is the open import format in version ${IMPORT_FORMAT_VERSION}, another version answers 422 unsupported_format_version. Beyond ${IMPORT_MAX_BYTES / 1024 / 1024} MiB the answer is 413. What is not executed in time is deleted, see expiresAt.`,
     params: projectParamsSchema,
@@ -694,6 +700,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORTS}/csv/analysis`,
+    right: "import",
     summary: "Look at a CSV file before an import",
     description: `Needs the permission to edit in the project. Tells the delimiter, the columns with a few values and what their names suggest. Changes nothing and keeps nothing of the file. The body is at most ${IMPORT_MAX_BYTES / 1024 / 1024} MiB, else 413.`,
     params: projectParamsSchema,
@@ -705,6 +712,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORTS}/csv`,
+    right: "import",
     summary: "Upload a CSV file for an import into a project",
     description: `Needs the permission to edit in the project. The rows are translated into the open import format, and the import goes on like any other. A row that cannot be used, such as one with another number of values, an empty title or an invalid date, is left out and listed under skipped-rows, the others are kept. A file that cannot be read or has no usable row answers 400. The body is at most ${IMPORT_MAX_BYTES / 1024 / 1024} MiB and at most ${IMPORT_MAX_TASKS} rows, else 413 or 400. A file of the task export is recognized by its first column: its formula protection is taken back, its lists are split at '|' and its times name their time zone, whatever listSeparator says.`,
     params: projectParamsSchema,
@@ -737,6 +745,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: IMPORT,
+    right: "import",
     summary: "Discard an import",
     description: `Deletes it with everything uploaded. That ends its execution, and what was created until then stays. ${ownOnly}`,
     params: importParamsSchema,
@@ -760,6 +769,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: `${IMPORT}/mapping`,
+    right: "import",
     summary: "Set the mapping of an import",
     description: `Decides about the named values. A field takes the values of one field of the source, everything else can take several. When a field is mapped to another one, earlier decisions about its options end. A preview no longer counts afterwards, also one that is being made. 409 while the import is being executed. ${ownOnly}`,
     params: importParamsSchema,
@@ -770,6 +780,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/preview`,
+    right: "import",
     summary: "Request the preview of an import",
     description: `The preview is made in the background with the rights of whoever requests it here, and changes no task. The status of the import tells when it is complete. 409 while the import is being executed. ${ownOnly}`,
     params: importParamsSchema,
@@ -794,6 +805,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/execution`,
+    right: "import",
     summary: "Execute the preview of an import",
     description: [
       "Needs a complete preview, and its version. The tasks are written in the background with the rights that whoever requests it here has at that time. Creates the new tasks with everything the preview names, connects them with each other and with those already there, and adds new comments under the name and time of the source. A task that is there already keeps everything it has, also where the source differs, unless overwrite names it. Nothing in the trash is changed. What cannot be taken over is kept as a problem of its task and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",

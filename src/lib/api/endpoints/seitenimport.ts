@@ -621,6 +621,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: PROJECT_IMPORTS,
+    right: "import",
     summary: "Begin an import of pages into a project",
     description: `Needs the permission to edit in the project. ${creation} 409 for an archived project.`,
     params: projectParamsSchema,
@@ -640,6 +641,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: TEAMSPACE_IMPORTS,
+    right: "import",
     summary: "Begin an import of pages into a teamspace",
     description: `Needs the permission to edit in the teamspace. ${creation} 409 for an archived teamspace.`,
     params: teamspaceParamsSchema,
@@ -658,6 +660,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: IMPORT,
+    right: "import",
     summary: "Discard an import of pages",
     description: `Deletes it with everything uploaded. That ends its execution, and what was created until then stays. ${ownOnly}`,
     params: pageImportParamsSchema,
@@ -667,6 +670,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/archive`,
+    right: "import",
     summary: "Upload a collection or an archive of pages as a ZIP",
     description: `An archive of pages that Buketz has exported is recognised by its content and takes no part in what follows about folders; it has to be as it was exported, and one of a newer version of Buketz ends the reading with archive_newer. In a collection of Markdown files, folders become pages with subpages, README.md or index.md in one becomes its content, and a single folder around everything is left out. At most ${MAX_INPUT_BYTES / MB} MiB and the size limit of the instance for a file, else 413. When it is read, at most ${MAX_IMPORT_ITEMS} entries with ${MAX_IMPORT_BYTES / MB} MiB unpacked count; an entry beyond ${MAX_ENTRY_BYTES / MB} MiB is left out. Another archive takes the place of the one before. ${content} ${ownOnly}`,
     params: pageImportParamsSchema,
@@ -677,6 +681,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/files`,
+    right: "import",
     summary: "Upload one file of a collection",
     description: `For a few files, Markdown and what it shows, with their paths. At most ${MAX_IMPORT_FILES} with ${MAX_IMPORT_BYTES / MB} MiB together, and each within the size limit of the instance, else 413; a ZIP takes more. A file whose path is there already takes its place. An absolute path or one that leads upwards answers 400. ${content} ${ownOnly}`,
     params: pageImportParamsSchema,
@@ -688,6 +693,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/reading`,
+    right: "import",
     summary: "Request the reading of what was uploaded",
     description: `Ends the upload. The tree of pages, their titles, types and links are read in the background; the status of the import tells when that is done. A Markdown file beyond ${CONTENT_MAX_BYTES} bytes or that is not UTF-8 is no error of the import, the preview tells of it. 409 when nothing was uploaded or it was read already. ${ownOnly}`,
     params: pageImportParamsSchema,
@@ -712,6 +718,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: `${IMPORT}/mapping`,
+    right: "import",
     summary: "Set the mapping of an import of pages",
     description: `Changes what is sent, everything else stays. A preview no longer counts afterwards, also one that is being made. 409 until it was read and once its execution was requested. ${ownOnly}`,
     params: pageImportParamsSchema,
@@ -722,6 +729,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/preview`,
+    right: "import",
     summary: "Request the preview of an import of pages",
     description: `The preview is made in the background with the rights of whoever requests it here, and changes no page. The status of the import tells when it is complete. 409 until it was read and once its execution was requested: what was uploaded goes with that, so another preview needs a new import. ${ownOnly}`,
     params: pageImportParamsSchema,
@@ -746,6 +754,7 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/execution`,
+    right: "import",
     summary: "Execute the preview of an import of pages",
     description: [
       "Needs a complete preview, and its version. Pages and files are written in the background with the rights that whoever requests it here has at that time. First all new pages come, every one below its parent and in the order of the source, and all files, which go through the virus scan like any upload; then the contents, with links to pages, files and tasks in place of those of the source. A page or file that is there already stays as it is, also where the source differs, unless overwrite names it. Nothing in the trash is changed. What cannot be taken over is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived. No webhook and no notification tells of it.",

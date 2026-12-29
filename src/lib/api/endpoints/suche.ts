@@ -344,6 +344,7 @@ export const sucheEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: `${SYNONYMS}/{synonymId}`,
+    right: "delete",
     summary: "Delete synonyms",
     description: `${CHANGE_RIGHTS} Needs the version in If-Match.`,
     params: synonymParamsSchema,

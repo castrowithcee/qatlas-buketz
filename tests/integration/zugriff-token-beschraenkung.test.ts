@@ -11,7 +11,7 @@ import {
 } from "@/lib/projects";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { listWorkspacesPage } from "@/lib/workspaces";
-import { callByName, type Fields } from "./forms";
+import { callByName, LEVEL_FIELDS, type Fields } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The operations run against the runtime role through psql-db.ts.
@@ -349,10 +349,14 @@ describe("the restriction itself", () => {
   it("is shown by GET /api/v1/me", async () => {
     const me = async (name: TokenName) =>
       (await (await api("/api/v1/me", name)).json()).token;
+    const levels = { projects: "manage", knowledge: "manage", bases: "manage" };
+    const rights = { delete: true, export: true, import: true };
     expect(await me("free")).toEqual({
       id: tokens.free.id,
       name: "free",
       readOnly: false,
+      levels,
+      rights,
       scope: null,
       excludesPersonal: false,
     });
@@ -360,6 +364,8 @@ describe("the restriction itself", () => {
       id: tokens.mixed.id,
       name: "mixed",
       readOnly: false,
+      levels,
+      rights,
       scope: {
         workspaces: [{ id: ws.w2, name: `S2 ${run}` }],
         projects: [
@@ -376,7 +382,8 @@ describe("the restriction itself", () => {
       },
       excludesPersonal: false,
     });
-    expect((await me("roP1")).readOnly).toBe(true);
+    // Read-only from before the levels: manage everywhere and nothing to change with.
+    expect(await me("roP1")).toMatchObject({ readOnly: true, levels });
     // Ids outside the account's reach stay without a name.
     expect((await me("foreign")).scope).toEqual({
       workspaces: [{ id: ws.w3, name: null }],
@@ -409,7 +416,11 @@ describe("token page", () => {
     ).text();
 
   const create = (fields: Fields) =>
-    callByName("createTokenAction", "/konto/tokens", cookie, fields);
+    // A later field of the same name is not read, so those of a test come first.
+    callByName("createTokenAction", "/konto/tokens", cookie, [
+      ...fields,
+      ...LEVEL_FIELDS,
+    ]);
   const stored = (name: string) =>
     psql(
       "postgres",
@@ -428,7 +439,9 @@ describe("token page", () => {
   it("creates a restricted token and shows the restriction", async () => {
     const html = await create([
       ["name", `ui ${run}`],
-      ["readOnly", "1"],
+      ["level.projects", "read"],
+      ["level.knowledge", "read"],
+      ["level.bases", "read"],
       ["workspace", ws.w1],
       ["workspace", ws.w2],
       ["project", pr.p1],
@@ -438,7 +451,10 @@ describe("token page", () => {
     expect(stored(`ui ${run}`)).toBe(`true|{${ws.w2}}|{${pr.p1}}`);
     const text = (await page()).replace(/<!-- -->/g, "");
     expect(text).toContain(
-      `Workspace S2 ${run}, Projekt P1 ${run} (Workspace S1 ${run}) · Nur lesen`,
+      `Workspace S2 ${run}, Projekt P1 ${run} (Workspace S1 ${run})`,
+    );
+    expect(text).toContain(
+      "Projekte: Lesen, Wissen: Lesen, Bases: Lesen · Zusatzrechte: keine",
     );
   });
 

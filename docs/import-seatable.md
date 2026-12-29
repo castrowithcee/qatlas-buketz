@@ -239,7 +239,7 @@ After the last file import every such file once more and execute with `"overwrit
 ## 5. Import through the API
 
 Every request to Buketz needs `Authorization: Bearer <token>`, and every write an `Idempotency-Key` (a new UUID).
-Use one token that may write throughout: an import is only visible to whoever made it. Wait as long as
+Use one token throughout, with “Importieren” switched on and a level that covers what it writes (“Verwalten” to create a base): an import is only visible to whoever made it. Wait as long as
 `Retry-After` says after a `429`. Writes on an import need its current `version`, in the body or as
 `If-Match: "<version>"`; read it again after `409 version_conflict`. Lists are paged with `limit` and `cursor`.
 
