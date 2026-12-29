@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditContent, AuditLine } from "@/lib/audit";
+import { settingsChange } from "./settings";
 import { toLogRow } from "./rows";
 
 const HIDDEN = {
@@ -326,6 +327,28 @@ describe("toLogRow", () => {
       "hat mit einem neuen Passwort das Token „Nachtlauf“ beendet",
       "Grund: Neues Passwort",
     ]);
+    const narrowed = {
+      readOnly: false,
+      places: null,
+      levels: { projects: "read", knowledge: "none", bases: "edit" },
+      withheld: ["export", "import"],
+    };
+    const before = { readOnly: false, places: null };
+    // The side from before the levels says what it left out.
+    expect(
+      settingsChange(content({ kind: "token", before, after: narrowed })),
+    ).toEqual({
+      before:
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nStufen: Projekte: Verwalten, Wissen: Verwalten, Bases: Verwalten\nOhne Zusatzrecht: Nichts",
+      after:
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nStufen: Projekte: Lesen, Wissen: kein Zugriff, Bases: Bearbeiten\nOhne Zusatzrecht: Exportieren, Importieren",
+    });
+    expect(
+      told("tokens", "token", { title: "Nachtlauf", after: narrowed })[1],
+    ).toContain("Stufen: Projekte: Lesen");
+    expect(
+      settingsChange(content({ kind: "token", before: narrowed }))?.before,
+    ).toContain("Ohne Zusatzrecht: Exportieren, Importieren");
     expect(
       told("settings", "workspace", {
         title: "Werk",

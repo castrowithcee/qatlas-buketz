@@ -51,6 +51,13 @@ export type AccessInput = {
   readOnly?: boolean;
 };
 
+/** Such a token reads more than the level read does, so it is a state of its own. */
+export const isReadOnlyFromBefore = ({
+  readOnly,
+  levels,
+}: Pick<TokenAccess, "readOnly" | "levels">): boolean =>
+  readOnly && TOKEN_AREAS.every((area) => levels[area] === "manage");
+
 export const isAbove = (level: TokenLevel, other: TokenLevel): boolean =>
   TOKEN_LEVELS.indexOf(level) > TOKEN_LEVELS.indexOf(other);
 

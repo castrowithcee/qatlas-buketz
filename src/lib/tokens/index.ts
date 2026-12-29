@@ -532,6 +532,8 @@ export type ActingToken = {
   name: string;
   agent: { id: string; name: string; description: string };
   readOnly: boolean;
+  levels: TokenLevels;
+  rights: TokenRightsHeld;
   scope: TokenScope | null;
   excludesPersonal: boolean;
 };
@@ -543,7 +545,7 @@ export async function getActingToken(
   if (actor.tokenId === undefined) return null;
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ActingToken>(
-      `SELECT t.id, t.label AS name, ${SCOPE_COLUMNS},
+      `SELECT t.id, t.label AS name, ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS},
               json_build_object('id', a.id, 'name', a.name, 'description', a.description) AS agent
          FROM api_token t JOIN agent a ON a.id = t.agent_id WHERE t.id = $1`,
       [actor.tokenId],

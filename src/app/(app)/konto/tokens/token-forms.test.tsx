@@ -8,12 +8,14 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { selectOf } from "@/app/_ui/select-test";
 import { createAgent, deleteAgent, changeAgent } from "@/lib/agents";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import { changeApiToken, createApiToken, revokeApiToken } from "@/lib/tokens";
 import { AgentMenu, NewAgentButton } from "./agent-forms";
 import { CreateTokenForm, type TokenSettings } from "./token-forms";
 import { TokenTable } from "./token-table";
+import { accessText } from "./words";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -38,10 +40,21 @@ afterEach(cleanup);
 const settings: TokenSettings = {
   ...{ id: "a", name: "Nachtlauf", version: 4 },
   ...{ readOnly: false, excludesPersonal: false, scope: null },
+  levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+  rights: { delete: true, export: true, import: true },
   limits: { requests: null, changes: null, concurrent: null },
 };
 const input = (role: "textbox" | "spinbutton" | "checkbox", name: RegExp) =>
   screen.getByRole<HTMLInputElement>(role, { name, hidden: true });
+const level = (area: string) =>
+  selectOf(screen.getByRole("combobox", { name: area, hidden: true }));
+const choose = (area: string, value: string) =>
+  act(async () => void fireEvent.change(level(area), { target: { value } }));
+const levels = () => ["Projekte", "Wissen", "Bases"].map((a) => level(a).value);
+const switches = () =>
+  [/^Löschen/, /^Exportieren/, /^Importieren/].map(
+    (name) => input("checkbox", name).checked,
+  );
 const click = (element: HTMLElement) =>
   act(async () => void fireEvent.click(element));
 const submit = () =>
@@ -82,7 +95,10 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   fireEvent.input(input("textbox", /^Wo läuft/), {
     target: { value: "Agent" },
   });
-  fireEvent.click(input("checkbox", /^Nur lesen/));
+  expect(levels()).toEqual(["edit", "edit", "edit"]);
+  expect(switches()).toEqual([true, false, false]);
+  await choose("Wissen", "none");
+  fireEvent.click(input("checkbox", /^Exportieren/));
   // The only workspace is preset.
   expect(input("checkbox", /^Workspace W/).checked).toBe(true);
   fireEvent.input(input("spinbutton", /^Anfragen/), { target: { value: "0" } });
@@ -96,14 +112,16 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     expect.anything(),
     expect.objectContaining({
       agentId: "g",
-      readOnly: true,
+      levels: { projects: "edit", knowledge: "none", bases: "edit" },
+      rights: { delete: true, export: true, import: false },
       allWorkspaces: false,
       workspaceIds: ["w"],
       limits: { requests: 0, changes: null, concurrent: null },
     }),
   );
   expect(input("textbox", /^Wo läuft/).value).toBe("Agent");
-  expect(input("checkbox", /^Nur lesen/).checked).toBe(true);
+  expect(levels()).toEqual(["edit", "none", "edit"]);
+  expect(switches()).toEqual([true, true, false]);
   expect(input("checkbox", /^Workspace W/).checked).toBe(true);
   const requests = input("spinbutton", /^Anfragen/);
   expect(requests.value).toBe("0");
@@ -129,7 +147,8 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   await open();
   expect(document.documentElement.outerHTML).not.toContain("bkt_new");
   expect(input("textbox", /^Wo läuft/).value).toBe("");
-  expect(input("checkbox", /^Nur lesen/).checked).toBe(false);
+  expect(levels()).toEqual(["edit", "edit", "edit"]);
+  expect(switches()).toEqual([true, false, false]);
   expect(input("spinbutton", /^Anfragen/).value).toBe("");
 });
 
@@ -357,6 +376,7 @@ it("changes a token from what it is, and asks before it gets more", async () => 
           ...{ created: "1. Jan. 2026", used: "nie", revoked: null },
           settings: {
             ...{ ...settings, readOnly: true },
+            rights: { delete: false, export: true, import: false },
             scope: {
               workspaces: [],
               projects: [
@@ -387,7 +407,19 @@ it("changes a token from what it is, and asks before it gets more", async () => 
     within(menu).getByRole("menuitem", { name: "Bearbeiten…", hidden: true }),
   );
   expect(input("textbox", /^Wo läuft/).value).toBe("Nachtlauf");
-  expect(input("checkbox", /^Nur lesen/).checked).toBe(true);
+  const radio = (name: RegExp) =>
+    screen.getByRole<HTMLInputElement>("radio", { name, hidden: true });
+  expect(radio(/^Nur lesen wie bisher/).checked).toBe(true);
+  // What "choose levels" starts from, so that it widens nothing.
+  expect(levels()).toEqual(["read", "read", "read"]);
+  // Saving other things keeps the state exactly.
+  vi.mocked(changeApiToken).mockResolvedValue({ status: "invalid_name" });
+  await submit();
+  const unchanged = vi.mocked(changeApiToken).mock.lastCall![2];
+  expect(unchanged.readOnly).toBe(true);
+  expect(unchanged.levels).toBeUndefined();
+  expect(unchanged.rights).toBeUndefined();
+  vi.mocked(changeApiToken).mockClear();
   // No preset of the workspace that somebody comes from.
   expect(input("checkbox", /^Workspace B/).checked).toBe(false);
   expect(input("checkbox", /^Projekt Zaun/).checked).toBe(true);
@@ -397,7 +429,8 @@ it("changes a token from what it is, and asks before it gets more", async () => 
   const requests = input("spinbutton", /^Anfragen/);
   expect([requests.value, requests.max]).toEqual(["900", "900"]);
 
-  await click(input("checkbox", /^Nur lesen/));
+  await click(radio(/^Stufen wählen/));
+  await choose("Bases", "edit");
   vi.mocked(changeApiToken).mockResolvedValue({
     status: "needs_confirmation",
     gains: [
@@ -412,7 +445,9 @@ it("changes a token from what it is, and asks before it gets more", async () => 
   });
   await submit();
   const sent = {
-    ...{ version: 4, readOnly: false, projectIds: ["p", "x"] },
+    ...{ version: 4, projectIds: ["p", "x"] },
+    levels: { projects: "read", knowledge: "read", bases: "edit" },
+    rights: { delete: false, export: true, import: false },
     ...{ allWorkspaces: false, workspaceIds: [] },
     limits: { requests: 900, changes: null, concurrent: null },
   };
@@ -436,7 +471,8 @@ it("changes a token from what it is, and asks before it gets more", async () => 
   // Taken back, the form is as it was.
   await click(within(question()!).getByRole("button", { name: "Abbrechen" }));
   expect(question()).toBeNull();
-  expect(input("checkbox", /^Nur lesen/).checked).toBe(false);
+  expect(radio(/^Stufen wählen/).checked).toBe(true);
+  expect(levels()).toEqual(["read", "read", "edit"]);
   expect(changeApiToken).toHaveBeenCalledTimes(1);
 
   await submit();
@@ -530,5 +566,55 @@ it("renames an agent and asks before it deletes one", async () => {
   expect(deleteAgent).toHaveBeenCalledWith(expect.anything(), "g");
   expect(onNotice).toHaveBeenLastCalledWith(
     expect.objectContaining({ tone: "info" }),
+  );
+});
+
+it("says at the levels that a token needs access somewhere, and offers reading only from before to nobody", async () => {
+  render(
+    <CreateTokenForm
+      agent={{ id: "g", name: "Martina" }}
+      accountId="u"
+      lastWorkspaceId={null}
+      accountName="Miriam"
+      workspaces={[]}
+      most={{ requests: 600, changes: 6000, concurrent: 10 }}
+      onDone={() => {}}
+    />,
+  );
+  expect(screen.queryByRole("radio", { name: /^Nur lesen/ })).toBeNull();
+  for (const area of ["Projekte", "Wissen", "Bases"]) {
+    await choose(area, "none");
+  }
+  vi.mocked(createApiToken).mockResolvedValue({ status: "no_access" });
+  await submit();
+  expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+    "mindestens einem Bereich",
+  );
+  expect(
+    screen
+      .getByRole("combobox", { name: "Wissen", hidden: true })
+      .getAttribute("aria-describedby"),
+  ).toContain("token-levels-error");
+  expect(levels()).toEqual(["none", "none", "none"]);
+});
+
+it("words what a token may do in the list", () => {
+  const all = { delete: true, export: true, import: true };
+  const managing = {
+    projects: "manage",
+    knowledge: "manage",
+    bases: "manage",
+  } as const;
+  expect(accessText({ readOnly: true, levels: managing, rights: all })).toBe(
+    "Nur lesen wie bisher · Zusatzrechte: Exportieren",
+  );
+  expect(
+    accessText({
+      readOnly: false,
+      levels: { projects: "read", knowledge: "none", bases: "edit" },
+      rights: { delete: false, export: false, import: false },
+    }),
+  ).toBe(
+    "Projekte: Lesen, Wissen: kein Zugriff, Bases: Bearbeiten · Zusatzrechte: keine",
   );
 });

@@ -11,6 +11,11 @@ import { auditKind } from "@/app/_ui/audit-labels";
 import { COLOR_LABELS } from "@/app/_ui/color";
 import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { COLOR_NAMES, LABELS as SYMBOL_NAMES } from "@/app/_ui/symbol-names";
+import {
+  TOKEN_RIGHT_SWITCHES,
+  type TokenLevels,
+  type TokenRight,
+} from "@/lib/tokens/levels";
 import { pauseLabels } from "@/app/_ui/webhooks/labels";
 import * as baseWebhooks from "../bases/[baseId]/einstellungen/webhooks/labels";
 import * as baseRules from "../bases/[baseId]/regeln/labels";
@@ -21,6 +26,7 @@ import * as rules from "../projekte/[projectId]/einstellungen/regeln/labels";
 import { pauseText } from "../projekte/[projectId]/einstellungen/regeln/sentence";
 import { SHARING_NAMES } from "../projekte/[projectId]/einstellungen/sharing-names";
 import * as webhooks from "../projekte/[projectId]/einstellungen/webhooks/labels";
+import { levelsText } from "../../../konto/tokens/words";
 import { placeName } from "./change";
 
 /** Words for changes of tokens and settings, whose states are told in src/lib/audit/. */
@@ -109,6 +115,11 @@ const names = listOf((item) => `„${String(item)}“`);
 const WORDS: Record<string, [string, Format]> = {
   name: ["Name", text],
   readOnly: ["Recht", (value) => (value ? "Nur lesen" : "Lesen und schreiben")],
+  levels: ["Stufen", (value) => levelsText(value as TokenLevels)],
+  withheld: [
+    "Ohne Zusatzrecht",
+    listOf((right) => TOKEN_RIGHT_SWITCHES[right as TokenRight]),
+  ],
   places: [
     "Umfang",
     (value) =>
@@ -216,7 +227,27 @@ const WORDS: Record<string, [string, Format]> = {
   defaultValue: ["Standardwert", word],
 };
 
+/**
+ * The log leaves out levels and withheld where nothing is restricted. Next to a side that has them, the other says so
+ * too, else the change would not show.
+ */
+function completed(
+  state: Record<string, unknown> | null,
+  other: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  if (!state || !("readOnly" in state) || !other) return state;
+  return {
+    ...state,
+    ...("levels" in other &&
+      !("levels" in state) && {
+        levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+      }),
+    ...("withheld" in other && !("withheld" in state) && { withheld: [] }),
+  };
+}
+
 export function settingsChange({
+  kind,
   before,
   after,
   places,
@@ -232,5 +263,10 @@ export function settingsChange({
         return `${name}: ${format(value, inBase) ?? readable(value)}`;
       })
       .join("\n") || "Nichts";
-  return { before: words(before), after: words(after) };
+  return kind === "token"
+    ? {
+        before: words(completed(before, after)),
+        after: words(completed(after, before)),
+      }
+    : { before: words(before), after: words(after) };
 }

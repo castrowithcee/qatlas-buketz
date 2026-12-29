@@ -6,7 +6,7 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { chatCursor } from "@/app/api/v1/workspaces/[workspaceId]/chat-channels/cursor";
 import { expandEntries } from "../expand-entries";
 import { changeCursorAt } from "./change-cursor";
-import { idOf } from "./forms";
+import { idOf, LEVEL_FIELDS } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
@@ -893,6 +893,8 @@ describe("token page", () => {
     const body = new FormData();
     body.append("_1_name", name);
     body.append("_1_scope", "all");
+    for (const [field, value] of LEVEL_FIELDS)
+      body.append(`_1_${field}`, value);
     body.append("0", '[null,"$K1"]');
     return callPage("createTokenAction", body, headers);
   }
