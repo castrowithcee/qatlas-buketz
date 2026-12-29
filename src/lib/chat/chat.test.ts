@@ -18,6 +18,7 @@ describe("a token", () => {
       chat.listTrashedChatChannels(agent, ws, page),
       chat.listChatMessages(agent, ws, id, { limit: 10, before: null }),
       chat.getChatMessage(agent, ws, id, id),
+      chat.getPlaceChat(agent, { kind: "project", id }),
     ]) {
       expect(await answer).toBeNull();
     }
@@ -36,6 +37,8 @@ describe("a token", () => {
       chat.changeChatMessage(agent, ws, id, id, { version: 1, body: "x" }),
       chat.deleteChatMessage(agent, ws, id, id, 1),
       chat.readChatChannel(agent, ws, id, 1),
+      chat.hideChatChannel(agent, ws, id, true),
+      chat.switchPlaceChat(agent, { kind: "project", id }, true),
     ]) {
       expect(await answer).toEqual({ status: "not_found" });
     }

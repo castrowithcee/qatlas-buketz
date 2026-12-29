@@ -63,7 +63,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "of a single person, or how something is shown",
     `notification notification_task watch task_claim saved_view workspace_view project_list_view base_view
-     base_diagram_position`,
+     base_diagram_position chat_place_state`,
   ),
   ...because(
     "of guests, who have no account and see one board",

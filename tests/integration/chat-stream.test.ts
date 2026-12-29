@@ -13,14 +13,17 @@ import {
   changeChatMessage,
   createChatChannel,
   deleteChatMessage,
+  hideChatChannel,
   inviteToChatChannel,
   joinChatChannel,
   leaveChatChannel,
   readChatChannel,
   removeFromChatChannel,
+  switchPlaceChat,
   writeChatMessage,
   type ChatChannelKind,
 } from "@/lib/chat";
+import { removePlaceMember } from "@/lib/places";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psqlSession, waitFor } from "./stack";
 
@@ -68,6 +71,7 @@ type StreamEvent = {
     changesCursor?: string;
     message?: Message | null;
     readPosition?: number;
+    hidden?: boolean;
   };
 };
 type Stream = {
@@ -340,7 +344,13 @@ describe("messages in the stream of the changes", () => {
           [2, 0],
         ].map(([readPosition, unread]) => ({
           event: "chat_read",
-          data: { channelId: channel, readPosition, lastPosition: 2, unread },
+          data: {
+            channelId: channel,
+            readPosition,
+            lastPosition: 2,
+            unread,
+            hidden: false,
+          },
         })),
       );
     }
@@ -451,6 +461,66 @@ NOTIFY buketz_chat_reads, '${ids.ben} ${randomUUID()}';`);
         }),
       }),
     );
+  });
+
+  it("begins and ends with the access to the place of a channel", async () => {
+    const place = { kind: "project" as const, id: randomUUID() };
+    const enter = (n: Name, key: string) =>
+      admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${place.id}', '${ws.own}', 'project', '${ids[n]}', ${role(key)});`);
+    admin(
+      `INSERT INTO app.project (id, workspace_id, name) VALUES ('${place.id}', '${ws.own}', 'Umzug');`,
+    );
+    enter("anna", "project_manager");
+    enter("ben", "project_viewer");
+    const streams = {
+      ben: await open("ben"),
+      cara: await open("cara"),
+      token: await open({ Authorization: `Bearer ${token.token}` }),
+    };
+    const turn = async (enabled: boolean) => {
+      const result = await switchPlaceChat(as("anna"), place, enabled);
+      if (result.status !== "switched") throw new Error(result.status);
+      return result.chat.channel?.id ?? "";
+    };
+    const hears = ({ events }: Stream, kind: string) =>
+      events.filter(
+        ({ data }) =>
+          data.type === "chat_channel" &&
+          data.id === channel &&
+          data.kind === kind,
+      ).length;
+    // Switched on while they are open.
+    const channel = await turn(true);
+    await write("anna", channel, "vorher");
+    await sees(streams.ben, channel, "vorher");
+    await hideChatChannel(as("ben"), ws.own, channel, true);
+    await until(() =>
+      streams.ben.events.some(
+        ({ event, data }) =>
+          event === "chat_read" && data.channelId === channel && data.hidden,
+      ),
+    );
+
+    await removePlaceMember("project", as("anna"), place.id, ids.ben);
+    await write("anna", channel, "geheim");
+    await until(() => hears(streams.ben, "access_lost") === 1);
+    expect(told(streams.cara, channel)).toEqual([]);
+    enter("cara", "project_viewer");
+    await write("anna", channel, "neu");
+    await sees(streams.cara, channel, "neu");
+    expect(hears(streams.cara, "access_gained")).toBe(1);
+    expect(told(streams.ben, channel)).toEqual(["vorher"]);
+
+    enter("ben", "project_viewer");
+    await write("anna", channel, "wieder");
+    await sees(streams.ben, channel, "wieder");
+    expect(hears(streams.ben, "access_gained")).toBe(1);
+    await turn(false);
+    await until(() => hears(streams.ben, "access_lost") === 2);
+    await until(() => hears(streams.cara, "access_lost") === 1);
+    expect(streams.ben.closed).toBe(false);
+    expect(JSON.stringify(streams.token.events)).not.toContain(channel);
   });
 
   it("ends without a message written after signing out", async () => {

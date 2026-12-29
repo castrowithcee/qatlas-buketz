@@ -10,8 +10,8 @@ import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
-import { nextCursor } from "./projektwissen";
-import { workspaceParamsSchema } from "./zugriff";
+import { nextCursor, teamspaceParamsSchema } from "./projektwissen";
+import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
   description:
@@ -21,23 +21,50 @@ const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
 export const chatChannelSchema = z.object({
   id: z.uuid(),
   name: z.string().meta({ description: "Several channels may share one." }),
-  kind,
+  kind: z.enum([...CHAT_CHANNEL_KINDS, "place"]).meta({
+    description:
+      "open: everybody in the workspace but its guests reads it and may join. private: it exists only for those in it, not for an owner either. place: the channel of a project or teamspace, for whoever sees that place.",
+  }),
   general: z.boolean().meta({
     description:
       "The one channel that everybody in the workspace but its guests is in. It can be renamed and described, but neither left, archived nor deleted.",
   }),
   description: z.string().meta({ description: "Plain text, may be empty." }),
   archived: z.boolean().meta({
-    description: "It stays readable, but nobody writes, joins or is invited.",
+    description:
+      "It stays readable, but nobody writes, joins or is invited. Of the channel of a place: whether the place is archived.",
+  }),
+  place: z
+    .object({
+      id: z.uuid(),
+      kind: z.enum(["project", "teamspace"]),
+      name: z.string(),
+    })
+    .nullable()
+    .meta({ description: "Whose channel it is. null for every other kind." }),
+  guests: z.boolean().nullable().meta({
+    description:
+      "Whether guests of the workspace read along, because they see the place. null for every other kind.",
   }),
   joined: z.boolean().meta({
-    description: "Whether the account is in it. Writing takes that.",
+    description:
+      "Whether the account is in it. In the channel of a place is everybody who sees the place.",
+  }),
+  canWrite: z.boolean().meta({
+    description:
+      "Whether the account may write in it now: it is in it, in the channel of a place it may also comment in the place, and nothing is archived.",
   }),
   canManage: z.boolean().meta({
     description:
-      "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace.",
+      "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place.",
   }),
-  memberCount: z.int(),
+  hidden: z.boolean().meta({
+    description:
+      "The account has taken it out of its own list. What is unread there is still counted here, but belongs in no total. Only for the channel of a place.",
+  }),
+  memberCount: z.int().nullable().meta({
+    description: "null for the channel of a place, which has no members.",
+  }),
   lastPosition: z.int().meta({
     description: "Position of the last message, 0 when there is none.",
   }),
@@ -66,6 +93,10 @@ export const chatChannelListQuerySchema = listQuery(
   archive: z.enum(CHAT_CHANNEL_ARCHIVE_FILTERS).default("all").meta({
     description:
       "Only channels that are not archived (active), only archived ones, or all. Default all.",
+  }),
+  hidden: z.enum(["true", "false"]).default("false").meta({
+    description:
+      "true: only the channels of places that the account has hidden. Default false.",
   }),
 });
 /** The cursor of the channels and of their members. */
@@ -105,6 +136,22 @@ export const chatChannelParamsSchema = workspaceParamsSchema.extend({
 export const chatChannelRestorationSchema = z.strictObject({
   version: versionField,
 });
+
+export const chatHiddenSchema = z.strictObject({ hidden: z.boolean() });
+export const placeChatSchema = z.object({
+  channel: chatChannelSchema.nullable().meta({
+    description: "null while the place has none that is switched on.",
+  }),
+  switchedOff: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description:
+      "The channel that switching on brings back with its messages. Only for whoever manages the place, otherwise null.",
+  }),
+  canSwitch: z.boolean().meta({
+    description:
+      "Whether the account may switch it on and off. Never in a personal area.",
+  }),
+});
+export const placeChatChangeSchema = z.strictObject({ enabled: z.boolean() });
 
 export const chatMemberSchema = z.object({
   id: z.uuid().meta({ description: "Id of the account." }),
@@ -257,14 +304,42 @@ const MEMBERS = `${CHANNEL}/members`;
 const MESSAGES = `${CHANNEL}/messages`;
 const MESSAGE = `${MESSAGES}/{messageId}`;
 const IN_IT =
-  "The account has to be in the channel, otherwise 403. An archived channel answers 409.";
+  "The account has to be in the channel, and may comment in the place when it is that of one, otherwise 403. An archived channel answers 409.";
+/** Of what follows from the place. */
+const NOT_OF_PLACE = "The channel of a project or teamspace answers 409.";
+
+/** The calls for the channel of a place, which are the same for both kinds. */
+const placeChatEndpoints = (
+  kind: "project" | "teamspace",
+  path: string,
+  params: Endpoint["params"],
+): Endpoint[] => [
+  {
+    method: "GET",
+    path,
+    summary: `The chat channel of a ${kind}`,
+    description: `For whoever sees the ${kind}. Its messages are read and written like those of any channel of the workspace. ${IN_PERSON}`,
+    params,
+    responses: { 200: placeChatSchema },
+  },
+  {
+    method: "PUT",
+    path,
+    summary: `Switch the chat channel of a ${kind} on or off`,
+    description: `For whoever manages the ${kind}. It starts with the name of the ${kind}. Whoever sees the ${kind} reads the channel, whoever may comment there writes in it, guests of the workspace included, and whoever manages the ${kind} manages it. That follows the ${kind} at once, also when it is archived, deleted or restored. Switched off, the channel exists for nobody and nothing in it is lost, switching it on brings it back. As it was already, nothing happens. In a personal area, and to switch it on when archived, 409. ${IN_PERSON}`,
+    params,
+    body: placeChatChangeSchema,
+    responses: { 200: placeChatSchema },
+    errors: [409],
+  },
+];
 
 export const chatEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: CHANNELS,
     summary: "The chat channels of a workspace",
-    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${IN_PERSON}`,
+    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${IN_PERSON}`,
     params: workspaceParamsSchema,
     query: chatChannelListQuerySchema,
     responses: {
@@ -295,7 +370,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: CHANNEL,
     summary: "Change a chat channel",
-    description: `${MANAGED} Renames, describes, archives or brings back from the archive. Returns it with its new version. ${IN_PERSON}`,
+    description: `${MANAGED} Renames, describes, archives or brings back from the archive. The channel of a project or teamspace is archived with its place alone, otherwise 409. Returns it with its new version. ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatChannelChangeSchema,
     responses: { 200: chatChannelSchema },
@@ -306,7 +381,7 @@ export const chatEndpoints: Endpoint[] = [
     path: CHANNEL,
     right: "delete",
     summary: "Move a chat channel to the trash",
-    description: `${MANAGED} It is gone for everybody at once. Until its time in the trash is over whoever managed it can restore it, an open one also whoever may manage the settings of the workspace. ${IN_PERSON}`,
+    description: `${MANAGED} It is gone for everybody at once. Until its time in the trash is over whoever managed it can restore it, an open one also whoever may manage the settings of the workspace. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     responses: { 204: null },
     versioned: true,
@@ -339,7 +414,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${CHANNEL}/join`,
     summary: "Join a chat channel",
-    description: `For an open channel, for everybody in the workspace but its guests. An archived one answers 409. ${IN_PERSON}`,
+    description: `For an open channel, for everybody in the workspace but its guests. An archived one answers 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -348,7 +423,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${CHANNEL}/leave`,
     summary: "Leave a chat channel",
-    description: `When the last manager leaves a private channel, whoever has been in it longest manages it from then on. A private one that nobody is left in goes into the trash, where only the account finds it. The general channel answers 409. ${IN_PERSON}`,
+    description: `When the last manager leaves a private channel, whoever has been in it longest manages it from then on. A private one that nobody is left in goes into the trash, where only the account finds it. The general channel answers 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -357,7 +432,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MEMBERS,
     summary: "The members of a chat channel",
-    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. ${HIDDEN} ${IN_PERSON}`,
+    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMemberListQuerySchema,
     responses: {
@@ -371,7 +446,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: MEMBERS,
     summary: "Invite somebody to a chat channel",
-    description: `The account of a member of the workspace, also of a guest, which is in the channel at once. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${IN_PERSON}`,
+    description: `The account of a member of the workspace, also of a guest, which is in the channel at once. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatMemberCreationSchema,
     responses: { 204: null },
@@ -381,16 +456,17 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },
+    errors: [409],
   },
   {
     method: "PATCH",
     path: `${MEMBERS}/{accountId}`,
     summary: "Make a member a manager of a chat channel, or no longer",
-    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. ${IN_PERSON}`,
+    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatMemberParamsSchema,
     body: chatMemberChangeSchema,
     responses: { 204: null },
@@ -400,7 +476,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "DELETE",
     path: `${MEMBERS}/{accountId}`,
     summary: "Remove a member from a chat channel",
-    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409. ${IN_PERSON}`,
+    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -497,4 +573,24 @@ export const chatEndpoints: Endpoint[] = [
       }),
     },
   },
+  {
+    method: "PUT",
+    path: `${CHANNEL}/hidden`,
+    summary: "Hide the chat channel of a project or teamspace",
+    description: `Takes it out of the own list, or back into it with false. Personal: nobody else learns of it, and the account reads and writes there as before. It stays hidden whatever is written. The other streams of the account get chat_read. Every other channel answers 409, leave it instead. ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    body: chatHiddenSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  ...placeChatEndpoints(
+    "project",
+    "/api/v1/projects/{projectId}/chat-channel",
+    projectParamsSchema,
+  ),
+  ...placeChatEndpoints(
+    "teamspace",
+    "/api/v1/teamspaces/{teamspaceId}/chat-channel",
+    teamspaceParamsSchema,
+  ),
 ];

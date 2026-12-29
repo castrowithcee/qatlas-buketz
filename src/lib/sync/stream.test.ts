@@ -92,6 +92,7 @@ const readState = (channelId: string) => ({
   readPosition: readUpTo[channelId] ?? 0,
   lastPosition: written[channelId]!.length,
   unread: 0,
+  hidden: false,
 });
 /** Reads and tells of it as the database does, to the account alone. */
 function readTo(channelId: string, position: number) {

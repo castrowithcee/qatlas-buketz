@@ -9,10 +9,12 @@ import type {
   DeleteChatChannelResult,
   DeleteChatMessageResult,
   EndChatMembershipResult,
+  HideChatChannelResult,
   InviteToChatChannelResult,
   JoinChatChannelResult,
   ReadChatChannelResult,
   RestoreChatChannelResult,
+  SwitchPlaceChatResult,
   WriteChatMessageResult,
 } from "@/lib/chat";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
@@ -24,8 +26,12 @@ export const toAnswer = ({
   general,
   description,
   archived,
+  place,
+  guests,
   joined,
+  canWrite,
   canManage,
+  hidden,
   memberCount,
   lastPosition,
   readPosition,
@@ -38,8 +44,12 @@ export const toAnswer = ({
   general,
   description,
   archived,
+  place,
+  guests,
   joined,
+  canWrite,
   canManage,
+  hidden,
   memberCount,
   lastPosition,
   readPosition,
@@ -86,7 +96,9 @@ type Refusal = Exclude<
   | WriteChatMessageResult
   | ChangeChatMessageResult
   | DeleteChatMessageResult
-  | ReadChatChannelResult,
+  | ReadChatChannelResult
+  | HideChatChannelResult
+  | SwitchPlaceChatResult,
   {
     status:
       | "created"
@@ -97,7 +109,9 @@ type Refusal = Exclude<
       | "ended"
       | "invited"
       | "existing"
-      | "read";
+      | "read"
+      | "hidden"
+      | "switched";
   }
 >;
 
@@ -132,6 +146,35 @@ export function throwChatRefusal(result: Refusal): never {
         "The account is not in the channel.",
         "Join the channel first.",
       );
+    case "read_only":
+      throw errors.forbidden(
+        "The account may only read here: it may not comment in the place of the channel.",
+        "Ask somebody who manages the place for a role that may comment.",
+      );
+    case "of_place":
+      throw errors.conflict(
+        "This follows from the project or teamspace whose channel this is.",
+        undefined,
+        "Change the place or the roles in it, or switch its channel off.",
+      );
+    case "not_of_place":
+      throw errors.conflict(
+        "Only the channel of a project or teamspace can be hidden.",
+        undefined,
+        "Leave the channel instead.",
+      );
+    case "personal_place":
+      throw errors.conflict(
+        "What lies in a personal area has no channel.",
+        "enabled",
+        "Hand the project over to the team first.",
+      );
+    case "archived_place":
+      throw errors.conflict(
+        "The place is archived.",
+        "enabled",
+        "Bring the place back first.",
+      );
     case "id_taken":
       throw errors.conflict(
         "The id is taken.",
@@ -161,7 +204,7 @@ export function throwChatRefusal(result: Refusal): never {
       throw errors.conflict(
         "The channel is archived.",
         undefined,
-        "Ask somebody who manages the channel to bring it back.",
+        "Ask somebody who manages the channel, or the place it belongs to, to bring it back.",
       );
     case "already_member":
       throw errors.conflict(
