@@ -538,7 +538,7 @@ describe("for others", () => {
 
   it("follows the token", async () => {
     const readOnly = await exported("readOnly");
-    // Webhooks are for people alone.
+    // Webhooks need the right to automate.
     expect(readOnly.document.webhooks).toBeNull();
     expect(readOnly.document.automations).toHaveLength(2);
     expect(drillOf(readOnly)).not.toHaveProperty("hidden");

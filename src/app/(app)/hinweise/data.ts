@@ -16,6 +16,7 @@ import {
   notificationTarget,
   notificationText,
 } from "@/lib/notifications/text";
+import { listCheckablePages } from "@/lib/pages";
 import { readSymbolsOf } from "@/lib/symbols/read";
 
 const PAGE = 20;
@@ -49,6 +50,8 @@ export type NotificationItem = {
   massAction?: true;
   /** Set when the reader may turn off the notifications of this kind of action for the token. */
   mute?: { workspaceId: string; alertId: string };
+  /** Set while the day that was told still counts and the account may change the page. */
+  review?: { pageId: string; dueOn: string; days: number | null };
   /** What to watch or mute, null when it is about several tasks. */
   watch: WatchTarget | null;
 };
@@ -90,6 +93,7 @@ export const toItem = (
   item: Notification,
   timeZone: string,
   symbolOf: (id: string) => ObjectSymbol | null = () => null,
+  checkable: ReadonlyMap<string, number | null> = new Map(),
 ): NotificationItem => {
   const at = item.createdAt ? new Date(item.createdAt) : null;
   return {
@@ -117,6 +121,15 @@ export const toItem = (
     read: item.readAt !== null,
     deadline: item.deadlines !== null,
     ...(item.alert && { massAction: true as const }),
+    ...(item.review?.isOpen &&
+      item.pageId &&
+      checkable.has(item.pageId) && {
+        review: {
+          pageId: item.pageId,
+          dueOn: item.review.dueOn,
+          days: checkable.get(item.pageId)!,
+        },
+      }),
     watch: watchOf(item),
   };
 };
@@ -149,14 +162,22 @@ export async function notificationPage(
     listNotifications(actor, { limit: PAGE, after, unread }),
     getTimeZone(actor),
   ]);
-  const symbolOf = await readSymbolsOf(
-    actor,
-    page.items.flatMap(({ pageId }) => pageId ?? []),
-  );
-  const mutable = await mutableAlerts(actor, page.items);
+  const [symbolOf, checkable, mutable] = await Promise.all([
+    readSymbolsOf(
+      actor,
+      page.items.flatMap(({ pageId }) => pageId ?? []),
+    ),
+    listCheckablePages(
+      actor,
+      page.items.flatMap(({ pageId, review }) =>
+        review?.isOpen && pageId ? [pageId] : [],
+      ),
+    ),
+    mutableAlerts(actor, page.items),
+  ]);
   return {
     items: page.items.map((item) => {
-      const shown = toItem(item, timeZone, symbolOf);
+      const shown = toItem(item, timeZone, symbolOf, checkable);
       return item.alert && mutable.has(item.alert.id)
         ? {
             ...shown,

@@ -34,6 +34,7 @@ const data: RuleData = {
       version: 1,
       active: false,
       account: { id: "other", name: "Tarek" },
+      tokenName: null,
       trigger: { type: "task.created" },
       action: { type: "notify", accountId: null },
       when: "Aufgabe angelegt",
@@ -83,6 +84,14 @@ describe("RuleScreen", () => {
     expect(setRuleActiveAction).toHaveBeenCalledWith("p", "r", 1, true);
     expect(
       screen.getByText("Regel handelt jetzt mit deinen Rechten"),
+    ).toBeTruthy();
+  });
+
+  it("names the agent that set a rule up", () => {
+    const [rule] = data.rules;
+    render(view({ ...data, rules: [{ ...rule!, tokenName: "Nachtlauf" }] }));
+    expect(
+      screen.getByText("Eingerichtet von Agent ‚Nachtlauf‘ für Tarek"),
     ).toBeTruthy();
   });
 

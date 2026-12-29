@@ -105,7 +105,10 @@ const inputOf = <T extends ConnectionInput>(input: T) => ({
   ...input,
   // It ends when nobody uses it.
   expiry: undefined,
-  rights: input.rights ?? { delete: false, export: false, import: false },
+  rights: {
+    ...(input.rights ?? { delete: false, export: false, import: false }),
+    automate: false,
+  },
   excludesPersonal: input.excludesPersonal ?? true,
 });
 

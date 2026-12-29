@@ -302,7 +302,11 @@ vi.mock("@/lib/pages", () => ({
   listPagesForExport: async () =>
     page(
       {
-        page: { ...pageOf(40, { projectId: id(3) }), hiddenVersions: true },
+        page: {
+          ...pageOf(40, { projectId: id(3) }),
+          hiddenVersions: true,
+          review: { days: 30, dueOn: "2027-01-31" },
+        },
         seesHistory: true,
       },
       {

@@ -4,8 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type RefObject } from "react";
 import { actorLabel, Avatar } from "@/app/_ui/actor";
+import { Button } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { NextReviewSheet } from "@/app/_ui/next-review-sheet";
+import { checkPageReviewAction } from "@/app/_ui/page-review-actions";
+import { NO_REVIEW_ANSWER, reviewSaid } from "@/app/_ui/page-review-text";
 import { ShortId } from "@/app/_ui/short-id";
 import { RowSwipe } from "@/app/_ui/swipe-row";
 import { InlineSign, Named } from "@/app/_ui/symbol";
@@ -56,7 +60,9 @@ export function NotificationRow({
   unread,
   list,
   tell,
+  accountId,
 }: {
+  accountId: string;
   item: NotificationItem;
   unread: boolean;
   /** Around all rows, for the focus when one goes. */
@@ -66,6 +72,29 @@ export function NotificationRow({
   const router = useRouter();
   const watch = useWatch(item.watch, tell);
   const link = `hinweis-${item.id}`;
+  const [checked, setChecked] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [sheetError, setSheetError] = useState<string>();
+
+  /** Returns why it did not work. */
+  async function check(dueOn?: string | null) {
+    const { pageId, dueOn: told } = item.review!;
+    setChecking(true);
+    const answer = await checkPageReviewAction({
+      pageId,
+      base: { dueOn: told },
+      dueOn,
+    }).catch(() => NO_REVIEW_ANSWER);
+    setChecking(false);
+    if (answer.status === "refused") return answer.message;
+    setChecked(true);
+    setAsking(false);
+    notificationsRead([item.id]);
+    // The button goes away.
+    document.getElementById(link)?.focus({ preventScroll: true });
+    offerUndo({ text: reviewSaid(answer.review, accountId) });
+  }
 
   function open() {
     if (!item.readOnOpen || !unread) return;
@@ -191,6 +220,36 @@ export function NotificationRow({
           <p className="text-muted">
             <Named kind="project" id={item.projectId} name={item.project} />
           </p>
+        )}
+        {item.review && !checked && (
+          <p className="relative z-1 mt-1">
+            <Button
+              icon="shieldCheck"
+              aria-busy={checking}
+              className="max-md:min-h-[44px]"
+              onClick={() => {
+                if (checking) return;
+                if (item.review!.days === null) return setAsking(true);
+                void check().then((message) => {
+                  if (message) tell("error", message);
+                });
+              }}
+            >
+              Jetzt geprüft
+            </Button>
+          </p>
+        )}
+        {asking && (
+          <NextReviewSheet
+            title="Jetzt geprüft"
+            allowNever
+            error={sheetError}
+            onSend={async (dueOn) => setSheetError(await check(dueOn))}
+            onClose={() => {
+              setAsking(false);
+              setSheetError(undefined);
+            }}
+          />
         )}
         {item.parts.length > 0 && (
           <details className="group/parts relative z-1">
