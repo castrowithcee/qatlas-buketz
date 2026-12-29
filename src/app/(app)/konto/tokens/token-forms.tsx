@@ -1,45 +1,28 @@
 "use client";
 
-import { useActionState } from "react";
-import type { ScopeOption } from "@/lib/tokens";
+import { startTransition, useActionState, useState } from "react";
+import type { ScopeOption, TokenScope } from "@/lib/tokens";
 import { Button } from "@/app/_ui/button";
 import { pathnameOf, useLastPages } from "@/app/_ui/app-return";
-import { Check, RadioRow } from "@/app/_ui/choice";
+import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { useDraft } from "@/app/_ui/draft";
-import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { SubmitButton } from "@/app/_ui/form";
 import { SecretOnce } from "@/app/_ui/secret-once";
-import { Disclosure } from "@/app/_ui/section";
-import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { Avatar } from "@/app/_ui/actor";
 import { actorLabel } from "@/lib/tasks/actor-label";
-import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
-import { createTokenAction } from "./actions";
-
-const archivedText = ({ archived }: { archived: boolean }) =>
-  archived ? " (archiviert)" : "";
-
-const LIMIT_FIELDS = [
-  ["requests", "Anfragen je Minute"],
-  ["changes", "Geänderte Objekte je Minute"],
-  ["concurrent", "Gleichzeitige Anfragen"],
-] as const satisfies readonly (readonly [keyof TokenLimits, string])[];
-
-/** By the names of the inputs. */
-const EMPTY: Record<string, string[]> = Object.fromEntries(
-  [
-    "name",
-    "readOnly",
-    "scope",
-    "workspace",
-    "project",
-    "teamspace",
-    "base",
-    "personal",
-    "excludesPersonal",
-    ...LIMIT_FIELDS.map(([name]) => name),
-  ].map((name) => [name, []]),
-);
+import {
+  changeTokenAction,
+  createTokenAction,
+  type ChangeTokenState,
+} from "./actions";
+import {
+  EMPTY,
+  TokenFields,
+  type Held,
+  type TokenValues,
+} from "./token-fields";
+import { GONE, LIMIT_FIELDS } from "./words";
 
 export type Offered = {
   accountId: string;
@@ -76,7 +59,7 @@ export function CreateTokenForm({
           workspaces.some((workspace) => workspace.id === id),
         );
   // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
-  const initial: typeof EMPTY = {
+  const initial: TokenValues = {
     ...EMPTY,
     scope: workspaces.length > 0 ? ["some"] : [],
     workspace: workspaces.filter(({ id }) => id === from).map(({ id }) => id),
@@ -91,15 +74,6 @@ export function CreateTokenForm({
     tokenName: agent.name,
     account: { name: accountName },
   });
-  const chosen = (name: string, value: string) => ({
-    name,
-    value,
-    defaultChecked: shown[name]!.includes(value),
-  });
-  const scopeRefused = state?.invalid?.includes("scope");
-  const described = scopeRefused
-    ? { "aria-invalid": true, "aria-describedby": "token-scope-error" }
-    : {};
   if (state?.token) {
     // Only here, in the response to the creating request: the server keeps no copy, and it goes with the sheet.
     return (
@@ -121,175 +95,10 @@ export function CreateTokenForm({
   return (
     <form {...form} action={action} className="flex flex-col gap-4">
       <input type="hidden" name="agentId" value={agent.id} />
-      <Field
-        label="Wo läuft er?"
-        name="name"
-        defaultValue={shown.name![0]}
-        placeholder="Zum Beispiel Laptop"
-        autoComplete="off"
-        maxLength={TOKEN_NAME_MAX_LENGTH}
-        required
+      <TokenFields
+        {...{ shown, workspaces, most }}
+        refusal={state?.tone === "error" ? state : null}
       />
-      <fieldset className="flex min-w-0 flex-col">
-        <legend className="text-sm">Umfang</legend>
-        <Check {...chosen("readOnly", "1")}>Nur lesen</Check>
-        <Check {...chosen("excludesPersonal", "1")}>
-          Ohne persönliche Bereiche
-        </Check>
-        <p className="text-muted pl-8 text-sm">
-          Gilt für deinen eigenen Bereich und die, zu denen du eingeladen bist,
-          samt ihren Projekten und Bases, auch für spätere. Zusammen mit der
-          Auswahl eines persönlichen Bereichs, Projekts oder einer persönlichen
-          Base geht das nicht.
-        </p>
-      </fieldset>
-      <fieldset
-        className="group/scope border-line rounded-box flex min-w-0 flex-col gap-1 border p-3"
-        aria-describedby={described["aria-describedby"]}
-      >
-        <legend className="px-1 text-sm">Gilt für</legend>
-        {workspaces.length > 0 && (
-          <RadioRow
-            {...chosen("scope", "some")}
-            {...described}
-            label="Einzelne Workspaces oder Orte"
-            detail="Nur was du hier ankreuzt."
-          />
-        )}
-        <RadioRow
-          {...chosen("scope", "all")}
-          {...described}
-          label="Alle Workspaces, auch künftige"
-          detail="Alles, was du erreichst, auch was erst später dazukommt."
-        />
-        {scopeRefused && (
-          <div id="token-scope-error">
-            <Notice tone="error">{state!.message}</Notice>
-          </div>
-        )}
-        {workspaces.length > 0 && (
-          <div className="flex flex-col gap-1 group-has-[input[value=all]:checked]/scope:hidden">
-            <p className="text-muted text-sm">
-              Wählst du einzelne Projekte, Teamspaces, Bases oder persönliche
-              Bereiche, erreicht das Token in deren Workspace nur diese. Zu
-              einem ganzen Workspace gehört auch dein persönlicher Bereich
-              darin. Die Beschränkung lässt sich später nicht ändern.
-            </p>
-            {workspaces.map((workspace) => (
-              <div key={workspace.id} className="flex flex-col">
-                <Check {...chosen("workspace", workspace.id)}>
-                  <Named
-                    kind="workspace"
-                    id={workspace.id}
-                    name={`Workspace ${workspace.name}`}
-                  />
-                </Check>
-                {workspace.projects.length +
-                  workspace.teamspaces.length +
-                  workspace.bases.length +
-                  workspace.personal.length >
-                  0 && (
-                  <div className="flex flex-col pl-8">
-                    {workspace.projects
-                      .filter((project) => !project.personal)
-                      .map((project) => (
-                        <Check
-                          key={project.id}
-                          {...chosen("project", project.id)}
-                        >
-                          <Named
-                            kind="project"
-                            id={project.id}
-                            name={`Projekt ${project.name}${archivedText(project)}`}
-                          />
-                        </Check>
-                      ))}
-                    {workspace.teamspaces.map((teamspace) => (
-                      <Check
-                        key={teamspace.id}
-                        {...chosen("teamspace", teamspace.id)}
-                      >
-                        <Named
-                          kind="teamspace"
-                          id={teamspace.id}
-                          name={`Teamspace ${teamspace.name}${archivedText(teamspace)}`}
-                        />
-                      </Check>
-                    ))}
-                    {workspace.bases
-                      .filter((base) => !base.personal)
-                      .map((base) => (
-                        <Check key={base.id} {...chosen("base", base.id)}>
-                          <Named
-                            kind="base"
-                            id={base.id}
-                            name={`Base ${base.name}${archivedText(base)}`}
-                          />
-                        </Check>
-                      ))}
-                    {workspace.personal.map((area) => (
-                      <Check key={area.id} {...chosen("personal", area.id)}>
-                        {area.name}
-                      </Check>
-                    ))}
-                    {workspace.projects
-                      .filter((project) => project.personal)
-                      .map((project) => (
-                        <Check
-                          key={project.id}
-                          {...chosen("project", project.id)}
-                        >
-                          Persönliches Projekt {project.name}
-                          {project.archived && " (archiviert)"}
-                        </Check>
-                      ))}
-                    {workspace.bases
-                      .filter((base) => base.personal)
-                      .map((base) => (
-                        <Check key={base.id} {...chosen("base", base.id)}>
-                          Persönliche Base {base.name}
-                          {archivedText(base)}
-                        </Check>
-                      ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </fieldset>
-      <Disclosure
-        summary="Grenzen enger setzen (optional)"
-        summaryClass="flex text-sm"
-        reveal={LIMIT_FIELDS.some(([name]) => shown[name]!.length > 0)}
-      >
-        <p id="token-limits-hint" className="text-muted text-sm">
-          Ohne Angabe gelten die Grenzen dieser Instanz. Auch diese Angaben
-          lassen sich später nicht ändern.
-        </p>
-        {LIMIT_FIELDS.map(([name, label]) => (
-          <Field
-            key={name}
-            label={`${label} (höchstens ${most[name]})`}
-            name={name}
-            type="number"
-            min={1}
-            max={most[name]}
-            defaultValue={shown[name]![0]}
-            aria-invalid={state?.invalid?.includes(name) || undefined}
-            aria-describedby={
-              state?.invalid?.includes(name)
-                ? "token-error token-limits-hint"
-                : "token-limits-hint"
-            }
-          />
-        ))}
-      </Disclosure>
-      {state && !scopeRefused && (
-        <div id="token-error">
-          <Notice tone={state.tone}>{state.message}</Notice>
-        </div>
-      )}
       <p className="bg-raise rounded-box flex items-center gap-2 p-3 text-sm">
         <Avatar name={accountName} agent />
         <span className="min-w-0 wrap-anywhere">
@@ -301,5 +110,155 @@ export function CreateTokenForm({
         <SubmitButton busy={pending}>Anlegen</SubmitButton>
       </div>
     </form>
+  );
+}
+
+/** What a token is now. */
+export type TokenSettings = {
+  id: string;
+  name: string;
+  version: number;
+  readOnly: boolean;
+  excludesPersonal: boolean;
+  scope: TokenScope | null;
+  limits: TokenLimits;
+};
+
+const NO_SCOPE: TokenScope = {
+  ...{ workspaces: [], projects: [], teamspaces: [], bases: [], personal: [] },
+};
+
+function valuesOf(token: TokenSettings): TokenValues {
+  const { workspaces, projects, teamspaces, bases, personal } =
+    token.scope ?? NO_SCOPE;
+  const whole = workspaces.map(({ id }) => id);
+  // A place that is chosen narrows its workspace, which must not happen to one that the token has as a whole.
+  const single = (places: TokenScope["projects"]) =>
+    places
+      .filter(({ workspaceId }) => !whole.includes(workspaceId ?? ""))
+      .map(({ id }) => id);
+  return {
+    version: [String(token.version)],
+    name: [token.name],
+    readOnly: token.readOnly ? ["1"] : [],
+    excludesPersonal: token.excludesPersonal ? ["1"] : [],
+    scope: [token.scope ? "some" : "all"],
+    workspace: whole,
+    project: single(projects),
+    teamspace: single(teamspaces),
+    base: single(bases),
+    personal: single(personal),
+    ...Object.fromEntries(
+      LIMIT_FIELDS.map(([name]) => {
+        const limit = token.limits[name];
+        return [name, limit === null ? [] : [String(limit)]];
+      }),
+    ),
+  };
+}
+
+/** What the token names and the account cannot choose any more. */
+function heldOf(scope: TokenScope | null, workspaces: ScopeOption[]): Held[] {
+  const of = (
+    name: string,
+    word: string,
+    named: { id: string; name: string | null }[],
+    offered: { id: string }[],
+  ) =>
+    named
+      .filter(({ id }) => !offered.some((option) => option.id === id))
+      .map((it) => ({
+        ...{ name, id: it.id },
+        label: it.name === null ? `${word} ${GONE}` : `${it.name} (${GONE})`,
+      }));
+  const { projects, teamspaces, bases, personal } = scope ?? NO_SCOPE;
+  return [
+    ...of("workspace", "Workspace", scope?.workspaces ?? [], workspaces),
+    ...of(
+      ...(["project", "Projekt", projects] as const),
+      workspaces.flatMap((workspace) => workspace.projects),
+    ),
+    ...of(
+      ...(["teamspace", "Teamspace", teamspaces] as const),
+      workspaces.flatMap((workspace) => workspace.teamspaces),
+    ),
+    ...of(
+      ...(["base", "Base", bases] as const),
+      workspaces.flatMap((workspace) => workspace.bases),
+    ),
+    ...of(
+      ...(["personal", "Persönlicher Bereich", personal] as const),
+      workspaces.flatMap((workspace) => workspace.personal),
+    ),
+  ];
+}
+
+export function EditTokenForm({
+  token,
+  workspaces,
+  most,
+  onDone,
+  onSaved,
+}: Pick<Offered, "workspaces" | "most"> & {
+  token: TokenSettings;
+  onDone: () => void;
+  onSaved: () => void;
+}) {
+  const [state, action, pending] = useActionState(
+    async (_previous: ChangeTokenState, data: FormData) => {
+      const refused = await changeTokenAction(data);
+      if (!refused) onSaved();
+      return refused;
+    },
+    null,
+  );
+  // The answer whose question is closed.
+  const [answered, setAnswered] = useState<ChangeTokenState>(null);
+  const { shown, form } = useDraft(valuesOf(token), {
+    answer: state,
+    unsaved: state?.entered && { ...EMPTY, ...state.entered },
+    fields: (values) => values,
+  });
+  const gains = state !== answered ? state?.gains : undefined;
+
+  function confirm() {
+    const data = new FormData(form.ref.current!);
+    for (const { key } of gains!) data.append("confirmed", key);
+    setAnswered(state);
+    startTransition(() => action(data));
+  }
+
+  return (
+    <>
+      <form {...form} action={action} className="flex flex-col gap-4">
+        <input type="hidden" name="tokenId" value={token.id} />
+        <input type="hidden" name="version" value={shown.version![0]} />
+        <TokenFields
+          {...{ shown, workspaces, most }}
+          held={heldOf(token.scope, workspaces)}
+          stored={token.limits}
+          refusal={state && !state.gains ? state : null}
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={onDone}>Abbrechen</Button>
+          <SubmitButton busy={pending}>Speichern</SubmitButton>
+        </div>
+      </form>
+      {gains && (
+        <ConfirmSheet
+          title="Mehr Rechte geben"
+          confirm="Rechte erweitern"
+          onClose={() => setAnswered(state)}
+          onConfirm={confirm}
+        >
+          <p>Das Token „{token.name}“ darf dann zusätzlich:</p>
+          <ul className="mt-2 list-disc pl-5">
+            {gains.map(({ key, text }) => (
+              <li key={key}>{text}</li>
+            ))}
+          </ul>
+        </ConfirmSheet>
+      )}
+    </>
   );
 }

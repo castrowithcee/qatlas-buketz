@@ -172,6 +172,12 @@ describe("deleting them together", () => {
       ...[{ workspaceId: "w", baseId: "b", tableId: "t" }, {}],
     );
     expect(said()).toContain("1.200 Einträge kommen in den Papierkorb");
+    // The room that is kept for this line is not read out.
+    expect(
+      screen
+        .getByText(/^1\.000\.000 Einträge kommen/)
+        .getAttribute("aria-hidden"),
+    ).toBe("true");
     counted(1);
     await act(async () => {
       fireEvent.change(

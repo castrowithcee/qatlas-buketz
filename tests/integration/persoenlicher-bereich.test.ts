@@ -552,14 +552,8 @@ describe("tokens", () => {
     expect(await reaches(token)).toEqual([404, 200]);
   });
 
-  it("without a restriction reach what the account reaches, and keep it", async () => {
+  it("without a restriction reach what the account reaches", async () => {
     expect(await reaches(tokens.member)).toEqual([200, 200]);
-    expect(
-      acting(
-        "member",
-        `UPDATE app.api_token SET excludes_personal = true WHERE token_hash = '${tokens.member.hash}';`,
-      ),
-    ).toMatch(/ERROR/);
   });
 });
 

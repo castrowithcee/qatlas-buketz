@@ -109,16 +109,28 @@ for (const width of [1280, 375]) {
     const sheet = page.getByRole("dialog", {
       name: "Ohne Konto erfasste Einträge löschen",
     });
-    await chooseOption(
-      sheet.getByRole("combobox", { name: "App" }),
-      "Weinprobe",
-    );
-    // On a phone the sheet moves once more when they are counted.
-    await expect(sheet).toContainText("2 Einträge kommen in den Papierkorb.");
-    await chooseOption(
-      sheet.getByRole("combobox", { name: "Zeitraum" }),
-      "Letzte Stunde",
-    );
+    const app = sheet.getByRole("combobox", { name: "App" });
+    const span = sheet.getByRole("combobox", { name: "Zeitraum" });
+    const status = sheet.getByRole("status");
+    await expect(app).toBeVisible();
+    await expect(status).toContainText("2 Einträge kommen");
+    const before = await span.boundingBox();
+    // Nothing moves under a finger while they are counted, nor after that.
+    const counting = ({ pathname }: URL) => pathname === tasting.table;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(counting, async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await chooseOption(app, "Weinprobe");
+    await expect(status).toHaveText("Einträge werden gezählt …");
+    expect(await span.boundingBox()).toEqual(before);
+    answer();
+    await expect(status).toContainText("2 Einträge kommen");
+    expect(await span.boundingBox()).toEqual(before);
+    await page.unroute(counting);
+    await chooseOption(span, "Letzte Stunde");
     await expect(sheet).toContainText("2 Einträge kommen in den Papierkorb.");
     await sheet.getByRole("button", { name: "2 Einträge löschen" }).click();
     await expect(sheet).toContainText("2 Einträge liegen jetzt im Papierkorb.");
