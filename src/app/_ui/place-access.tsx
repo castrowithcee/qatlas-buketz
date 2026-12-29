@@ -1,8 +1,9 @@
+import { listAddableAgents } from "@/lib/agents/places";
 import type { Actor } from "@/lib/auth/actor";
 import { listGroupCandidates, listPlaceGroups } from "@/lib/groups";
 import type { TeamPlaceKind } from "@/lib/permissions";
 import { listPlaceMembers } from "@/lib/places";
-import { AccessList, AddAccess } from "./place-access-list";
+import { AccessList, AddAccess, AddAgent } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { SelectSetting } from "./setting";
 
@@ -44,6 +45,9 @@ export async function PlaceAccess({
   const { people, groups, candidates, readAt } = access;
   const { canManage } = people;
   const shared = { accountId: actor.accountId, place };
+  const addable = canManage
+    ? await listAddableAgents(place.kind, actor, place.id)
+    : null;
   const leads = people.members
     .filter((member) => member.groups.some((group) => group.leads))
     .map(({ name }) => name);
@@ -101,6 +105,13 @@ export async function PlaceAccess({
             place={place}
             peopleOnly={peopleOnly}
             groups={(candidates ?? []).map(({ name }) => name)}
+          />
+        )}
+        {addable?.status === "ok" && (
+          <AddAgent
+            place={place}
+            agents={addable.agents}
+            roles={people.roles}
           />
         )}
         <AccessList

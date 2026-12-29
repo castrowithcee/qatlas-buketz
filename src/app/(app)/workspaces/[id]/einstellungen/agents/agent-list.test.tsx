@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { WorkspaceAgentList, type AgentRow } from "./agent-list";
+
+vi.mock("./actions", () => ({}));
+vi.mock("@/app/_ui/instructions/field", () => ({
+  InstructionsField: () => null,
+}));
+afterEach(cleanup);
+
+const agent: AgentRow = {
+  id: "a",
+  name: "Martina",
+  description: "Redaktion",
+  responsible: null,
+  places: [{ id: "p", name: "Katalog", role: "Bearbeiter", icon: "projects" }],
+  hiddenPlaces: 1,
+  instructions: null,
+  tokens: [
+    {
+      settings: {
+        id: "t",
+        name: "Server",
+        version: 1,
+        readOnly: false,
+        followsAgent: false,
+        limits: { requests: null, changes: null, concurrent: null },
+        places: [],
+      },
+      prefix: "bk_…",
+      rights: "Lesen und schreiben",
+      scope: "Noch kein Ort",
+      issuedBy: "Leonie",
+      unreachedPlaces: 1,
+      used: "nie",
+      revoked: null,
+    },
+  ],
+};
+
+it("says what an agent reaches, what its token misses and that nobody is responsible", () => {
+  render(
+    <WorkspaceAgentList
+      workspaceId="w"
+      accountId="me"
+      people={[{ id: "me", name: "Ich" }]}
+      agents={[agent]}
+      most={{ requests: 10, changes: 10, concurrent: 10 }}
+    />,
+  );
+  expect(screen.getByText("Niemand ist verantwortlich.")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Verantwortliche Person wählen" }),
+  ).toBeTruthy();
+  expect(screen.getByText("Katalog")).toBeTruthy();
+  expect(screen.getByText("Erreicht 1 Ort des Agent nicht.")).toBeTruthy();
+});

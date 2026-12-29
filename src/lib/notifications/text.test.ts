@@ -218,7 +218,9 @@ it("says which agent of the workspace nobody is responsible for any more", () =>
     workspaceAgent: { id: "a", name: "Martina" },
   };
   expect(notificationText(unattended)).toContain("„Martina“");
-  expect(notificationTarget(unattended)).toBe("/workspaces/w/mitglieder");
+  expect(notificationTarget(unattended)).toBe(
+    "/workspaces/w/einstellungen/agents",
+  );
 });
 
 describe("a notification about much in a short time", () => {

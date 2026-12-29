@@ -5,7 +5,7 @@ import {
   commentPath,
   HOME_PATH,
   inspectionPath,
-  workspaceMembersPath,
+  workspaceAgentsPath,
   LAST_COMMENT,
   myTasksPath,
   NOTIFICATION_PARAM,
@@ -293,7 +293,7 @@ export function notificationTarget(item: Notification): string {
   }
   if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
   if (item.publicApp) return baseAppsPath(workspaceId, item.publicApp.baseId);
-  if (item.workspaceAgent) return workspaceMembersPath(workspaceId);
+  if (item.workspaceAgent) return workspaceAgentsPath(workspaceId);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
   // Nothing of a deleted one opens.
   if (item.event === "workspace_deleted") return HOME_PATH;

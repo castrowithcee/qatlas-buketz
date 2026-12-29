@@ -28,6 +28,8 @@ export type Choice = ValueChoice;
 export type AgentEntry = ValueChoice & {
   agent: string;
   person: string;
+  /** Of an agent of the workspace, which belongs to no person. */
+  workspace?: true;
   selectable: boolean;
   connected?: boolean;
 };
@@ -39,6 +41,7 @@ export const agentEntry = (
   name: agentLabel(agent),
   agent: agent.name,
   person: agent.account.name,
+  ...(agent.workspace && { workspace: true }),
   selectable: agent.selectable ?? false,
   connected: agent.connected,
 });

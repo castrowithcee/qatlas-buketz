@@ -100,6 +100,9 @@ export function workspaceSettingsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/einstellungen`;
 }
 /** What agents are told about how to work here. */
+export function workspaceAgentsPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/agents`;
+}
 export function workspaceInstructionsPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/anweisungen`;
 }

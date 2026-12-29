@@ -11,6 +11,7 @@ import {
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
 import { gainKey } from "@/lib/tokens/gains";
+import { enteredIn, enteredLimits } from "./form-values";
 import { gainText } from "./words";
 
 export type CreateTokenState =
@@ -88,12 +89,6 @@ const REVOKE_MESSAGES: Record<
   not_found: "Das Token gibt es nicht.",
 };
 
-/** Empty: the value of the instance. */
-function enteredLimit(form: FormData, name: string): number | null {
-  const text = String(form.get(name) ?? "").trim();
-  return text === "" ? null : Number(text);
-}
-
 /** What both forms send. */
 function readForm(form: FormData) {
   // The boxes stay ticked behind "all"; they are hidden then and do not count.
@@ -110,23 +105,8 @@ function readForm(form: FormData) {
     baseIds: listed("base"),
     personalIds: listed("personal"),
     excludesPersonal: form.has("excludesPersonal"),
-    limits: {
-      requests: enteredLimit(form, "requests"),
-      changes: enteredLimit(form, "changes"),
-      concurrent: enteredLimit(form, "concurrent"),
-    },
+    limits: enteredLimits(form),
   };
-}
-
-function enteredIn(form: FormData): Record<string, string[]> {
-  const entered: Record<string, string[]> = {};
-  for (const [name, value] of form) {
-    if (typeof value !== "string" || value === "" || name.startsWith("$")) {
-      continue;
-    }
-    (entered[name] ??= []).push(value);
-  }
-  return entered;
 }
 
 function refusalOf(

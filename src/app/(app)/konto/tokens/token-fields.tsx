@@ -213,38 +213,53 @@ export function TokenFields({
           </div>
         )}
       </fieldset>
-      <Disclosure
-        summary="Grenzen enger setzen (optional)"
-        summaryClass="flex text-sm"
-        reveal={LIMIT_FIELDS.some(([name]) => shown[name]!.length > 0)}
-      >
-        <p id="token-limits-hint" className="text-muted text-sm">
-          Ohne Angabe gelten die Grenzen dieser Instanz.
-        </p>
-        {LIMIT_FIELDS.map(([name, label]) => (
-          <Field
-            key={name}
-            label={`${label} (höchstens ${most[name]})`}
-            name={name}
-            type="number"
-            min={1}
-            // One from the time when the instance allowed more may stay.
-            max={Math.max(most[name], stored?.[name] ?? 0)}
-            defaultValue={shown[name]![0]}
-            aria-invalid={refusal?.invalid?.includes(name) || undefined}
-            aria-describedby={
-              refusal?.invalid?.includes(name)
-                ? "token-error token-limits-hint"
-                : "token-limits-hint"
-            }
-          />
-        ))}
-      </Disclosure>
+      <LimitFields {...{ shown, most, stored, refusal }} />
       {refusal && !scopeRefused && (
         <div id="token-error">
           <Notice tone="error">{refusal.message}</Notice>
         </div>
       )}
     </>
+  );
+}
+
+/** The limits of its own that a token can have. */
+export function LimitFields({
+  shown,
+  most,
+  stored,
+  refusal,
+}: Pick<
+  Parameters<typeof TokenFields>[0],
+  "shown" | "most" | "stored" | "refusal"
+>) {
+  return (
+    <Disclosure
+      summary="Grenzen enger setzen (optional)"
+      summaryClass="flex text-sm"
+      reveal={LIMIT_FIELDS.some(([name]) => shown[name]!.length > 0)}
+    >
+      <p id="token-limits-hint" className="text-muted text-sm">
+        Ohne Angabe gelten die Grenzen dieser Instanz.
+      </p>
+      {LIMIT_FIELDS.map(([name, label]) => (
+        <Field
+          key={name}
+          label={`${label} (höchstens ${most[name]})`}
+          name={name}
+          type="number"
+          min={1}
+          // One from the time when the instance allowed more may stay.
+          max={Math.max(most[name], stored?.[name] ?? 0)}
+          defaultValue={shown[name]![0]}
+          aria-invalid={refusal?.invalid?.includes(name) || undefined}
+          aria-describedby={
+            refusal?.invalid?.includes(name)
+              ? "token-error token-limits-hint"
+              : "token-limits-hint"
+          }
+        />
+      ))}
+    </Disclosure>
   );
 }

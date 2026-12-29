@@ -164,6 +164,54 @@ function ConfirmAccess({
   );
 }
 
+/** Gives an agent of the workspace a role here. It has no address, so it is picked from a list. */
+export function AddAgent({
+  place,
+  agents,
+  roles,
+}: {
+  place: Place;
+  /** Those without a role here yet. */
+  agents: { accountId: string; name: string }[];
+  roles: { id: string; name: string }[];
+}) {
+  const [state, action, pending] = useActionState(addAccessAction, null);
+  return (
+    <div className="flex flex-col gap-2.5 text-sm">
+      {agents.length > 0 && (
+        <form action={action} className="flex flex-wrap items-end gap-2">
+          <HiddenInputs values={{ ...placeInputs(place), agent: "1" }} />
+          <div className="min-w-0 flex-1 basis-40">
+            <Select
+              label="Agent des Workspace"
+              name="userId"
+              options={agents.map(({ accountId, name }) => ({
+                id: accountId,
+                name,
+              }))}
+              defaultValue={agents[0]!.accountId}
+            />
+          </div>
+          <div className="min-w-0 flex-1 basis-40">
+            <Select
+              label="Rolle des Agent"
+              name="roleId"
+              options={roles}
+              defaultValue={roles[0]?.id}
+            />
+          </div>
+          <Button type="submit" disabled={pending}>
+            Agent hinzufügen
+          </Button>
+        </form>
+      )}
+      {state?.notice && (
+        <Notice tone={state.notice.tone}>{state.notice.message}</Notice>
+      )}
+    </div>
+  );
+}
+
 type Shared = {
   accountId: string;
   place: Place;

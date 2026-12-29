@@ -166,21 +166,27 @@ export function ValueForm({
 export const NEW_AGENT = "new";
 export const TOKENS_PATH = "/konto/tokens";
 
-/** The own agents, the way to take the entered one out and the way to a new one. */
+/** The own agents and the offered ones of the workspace, the way to take the entered one out and to a new one. */
 function agentOptions(
   agents: NonNullable<Control["agents"]>,
   isEntered: boolean,
 ): Option[] {
-  return [
-    ...agents
-      .filter(({ selectable }) => selectable)
+  const entries = (ofWorkspace: boolean) =>
+    agents
+      .filter(
+        ({ selectable, workspace }) =>
+          selectable && !!workspace === ofWorkspace,
+      )
       .map(({ id, agent, connected }) => ({
         id,
         name: agent,
         sign: <Avatar name="" agent />,
         detail: connected === false ? "Noch nicht verbunden" : undefined,
-        group: "Deine Agents",
-      })),
+        group: ofWorkspace ? "In diesem Projekt freigegeben" : "Deine Agents",
+      }));
+  return [
+    ...entries(false),
+    ...entries(true),
     ...(isEntered ? [{ id: "", name: "Kein Agent" }] : []),
     { id: NEW_AGENT, name: "Agent anlegen", sign: <Icon name="plus" /> },
   ];
