@@ -54,6 +54,7 @@ const SCOPE = z.discriminatedUnion("kind", [
     workspaceId: id,
     channelId: id,
   }),
+  z.object({ kind: z.literal("chat_direct"), workspaceId: id }),
   z.object({ kind: z.literal("inspection"), workspaceId: id }),
 ]) satisfies z.ZodType<PeopleScope>;
 const INPUT = z.object({

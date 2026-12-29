@@ -130,7 +130,13 @@ function ThreadLink({
     >
       <span className="text-muted flex min-w-0 items-center gap-1.5 text-xs">
         <Icon
-          name={channel.kind === "private" ? "lock" : "hash"}
+          name={
+            channel.kind === "private"
+              ? "lock"
+              : channel.kind === "direct"
+                ? "account"
+                : "hash"
+          }
           className="size-3.5 shrink-0"
         />
         <span className="min-w-0 truncate">{channel.name}</span>

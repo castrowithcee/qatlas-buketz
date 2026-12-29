@@ -38,6 +38,8 @@ export type Pool = {
   email: "none" | "typed" | "all";
   /** Also accounts that are locked: what is chosen by exists already. */
   withLocked?: true;
+  /** Also found by a short form of the name, see matchSql. */
+  short?: true;
 };
 
 /** Adds a value to those of the query and gives its parameter. */
@@ -145,6 +147,20 @@ export async function knownIn(
 
 const everybody = (workspaceId: string, arg: Arg) =>
   `SELECT app.workspace_accounts(${arg(workspaceId)}::uuid) AS id`;
+
+/** Whom the actor can write a direct message in the workspace, never for a token. Nobody for whoever is not in it. */
+export const writableIn = (
+  actor: Actor,
+  workspaceId: string,
+  arg: Arg,
+): Pool | null =>
+  actor.tokenId === undefined
+    ? {
+        workspaceIds: [workspaceId],
+        accounts: `SELECT app.direct_chat_people(${arg(workspaceId)}::uuid) AS id`,
+        email: "none",
+      }
+    : null;
 
 /** Whoever manages the members sees their addresses, in person and with a confirmed TOTP. */
 export const seesAddresses = async (
@@ -455,6 +471,12 @@ export async function resolveScope(
         accounts: `SELECT user_id AS id FROM chat_channel_member WHERE channel_id = ${arg(channelId)}::uuid`,
         email: "none",
       };
+    }
+    case "chat_direct": {
+      const { workspaceId } = scope;
+      if (!(await isMember(client, workspaceId))) return null;
+      const pool = writableIn(actor, workspaceId, arg);
+      return pool && { ...pool, short: true };
     }
     case "inspection": {
       const { workspaceId } = scope;

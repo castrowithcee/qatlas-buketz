@@ -38,6 +38,9 @@ export const SEARCH_CLASS = `${controlClass} mb-1 shrink-0`;
 const loose = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+export const beginsWith = (name: string, text: string) =>
+  loose(name).startsWith(loose(text));
+
 export function findOptions<T extends Option>(
   options: readonly T[],
   query: string,
@@ -60,7 +63,7 @@ export function nextOption<T extends Option>(
     options.findIndex(({ id }) => id === chosen) + (start.length > 1 ? 0 : 1),
   );
   return [...options.slice(at), ...options.slice(0, at)].find(
-    ({ name, disabled }) => !disabled && loose(name).startsWith(loose(start)),
+    ({ name, disabled }) => !disabled && beginsWith(name, start),
   );
 }
 

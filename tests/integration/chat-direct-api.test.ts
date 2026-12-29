@@ -259,6 +259,33 @@ describe("direct conversations over the API", () => {
     await ok(call("GET", CONVERSATIONS, as("instance")), 404);
   });
 
+  it("are found in the search by the person, for a session alone", async () => {
+    const find = async (n: Name, q: string, who = as(n), only = true) => {
+      const { people } = await ok(
+        call(
+          "GET",
+          `/search?q=${q}&people=true&writableOnly=${only}&limit=5`,
+          who,
+        ),
+      );
+      const { data, count } = people as {
+        data: { id: string }[];
+        count: { count: number };
+      };
+      return [count.count, ...data.map(({ id }) => id)];
+    };
+    expect(await find("anna", "ben")).toEqual([1, ids.ben]);
+    // By letters of the name in their order, as nothing else is found.
+    expect(await find("anna", "bn")).toEqual([1, ids.ben]);
+    expect(await find("anna", "anna")).toEqual([0]);
+    expect(await find("anna", "ben", bearer("anna"))).toEqual([0]);
+    expect(await find("anna", "ben", bearer("anna"), false)).toEqual([
+      1,
+      ids.ben,
+    ]);
+    expect(await find("instance", "ben")).toEqual([0]);
+  });
+
   it("appear in no other answer about the workspace or the instance", async () => {
     const { id } = await ok(
       call("PUT", `${CONVERSATIONS}/${ids.ben}`, as("anna")),

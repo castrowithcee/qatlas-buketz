@@ -50,6 +50,15 @@ export type WorkspaceChat = {
   wishes: Store<Wishes>;
   /** Sets a reaction. Null unless it failed. */
   react: ReturnType<typeof createReactions>["set"];
+  /** Lists more of the direct conversations. */
+  moreConversations: () => void;
+  /**
+   * The direct conversation with somebody, a new one when there is none, to write in it: the next view that opens it
+   * takes the focus, see isToWrite. Returns its id.
+   */
+  converse: (accountId: string) => Promise<string>;
+  /** Whether the channel is to be opened to write in it. */
+  isToWrite: (channelId: string) => boolean;
   /** Takes a channel into the list that was made or changed here. */
   show: (channel: ChatChannel) => void;
   /** Takes a channel out that was deleted or left here. */
@@ -252,6 +261,8 @@ export function createChat(
     };
   }
 
+  /** The conversation that converse has found last, until it is open. */
+  let toWrite: string | null = null;
   let followers = 0;
   let end = () => {};
   return {
@@ -286,6 +297,14 @@ export function createChat(
       snapshot: reactions.snapshot,
     },
     react: reactions.set,
+    moreConversations: list.moreConversations,
+    async converse(personId) {
+      const conversation = await api.converse(personId);
+      list.add(conversation);
+      toWrite = conversation.id;
+      return conversation.id;
+    },
+    isToWrite: (channelId) => channelId === toWrite,
     show: list.add,
     drop: list.drop,
     watchChanges(listener) {
@@ -294,6 +313,7 @@ export function createChat(
     },
     open(channel, { messageId } = {}) {
       const { id: channelId } = channel;
+      toWrite = null;
       return hold({ channelId, threadId: null }, channel, (onClose) => {
         const { readPosition, lastPosition, unread } =
           list.snapshot().byId.get(channelId) ?? channel;

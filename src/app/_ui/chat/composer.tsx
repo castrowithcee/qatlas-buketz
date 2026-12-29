@@ -10,7 +10,7 @@ import type { WorkspaceChat } from "./workspace-chat";
 /** Where a new message is written. Render it in the browser only, as it begins with the draft. */
 export function Composer({
   chat,
-  channel: { id, name },
+  channel: { id, name, person },
   threadId,
   takesFocus,
   onSend,
@@ -56,7 +56,7 @@ export function Composer({
             ? "Antworten"
             : isPhone
               ? "Nachricht"
-              : `Nachricht an #${name}`
+              : `Nachricht an ${person ? "" : "#"}${name}`
         }
         written={written}
         chat={chat}
