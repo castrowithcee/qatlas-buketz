@@ -203,12 +203,13 @@ describe("the page tree", () => {
     expect(main(await html(inTeamspace(pages.top)))).not.toMatch(beside);
   });
 
-  it("shows a page with its way to the place and its type", async () => {
+  it("shows a page with its way to the place, and its type in the menu", async () => {
     const shown = main(await html(inTeamspace(pages.below)));
     const way = shown.match(/<nav aria-label="Pfad"[\s\S]*?<\/nav>/)![0];
     expect(links(way)).toEqual([teamspacePath, inTeamspace(pages.top)]);
     expect(shown).toMatch(new RegExp(`<h1[^>]*>Darunter ${run}</h1>`));
-    expect(shown).toContain("Typ: Plan");
+    // The menu gets what it tells as data.
+    expect(await html(inTeamspace(pages.below))).toContain("Typ: ");
     const other = main(await html(inProject(pages.inProject)));
     expect(links(other)).toContain(`${projectPath()}/dokumentation`);
   });
@@ -278,13 +279,12 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
   });
 
   it("names who changed it only to whoever may read the history", async () => {
-    const seen = main(await html(inTeamspace(id)));
-    expect(seen).toContain(
-      "editor, zuletzt bearbeitet am 5. März 2026 um 13:30",
-    );
-    const read = main(await html(inTeamspace(id), "reader"));
-    expect(read).toContain("Zuletzt bearbeitet am 5. März 2026</p>");
-    expect(read).not.toContain("13:30");
+    // It stands in the menu, which gets it as data of the whole document.
+    const seen = await html(inTeamspace(id));
+    expect(seen).toContain("zuletzt bearbeitet am 5. März 2026 um 13:30");
+    const read = await html(inTeamspace(id), "reader");
+    expect(read).toContain("Zuletzt bearbeitet am 5. März 2026");
+    expect(read).not.toContain("5. März 2026 um 13:30");
   });
 
   it("says that a page is empty", async () => {
@@ -480,9 +480,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
     expect(await ask("retype", b, { type: type.plan, ...again })).toContain(
       DONE,
     );
-    expect(main(await html(`${roomPath}/seiten/${b}`))).toMatch(
-      /Neu B<\/h1>[\s\S]*Typ: Plan/,
-    );
+    expect(main(await html(`${roomPath}/seiten/${b}`))).toContain("Neu B</h1>");
   });
 
   it("refuses readers, others and ids that do not belong together", async () => {

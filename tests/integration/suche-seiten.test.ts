@@ -378,13 +378,13 @@ describe("person and time", () => {
     expect(await by("viewer")).toEqual([]);
 
     sql(
-      `UPDATE app.api_token SET name = 'umbenannt' WHERE id = '${tokens.onlyA}';`,
+      `UPDATE app.agent SET name = 'umbenannt' WHERE id = (SELECT agent_id FROM app.api_token WHERE id = '${tokens.onlyA}');`,
     );
     expect((await hits("editor")).Titelseite!.person).toMatchObject({
       tokenName: "umbenannt",
     });
     sql(
-      `UPDATE app.api_token SET name = 'nur a' WHERE id = '${tokens.onlyA}';`,
+      `UPDATE app.agent SET name = 'nur a' WHERE id = (SELECT agent_id FROM app.api_token WHERE id = '${tokens.onlyA}');`,
     );
   });
 });
