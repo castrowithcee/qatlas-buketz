@@ -275,9 +275,10 @@ ROLLBACK;`,
       }
     }
     const level = (name: string) =>
-      sql(
-        `UPDATE app.api_token SET knowledge_level = '${name}', read_only = false WHERE user_id = '${ids.member}'`,
-      );
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.member}', true);
+UPDATE app.api_token SET knowledge_level = '${name}', read_only = false WHERE user_id = '${ids.member}';
+COMMIT;`);
     for (const name of ["read", "comment"]) {
       level(name);
       await refusal(await patch(page, change, "memberAgent"), 403, "forbidden");
