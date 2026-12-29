@@ -33,6 +33,7 @@ export function createPresence<Change extends { type: "agent" } = AgentChange>(
   /** Stays the same one while only cursors move. */
   let people: Person[] = [];
   let shown = "";
+  let isConnected = true;
   const listeners = new Set<() => void>();
   const agentListeners = new Set<(change: Change) => void>();
 
@@ -73,6 +74,13 @@ export function createPresence<Change extends { type: "agent" } = AgentChange>(
     awareness,
     others,
     getPeople: () => people,
+    /** Without a connection nobody knows where the others are. */
+    isConnected: () => isConnected,
+    setConnected(next: boolean) {
+      if (next === isConnected) return;
+      isConnected = next;
+      listeners.forEach((listener) => listener());
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

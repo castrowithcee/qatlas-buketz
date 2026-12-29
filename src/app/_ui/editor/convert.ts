@@ -286,8 +286,13 @@ export function turnInto(
       return [target.create(attrs, asItems(type, from))];
     }
     case "blockquote":
-    case "callout":
       return [target.create(attrs, whole)];
+    case "callout": {
+      // Another kind of the same callout keeps its symbol, but takes the colour of the kind.
+      const own =
+        isOne && first!.type === target ? { ...first!.attrs, color: null } : {};
+      return [target.create({ ...own, ...attrs }, whole)];
+    }
     case "details":
       return asDetails(whole);
     case "columns": {

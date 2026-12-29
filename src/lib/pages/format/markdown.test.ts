@@ -758,3 +758,18 @@ describe("the text for a target without a title", () => {
     ]);
   });
 });
+
+it("keeps the kind and colour of a callout in both directions", () => {
+  const markdown =
+    ':::callout{#abcdefghijkl kind="success" color="purple"}\na\n:::';
+  const { page } = read(markdown);
+  expect(pageToMarkdown(assignBlockIds(page))).toBe(`${markdown}\n`);
+  expect(page.content![0]).toMatchObject({
+    attrs: { kind: "success", color: "purple" },
+  });
+});
+
+it("drops an unknown kind or colour of a callout and stores no default colour", () => {
+  const found = blocks(':::callout{kind="alarm" color="#fff"}\na\n:::');
+  expect((found![0] as UnknownNode).attrs).toEqual({ kind: "note" });
+});
