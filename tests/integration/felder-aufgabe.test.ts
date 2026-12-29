@@ -76,7 +76,7 @@ describe("a field added at a task", () => {
       { name: "Aufwand", own: true, required: false, alwaysShown: false },
     ]);
     expect(await bound(team.project)).toEqual([]);
-    const changed = await changeTask(actor("colleague"), team.task, {
+    const changed = await changeTask(actor("member"), team.task, {
       version: versionOf(),
       customFields: { [result.fieldId]: 3 },
     });
