@@ -1,5 +1,7 @@
 # One image for app, worker, collab, reader and fetcher: all but the app override the command.
 FROM node:22.24.0-alpine AS base
+# Fixes of Alpine that are newer than the base image. Here, so that the notices name these versions.
+RUN apk upgrade --no-cache
 WORKDIR /app
 
 FROM base AS deps
@@ -18,6 +20,9 @@ RUN npm run build && npm run build:worker && npm run build:collab && npm run bui
     && node scripts/third-party-notices.mjs app THIRD-PARTY-NOTICES
 
 FROM base AS runtime
+# Nothing here runs a package manager.
+RUN rm -r /usr/local/lib/node_modules /opt/yarn-* \
+    && cd /usr/local/bin && rm npm npx corepack yarn yarnpkg
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION \

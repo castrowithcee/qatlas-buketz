@@ -19,7 +19,7 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # bash runs the launcher of Flyway and the scripts below, which rely on the GNU coreutils. The client
 # has to match the major version of the db service; Alpine drops older minor versions, so the minor
 # version cannot be pinned. curl checks the files in an S3 bucket on restore.
-RUN apk add --no-cache bash coreutils postgresql18-client curl
+RUN apk upgrade --no-cache && apk add --no-cache bash coreutils postgresql18-client curl
 COPY --from=flyway /opt/java/openjdk /opt/java/openjdk
 COPY --from=flyway /out /flyway
 ENV JAVA_HOME=/opt/java/openjdk \
@@ -51,8 +51,8 @@ RUN node /notices/third-party-notices.mjs migrate /flyway /notices/apk-installed
 FROM system
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=notices /notices/THIRD-PARTY-NOTICES /flyway/
-COPY LICENSE /flyway/
-COPY db/migrations /flyway/sql
+COPY --chown=1000:1000 LICENSE /flyway/
+COPY --chown=1000:1000 db/migrations /flyway/sql
 
 # Commands of the services "backup" and "restore".
 COPY db/backup.sh db/restore.sh db/files.sh /usr/local/bin/
@@ -63,5 +63,8 @@ RUN mkdir -p /data/files && chown 1000:1000 /data/files
 # Release version, part of the backup name and compared on restore; a build without the argument reports "dev".
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# The services "backup" and "restore" run as root, see compose.yaml.
+RUN adduser -D -u 1000 flyway
+USER flyway
 ENTRYPOINT ["flyway"]
 CMD ["-?"]
