@@ -45,3 +45,21 @@ export const filled = (row: Row): Row =>
   Object.fromEntries(
     Object.entries(row).filter(([, value]) => !isEmpty(value)),
   );
+
+export type Named = { id: string; name: string };
+type Account = {
+  tokenName: string | null;
+  account: (Named & { workspaceAgent?: true }) | null;
+};
+/** Who wrote something. */
+export type Author =
+  ({ type: "agent" | "account" } & Account) | { type: "import"; name: string };
+export const nameOf = (author: Author) => {
+  if (author.type === "import") return `${author.name} (imported)`;
+  if (author.account?.workspaceAgent)
+    return `${author.tokenName} (agent of the workspace)`;
+  const account = author.account?.name ?? "";
+  return author.type === "agent"
+    ? `${author.tokenName} (agent of ${account})`
+    : account;
+};

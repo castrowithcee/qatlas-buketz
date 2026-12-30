@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ApiErrorBody } from "@/lib/api/errors";
 import { IDEMPOTENCY_HEADER } from "@/lib/api/idempotency";
 import { actFor } from "@/lib/api/in-process";
@@ -38,6 +39,8 @@ export type Api = {
     name: OperationName,
     call?: Call,
   ) => Promise<{ data: T[]; more: boolean }>;
+  /** For what gets its id from the caller. The same again when the call is repeated with its idempotency key. */
+  newId: () => string;
 };
 
 /** An answer of the API that is no success, as the API words it for its callers. */
@@ -109,6 +112,17 @@ export function createApi(
     (await send(name, call)).json();
   return {
     read,
+    newId: () => {
+      // Of the caller too, because others may choose the same key.
+      const caller = assistant?.tokenId ?? headers.get("authorization");
+      const hash = createHash("sha256")
+        .update(JSON.stringify([caller, idempotencyKey]))
+        .digest("hex");
+      return hash.replace(
+        /^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/,
+        "$1-$2-8$3-8$4-$5",
+      );
+    },
     readText: async (name, call) => (await send(name, call)).text(),
     readRevised: async (name, call) => {
       const response = await send(name, call);

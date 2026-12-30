@@ -3,9 +3,10 @@ import { z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
 import { appVersion } from "@/lib/health/version";
 import { errorFields, log } from "@/lib/log";
+import type { ChatLevel } from "@/lib/tokens/levels";
 import { toAnswer, toFailure, toRefusal, type ToolAnswer } from "./answer";
 import { ApiRefusal, createApi } from "./api";
-import { TOOLS } from "./tools";
+import { toolsFor } from "./tools";
 import type { Tool } from "./tool";
 
 /** Assistants give up after 60 seconds. */
@@ -90,6 +91,7 @@ export async function runTool(
 export function mcpServerFor(
   request: Request,
   onCall: () => void,
+  chat: ChatLevel,
   assistant?: Actor,
 ): McpServer {
   const server = new McpServer(
@@ -99,7 +101,7 @@ export function mcpServerFor(
       capabilities: { tools: { listChanged: false } },
     },
   );
-  for (const tool of TOOLS) {
+  for (const tool of toolsFor(chat)) {
     server.registerTool(
       tool.name,
       {

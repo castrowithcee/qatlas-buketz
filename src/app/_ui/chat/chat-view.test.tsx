@@ -1358,6 +1358,9 @@ describe("a direct conversation", () => {
     await open(server);
     expect(field().placeholder).toBe("Nachricht an Martina");
     expect(
+      screen.getByRole("button", { name: "In dieser Unterhaltung suchen" }),
+    ).toBeTruthy();
+    expect(
       screen.getByRole("region", { name: "Unterhaltung mit Martina" }),
     ).toBeTruthy();
     expect(
