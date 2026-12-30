@@ -20,7 +20,7 @@ import { beginWorkspaceAction, isBeginOverAction } from "./begin-actions";
 
 const FAILED: Record<WorkspaceBeginFailure, string> = {
   templates_off:
-    "Alle Vorlagen dafür sind ausgeschaltet. In den Einstellungen unter „Vorlagen“ schaltest du sie wieder ein.",
+    "Die Vorlagen dafür sind ausgeschaltet. In den Einstellungen unter „Vorlagen“ schaltest du sie wieder ein.",
   internal: "Beim Anlegen ist ein Fehler passiert. Versuche es erneut.",
 };
 
