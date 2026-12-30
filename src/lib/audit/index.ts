@@ -72,6 +72,8 @@ export const AUDIT_KINDS = [
   "synonym",
   /** A custom field with its options, also how a project uses it. */
   "field",
+  /** Of a page or a board, for everybody in the workspace. */
+  "template",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

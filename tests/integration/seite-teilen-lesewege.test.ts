@@ -117,6 +117,7 @@ const hidden = {
   colleague: mark("geheimkollege"),
   channel: mark("geheimchannel"),
   message: mark("geheimnachricht"),
+  template: mark("geheimvorlage"),
 };
 const TITLE = mark("freigabe");
 const WORD = mark("inhaltswort");
@@ -163,6 +164,8 @@ const other = {
   pageImport: randomUUID(),
   channel: randomUUID(),
   message: randomUUID(),
+  template: randomUUID(),
+  templatePage: randomUUID(),
 };
 // Of the workspace, whose members may know them.
 const common = {
@@ -303,6 +306,8 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   previewId: () => [common.preview],
   channelId: () => [other.channel],
   messageId: () => [other.message],
+  templateId: () => [other.template],
+  partId: () => [other.templatePage],
   boardId: () => [around.board!],
   elementId: () => [around.element!],
   asset: () => ["image", "icon"],
@@ -511,6 +516,11 @@ INSERT INTO app.link_preview (id, workspace_id, url, url_hash, status, pending, 
 INSERT INTO app.chat_channel (id, workspace_id, kind, name, created_by) VALUES ('${other.channel}', '${ws.own}', 'private', '${hidden.channel}', '${ids.member}');
 INSERT INTO app.chat_message (id, channel_id, position, seq, created_by, body) VALUES ('${other.message}', '${other.channel}', 1, 1, '${ids.member}', '${hidden.message}');
 UPDATE app.chat_head SET last_position = 1, last_seq = 1 WHERE channel_id = '${other.channel}';
+INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_subpages, created_by)
+  VALUES ('${other.template}', '${ws.own}', 'page', '${hidden.template}', 1, '${T.page}', false, '${ids.member}');
+INSERT INTO app.template_part (template_id, workspace_id, id, kind, position, title, format, details, content)
+  VALUES ('${other.template}', '${ws.own}', '${other.templatePage}', 'page', 0, '${hidden.template}', 6,
+    '{"labels": [], "fields": [], "symbol": null}', '{"formatVersion": 6, "type": "doc", "content": []}');
 INSERT INTO app.notification (account_id, event, events, count, page_id, actor_id) VALUES
   ('${ids.guest}', 'page_change', '{page_change}', 2, '${page.shared}', '${ids.colleague}');
 INSERT INTO app.watch (account_id, page_id, state) VALUES ('${ids.colleague}', '${page.shared}', 'watching');

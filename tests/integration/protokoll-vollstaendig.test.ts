@@ -29,7 +29,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
      page_label page_review page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
      base_entry_reference base_entry_mention base_entry_without_account base_field_option base_link_with_trash
      base_lookup_with_trash base_formula_with_trash base_formula_use base_button board_file_usage board_reference
-     base_page_view base_page_form base_app_draft symbol_image`,
+     base_page_view base_page_form base_app_draft symbol_image template_part`,
   ),
   ...because(
     "told at the end of the transaction, see app.audit_relinked",
@@ -102,7 +102,9 @@ const WITHOUT_SOURCE: Record<string, string> = {
 const SETTING_TABLES =
   `workspace workspace_setting audit_alert_mute workspace_bot_protection symbol project teamspace base
   base_app_bot_protection instructions webhook automation task_status task_type label page_type project_status
-  search_synonym field_definition field_option project_field`.split(/\s+/);
+  search_synonym field_definition field_option project_field template`.split(
+    /\s+/,
+  );
 
 const columns = (reason: string, table: string, names: string) =>
   because(
@@ -197,6 +199,12 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "id workspace_id project_id definition_id created_at version",
   ),
   ...columns("order alone is no change", "project_field", "position"),
+  ...columns(KEPT, "template", "id workspace_id created_at version format"),
+  ...columns(
+    "what it was saved from, which never changes",
+    "template",
+    "kind source_id with_subpages created_by created_by_token",
+  ),
 };
 
 /** Every column as table.column, and whether a source tells of its changes. */

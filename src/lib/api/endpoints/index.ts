@@ -33,6 +33,7 @@ import { symboleEndpoints } from "./symbole";
 import { uebergabeEndpoints } from "./uebergabe";
 import { protokollEndpoints } from "./protokoll";
 import { peopleEndpoints } from "./people";
+import { templatesEndpoints } from "./templates";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
 export const endpoints = collectEndpoints([
@@ -70,4 +71,5 @@ export const endpoints = collectEndpoints([
   uebergabeEndpoints,
   protokollEndpoints,
   peopleEndpoints,
+  templatesEndpoints,
 ]);

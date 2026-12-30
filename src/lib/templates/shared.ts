@@ -1,0 +1,119 @@
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import {
+  clientWorkspaceAdministrationDenied,
+  type AdministrationDenied,
+} from "@/lib/permissions";
+import type { VersionConflict } from "@/lib/db/version";
+import type { TemplateKind } from "./rules";
+
+export const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function isMember(
+  client: PoolClient,
+  workspaceId: string,
+): Promise<boolean> {
+  const { rows } = await client.query<{ member: boolean }>(
+    "SELECT app.is_workspace_member($1) AS member",
+    [workspaceId],
+  );
+  return rows[0]!.member;
+}
+
+/** What a template was or shall be saved from. */
+export type TemplateSource = { kind: TemplateKind; id: string };
+
+export type SourceAccess =
+  | { status: "ok"; workspaceId: string; placeId: string }
+  | {
+      status:
+        | "not_found"
+        /** The actor does not manage the place of the original, or its token may not share what is in it. */
+        | "forbidden";
+    };
+
+/** Whether the actor may let every member see what is in the original. The kind is the name of its table. */
+export async function checkSource(
+  client: PoolClient,
+  { kind, id }: TemplateSource,
+): Promise<SourceAccess> {
+  const { rows } = await client.query<{
+    workspaceId: string;
+    placeId: string;
+    allowed: boolean;
+  }>(
+    `SELECT s.workspace_id AS "workspaceId", s.place_id AS "placeId",
+            app.may_save_template(s.workspace_id, $2, s.id) AS allowed
+       FROM ${kind} s WHERE s.id = $1 AND s.deleted_at IS NULL`,
+    [id, kind],
+  );
+  if (!rows[0]) return { status: "not_found" };
+  const { allowed, ...access } = rows[0];
+  return allowed ? { status: "ok", ...access } : { status: "forbidden" };
+}
+
+export type ChangeAccess =
+  | {
+      status: "ok";
+      workspaceId: string;
+      version: number;
+      source: TemplateSource;
+      withSubpages: boolean;
+    }
+  | { status: AdministrationDenied };
+
+/** Whether the actor may change the template: whoever saved it, and who administers the settings of the workspace. */
+export async function checkChange(
+  client: PoolClient,
+  actor: Actor,
+  templateId: string,
+): Promise<ChangeAccess> {
+  if (!UUID.test(templateId)) return { status: "not_found" };
+  const { rows } = await client.query<{
+    workspaceId: string;
+    kind: TemplateKind;
+    sourceId: string;
+    withSubpages: boolean;
+    version: number;
+    mayChange: boolean;
+    isOwn: boolean;
+  }>(
+    `SELECT workspace_id AS "workspaceId", kind, source_id AS "sourceId", with_subpages AS "withSubpages", version,
+            app.may_change_template(workspace_id, kind, created_by) AS "mayChange",
+            created_by IS NOT DISTINCT FROM app.acting_account() AS "isOwn"
+       FROM template WHERE id = $1`,
+    [templateId],
+  );
+  if (!rows[0]) return { status: "not_found" };
+  const { kind, sourceId, mayChange, isOwn, ...template } = rows[0];
+  if (!mayChange) return { status: "forbidden" };
+  // Like everything else that administers a workspace.
+  const denied = isOwn
+    ? null
+    : await clientWorkspaceAdministrationDenied(
+        client,
+        actor,
+        template.workspaceId,
+        "workspace_settings.manage",
+      );
+  if (denied) return { status: denied };
+  return { status: "ok", ...template, source: { kind, id: sourceId } };
+}
+
+/** As lockVersion, for a row that may just have been deleted for good. After checkChange. */
+export async function lockTemplate(
+  client: PoolClient,
+  templateId: string,
+  expected: number,
+): Promise<VersionConflict | { status: "not_found" } | null> {
+  const { rows } = await client.query<{ version: number }>(
+    "SELECT version FROM template WHERE id = $1 FOR UPDATE",
+    [templateId],
+  );
+  if (!rows[0]) return { status: "not_found" };
+  const { version } = rows[0];
+  return version === expected
+    ? null
+    : { status: "version_conflict", currentVersion: version };
+}

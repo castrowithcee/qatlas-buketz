@@ -32,7 +32,7 @@ import {
 } from "@/lib/pages";
 import type { ExportScope } from "@/lib/places/private";
 import { listPrivateProjectIds, listProjectsForExport } from "@/lib/projects";
-import { getSymbolForExport } from "@/lib/symbols/export";
+import { getSymbolForExport, type ExportedSymbol } from "@/lib/symbols/export";
 import {
   listCommentsForExport,
   listHistoryForExport,
@@ -43,6 +43,10 @@ import {
   type HistoryEntry,
 } from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
+import {
+  listTemplatesForExport,
+  type ExportedPart,
+} from "@/lib/templates/export";
 import type { FileVersion } from "./archive";
 import { chatList } from "./chats";
 import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
@@ -140,7 +144,10 @@ async function* agents({ actor, workspaceId, enterPlaces }: ExportContext) {
 
 /** The symbol with its image, which is small. Null without one. */
 export async function exportedSymbol(actor: Actor, id: string) {
-  const symbol = await getSymbolForExport(actor, id);
+  return symbolJson(await getSymbolForExport(actor, id));
+}
+
+function symbolJson(symbol: ExportedSymbol | null) {
   const image = symbol?.image;
   return (
     symbol && {
@@ -513,6 +520,25 @@ async function* files(context: ExportContext) {
   }
 }
 
+/** One at a time, because each can have some megabytes. */
+async function* templates({ actor, workspaceId, onFile }: ExportContext) {
+  for await (const { parts, ...template } of allPages((after: string | null) =>
+    listTemplatesForExport(actor, workspaceId, after),
+  )) {
+    for (const { id, version } of template.files) onFile?.({ id, version });
+    yield {
+      ...template,
+      parts: new StreamedList(templateParts(parts)),
+    };
+  }
+}
+
+async function* templateParts(parts: ExportedPart[]) {
+  for (const { symbol, ...part } of parts) {
+    yield { ...rawContent(part), symbol: symbolJson(symbol) };
+  }
+}
+
 const placesOf = (
   items: {
     projectId: string | null;
@@ -564,8 +590,9 @@ export function workspaceLists(context: ExportContext) {
     boards: new StreamedList(boards(context)),
     fileFolders: new StreamedList(fileFolders(context)),
     files: new StreamedList(files(context)),
-    // None works in a personal area.
+    // None works in a personal area, and no template lies in one.
     ...(context.scope !== "own" && {
+      templates: new StreamedList(templates(context)),
       agents: new StreamedList(agents(context)),
       chatChannels: new StreamedList(chatList(context)),
     }),
@@ -583,6 +610,7 @@ export function ownAreaLists(context: Omit<ExportContext, "scope">) {
   return {
     ...content,
     teamspaces: [],
+    templates: [],
     agents: [],
     chatChannels: [],
     directMessages: new StreamedList(chatList(own)),

@@ -62,6 +62,14 @@ INSERT INTO app.file (id, workspace_id, channel_id, name, version) VALUES ('${id
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at) VALUES
   ('${id("chat file")}', '${ws}', 1, 'Vertraulich.pdf', 'application/pdf', 4, ${sha}, '${key("chat file")}', 'clean', now());
 INSERT INTO app.chat_message_file (file_id, channel_id, message_id, place) VALUES ('${id("chat file")}', '${id("channel")}', '${id("message")}', 1);
+INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_subpages, created_by) VALUES
+  ('${id("template")}', '${ws}', 'page', 'Protokoll', 1, '${id("page")}', true, '${member}');
+INSERT INTO app.template_part (template_id, workspace_id, id, kind, parent_id, position, title, format, details, content) VALUES
+  ('${id("template")}', '${ws}', '${id("template page")}', 'page', NULL, 0, 'Protokoll', 6, '{}', ${doc}),
+  ('${id("template")}', '${ws}', '${id("template subpage")}', 'page', '${id("template page")}', 1, 'Anhang', 6, '{}', ${doc});
+INSERT INTO app.file (id, workspace_id, template_id, name, version) VALUES ('${id("template file")}', '${ws}', '${id("template")}', 'Bild.png', 1);
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at) VALUES
+  ('${id("template file")}', '${ws}', 1, 'Bild.png', 'image/png', 4, ${sha}, '${key("template file")}', 'clean', now());
 UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');
 INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${id("conversation")}', '${ws}', 'direct');
 INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id) VALUES
