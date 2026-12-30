@@ -165,6 +165,10 @@ async function checkPrepared(
   client: PoolClient,
   { source, placeId, originals, copies }: PreparedTemplate,
 ): Promise<SourceAccess> {
+  await client.query("SELECT app.hold_template_source($1, $2)", [
+    source.kind,
+    source.id,
+  ]);
   const access = await checkSource(client, source);
   if (access.status !== "ok") return access;
   const { rows } = await client.query<{ count: number }>(

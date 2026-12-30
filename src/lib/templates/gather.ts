@@ -64,6 +64,7 @@ export async function gatherPages(
     }
     const roots = rootIds.map((id) => ({ id }));
     const pages = await selectOriginals(client, roots, all);
+    if (pages.length < rootIds.length) return { status: "not_found" as const };
     const types = await selectFieldTypes(client, pages);
     return { status: "ok" as const, pages, types };
   });

@@ -106,10 +106,11 @@ export async function selectOriginals(
     [all],
   );
   const children = Map.groupBy(rows, ({ parentId }) => parentId);
-  const pages: Original[] = roots.map(({ id }) => ({
-    ...rows.find((row) => row.id === id)!,
-    parentId: null,
-  }));
+  // One that was just deleted is missing.
+  const pages: Original[] = roots.flatMap(({ id }) => {
+    const row = rows.find((it) => it.id === id);
+    return row ? [{ ...row, parentId: null }] : [];
+  });
   // Grows while it is walked through.
   for (const { id } of pages) pages.push(...(children.get(id) ?? []));
   return pages;

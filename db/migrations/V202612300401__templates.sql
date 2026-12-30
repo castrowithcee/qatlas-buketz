@@ -102,6 +102,21 @@ AS $$
            ELSE false END
 $$;
 
+-- Keeps the original where it is until the end of the transaction, for whoever may save it. Otherwise its deletion could
+-- end that right between two statements. Whether it is still there, the next statement tells.
+CREATE FUNCTION app.hold_template_source(of_kind text, source uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF of_kind = 'page' THEN
+    PERFORM 1 FROM app.page p WHERE p.id = source AND app.may_save_template(p.workspace_id, of_kind, source) FOR SHARE;
+  ELSIF of_kind = 'board' THEN
+    PERFORM 1 FROM app.board b WHERE b.id = source AND app.may_save_template(b.workspace_id, of_kind, source) FOR SHARE;
+  END IF;
+END;
+$$;
+
 ALTER TABLE app.template ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.template_part ENABLE ROW LEVEL SECURITY;
 
