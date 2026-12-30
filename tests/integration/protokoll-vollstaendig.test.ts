@@ -203,7 +203,7 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns(
     "what it was saved from, which never changes",
     "template",
-    "kind source_id with_subpages leaves_out created_by created_by_token",
+    "kind source_id with_subpages leaves_out with_entries created_by created_by_token",
   ),
 };
 

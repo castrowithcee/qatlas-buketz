@@ -327,9 +327,9 @@ export function useRowActions(
   const [deleting, setDeleting] = useState<DeletablePlace | null>(null);
   const [publishing, setPublishing] = useState<NavPlace | null>(null);
   const { own, personal, templates } = useOwnPlaces();
-  const [saving, setSaving] = useState<
-    (NavPlace & { kind: "project" | "teamspace" }) | null
-  >(null);
+  const [saving, setSaving] = useState<(NavPlace & { kind: Kind }) | null>(
+    null,
+  );
   /** Of the rows here only bases can lie in the own area. */
   const [handedBase, setHandedBase] = useState<HandedPlace | null>(null);
   const [embedding, setEmbedding] = useState<NavPlace | null>(null);
@@ -411,10 +411,9 @@ export function useRowActions(
           place.canManage,
           place.canEdit,
           own.has(place.id),
-          kind !== "base" &&
-            place.canManage &&
+          place.canManage &&
             templates.has(workspace!.id) &&
-            !personal.has(place.id),
+            (kind === "base" || !personal.has(place.id)),
         )}
         onSelect={(id) => {
           if (id === "rename") {
@@ -425,9 +424,8 @@ export function useRowActions(
           } else if (id === PUBLISH.id) setPublishing(place);
           else if (id === HANDOVER.id) setHandedBase(place);
           else if (id === EMBED.id) setEmbedding(place);
-          else if (id === SAVE_TEMPLATE.id && kind !== "base") {
-            setSaving({ ...place, kind });
-          } else if (id === "copy") void copy(path);
+          else if (id === SAVE_TEMPLATE.id) setSaving({ ...place, kind });
+          else if (id === "copy") void copy(path);
           else if (id === "archive") {
             // There is no way back for a project.
             if (kind === "project") setConfirming(place);
@@ -523,7 +521,7 @@ export function useRowActions(
             kind={saving.kind}
             id={saving.id}
             title={saving.name}
-            isPersonal={false}
+            isPersonal={personal.has(saving.id)}
             onClose={() => setSaving(null)}
             onSaved={(text) => {
               setSaving(null);

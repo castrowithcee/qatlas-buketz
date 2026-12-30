@@ -53,7 +53,12 @@ import {
 import { addSymbol, getSymbolForExport } from "@/lib/symbols";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { keyOf, selectOutside } from "./outside";
-import type { BoardPart, PagePart, Part } from "./parts";
+import {
+  parentKindOf,
+  type BoardPart,
+  type PagePart,
+  type Part,
+} from "./parts";
 import { selectStored, type StoredTemplate } from "./read";
 import { relinkAddress, relinkPart, targetsOf } from "./relink";
 import { isPlaceTemplate, type TemplateKind } from "./rules";
@@ -305,7 +310,7 @@ export async function renewParts(
     isThere,
   }: {
     ids: Map<string, string>;
-    place: PagePlace;
+    place: PagePlace | { kind: "base"; id: string };
     seenFrom: string;
     isThere: boolean;
   },
@@ -345,7 +350,7 @@ export async function renewParts(
       id: ids.get(keyOf(part))!,
       parentId:
         part.parentId &&
-        ids.get(keyOf({ kind: part.kind, id: part.parentId }))!,
+        ids.get(keyOf({ kind: parentKindOf(part.kind), id: part.parentId }))!,
     })),
     copies: { own, outside },
   };

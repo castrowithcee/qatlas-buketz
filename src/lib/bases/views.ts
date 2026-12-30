@@ -394,6 +394,25 @@ export async function createBaseView(
 }
 
 /**
+ * Adds a shared view behind all others and returns its id. The caller holds the base, within changingBase, and has
+ * checked the table, the options and that the actor may share.
+ */
+export async function insertSharedBaseView(
+  client: PoolClient,
+  actor: Actor,
+  { baseId, tableId }: { baseId: string; tableId: string },
+  view: Pick<BaseView, "name" | "presentation" | "options">,
+): Promise<string> {
+  await lockViewOrder(client, tableId);
+  const id = await insertView(client, actor, tableId, view);
+  // Only a view that is there can be shared.
+  await client.query("UPDATE base_view SET shared = true WHERE id = $1", [id]);
+  const row = (await selectView(client, actor, baseId, tableId, id))!;
+  await record(client, row, true, row.version);
+  return id;
+}
+
+/**
  * The ids of shared views that show just this, in the order given. One that the table has already is taken, the others
  * are added behind all views. Null when the actor may not share any. The caller holds the base, within changingBase, and has
  * checked the table and the options.
@@ -421,18 +440,14 @@ export async function haveSharedViews(
     ) {
       return null;
     }
-    const id = await insertView(client, actor, tableId, {
-      name,
-      presentation,
-      options,
-    });
-    // Only a view that is there can be shared.
-    await client.query("UPDATE base_view SET shared = true WHERE id = $1", [
-      id,
-    ]);
-    const row = (await selectView(client, actor, baseId, tableId, id))!;
-    await record(client, row, true, row.version);
-    ids.push(id);
+    ids.push(
+      await insertSharedBaseView(
+        client,
+        actor,
+        { baseId, tableId },
+        { name, presentation, options },
+      ),
+    );
   }
   return ids;
 }

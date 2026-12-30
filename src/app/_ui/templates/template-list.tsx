@@ -17,7 +17,7 @@ import {
   deleteTemplateAction,
   replaceTemplateAction,
 } from "./actions";
-import { TEMPLATE_WORDS } from "./words";
+import { counted, ENTRIES_HINT, TEMPLATE_WORDS } from "./words";
 
 export type ListedTemplate = {
   id: string;
@@ -29,9 +29,30 @@ export type ListedTemplate = {
   savedAt: string;
   mayChange: boolean;
   mayReplace: boolean;
+  /** Only of a base. */
+  base?: {
+    tables: number;
+    apps: number;
+    entries: number;
+    withEntries: boolean;
+  };
 };
 
 const lost = () => ({ status: "refused" as const, message: NO_ANSWER });
+
+const contentsOf = ({
+  tables,
+  apps,
+  entries,
+  withEntries,
+}: NonNullable<ListedTemplate["base"]>) =>
+  [
+    counted(tables, "Tabelle", "Tabellen"),
+    ...(apps ? [counted(apps, "App", "Apps")] : []),
+    withEntries
+      ? `mit ${counted(entries, "Eintrag", "Einträgen")}`
+      : "ohne Einträge",
+  ].join(", ");
 
 /** The templates of a workspace with what may be done with each. */
 export function TemplateList({ templates }: { templates: ListedTemplate[] }) {
@@ -149,6 +170,7 @@ export function TemplateList({ templates }: { templates: ListedTemplate[] }) {
                 {TEMPLATE_WORDS[template.kind].one}
                 {template.description && `: ${template.description}`}
               </p>
+              {template.base && <p>{contentsOf(template.base)}</p>}
               <p>
                 Gespeichert von {template.savedBy} am {template.savedAt}
               </p>
@@ -199,6 +221,9 @@ export function TemplateList({ templates }: { templates: ListedTemplate[] }) {
               ? "Die Vorlage bekommt den heutigen Stand des Originals. Ihr bisheriger Stand geht verloren. Was schon aus ihr angelegt wurde, bleibt."
               : "Die Vorlage wird endgültig gelöscht. Was schon aus ihr angelegt wurde, bleibt."}
           </p>
+          {asked.what === "replace" && asked.template.base?.withEntries && (
+            <p>Die aktuellen Einträge werden übernommen. {ENTRIES_HINT}</p>
+          )}
         </ConfirmSheet>
       )}
     </>

@@ -415,13 +415,14 @@ export async function createBase(
     description?: string;
     responsibleGroup?: NewResponsibleGroup;
   },
+  /** Of the base, when somebody has to know it before. */
+  id: string = randomUUID(),
 ): Promise<CreateBaseResult> {
   const name = normalizeBaseName(input.name);
   if (name === null) return { status: "invalid_name" };
   const description = normalizeBaseDescription(input.description ?? "");
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(workspaceId)) return { status: "not_found" };
-  const id = randomUUID();
   const { responsibleGroup } = input;
   return withActingAccount<CreateBaseResult>(actor, async (client) => {
     if (!(await isMember(client, workspaceId))) return { status: "not_found" };

@@ -49,14 +49,23 @@ export default async function WorkspaceTemplatesPage({
     savedAt: date.format(new Date(template.savedAt)),
     mayChange: template.mayChange,
     mayReplace: template.mayReplace,
+    ...(template.kind === "base" && {
+      base: {
+        tables: template.tables,
+        apps: template.apps,
+        entries: template.entries,
+        withEntries: template.withEntries,
+      },
+    }),
   }));
   return (
     <AppPage title="Vorlagen">
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Eigene Vorlagen</h2>
         <p className="text-muted text-sm">
-          Seiten, Boards, Projekte und Teamspaces lassen sich über ihr Menü als
-          Vorlage speichern. Alle Mitglieder außer Gästen sehen diese Vorlagen.
+          Seiten, Boards, Projekte, Teamspaces und Bases lassen sich über ihr
+          Menü als Vorlage speichern. Alle Mitglieder außer Gästen sehen diese
+          Vorlagen.
         </p>
         <TemplateList templates={listed} />
       </section>

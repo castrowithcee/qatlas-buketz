@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { projectPath, teamspacePath } from "@/lib/auth/routes";
+import { basePath, projectPath, teamspacePath } from "@/lib/auth/routes";
 import type { PlaceTemplateKind } from "@/lib/templates/rules";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
+import { Segmented } from "../choice";
 import { useOwnPlaces } from "../own-places";
 import { createPlaceAction, templateUseAction } from "./actions";
 import { newPlaces } from "./new-places";
@@ -14,6 +15,12 @@ import { omittedText, TEMPLATE_WORDS } from "./words";
 
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 10_000;
+
+const PATHS = {
+  project: projectPath,
+  teamspace: teamspacePath,
+  base: basePath,
+};
 
 const lost = () => ({ status: "refused" as const, message: NO_ANSWER });
 
@@ -39,6 +46,9 @@ async function waitForPlace(useId: string, signal: AbortSignal) {
 
 const Context = createContext<(() => void) | null>(null);
 
+/** Where the account may create a base. */
+export type BaseAreas = { team: boolean; personal: boolean };
+
 /**
  * Holds the window of the buttons "Vorlage" inside it. The window must not sit at a button: the empty
  * state and with it the button go as soon as the new place arrives.
@@ -46,18 +56,26 @@ const Context = createContext<(() => void) | null>(null);
 export function PlaceTemplates({
   workspaceId,
   kind,
+  areas,
   children,
 }: {
   workspaceId: string;
   kind: PlaceTemplateKind;
+  /** Of bases alone, the other places are made for the team. */
+  areas?: BaseAreas;
   children: ReactNode;
 }) {
   const router = useRouter();
   const [isOpen, setOpen] = useState(false);
   const seesTemplates = useOwnPlaces().templates.has(workspaceId);
+  const offered = seesTemplates && (!areas || areas.team || areas.personal);
+  const [area, setArea] = useState<"team" | "personal">("team");
+  const personal = !!areas && (!areas.team || area === "personal");
 
   async function use(templateId: string, _: string, run: TemplateRun) {
-    let answer = await createPlaceAction(templateId, run.name).catch(lost);
+    let answer = await createPlaceAction(templateId, run.name, personal).catch(
+      lost,
+    );
     if (answer.status === "ordered") {
       run.onWaiting();
       const done = await waitForPlace(answer.useId, run.signal);
@@ -69,18 +87,34 @@ export function PlaceTemplates({
     if (answer.status !== "created") return null;
     newPlaces.set(answer.id, omittedText(answer.omitted));
     setOpen(false);
-    const path = kind === "project" ? projectPath : teamspacePath;
-    router.push(path(workspaceId, answer.id));
+    router.push(PATHS[kind](workspaceId, answer.id));
     return null;
   }
 
   return (
-    <Context value={seesTemplates ? () => setOpen(true) : null}>
+    <Context value={offered ? () => setOpen(true) : null}>
       {children}
       {isOpen && (
         <TemplatePicker
           workspaceId={workspaceId}
           kind={kind}
+          options={
+            areas?.personal &&
+            (areas.team ? (
+              <Segmented
+                label="Ort"
+                name="area"
+                options={[
+                  { id: "team", label: "Im Team" },
+                  { id: "personal", label: "Persönlich" },
+                ]}
+                value={area}
+                onChange={setArea}
+              />
+            ) : (
+              <p>Die Base entsteht in deinem persönlichen Bereich.</p>
+            ))
+          }
           onUse={use}
           onClose={() => setOpen(false)}
         />

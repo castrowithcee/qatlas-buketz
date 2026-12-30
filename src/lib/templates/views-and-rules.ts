@@ -171,5 +171,8 @@ export function ruleWithIds(
 }
 
 /** Rules have no name of their own. */
-export const ruleName = ({ trigger, action }: PartRule): string =>
+export const ruleName = ({
+  trigger,
+  action,
+}: Record<"trigger" | "action", { type: string }>): string =>
   `${trigger.type}, ${action.type}`;

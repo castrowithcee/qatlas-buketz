@@ -164,15 +164,24 @@ const FORMATS: Record<string, Format> = {
       );
       const parts = readParts(format, rows)!;
       expect(parts.map(({ kind }) => kind)).toEqual([
-        ...["page", "page", "board", "project", "task", "task"],
+        ...["page", "page", "board", "project", "task", "task", "base"],
+        ...["base_app", "base_entries", "base_entries"],
       ]);
       for (const part of parts) {
         if (part.kind === "page") {
           expect(checkPage(part.page)).toMatchObject({ ok: true });
         }
         const stored = rows.find(({ id }: PartRow) => id === part.id);
+        // Whatever the order of its keys.
+        const parsed = (row: PartRow) => ({
+          ...row,
+          content: JSON.parse(row.content) as unknown,
+        });
         // Saved anew, the content has the version of today.
-        expect(toRow(part)).toEqual({ ...stored, format: expect.any(Number) });
+        expect(parsed(toRow(part))).toEqual({
+          ...parsed(stored),
+          format: expect.any(Number),
+        });
       }
     },
   },

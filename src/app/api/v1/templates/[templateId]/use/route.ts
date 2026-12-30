@@ -20,6 +20,7 @@ import {
   orderPlace,
   prepareFromTemplate,
   preparePlace,
+  type PlaceChoice,
   type PreparedPlace,
 } from "@/lib/templates";
 
@@ -30,13 +31,15 @@ async function preparePlaceUse(
   actor: Actor,
   templateId: string,
   name: string,
+  how: PlaceChoice,
 ): Promise<
-  { order: { templateId: string; name: string } } | { place: PreparedPlace }
+  | { order: { templateId: string; name: string; how: PlaceChoice } }
+  | { place: PreparedPlace }
 > {
-  const choice = await chooseUse(actor, templateId, name);
-  if (choice.status === "large") return { order: { templateId, name } };
+  const choice = await chooseUse(actor, templateId, name, how);
+  if (choice.status === "large") return { order: { templateId, name, how } };
   if (choice.status !== "small") return throwPlaceUseRefusal(choice);
-  const place = await converting(preparePlace(actor, templateId, name));
+  const place = await converting(preparePlace(actor, templateId, name, how));
   return place.status === "prepared" ? { place } : throwPlaceUseRefusal(place);
 }
 
@@ -50,9 +53,10 @@ export const POST = apiRoute(
         "parameter",
       );
       const body = await parseBody(templateUseSchema, request);
-      const { pageId, parentId = null, title, name, ...targets } = body;
+      const { pageId, parentId = null, title, name, ...rest } = body;
+      const { personal = false, ...targets } = rest;
       if (name !== undefined) {
-        return preparePlaceUse(auth.actor, templateId, name);
+        return preparePlaceUse(auth.actor, templateId, name, { personal });
       }
       const content = await converting(
         prepareFromTemplate(
@@ -75,8 +79,8 @@ export const POST = apiRoute(
   },
   async ({ auth }, prepared) => {
     if ("order" in prepared) {
-      const { templateId, name } = prepared.order;
-      const result = await orderPlace(auth.actor, templateId, name);
+      const { templateId, name, how } = prepared.order;
+      const result = await orderPlace(auth.actor, templateId, name, how);
       return result.status === "ordered"
         ? Response.json(result.use, { status: 202 })
         : throwPlaceUseRefusal(result);
@@ -84,9 +88,9 @@ export const POST = apiRoute(
     if ("place" in prepared) {
       const result = await converting(createPlace(auth.actor, prepared.place));
       if (result.status !== "created") return throwPlaceUseRefusal(result);
-      const { kind, id, pages, files, tasks, omitted } = result;
+      const { kind, id, pages, files, tasks, entries, omitted } = result;
       return Response.json(
-        { ...{ kind, id, pages, files }, tasks, omitted },
+        { ...{ kind, id, pages, files }, tasks, entries, omitted },
         { status: 201 },
       );
     }

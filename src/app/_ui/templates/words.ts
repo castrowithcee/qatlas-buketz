@@ -2,11 +2,14 @@ import {
   ACTION_LABELS,
   TRIGGER_LABELS,
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/regeln/labels";
+import { TRIGGER_LABELS as BASE_TRIGGER_LABELS } from "@/app/(app)/workspaces/[id]/bases/[baseId]/regeln/labels";
+import type { AppBlock } from "@/lib/apps/format";
 import type { HiddenParts } from "@/lib/templates";
-import type {
-  Omitted,
-  TemplateKind,
-  TemplatePart,
+import {
+  TEMPLATE_MAX_ENTRIES,
+  type Omitted,
+  type TemplateKind,
+  type TemplatePart,
 } from "@/lib/templates/rules";
 
 /** What is said about a template of each kind. A new kind of template adds its row. */
@@ -58,7 +61,22 @@ export const TEMPLATE_WORDS: Record<
     howTo:
       "Speichere einen Teamspace über sein Menü mit „Als Vorlage speichern“.",
   },
+  base: {
+    one: "Base",
+    parts: [],
+    without:
+      "Personen, Rechte, Termine und Kommentare kommen nicht mit. Regeln kommen ausgeschaltet mit, Apps als unveröffentlichter Entwurf.",
+    original: "Diese Base",
+    make: "Base aus Vorlage",
+    howTo: "Speichere eine Base über ihr Menü mit „Als Vorlage speichern“.",
+  },
 };
+
+/** Said before the entries of a base are taken along. */
+export const ENTRIES_HINT = `Alle Mitglieder des Workspace außer Gästen sehen dann die Einträge samt Beschreibungen und Dateien. Sie enthalten womöglich Kundendaten. Felder für Person und Datum bleiben leer. Höchstens ${TEMPLATE_MAX_ENTRIES.toLocaleString("de-DE")} Einträge je Tabelle.`;
+
+export const counted = (count: number, one: string, many: string) =>
+  `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
 
 export const SAVE_TEMPLATE = {
   id: "save-template",
@@ -82,23 +100,61 @@ const OMITTED_WORDS: Record<Omitted["kind"], string> = {
   view: "Ansicht",
   rule: "Regel",
   instructions: "Anweisungen",
+  field_as_text: "Feld",
+  app: "App",
+  app_page: "Seite einer App",
+  app_block: "Baustein einer App",
 };
+
+const BLOCK_WORDS: Record<AppBlock["type"], string> = {
+  text: "Text",
+  field: "Feld",
+  linked: "Verknüpfte Einträge",
+  view: "Ansicht",
+  form: "Formular",
+  button: "Knopf",
+};
+/** The server ends it with the type of the block. */
+const blockWords = (name: string) =>
+  name.replace(
+    /[a-z]+$/,
+    (type) => BLOCK_WORDS[type as AppBlock["type"]] ?? type,
+  );
 
 /** A rule has no name, so the server names its trigger and its action. */
 function ruleWords(name: string) {
   const [trigger = "", action = ""] = name.split(", ");
-  const known: Record<string, string> = { ...TRIGGER_LABELS, ...ACTION_LABELS };
+  const known: Record<string, string> = {
+    ...{ ...TRIGGER_LABELS, ...ACTION_LABELS },
+    ...BASE_TRIGGER_LABELS,
+  };
   return `${known[trigger] ?? trigger}, ${known[action] ?? action}`;
 }
 
+/** Where the name of what is missing is more than a name. */
+const WORDS_OF: Partial<Record<Omitted["kind"], (name: string) => string>> = {
+  rule: ruleWords,
+  app_block: blockWords,
+};
+
 /** Empty when nothing was left out. */
 export function omittedText(omitted: Omitted[]): string {
-  if (!omitted.length) return "";
-  const names = omitted.map(
-    ({ kind, name }) =>
-      `${OMITTED_WORDS[kind]} „${kind === "rule" ? ruleWords(name) : name}“`,
+  const told = (some: Omitted[]) =>
+    some
+      .map(
+        ({ kind, name }) =>
+          `${OMITTED_WORDS[kind]} „${WORDS_OF[kind]?.(name) ?? name}“`,
+      )
+      .join(", ");
+  const [asText, gone] = [true, false].map((isText) =>
+    omitted.filter(({ kind }) => (kind === "field_as_text") === isText),
   );
-  return `Ausgelassen: ${names.join(", ")}.`;
+  return [
+    asText!.length > 0 && `Nur als Text übernommen: ${told(asText!)}.`,
+    gone!.length > 0 && `Ausgelassen: ${told(gone!)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** What did not come into a saved template. Empty when all of it did. */

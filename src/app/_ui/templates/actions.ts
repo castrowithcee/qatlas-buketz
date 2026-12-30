@@ -37,14 +37,20 @@ import {
   saveTemplate,
   type PartOutline,
   type PlaceUseRefusal,
+  type TemplateApp,
   type TemplateCursor,
+  type TemplateTable,
   type TemplateTask,
 } from "@/lib/templates";
 import {
   isPlaceTemplate,
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
+  TEMPLATE_ENTRIES_MAX_BYTES,
   TEMPLATE_KINDS,
+  TEMPLATE_MAX_APPS,
   TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_ENTRIES,
+  TEMPLATE_MAX_FIELDS,
   TEMPLATE_MAX_TASKS,
   TEMPLATE_NAME_MAX_LENGTH,
   TEMPLATE_PARTS,
@@ -95,6 +101,10 @@ const MESSAGES = {
   damaged: "Ein Board ist beschädigt. Nichts wurde gespeichert.",
   too_many_tasks: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_TASKS.toLocaleString("de-DE")} Aufgaben. Speichere ohne Aufgaben.`,
   too_many_boards: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_BOARDS} Boards. Speichere ohne Boards.`,
+  too_many_fields: `Eine Vorlage einer Base hat höchstens ${TEMPLATE_MAX_FIELDS.toLocaleString("de-DE")} Felder. Nichts wurde gespeichert.`,
+  too_many_apps: `Eine Vorlage einer Base hat höchstens ${TEMPLATE_MAX_APPS} Apps. Nichts wurde gespeichert.`,
+  too_many_entries: `Eine Tabelle hat mehr als ${TEMPLATE_MAX_ENTRIES.toLocaleString("de-DE")} Einträge. Nichts wurde gespeichert. Speichere die Vorlage ohne Einträge.`,
+  entries_too_large: `Die Einträge sind zusammen größer als ${TEMPLATE_ENTRIES_MAX_BYTES / 1024 / 1024} MB. Nichts wurde gespeichert. Speichere die Vorlage ohne Einträge.`,
 } as const;
 
 const refused = (status: string): Refused => ({
@@ -135,18 +145,19 @@ const SAVE = z.object({
   description: z.string(),
   withSubpages: z.boolean(),
   leavesOut: z.array(z.enum(TEMPLATE_PARTS)),
+  withEntries: z.boolean(),
 });
 
 export async function saveTemplateAction(input: z.infer<typeof SAVE>) {
   const parsed = SAVE.safeParse(input);
   if (!parsed.success) return unreadInput();
-  const { workspaceId, kind, id, withSubpages, leavesOut, ...about } =
-    parsed.data;
+  const { workspaceId, kind, id, ...rest } = parsed.data;
+  const { withSubpages, leavesOut, withEntries, ...about } = rest;
   return asActor(async (actor) => {
     const prepared = await prepareTemplate(
       actor,
       { kind, id },
-      { withSubpages, leavesOut, workspaceId },
+      { withSubpages, leavesOut, withEntries, workspaceId },
     );
     if (prepared.status === "too_many_pages" && isPlaceTemplate(kind)) {
       return {
@@ -210,6 +221,7 @@ export type TemplatePreview = {
   page?: { html: string; headings: Heading[] };
   /** Of a project: how many tasks it holds and the first of them. */
   tasks?: { count: number; items: TemplateTask[]; next: number | null };
+  base?: { tables: TemplateTable[]; apps: TemplateApp[]; entries: number };
 };
 
 const TASKS_SHOWN = 20;
@@ -222,6 +234,10 @@ export async function previewTemplateAction(templateId: string) {
     // A project or teamspace may hold neither pages nor boards.
     if (!top && !isPlaceTemplate(template.kind)) return refused("not_found");
     const preview: TemplatePreview = { outline: template.outline };
+    if (template.kind === "base") {
+      const { structure: tables, appOutline: apps, entries } = template;
+      preview.base = { tables, apps, entries };
+    }
     if (template.kind === "project") {
       const first = await listTemplateTasks(actor, templateId, {
         limit: TASKS_SHOWN,
@@ -254,7 +270,7 @@ export async function templateTasksAction(templateId: string, after: number) {
   });
 }
 
-/** Why no project or teamspace came of a template. */
+/** Why no project, teamspace or base came of a template. */
 const MADE_NOTHING: Record<
   PlaceUseRefusal["status"] | TemplateUseFailure,
   string
@@ -262,7 +278,7 @@ const MADE_NOTHING: Record<
   not_found: "Die Vorlage gibt es nicht mehr, oder du siehst sie nicht.",
   forbidden: MESSAGES.forbidden,
   invalid_name: "Der Name der Vorlage lässt sich nicht verwenden.",
-  wrong_kind: "Aus dieser Vorlage entsteht kein Projekt und kein Teamspace.",
+  wrong_kind: "Aus dieser Vorlage entsteht hier nichts Neues.",
   unreadable: MESSAGES.newer_format,
   too_much_to_copy: `Es sind mehr als ${COPY_MAX_FILES} Dateien oder mehr als ${COPY_MAX_BYTES / 1_000_000} MB. Nichts wurde angelegt.`,
   copy_failed: MESSAGES.copy_failed,
@@ -276,21 +292,27 @@ const madeNothing = (reason: keyof typeof MADE_NOTHING): Refused => ({
 });
 
 /** Makes a project or teamspace, or orders it from the worker when that takes long. */
-export async function createPlaceAction(templateId: string, name: string) {
+export async function createPlaceAction(
+  templateId: string,
+  name: string,
+  /** Of a base: into the own personal area. */
+  personal = false,
+) {
+  const choice = { personal: personal === true };
   return asActor(async (actor) => {
     // A template may have a longer name than a place; no half of a character stays behind.
     const short = name
       .slice(0, PROJECT_NAME_MAX_LENGTH)
       .replace(/[\uD800-\uDBFF]$/, "");
-    const choice = await chooseUse(actor, templateId, short);
-    if (choice.status === "large") {
-      const ordered = await orderPlace(actor, templateId, short);
+    const size = await chooseUse(actor, templateId, short, choice);
+    if (size.status === "large") {
+      const ordered = await orderPlace(actor, templateId, short, choice);
       return ordered.status === "ordered"
         ? { status: "ordered" as const, useId: ordered.use.id }
         : madeNothing(ordered.status);
     }
-    if (choice.status !== "small") return madeNothing(choice.status);
-    const prepared = await preparePlace(actor, templateId, short);
+    if (size.status !== "small") return madeNothing(size.status);
+    const prepared = await preparePlace(actor, templateId, short, choice);
     if (prepared.status !== "prepared") return madeNothing(prepared.status);
     try {
       const result = await createPlace(actor, prepared);

@@ -5,6 +5,10 @@ import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { Icon } from "@/app/_ui/icons";
+import {
+  PlaceTemplateButton,
+  PlaceTemplates,
+} from "@/app/_ui/templates/use-place-button";
 import { requireSession } from "@/lib/auth/page";
 import {
   newBasePath,
@@ -92,59 +96,79 @@ export default async function BasesPage({
       Base importieren
     </Link>
   );
+  const areas = {
+    team: !archived && data.canCreate,
+    personal: !archived && !!inAreas?.canCreate,
+  };
   return (
     <LiveBases accountId={actor.accountId} workspaceId={id}>
-      <AppPage
-        title="Bases"
-        action={data.canCreate && !archived && addLink("Base", "compact")}
-      >
-        <section className="flex min-w-0 flex-col gap-4">
-          {archived && (
-            <h2 className="text-base font-semibold">Archivierte Bases</h2>
-          )}
-          {groups.length > 0 && (
-            <nav aria-label="Nach Gruppe filtern">
-              <ul className="flex flex-wrap gap-2">
-                {[[undefined, "Alle Gruppen"] as const, ...groups].map(
-                  ([groupId, name]) => (
-                    <li key={groupId ?? ""}>
-                      <Link
-                        href={filtered(groupId)}
-                        aria-current={groupId === group ? "true" : undefined}
-                        className={FILTER}
-                      >
-                        {name}
-                      </Link>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </nav>
-          )}
-          {importLink}
-          {shown.length > 0 ? (
-            <BaseList workspace={workspace} bases={shown} />
-          ) : archived ? (
-            <p className="text-muted text-sm">
-              Hier gibt es für dich keine archivierten Bases.
-            </p>
-          ) : (
-            <EmptyState
-              title="Was wollt ihr ordnen?"
-              action={data.canCreate && addLink("Erste Base anlegen")}
+      <PlaceTemplates workspaceId={id} kind="base" areas={areas}>
+        <AppPage
+          title="Bases"
+          action={
+            (areas.team || areas.personal) && (
+              <div className="flex items-center gap-1">
+                <PlaceTemplateButton kind="base" compact />
+                {areas.team && addLink("Base", "compact")}
+              </div>
+            )
+          }
+        >
+          <section className="flex min-w-0 flex-col gap-4">
+            {archived && (
+              <h2 className="text-base font-semibold">Archivierte Bases</h2>
+            )}
+            {groups.length > 0 && (
+              <nav aria-label="Nach Gruppe filtern">
+                <ul className="flex flex-wrap gap-2">
+                  {[[undefined, "Alle Gruppen"] as const, ...groups].map(
+                    ([groupId, name]) => (
+                      <li key={groupId ?? ""}>
+                        <Link
+                          href={filtered(groupId)}
+                          aria-current={groupId === group ? "true" : undefined}
+                          className={FILTER}
+                        >
+                          {name}
+                        </Link>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </nav>
+            )}
+            {importLink}
+            {shown.length > 0 ? (
+              <BaseList workspace={workspace} bases={shown} />
+            ) : archived ? (
+              <p className="text-muted text-sm">
+                Hier gibt es für dich keine archivierten Bases.
+              </p>
+            ) : (
+              <EmptyState
+                title="Was wollt ihr ordnen?"
+                action={
+                  (areas.team || areas.personal) && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <PlaceTemplateButton kind="base" />
+                      {areas.team && addLink("Erste Base anlegen")}
+                    </div>
+                  )
+                }
+              >
+                Hier gibt es für dich noch keine Bases. Eine Base sammelt
+                Tabellen mit Einträgen, etwa ein Inventar oder eine Kundenliste.
+              </EmptyState>
+            )}
+            <Link
+              href={archived ? path : `${path}?ansicht=archiv`}
+              className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
             >
-              Hier gibt es für dich noch keine Bases. Eine Base sammelt Tabellen
-              mit Einträgen, etwa ein Inventar oder eine Kundenliste.
-            </EmptyState>
-          )}
-          <Link
-            href={archived ? path : `${path}?ansicht=archiv`}
-            className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
-          >
-            {archived ? "Zu den aktiven Bases" : "Archivierte Bases"}
-          </Link>
-        </section>
-      </AppPage>
+              {archived ? "Zu den aktiven Bases" : "Archivierte Bases"}
+            </Link>
+          </section>
+        </AppPage>
+      </PlaceTemplates>
     </LiveBases>
   );
 }

@@ -1,3 +1,4 @@
+import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
 import { appStateOf, viewOf, writeExcalidraw } from "@/lib/boards/format";
 import { withActingAccount } from "@/lib/db";
@@ -11,8 +12,15 @@ import {
 import { PRIVATE_PLACES } from "@/lib/places/private";
 import type { ExportedSymbol } from "@/lib/symbols/export";
 import type { ActorAccount } from "@/lib/tasks/sql";
-import type { PlaceContent, TaskPart } from "./parts";
-import { selectStored, selectTemplate } from "./read";
+import {
+  entriesOf,
+  type AppPart,
+  type BaseContent,
+  type PartEntry,
+  type PlaceContent,
+  type TaskPart,
+} from "./parts";
+import { selectEntriesPart, selectStored, selectTemplate } from "./read";
 import type { TemplateKind, TemplatePart } from "./rules";
 
 export type ExportedPart = ExportedContent & {
@@ -25,6 +33,7 @@ export type ExportedPart = ExportedContent & {
   customFields: FieldValues | null;
   symbol: ExportedSymbol | null;
 };
+type Shown = { title: string; symbol: ExportedSymbol | null };
 export type ExportedTemplate = {
   id: string;
   kind: TemplateKind;
@@ -38,9 +47,15 @@ export type ExportedTemplate = {
   partsUnreadable: boolean;
   parts: ExportedPart[];
   leavesOut: TemplatePart[];
-  /** Of a project or teamspace what belongs to it itself, null of a page or board. */
-  place:
-    (PlaceContent & { title: string; symbol: ExportedSymbol | null }) | null;
+  withEntries: boolean;
+  /** Of a project or teamspace what belongs to it itself, null of any other. */
+  place: (PlaceContent & Shown) | null;
+  /** Of a base its structure, null of any other. For its entries see listTemplateEntriesForExport. */
+  base: (BaseContent & Shown) | null;
+  /** The apps of a base. None for a token that could not read their drafts either. */
+  apps: (Pick<AppPart, "id" | "title" | "symbol" | "description"> & {
+    document: AppDocument;
+  })[];
   /** In the order of the project, whatever is below another one. */
   tasks: Omit<TaskPart, "kind" | "symbol">[];
   files: {
@@ -66,7 +81,9 @@ export async function listTemplatesForExport(
     if (!rows[0]) return null;
     const { id } = rows[0];
     const template = await selectTemplate(client, id);
-    const stored = await selectStored(client, id);
+    const stored = await selectStored(client, id, undefined, {
+      withEntries: false,
+    });
     if (!template || !stored) return null;
     // From a place of the team, so that nothing of a personal area counts as seen.
     const place = await client.query<{ id: string }>(
@@ -83,18 +100,29 @@ export async function listTemplatesForExport(
       ),
     );
     const placeId = place.rows[0]?.id ?? workspaceId;
-    return { template, stored, placeId, files: files.rows };
+    // Rules are read at the original only by who manages the base.
+    const managed = await client.query<{ may: boolean }>(
+      "SELECT app.token_manages_templates($1, 'base') AS may",
+      [workspaceId],
+    );
+    const seesRules = managed.rows[0]!.may;
+    return { template, stored, placeId, seesRules, files: files.rows };
   });
   if (!found) return { items: [], next: null };
-  const { template, stored, placeId, files } = found;
+  const { template, stored, placeId, seesRules, files } = found;
   const own: Target[] = [
-    ...(stored.parts ?? []).map(({ kind, id }) => ({ kind, id })),
+    ...(stored.parts ?? []).flatMap(({ kind, id }) =>
+      kind === "base_entries" || kind === "base_app" ? [] : [{ kind, id }],
+    ),
     ...files.map(({ id }) => ({ kind: "file" as const, id })),
   ];
   const parts: ExportedPart[] = [];
   const tasks: ExportedTemplate["tasks"] = [];
   let place: ExportedTemplate["place"] = null;
+  let base: ExportedTemplate["base"] = null;
+  const apps: ExportedTemplate["apps"] = [];
   for (const part of stored.parts ?? []) {
+    if (part.kind === "base_entries") continue;
     const { id, parentId, title, symbol } = part;
     if (part.kind === "task") {
       const { labels, type, priority, milestone, fields, section } = part;
@@ -103,6 +131,16 @@ export async function listTemplatesForExport(
         ...{ id, parentId, title, description, labels, type, priority },
         ...{ milestone, fields, section, blockedBy, files, created },
       });
+      continue;
+    }
+    if (part.kind === "base") {
+      const rules = seesRules ? part.base.rules : [];
+      base = { title, symbol, ...part.base, rules };
+      continue;
+    }
+    if (part.kind === "base_app") {
+      const { description, app } = part;
+      apps.push({ id, title, symbol, description, document: app });
       continue;
     }
     if (part.kind !== "page" && part.kind !== "board") {
@@ -135,16 +173,45 @@ export async function listTemplatesForExport(
     });
   }
   const { id, kind, name, description, createdAt, savedAt } = template;
-  const { createdBy, createdByAgent, leavesOut } = template;
+  const { createdBy, createdByAgent, leavesOut, withEntries } = template;
   return {
     items: [
       {
         ...{ id, kind, name, description, createdAt, savedAt },
         ...{ createdBy, createdByAgent, parts, files },
-        ...{ leavesOut, place, tasks },
+        ...{ leavesOut, withEntries, place, base, apps, tasks },
         partsUnreadable: stored.parts === null,
       },
     ],
     next: id,
   };
+}
+
+export type ExportedTemplateEntry = Required<Omit<PartEntry, "id">> & {
+  id: string;
+  /** Of the table in the template. */
+  tableId: string;
+};
+
+/** The entries of the template of a base, some of a table at once. */
+export function listTemplateEntriesForExport(
+  actor: Actor,
+  templateId: string,
+  after: number | null,
+): Promise<{ items: ExportedTemplateEntry[]; next: number | null }> {
+  return withActingAccount(actor, async (client) => {
+    const found = await selectEntriesPart(client, templateId, after ?? -1);
+    if (!found) return { items: [], next: null };
+    const { part, position } = found;
+    return {
+      items: entriesOf(part).map(
+        ({ id, values, links, files, attached, description }) => ({
+          ...{ id, tableId: part.table },
+          ...{ values: values ?? {}, links: links ?? {}, files: files ?? {} },
+          ...{ attached: attached ?? [], description: description ?? "" },
+        }),
+      ),
+      next: position,
+    };
+  });
 }

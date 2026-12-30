@@ -12,7 +12,11 @@ import { OwnPlacesProvider } from "../own-places";
 import { newPlaces } from "./new-places";
 import { TemplatePicker } from "./picker";
 import { SaveTemplateSheet } from "./save-sheet";
-import { PlaceTemplateButton, PlaceTemplates } from "./use-place-button";
+import {
+  PlaceTemplateButton,
+  PlaceTemplates,
+  type BaseAreas,
+} from "./use-place-button";
 
 const actions = vi.hoisted(() => ({
   saveTemplateAction: vi.fn(),
@@ -76,6 +80,7 @@ describe("SaveTemplateSheet", () => {
       description: "",
       withSubpages: true,
       leavesOut: [],
+      withEntries: false,
     });
   });
 });
@@ -110,6 +115,110 @@ describe("SaveTemplateSheet of a project", () => {
     );
     expect(actions.saveTemplateAction).toHaveBeenCalledWith(
       expect.objectContaining({ leavesOut: ["files"] }),
+    );
+  });
+});
+
+describe("SaveTemplateSheet of a base", () => {
+  it("takes the entries along only when asked, and says first what that means", async () => {
+    actions.saveTemplateAction.mockResolvedValue({
+      status: "refused",
+      message: "Nein.",
+    });
+    render(
+      <SaveTemplateSheet
+        workspaceId="w"
+        kind="base"
+        id="b"
+        title="Inventar"
+        isPersonal={false}
+        onClose={() => {}}
+        onSaved={() => {}}
+      />,
+    );
+    const entries = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Einträge als Beispiele mitnehmen",
+    });
+    expect(entries.checked).toBe(false);
+    const hint = document.getElementById(
+      entries.getAttribute("aria-describedby")!,
+    )!;
+    expect(hint.textContent).toContain("Kundendaten");
+    expect(hint.textContent).toContain("5.000");
+    fireEvent.click(entries);
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Nein.")).toBeTruthy();
+    expect(actions.saveTemplateAction).toHaveBeenCalledWith(
+      expect.objectContaining({ withEntries: true }),
+    );
+  });
+});
+
+describe("PlaceTemplates of bases", () => {
+  const shown = (seesTemplates: boolean, areas: BaseAreas) =>
+    render(
+      <OwnPlacesProvider
+        workspaces={[{ id: "w", seesTemplates } as NavWorkspace]}
+      >
+        <PlaceTemplates workspaceId="w" kind="base" areas={areas}>
+          <PlaceTemplateButton kind="base" />
+        </PlaceTemplates>
+      </OwnPlacesProvider>,
+    );
+
+  it("offers nothing to a guest and to who may create no base", () => {
+    shown(false, { team: true, personal: true });
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    shown(true, { team: false, personal: false });
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows what is in it, makes it personal and names the fields that became text", async () => {
+    actions.listTemplatesAction.mockResolvedValue({
+      status: "ok",
+      items: [card("Inventar")],
+      next: null,
+    });
+    actions.previewTemplateAction.mockResolvedValue({
+      status: "ok",
+      outline: [],
+      base: {
+        tables: [
+          {
+            id: "t",
+            name: "Geräte",
+            description: "",
+            fields: [{ id: "f", name: "Seit", type: "date" }],
+          },
+        ],
+        apps: [{ id: "a", name: "Ausleihe", description: "" }],
+        entries: 2,
+      },
+    });
+    actions.createPlaceAction.mockResolvedValue({
+      status: "created",
+      id: "base",
+      omitted: [{ kind: "field_as_text", name: "Geräte: Halter" }],
+    });
+    shown(true, { team: true, personal: true });
+    fireEvent.click(screen.getByRole("button", { name: "Vorlage" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Inventar" }));
+    expect(
+      await screen.findByText("Mit 2 Einträgen als Beispiel"),
+    ).toBeTruthy();
+    expect(screen.getByText("(Datum)")).toBeTruthy();
+    expect(screen.getByText("Ausleihe")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Persönlich" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    expect(actions.createPlaceAction).toHaveBeenCalledWith(
+      "Inventar",
+      "Inventar",
+      true,
+    );
+    expect(newPlaces.get("base")).toBe(
+      "Nur als Text übernommen: Feld „Geräte: Halter“.",
     );
   });
 });
@@ -166,7 +275,11 @@ describe("PlaceTemplates", () => {
     await waitFor(() => expect(push).toHaveBeenCalledTimes(1), {
       timeout: 5_000,
     });
-    expect(actions.createPlaceAction).toHaveBeenCalledWith("Umbau", "Umbau");
+    expect(actions.createPlaceAction).toHaveBeenCalledWith(
+      "Umbau",
+      "Umbau",
+      false,
+    );
     expect(newPlaces.get("new")).toBe("Ausgelassen: Feld „Phase“.");
   });
 });
