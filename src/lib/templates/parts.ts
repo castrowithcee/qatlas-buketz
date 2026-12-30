@@ -5,10 +5,21 @@ import {
 } from "@/lib/boards/format";
 import type { Color, StatusCategory } from "@/lib/catalogs/rules";
 import type {
+  BaseAutomationAction,
+  BaseAutomationTrigger,
+} from "@/lib/automations/base-rules";
+import type {
   AutomationAction,
   AutomationTrigger,
 } from "@/lib/automations/rules";
-import type { FieldType, FieldValue } from "@/lib/fields/value";
+import type { DiagramPosition } from "@/lib/bases/diagram";
+import type { BaseFieldLink, NumberFormat } from "@/lib/bases/fields";
+import type {
+  BaseViewPresentation,
+  LookupAggregation,
+} from "@/lib/bases/rules";
+import type { BaseViewOptions } from "@/lib/bases/view-options";
+import type { BaseFieldType, FieldType, FieldValue } from "@/lib/fields/value";
 import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
 import type { ProjectLink } from "@/lib/projects/details";
 import type { ProjectHistoryAccess } from "@/lib/projects/history-access";
@@ -119,8 +130,64 @@ export type PlaceContent = {
     rules: PartRule[];
   } | null;
 };
-export type PlacePart = Part_<PlaceTemplateKind> & { place: PlaceContent };
-export type Part = PagePart | BoardPart | TaskPart | PlacePart;
+export type PlacePart = Part_<Exclude<PlaceTemplateKind, "base">> & {
+  place: PlaceContent;
+};
+
+/**
+ * A field of a base. Tables, fields, options and views have ids of the template alone, by which everything in it names
+ * them. An id that none of them has is one of the workspace, such as the table of another base. What only some types
+ * have is missing for the others.
+ */
+export type PartBaseField = Named & {
+  description: string;
+  type: BaseFieldType;
+  required: boolean;
+  defaultValue: FieldValue;
+  format?: NumberFormat;
+  options?: (Named & { color: Color; active: boolean })[];
+  link?: Pick<BaseFieldLink, "kind" | "multiple"> & {
+    /** Null unless it links to entries. */
+    tableId: string | null;
+    /** The field of the other side, which names this one. Never in another base. */
+    otherId: string | null;
+  };
+  lookup?: {
+    linkId: string;
+    aggregation: LookupAggregation;
+    /** Null for a count. */
+    fieldId: string | null;
+  };
+  /** As it is stored: with {#id} in the place of each field. */
+  formula?: string;
+  /** Of a button. */
+  label?: string;
+};
+export type PartBaseTable = Named & {
+  description: string;
+  /** In their order, the first one names the entries. */
+  fields: PartBaseField[];
+  /** The shared ones in their order. */
+  views: (Named & {
+    presentation: BaseViewPresentation;
+    options: BaseViewOptions;
+  })[];
+};
+export type PartBaseRule = {
+  trigger: BaseAutomationTrigger;
+  action: BaseAutomationAction;
+};
+export type BaseContent = {
+  description: string;
+  /** Null for the one that every new base has. */
+  timeZone: string | null;
+  tables: PartBaseTable[];
+  /** Where the cards of the tables stand. */
+  diagram: DiagramPosition[];
+  rules: PartBaseRule[];
+};
+export type BasePart = Part_<"base"> & { base: BaseContent };
+export type Part = PagePart | BoardPart | TaskPart | PlacePart | BasePart;
 
 export type PartRow = {
   id: string;
@@ -179,7 +246,7 @@ export function toRow(part: Part): PartRow {
       ...row,
       format: TEMPLATE_FORMAT_VERSION,
       details: { symbol } satisfies { symbol: Symbol_ },
-      content: JSON.stringify(part.place),
+      content: JSON.stringify(part.kind === "base" ? part.base : part.place),
     };
   }
   const { look, elements } = part;
@@ -198,6 +265,7 @@ const NEWEST: Record<Part["kind"], number> = {
   task: TEMPLATE_FORMAT_VERSION,
   project: TEMPLATE_FORMAT_VERSION,
   teamspace: TEMPLATE_FORMAT_VERSION,
+  base: TEMPLATE_FORMAT_VERSION,
 };
 /** Under which name a part has its content. */
 const CONTENT: Record<Part["kind"], string> = {
@@ -206,6 +274,7 @@ const CONTENT: Record<Part["kind"], string> = {
   task: "description",
   project: "place",
   teamspace: "place",
+  base: "base",
 };
 
 /** Null for what a newer version of the app has saved. */

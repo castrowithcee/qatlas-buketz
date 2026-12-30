@@ -6,6 +6,7 @@ import { discardCopies } from "@/lib/files";
 import { withTemplateFiles } from "@/lib/files/in-template";
 import { enqueue } from "@/lib/jobs";
 import { instant } from "@/lib/tasks/sql";
+import { TEMPLATE_FORMAT_VERSION } from "./parts";
 import {
   TEMPLATE_USE_FAILURES,
   type PlaceTemplateKind,
@@ -19,11 +20,12 @@ import {
   normalizePlaceName,
   preparePlace,
   type CreatedPlace,
+  type PlaceChoice,
   type PlaceUseRefusal,
 } from "./use-place";
 
 /**
- * Orders for a project or teamspace of a large template, which the worker makes with the rights that whoever asked for
+ * Orders for a project, teamspace or base of a large template, which the worker makes with the rights that whoever asked for
  * it has by then. The place, the end of the order and nothing in between are one transaction, so that a repeated
  * attempt makes nothing twice.
  */
@@ -38,6 +40,8 @@ export type TemplateUse = {
   kind: PlaceTemplateKind;
   /** Of the new place. */
   name: string;
+  /** Whether it goes into the personal area of whoever asked for it. */
+  personal: boolean;
   status: "pending" | "done" | "failed";
   /** Only of a failed one. */
   reason: TemplateUseFailure | null;
@@ -47,14 +51,18 @@ export type TemplateUse = {
   finishedAt: string | null;
 };
 
-const COLUMNS = `id, workspace_id AS "workspaceId", template_id AS "templateId", kind, name, status, reason, result,
+const COLUMNS = `id, workspace_id AS "workspaceId", template_id AS "templateId", kind, name, personal, status, reason, result,
   ${instant("created_at")} AS "createdAt", ${instant("finished_at")} AS "finishedAt"`;
 
 /**
  * What a request makes itself: each of these shares takes about a second. A task is a row of a few statements for
- * all, a page or board is converted and stored with some twenty statements of its own, and a file is copied.
+ * all, a page or board is converted and stored with some twenty statements of its own, as is a field or view of a base,
+ * and a file is copied.
  */
-const SHARE = { tasks: 200, contents: 20, files: 20, bytes: 50 * 1024 * 1024 };
+const SHARE = {
+  ...{ tasks: 200, contents: 20, fields: 20, files: 20 },
+  bytes: 50 * 1024 * 1024,
+};
 const MOST_SHARES = 3;
 
 async function isLarge(
@@ -65,9 +73,12 @@ async function isLarge(
     client.query<Record<keyof typeof SHARE, number>>(
       `SELECT (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind = 'task') AS tasks,
               (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind IN ('page', 'board')) AS contents,
+              (SELECT COALESCE(sum(json_array_length(t -> 'fields') + json_array_length(t -> 'views')), 0)::integer
+                 FROM template_part p CROSS JOIN LATERAL json_array_elements(p.content -> 'tables') t
+                WHERE p.template_id = $1 AND p.kind = 'base' AND p.format <= $2) AS fields,
               count(f.id)::integer AS files, COALESCE(sum(v.size), 0)::double precision AS bytes
          FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version WHERE f.template_id = $1`,
-      [templateId],
+      [templateId, TEMPLATE_FORMAT_VERSION],
     ),
   );
   const size = rows[0]!;
@@ -83,9 +94,10 @@ export function chooseUse(
   actor: Actor,
   templateId: string,
   name: string,
+  choice?: PlaceChoice,
 ): Promise<{ status: "small" } | { status: "large" } | PlaceUseRefusal> {
   return withActingAccount(actor, async (client) => {
-    const may = await checkPlaceUse(client, templateId);
+    const may = await checkPlaceUse(client, templateId, choice);
     if (may.status !== "ok") return may;
     if (!normalizePlaceName(may.kind, name)) {
       return { status: "invalid_name" as const };
@@ -100,17 +112,19 @@ export function orderPlace(
   actor: Actor,
   templateId: string,
   rawName: string,
+  choice?: PlaceChoice,
 ): Promise<{ status: "ordered"; use: TemplateUse } | PlaceUseRefusal> {
   return withActingAccount(actor, async (client) => {
-    const may = await checkPlaceUse(client, templateId);
+    const may = await checkPlaceUse(client, templateId, choice);
     if (may.status !== "ok") return may;
     const name = normalizePlaceName(may.kind, rawName);
     if (!name) return { status: "invalid_name" as const };
     const { rows } = await client.query<TemplateUse>(
-      `INSERT INTO template_use (workspace_id, template_id, kind, name, created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
+      `INSERT INTO template_use (workspace_id, template_id, kind, name, personal, created_by, created_by_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
       [
         ...[may.workspaceId, templateId, may.kind, name],
+        choice?.personal ?? false,
         ...[actor.accountId, actor.tokenId ?? null],
       ],
     );
@@ -184,9 +198,11 @@ export async function runTemplateUse(
 /** Null when the place is there, whichever attempt has made it. */
 async function makePlace(
   { actor, useId }: Order,
-  { templateId, name }: TemplateUse,
+  { templateId, name, personal }: TemplateUse,
 ): Promise<PlaceUseRefusal | null> {
-  const prepared = await preparePlace(actor, templateId, name);
+  const prepared = await preparePlace(actor, templateId, name, {
+    personal,
+  });
   if (prepared.status !== "prepared") return prepared;
   try {
     return await withSharedTransaction(actor, async (client) => {

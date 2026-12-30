@@ -4,12 +4,14 @@ import {
   COPY_MAX_FILES,
   COPY_MAX_PAGES,
 } from "@/lib/pages/rules";
+import { BASE_FIELD_TYPES } from "@/lib/fields/value";
 import {
   OMITTED_KINDS,
   PLACE_TEMPLATE_KINDS,
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
   TEMPLATE_KINDS,
   TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_FIELDS,
   TEMPLATE_MAX_TASKS,
   TEMPLATE_NAME_MAX_LENGTH,
   TEMPLATE_PARTS,
@@ -31,12 +33,13 @@ const templateShape = {
   workspaceId: z.uuid(),
   kind: z.enum(TEMPLATE_KINDS).meta({
     description:
-      "page: a page, on demand with all pages below it. board: one board. project and teamspace: a whole one, with what leavesOut does not name.",
+      "page: a page, on demand with all pages below it. board: one board. project and teamspace: a whole one, with what leavesOut does not name. base: the structure of a whole base, without its entries.",
   }),
   name: z.string(),
   description: z.string(),
   parts: z.int().meta({ description: "How many pages and boards it holds." }),
   tasks: z.int().meta({ description: "How many tasks it holds." }),
+  tables: z.int().meta({ description: "How many tables of a base it holds." }),
   files: z
     .int()
     .meta({ description: "How many files it holds, copies of their own." }),
@@ -104,6 +107,30 @@ const templateDetailsSchema = templateSchema.extend({
     description:
       "Its pages and boards, each page behind the one above it. The tasks are at /tasks.",
   }),
+  structure: z
+    .array(
+      z.object({
+        id: z.uuid().meta({ description: "Only of this template." }),
+        name: z.string(),
+        description: z.string(),
+        fields: z
+          .array(
+            z.object({
+              id: z.uuid().meta({ description: "Only of this template." }),
+              name: z.string(),
+              type: z.enum(BASE_FIELD_TYPES),
+            }),
+          )
+          .meta({
+            description:
+              "In their order, the first one is the name of an entry.",
+          }),
+      }),
+    )
+    .meta({
+      description:
+        "Of a base its tables with their fields. Empty for every other template.",
+    }),
 });
 
 export const templateListQuerySchema = listQuery(
@@ -161,6 +188,10 @@ export const templateCreationSchema = z
       .uuid()
       .optional()
       .meta({ description: "The teamspace to save as a template." }),
+    baseId: z
+      .uuid()
+      .optional()
+      .meta({ description: "The base to save as a template." }),
     leaveOut: z
       .array(z.enum(TEMPLATE_PARTS))
       .max(TEMPLATE_PARTS.length)
@@ -176,10 +207,11 @@ export const templateCreationSchema = z
     description: descriptionField.optional(),
   })
   .refine(
-    ({ pageId, boardId, projectId, teamspaceId }) =>
-      [pageId, boardId, projectId, teamspaceId].filter((id) => id !== undefined)
-        .length === 1,
-    "Send one of 'pageId', 'boardId', 'projectId' and 'teamspaceId'.",
+    ({ pageId, boardId, projectId, teamspaceId, baseId }) =>
+      [pageId, boardId, projectId, teamspaceId, baseId].filter(
+        (id) => id !== undefined,
+      ).length === 1,
+    "Send one of 'pageId', 'boardId', 'projectId', 'teamspaceId' and 'baseId'.",
   )
   .refine(
     ({ leaveOut, projectId, teamspaceId }) =>
@@ -190,10 +222,13 @@ export const templateCreationSchema = z
   );
 const omittedSchema = z.array(
   z.object({
-    kind: z.enum(OMITTED_KINDS),
+    kind: z.enum(OMITTED_KINDS).meta({
+      description:
+        "field_as_text: a field of a base that is there, but as an empty text, because the account may not have what it links to or reads.",
+    }),
     name: z.string().meta({
       description:
-        "As it was called. Of a rule its trigger and its action, such as task.created, notify.",
+        "As it was called. Of a rule its trigger and its action, such as task.created, notify. Of a field or view of a base with its table, such as Orders: Customer.",
     }),
   }),
 );
@@ -212,7 +247,7 @@ export const savedTemplateSchema = templateSchema.extend({
     }),
   omitted: omittedSchema.meta({
     description:
-      "Views and rules that count for certain people or days or call a webhook, and so are missing.",
+      "Views and rules that count for certain people or days or call a webhook, and so are missing. Of a base also fields that came as texts because they depend on something that the account does not see or that is deleted, and the views and rules that need them.",
   }),
 });
 export const templateChangeSchema = z
@@ -245,9 +280,17 @@ export const templateUseSchema = z
     }),
     name: z.string().optional().meta({
       description:
-        "Alone, for a template of a project or teamspace: the name of the new one, as when an empty one is created.",
+        "Alone, for a template of a project, teamspace or base: the name of the new one, as when an empty one is created.",
+    }),
+    personal: z.literal(true).optional().meta({
+      description:
+        "Together with name, for a template of a base: makes it in the personal area of the calling account, without it for the team.",
     }),
   })
+  .refine(
+    ({ name, personal }) => personal === undefined || name !== undefined,
+    { message: "Only together with name.", path: ["personal"] },
+  )
   .refine(
     ({ pageId, name, parentId, title, ...targets }) =>
       pageId === undefined && name === undefined
@@ -262,18 +305,19 @@ const createdFromTemplateSchema = z.object({
   kind: z.enum(TEMPLATE_KINDS),
   id: z.uuid().meta({
     description:
-      "The topmost page, the board, the project or the teamspace. With pageId that page.",
+      "The topmost page, the board, the project, the teamspace or the base. With pageId that page.",
   }),
   pages: z.int().meta({
     description: "How many pages have the content of the template now.",
   }),
   files: z.int().meta({ description: "How many files were copied." }),
   tasks: z.int().optional().meta({
-    description: "How many tasks were created, only of a project or teamspace.",
+    description:
+      "How many tasks were created, only of a project, teamspace or base.",
   }),
   omitted: omittedSchema.optional().meta({
     description:
-      "Only of a project or teamspace: what the workspace has no more, by its name, and the views and rules that depend on it.",
+      "Only of a project, teamspace or base: what the workspace has no more, by its name, and the views and rules that depend on it. Of a base the fields that came as texts, because they depend on another base that the account may not change.",
   }),
 });
 export const templateUseStateSchema = z.object({
@@ -281,7 +325,12 @@ export const templateUseStateSchema = z.object({
   workspaceId: z.uuid(),
   templateId: z.uuid(),
   kind: z.enum(PLACE_TEMPLATE_KINDS),
-  name: z.string().meta({ description: "Of the new project or teamspace." }),
+  name: z
+    .string()
+    .meta({ description: "Of the new project, teamspace or base." }),
+  personal: z.boolean().meta({
+    description: "Whether the base goes into the personal area of the account.",
+  }),
   status: z.enum(["pending", "done", "failed"]),
   reason: z.enum(TEMPLATE_USE_FAILURES).nullable().meta({
     description:
@@ -297,13 +346,14 @@ export const templateUseStateSchema = z.object({
 });
 
 const READERS =
-  "For every member of the workspace who is no guest, for others there is no template. A token needs access to all projects and teamspaces of the workspace, for a template of a project only to all projects, for one of a teamspace only to all teamspaces.";
+  "For every member of the workspace who is no guest, for others there is no template. A token needs access to all projects and teamspaces of the workspace, for a template of a project only to all projects, for one of a teamspace only to all teamspaces, for one of a base only to all bases.";
 const CHANGERS =
-  "For whoever saved it, and for who may administer the settings of the workspace with two-factor authentication. A token needs the level manage for projects and for knowledge, for a template of a project or teamspace only the one of the two.";
+  "For whoever saved it, and for who may administer the settings of the workspace with two-factor authentication. A token needs the level manage for projects and for knowledge, for a template of a project or teamspace only the one of the two, for one of a base only the one for bases.";
 const SAVERS =
-  "Needs the permission to manage the place of the original, in a personal area only its owner has it. A token needs the level manage for projects and for knowledge, for a project or teamspace only the one of the two.";
+  "Needs the permission to manage the place of the original, in a personal area only its owner has it. A token needs the level manage for projects and for knowledge, for a project or teamspace only the one of the two, for a base only the one for bases.";
 const HOLDS = `It holds title, labels, values of custom fields but people and dates, symbol, content and copies of the files, as far as the account sees them. Mentions, comments, versions, history, shares, protection and checks stay out. References between the pages lead to the new pages later, all others stay as they are and grant nothing, and one to something that the account does not see becomes a text without a name. 409 for more than ${COPY_MAX_PAGES} pages, and for more than ${COPY_MAX_FILES} files or ${COPY_MAX_BYTES} bytes together. Its files count to the storage of the workspace. 503 when there is no time to read the pages, when the storage fails or something changes meanwhile, and then nothing was saved.`;
 const HOLDS_PLACE = `A project comes with name, symbol, description, links, color, settings, instructions, sections, fields, their values, shared views, rules, tasks, documentation, boards and files with their folders, a teamspace with name, symbol, description, pages, boards and files. Tasks come from the project alone, in every status, with subtasks, dependencies, labels, type, priority, values of fields and attachments, as far as the account sees them. Never in it: people, members, groups and rights, dates and deadlines, comments, history, claims, webhooks, shares, short ids and the code of the project. 409 for more than ${TEMPLATE_MAX_TASKS} tasks, ${COPY_MAX_PAGES} pages or ${TEMPLATE_MAX_BOARDS} boards.`;
+const HOLDS_BASE = `A base comes with name, symbol, description, time zone, tables in their order, fields of all types with options, formats, defaults and what they demand, links with both sides, lookups, formulas, shared views, the places of its tables in the diagram, buttons and rules. Never in it: entries, people, also as defaults and in filters, days as defaults and in filters, members, groups and rights, protection, history, webhooks, public shares and personal views. A field that depends on something that the account does not see comes as a text. 409 for more than ${TEMPLATE_MAX_FIELDS} fields.`;
 const TEMPLATES = "/api/v1/workspaces/{workspaceId}/templates";
 const TEMPLATE = "/api/v1/templates/{templateId}";
 
@@ -322,8 +372,9 @@ export const templatesEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: TEMPLATES,
-    summary: "Save a page, a board, a project or a teamspace as a template",
-    description: `Every member of the workspace but guests can see and use it from then on. ${SAVERS} ${HOLDS} ${HOLDS_PLACE}`,
+    summary:
+      "Save a page, a board, a project, a teamspace or a base as a template",
+    description: `Every member of the workspace but guests can see and use it from then on. ${SAVERS} ${HOLDS} ${HOLDS_PLACE} ${HOLDS_BASE}`,
     params: workspaceParamsSchema,
     body: templateCreationSchema,
     responses: { 201: savedTemplateSchema },
@@ -362,7 +413,7 @@ export const templatesEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TEMPLATE}/replace`,
     summary: "Save a template anew",
-    description: `Takes the current content of what it was saved from, with the same choice. Name and description stay, and so does what was made of it. ${CHANGERS} ${SAVERS} 409 when the original is gone. ${HOLDS} ${HOLDS_PLACE}`,
+    description: `Takes the current content of what it was saved from, with the same choice. Name and description stay, and so does what was made of it. ${CHANGERS} ${SAVERS} 409 when the original is gone. ${HOLDS} ${HOLDS_PLACE} ${HOLDS_BASE}`,
     params: templateParamsSchema,
     body: templateReplacementSchema,
     responses: { 200: savedTemplateSchema },
@@ -372,8 +423,9 @@ export const templatesEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${TEMPLATE}/use`,
-    summary: "Make new pages, a board, a project or a teamspace of a template",
-    description: `With name alone a template of a project or teamspace makes a new one, for whoever may create an empty one, who becomes its manager. All tasks begin in the first open status. Statuses, labels, types, fields and options are found by their id or else by their name. What is missing is created only for whoever administers the catalogs, for everybody else it stays out and omitted names it. Rules come switched off. Nobody is told of anything, and neither rules nor webhooks run. The place appears once it is finished: with 201, or for a large template later, then the answer is 202 with an order whose state GET /api/v1/template-uses/{useId} tells. Of a page or board it creates the pages of the template at the end of the top pages of a project, a teamspace or a personal area, or of those below a page, or the board there. With pageId an existing page without content gets the content of the topmost page and the others below it: it keeps its id and what it has already, gets the title only while it has none, and besides the labels, values of fields and symbol that it lacks. For everybody who sees the template and may edit in the target, which lies in the same workspace and is not archived. Labels that are not in use any more stay out, and so do values that cannot be chosen there. References to something that the account does not see become a text without a name. Nobody is told of it as a mention. 409 when the page has content already. The files are copied, up to ${COPY_MAX_FILES} with ${COPY_MAX_BYTES} bytes together. 503 when there is no time to convert the pages, when the storage fails or something changes meanwhile, and then nothing was created.`,
+    summary:
+      "Make new pages, a board, a project, a teamspace or a base of a template",
+    description: `With name alone a template of a project, teamspace or base makes a new one, for whoever may create an empty one, who becomes its manager. All tasks begin in the first open status. Statuses, labels, types, fields and options are found by their id or else by their name. What is missing is created only for whoever administers the catalogs, for everybody else it stays out and omitted names it. A field of a base that links to another base stays one only if the account may change that base now. Otherwise it becomes a text, and so do the lookups and formulas that need it, and omitted names them. Rules come switched off. Nobody is told of anything, and neither rules nor webhooks run. The place appears once it is finished: with 201, or for a large template later, then the answer is 202 with an order whose state GET /api/v1/template-uses/{useId} tells. Of a page or board it creates the pages of the template at the end of the top pages of a project, a teamspace or a personal area, or of those below a page, or the board there. With pageId an existing page without content gets the content of the topmost page and the others below it: it keeps its id and what it has already, gets the title only while it has none, and besides the labels, values of fields and symbol that it lacks. For everybody who sees the template and may edit in the target, which lies in the same workspace and is not archived. Labels that are not in use any more stay out, and so do values that cannot be chosen there. References to something that the account does not see become a text without a name. Nobody is told of it as a mention. 409 when the page has content already. The files are copied, up to ${COPY_MAX_FILES} with ${COPY_MAX_BYTES} bytes together. 503 when there is no time to convert the pages, when the storage fails or something changes meanwhile, and then nothing was created.`,
     params: templateParamsSchema,
     body: templateUseSchema,
     responses: { 201: createdFromTemplateSchema, 202: templateUseStateSchema },
@@ -383,7 +435,7 @@ export const templatesEndpoints: Endpoint[] = [
     method: "GET",
     path: "/api/v1/template-uses/{useId}",
     summary:
-      "The state of a project or teamspace that is being made of a template",
+      "The state of a project, teamspace or base that is being made of a template",
     description:
       "Only for the account that asked for it, with the same token. Kept for a week after its end. Nothing of the place is there until status is done, and nothing at all when it is failed.",
     params: templateUseParamsSchema,

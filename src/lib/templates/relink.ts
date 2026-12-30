@@ -26,6 +26,8 @@ export function targetsOf(part: Part): Target[] {
       return filesOf(part.elements.flatMap((element) => fileOf(element) ?? []));
     case "task":
       return [...targetsOfText(part.description), ...filesOf(part.files)];
+    case "base":
+      return [];
     default: {
       const { description, files, project } = part.place;
       return [
@@ -74,6 +76,9 @@ export function relinkPart<P extends Part>(part: P, relinking: Relinking): P {
         files: files.flatMap((id) => copyOf(id) ?? []),
       };
     }
+    // What is in it has its ids since it was gathered.
+    case "base":
+      return part;
     default: {
       const { project, ...place } = part.place;
       return {

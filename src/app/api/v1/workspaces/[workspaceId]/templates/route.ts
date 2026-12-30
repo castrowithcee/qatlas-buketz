@@ -61,7 +61,7 @@ export const POST = apiRoute(
         "parameter",
       );
       const body = await parseBody(templateCreationSchema, request);
-      const { pageId, boardId, projectId, teamspaceId, ...rest } = body;
+      const { pageId, boardId, projectId, teamspaceId, baseId, ...rest } = body;
       const { withSubpages = true, leaveOut = [], ...about } = rest;
       const [source] = (
         [
@@ -69,6 +69,7 @@ export const POST = apiRoute(
           { kind: "board", id: boardId },
           { kind: "project", id: projectId },
           { kind: "teamspace", id: teamspaceId },
+          { kind: "base", id: baseId },
         ] as const
       ).flatMap(({ kind, id }) => (id === undefined ? [] : [{ kind, id }]));
       const prepared = await opening(

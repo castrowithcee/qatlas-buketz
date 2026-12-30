@@ -30,6 +30,8 @@ export type GatherRefusal = {
     /** More than TEMPLATE_MAX_TASKS or TEMPLATE_MAX_BOARDS. */
     | "too_many_tasks"
     | "too_many_boards"
+    /** More than TEMPLATE_MAX_FIELDS. */
+    | "too_many_fields"
     /** One of the pages is too large, damaged or of a newer format. */
     | "unreadable";
 };

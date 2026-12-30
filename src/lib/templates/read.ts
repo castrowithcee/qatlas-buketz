@@ -9,7 +9,13 @@ import { selectFileStates } from "@/lib/files/states";
 import { convertContent, type ContentFormat } from "@/lib/pages/content-read";
 import type { Heading } from "@/lib/pages/format/html";
 import { instant, personSql, type ActorAccount } from "@/lib/tasks/sql";
-import { readParts, type Part, type PartRow } from "./parts";
+import {
+  readParts,
+  TEMPLATE_FORMAT_VERSION,
+  type Part,
+  type PartBaseField,
+  type PartRow,
+} from "./parts";
 import type { TemplateKind, TemplatePart } from "./rules";
 import { isMember, selectAnyPlace, UUID } from "./shared";
 
@@ -27,6 +33,8 @@ export type Template = {
   /** How many pages and boards it is made of. */
   parts: number;
   tasks: number;
+  /** How many a base has. */
+  tables: number;
   /** How many files of its own it has. */
   files: number;
   withSubpages: boolean;
@@ -48,6 +56,8 @@ export type Template = {
 const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.description,
   (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind IN ('page', 'board')) AS parts,
   (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind = 'task') AS tasks,
+  COALESCE((SELECT CASE WHEN p.format <= ${TEMPLATE_FORMAT_VERSION} THEN json_array_length(p.content -> 'tables') END
+              FROM template_part p WHERE p.template_id = t.id AND p.kind = 'base'), 0) AS tables,
   (SELECT count(*)::integer FROM file f WHERE f.template_id = t.id) AS files,
   t.with_subpages AS "withSubpages", t.leaves_out AS "leavesOut", ${personSql("t.created_by")} AS "createdBy",
   t.created_by_token IS NOT NULL AS "createdByAgent", ${instant("t.created_at")} AS "createdAt",
@@ -139,11 +149,41 @@ export type PartOutline = {
   title: string;
 };
 
-/** The template with the outline of its pages and boards. Its tasks can be thousands, see listTemplateTasks. */
+/** A table of a base in a template, as far as a preview shows it. */
+export type TemplateTable = {
+  id: string;
+  name: string;
+  description: string;
+  /** In their order, the first one names the entries. */
+  fields: Pick<PartBaseField, "id" | "name" | "type">[];
+};
+
+/** None for a template that a newer version of the app has saved. */
+async function selectTables(
+  client: PoolClient,
+  templateId: string,
+): Promise<TemplateTable[]> {
+  const { rows } = await client.query<TemplateTable>(
+    `SELECT u.t ->> 'id' AS id, u.t ->> 'name' AS name, u.t ->> 'description' AS description,
+            (SELECT json_agg(json_build_object('id', f ->> 'id', 'name', f ->> 'name', 'type', f ->> 'type') ORDER BY n)
+               FROM json_array_elements(u.t -> 'fields') WITH ORDINALITY AS o (f, n)) AS fields
+       FROM template_part p CROSS JOIN LATERAL json_array_elements(p.content -> 'tables') WITH ORDINALITY AS u (t, n)
+      WHERE p.template_id = $1 AND p.kind = 'base' AND p.format <= $2 ORDER BY u.n`,
+    [templateId, TEMPLATE_FORMAT_VERSION],
+  );
+  return rows;
+}
+
+/**
+ * The template with the outline of its pages and boards, and of a base its tables. Its tasks can be thousands, see
+ * listTemplateTasks.
+ */
 export function getTemplate(
   actor: Actor,
   templateId: string,
-): Promise<(Template & { outline: PartOutline[] }) | null> {
+): Promise<
+  (Template & { outline: PartOutline[]; structure: TemplateTable[] }) | null
+> {
   if (!UUID.test(templateId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
     const template = await selectTemplate(client, templateId);
@@ -153,7 +193,9 @@ export function getTemplate(
         WHERE template_id = $1 AND kind IN ('page', 'board') ORDER BY position`,
       [templateId],
     );
-    return { ...template, outline: rows };
+    const structure =
+      template.kind === "base" ? await selectTables(client, templateId) : [];
+    return { ...template, outline: rows, structure };
   });
 }
 

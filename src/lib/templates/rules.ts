@@ -1,6 +1,6 @@
 /** What a template may be. Without database access, so that client components and the API contract can use it too. */
 
-export const PLACE_TEMPLATE_KINDS = ["project", "teamspace"] as const;
+export const PLACE_TEMPLATE_KINDS = ["project", "teamspace", "base"] as const;
 export type PlaceTemplateKind = (typeof PLACE_TEMPLATE_KINDS)[number];
 export const TEMPLATE_KINDS = [
   "page",
@@ -18,8 +18,10 @@ export type TemplatePart = (typeof TEMPLATE_PARTS)[number];
 
 export const TEMPLATE_MAX_TASKS = 2_000;
 export const TEMPLATE_MAX_BOARDS = 200;
+/** Of a base, in all of its tables. */
+export const TEMPLATE_MAX_FIELDS = 1_000;
 
-/** Why a project or teamspace that the worker was to make of a template is not there. */
+/** Why a project, a teamspace or a base that the worker was to make of a template is not there. */
 export const TEMPLATE_USE_FAILURES = [
   /** The template, or the workspace for the account. */
   "not_found",
@@ -32,7 +34,11 @@ export const TEMPLATE_USE_FAILURES = [
 ] as const;
 export type TemplateUseFailure = (typeof TEMPLATE_USE_FAILURES)[number];
 
-/** What did not come along, by its name. A rule has none, so that is its trigger and its action. */
+/**
+ * What did not come along, by its name. A rule has none, so that is its trigger and its action. field_as_text: a field of
+ * a base that came as an empty text, because the account may not have what it links to or reads. That and a view of a
+ * base are told with their table.
+ */
 export const OMITTED_KINDS = [
   "status",
   "label",
@@ -42,6 +48,7 @@ export const OMITTED_KINDS = [
   "view",
   "rule",
   "instructions",
+  "field_as_text",
 ] as const;
 export type Omitted = { kind: (typeof OMITTED_KINDS)[number]; name: string };
 

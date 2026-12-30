@@ -11,7 +11,7 @@ import {
 import { PRIVATE_PLACES } from "@/lib/places/private";
 import type { ExportedSymbol } from "@/lib/symbols/export";
 import type { ActorAccount } from "@/lib/tasks/sql";
-import type { PlaceContent, TaskPart } from "./parts";
+import type { BaseContent, PlaceContent, TaskPart } from "./parts";
 import { selectStored, selectTemplate } from "./read";
 import type { TemplateKind, TemplatePart } from "./rules";
 
@@ -25,6 +25,7 @@ export type ExportedPart = ExportedContent & {
   customFields: FieldValues | null;
   symbol: ExportedSymbol | null;
 };
+type Shown = { title: string; symbol: ExportedSymbol | null };
 export type ExportedTemplate = {
   id: string;
   kind: TemplateKind;
@@ -38,9 +39,10 @@ export type ExportedTemplate = {
   partsUnreadable: boolean;
   parts: ExportedPart[];
   leavesOut: TemplatePart[];
-  /** Of a project or teamspace what belongs to it itself, null of a page or board. */
-  place:
-    (PlaceContent & { title: string; symbol: ExportedSymbol | null }) | null;
+  /** Of a project or teamspace what belongs to it itself, null of any other. */
+  place: (PlaceContent & Shown) | null;
+  /** Of a base its structure, null of any other. */
+  base: (BaseContent & Shown) | null;
   /** In the order of the project, whatever is below another one. */
   tasks: Omit<TaskPart, "kind" | "symbol">[];
   files: {
@@ -94,6 +96,7 @@ export async function listTemplatesForExport(
   const parts: ExportedPart[] = [];
   const tasks: ExportedTemplate["tasks"] = [];
   let place: ExportedTemplate["place"] = null;
+  let base: ExportedTemplate["base"] = null;
   for (const part of stored.parts ?? []) {
     const { id, parentId, title, symbol } = part;
     if (part.kind === "task") {
@@ -103,6 +106,10 @@ export async function listTemplatesForExport(
         ...{ id, parentId, title, description, labels, type, priority },
         ...{ milestone, fields, section, blockedBy, files, created },
       });
+      continue;
+    }
+    if (part.kind === "base") {
+      base = { title, symbol, ...part.base };
       continue;
     }
     if (part.kind !== "page" && part.kind !== "board") {
@@ -141,7 +148,7 @@ export async function listTemplatesForExport(
       {
         ...{ id, kind, name, description, createdAt, savedAt },
         ...{ createdBy, createdByAgent, parts, files },
-        ...{ leavesOut, place, tasks },
+        ...{ leavesOut, place, base, tasks },
         partsUnreadable: stored.parts === null,
       },
     ],

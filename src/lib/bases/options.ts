@@ -6,7 +6,7 @@ import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { hasOptions } from "@/lib/fields/value";
-import { recordChange } from "@/lib/sync";
+import { recordChange, recordChanges } from "@/lib/sync";
 import { seesTable, selectBaseField } from "./fields";
 import { isInKeptFormula, outdateFormulas } from "./formula-store";
 import { changingBase, lockWritableBase, UUID, type Refused } from "./shared";
@@ -150,6 +150,39 @@ export async function createBaseFieldOption(
     await recordOption(client, workspaceId, baseId, option);
     return { status: "created", option };
   });
+}
+
+/**
+ * Adds the options of a new field at once, in their order, and returns their ids. The caller has made the field in this
+ * transaction and has checked the names.
+ */
+export async function insertBaseFieldOptions(
+  client: PoolClient,
+  workspaceId: string,
+  baseId: string,
+  { id, tableId }: { id: string; tableId: string },
+  options: Pick<BaseFieldOption, "name" | "color" | "active">[],
+): Promise<string[]> {
+  const ids = options.map(() => randomUUID() as string);
+  await client.query(
+    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, active, position)
+     SELECT u.id, $1, $2, $3, $4, u.name, u.color, u.active, u.n
+       FROM unnest($5::uuid[], $6::text[], $7::text[], $8::boolean[]) WITH ORDINALITY AS u (id, name, color, active, n)`,
+    [
+      ...[workspaceId, baseId, tableId, id, ids],
+      ...[options.map(({ name }) => name), options.map(({ color }) => color)],
+      options.map(({ active }) => active),
+    ],
+  );
+  await recordChanges(
+    client,
+    {
+      ...{ workspaceId, projectId: baseId },
+      ...{ objectType: "base_field_option", kind: "upsert" },
+    },
+    ids.map((id) => ({ id, version: 1 })),
+  );
+  return ids;
 }
 
 export type ChangeBaseFieldOptionResult =

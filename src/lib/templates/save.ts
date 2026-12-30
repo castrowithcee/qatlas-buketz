@@ -9,6 +9,7 @@ import { ConversionError } from "@/lib/pages/collab";
 import type { AdministrationDenied } from "@/lib/permissions";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { gatherBoards, gatherPages, type GatherRefusal } from "./gather";
+import { gatherBase } from "./gather-base";
 import { gatherPlace, type HiddenParts } from "./gather-place";
 import { keyOf, selectOutside } from "./outside";
 import { TEMPLATE_FORMAT_VERSION, toRow, type Part } from "./parts";
@@ -33,7 +34,7 @@ import {
 } from "./shared";
 
 /**
- * Saving the current content of pages, of a board or of a whole project or teamspace as a template, all or nothing, and
+ * Saving the current content of pages, of a board or of a whole project, teamspace or base as a template, all or nothing, and
  * saving one anew. Every member of the workspace sees a template, so it needs project.manage in the place of the
  * original, which in a personal area only its owner has. It holds what the actor sees: anything else becomes a text without a name. Reading, converting and
  * copying comes in front of the transaction.
@@ -47,7 +48,7 @@ export type InvalidTemplate = {
 export type SaveRefusal =
   Exclude<SourceAccess, { status: "ok" }> | GatherRefusal | FilesRefusal;
 
-/** What of a project or teamspace did not come along. Only whoever saves it is told, the template keeps nothing of it. */
+/** What of a project, teamspace or base did not come along. Only whoever saves it is told, the template keeps nothing of it. */
 export type SavedWithout = { hidden: HiddenParts; omitted: Omitted[] };
 
 /** withSubpages counts for a page, leavesOut for a project or teamspace. */
@@ -114,16 +115,19 @@ export async function prepareTemplate(
     return { status: "not_found" };
   }
   const { placeId } = access;
-  const gathered = isPlaceTemplate(kind)
-    ? await gatherPlace(actor, { kind, id: source.id }, choice.leavesOut)
-    : kind === "page"
-      ? await gatherPages(actor, [source.id], choice)
-      : await gatherBoards(actor, [source.id]);
+  const gathered =
+    kind === "base"
+      ? await gatherBase(actor, source.id)
+      : isPlaceTemplate(kind)
+        ? await gatherPlace(actor, { kind, id: source.id }, choice.leavesOut)
+        : kind === "page"
+          ? await gatherPages(actor, [source.id], choice)
+          : await gatherBoards(actor, [source.id]);
   if (gathered.status !== "ok") return gathered;
-  const { hidden, omitted } =
-    "hidden" in gathered
-      ? gathered
-      : { hidden: { subtasks: 0, parents: 0, dependencies: 0 }, omitted: [] };
+  const { hidden, omitted } = {
+    ...{ hidden: { subtasks: 0, parents: 0, dependencies: 0 }, omitted: [] },
+    ...gathered,
+  };
   const sealed = await sealParts(actor, access, gathered.parts);
   if (sealed.status !== "sealed") return sealed;
   return {

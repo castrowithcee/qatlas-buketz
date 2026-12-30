@@ -15,7 +15,11 @@ import type {
   Template,
   UseRefusal,
 } from "@/lib/templates";
-import { TEMPLATE_MAX_BOARDS, TEMPLATE_MAX_TASKS } from "@/lib/templates/rules";
+import {
+  TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_FIELDS,
+  TEMPLATE_MAX_TASKS,
+} from "@/lib/templates/rules";
 
 /** The template, and what whoever saved it has to know now. */
 export const savedAnswer = ({
@@ -74,6 +78,12 @@ export function throwTemplateRefusal(
         undefined,
         "Save it without the boards.",
       );
+    case "too_many_fields":
+      throw errors.conflict(
+        `Nothing was saved. A template of a base has at most ${TEMPLATE_MAX_FIELDS} fields.`,
+        undefined,
+        "Delete tables or fields that are not to be in it first.",
+      );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
     case "version_conflict":
@@ -107,14 +117,14 @@ function throwFilesRefusal({
   );
 }
 
-/** The refusals of making a project or teamspace. */
+/** The refusals of making a project, teamspace or base. */
 export function throwPlaceUseRefusal(refusal: PlaceUseRefusal): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden(
-        "The account may not create projects or teamspaces in this workspace.",
+        "The account may not create projects, teamspaces or bases in this workspace, or may not have a personal area there.",
       );
     case "invalid_name":
       throw errors.invalidRequest(
@@ -123,9 +133,9 @@ export function throwPlaceUseRefusal(refusal: PlaceUseRefusal): never {
       );
     case "wrong_kind":
       throw errors.invalidRequest(
-        "A template of pages or of a board goes into a place.",
+        "A template of pages or of a board goes into a place, and only one of a base into the personal area.",
         "name",
-        "Send the place instead of the name.",
+        "Send the place instead of the name, or leave personal out.",
       );
     case "unreadable":
       throw errors.conflict(`Nothing was created. ${NEWER}`, undefined, UPDATE);
@@ -162,9 +172,9 @@ export function throwUseRefusal(refusal: UseRefusal): never {
       );
     case "wrong_kind":
       throw errors.invalidRequest(
-        "A board goes neither below a page nor onto one, and a template of a project or teamspace into no place.",
+        "A board goes neither below a page nor onto one, and a template of a project, teamspace or base into no place.",
         undefined,
-        "Send the place alone, or for a project or teamspace the name alone.",
+        "Send the place alone, or for a project, teamspace or base the name alone.",
       );
     case "not_empty":
       throw errors.conflict(

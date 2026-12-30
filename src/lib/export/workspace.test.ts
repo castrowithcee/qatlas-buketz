@@ -585,7 +585,7 @@ vi.mock("@/lib/templates/export", () => ({
         ...{ id: id(90), kind: "page", name: "Protokoll", description: "" },
         ...{ createdBy: person, createdByAgent: false },
         ...{ createdAt: at, savedAt: at, partsUnreadable: false },
-        ...{ leavesOut: [], place: null, tasks: [] },
+        ...{ leavesOut: [], place: null, base: null, tasks: [] },
         parts: [
           {
             ...{ ...templatePart, id: id(91), kind: "page", title: "Seite" },

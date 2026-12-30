@@ -2,6 +2,7 @@ import {
   ACTION_LABELS,
   TRIGGER_LABELS,
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/regeln/labels";
+import { TRIGGER_LABELS as BASE_TRIGGER_LABELS } from "@/app/(app)/workspaces/[id]/bases/[baseId]/regeln/labels";
 import type { HiddenParts } from "@/lib/templates";
 import type {
   Omitted,
@@ -58,6 +59,15 @@ export const TEMPLATE_WORDS: Record<
     howTo:
       "Speichere einen Teamspace über sein Menü mit „Als Vorlage speichern“.",
   },
+  base: {
+    one: "Base",
+    parts: [],
+    without:
+      "Einträge, Personen, Rechte, Termine und Kommentare kommen nicht mit.",
+    original: "Diese Base",
+    make: "Base aus Vorlage",
+    howTo: "Speichere eine Base über ihr Menü mit „Als Vorlage speichern“.",
+  },
 };
 
 export const SAVE_TEMPLATE = {
@@ -82,23 +92,37 @@ const OMITTED_WORDS: Record<Omitted["kind"], string> = {
   view: "Ansicht",
   rule: "Regel",
   instructions: "Anweisungen",
+  field_as_text: "Feld",
 };
 
 /** A rule has no name, so the server names its trigger and its action. */
 function ruleWords(name: string) {
   const [trigger = "", action = ""] = name.split(", ");
-  const known: Record<string, string> = { ...TRIGGER_LABELS, ...ACTION_LABELS };
+  const known: Record<string, string> = {
+    ...{ ...TRIGGER_LABELS, ...ACTION_LABELS },
+    ...BASE_TRIGGER_LABELS,
+  };
   return `${known[trigger] ?? trigger}, ${known[action] ?? action}`;
 }
 
 /** Empty when nothing was left out. */
 export function omittedText(omitted: Omitted[]): string {
-  if (!omitted.length) return "";
-  const names = omitted.map(
-    ({ kind, name }) =>
-      `${OMITTED_WORDS[kind]} „${kind === "rule" ? ruleWords(name) : name}“`,
+  const told = (some: Omitted[]) =>
+    some
+      .map(
+        ({ kind, name }) =>
+          `${OMITTED_WORDS[kind]} „${kind === "rule" ? ruleWords(name) : name}“`,
+      )
+      .join(", ");
+  const [asText, gone] = [true, false].map((isText) =>
+    omitted.filter(({ kind }) => (kind === "field_as_text") === isText),
   );
-  return `Ausgelassen: ${names.join(", ")}.`;
+  return [
+    asText!.length > 0 && `Nur als Text übernommen: ${told(asText!)}.`,
+    gone!.length > 0 && `Ausgelassen: ${told(gone!)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** What did not come into a saved template. Empty when all of it did. */
