@@ -16,6 +16,7 @@ import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { listNewPlaceGroups } from "@/lib/groups";
 import { listProjectMilestones } from "@/lib/projects";
 import { listProjectViews } from "@/lib/views/projects";
+import { getWorkspaceBegin } from "@/lib/workspaces";
 import { currentActor, workspaceProjects } from "../../../own-workspaces";
 import {
   loadProjectGroups,
@@ -24,6 +25,7 @@ import {
   projectViewItems,
   withPeopleOf,
 } from "./data";
+import { BeginWorkspace } from "./begin-workspace";
 import { scaleOf } from "./[projectId]/gantt/scale";
 import { fieldLinks } from "./field-links";
 import { ProjectGantt } from "./gantt/project-gantt";
@@ -64,13 +66,14 @@ export default async function ProjectsPage({
   if (!data || !offered || !views) notFound();
   const { canCreate } = data;
   const choice = canCreate ? await listNewPlaceGroups(actor, id) : null;
+  const begin = await getWorkspaceBegin(actor, id);
 
   let content;
   if (data.projects.length === 0) {
     content = (
       <>
         <ProjectMessages />
-        <NoProjects canCreate={canCreate} />
+        <NoProjects canCreate={canCreate} isTold={!!begin} />
       </>
     );
   } else {
@@ -176,6 +179,7 @@ export default async function ProjectsPage({
           action={canCreate && <NewProjectButton choice={choice} />}
         >
           <LiveProjects accountId={actor.accountId} workspaceId={id}>
+            {begin && <BeginWorkspace workspaceId={id} begin={begin} />}
             {content}
           </LiveProjects>
           {canCreate && (

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -17,6 +17,7 @@ import {
   pageRows,
   role,
   setUp,
+  signedIn,
   sql,
   team,
   tearDown,
@@ -27,12 +28,12 @@ import {
 } from "./persoenlicher-bereich-daten";
 import {
   baseUrl,
-  compose,
   filesScanned,
   killWorker,
   startWorker,
   waitFor,
 } from "./stack";
+import { withoutBuiltInTemplates } from "./without-built-in-templates";
 
 // Templates of whole projects and teamspaces over HTTP: what a new project has of the original and what stays out, what
 // becomes of entries that are gone, who may do it, that nobody hears of it, and large ones that the worker makes. The
@@ -154,17 +155,6 @@ const tokenWith = (columns: Record<string, string>) => {
   VALUES ('${id}', '${ids.member}', 'Vorlagen', '${value.hash}', '${value.displayPrefix}', ${Object.values(columns).join(", ")});`);
   return { id, token: value.token };
 };
-/** The cookie of a new session of the member. */
-function signedIn(): string {
-  const key = compose([
-    ...["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"],
-  ]).trim();
-  const value = randomBytes(24).toString("hex");
-  const signature = createHmac("sha256", key).update(value).digest("base64");
-  admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
-  VALUES ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids.member}');`);
-  return `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
-}
 const levels = (projects: string, knowledge: string) => ({
   ...{ projects_level: `'${projects}'`, knowledge_level: `'${knowledge}'` },
   bases_level: "'none'",
@@ -177,6 +167,7 @@ let plan = "";
 
 beforeAll(async () => {
   setUp();
+  withoutBuiltInTemplates();
   // What a token may do never changes, so another one with its value takes its place.
   admin(`DELETE FROM app.api_token WHERE user_id = '${ids.member}';
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES
@@ -445,7 +436,7 @@ describe("a template of a project", () => {
       fetch(new URL(`/api/v1/templates/${template.id}/use`, baseUrl), {
         method: "POST",
         headers: {
-          ...{ Cookie: signedIn(), Origin: ORIGIN },
+          ...{ Cookie: signedIn("member"), Origin: ORIGIN },
           "Content-Type": "application/json",
           "Idempotency-Key": randomUUID(),
         },

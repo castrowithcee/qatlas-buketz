@@ -160,7 +160,7 @@ export type AuditContent = {
    *
    * Of settings only what changed, before empty when none of it had a value to tell, and of a
    * webhook or rule all of it where the other side is null: workspace {name, trashDays, historyDays, chatDays
-   * (null: unlimited), chatDaysFrom (from when on a shorter one counts), publicShares, publicApps, boardGuests, calendarTitles, blockedAssistants, botProtection,
+   * (null: unlimited), chatDaysFrom (from when on a shorter one counts), publicShares, publicApps, boardGuests, calendarTitles, blockedAssistants, builtInTemplatesOff (ids of files), botProtection,
    * symbolIcon,
    * symbolColor}, places {name, archived, code, hidesShortIds, historyAccess,
    * sharing, protection, timeZone}, app {botProtection, alwaysAtSignIn}, webhook {host, events,

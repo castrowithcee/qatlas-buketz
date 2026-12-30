@@ -1,0 +1,741 @@
+{
+  "id": "679ff78d-3ab7-4568-8994-ff9bee7afa06",
+  "kind": "base",
+  "name": "Kontakte und Kunden",
+  "description": "Firmen, Personen, Gespräche",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "a2bfc8b8-ac19-4cee-896b-f81aa07fcbe3",
+      "kind": "base",
+      "parentId": null,
+      "title": "Kontakte und Kunden",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "contact",
+          "color": "#4a7fe0",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Firmen, die Menschen dort und alles, was besprochen wurde. Die Einträge sind erfunden und zeigen, wie es gedacht ist.",
+        "timeZone": null,
+        "tables": [
+          {
+            "id": "5fd63080-fe50-49a3-8668-6306c9cfd1c7",
+            "name": "Firmen",
+            "description": "Eine Zeile je Firma oder Einrichtung.",
+            "fields": [
+              {
+                "id": "2471ba52-3cb6-4dce-816d-4ef570132222",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "3a8a7f15-5787-49e3-8f61-dab0b21a235b",
+                "name": "Status",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": "8fd7e33a-9fe9-4a2e-8681-ef6f49340c33",
+                "options": [
+                  {
+                    "id": "8fd7e33a-9fe9-4a2e-8681-ef6f49340c33",
+                    "name": "Interessent",
+                    "color": "blue",
+                    "active": true
+                  },
+                  {
+                    "id": "5d1d971a-f0fb-4096-8333-307d45a25220",
+                    "name": "Kunde",
+                    "color": "green",
+                    "active": true
+                  },
+                  {
+                    "id": "42dcb654-359d-4dee-8929-ee6903fec014",
+                    "name": "Ruht",
+                    "color": "gray",
+                    "active": true
+                  }
+                ]
+              },
+              {
+                "id": "e648f45a-5819-47e1-83dd-5f15f6edd8b9",
+                "name": "Branche",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": null,
+                "options": [
+                  {
+                    "id": "da9f8722-c36d-4833-8cf8-fdecdc1ceaca",
+                    "name": "Handel",
+                    "color": "orange",
+                    "active": true
+                  },
+                  {
+                    "id": "f98e79b2-5270-4f2e-87f0-375f59de61e7",
+                    "name": "Handwerk",
+                    "color": "teal",
+                    "active": true
+                  },
+                  {
+                    "id": "9f069d98-0ab7-498b-8b0b-c67cfb5e6f82",
+                    "name": "Dienstleistung",
+                    "color": "purple",
+                    "active": true
+                  },
+                  {
+                    "id": "8a06f64e-11de-4ed3-81f2-569ee8a4e02e",
+                    "name": "Verein oder Behörde",
+                    "color": "yellow",
+                    "active": true
+                  }
+                ]
+              },
+              {
+                "id": "a9d336d9-b93b-43e9-8bbd-8b9ae5b29abf",
+                "name": "Ort",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "2c68ece0-6c54-4bac-8e1d-d3d91e11561d",
+                "name": "Website",
+                "description": "",
+                "type": "url",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "217941ef-06f9-4bc4-850f-a44955e95377",
+                "name": "Personen",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "44c5d9b4-dd8b-4b58-863f-810b26af8211",
+                  "otherId": "d9d3b8f9-b74a-47cc-81cb-5d493303977d"
+                }
+              },
+              {
+                "id": "7b5e7c69-6d27-4aad-8793-34f4f8cdda2d",
+                "name": "Gespräche",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "66e84769-1a48-4d4d-8778-878175f10331",
+                  "otherId": "2227bd7c-1763-4098-8043-5b949c1555ec"
+                }
+              },
+              {
+                "id": "f9a4a430-efca-4e0f-82de-dcf4f987b309",
+                "name": "Letztes Gespräch",
+                "description": "Das jüngste Datum aus den verknüpften Gesprächen.",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "7b5e7c69-6d27-4aad-8793-34f4f8cdda2d",
+                  "aggregation": "max",
+                  "fieldId": "314b8623-cfa2-4a11-8fae-a2a80a844b2c"
+                }
+              },
+              {
+                "id": "73e72f7b-e401-40e5-82af-a19fe471a869",
+                "name": "Notiz",
+                "description": "",
+                "type": "long_text",
+                "required": false,
+                "defaultValue": null
+              }
+            ],
+            "views": [
+              {
+                "id": "7879778b-64de-41eb-8c04-8a4417e80c1e",
+                "name": "Alle Firmen",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "2471ba52-3cb6-4dce-816d-4ef570132222",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "3a8a7f15-5787-49e3-8f61-dab0b21a235b",
+                    "e648f45a-5819-47e1-83dd-5f15f6edd8b9",
+                    "a9d336d9-b93b-43e9-8bbd-8b9ae5b29abf",
+                    "217941ef-06f9-4bc4-850f-a44955e95377",
+                    "7b5e7c69-6d27-4aad-8793-34f4f8cdda2d",
+                    "f9a4a430-efca-4e0f-82de-dcf4f987b309"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              },
+              {
+                "id": "a00ebf46-8085-4537-8dbd-cdb910db5aed",
+                "name": "Nach Status",
+                "presentation": "board",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [],
+                  "group": {
+                    "fieldId": "3a8a7f15-5787-49e3-8f61-dab0b21a235b"
+                  },
+                  "fields": [
+                    "e648f45a-5819-47e1-83dd-5f15f6edd8b9",
+                    "f9a4a430-efca-4e0f-82de-dcf4f987b309"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              },
+              {
+                "id": "1380e2b2-a38d-4e98-8496-aa6b04eb10dc",
+                "name": "Lange nichts gehört",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": [
+                      {
+                        "fieldId": "3a8a7f15-5787-49e3-8f61-dab0b21a235b",
+                        "comparison": "ne",
+                        "values": ["42dcb654-359d-4dee-8929-ee6903fec014"]
+                      }
+                    ]
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "f9a4a430-efca-4e0f-82de-dcf4f987b309",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "3a8a7f15-5787-49e3-8f61-dab0b21a235b",
+                    "f9a4a430-efca-4e0f-82de-dcf4f987b309",
+                    "217941ef-06f9-4bc4-850f-a44955e95377"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              }
+            ]
+          },
+          {
+            "id": "44c5d9b4-dd8b-4b58-863f-810b26af8211",
+            "name": "Personen",
+            "description": "Ansprechpersonen in den Firmen.",
+            "fields": [
+              {
+                "id": "6fa3e65f-6b16-44fb-8616-f0f997b24bd4",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "d9d3b8f9-b74a-47cc-81cb-5d493303977d",
+                "name": "Firma",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": false,
+                  "tableId": "5fd63080-fe50-49a3-8668-6306c9cfd1c7",
+                  "otherId": "217941ef-06f9-4bc4-850f-a44955e95377"
+                }
+              },
+              {
+                "id": "776962f3-3193-42c1-8adb-8802b572f368",
+                "name": "Aufgabe",
+                "description": "Wofür die Person zuständig ist.",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "7ea0ebb8-d7e1-44ce-8762-b900f297a061",
+                "name": "E-Mail",
+                "description": "",
+                "type": "email",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "9fc1eb09-1511-4ac3-8b08-67543a53fae8",
+                "name": "Telefon",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "aa608daf-0555-43bc-864a-053fc547b40c",
+                "name": "Gespräche",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "66e84769-1a48-4d4d-8778-878175f10331",
+                  "otherId": "ad189010-eaf5-4ae9-88c4-43778168009c"
+                }
+              }
+            ],
+            "views": [
+              {
+                "id": "2c797d0f-f87e-4a68-8172-613e8283e731",
+                "name": "Alle Personen",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "6fa3e65f-6b16-44fb-8616-f0f997b24bd4",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": null,
+                  "widths": {},
+                  "summaries": {}
+                }
+              },
+              {
+                "id": "fefbba4f-c190-489b-873d-b9486cc22641",
+                "name": "Telefonliste",
+                "presentation": "list",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "6fa3e65f-6b16-44fb-8616-f0f997b24bd4",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "d9d3b8f9-b74a-47cc-81cb-5d493303977d",
+                    "9fc1eb09-1511-4ac3-8b08-67543a53fae8"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              }
+            ]
+          },
+          {
+            "id": "66e84769-1a48-4d4d-8778-878175f10331",
+            "name": "Gespräche",
+            "description": "Telefonate, Treffen und wichtige E-Mails.",
+            "fields": [
+              {
+                "id": "f73d62cc-2bb1-4318-89c1-4fe76709434b",
+                "name": "Thema",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "314b8623-cfa2-4a11-8fae-a2a80a844b2c",
+                "name": "Datum",
+                "description": "",
+                "type": "date",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "5c0f1334-b4c6-489f-86ba-12c134d8b5a8",
+                "name": "Art",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": "842ed4ca-4d3f-46ac-807a-d5f07d16e3e5",
+                "options": [
+                  {
+                    "id": "842ed4ca-4d3f-46ac-807a-d5f07d16e3e5",
+                    "name": "Telefon",
+                    "color": "blue",
+                    "active": true
+                  },
+                  {
+                    "id": "dfd2d931-bc30-4c70-82e2-9ab1241205c9",
+                    "name": "Treffen",
+                    "color": "green",
+                    "active": true
+                  },
+                  {
+                    "id": "488cb6dd-3d7a-4c08-8241-3dab96581079",
+                    "name": "E-Mail",
+                    "color": "gray",
+                    "active": true
+                  }
+                ]
+              },
+              {
+                "id": "2227bd7c-1763-4098-8043-5b949c1555ec",
+                "name": "Firma",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": false,
+                  "tableId": "5fd63080-fe50-49a3-8668-6306c9cfd1c7",
+                  "otherId": "7b5e7c69-6d27-4aad-8793-34f4f8cdda2d"
+                }
+              },
+              {
+                "id": "ad189010-eaf5-4ae9-88c4-43778168009c",
+                "name": "Mit",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "44c5d9b4-dd8b-4b58-863f-810b26af8211",
+                  "otherId": "aa608daf-0555-43bc-864a-053fc547b40c"
+                }
+              },
+              {
+                "id": "7566e1fb-1cc2-4aab-86e5-d0424297c13f",
+                "name": "Ergebnis",
+                "description": "",
+                "type": "long_text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "01c17501-9674-40da-8aab-a667e3d56c89",
+                "name": "Nächster Schritt",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "f12e6a50-c72d-4c48-8fa2-2e04b634258e",
+                "name": "Erledigt",
+                "description": "",
+                "type": "checkbox",
+                "required": false,
+                "defaultValue": null
+              }
+            ],
+            "views": [
+              {
+                "id": "c080c7b3-c1cd-40f5-8b08-51dccefa03af",
+                "name": "Neueste zuerst",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "314b8623-cfa2-4a11-8fae-a2a80a844b2c",
+                      "descending": true
+                    }
+                  ],
+                  "group": null,
+                  "fields": null,
+                  "widths": {},
+                  "summaries": {}
+                }
+              },
+              {
+                "id": "ee179cac-6f5a-4072-8f14-5634660c9e81",
+                "name": "Offene nächste Schritte",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": [
+                      {
+                        "fieldId": "01c17501-9674-40da-8aab-a667e3d56c89",
+                        "comparison": "ne",
+                        "values": [null]
+                      },
+                      {
+                        "fieldId": "f12e6a50-c72d-4c48-8fa2-2e04b634258e",
+                        "comparison": "ne",
+                        "values": [true]
+                      }
+                    ]
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "314b8623-cfa2-4a11-8fae-a2a80a844b2c",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "01c17501-9674-40da-8aab-a667e3d56c89",
+                    "2227bd7c-1763-4098-8043-5b949c1555ec",
+                    "ad189010-eaf5-4ae9-88c4-43778168009c",
+                    "314b8623-cfa2-4a11-8fae-a2a80a844b2c",
+                    "f12e6a50-c72d-4c48-8fa2-2e04b634258e"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              }
+            ]
+          }
+        ],
+        "diagram": [],
+        "rules": []
+      }
+    },
+    {
+      "id": "02c9a05b-a538-4e00-8808-f0d1bf36413d",
+      "kind": "base_entries",
+      "parentId": "a2bfc8b8-ac19-4cee-896b-f81aa07fcbe3",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "5fd63080-fe50-49a3-8668-6306c9cfd1c7",
+        "count": 4,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "2e1e180f-f068-4e92-8068-47dc7f57212d",
+          "values": {
+            "2471ba52-3cb6-4dce-816d-4ef570132222": "Musterladen",
+            "3a8a7f15-5787-49e3-8f61-dab0b21a235b": "5d1d971a-f0fb-4096-8333-307d45a25220",
+            "e648f45a-5819-47e1-83dd-5f15f6edd8b9": "da9f8722-c36d-4833-8cf8-fdecdc1ceaca",
+            "a9d336d9-b93b-43e9-8bbd-8b9ae5b29abf": "Beispielstadt",
+            "2c68ece0-6c54-4bac-8e1d-d3d91e11561d": "https://example.org/musterladen",
+            "73e72f7b-e401-40e5-82af-a19fe471a869": "Bestellt meistens im Frühjahr und im Herbst."
+          }
+        },
+        {
+          "id": "e7036afa-3651-4b34-81cb-cbc335701ce0",
+          "values": {
+            "2471ba52-3cb6-4dce-816d-4ef570132222": "Tischlerei Beispiel",
+            "3a8a7f15-5787-49e3-8f61-dab0b21a235b": "8fd7e33a-9fe9-4a2e-8681-ef6f49340c33",
+            "e648f45a-5819-47e1-83dd-5f15f6edd8b9": "f98e79b2-5270-4f2e-87f0-375f59de61e7",
+            "a9d336d9-b93b-43e9-8bbd-8b9ae5b29abf": "Musterdorf",
+            "2c68ece0-6c54-4bac-8e1d-d3d91e11561d": "https://example.org/tischlerei",
+            "73e72f7b-e401-40e5-82af-a19fe471a869": "Kam über eine Empfehlung zu uns."
+          }
+        },
+        {
+          "id": "722d49b4-98a2-4f13-877b-426565321a5c",
+          "values": {
+            "2471ba52-3cb6-4dce-816d-4ef570132222": "Sportverein Musterdorf",
+            "3a8a7f15-5787-49e3-8f61-dab0b21a235b": "5d1d971a-f0fb-4096-8333-307d45a25220",
+            "e648f45a-5819-47e1-83dd-5f15f6edd8b9": "8a06f64e-11de-4ed3-81f2-569ee8a4e02e",
+            "a9d336d9-b93b-43e9-8bbd-8b9ae5b29abf": "Musterdorf"
+          }
+        },
+        {
+          "id": "a36e2f2d-0607-4ae4-8621-5db220f5464a",
+          "values": {
+            "2471ba52-3cb6-4dce-816d-4ef570132222": "Büroservice Probe",
+            "3a8a7f15-5787-49e3-8f61-dab0b21a235b": "42dcb654-359d-4dee-8929-ee6903fec014",
+            "e648f45a-5819-47e1-83dd-5f15f6edd8b9": "9f069d98-0ab7-498b-8b0b-c67cfb5e6f82",
+            "a9d336d9-b93b-43e9-8bbd-8b9ae5b29abf": "Beispielstadt",
+            "73e72f7b-e401-40e5-82af-a19fe471a869": "Im nächsten Jahr wieder melden."
+          }
+        }
+      ]
+    },
+    {
+      "id": "dea2f777-04b6-41f7-8000-07efb752ec7d",
+      "kind": "base_entries",
+      "parentId": "a2bfc8b8-ac19-4cee-896b-f81aa07fcbe3",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "44c5d9b4-dd8b-4b58-863f-810b26af8211",
+        "count": 4,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "a83d82c4-dd66-45ce-8ff3-49f5cbd0244b",
+          "values": {
+            "6fa3e65f-6b16-44fb-8616-f0f997b24bd4": "Erika Muster",
+            "776962f3-3193-42c1-8adb-8802b572f368": "Inhaberin",
+            "7ea0ebb8-d7e1-44ce-8762-b900f297a061": "erika.muster@example.org"
+          },
+          "links": {
+            "d9d3b8f9-b74a-47cc-81cb-5d493303977d": [
+              "2e1e180f-f068-4e92-8068-47dc7f57212d"
+            ]
+          }
+        },
+        {
+          "id": "fa1707e2-1c22-4ca8-8e8e-958bfed0be35",
+          "values": {
+            "6fa3e65f-6b16-44fb-8616-f0f997b24bd4": "Max Muster",
+            "776962f3-3193-42c1-8adb-8802b572f368": "Einkauf",
+            "7ea0ebb8-d7e1-44ce-8762-b900f297a061": "max.muster@example.org"
+          },
+          "links": {
+            "d9d3b8f9-b74a-47cc-81cb-5d493303977d": [
+              "2e1e180f-f068-4e92-8068-47dc7f57212d"
+            ]
+          }
+        },
+        {
+          "id": "dfb7e9ff-6d11-4816-8924-a3b2074e756b",
+          "values": {
+            "6fa3e65f-6b16-44fb-8616-f0f997b24bd4": "Bernd Beispiel",
+            "776962f3-3193-42c1-8adb-8802b572f368": "Meister",
+            "7ea0ebb8-d7e1-44ce-8762-b900f297a061": "bernd.beispiel@example.org"
+          },
+          "links": {
+            "d9d3b8f9-b74a-47cc-81cb-5d493303977d": [
+              "e7036afa-3651-4b34-81cb-cbc335701ce0"
+            ]
+          }
+        },
+        {
+          "id": "319a0445-0453-4dd2-81b0-b259de736522",
+          "values": {
+            "6fa3e65f-6b16-44fb-8616-f0f997b24bd4": "Petra Probe",
+            "776962f3-3193-42c1-8adb-8802b572f368": "Vorstand",
+            "7ea0ebb8-d7e1-44ce-8762-b900f297a061": "petra.probe@example.org"
+          },
+          "links": {
+            "d9d3b8f9-b74a-47cc-81cb-5d493303977d": [
+              "722d49b4-98a2-4f13-877b-426565321a5c"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "47b30085-84ed-44ca-8edc-0867acce69a6",
+      "kind": "base_entries",
+      "parentId": "a2bfc8b8-ac19-4cee-896b-f81aa07fcbe3",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "66e84769-1a48-4d4d-8778-878175f10331",
+        "count": 4,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "33b17dea-8377-4b54-8453-d69e5a2ef931",
+          "values": {
+            "f73d62cc-2bb1-4318-89c1-4fe76709434b": "Bestellung für das Frühjahr",
+            "314b8623-cfa2-4a11-8fae-a2a80a844b2c": "2026-11-03",
+            "5c0f1334-b4c6-489f-86ba-12c134d8b5a8": "842ed4ca-4d3f-46ac-807a-d5f07d16e3e5",
+            "7566e1fb-1cc2-4aab-86e5-d0424297c13f": "Wie im letzten Jahr, dazu zwei neue Artikel zum Ausprobieren.",
+            "01c17501-9674-40da-8aab-a667e3d56c89": "Angebot senden",
+            "f12e6a50-c72d-4c48-8fa2-2e04b634258e": true
+          },
+          "links": {
+            "2227bd7c-1763-4098-8043-5b949c1555ec": [
+              "2e1e180f-f068-4e92-8068-47dc7f57212d"
+            ],
+            "ad189010-eaf5-4ae9-88c4-43778168009c": [
+              "fa1707e2-1c22-4ca8-8e8e-958bfed0be35"
+            ]
+          }
+        },
+        {
+          "id": "8c67352e-a0fd-4f22-8ff9-7e5fdc867e8b",
+          "values": {
+            "f73d62cc-2bb1-4318-89c1-4fe76709434b": "Erstes Kennenlernen",
+            "314b8623-cfa2-4a11-8fae-a2a80a844b2c": "2026-11-12",
+            "5c0f1334-b4c6-489f-86ba-12c134d8b5a8": "dfd2d931-bc30-4c70-82e2-9ab1241205c9",
+            "7566e1fb-1cc2-4aab-86e5-d0424297c13f": "Sucht jemanden für die neue Website. Entscheidet im Januar.",
+            "01c17501-9674-40da-8aab-a667e3d56c89": "Drei Beispiele zusammenstellen"
+          },
+          "links": {
+            "2227bd7c-1763-4098-8043-5b949c1555ec": [
+              "e7036afa-3651-4b34-81cb-cbc335701ce0"
+            ],
+            "ad189010-eaf5-4ae9-88c4-43778168009c": [
+              "dfb7e9ff-6d11-4816-8924-a3b2074e756b"
+            ]
+          }
+        },
+        {
+          "id": "a3ffbd1a-0d6a-4bbb-80b4-694774d2ddd8",
+          "values": {
+            "f73d62cc-2bb1-4318-89c1-4fe76709434b": "Trikots für die Jugend",
+            "314b8623-cfa2-4a11-8fae-a2a80a844b2c": "2026-11-20",
+            "5c0f1334-b4c6-489f-86ba-12c134d8b5a8": "488cb6dd-3d7a-4c08-8241-3dab96581079",
+            "7566e1fb-1cc2-4aab-86e5-d0424297c13f": "Braucht 25 Trikots bis zum Saisonbeginn.",
+            "01c17501-9674-40da-8aab-a667e3d56c89": "Größen erfragen"
+          },
+          "links": {
+            "2227bd7c-1763-4098-8043-5b949c1555ec": [
+              "722d49b4-98a2-4f13-877b-426565321a5c"
+            ],
+            "ad189010-eaf5-4ae9-88c4-43778168009c": [
+              "319a0445-0453-4dd2-81b0-b259de736522"
+            ]
+          }
+        },
+        {
+          "id": "43bcefc7-dabe-473c-8848-16fcc8e84226",
+          "values": {
+            "f73d62cc-2bb1-4318-89c1-4fe76709434b": "Rückfrage zur Rechnung",
+            "314b8623-cfa2-4a11-8fae-a2a80a844b2c": "2026-12-01",
+            "5c0f1334-b4c6-489f-86ba-12c134d8b5a8": "842ed4ca-4d3f-46ac-807a-d5f07d16e3e5",
+            "7566e1fb-1cc2-4aab-86e5-d0424297c13f": "War ein Missverständnis und ist geklärt."
+          },
+          "links": {
+            "2227bd7c-1763-4098-8043-5b949c1555ec": [
+              "2e1e180f-f068-4e92-8068-47dc7f57212d"
+            ],
+            "ad189010-eaf5-4ae9-88c4-43778168009c": [
+              "a83d82c4-dd66-45ce-8ff3-49f5cbd0244b"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

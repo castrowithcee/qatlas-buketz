@@ -1,10 +1,9 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
-import type { AdministrationDenied } from "@/lib/permissions";
 import { selectTemplate, type Template } from "./read";
 import { checkAbout, type InvalidTemplate } from "./save";
-import { checkChange, lockTemplate } from "./shared";
+import { checkChange, lockTemplate, type ChangeDenied } from "./shared";
 
 /** Renaming, describing and deleting a template, for whoever saved it and who administers the workspace. */
 
@@ -17,7 +16,7 @@ export async function changeTemplate(
   }: { version: number; name?: string; description?: string },
 ): Promise<
   | { status: "changed"; template: Template }
-  | { status: AdministrationDenied }
+  | ChangeDenied
   | InvalidTemplate
   | VersionConflict
 > {
@@ -46,9 +45,7 @@ export function deleteTemplate(
   actor: Actor,
   templateId: string,
   version: number,
-): Promise<
-  { status: "deleted" } | { status: AdministrationDenied } | VersionConflict
-> {
+): Promise<{ status: "deleted" } | ChangeDenied | VersionConflict> {
   return withActingAccount(actor, async (client) => {
     const access = await checkChange(client, actor, templateId);
     if (access.status !== "ok") return access;

@@ -1,0 +1,779 @@
+{
+  "id": "2a3d6399-512e-4125-8012-1c47e05217de",
+  "kind": "page",
+  "name": "Einarbeitung",
+  "description": "Erste Tage, Zugänge, Ansprechpersonen",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "1cc8c42f-05c4-4539-8e9f-6c72adeb557d",
+      "kind": "page",
+      "parentId": null,
+      "title": "Einarbeitung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "user-plus",
+          "color": "#1f9a97",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Begleitet eine neue Person durch die ersten Wochen. Lege die Seite für jede Person neu an und hake gemeinsam ab, was erledigt ist."
+              }
+            ],
+            "attrs": {
+              "id": "b249a5e7ce30"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b60359e6d29b"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Vor dem ersten Tag"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Arbeitsplatz, Laptop und Telefon vorbereitet"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4c384a6f40b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b31360cf27f4"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zugänge zu E-Mail, Kalender und Buketz angelegt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bdc346f602a2"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4fef7498dd4"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Feste Ansprechperson für die ersten Wochen bestimmt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b5c126f13ca9"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b1451dfd1011"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Uhrzeit, Ort und Ablauf des ersten Tags mitgeteilt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd8fb788dd86"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bec2bfe74a90"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b6da593cfbff"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bcff0639a6f0"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Erster Tag"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Begrüßung und Rundgang"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b96da31aabd5"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b9481def51c7"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zugänge gemeinsam ausprobiert"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be72f80770af"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b76eb2fd3506"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Team kennengelernt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b23c3e62b25e"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b9620fbdd5fc"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Pausen, Arbeitszeiten und Krankmeldung besprochen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b2b1bed273ed"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b181742c0bcb"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Mit einer kleinen ersten Aufgabe begonnen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b850295cbeec"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bc59090922ea"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bf7813eb5025"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b1132379eeec"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Erste Woche"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Die wichtigsten Abläufe gezeigt bekommen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b0119cf3a417"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b3ec26a31d11"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bei einem Termin mit Kunden oder Partnern dabei gewesen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba75b7e8ba7b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bbf34a277f36"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kurzes Gespräch am Freitag: Was war gut, was fehlt noch?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b7989dad8fd5"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bdcba5cb6262"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bcdd9f633638"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b16b71274ce8"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Erster Monat"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erste eigene Aufgabe von Anfang bis Ende übernommen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b9ae2186f420"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b7a1a2ffec26"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gespräch nach vier Wochen geführt und nächste Ziele festgehalten"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b91f0b36708b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4662e8fd78a"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bb1df0defdf4"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bef3e73d7f08"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Zugänge"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wofür"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eingerichtet von"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erledigt"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b8594903dbf0"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "E-Mail und Kalender"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technik"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b095b3902500"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Buketz"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technik"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bca09212fcf9"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zeiterfassung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Personal"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b045f48199a5"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b334eae926bb"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bb3caa6b19d3"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Ansprechpersonen"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Frage zu"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer hilft"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erreichbar"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b44cfeb8112a"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alltag und Aufgaben"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Feste Ansprechperson"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "be9714d388a8"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vertrag, Urlaub, Krankheit"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Personal"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b7ea4fdac98d"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Laptop, Telefon, Zugänge"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technik"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bc88070b4822"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bce7b4d7587b"
+            }
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel für das Gespräch am Freitag"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was war gut?",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Der Rundgang und dass am ersten Tag alles funktioniert hat."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b25f889983aa"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was fehlt noch?",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Wo die Vorlagen für Angebote liegen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b382cea7050f"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bis nächste Woche:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Die Ansprechperson zeigt die Ablage. Danach folgt das erste eigene Angebot, zunächst gemeinsam."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b89aeff16035"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "b648d8fa3b45"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

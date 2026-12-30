@@ -24,13 +24,15 @@ import {
   baseUsagePath,
   filesPath,
 } from "@/lib/auth/routes";
-import { getBaseProtection } from "@/lib/bases";
+import { getBaseProtection, hasBaseExamples } from "@/lib/bases";
 import { hasPlacePermission } from "@/lib/permissions";
 import { ownBases } from "../../../../own-workspaces";
 import { getPagesShowingBase } from "@/lib/links";
 import { listPublicBaseUses } from "@/lib/shares/public-bases";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
+import { endExamplesAction } from "./examples-actions";
+import { ExamplesNotice } from "./examples-notice";
 import { LiveBase } from "./live-base";
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
@@ -67,6 +69,8 @@ export default async function BaseLayout({
   const areaId = base.personalAreaId;
   const usage = await getPagesShowingBase(actor, baseId);
   const apps = await listBaseApps(actor, baseId, { limit: 1, after: null });
+  const hasExamples =
+    mayEdit && takesChanges && (await hasBaseExamples(actor, baseId));
   const isPublic = (await listPublicBaseUses(actor, baseId)).length > 0;
 
   return (
@@ -168,6 +172,11 @@ export default async function BaseLayout({
                       people={people ?? undefined}
                     />
                   )}
+                </div>
+              )}
+              {hasExamples && (
+                <div className="px-4 pt-2.5 md:px-6 md:pt-3">
+                  <ExamplesNotice end={endExamplesAction.bind(null, baseId)} />
                 </div>
               )}
             </>

@@ -5,6 +5,7 @@ import {
   type AdministrationDenied,
 } from "@/lib/permissions";
 import type { VersionConflict } from "@/lib/db/version";
+import { findBuiltIn } from "./built-in/lookup";
 import { isPlaceTemplate, type TemplateKind, type TemplatePart } from "./rules";
 
 export const UUID =
@@ -73,6 +74,9 @@ export async function checkSource(
   return allowed ? { status: "ok", ...access } : { status: "forbidden" };
 }
 
+/** Why somebody may not change a template. */
+export type ChangeDenied = Exclude<ChangeAccess, { status: "ok" }>;
+
 export type ChangeAccess =
   | {
       status: "ok";
@@ -83,7 +87,12 @@ export type ChangeAccess =
       leavesOut: TemplatePart[];
       withEntries: boolean;
     }
-  | { status: AdministrationDenied };
+  | {
+      status:
+        | AdministrationDenied
+        /** It comes with the app and nobody changes it. */
+        | "built_in";
+    };
 
 /** Whether the actor may change the template: whoever saved it, and who administers the settings of the workspace. */
 export async function checkChange(
@@ -110,7 +119,10 @@ export async function checkChange(
        FROM template WHERE id = $1`,
     [templateId],
   );
-  if (!rows[0]) return { status: "not_found" };
+  if (!rows[0]) {
+    const builtIn = await findBuiltIn(client, templateId);
+    return { status: builtIn ? "built_in" : "not_found" };
+  }
   const { kind, sourceId, mayChange, isOwn, ...template } = rows[0];
   if (!mayChange) return { status: "forbidden" };
   // Like everything else that administers a workspace.

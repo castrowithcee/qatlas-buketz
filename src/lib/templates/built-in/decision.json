@@ -1,0 +1,500 @@
+{
+  "id": "a8f69bec-9647-4cc9-8572-a9e118db8070",
+  "kind": "page",
+  "name": "Entscheidung",
+  "description": "Ausgangslage, Möglichkeiten, Wahl und Grund",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "584d3196-e324-45ed-8e1b-5005c0046f22",
+      "kind": "page",
+      "parentId": null,
+      "title": "Entscheidung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "scale",
+          "color": "#9163d6",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hält fest, was entschieden wurde und warum, damit es später niemand neu herleiten muss."
+              }
+            ],
+            "attrs": {
+              "id": "b63b4cbc966c"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bd57f19b7f7b"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Ausgangslage"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Was ist das Problem, und warum muss es jetzt entschieden werden?"
+              }
+            ],
+            "attrs": {
+              "id": "be3ffd6fe934"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "ba925e31326f"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Möglichkeiten"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Möglichkeit"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Dafür"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Dagegen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kosten"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbcee5c0b7de"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b2ce9785b177"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bdc691cf9a2b"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b27ccce9eac6"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "success",
+              "id": "bc010152fc26"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Entschieden:",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " noch offen"
+                  }
+                ],
+                "attrs": {
+                  "id": "b3eaf6bf11fc"
+                }
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b1157702b712"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Grund"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Was hat den Ausschlag gegeben?"
+              }
+            ],
+            "attrs": {
+              "id": "b7c72cb12fe3"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b280ad79ddef"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Folgen"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Was ändert sich dadurch, und wann schauen wir noch einmal darauf?"
+              }
+            ],
+            "attrs": {
+              "id": "b1933314acfd"
+            }
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel: Reinigung selbst machen oder vergeben"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ausgangslage:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Wir putzen das Büro bisher abwechselnd selbst. Das fällt oft aus, und niemand fühlt sich zuständig."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb413c34d2cf"
+                    }
+                  },
+                  {
+                    "type": "table",
+                    "content": [
+                      {
+                        "type": "tableRow",
+                        "content": [
+                          {
+                            "type": "tableHeader",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Möglichkeit"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableHeader",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Dafür"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableHeader",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Dagegen"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableHeader",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Kosten"
+                              }
+                            ]
+                          }
+                        ],
+                        "attrs": {
+                          "id": "b4a47fc381b7"
+                        }
+                      },
+                      {
+                        "type": "tableRow",
+                        "content": [
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Fester Putzplan"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Kostet nichts"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Hat schon zweimal nicht funktioniert"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Rund 6 Stunden im Monat"
+                              }
+                            ]
+                          }
+                        ],
+                        "attrs": {
+                          "id": "b72e9a95984c"
+                        }
+                      },
+                      {
+                        "type": "tableRow",
+                        "content": [
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Reinigungsfirma"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Verlässlich, auch in den Ferien"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Jemand braucht einen Schlüssel"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "tableCell",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Rund 180 Euro im Monat"
+                              }
+                            ]
+                          }
+                        ],
+                        "attrs": {
+                          "id": "bd61693c5972"
+                        }
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b817fbf2a5a9"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entschieden:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Eine Reinigungsfirma kommt einmal in der Woche."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba99de07efd4"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Grund:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Die Verlässlichkeit ist uns wichtiger als die Kosten."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd7100212e79"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Folgen:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Der Empfang holt zwei Angebote ein. Nach sechs Monaten prüfen wir, ob einmal in der Woche reicht."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b71445a65d56"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "bc81787cb08e"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

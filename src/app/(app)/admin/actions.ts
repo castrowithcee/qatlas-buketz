@@ -8,7 +8,12 @@ import {
   type CreateInvitationResult,
 } from "@/lib/invitations";
 import { tooManyInvitations } from "@/lib/rate-limit/wait";
-import { createWorkspace, type CreateWorkspaceResult } from "@/lib/workspaces";
+import { readWorkspaceSet, SET_WORDS } from "@/app/_ui/workspace-set-choice";
+import {
+  createWorkspace,
+  type CreateWorkspaceResult,
+  type WorkspaceSet,
+} from "@/lib/workspaces";
 
 export type InviteState = { tone: "info" | "error"; message: string } | null;
 
@@ -50,7 +55,9 @@ export async function inviteAccount(
   };
 }
 
-export type WorkspaceState = InviteState;
+/** set: the choice of a refused form. */
+export type WorkspaceState =
+  (NonNullable<InviteState> & { set?: WorkspaceSet | null }) | null;
 
 const WORKSPACE_MESSAGES: Record<
   Exclude<CreateWorkspaceResult["status"], "created">,
@@ -71,17 +78,21 @@ export async function createWorkspaceAction(
   _previous: WorkspaceState,
   form: FormData,
 ): Promise<WorkspaceState> {
+  const set = readWorkspaceSet(form);
   // createWorkspace checks the instance admin itself, before reading any input.
   const result = await createWorkspace(await headers(), {
     name: String(form.get("workspaceName") ?? ""),
     ownerEmail: String(form.get("ownerEmail") ?? ""),
+    set,
   });
   if (result.status !== "created") {
-    return { tone: "error", message: WORKSPACE_MESSAGES[result.status] };
+    return { tone: "error", message: WORKSPACE_MESSAGES[result.status], set };
   }
   refresh();
   return {
     tone: "info",
-    message: `Workspace ${result.name} angelegt, Owner ist ${result.ownerEmail}.`,
+    message:
+      `Workspace ${result.name} angelegt, Owner ist ${result.ownerEmail}.` +
+      (set ? ` Der Workspace beginnt mit „${SET_WORDS[set].label}“.` : ""),
   };
 }

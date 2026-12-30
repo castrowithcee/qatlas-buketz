@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
+import { BuiltInSwitches } from "@/app/_ui/templates/built-in-switches";
 import {
   TemplateList,
   type ListedTemplate,
@@ -9,7 +11,9 @@ import {
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
+import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import {
+  listBuiltInSwitches,
   listTemplates,
   seesTemplates,
   type Template,
@@ -39,25 +43,33 @@ export default async function WorkspaceTemplatesPage({
     dateStyle: "medium",
     timeZone: await getTimeZone(actor),
   });
-  const listed = templates.map((template): ListedTemplate => ({
-    id: template.id,
-    kind: template.kind,
-    name: template.name,
-    description: template.description,
-    version: template.version,
-    savedBy: `${template.createdByAgent ? "Agent von " : ""}${template.createdBy?.name ?? "Gelöschtes Konto"}`,
-    savedAt: date.format(new Date(template.savedAt)),
-    mayChange: template.mayChange,
-    mayReplace: template.mayReplace,
-    ...(template.kind === "base" && {
-      base: {
-        tables: template.tables,
-        apps: template.apps,
-        entries: template.entries,
-        withEntries: template.withEntries,
-      },
-    }),
-  }));
+  const listed = templates.flatMap(({ savedAt, ...template }) =>
+    // Only a built-in one was never saved.
+    savedAt === null
+      ? []
+      : [
+          {
+            id: template.id,
+            kind: template.kind,
+            name: template.name,
+            description: template.description,
+            version: template.version,
+            savedBy: `${template.createdByAgent ? "Agent von " : ""}${template.createdBy?.name ?? "Gelöschtes Konto"}`,
+            savedAt: date.format(new Date(savedAt)),
+            mayChange: template.mayChange,
+            mayReplace: template.mayReplace,
+            ...(template.kind === "base" && {
+              base: {
+                tables: template.tables,
+                apps: template.apps,
+                entries: template.entries,
+                withEntries: template.withEntries,
+              },
+            }),
+          } satisfies ListedTemplate,
+        ],
+  );
+  const builtIn = await listBuiltInSwitches(actor, id);
   return (
     <AppPage title="Vorlagen">
       <section className="flex flex-col gap-3">
@@ -69,6 +81,21 @@ export default async function WorkspaceTemplatesPage({
         </p>
         <TemplateList templates={listed} />
       </section>
+      {(builtIn.status === "ok" || builtIn.status === "totp_required") && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Mitgeliefert</h2>
+          <p className="text-muted text-sm">
+            Ausgeschaltete erscheinen in diesem Workspace nicht zur Auswahl.
+          </p>
+          {builtIn.status === "ok" ? (
+            <BuiltInSwitches workspaceId={id} templates={builtIn.templates} />
+          ) : (
+            <Link href={TOTP_SETUP_PATH} className="text-sm underline">
+              Zum Ändern brauchst du die Zwei-Faktor-Anmeldung.
+            </Link>
+          )}
+        </section>
+      )}
     </AppPage>
   );
 }

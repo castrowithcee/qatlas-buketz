@@ -1,0 +1,535 @@
+{
+  "id": "775c7d80-8535-4ba9-8e76-4d612bbf4d0b",
+  "kind": "base",
+  "name": "Haushaltsbuch",
+  "description": "Einnahmen, Ausgaben, Kategorien",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "87c8f2c2-db19-4dad-8ef0-59664e228565",
+      "kind": "base",
+      "parentId": null,
+      "title": "Haushaltsbuch",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "wallet",
+          "color": "#3f9b57",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Was hereinkommt, was hinausgeht und wofür. Die Einträge sind erfunden und zeigen, wie es gedacht ist.",
+        "timeZone": null,
+        "tables": [
+          {
+            "id": "f263d79d-f870-48ba-82c8-2d60ed007d73",
+            "name": "Buchungen",
+            "description": "Eine Zeile je Einnahme oder Ausgabe.",
+            "fields": [
+              {
+                "id": "ca593c60-b09b-4e20-8628-34c62c2deaac",
+                "name": "Wofür",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "4272e299-0016-47ae-89e6-551cbd8f9a65",
+                "name": "Datum",
+                "description": "",
+                "type": "date",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "676543cf-fa8e-462e-817c-17f27323c6d2",
+                "name": "Art",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+                "options": [
+                  {
+                    "id": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+                    "name": "Ausgabe",
+                    "color": "red",
+                    "active": true
+                  },
+                  {
+                    "id": "15193de0-901f-4387-8425-b0d11c9912fb",
+                    "name": "Einnahme",
+                    "color": "green",
+                    "active": true
+                  }
+                ]
+              },
+              {
+                "id": "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47",
+                "name": "Betrag",
+                "description": "Immer ohne Minuszeichen eintragen.",
+                "type": "number",
+                "required": false,
+                "defaultValue": null,
+                "format": {
+                  "kind": "currency",
+                  "currency": "EUR"
+                }
+              },
+              {
+                "id": "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26",
+                "name": "Kategorie",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": false,
+                  "tableId": "1a35727a-f73b-46d6-8277-8a4db90ddb20",
+                  "otherId": "288a46f0-e459-4707-873d-d46e09394a85"
+                }
+              },
+              {
+                "id": "289db320-7d76-418a-865c-57be1a650f65",
+                "name": "Saldo",
+                "description": "Einnahmen zählen dazu, Ausgaben werden abgezogen.",
+                "type": "formula",
+                "required": false,
+                "defaultValue": null,
+                "format": {
+                  "kind": "currency",
+                  "currency": "EUR"
+                },
+                "formula": "IF({#676543cf-fa8e-462e-817c-17f27323c6d2} = \"Einnahme\", {#4e57bf37-e71c-4dd4-819e-9a6f83bf8c47}, 0 - {#4e57bf37-e71c-4dd4-819e-9a6f83bf8c47})"
+              },
+              {
+                "id": "5940263a-41b8-4359-8175-4a4a5e4aac6e",
+                "name": "Bezahlt mit",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": null,
+                "options": [
+                  {
+                    "id": "fa90b87c-9aed-4f3e-8a10-727de97f6dd7",
+                    "name": "Konto",
+                    "color": "blue",
+                    "active": true
+                  },
+                  {
+                    "id": "b708c462-98f1-4f5b-8548-0cb8c0551e27",
+                    "name": "Karte",
+                    "color": "purple",
+                    "active": true
+                  },
+                  {
+                    "id": "95b2194e-ce72-403d-8d90-0bd4c65bdc0d",
+                    "name": "Bar",
+                    "color": "gray",
+                    "active": true
+                  }
+                ]
+              },
+              {
+                "id": "8f0caf40-79a0-4adf-8063-4ac78be46a73",
+                "name": "Beleg",
+                "description": "",
+                "type": "file",
+                "required": false,
+                "defaultValue": null
+              }
+            ],
+            "views": [
+              {
+                "id": "b44d9067-f548-437e-8d6f-436a52ea60fa",
+                "name": "Alle Buchungen",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "4272e299-0016-47ae-89e6-551cbd8f9a65",
+                      "descending": true
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "4272e299-0016-47ae-89e6-551cbd8f9a65",
+                    "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26",
+                    "676543cf-fa8e-462e-817c-17f27323c6d2",
+                    "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47",
+                    "289db320-7d76-418a-865c-57be1a650f65",
+                    "5940263a-41b8-4359-8175-4a4a5e4aac6e"
+                  ],
+                  "widths": {},
+                  "summaries": {
+                    "289db320-7d76-418a-865c-57be1a650f65": "sum"
+                  }
+                }
+              },
+              {
+                "id": "2ebf281e-c012-41a4-8f66-4a4ef70dde9c",
+                "name": "Nach Monat",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "4272e299-0016-47ae-89e6-551cbd8f9a65",
+                      "descending": true
+                    }
+                  ],
+                  "group": {
+                    "fieldId": "4272e299-0016-47ae-89e6-551cbd8f9a65",
+                    "interval": "month",
+                    "descending": true
+                  },
+                  "fields": [
+                    "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26",
+                    "676543cf-fa8e-462e-817c-17f27323c6d2",
+                    "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47",
+                    "289db320-7d76-418a-865c-57be1a650f65"
+                  ],
+                  "widths": {},
+                  "summaries": {
+                    "289db320-7d76-418a-865c-57be1a650f65": "sum"
+                  }
+                }
+              },
+              {
+                "id": "adb4c60d-5f9f-430a-86ff-beb1f4b8b861",
+                "name": "Einnahmen und Ausgaben",
+                "presentation": "chart",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [],
+                  "group": {
+                    "fieldId": "4272e299-0016-47ae-89e6-551cbd8f9a65",
+                    "interval": "month"
+                  },
+                  "fields": null,
+                  "widths": {},
+                  "summaries": {},
+                  "chart": {
+                    "kind": "column",
+                    "value": {
+                      "summary": "sum",
+                      "fieldId": "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47"
+                    },
+                    "secondGroup": {
+                      "fieldId": "676543cf-fa8e-462e-817c-17f27323c6d2"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "1a35727a-f73b-46d6-8277-8a4db90ddb20",
+            "name": "Kategorien",
+            "description": "Wofür Geld ausgegeben oder eingenommen wird.",
+            "fields": [
+              {
+                "id": "85d2cb91-a783-4f5f-870f-b9d72a5139f1",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "288a46f0-e459-4707-873d-d46e09394a85",
+                "name": "Buchungen",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "f263d79d-f870-48ba-82c8-2d60ed007d73",
+                  "otherId": "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26"
+                }
+              },
+              {
+                "id": "bb942727-a7b9-4bbd-8aa9-88d2eded6160",
+                "name": "Anzahl",
+                "description": "",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "288a46f0-e459-4707-873d-d46e09394a85",
+                  "aggregation": "count",
+                  "fieldId": null
+                }
+              },
+              {
+                "id": "a07d9f6c-948c-4d06-8a4e-a21f638dee7b",
+                "name": "Saldo",
+                "description": "Summe aller Buchungen in dieser Kategorie.",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "288a46f0-e459-4707-873d-d46e09394a85",
+                  "aggregation": "sum",
+                  "fieldId": "289db320-7d76-418a-865c-57be1a650f65"
+                }
+              },
+              {
+                "id": "24033e3a-0856-49af-815a-18f8cd8dd248",
+                "name": "Gehört dazu",
+                "description": "Was du in dieser Kategorie einträgst.",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              }
+            ],
+            "views": [
+              {
+                "id": "e19f2f28-ec63-446b-8ee0-862ed98c9ced",
+                "name": "Alle Kategorien",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "85d2cb91-a783-4f5f-870f-b9d72a5139f1",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "bb942727-a7b9-4bbd-8aa9-88d2eded6160",
+                    "a07d9f6c-948c-4d06-8a4e-a21f638dee7b",
+                    "24033e3a-0856-49af-815a-18f8cd8dd248"
+                  ],
+                  "widths": {},
+                  "summaries": {
+                    "a07d9f6c-948c-4d06-8a4e-a21f638dee7b": "sum"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "diagram": [],
+        "rules": []
+      }
+    },
+    {
+      "id": "28e9ef12-6a90-40f0-8f7f-47d00446004a",
+      "kind": "base_entries",
+      "parentId": "87c8f2c2-db19-4dad-8ef0-59664e228565",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "f263d79d-f870-48ba-82c8-2d60ed007d73",
+        "count": 9,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "d6f6860e-0e0b-47b9-8dcb-fa18da619313",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Gehalt",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-11-02",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "15193de0-901f-4387-8425-b0d11c9912fb",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 2450,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "fa90b87c-9aed-4f3e-8a10-727de97f6dd7"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "3e0d489c-9c02-46d2-8bd6-34a1caff6710"
+            ]
+          }
+        },
+        {
+          "id": "aebac77f-aeb2-44e1-8df3-cc2f89b3dba0",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Miete",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-11-03",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 890,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "fa90b87c-9aed-4f3e-8a10-727de97f6dd7"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "f3f14364-bbfb-420e-81de-b7350f85632c"
+            ]
+          }
+        },
+        {
+          "id": "fbf2a877-e072-47cb-8612-e038bba6c29c",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Wocheneinkauf",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-11-07",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 74.35,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "b708c462-98f1-4f5b-8548-0cb8c0551e27"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "5f77bf18-01b2-44f8-88b9-81875f567baf"
+            ]
+          }
+        },
+        {
+          "id": "d050c63a-5054-4628-8ed1-68b55f76cefe",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Fahrkarte",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-11-10",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 49,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "fa90b87c-9aed-4f3e-8a10-727de97f6dd7"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "4a5528e3-fcbd-4bec-849d-19382ddce763"
+            ]
+          }
+        },
+        {
+          "id": "39536c7a-a11b-4474-851e-56e046441530",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Kino",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-11-21",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 23,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "95b2194e-ce72-403d-8d90-0bd4c65bdc0d"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "4c3bf454-504e-4461-86cd-38bab691439b"
+            ]
+          }
+        },
+        {
+          "id": "13c6e56e-eeaa-44dd-830e-43b59d8d0ec8",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Gehalt",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-12-01",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "15193de0-901f-4387-8425-b0d11c9912fb",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 2450,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "fa90b87c-9aed-4f3e-8a10-727de97f6dd7"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "3e0d489c-9c02-46d2-8bd6-34a1caff6710"
+            ]
+          }
+        },
+        {
+          "id": "03fa47f2-1ee9-4109-83a0-2aa5b6cc3702",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Miete",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-12-02",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 890,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "fa90b87c-9aed-4f3e-8a10-727de97f6dd7"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "f3f14364-bbfb-420e-81de-b7350f85632c"
+            ]
+          }
+        },
+        {
+          "id": "e4fe09a2-20f7-41f6-86fa-8382ec1bee6c",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Wocheneinkauf",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-12-05",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "4038041a-7597-4b0d-85e9-5578b0e3b08d",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 81.9,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "b708c462-98f1-4f5b-8548-0cb8c0551e27"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "5f77bf18-01b2-44f8-88b9-81875f567baf"
+            ]
+          }
+        },
+        {
+          "id": "b354bc53-ff52-4ee9-8298-dd41e8873a55",
+          "values": {
+            "ca593c60-b09b-4e20-8628-34c62c2deaac": "Flohmarkt",
+            "4272e299-0016-47ae-89e6-551cbd8f9a65": "2026-12-13",
+            "676543cf-fa8e-462e-817c-17f27323c6d2": "15193de0-901f-4387-8425-b0d11c9912fb",
+            "4e57bf37-e71c-4dd4-819e-9a6f83bf8c47": 65,
+            "5940263a-41b8-4359-8175-4a4a5e4aac6e": "95b2194e-ce72-403d-8d90-0bd4c65bdc0d"
+          },
+          "links": {
+            "ede7d2c3-32b2-4b23-8b1a-e9f49f5ced26": [
+              "3e0d489c-9c02-46d2-8bd6-34a1caff6710"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "498b33cd-0822-49f5-8352-2ab7764e433b",
+      "kind": "base_entries",
+      "parentId": "87c8f2c2-db19-4dad-8ef0-59664e228565",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "1a35727a-f73b-46d6-8277-8a4db90ddb20",
+        "count": 5,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "3e0d489c-9c02-46d2-8bd6-34a1caff6710",
+          "values": {
+            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Einkommen",
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Gehalt, Kindergeld, Verkäufe"
+          }
+        },
+        {
+          "id": "f3f14364-bbfb-420e-81de-b7350f85632c",
+          "values": {
+            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Wohnen",
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Miete, Strom, Versicherungen"
+          }
+        },
+        {
+          "id": "5f77bf18-01b2-44f8-88b9-81875f567baf",
+          "values": {
+            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Lebensmittel",
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Einkäufe und Getränke"
+          }
+        },
+        {
+          "id": "4a5528e3-fcbd-4bec-849d-19382ddce763",
+          "values": {
+            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Unterwegs",
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Fahrkarten, Tanken, Reparaturen"
+          }
+        },
+        {
+          "id": "4c3bf454-504e-4461-86cd-38bab691439b",
+          "values": {
+            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Freizeit",
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Kino, Sport, Ausflüge"
+          }
+        }
+      ]
+    }
+  ]
+}

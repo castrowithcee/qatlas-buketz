@@ -1,0 +1,1410 @@
+{
+  "id": "965f05e8-e21d-4431-821c-8b7f6cd62e57",
+  "kind": "teamspace",
+  "name": "Technik",
+  "description": "Systeme, Zugänge, Störungen",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "d260603c-feb7-4db3-8847-f463165120b7",
+      "kind": "teamspace",
+      "parentId": null,
+      "title": "Technik",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "server",
+          "color": "#9163d6",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Welche Systeme es gibt, wer Zugang hat und was bei einer Störung zu tun ist.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": null
+      }
+    },
+    {
+      "id": "6396b91b-115a-45fc-8e18-58ac011a8875",
+      "kind": "page",
+      "parentId": null,
+      "title": "Systeme",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "monitor",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Listet auf, womit wir arbeiten, wer sich darum kümmert und was ein Ausfall bedeutet."
+              }
+            ],
+            "attrs": {
+              "id": "b554d464543f"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "System"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wofür"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Verantwortlich"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wenn es ausfällt"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "ba2c23d53fbd"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "E-Mail und Kalender"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kontakt mit Kunden, Termine"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technik"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kritisch, sofort handeln"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b366dcdf42d1"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Buketz"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Aufgaben und Wissen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technik"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Am selben Tag beheben"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bf7513f18098"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Website"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Auftritt nach außen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Marketing"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Am selben Tag beheben"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b3b40126e6f1"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Drucker im Flur"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Drucken und Scannen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Büroleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kann warten"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b95437260467"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b4bc1d393256"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Die Zeilen sind Beispiele. Ergänzt für jedes wichtige System eine Unterseite mit Einrichtung, Anbieter und Kundennummer."
+              }
+            ],
+            "attrs": {
+              "id": "b9b5cfc23657"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "d09d0fb7-8249-4551-813c-d39fd46fe442",
+      "kind": "page",
+      "parentId": null,
+      "title": "Zugänge",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "key-round",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Regelt, wer Zugang zu welchem System bekommt und was beim Ausscheiden passiert."
+              }
+            ],
+            "attrs": {
+              "id": "b0877c156708"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bad87b8ad24c"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Neuer Zugang"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Die Teamleitung schreibt der Technik, wer welchen Zugang braucht."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bfc20e591734"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b90e016e8da3"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Die Technik richtet ihn mit so wenig Rechten wie nötig ein."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b98f7620166b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bd672485c343"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beim ersten Anmelden ein eigenes Passwort setzen und die Anmeldung in zwei Schritten einschalten."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b47d7d14be7d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4b7ebf6a522"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b2de7820c231"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bde03ddf40a0"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wenn jemand das Team verlässt"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alle Zugänge am letzten Arbeitstag gesperrt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4baa20044c3"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b01071eca65f"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gemeinsam genutzte Passwörter geändert"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b134e494e70a"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0ea741bbbe6"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Dateien und laufende Aufgaben übergeben"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba09be1fcc31"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bfdee22c3aa9"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Geräte und Schlüssel zurückbekommen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b5641a67fe45"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be25994c4c45"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "be0f7e73990e"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b72e008c47d0"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wer hat worauf Zugriff?"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "System"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Rolle"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zugriff"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b019ce38ac03"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Website"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Marketing"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Darf Texte und Bilder ändern"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bddb4a21f3f5"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Website"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alle anderen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kein Zugang nötig"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b88dcc26ed92"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bf5984ad9d28"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b4c4833288e3"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "danger",
+              "id": "bbc5f42a6f12"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Schreibt niemals Passwörter auf diese Seite. Dafür gibt es Passwortmanager."
+                  }
+                ],
+                "attrs": {
+                  "id": "b30a1283d35c"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bd194d76-225a-4571-81ab-6d33a8a19f68",
+      "kind": "page",
+      "parentId": null,
+      "title": "Störungen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "triangle-alert",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hilft, bei einem Ausfall ruhig und in der richtigen Reihenfolge vorzugehen."
+              }
+            ],
+            "attrs": {
+              "id": "bd63149689fd"
+            }
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eingrenzen:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Betrifft es eine Person oder alle? Seit wann?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b9f5785ad0cd"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0672853b464"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bescheid geben:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Den Betroffenen kurz schreiben, dass jemand daran arbeitet."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b7301d03f71b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b309b273057b"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beheben:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Was wurde zuletzt geändert? Das ist oft die Ursache."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b1f39500b6b9"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b08b030a8fc0"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entwarnung geben:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Erst selbst prüfen, dann allen Bescheid geben."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf48b2f80836"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b301e0dd90d3"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Aufschreiben:",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Hier eintragen, was geholfen hat."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b211346f0c40"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bd160b39d1e1"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b8fdd86bcb0d"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "ba54c995174e"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Bisherige Störungen"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was war los?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ursache"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was hat geholfen?"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bc23fc97f4ef"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Kein Internet im ganzen Büro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Der Router hing nach einem Update"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Router für eine Minute vom Strom getrennt"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b6bf6553af43"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b6f034974115"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bf3e531812d0"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b5948a838ad6"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wen rufen wir an?"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bei Problemen mit"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Anbieter"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Telefon"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kundennummer"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bf6f9b01025a"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Internet und Telefon"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b5b668b1a477"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "E-Mail"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b2d92e31f9aa"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "be7c18dd15e2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "82b3c99d-6f63-42ce-8fb9-508787fbb1a5",
+      "kind": "page",
+      "parentId": null,
+      "title": "Sicherungen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "hard-drive",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Zeigt, welche Daten gesichert werden und ob sie sich im Ernstfall zurückholen lassen."
+              }
+            ],
+            "attrs": {
+              "id": "bd0f41efbd57"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Daten"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wie oft"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wohin"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zuletzt zurückgeholt"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bb90abf5f386"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gemeinsame Dateien"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jede Nacht"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Externer Speicher"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: im März, erfolgreich"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b3ec86f21736"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Buketz"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jede Nacht"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Anderer Server"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b8dd77048ab4"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Buchhaltung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jede Woche"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Verschlüsselte Festplatte im Tresor"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b9173088f690"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b8bc437aa7b1"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "tip",
+              "id": "b2366e6c6c84"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Bewährt hat sich: drei Kopien, auf zwei verschiedenen Geräten, eine davon an einem anderen Ort."
+                  }
+                ],
+                "attrs": {
+                  "id": "b70042b2ff5d"
+                }
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b8ee9f395df5"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Einmal im Quartal prüfen"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eine Datei aus der Sicherung zurückholen und öffnen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b042f0930756"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b924311c56eb"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Prüfen, ob neue Systeme mitgesichert werden"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba82c3e473f3"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bf4380d45eda"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ergebnis in die Tabelle eintragen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b70075bb12c6"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0512928e739"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b87c18b48004"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -107,6 +107,7 @@ export {
   type SummarizeBaseEntriesResult,
 } from "./entry-query";
 export * from "./entry-trash";
+export * from "./examples";
 export {
   changeBaseField,
   createBaseField,

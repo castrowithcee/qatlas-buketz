@@ -40,6 +40,10 @@ const templateShape = {
   }),
   name: z.string(),
   description: z.string(),
+  builtIn: z.boolean().meta({
+    description:
+      "Whether it comes with the app. Then it is used like any other, but nobody can change, replace or delete it, and its id is another one in each workspace.",
+  }),
   parts: z.int().meta({ description: "How many pages and boards it holds." }),
   tasks: z.int().meta({ description: "How many tasks it holds." }),
   tables: z.int().meta({ description: "How many tables of a base it holds." }),
@@ -74,14 +78,18 @@ const templateShape = {
       }),
     })
     .nullable()
-    .meta({ description: "null when the account is gone." }),
+    .meta({
+      description: "null when the account is gone, and when builtIn is true.",
+    }),
   createdByAgent: z
     .boolean()
     .meta({ description: "Whether an API token saved it for the account." }),
-  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
-  savedAt: z.string().meta({
+  createdAt: z.string().nullable().meta({
+    description: "ISO 8601 in UTC, null when builtIn is true.",
+  }),
+  savedAt: z.string().nullable().meta({
     description:
-      "When its content was taken from the original, ISO 8601 in UTC.",
+      "When its content was taken from the original, ISO 8601 in UTC, null when builtIn is true.",
   }),
   version: z.int().meta({
     description:
@@ -102,6 +110,7 @@ export const TEMPLATE_CORE_FIELDS = [
   "kind",
   "name",
   "description",
+  "builtIn",
   "version",
 ] as const;
 const partSchema = z.object({
@@ -387,7 +396,7 @@ export const templateUseStateSchema = z.object({
 const READERS =
   "For every member of the workspace who is no guest, for others there is no template. A token needs access to all projects and teamspaces of the workspace, for a template of a project only to all projects, for one of a teamspace only to all teamspaces, for one of a base only to all bases. When the template has a file from another place, a token also needs access to all places of that kind.";
 const CHANGERS =
-  "For whoever saved it, and for who may administer the settings of the workspace with two-factor authentication. A token needs the level manage for projects and for knowledge, for a template of a project or teamspace only the one of the two, for one of a base only the one for bases.";
+  "For whoever saved it, and for who may administer the settings of the workspace with two-factor authentication. A token needs the level manage for projects and for knowledge, for a template of a project or teamspace only the one of the two, for one of a base only the one for bases. 403 for one that comes with the app.";
 const SAVERS =
   "Needs the permission to manage the place of the original, in a personal area only its owner has it. A token needs the level manage for projects and for knowledge, for a project or teamspace only the one of the two, for a base only the one for bases.";
 const HOLDS = `It holds title, labels, values of custom fields but people and dates, symbol, content and copies of the files, as far as the account sees them. Mentions, comments, versions, history, shares, protection and checks stay out. References between the pages lead to the new pages later, all others stay as they are and grant nothing, and one to something that the account does not see becomes a text without a name. 409 for more than ${COPY_MAX_PAGES} pages, and for more than ${COPY_MAX_FILES} files or ${COPY_MAX_BYTES} bytes together. Its files count to the storage of the workspace. 503 when there is no time to read the pages, when the storage fails or something changes meanwhile, and then nothing was saved.`;
@@ -401,7 +410,7 @@ export const templatesEndpoints: Endpoint[] = [
     method: "GET",
     path: TEMPLATES,
     summary: "The templates of a workspace",
-    description: `By name. ${READERS} A guest gets an empty list.`,
+    description: `By name, those that somebody has saved and those that come with the app, but for the ones that the workspace has switched off. ${READERS} A guest gets an empty list.`,
     params: workspaceParamsSchema,
     query: templateListQuerySchema,
     responses: {

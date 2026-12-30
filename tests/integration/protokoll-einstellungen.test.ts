@@ -8,6 +8,8 @@ import {
   setSymbolImage,
   type SymbolTarget,
 } from "@/lib/symbols";
+import { BUILT_INS } from "@/lib/templates/built-in";
+import { switchBuiltIn } from "@/lib/templates/built-in/lookup";
 import { chooseWorkspaceBotProtection } from "@/lib/workspaces/bot-protection";
 import { changeWorkspaceHistory } from "@/lib/workspaces/history-days";
 import { renameWorkspace } from "@/lib/workspaces/rename";
@@ -120,6 +122,12 @@ describe("the workspace", () => {
         }),
       { historyDays: 365 },
       { historyDays: null },
+    ],
+    [
+      "built-in templates",
+      () => switchBuiltIn(owner, ws.own, { ...BUILT_INS[0]!, isOn: false }),
+      { builtInTemplatesOff: [] },
+      { builtInTemplatesOff: [BUILT_INS[0]!.id] },
     ],
     ...(
       [

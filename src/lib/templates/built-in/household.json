@@ -1,0 +1,1237 @@
+{
+  "id": "44fcceda-6b0b-4a84-8cf0-19ccf3b9c729",
+  "kind": "teamspace",
+  "name": "Zuhause",
+  "description": "Haushalt, Verträge, Rezepte",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "47b1b477-87cd-4723-8a75-fad2d6a75556",
+      "kind": "teamspace",
+      "parentId": null,
+      "title": "Zuhause",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "house",
+          "color": "#c99a12",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Alles rund um den Haushalt: Verträge, Aufgaben im Haushalt und Lieblingsrezepte.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": null
+      }
+    },
+    {
+      "id": "dd66dde3-33cf-4f66-8731-4530b2f77c61",
+      "kind": "page",
+      "parentId": null,
+      "title": "Verträge",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "file-text",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Zeigt, welche Verträge laufen, was sie kosten und bis wann man kündigen kann."
+              }
+            ],
+            "attrs": {
+              "id": "b6d29082bc72"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vertrag"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Anbieter"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kosten im Monat"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kündigen bis"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b17ab2d48af7"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Strom"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "68 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ein Monat vor Ende"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b854109eb8e3"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Internet"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "35 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jederzeit, Frist ein Monat"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b42068d5c1e7"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Haftpflichtversicherung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "6 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Drei Monate vor Ende"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bcc8d86988e6"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    }
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bb5d56572ae7"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b83eebb8baa8"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Verträge als PDF legst du am besten unter „Dateien“ in diesem Teamspace ab."
+              }
+            ],
+            "attrs": {
+              "id": "b4c3f677bbd6"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "tip",
+              "id": "bb09e836aa43"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Schau einmal im Jahr über die Liste. Oft findet sich ein Vertrag, den niemand mehr braucht."
+                  }
+                ],
+                "attrs": {
+                  "id": "b25f2bf21468"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "753bf014-ca02-4d3c-8084-df1f59746ea4",
+      "kind": "page",
+      "parentId": null,
+      "title": "Haushalt",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "brush-cleaning",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Verteilt, was regelmäßig zu tun ist, damit nicht alles an einer Person hängt."
+              }
+            ],
+            "attrs": {
+              "id": "bb2fb5add5ca"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bcfaaaaff908"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Jede Woche"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bad putzen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bccc3d9439ec"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bfe7d307497c"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Staub saugen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bda8cda60c76"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bb09a0e49898"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Einkaufen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bddc44e86e43"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b8f916ce9ae4"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Müll rausbringen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bec841c7e769"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bdad5b18490d"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bb141f4fd47b"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bbe6ebd5902d"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Jeden Monat"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kühlschrank auswischen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4231169ec03"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bc55f35e11df"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bettwäsche waschen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bfe349fdf53c"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bdf8c998c5ca"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Pflanzen düngen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b00d51d91217"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b27809c8f455"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b2ab6eca4b0a"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b05af42053d5"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Einmal im Jahr"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Rauchmelder testen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be9e4af40a5c"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bf931201f1fb"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Heizkörper entlüften"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba9565582c76"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b03d3b59b27f"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Hausapotheke durchsehen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb84bddd264a"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0cc06724496"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bdab66993858"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b63001264fe6"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wer macht was?"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Aufgabe"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Diese Woche"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nächste Woche"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be6c004b4f15"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Kochen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b13289d7bdb0"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Einkaufen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b0c912450bac"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b517a0578349"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b1dea554d393"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wichtige Nummern"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wofür"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Telefon"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b80004230897"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Hausverwaltung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b00cde6ddaac"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Hausarzt"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b36d1d57e411"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Notruf"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "112"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbc2f0f9697b"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bdd13f8094a5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "92e4e987-e282-4f6e-830c-ea2aa5ea0ac4",
+      "kind": "page",
+      "parentId": null,
+      "title": "Rezepte",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "utensils",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sammelt Gerichte, die allen schmecken, damit die Frage „Was kochen wir heute?“ leichter wird."
+              }
+            ],
+            "attrs": {
+              "id": "bb35440ef4d6"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gericht"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Dauer"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gut für"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b0eb77b3a6bb"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "96c00bb7-8190-4d0d-82bb-f2702a34aac4"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "30 Minuten"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kinder und schnelle Abende"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b6e238b67130"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b171fdd4193e"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b73918a725e7"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Für jedes Rezept gibt es eine Unterseite. Kopiere dafür am einfachsten eine vorhandene."
+              }
+            ],
+            "attrs": {
+              "id": "b58f8e44b82a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "96c00bb7-8190-4d0d-82bb-f2702a34aac4",
+      "kind": "page",
+      "parentId": "92e4e987-e282-4f6e-830c-ea2aa5ea0ac4",
+      "title": "Pfannkuchen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "cooking-pot",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Schnelles Grundrezept, süß oder herzhaft, für etwa acht Stück."
+              }
+            ],
+            "attrs": {
+              "id": "bda5787c3472"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bd0c970ed01b"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Zutaten"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "250 g Mehl"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b0c55b1c8769"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b05f02fd56a7"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "500 ml Milch"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb5ae47024b6"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b1cdec2508aa"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "3 Eier"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "baf0d0614f8e"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b11ba968c37a"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1 Prise Salz"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd8ba0271a4e"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bff8f25c174d"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Butter oder Öl zum Braten"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4e63510774b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b752626431d0"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b04e78e05f93"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "ba6140b30d31"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Zubereitung"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Mehl und Salz mischen, die Milch nach und nach einrühren, bis keine Klümpchen mehr da sind."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd22fd48f603"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b7ff87b6f9c7"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eier unterrühren und den Teig 15 Minuten ruhen lassen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba594c983f8a"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b80c3ec47ea8"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Etwas Butter in der Pfanne bei mittlerer Hitze schmelzen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb482da1fb73"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be5ba1abce53"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eine Kelle Teig hineingeben und von jeder Seite etwa zwei Minuten goldbraun braten."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b3fb289bc2e5"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b53f7e71795b"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b0e54d10cb32"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Dazu passt:",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " Apfelmus, Zimt und Zucker oder Käse und Schinken."
+              }
+            ],
+            "attrs": {
+              "id": "b83283519ebb"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

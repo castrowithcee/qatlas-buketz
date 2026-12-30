@@ -1,0 +1,426 @@
+{
+  "id": "ad6a1bdd-fca6-4682-8b42-cf72d8d88b27",
+  "kind": "page",
+  "name": "Besprechung",
+  "description": "Teilnehmer, Themen, Entscheidungen, nächste Schritte",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "552a9948-c0cb-48e1-8af3-5fbc10566642",
+      "kind": "page",
+      "parentId": null,
+      "title": "Besprechung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "users",
+          "color": "#4a7fe0",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hält fest, was besprochen und entschieden wurde und wer was bis wann übernimmt."
+              }
+            ],
+            "attrs": {
+              "id": "b7fe4218a22d"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Datum"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Teilnehmer"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Protokoll"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be648f1fae29"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b5dda2578a6f"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b6b3334fe017"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b37af0b856ed"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Themen"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "b2d981723eb0"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b16effcbe0ae"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bdce728df230"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b7c79211fffe"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Entscheidungen"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "b70fab93584d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b9b42e0b5631"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b0274c259161"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "baa762802d81"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Nächste Schritte"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "b6ddc287a92d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b58b752d547b"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bb2725639e9b"
+            }
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel für ein ausgefülltes Protokoll"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Themen",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ],
+                    "attrs": {
+                      "id": "beebb8e4d6e0"
+                    }
+                  },
+                  {
+                    "type": "orderedList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Öffnungszeiten im Sommer: Freitags kommen ab 16 Uhr kaum noch Anfragen."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "b44ed8becbed"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "b500f0bd70bf"
+                        }
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Neuer Drucker: Der alte fällt jede Woche aus, die Reparatur lohnt sich nicht mehr."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "b222d864beb7"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "bf2da423af48"
+                        }
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b6401fc4ca4e"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entscheidungen",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb9137610e16"
+                    }
+                  },
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Von Juni bis August schließen wir freitags um 15 Uhr."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bea5b4306c8d"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "b09b6ec04962"
+                        }
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Wir kaufen einen neuen Drucker für höchstens 400 Euro."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bd98ce94d5b7"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "becb8db282bd"
+                        }
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b663302bd728"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nächste Schritte",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b7d19a251302"
+                    }
+                  },
+                  {
+                    "type": "taskList",
+                    "content": [
+                      {
+                        "type": "taskItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Neue Öffnungszeiten auf der Website eintragen (Empfang, bis Ende der Woche)"
+                              }
+                            ],
+                            "attrs": {
+                              "id": "b36b1e586349"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "b8adca5af1a3"
+                        }
+                      },
+                      {
+                        "type": "taskItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Drei Drucker vergleichen und einen vorschlagen (Einkauf, bis zur nächsten Besprechung)"
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bbad3933e013"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "be1f8f955f89"
+                        }
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4a2278361af"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "b50d4f67c389"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

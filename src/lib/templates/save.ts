@@ -6,7 +6,6 @@ import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { areCurrent, type FileCopy } from "@/lib/files";
 import { ConversionError } from "@/lib/pages/collab";
-import type { AdministrationDenied } from "@/lib/permissions";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { gatherBoards, gatherPages, type GatherRefusal } from "./gather";
 import { gatherBase } from "./gather-base";
@@ -34,6 +33,7 @@ import {
   checkSource,
   lockTemplate,
   UUID,
+  type ChangeDenied,
   type SourceAccess,
   type TemplateSource,
 } from "./shared";
@@ -319,7 +319,7 @@ export async function saveTemplate(
 }
 
 export type ReplaceRefusal =
-  | { status: AdministrationDenied }
+  | ChangeDenied
   /** The original is gone, or the actor does not see it. */
   | { status: "source_gone" }
   | Exclude<SaveRefusal, { status: "not_found" }>;

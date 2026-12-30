@@ -1,0 +1,1266 @@
+{
+  "id": "b4657695-f7b1-49ce-80ca-224a91df37d4",
+  "kind": "project",
+  "name": "Kampagne",
+  "description": "Idee, Inhalte, Freigabe, Auswertung",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "0804debd-cbce-42bd-8afe-22016480aece",
+      "kind": "project",
+      "parentId": null,
+      "title": "Kampagne",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "megaphone",
+          "color": "#dd7a2b",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Von der Idee bis zur Auswertung einer Kampagne. Legt zuerst Ziel und Zielgruppe auf der Seite :ref[Konzept]{page=\"942cf2fa-5722-4d04-8dbf-bd83e93bf6e4\"} fest.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": {
+          "color": "orange",
+          "webLinks": [],
+          "sharing": "editors",
+          "historyAccess": "editors",
+          "hidesShortIds": false,
+          "instructions": "",
+          "sections": [
+            {
+              "id": "86d27452-e9db-40d0-8039-10c2bb6c40dc",
+              "name": "Idee"
+            },
+            {
+              "id": "4e4d0c8c-1e28-4ab4-883c-6f68fabf42e6",
+              "name": "Inhalte"
+            },
+            {
+              "id": "88d9024c-3698-4ec0-838d-d1d5a720defd",
+              "name": "Freigabe"
+            },
+            {
+              "id": "5b3702fd-0058-47b8-89b3-057da2463758",
+              "name": "Laufzeit"
+            },
+            {
+              "id": "b99e9cb8-19f6-4cff-8b9c-4a80ffb21997",
+              "name": "Auswertung"
+            }
+          ],
+          "bindings": [],
+          "values": [],
+          "views": [
+            {
+              "name": "Board",
+              "presentation": "board",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Kalender",
+              "presentation": "calendar",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Zeitplan",
+              "presentation": "gantt",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Meilensteine",
+              "presentation": "list",
+              "options": {
+                "group": "keine",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {
+                  "meilenstein": ["ja"],
+                  "zeige": ["erledigt"]
+                },
+                "fields": null
+              }
+            }
+          ],
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "3b2d5096-87f6-46fa-8e5a-a49a8bbe8624",
+      "kind": "task",
+      "parentId": null,
+      "title": "Ziel und Zielgruppe festlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "86d27452-e9db-40d0-8039-10c2bb6c40dc",
+        "blockedBy": [],
+        "files": [],
+        "created": 1,
+        "symbol": null
+      },
+      "content": "Haltet auf der Seite :ref[Konzept]{page=\"942cf2fa-5722-4d04-8dbf-bd83e93bf6e4\"} fest, wen ihr erreichen wollt und woran ihr den Erfolg messt."
+    },
+    {
+      "id": "16670dfa-5dcb-48f3-80fa-89a9f15f6425",
+      "kind": "task",
+      "parentId": null,
+      "title": "Kernbotschaft formulieren",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "86d27452-e9db-40d0-8039-10c2bb6c40dc",
+        "blockedBy": ["3b2d5096-87f6-46fa-8e5a-a49a8bbe8624"],
+        "files": [],
+        "created": 2,
+        "symbol": null
+      },
+      "content": "Ein Satz, den sich die Zielgruppe merken soll."
+    },
+    {
+      "id": "6077cc88-a105-4733-84cb-eae0204b01c6",
+      "kind": "task",
+      "parentId": null,
+      "title": "Budget und Kanäle festlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "86d27452-e9db-40d0-8039-10c2bb6c40dc",
+        "blockedBy": ["3b2d5096-87f6-46fa-8e5a-a49a8bbe8624"],
+        "files": [],
+        "created": 3,
+        "symbol": null
+      },
+      "content": "Wo erreicht ihr die Zielgruppe, und wie viel darf es kosten? Wenige Kanäle gut zu bespielen bringt meist mehr als viele nebenbei."
+    },
+    {
+      "id": "72954951-1aeb-4598-83f7-6fffcf074d63",
+      "kind": "task",
+      "parentId": null,
+      "title": "Redaktionsplan aufstellen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "4e4d0c8c-1e28-4ab4-883c-6f68fabf42e6",
+        "blockedBy": ["6077cc88-a105-4733-84cb-eae0204b01c6"],
+        "files": [],
+        "created": 4,
+        "symbol": null
+      },
+      "content": "Tragt auf der Seite :ref[Redaktionsplan]{page=\"51fd2647-790a-4d4f-8f8e-fdac36afed92\"} ein, was wann wo erscheint."
+    },
+    {
+      "id": "279545e2-69f2-4a73-8352-5902e8eca1bd",
+      "kind": "task",
+      "parentId": null,
+      "title": "Inhalte erstellen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "4e4d0c8c-1e28-4ab4-883c-6f68fabf42e6",
+        "blockedBy": [
+          "72954951-1aeb-4598-83f7-6fffcf074d63",
+          "16670dfa-5dcb-48f3-80fa-89a9f15f6425"
+        ],
+        "files": [],
+        "created": 5,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "1e92f1e3-ddca-4027-86be-d20d9532fb56",
+      "kind": "task",
+      "parentId": "279545e2-69f2-4a73-8352-5902e8eca1bd",
+      "title": "Texte schreiben",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 6,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "fa2ccc5a-cf7e-490b-8786-922e852eefc6",
+      "kind": "task",
+      "parentId": "279545e2-69f2-4a73-8352-5902e8eca1bd",
+      "title": "Bilder und Grafiken gestalten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 7,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "3f3d164a-596a-43ed-8659-90d2232c87f2",
+      "kind": "task",
+      "parentId": "279545e2-69f2-4a73-8352-5902e8eca1bd",
+      "title": "Zielseite auf der Website anlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 8,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "685b2484-95f3-4ca9-892d-20549543be38",
+      "kind": "task",
+      "parentId": null,
+      "title": "Bildrechte prüfen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "4e4d0c8c-1e28-4ab4-883c-6f68fabf42e6",
+        "blockedBy": [],
+        "files": [],
+        "created": 9,
+        "symbol": null
+      },
+      "content": "Für jedes Bild klären: Dürfen wir es verwenden, und müssen wir jemanden nennen? Sind Personen zu sehen, brauchen wir ihre Zustimmung."
+    },
+    {
+      "id": "798ea919-01c7-47af-8642-e0c1e3b58cee",
+      "kind": "task",
+      "parentId": null,
+      "title": "Freigabe einholen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": true,
+        "fields": [],
+        "section": "88d9024c-3698-4ec0-838d-d1d5a720defd",
+        "blockedBy": [
+          "279545e2-69f2-4a73-8352-5902e8eca1bd",
+          "685b2484-95f3-4ca9-892d-20549543be38"
+        ],
+        "files": [],
+        "created": 10,
+        "symbol": null
+      },
+      "content": "Wer freigibt, steht auf der Seite :ref[Konzept]{page=\"942cf2fa-5722-4d04-8dbf-bd83e93bf6e4\"}. Plant mindestens zwei Arbeitstage für Änderungen ein."
+    },
+    {
+      "id": "520735e5-e4f4-40e5-8cbb-3d3e2bd2bfd5",
+      "kind": "task",
+      "parentId": null,
+      "title": "Links und Auswertung testen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "88d9024c-3698-4ec0-838d-d1d5a720defd",
+        "blockedBy": ["279545e2-69f2-4a73-8352-5902e8eca1bd"],
+        "files": [],
+        "created": 11,
+        "symbol": null
+      },
+      "content": "Jeden Link einmal am Rechner und einmal auf dem Handy öffnen. Prüfen, ob Besuche und Anfragen gezählt werden."
+    },
+    {
+      "id": "cf07371f-f54e-44f7-87a8-9fe8d2be53ee",
+      "kind": "task",
+      "parentId": null,
+      "title": "Kampagne starten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": true,
+        "fields": [],
+        "section": "5b3702fd-0058-47b8-89b3-057da2463758",
+        "blockedBy": [
+          "798ea919-01c7-47af-8642-e0c1e3b58cee",
+          "520735e5-e4f4-40e5-8cbb-3d3e2bd2bfd5"
+        ],
+        "files": [],
+        "created": 12,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "34e2f689-ce14-4b0f-8321-7a5bd7bef306",
+      "kind": "task",
+      "parentId": null,
+      "title": "Rückmeldungen beantworten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "5b3702fd-0058-47b8-89b3-057da2463758",
+        "blockedBy": ["cf07371f-f54e-44f7-87a8-9fe8d2be53ee"],
+        "files": [],
+        "created": 13,
+        "symbol": null
+      },
+      "content": "Während der Laufzeit jeden Arbeitstag Kommentare und Anfragen durchsehen."
+    },
+    {
+      "id": "3e80cff2-f2aa-42e8-8eac-36911f266158",
+      "kind": "task",
+      "parentId": null,
+      "title": "Zwischenstand prüfen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "5b3702fd-0058-47b8-89b3-057da2463758",
+        "blockedBy": ["cf07371f-f54e-44f7-87a8-9fe8d2be53ee"],
+        "files": [],
+        "created": 14,
+        "symbol": null
+      },
+      "content": "Nach einer Woche: Was läuft gut, was nicht? Budget bei Bedarf umverteilen."
+    },
+    {
+      "id": "957ddb98-c8e2-447a-899c-8fefd276bcc3",
+      "kind": "task",
+      "parentId": null,
+      "title": "Ergebnisse auswerten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "b99e9cb8-19f6-4cff-8b9c-4a80ffb21997",
+        "blockedBy": ["cf07371f-f54e-44f7-87a8-9fe8d2be53ee"],
+        "files": [],
+        "created": 15,
+        "symbol": null
+      },
+      "content": "Zahlen und Erkenntnisse auf der Seite :ref[Auswertung]{page=\"74515992-efb0-4b43-8231-f395416f9ec4\"} festhalten."
+    },
+    {
+      "id": "942cf2fa-5722-4d04-8dbf-bd83e93bf6e4",
+      "kind": "page",
+      "parentId": null,
+      "title": "Konzept",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "target",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hält auf einer Seite fest, was die Kampagne erreichen soll, damit alle in dieselbe Richtung arbeiten."
+              }
+            ],
+            "attrs": {
+              "id": "b2a970d19745"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Frage"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b4a1aa2ef5de"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was wollen wir erreichen?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "50 Anmeldungen für den Kurs im Herbst"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b9f06411c951"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wen sprechen wir an?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Berufstätige zwischen 30 und 50, die wenig Zeit haben"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be49a42a037f"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was sollen sie sich merken?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "„In sechs Abenden zum sicheren Auftritt“"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b9e2ed3e3180"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was sollen sie tun?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Sich auf der Website anmelden"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bd828f56ca5c"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wo erreichen wir sie?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Newsletter, Aushang bei Partnern, soziale Medien"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bd58a1975143"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was darf es kosten?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1.500 Euro"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b35a29d28f06"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer gibt frei?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Leitung Marketing"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b32b866793e5"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "be86175f27b8"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ersetzt die Beispiele in der rechten Spalte durch eure Antworten."
+              }
+            ],
+            "attrs": {
+              "id": "b0ea0653b9c6"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "tip",
+              "id": "be4f34ba58c8"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Ein Ziel mit einer Zahl und einem Datum lässt sich am Ende auswerten. „Bekannter werden“ lässt sich schwer prüfen."
+                  }
+                ],
+                "attrs": {
+                  "id": "b5caf46befe2"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "51fd2647-790a-4d4f-8f8e-fdac36afed92",
+      "kind": "page",
+      "parentId": null,
+      "title": "Redaktionsplan",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "calendar-clock",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Zeigt, welcher Inhalt wann auf welchem Kanal erscheint."
+              }
+            ],
+            "attrs": {
+              "id": "b5787e61fc85"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Woche"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kanal"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Inhalt"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zuständig"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Stand"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b799c9545637"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Newsletter"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ankündigung mit Frühbucherpreis"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Redaktion"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "In Arbeit"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b9ea9547c8e1"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Soziale Medien"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kurzes Video mit der Kursleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gestaltung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Idee"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b4b0bb1448be"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "2"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Website"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Häufige Fragen zum Kurs"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Redaktion"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Idee"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b66d67f2a5a8"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "3"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Newsletter"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erinnerung, noch freie Plätze"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Redaktion"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Idee"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b7d2ae989ba4"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b251653791f1"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Die Zeilen sind Beispiele. Tragt hier eure eigenen Inhalte ein."
+              }
+            ],
+            "attrs": {
+              "id": "b5ccf3ff4eb8"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "74515992-efb0-4b43-8231-f395416f9ec4",
+      "kind": "page",
+      "parentId": null,
+      "title": "Auswertung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "chart-column",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Vergleicht das Ergebnis mit dem Ziel und hält fest, was beim nächsten Mal anders laufen soll."
+              }
+            ],
+            "attrs": {
+              "id": "b57709f8be3f"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kennzahl"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ziel"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ergebnis"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b3fbf9ca9627"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Anmeldungen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "50"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bb2b3ada2df3"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Besuche der Zielseite"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "2.000"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b40fb9459ca6"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Kosten"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1.500 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "baf956431b89"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bbfd03b274ce"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "ba3e4157fbe4"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Was hat gut funktioniert?"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "b00d22908146"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b8037303f67d"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b732391ceeda"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b964d10c285a"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Was machen wir beim nächsten Mal anders?"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "ba74a2e043de"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bdc9f22a19ee"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b42f910832a0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

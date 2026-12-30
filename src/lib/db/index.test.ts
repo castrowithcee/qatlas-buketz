@@ -212,6 +212,20 @@ describe("withActingAccount", () => {
       "END-TWO",
       "COMMIT",
     ]);
+    // One inside another does not end before it.
+    await db.withSharedTransaction(actor, async () => {
+      await db.withSharedTransaction(actor, () => operation("ONE"));
+      await operation("TWO");
+    });
+    expect(work()).toEqual([
+      "BEGIN",
+      "SELECT",
+      "ONE",
+      "TWO",
+      "END-ONE",
+      "END-TWO",
+      "COMMIT",
+    ]);
   });
 
   it("rolls the joined work back with the shared transaction", async () => {

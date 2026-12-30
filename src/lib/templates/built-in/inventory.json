@@ -1,0 +1,525 @@
+{
+  "id": "47e73111-134c-4364-802f-df1750ccfa28",
+  "kind": "base",
+  "name": "Inventar",
+  "description": "Gegenstände, Orte, Bestand",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "60ff2122-cd39-484e-8e29-10e95908bfe6",
+      "kind": "base",
+      "parentId": null,
+      "title": "Inventar",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "package",
+          "color": "#dd7a2b",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Was da ist, wo es liegt und was nachbestellt werden muss. Die Einträge sind erfunden und zeigen, wie es gedacht ist.",
+        "timeZone": null,
+        "tables": [
+          {
+            "id": "6c0a4568-33b1-4edf-8487-f7ee87472c97",
+            "name": "Gegenstände",
+            "description": "Eine Zeile je Gegenstand oder Artikel.",
+            "fields": [
+              {
+                "id": "53cc46df-71c2-4527-805f-2f6c24ef18eb",
+                "name": "Bezeichnung",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "d6c50788-3330-4ab6-8dce-ea48d2927915",
+                "name": "Kategorie",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": null,
+                "options": [
+                  {
+                    "id": "5f637074-09e3-49cf-83fe-f2282efd5a46",
+                    "name": "Technik",
+                    "color": "blue",
+                    "active": true
+                  },
+                  {
+                    "id": "6b6c69cb-5b69-493d-81b1-ae9b28bc20c1",
+                    "name": "Möbel",
+                    "color": "orange",
+                    "active": true
+                  },
+                  {
+                    "id": "fa0555f7-55e7-46bb-875d-3441bcb6e4f9",
+                    "name": "Werkzeug",
+                    "color": "teal",
+                    "active": true
+                  },
+                  {
+                    "id": "2487fe0e-4396-4b69-80d4-741d6818dbea",
+                    "name": "Material",
+                    "color": "yellow",
+                    "active": true
+                  }
+                ]
+              },
+              {
+                "id": "8759f6f3-d2f3-41b9-82f4-d366abd4c730",
+                "name": "Ort",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": false,
+                  "tableId": "df135d3a-df5d-47fb-8797-0465736a4437",
+                  "otherId": "1c4798f5-6f79-48cc-8faf-f222aca13c50"
+                }
+              },
+              {
+                "id": "00cda211-0d82-4efd-8731-5919283c627f",
+                "name": "Bestand",
+                "description": "",
+                "type": "number",
+                "required": false,
+                "defaultValue": 1,
+                "format": {
+                  "kind": "plain"
+                }
+              },
+              {
+                "id": "28979bc4-f549-474c-8c23-4aa5c80e9422",
+                "name": "Mindestbestand",
+                "description": "Sinkt der Bestand darunter, erscheint der Gegenstand in der Ansicht „Nachbestellen“.",
+                "type": "number",
+                "required": false,
+                "defaultValue": null,
+                "format": {
+                  "kind": "plain"
+                }
+              },
+              {
+                "id": "ad8b04df-23f9-4a37-88a0-a633c79121a7",
+                "name": "Einzelpreis",
+                "description": "",
+                "type": "number",
+                "required": false,
+                "defaultValue": null,
+                "format": {
+                  "kind": "currency",
+                  "currency": "EUR"
+                }
+              },
+              {
+                "id": "4af9f45b-7b00-4c91-87ad-bd2f36d3d9d6",
+                "name": "Wert",
+                "description": "Bestand mal Einzelpreis.",
+                "type": "formula",
+                "required": false,
+                "defaultValue": null,
+                "format": {
+                  "kind": "currency",
+                  "currency": "EUR"
+                },
+                "formula": "{#00cda211-0d82-4efd-8731-5919283c627f} * {#ad8b04df-23f9-4a37-88a0-a633c79121a7}"
+              },
+              {
+                "id": "31b0b220-3207-4384-874c-991b8c27ca7e",
+                "name": "Hinweis",
+                "description": "Vergleicht den Bestand mit dem Mindestbestand.",
+                "type": "formula",
+                "required": false,
+                "defaultValue": null,
+                "formula": "IF({#00cda211-0d82-4efd-8731-5919283c627f} < {#28979bc4-f549-474c-8c23-4aa5c80e9422}, \"Nachbestellen\", \"Genug da\")"
+              },
+              {
+                "id": "7b61e6e3-c764-47dc-8f0a-ac7f08a45d45",
+                "name": "Gekauft am",
+                "description": "",
+                "type": "date",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "7edefee1-327e-43cb-8a65-0aa99668eb4d",
+                "name": "Foto",
+                "description": "",
+                "type": "file",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "c051dff2-05f3-46ea-81d2-3f2030f29c05",
+                "name": "Notiz",
+                "description": "",
+                "type": "long_text",
+                "required": false,
+                "defaultValue": null
+              }
+            ],
+            "views": [
+              {
+                "id": "03673987-ad43-4c75-8a46-8e9a0a64a913",
+                "name": "Alles",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "53cc46df-71c2-4527-805f-2f6c24ef18eb",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "d6c50788-3330-4ab6-8dce-ea48d2927915",
+                    "8759f6f3-d2f3-41b9-82f4-d366abd4c730",
+                    "00cda211-0d82-4efd-8731-5919283c627f",
+                    "28979bc4-f549-474c-8c23-4aa5c80e9422",
+                    "31b0b220-3207-4384-874c-991b8c27ca7e",
+                    "ad8b04df-23f9-4a37-88a0-a633c79121a7",
+                    "4af9f45b-7b00-4c91-87ad-bd2f36d3d9d6"
+                  ],
+                  "widths": {},
+                  "summaries": {
+                    "4af9f45b-7b00-4c91-87ad-bd2f36d3d9d6": "sum"
+                  }
+                }
+              },
+              {
+                "id": "04d80385-1321-457b-8310-9f50410a16df",
+                "name": "Nachbestellen",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": [
+                      {
+                        "fieldId": "31b0b220-3207-4384-874c-991b8c27ca7e",
+                        "comparison": "eq",
+                        "values": ["Nachbestellen"]
+                      }
+                    ]
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "53cc46df-71c2-4527-805f-2f6c24ef18eb",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": [
+                    "d6c50788-3330-4ab6-8dce-ea48d2927915",
+                    "8759f6f3-d2f3-41b9-82f4-d366abd4c730",
+                    "00cda211-0d82-4efd-8731-5919283c627f",
+                    "28979bc4-f549-474c-8c23-4aa5c80e9422"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              },
+              {
+                "id": "f5639674-bbec-4f95-8e61-7ca0e7c25763",
+                "name": "Nach Kategorie",
+                "presentation": "board",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [],
+                  "group": {
+                    "fieldId": "d6c50788-3330-4ab6-8dce-ea48d2927915"
+                  },
+                  "fields": [
+                    "8759f6f3-d2f3-41b9-82f4-d366abd4c730",
+                    "00cda211-0d82-4efd-8731-5919283c627f"
+                  ],
+                  "widths": {},
+                  "summaries": {}
+                }
+              },
+              {
+                "id": "444300e4-5191-4e68-89e2-a226d34800d9",
+                "name": "Mit Fotos",
+                "presentation": "gallery",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [],
+                  "group": null,
+                  "fields": [
+                    "8759f6f3-d2f3-41b9-82f4-d366abd4c730",
+                    "00cda211-0d82-4efd-8731-5919283c627f"
+                  ],
+                  "widths": {},
+                  "summaries": {},
+                  "imageField": "7edefee1-327e-43cb-8a65-0aa99668eb4d"
+                }
+              }
+            ]
+          },
+          {
+            "id": "df135d3a-df5d-47fb-8797-0465736a4437",
+            "name": "Orte",
+            "description": "Räume, Schränke oder Fahrzeuge, in denen etwas liegt.",
+            "fields": [
+              {
+                "id": "a164fab3-f459-4230-8da3-1426fc94f5cc",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "63c254fa-c024-44d4-8e07-abd26caed2fb",
+                "name": "Beschreibung",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "1c4798f5-6f79-48cc-8faf-f222aca13c50",
+                "name": "Gegenstände",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "6c0a4568-33b1-4edf-8487-f7ee87472c97",
+                  "otherId": "8759f6f3-d2f3-41b9-82f4-d366abd4c730"
+                }
+              },
+              {
+                "id": "02d6ec00-9b46-468e-800e-84e914a08d90",
+                "name": "Anzahl",
+                "description": "Wie viele verschiedene Gegenstände hier liegen.",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "1c4798f5-6f79-48cc-8faf-f222aca13c50",
+                  "aggregation": "count",
+                  "fieldId": null
+                }
+              },
+              {
+                "id": "fcdff578-7876-4cc6-8d33-4c33ea7d152e",
+                "name": "Gesamtwert",
+                "description": "Summe der Werte von allem, was hier liegt.",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "1c4798f5-6f79-48cc-8faf-f222aca13c50",
+                  "aggregation": "sum",
+                  "fieldId": "4af9f45b-7b00-4c91-87ad-bd2f36d3d9d6"
+                }
+              }
+            ],
+            "views": [
+              {
+                "id": "bcdf5f8a-2071-42b9-82fb-83ab2d2286b6",
+                "name": "Alle Orte",
+                "presentation": "table",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": []
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "a164fab3-f459-4230-8da3-1426fc94f5cc",
+                      "descending": false
+                    }
+                  ],
+                  "group": null,
+                  "fields": null,
+                  "widths": {},
+                  "summaries": {
+                    "fcdff578-7876-4cc6-8d33-4c33ea7d152e": "sum"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "diagram": [],
+        "rules": []
+      }
+    },
+    {
+      "id": "43f6aed2-8be1-4664-855f-76e958faeb50",
+      "kind": "base_entries",
+      "parentId": "60ff2122-cd39-484e-8e29-10e95908bfe6",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "6c0a4568-33b1-4edf-8487-f7ee87472c97",
+        "count": 7,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "bc8046a9-9f3d-4684-8301-37a56ba54509",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Laptop 14 Zoll",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "5f637074-09e3-49cf-83fe-f2282efd5a46",
+            "00cda211-0d82-4efd-8731-5919283c627f": 4,
+            "28979bc4-f549-474c-8c23-4aa5c80e9422": 1,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 899,
+            "7b61e6e3-c764-47dc-8f0a-ac7f08a45d45": "2026-03-10",
+            "c051dff2-05f3-46ea-81d2-3f2030f29c05": "Garantie zwei Jahre ab Kauf."
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "cb8181c1-0baf-4866-8961-14c212507d2b"
+            ]
+          }
+        },
+        {
+          "id": "dd385650-8ffd-4209-8ca0-0bcf1b8c4f5c",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Bildschirm 27 Zoll",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "5f637074-09e3-49cf-83fe-f2282efd5a46",
+            "00cda211-0d82-4efd-8731-5919283c627f": 5,
+            "28979bc4-f549-474c-8c23-4aa5c80e9422": 1,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 229,
+            "7b61e6e3-c764-47dc-8f0a-ac7f08a45d45": "2026-03-10"
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "cb8181c1-0baf-4866-8961-14c212507d2b"
+            ]
+          }
+        },
+        {
+          "id": "b6e79d2d-f88a-4f1a-8d9e-388579fa9881",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Schreibtisch, höhenverstellbar",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "6b6c69cb-5b69-493d-81b1-ae9b28bc20c1",
+            "00cda211-0d82-4efd-8731-5919283c627f": 4,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 449
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "cb8181c1-0baf-4866-8961-14c212507d2b"
+            ]
+          }
+        },
+        {
+          "id": "74624664-2004-41e3-87f6-cc0745e7fe88",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Klappstuhl",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "6b6c69cb-5b69-493d-81b1-ae9b28bc20c1",
+            "00cda211-0d82-4efd-8731-5919283c627f": 12,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 24.9
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "905e8620-2179-4cc1-8f21-8655fc7d9920"
+            ]
+          }
+        },
+        {
+          "id": "fc72d9d4-b6e2-41ab-8f6b-789c14cff032",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Akkuschrauber",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "fa0555f7-55e7-46bb-875d-3441bcb6e4f9",
+            "00cda211-0d82-4efd-8731-5919283c627f": 2,
+            "28979bc4-f549-474c-8c23-4aa5c80e9422": 1,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 119,
+            "c051dff2-05f3-46ea-81d2-3f2030f29c05": "Der zweite Akku liegt im Ladegerät."
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "7550b209-1655-4993-82e5-835071b936d3"
+            ]
+          }
+        },
+        {
+          "id": "4748dadb-7683-4b53-84b1-7cd593f15ac8",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Druckerpapier, Karton",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "2487fe0e-4396-4b69-80d4-741d6818dbea",
+            "00cda211-0d82-4efd-8731-5919283c627f": 2,
+            "28979bc4-f549-474c-8c23-4aa5c80e9422": 3,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 22.5
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "905e8620-2179-4cc1-8f21-8655fc7d9920"
+            ]
+          }
+        },
+        {
+          "id": "e2a6cd32-769f-499c-84e9-b5dcd744f356",
+          "values": {
+            "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Schrauben 4 x 40, Packung",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "2487fe0e-4396-4b69-80d4-741d6818dbea",
+            "00cda211-0d82-4efd-8731-5919283c627f": 1,
+            "28979bc4-f549-474c-8c23-4aa5c80e9422": 4,
+            "ad8b04df-23f9-4a37-88a0-a633c79121a7": 6.8
+          },
+          "links": {
+            "8759f6f3-d2f3-41b9-82f4-d366abd4c730": [
+              "7550b209-1655-4993-82e5-835071b936d3"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c970fa5b-fca5-4150-8de7-0cbcff0a872e",
+      "kind": "base_entries",
+      "parentId": "60ff2122-cd39-484e-8e29-10e95908bfe6",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "df135d3a-df5d-47fb-8797-0465736a4437",
+        "count": 3,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "cb8181c1-0baf-4866-8961-14c212507d2b",
+          "values": {
+            "a164fab3-f459-4230-8da3-1426fc94f5cc": "Büro",
+            "63c254fa-c024-44d4-8e07-abd26caed2fb": "Erster Stock"
+          }
+        },
+        {
+          "id": "905e8620-2179-4cc1-8f21-8655fc7d9920",
+          "values": {
+            "a164fab3-f459-4230-8da3-1426fc94f5cc": "Keller",
+            "63c254fa-c024-44d4-8e07-abd26caed2fb": "Regal an der linken Wand"
+          }
+        },
+        {
+          "id": "7550b209-1655-4993-82e5-835071b936d3",
+          "values": {
+            "a164fab3-f459-4230-8da3-1426fc94f5cc": "Werkstatt",
+            "63c254fa-c024-44d4-8e07-abd26caed2fb": "Schrank neben der Tür"
+          }
+        }
+      ]
+    }
+  ]
+}

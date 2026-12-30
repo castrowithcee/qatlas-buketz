@@ -1,0 +1,1589 @@
+{
+  "id": "a7ba9135-1ff9-4cc2-8736-eca7a9c2d6cc",
+  "kind": "project",
+  "name": "Softwareprojekt",
+  "description": "Anforderungen, Fehler, Veröffentlichung",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "86df7aa5-b52d-43b5-8e17-e5edebb32a37",
+      "kind": "project",
+      "parentId": null,
+      "title": "Softwareprojekt",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "code",
+          "color": "#4a7fe0",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Von der ersten Anforderung bis zur Veröffentlichung. Beginnt mit der Seite :ref[Überblick]{page=\"b731a28d-a954-49d6-8d89-0623a9fa53ef\"} und passt Aufgaben und Abschnitte an euer Vorhaben an.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": {
+          "color": "blue",
+          "webLinks": [],
+          "sharing": "editors",
+          "historyAccess": "editors",
+          "hidesShortIds": false,
+          "instructions": "",
+          "sections": [
+            {
+              "id": "f27bd9c9-414c-46b7-8d09-7ec502f92052",
+              "name": "Klären"
+            },
+            {
+              "id": "2c4d2d59-1d8b-4ade-810c-c6c4abae51c5",
+              "name": "Bauen"
+            },
+            {
+              "id": "98f6febe-0b44-4b2a-86a2-50554120aea5",
+              "name": "Testen"
+            },
+            {
+              "id": "cce8a6aa-90c1-421d-8f28-fc5b144e8eae",
+              "name": "Veröffentlichen"
+            },
+            {
+              "id": "21922a7d-2cf8-4ebb-8048-01bf82258f8d",
+              "name": "Fehler"
+            }
+          ],
+          "bindings": [],
+          "values": [],
+          "views": [
+            {
+              "name": "Board",
+              "presentation": "board",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Zeitplan",
+              "presentation": "gantt",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Nach Priorität",
+              "presentation": "table",
+              "options": {
+                "group": "prioritaet",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Meilensteine",
+              "presentation": "list",
+              "options": {
+                "group": "keine",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {
+                  "meilenstein": ["ja"],
+                  "zeige": ["erledigt"]
+                },
+                "fields": null
+              }
+            }
+          ],
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "4a14caf0-7c47-41c4-8611-0ebae381507f",
+      "kind": "task",
+      "parentId": null,
+      "title": "Anforderungen sammeln",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "f27bd9c9-414c-46b7-8d09-7ec502f92052",
+        "blockedBy": [],
+        "files": [],
+        "created": 1,
+        "symbol": null
+      },
+      "content": "Sprecht mit den Menschen, die damit arbeiten werden, und schreibt ihre Wünsche auf die Seite :ref[Anforderungen]{page=\"fde2da9a-b539-4da2-8d23-0108b125eea7\"}.\n\nErledigt, wenn jede Anforderung mit ihrem Grund auf der Seite steht."
+    },
+    {
+      "id": "57632de1-5e46-49c1-8cce-b9489ea045cf",
+      "kind": "task",
+      "parentId": "4a14caf0-7c47-41c4-8611-0ebae381507f",
+      "title": "Gespräche mit drei künftigen Nutzern führen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 2,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "65a09ef8-a247-4c92-8ca9-c965eb6c258f",
+      "kind": "task",
+      "parentId": "4a14caf0-7c47-41c4-8611-0ebae381507f",
+      "title": "Wünsche ordnen und doppelte streichen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 3,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "696b75c1-599f-4ce7-8267-92238f75c51b",
+      "kind": "task",
+      "parentId": "4a14caf0-7c47-41c4-8611-0ebae381507f",
+      "title": "Zu jeder Anforderung den Grund notieren",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 4,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "fe0f39d5-eb8d-4677-881c-1d8e08732db9",
+      "kind": "task",
+      "parentId": null,
+      "title": "Umfang der ersten Fassung festlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "f27bd9c9-414c-46b7-8d09-7ec502f92052",
+        "blockedBy": ["4a14caf0-7c47-41c4-8611-0ebae381507f"],
+        "files": [],
+        "created": 5,
+        "symbol": null
+      },
+      "content": "Wählt aus den Anforderungen die wenigen aus, ohne die es nicht geht. Alles andere kommt später."
+    },
+    {
+      "id": "b23be8eb-47d7-4696-8d14-9769bb37debf",
+      "kind": "task",
+      "parentId": null,
+      "title": "Oberfläche skizzieren",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "f27bd9c9-414c-46b7-8d09-7ec502f92052",
+        "blockedBy": ["fe0f39d5-eb8d-4677-881c-1d8e08732db9"],
+        "files": [],
+        "created": 6,
+        "symbol": null
+      },
+      "content": "Eine einfache Zeichnung der wichtigsten Ansichten reicht, zum Beispiel auf einem Board."
+    },
+    {
+      "id": "70e0edd2-c33f-4634-8c0c-8310794fafbd",
+      "kind": "task",
+      "parentId": null,
+      "title": "Entwicklungsumgebung einrichten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "2c4d2d59-1d8b-4ade-810c-c6c4abae51c5",
+        "blockedBy": [],
+        "files": [],
+        "created": 7,
+        "symbol": null
+      },
+      "content": "Erledigt, wenn jede beteiligte Person das Projekt auf dem eigenen Rechner starten kann. Die Schritte stehen auf der Seite :ref[Einrichten und Veröffentlichen]{page=\"ccb38101-4687-4128-8fa4-d945d089cdfb\"}."
+    },
+    {
+      "id": "9f65338d-0ab9-4855-8ae6-fb24c315250d",
+      "kind": "task",
+      "parentId": null,
+      "title": "Erste Fassung bauen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "2c4d2d59-1d8b-4ade-810c-c6c4abae51c5",
+        "blockedBy": [
+          "fe0f39d5-eb8d-4677-881c-1d8e08732db9",
+          "70e0edd2-c33f-4634-8c0c-8310794fafbd"
+        ],
+        "files": [],
+        "created": 8,
+        "symbol": null
+      },
+      "content": "Legt für jede Anforderung der ersten Fassung eine Unteraufgabe an. Die vorhandenen sind Beispiele."
+    },
+    {
+      "id": "fe650236-400e-467f-8553-2ae9f7180482",
+      "kind": "task",
+      "parentId": "9f65338d-0ab9-4855-8ae6-fb24c315250d",
+      "title": "Anmeldung",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 9,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "28c5363f-0a9a-4a31-8433-55ff86660c93",
+      "kind": "task",
+      "parentId": "9f65338d-0ab9-4855-8ae6-fb24c315250d",
+      "title": "Startseite",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 10,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "c3f5daf3-ce62-4590-8b12-f5008f5928a8",
+      "kind": "task",
+      "parentId": "9f65338d-0ab9-4855-8ae6-fb24c315250d",
+      "title": "Einstellungen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 11,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "9fdf49d2-cc74-466a-8b3f-844da394357e",
+      "kind": "task",
+      "parentId": null,
+      "title": "Erste Fassung im Team ausprobieren",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "98f6febe-0b44-4b2a-86a2-50554120aea5",
+        "blockedBy": ["9f65338d-0ab9-4855-8ae6-fb24c315250d"],
+        "files": [],
+        "created": 12,
+        "symbol": null
+      },
+      "content": "Geht die wichtigsten Abläufe einmal von vorn bis hinten durch. Jeder gefundene Fehler wird eine eigene Aufgabe im Abschnitt „Fehler“."
+    },
+    {
+      "id": "e56cc0b0-7228-4a61-8e9d-63b0effea8b3",
+      "kind": "task",
+      "parentId": null,
+      "title": "Mit echten Nutzern testen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "98f6febe-0b44-4b2a-86a2-50554120aea5",
+        "blockedBy": ["9fdf49d2-cc74-466a-8b3f-844da394357e"],
+        "files": [],
+        "created": 13,
+        "symbol": null
+      },
+      "content": "Lasst zwei oder drei Personen eine Aufgabe ohne Hilfe lösen und notiert, wo sie hängen bleiben."
+    },
+    {
+      "id": "d12a3e59-6eee-495a-87fd-167ef39c77c8",
+      "kind": "task",
+      "parentId": null,
+      "title": "Veröffentlichung vorbereiten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "cce8a6aa-90c1-421d-8f28-fc5b144e8eae",
+        "blockedBy": ["e56cc0b0-7228-4a61-8e9d-63b0effea8b3"],
+        "files": [],
+        "created": 14,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "0a436c0f-afc5-4f28-8a6f-50a9b9a85140",
+      "kind": "task",
+      "parentId": "d12a3e59-6eee-495a-87fd-167ef39c77c8",
+      "title": "Datensicherung prüfen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 15,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "d3a594fb-ef89-4854-80c7-533866a3d160",
+      "kind": "task",
+      "parentId": "d12a3e59-6eee-495a-87fd-167ef39c77c8",
+      "title": "Kurze Anleitung für Nutzer schreiben",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 16,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "87968877-fb55-4dbc-8a0e-f06d69c5d19c",
+      "kind": "task",
+      "parentId": "d12a3e59-6eee-495a-87fd-167ef39c77c8",
+      "title": "Rückweg klären, falls etwas schiefgeht",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 17,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "6cd0679d-6597-4dbf-8575-71b824a05f37",
+      "kind": "task",
+      "parentId": null,
+      "title": "Erste Fassung veröffentlichen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": true,
+        "fields": [],
+        "section": "cce8a6aa-90c1-421d-8f28-fc5b144e8eae",
+        "blockedBy": ["d12a3e59-6eee-495a-87fd-167ef39c77c8"],
+        "files": [],
+        "created": 18,
+        "symbol": null
+      },
+      "content": "Folgt der Liste auf der Seite :ref[Einrichten und Veröffentlichen]{page=\"ccb38101-4687-4128-8fa4-d945d089cdfb\"}."
+    },
+    {
+      "id": "2ce5b520-af45-49ac-82fa-41debbc69ea7",
+      "kind": "task",
+      "parentId": null,
+      "title": "Rückmeldungen auswerten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "cce8a6aa-90c1-421d-8f28-fc5b144e8eae",
+        "blockedBy": ["6cd0679d-6597-4dbf-8575-71b824a05f37"],
+        "files": [],
+        "created": 19,
+        "symbol": null
+      },
+      "content": "Sammelt zwei Wochen lang Rückmeldungen und entscheidet dann, was als Nächstes kommt."
+    },
+    {
+      "id": "a6a99308-271a-40ee-8b96-a4c6602c81c2",
+      "kind": "task",
+      "parentId": null,
+      "title": "Beispiel: Speichern dauert auf dem Handy sehr lange",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "medium",
+        "milestone": false,
+        "fields": [],
+        "section": "21922a7d-2cf8-4ebb-8048-01bf82258f8d",
+        "blockedBy": [],
+        "files": [],
+        "created": 20,
+        "symbol": null
+      },
+      "content": "**So tritt der Fehler auf**\n\n1. Auf dem Handy eine Seite mit vielen Bildern öffnen.\n2. Auf „Speichern“ tippen.\n\n**Erwartet:** Die Seite ist nach etwa einer Sekunde gespeichert.\n\n**Tatsächlich:** Es dauert über zehn Sekunden.\n\nDiese Aufgabe zeigt nur, wie ihr einen Fehler beschreiben könnt. Löscht sie, sobald ihr sie nicht mehr braucht."
+    },
+    {
+      "id": "b731a28d-a954-49d6-8d89-0623a9fa53ef",
+      "kind": "page",
+      "parentId": null,
+      "title": "Überblick",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "signpost",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Erklärt in wenigen Minuten, worum es in diesem Projekt geht und wer woran arbeitet."
+              }
+            ],
+            "attrs": {
+              "id": "b3046312da5a"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b05b0acd180c"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Ziel"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beispiel: Kunden buchen ihre Termine selbst online, statt anzurufen. Damit kommen am Empfang nur noch halb so viele Anrufe an."
+              }
+            ],
+            "attrs": {
+              "id": "b17c326fd692"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b2102100f476"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Was gehört dazu, was nicht?"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gehört dazu"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gehört nicht dazu"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bc9962283fc2"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Termine buchen, verschieben und absagen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bezahlen bei der Buchung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b15f5d649e04"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erinnerung per E-Mail"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eigene App für das Handy"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be8280e47106"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b6c790d14a37"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bc6e14506b79"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Beteiligte"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Rolle"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entscheidet über"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b6410ca2ab58"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Projektleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Umfang und Termine"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bc5361febbd3"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entwicklung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technische Umsetzung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be4928bbc4e6"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Fachbereich"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Inhalte und Abnahme"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bfc53c1949c5"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bb77514d4090"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b0c6977487b5"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Weiterlesen"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "fde2da9a-b539-4da2-8d23-0108b125eea7"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": was die Software können soll"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf80cc8c22aa"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0e0dcc47eb1"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "ccb38101-4687-4128-8fa4-d945d089cdfb"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": wie man sie startet und eine neue Fassung herausbringt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd50417c4a12"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "ba2405cc5a01"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "05d7e57f-5459-40af-8c82-cef920a41d61"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": was festgelegt wurde und warum"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4bd61b9da5d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bfb2d804accc"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b0a38b7757fc"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "fde2da9a-b539-4da2-8d23-0108b125eea7",
+      "kind": "page",
+      "parentId": null,
+      "title": "Anforderungen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "list-checks",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sammelt, was die Software können soll, aus der Sicht der Menschen, die sie benutzen."
+              }
+            ],
+            "attrs": {
+              "id": "b74d83f3257c"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Anforderung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Warum"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erste Fassung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b10981a99559"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kunden sehen freie Termine der nächsten vier Wochen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Sie müssen nicht mehr anrufen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ja"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b140ef7e5c0d"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kunden verschieben einen Termin selbst"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Häufigster Grund für Anrufe"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ja"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be3c52ae2d57"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Am Tag vorher kommt eine Erinnerung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Weniger vergessene Termine"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ja"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbdbbf489b2d"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kunden bewerten ihren Termin"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wir lernen, was wir verbessern können"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Später"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bc38b09b730a"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b5445b211b41"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Die Zeilen sind Beispiele. Ersetzt sie durch eure eigenen."
+              }
+            ],
+            "attrs": {
+              "id": "b0b359bd25d9"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "tip",
+              "id": "be5109efd3fe"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Eine gute Anforderung beschreibt, was jemand erreichen will, und lässt offen, wie es gebaut wird."
+                  }
+                ],
+                "attrs": {
+                  "id": "bc9b7284cd2a"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ccb38101-4687-4128-8fa4-d945d089cdfb",
+      "kind": "page",
+      "parentId": null,
+      "title": "Einrichten und Veröffentlichen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "rocket",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beschreibt, wie man das Projekt auf dem eigenen Rechner startet und wie eine neue Fassung zu den Nutzern kommt."
+              }
+            ],
+            "attrs": {
+              "id": "bb85b9e7cca0"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b9ae8a0d37c1"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Auf dem eigenen Rechner starten"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Quellcode herunterladen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4b3b4fa661b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bb38239db335"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Einstellungen aus der Beispieldatei kopieren und ausfüllen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b3f07ea7ff1b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bbc40182eb9a"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Abhängigkeiten installieren und das Projekt starten."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4ca735f53b2"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4309a1cff06"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bda84936203c"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ergänzt zu jedem Schritt den genauen Befehl, sobald er feststeht."
+              }
+            ],
+            "attrs": {
+              "id": "b43e60f1fb17"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b14b0445b575"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Neue Fassung veröffentlichen"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alle Tests sind erfolgreich durchgelaufen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd4e5b412d7e"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bc2d042ddcd2"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eine zweite Person hat die Änderungen geprüft"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd1495dcf733"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bed16347718a"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Datensicherung von heute ist vorhanden"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bdfaab844068"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bac73b0c13a3"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Neue Fassung eingespielt"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b90dde718e3b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bdeb657d5c58"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Anmeldung und wichtigster Ablauf kurz ausprobiert"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb4aa9ddbdb9"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be55de781ead"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Team und Nutzer informiert"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b50d25604ff3"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "baefbb15db73"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b1b969ecab12"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "warning",
+              "id": "ba6b2e5fbbef"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Wenn nach der Veröffentlichung etwas nicht funktioniert: zuerst die vorherige Fassung wieder einspielen, dann in Ruhe nach der Ursache suchen."
+                  }
+                ],
+                "attrs": {
+                  "id": "b320c290919d"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "05d7e57f-5459-40af-8c82-cef920a41d61",
+      "kind": "page",
+      "parentId": null,
+      "title": "Entscheidungen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "scale",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Listet auf, was im Projekt festgelegt wurde, damit dieselben Fragen nicht immer wieder aufkommen."
+              }
+            ],
+            "attrs": {
+              "id": "bba1d716664d"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entscheidung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Grund"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Datum"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bd17da23f2dc"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Die Software läuft im Browser, nicht als eigene App"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eine Fassung für alle Geräte, weniger Aufwand"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bba51da5c800"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bb652e2e0e14"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b28171252c01"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

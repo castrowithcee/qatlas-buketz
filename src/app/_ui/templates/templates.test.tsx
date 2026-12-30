@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NavWorkspace } from "../nav-entries";
 import { OwnPlacesProvider } from "../own-places";
+import { BuiltInSwitches } from "./built-in-switches";
 import { newPlaces } from "./new-places";
 import { TemplatePicker } from "./picker";
 import { SaveTemplateSheet } from "./save-sheet";
@@ -25,6 +26,7 @@ const actions = vi.hoisted(() => ({
   templateTasksAction: vi.fn(),
   createPlaceAction: vi.fn(),
   templateUseAction: vi.fn(),
+  switchBuiltInAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 const push = vi.hoisted(() => vi.fn());
@@ -40,6 +42,7 @@ const card = (name: string) => ({
   name,
   description: `Zu ${name}`,
   version: 1,
+  builtIn: false,
 });
 
 describe("SaveTemplateSheet", () => {
@@ -325,6 +328,33 @@ describe("TemplatePicker", () => {
     );
   });
 
+  it("marks the ones that somebody has saved", async () => {
+    actions.listTemplatesAction.mockResolvedValue({
+      status: "ok",
+      items: [card("Wochenrunde"), { ...card("Besprechung"), builtIn: true }],
+      next: null,
+    });
+    render(
+      <TemplatePicker
+        workspaceId="w"
+        kind="page"
+        onUse={vi.fn()}
+        onClose={() => {}}
+      />,
+    );
+    const own = await screen.findByRole("button", {
+      name: "Wochenrunde",
+      description: "Zu Wochenrunde Eigene",
+    });
+    expect(own).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "Besprechung",
+        description: "Zu Besprechung",
+      }),
+    ).toBeTruthy();
+  });
+
   it("searches once the list has more than one part", async () => {
     actions.listTemplatesAction.mockResolvedValue({
       status: "ok",
@@ -349,5 +379,37 @@ describe("TemplatePicker", () => {
         null,
       ),
     );
+  });
+});
+
+describe("BuiltInSwitches", () => {
+  it("switches one off and says why that did not work", async () => {
+    actions.switchBuiltInAction.mockResolvedValue({
+      status: "refused",
+      message: "Das ging nicht.",
+    });
+    render(
+      <BuiltInSwitches
+        workspaceId="w"
+        templates={[
+          {
+            ...{ id: "a", kind: "page", name: "Besprechung" },
+            ...{ description: "Themen", isOn: true },
+          },
+          {
+            ...{ id: "b", kind: "project", name: "Umbau" },
+            ...{ description: "Gewerke", isOn: false },
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("switch", { name: "Umbau" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    fireEvent.click(screen.getByRole("switch", { name: "Besprechung" }));
+    expect(await screen.findByText("Das ging nicht.")).toBeTruthy();
+    expect(actions.switchBuiltInAction).toHaveBeenCalledWith("w", "a", false);
   });
 });

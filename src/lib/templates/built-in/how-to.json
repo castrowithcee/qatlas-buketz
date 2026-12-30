@@ -1,0 +1,435 @@
+{
+  "id": "164ec487-0b96-4c94-8075-48ea55e7e72a",
+  "kind": "page",
+  "name": "Anleitung",
+  "description": "Zweck, Voraussetzungen, Schritte, häufige Fehler",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "0e20c8f9-9f12-4e3c-8f94-9edac18bfd25",
+      "kind": "page",
+      "parentId": null,
+      "title": "Anleitung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "list-checks",
+          "color": "#3f9b57",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beschreibt einen Ablauf so, dass ihn auch jemand schafft, der ihn zum ersten Mal macht."
+              }
+            ],
+            "attrs": {
+              "id": "bcefcc371061"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bdb5b8f2b8c8"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wofür ist das?"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ein oder zwei Sätze: Was ist am Ende erledigt, und wann braucht man diese Anleitung?"
+              }
+            ],
+            "attrs": {
+              "id": "b0438200656c"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b6c347fa8300"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Voraussetzungen"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zugänge, Unterlagen oder Werkzeug, die vor dem ersten Schritt da sein müssen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b8d49dc0b4ed"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0bf3c743708"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b46f52dd2e51"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b43710b00d19"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Schritte"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Pro Schritt eine Handlung, am besten mit einem Verb: „Öffne …“, „Trage … ein“"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bafb0507c9d9"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bc4f136f33e0"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bei wichtigen Schritten dazuschreiben, woran man erkennt, dass es geklappt hat"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bc3be8ff6771"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b9ec5b680a92"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b2c48209dd64"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "warning",
+              "id": "b60733b6ba1c"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Was geht hier oft schief?",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " Nenne den häufigsten Fehler und wie man ihn behebt."
+                  }
+                ],
+                "attrs": {
+                  "id": "b1e30ce8637d"
+                }
+              }
+            ]
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel: Besprechungsraum für Gäste vorbereiten"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wofür ist das?",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Der Raum ist zehn Minuten vor dem Termin bereit, und Bild und Ton funktionieren."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4aa3dcb0f1d"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Voraussetzungen",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b937c8a72753"
+                    }
+                  },
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Schlüssel vom Empfang"
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bcd67fc139a1"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "bb6e7d510242"
+                        }
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Anzahl der Gäste"
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bdd4d3a93a53"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "beafcfe99e01"
+                        }
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b348c1772bb9"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Schritte",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bc9c42a89c14"
+                    }
+                  },
+                  {
+                    "type": "orderedList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Fenster öffnen und fünf Minuten lüften."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "b9bc86621130"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "b9b956c75246"
+                        }
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Für jeden Gast ein Glas und einen Notizblock auf den Tisch stellen."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bff40764331e"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "bab3f5f330d4"
+                        }
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Bildschirm einschalten und den Laptop anschließen. Das Bild erscheint nach etwa zehn Sekunden."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "b59ab3972911"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "bea7bce082bf"
+                        }
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Mit einem kurzen Video prüfen, ob der Ton zu hören ist."
+                              }
+                            ],
+                            "attrs": {
+                              "id": "bdab4153346e"
+                            }
+                          }
+                        ],
+                        "attrs": {
+                          "id": "bd2c71d338f9"
+                        }
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bfaed1fb4d6e"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was geht hier oft schief?",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " Der Bildschirm bleibt schwarz, wenn der falsche Eingang gewählt ist. Drücke auf der Fernbedienung „Quelle“, bis das Bild erscheint."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b6059ca75145"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "b374952073ec"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

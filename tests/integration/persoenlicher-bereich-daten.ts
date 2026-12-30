@@ -1,9 +1,9 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlSession } from "./stack";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // What the tests of the personal areas share. Accounts, workspaces and places are created and removed
 // with SQL, everything in a personal area over the API or with the operations.
@@ -179,6 +179,18 @@ export const openSessions = () =>
   admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   SELECT id, now() + interval '1 hour', id, now(), id FROM app.auth_user
    WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",")});`);
+
+/** The cookie of a new session, for requests in person. */
+export function signedIn(who: Name): string {
+  const key = compose([
+    ...["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"],
+  ]).trim();
+  const value = randomBytes(24).toString("hex");
+  const signature = createHmac("sha256", key).update(value).digest("base64");
+  admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+  VALUES ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[who]}');`);
+  return `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+}
 
 export function tearDown(): void {
   const accounts = Object.values(ids)

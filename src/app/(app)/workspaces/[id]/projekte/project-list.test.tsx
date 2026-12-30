@@ -377,4 +377,11 @@ describe("a new project", () => {
     show(<NoProjects canCreate={false} />);
     expect(screen.queryByText("Erstes Projekt anlegen")).toBeNull();
   });
+
+  it("still gets its name while the page offers what to begin with", () => {
+    show(<NoProjects canCreate isTold />);
+    expect(screen.queryByText("Womit fangt ihr an?")).toBeNull();
+    open();
+    expect(screen.getByRole("textbox", { name: NAME })).toBeTruthy();
+  });
 });

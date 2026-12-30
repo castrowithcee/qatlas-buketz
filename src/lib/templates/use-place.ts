@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { changeAutomation, createAutomation } from "@/lib/automations";
+import { markBaseExamples } from "@/lib/bases";
 import { normalizeBaseName } from "@/lib/bases/rules";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { bindField } from "@/lib/fields";
@@ -20,6 +21,7 @@ import { normalizeTeamspaceName } from "@/lib/teamspaces/rules";
 import { insertSharedViews } from "@/lib/views/bulk";
 import { muteWebhooks } from "@/lib/webhooks";
 import type { FilesRefusal } from "./files";
+import { findBuiltIn } from "./built-in/lookup";
 import {
   entriesWithIds,
   fieldsWithIds,
@@ -34,8 +36,13 @@ import type {
   PlacePart,
   TaskPart,
 } from "./parts";
-import { selectStored } from "./read";
-import type { Omitted, PlaceTemplateKind } from "./rules";
+import { holdTemplate, selectStored } from "./read";
+import {
+  isPlaceTemplate,
+  type Omitted,
+  type PlaceTemplateKind,
+  type TemplateKind,
+} from "./rules";
 import { idsIn, isMember, selectAnyPlace, UUID } from "./shared";
 import {
   copiesOf,
@@ -138,14 +145,17 @@ export async function checkPlaceUse(
 > {
   if (!UUID.test(templateId)) return { status: "not_found" };
   const { rows } = await client.query<{
-    kind: PlaceTemplateKind;
+    kind: TemplateKind;
     workspaceId: string;
   }>(`SELECT kind, workspace_id AS "workspaceId" FROM template WHERE id = $1`, [
     templateId,
   ]);
-  if (!rows[0]) return { status: "not_found" };
-  const { kind, workspaceId } = rows[0];
-  if (!(kind in PERMISSIONS) || (personal && kind !== "base")) {
+  const builtIn = rows[0] ? null : await findBuiltIn(client, templateId);
+  const found =
+    rows[0] ?? (builtIn && { ...builtIn, kind: builtIn.template.kind });
+  if (!found) return { status: "not_found" };
+  const { kind, workspaceId } = found;
+  if (!isPlaceTemplate(kind) || (personal && kind !== "base")) {
     return { status: "wrong_kind" };
   }
   const may =
@@ -255,11 +265,7 @@ export function createPlace(
       prepared.kind === "base" ? prepared : undefined,
     );
     if (may.status !== "ok") return may;
-    const { rows } = await client.query<{ version: number | null }>(
-      "SELECT app.hold_template($1) AS version",
-      [template.id],
-    );
-    const { version } = rows[0]!;
+    const version = await holdTemplate(client, template.id);
     if (version === null) return { status: "not_found" as const };
     if (version !== template.version) {
       throw new ConversionError("conversion_busy");
@@ -269,7 +275,11 @@ export function createPlace(
     if (prepared.kind === "base") {
       const created = await createBaseOf(client, actor, prepared);
       const copied = copiesOf(prepared).map((copy) => copy.id);
-      if (created.status === "created") await recordCopies(client, copied);
+      if (created.status !== "created") return created;
+      await recordCopies(client, copied);
+      if (created.entries > 0 && (await findBuiltIn(client, template.id))) {
+        await markBaseExamples(client, created.id);
+      }
       return created;
     }
     const { kind, id, symbol, place } = prepared.place;

@@ -34,6 +34,7 @@ import {
   isWaiting,
   waitFor,
 } from "./stack";
+import { withoutBuiltInTemplates } from "./without-built-in-templates";
 
 // Templates over HTTP: what is taken along and what stays out, whom a template tells what, who saves, changes and uses
 // one, and that each of it happens as a whole or not at all. The member manages the places of the team, the colleague
@@ -255,6 +256,7 @@ let area = "";
 
 beforeAll(async () => {
   setUp();
+  withoutBuiltInTemplates();
   setRole("member", "project_manager", team.teamspace);
   setRole("member", "project_manager", team.project);
   admin(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES

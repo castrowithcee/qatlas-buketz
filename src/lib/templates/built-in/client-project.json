@@ -1,0 +1,1149 @@
+{
+  "id": "501c3fbf-cfe7-4933-8ae8-7c3e01152aee",
+  "kind": "project",
+  "name": "Kundenprojekt",
+  "description": "Angebot, Umsetzung, Abnahme, Rechnung",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "1c9e0593-3f67-40f6-8e78-97797f5065d2",
+      "kind": "project",
+      "parentId": null,
+      "title": "Kundenprojekt",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "handshake",
+          "color": "#3f9b57",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Führt einen Auftrag vom ersten Gespräch bis zur bezahlten Rechnung. Alles Wichtige zum Auftrag steht auf der Seite :ref[Auftrag im Überblick]{page=\"37512b2e-0b43-4e8f-857f-bb2a187b24e4\"}.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": {
+          "color": "green",
+          "webLinks": [],
+          "sharing": "editors",
+          "historyAccess": "editors",
+          "hidesShortIds": false,
+          "instructions": "",
+          "sections": [
+            {
+              "id": "c81d182d-8790-4b37-8f17-2a910e602fdd",
+              "name": "Angebot"
+            },
+            {
+              "id": "20e2dfe6-7a97-498e-89cb-4002a363b71a",
+              "name": "Umsetzung"
+            },
+            {
+              "id": "b8259cd8-237d-4a9f-8e01-f88634161c29",
+              "name": "Abnahme"
+            },
+            {
+              "id": "9d5c9c3f-75df-4d77-87a2-eaf08d68d323",
+              "name": "Rechnung"
+            }
+          ],
+          "bindings": [],
+          "values": [],
+          "views": [
+            {
+              "name": "Board",
+              "presentation": "board",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Zeitplan",
+              "presentation": "gantt",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Meilensteine",
+              "presentation": "list",
+              "options": {
+                "group": "keine",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {
+                  "meilenstein": ["ja"],
+                  "zeige": ["erledigt"]
+                },
+                "fields": null
+              }
+            }
+          ],
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "3cb2a125-c5a9-4980-8dec-7cd3d4a8eb02",
+      "kind": "task",
+      "parentId": null,
+      "title": "Auftrag klären",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "c81d182d-8790-4b37-8f17-2a910e602fdd",
+        "blockedBy": [],
+        "files": [],
+        "created": 1,
+        "symbol": null
+      },
+      "content": "Führt ein Gespräch mit dem Kunden und füllt danach die Seite :ref[Auftrag im Überblick]{page=\"37512b2e-0b43-4e8f-857f-bb2a187b24e4\"} aus."
+    },
+    {
+      "id": "ee0638b6-945f-4273-8cfb-01eefab4fc47",
+      "kind": "task",
+      "parentId": "3cb2a125-c5a9-4980-8dec-7cd3d4a8eb02",
+      "title": "Was soll am Ende fertig sein?",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 2,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "e34950fb-747b-48b0-844f-7e44a78de610",
+      "kind": "task",
+      "parentId": "3cb2a125-c5a9-4980-8dec-7cd3d4a8eb02",
+      "title": "Bis wann, und warum gerade dann?",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 3,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "2c0f63d7-8ae3-43d1-8735-bd7f8ae3cbde",
+      "kind": "task",
+      "parentId": "3cb2a125-c5a9-4980-8dec-7cd3d4a8eb02",
+      "title": "Welches Budget ist vorgesehen?",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 4,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "a6e34fb3-0430-4265-8761-6c06969b20df",
+      "kind": "task",
+      "parentId": "3cb2a125-c5a9-4980-8dec-7cd3d4a8eb02",
+      "title": "Wer entscheidet beim Kunden?",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 5,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "d1ea61dd-f0f4-4b22-8ceb-6880d1855cca",
+      "kind": "task",
+      "parentId": null,
+      "title": "Angebot schreiben und senden",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "c81d182d-8790-4b37-8f17-2a910e602fdd",
+        "blockedBy": ["3cb2a125-c5a9-4980-8dec-7cd3d4a8eb02"],
+        "files": [],
+        "created": 6,
+        "symbol": null
+      },
+      "content": "Leistung, Preis, Termine und was nicht enthalten ist. Vor dem Senden liest es eine zweite Person."
+    },
+    {
+      "id": "7e39a132-a7dd-41e6-89b7-4a5907c321e3",
+      "kind": "task",
+      "parentId": null,
+      "title": "Auftrag bestätigt",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": true,
+        "fields": [],
+        "section": "c81d182d-8790-4b37-8f17-2a910e602fdd",
+        "blockedBy": ["d1ea61dd-f0f4-4b22-8ceb-6880d1855cca"],
+        "files": [],
+        "created": 7,
+        "symbol": null
+      },
+      "content": "Erledigt, wenn die Zusage schriftlich vorliegt."
+    },
+    {
+      "id": "91050b2c-8004-47ca-86d6-e0c6154c1b8f",
+      "kind": "task",
+      "parentId": null,
+      "title": "Auftakt mit dem Kunden",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "20e2dfe6-7a97-498e-89cb-4002a363b71a",
+        "blockedBy": ["7e39a132-a7dd-41e6-89b7-4a5907c321e3"],
+        "files": [],
+        "created": 8,
+        "symbol": null
+      },
+      "content": "Termine, Ansprechpersonen und den Weg für Rückfragen festlegen."
+    },
+    {
+      "id": "8dbcac08-7127-4973-8a5a-80381f61fee7",
+      "kind": "task",
+      "parentId": null,
+      "title": "Unterlagen vom Kunden einholen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "20e2dfe6-7a97-498e-89cb-4002a363b71a",
+        "blockedBy": ["7e39a132-a7dd-41e6-89b7-4a5907c321e3"],
+        "files": [],
+        "created": 9,
+        "symbol": null
+      },
+      "content": "Listet auf, was ihr braucht, und nennt einen Termin. Fehlende Unterlagen sind der häufigste Grund für Verzug."
+    },
+    {
+      "id": "bdbbf9e2-6c01-4f4f-8235-0e60ef464912",
+      "kind": "task",
+      "parentId": null,
+      "title": "Leistung umsetzen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "20e2dfe6-7a97-498e-89cb-4002a363b71a",
+        "blockedBy": [
+          "91050b2c-8004-47ca-86d6-e0c6154c1b8f",
+          "8dbcac08-7127-4973-8a5a-80381f61fee7"
+        ],
+        "files": [],
+        "created": 10,
+        "symbol": null
+      },
+      "content": "Legt für jeden Teil der Leistung eine Unteraufgabe an."
+    },
+    {
+      "id": "6b5d5e73-07c8-4b77-8702-6c0616c8cefe",
+      "kind": "task",
+      "parentId": "bdbbf9e2-6c01-4f4f-8235-0e60ef464912",
+      "title": "Erster Entwurf",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 11,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "7e87e091-5f5b-47de-8c0b-f3e62ea3afad",
+      "kind": "task",
+      "parentId": "bdbbf9e2-6c01-4f4f-8235-0e60ef464912",
+      "title": "Rückmeldung des Kunden einarbeiten",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 12,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "dcd4fcf9-76ad-4927-85a5-c4412306346d",
+      "kind": "task",
+      "parentId": "bdbbf9e2-6c01-4f4f-8235-0e60ef464912",
+      "title": "Fertigstellen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 13,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "8e338ce4-8efb-4cf5-8e49-7f169aa369ac",
+      "kind": "task",
+      "parentId": null,
+      "title": "Ergebnis intern prüfen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "b8259cd8-237d-4a9f-8e01-f88634161c29",
+        "blockedBy": ["bdbbf9e2-6c01-4f4f-8235-0e60ef464912"],
+        "files": [],
+        "created": 14,
+        "symbol": null
+      },
+      "content": "Vergleicht das Ergebnis Punkt für Punkt mit dem Angebot."
+    },
+    {
+      "id": "70701fdf-7c0d-4a90-8fef-3f4fc1fe9079",
+      "kind": "task",
+      "parentId": null,
+      "title": "Abnahme durch den Kunden",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": true,
+        "fields": [],
+        "section": "b8259cd8-237d-4a9f-8e01-f88634161c29",
+        "blockedBy": ["8e338ce4-8efb-4cf5-8e49-7f169aa369ac"],
+        "files": [],
+        "created": 15,
+        "symbol": null
+      },
+      "content": "Nutzt die Liste auf der Seite :ref[Abnahme]{page=\"a284f2a7-f0c7-401a-8fb4-3067ade3cecc\"} und lasst euch die Abnahme schriftlich bestätigen."
+    },
+    {
+      "id": "b18f7827-4859-4cd3-8f2f-8954c223fb6d",
+      "kind": "task",
+      "parentId": null,
+      "title": "Rechnung stellen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "9d5c9c3f-75df-4d77-87a2-eaf08d68d323",
+        "blockedBy": ["70701fdf-7c0d-4a90-8fef-3f4fc1fe9079"],
+        "files": [],
+        "created": 16,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "45e3ba53-1b8d-4166-8c9f-72ee436457ba",
+      "kind": "task",
+      "parentId": null,
+      "title": "Zahlungseingang prüfen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "9d5c9c3f-75df-4d77-87a2-eaf08d68d323",
+        "blockedBy": ["b18f7827-4859-4cd3-8f2f-8954c223fb6d"],
+        "files": [],
+        "created": 17,
+        "symbol": null
+      },
+      "content": "Am Tag nach dem Zahlungsziel nachsehen und bei Bedarf freundlich erinnern."
+    },
+    {
+      "id": "25811cf4-dce9-403d-8729-073c13f5340d",
+      "kind": "task",
+      "parentId": null,
+      "title": "Rückblick: Was lernen wir daraus?",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "low",
+        "milestone": false,
+        "fields": [],
+        "section": "9d5c9c3f-75df-4d77-87a2-eaf08d68d323",
+        "blockedBy": ["70701fdf-7c0d-4a90-8fef-3f4fc1fe9079"],
+        "files": [],
+        "created": 18,
+        "symbol": null
+      },
+      "content": "Eine halbe Stunde im Team: Was lief gut, was kostete mehr Zeit als geplant?"
+    },
+    {
+      "id": "37512b2e-0b43-4e8f-857f-bb2a187b24e4",
+      "kind": "page",
+      "parentId": null,
+      "title": "Auftrag im Überblick",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "briefcase",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beantwortet auf einen Blick, was wir für wen bis wann liefern."
+              }
+            ],
+            "attrs": {
+              "id": "b0ad90e6a3e1"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Frage"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bd6d54c5795b"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kunde"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Musterbetrieb, Abteilung Vertrieb"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bb53df72458c"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was liefern wir?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Neue Broschüre, 16 Seiten, gedruckt und als PDF"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b8d38e1e9782"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was gehört nicht dazu?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Fotos, die liefert der Kunde"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b944a55064ee"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Preis"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "3.200 Euro, zahlbar nach der Abnahme"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbd9dec49508"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wunschtermin"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zwei Wochen vor der Messe"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bdf584332906"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer entscheidet beim Kunden?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Leitung Vertrieb"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bb0b47c794b0"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b7c566857178"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ersetzt die Beispiele in der rechten Spalte durch die Angaben zu eurem Auftrag."
+              }
+            ],
+            "attrs": {
+              "id": "b23fcbe792e0"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bed68ce3e3eb"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Vereinbart, aber nicht im Angebot"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Haltet hier Änderungen fest, sobald sie besprochen sind, mit Datum und Auswirkung auf Preis oder Termin."
+              }
+            ],
+            "attrs": {
+              "id": "ba4d6ba74b9c"
+            }
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "b98edf162653"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4e86a598ec3"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b080c19a2a4c"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "1f54061a-fe1b-4313-83eb-88a9a636ade7",
+      "kind": "page",
+      "parentId": null,
+      "title": "Gespräche",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "message-circle",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sammelt, was mit dem Kunden besprochen wurde, das Neueste oben."
+              }
+            ],
+            "attrs": {
+              "id": "b83495129f22"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b2651cad36b0"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Beispiel: Telefonat zum ersten Entwurf"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Das Titelbild soll heller werden."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b91401516713"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b76bdc296abd"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Die Preisliste kommt doch auf die letzte Seite."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b60d0fb4e7ba"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bba14a36a814"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Der Kunde schickt die fehlenden Fotos bis Freitag."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bcf07bd6e795"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b89eb8c7d0ac"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bc49165ab211"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a284f2a7-f0c7-401a-8fb4-3067ade3cecc",
+      "kind": "page",
+      "parentId": null,
+      "title": "Abnahme",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "clipboard-check",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hilft, vor der Übergabe nichts zu vergessen, und hält fest, dass der Kunde zufrieden ist."
+              }
+            ],
+            "attrs": {
+              "id": "b091e3ccaf24"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bb649bd208e0"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Vor der Übergabe"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alle Punkte aus dem Angebot sind fertig"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b8ed2f46975a"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b5ef3916d9d5"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vereinbarte Änderungen sind eingearbeitet"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b51a5d559caa"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bcf6d0bf4d8b"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Texte, Namen und Zahlen sind gegengelesen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd8fc2331a18"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b1ab4ae9705e"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Dateien liegen im vereinbarten Format bereit"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "babce3cfb45d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b5ced382fe77"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b86af25a88ae"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bbd2cce143d7"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Offene Punkte aus der Abnahme"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Punkt"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bis wann"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erledigt"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bea92ab3f210"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Telefonnummer auf Seite 12 berichtigen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gestaltung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Übermorgen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b500143f68db"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b4b6e758c5bf"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bdbd982513d1"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bd8dfe6d9a0a"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Bestätigung"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Abgenommen am … durch …"
+              }
+            ],
+            "attrs": {
+              "id": "bb938ec75354"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

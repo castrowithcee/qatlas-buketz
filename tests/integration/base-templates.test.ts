@@ -55,6 +55,7 @@ import {
   type Name,
 } from "./persoenlicher-bereich-daten";
 import { baseUrl, waitFor } from "./stack";
+import { withoutBuiltInTemplates } from "./without-built-in-templates";
 
 // Templates of whole bases over HTTP. The member manages the original, which links to a base of its own that the friend
 // does not see, and to one of the colleague that the member does not see any more. The operations that build the original
@@ -256,6 +257,7 @@ beforeAll(async () => {
   vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
   vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   setUp();
+  withoutBuiltInTemplates();
   // What a token may do never changes, so others with their values take their place.
   admin(`DELETE FROM app.api_token WHERE user_id IN ('${ids.member}', '${ids.friend}');
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES

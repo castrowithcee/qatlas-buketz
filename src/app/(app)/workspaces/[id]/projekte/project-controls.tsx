@@ -136,8 +136,14 @@ export function NewProjectLane() {
   );
 }
 
-/** The workspace has no project that the account sees. */
-export function NoProjects({ canCreate }: { canCreate: boolean }) {
+/** The workspace has no project that the account sees. isTold: something else on the page says so already. */
+export function NoProjects({
+  canCreate,
+  isTold = false,
+}: {
+  canCreate: boolean;
+  isTold?: boolean;
+}) {
   const { isAdding, startAdding } = useProjects();
   if (isAdding) {
     return (
@@ -146,6 +152,7 @@ export function NoProjects({ canCreate }: { canCreate: boolean }) {
       </div>
     );
   }
+  if (isTold) return null;
   return canCreate ? (
     <EmptyState
       title="Womit fangt ihr an?"

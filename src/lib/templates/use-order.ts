@@ -6,6 +6,8 @@ import { discardCopies } from "@/lib/files";
 import { withTemplateFiles } from "@/lib/files/in-template";
 import { enqueue } from "@/lib/jobs";
 import { instant } from "@/lib/tasks/sql";
+import { countParts, type BuiltIn } from "./built-in";
+import { findBuiltIn } from "./built-in/lookup";
 import { TEMPLATE_FORMAT_VERSION } from "./parts";
 import {
   TEMPLATE_USE_FAILURES,
@@ -64,13 +66,35 @@ const SHARE = {
   bytes: 50 * 1024 * 1024,
 };
 const MOST_SHARES = 3;
+type Size = Record<keyof typeof SHARE, number>;
 
 async function isLarge(
   client: PoolClient,
   templateId: string,
 ): Promise<boolean> {
+  const builtIn = await findBuiltIn(client, templateId);
+  const size = builtIn
+    ? sizeOf(builtIn.template)
+    : await selectSize(client, templateId);
+  const shares = (Object.keys(SHARE) as (keyof typeof SHARE)[]).reduce(
+    (sum, key) => sum + size[key] / SHARE[key],
+    0,
+  );
+  return shares > MOST_SHARES;
+}
+
+function sizeOf(template: BuiltIn): Size {
+  const { parts, tasks, fields, apps, entries } = countParts(template);
+  const contents = parts + apps;
+  return { tasks, contents, fields, entries, files: 0, bytes: 0 };
+}
+
+async function selectSize(
+  client: PoolClient,
+  templateId: string,
+): Promise<Size> {
   const { rows } = await withTemplateFiles(client, () =>
-    client.query<Record<keyof typeof SHARE, number>>(
+    client.query<Size>(
       `SELECT (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind = 'task') AS tasks,
               (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind IN ('page', 'board', 'base_app')) AS contents,
               (SELECT COALESCE(sum(json_array_length(t -> 'fields') + json_array_length(t -> 'views')), 0)::integer
@@ -83,12 +107,7 @@ async function isLarge(
       [templateId, TEMPLATE_FORMAT_VERSION],
     ),
   );
-  const size = rows[0]!;
-  const shares = (Object.keys(SHARE) as (keyof typeof SHARE)[]).reduce(
-    (sum, key) => sum + size[key] / SHARE[key],
-    0,
-  );
-  return shares > MOST_SHARES;
+  return rows[0]!;
 }
 
 /** Whether a request may make the place or has to order it. */

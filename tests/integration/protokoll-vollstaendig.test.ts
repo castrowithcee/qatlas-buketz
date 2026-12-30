@@ -58,7 +58,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
      deadline_told token_expiry_told page_notified change change_head purged personal_departure personal_export
      task_import task_import_item task_origin page_import page_import_item page_import_content page_import_origin
      page_import_source base_import base_import_item base_import_content base_import_link base_import_origin
-     base_import_source template_use`,
+     base_import_source template_use workspace_begin`,
   ),
   ...because(
     "of a single person, or how something is shown",
@@ -102,7 +102,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
 const SETTING_TABLES =
   `workspace workspace_setting audit_alert_mute workspace_bot_protection symbol project teamspace base
   base_app_bot_protection instructions webhook automation task_status task_type label page_type project_status
-  search_synonym field_definition field_option project_field template`.split(
+  search_synonym field_definition field_option project_field template built_in_template_off`.split(
     /\s+/,
   );
 
@@ -123,6 +123,11 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "rows are only added and removed, which is told",
     "audit_alert_mute",
     "workspace_id token_id action",
+  ),
+  ...columns(
+    "rows are only added and removed, which is told",
+    "built_in_template_off",
+    "workspace_id template_id",
   ),
   ...columns(KEPT, "workspace_bot_protection", "workspace_id version"),
   ...columns("follows from the keys", "workspace_bot_protection", "is_test"),
@@ -150,6 +155,7 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("content, not a setting", "teamspace", "description"),
   ...columns(KEPT, "base", "id workspace_id created_at updated_at version"),
   ...columns("content, not a setting", "base", "description"),
+  ...columns("which entries are examples", "base", "example_entries"),
   ...columns(KEPT, "base_app_bot_protection", "app_id workspace_id base_id"),
   ...columns(
     KEPT,

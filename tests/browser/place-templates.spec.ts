@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { headers } from "./board";
-import { expect, goTo, hydrated, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, ownerWithTotp, sql, test } from "./fixtures";
+import template from "../../src/lib/templates/built-in/software-project.json";
 
 const windowOf = (page: Page) => page.getByRole("dialog");
 
@@ -94,4 +95,38 @@ test("saves a project and a teamspace as templates and makes new ones of them", 
     page.getByRole("textbox", { name: "Name des Teamspace" }),
   ).toBeFocused();
   await expect(page.getByRole("main")).toContainText("Willkommen");
+});
+
+test("makes a project of a template that comes with the app and switches it off", async ({
+  page,
+  member,
+}) => {
+  await ownerWithTotp(member.userId, member.workspace.id);
+  await member.signIn();
+  const workspace = `/workspaces/${member.workspace.id}`;
+  const { name, parts } = template;
+  await page.goto(`${workspace}/projekte`);
+  await make(page, "Projekt aus Vorlage", name);
+  await expect(
+    page.getByRole("textbox", { name: "Name des Projekts" }),
+  ).toHaveValue(name);
+  await expect(page.getByRole("main")).toContainText(
+    parts.find(({ kind }) => kind === "task")!.title,
+  );
+
+  await goTo(page, `${workspace}/einstellungen/vorlagen`);
+  const its = page
+    .getByRole("list", { name: "Mitgelieferte Vorlagen" })
+    .getByRole("switch", { name, exact: true });
+  await hydrated(its);
+  await expect(its).toBeChecked();
+  await its.click();
+  await expect(its).not.toBeChecked();
+
+  await goTo(page, `${workspace}/projekte`);
+  const open = page.getByRole("button", { name: "Projekt aus Vorlage" });
+  await hydrated(open);
+  await open.click();
+  await expect(windowOf(page).getByText("Wird geladen…")).toHaveCount(0);
+  await expect(windowOf(page).getByRole("button", { name })).toHaveCount(0);
 });
