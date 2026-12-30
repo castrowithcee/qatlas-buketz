@@ -37,7 +37,7 @@ itself.
 Read what has changed first, then make a [backup](#back-up). Name the new version and download its files:
 
 ```sh
-version=0.3.1
+version=0.4.1
 files="https://raw.githubusercontent.com/castrowithcee/qatlas-buketz/v$version"
 curl -fsSL --retry 3 -o compose.yaml "$files/compose.yaml"
 curl -fsSL --retry 3 -o .env.example "$files/.env.example"
@@ -93,7 +93,7 @@ Then start only the database, restore, and start the rest. Put in the name of yo
 cd ~/buketz
 export COMPOSE_ENV_FILES=.env,secrets.env
 docker compose up -d --wait db
-docker compose run --rm restore buketz-0.3.0-20270101T020000Z.dump
+docker compose run --rm restore buketz-0.4.0-20270101T020000Z.dump
 docker compose up -d --wait
 ```
 
