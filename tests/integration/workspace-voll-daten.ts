@@ -68,6 +68,7 @@ INSERT INTO app.template_part (template_id, workspace_id, id, kind, parent_id, p
   ('${id("template")}', '${ws}', '${id("template page")}', 'page', NULL, 0, 'Protokoll', 6, '{}', ${doc}),
   ('${id("template")}', '${ws}', '${id("template subpage")}', 'page', '${id("template page")}', 1, 'Anhang', 6, '{}', ${doc});
 INSERT INTO app.built_in_template_off (workspace_id, template_id) VALUES ('${ws}', gen_random_uuid());
+INSERT INTO app.workspace_begin (workspace_id, status) VALUES ('${ws}', 'closed');
 INSERT INTO app.template_use (id, workspace_id, template_id, kind, name, created_by) VALUES
   ('${id("template use")}', '${ws}', '${id("template")}', 'project', 'Neues Projekt', '${member}');
 INSERT INTO app.file (id, workspace_id, template_id, name, version) VALUES ('${id("template file")}', '${ws}', '${id("template")}', 'Bild.png', 1);

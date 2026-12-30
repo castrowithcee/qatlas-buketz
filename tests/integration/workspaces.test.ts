@@ -174,7 +174,16 @@ describe("workspaces through the app", () => {
       ),
     ).toBe("1");
 
-    expect(await (await home(cookies.target)).text()).toContain(newWsName);
+    // Nobody chose anything for it, so its owner does.
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.place p JOIN app.workspace w ON w.id = p.workspace_id WHERE w.name = '${newWsName}'`,
+      ),
+    ).toBe("0");
+    const first = await (await home(cookies.target)).text();
+    expect(first).toContain(newWsName);
+    expect(first).toContain("Womit beginnen?");
     // The instance admin sees it in the administration, but not as a place to work in.
     expect(await (await get("/admin", cookies.ia)).text()).toContain(newWsName);
     const start = await get("/", cookies.ia);

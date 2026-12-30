@@ -7,35 +7,20 @@ import type { PlaceTemplateKind } from "@/lib/templates/rules";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
 import { useOwnPlaces } from "../own-places";
+import { pollUntil } from "../poll";
 import { createPlaceAction, templateUseAction } from "./actions";
 import { newPlaces } from "./new-places";
 import { TemplatePicker, type TemplateRun } from "./picker";
 import { omittedText, TEMPLATE_WORDS } from "./words";
 
-const FIRST_WAIT_MS = 1_000;
-const LONGEST_WAIT_MS = 10_000;
-
 const lost = () => ({ status: "refused" as const, message: NO_ANSWER });
 
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
-
 /** Asks until the worker is done. Null once the window is closed. */
-async function waitForPlace(useId: string, signal: AbortSignal) {
-  for (let ms = FIRST_WAIT_MS; ; ms = Math.min(ms * 1.5, LONGEST_WAIT_MS)) {
-    await pause(ms, signal);
-    if (signal.aborted) return null;
-    // Without an answer the order goes on all the same.
-    const answer = await templateUseAction(useId).catch(() => null);
-    if (answer && answer.status !== "pending") return answer;
-  }
-}
+const waitForPlace = (useId: string, signal: AbortSignal) =>
+  pollUntil(async () => {
+    const answer = await templateUseAction(useId);
+    return answer.status === "pending" ? null : answer;
+  }, signal);
 
 const Context = createContext<(() => void) | null>(null);
 

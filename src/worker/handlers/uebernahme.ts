@@ -16,6 +16,11 @@ import {
   runTemplateUse,
   TEMPLATE_USE_JOB,
 } from "@/lib/templates/use-order";
+import {
+  cleanUpWorkspaceBegins,
+  WORKSPACE_BEGIN_JOB,
+} from "@/lib/workspaces/begin";
+import { runWorkspaceBegin } from "@/lib/workspaces/begin-job";
 import type { JobHandlers } from "../registry";
 
 export const uebernahmeHandlers: JobHandlers = {
@@ -24,6 +29,7 @@ export const uebernahmeHandlers: JobHandlers = {
     await deleteExpiredPageImports();
     await deleteExpiredBaseImports();
     await cleanUpTemplateUses();
+    await cleanUpWorkspaceBegins();
   },
   "imports.execute": runExecution,
   "imports.preview": runPreview,
@@ -31,4 +37,5 @@ export const uebernahmeHandlers: JobHandlers = {
   [BASE_IMPORT_JOB]: runBaseImport,
   [PERSONAL_EXPORT_JOB]: runPersonalExport,
   [TEMPLATE_USE_JOB]: runTemplateUse,
+  [WORKSPACE_BEGIN_JOB]: runWorkspaceBegin,
 };

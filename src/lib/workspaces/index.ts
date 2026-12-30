@@ -9,8 +9,12 @@ import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { instant } from "@/lib/tasks/sql";
 import { hasBearerCredential } from "@/lib/tokens";
+import { orderBegin } from "./begin";
+import type { WorkspaceSet } from "./begin-rules";
 import { normalizeWorkspaceName } from "./name";
 
+export { beginWorkspace, getWorkspaceBegin } from "./begin";
+export * from "./begin-rules";
 export * from "./deletion";
 export * from "./export";
 export * from "./storage-limit";
@@ -47,11 +51,12 @@ export type CreateWorkspaceResult =
 /**
  * Creates a workspace and makes an existing account its first owner, in one transaction.
  * Instance admin with confirmed TOTP only. Naming a foreign account as owner is allowed on
- * purpose: accounts are global and the instance admin may already see them.
+ * purpose: accounts are global and the instance admin may already see them. set: what the worker then makes in the name
+ * of the owner. Whoever creates the workspace learns no more of it.
  */
 export async function createWorkspace(
   headers: Headers,
-  input: { name: string; ownerEmail: string },
+  input: { name: string; ownerEmail: string; set?: WorkspaceSet | null },
 ): Promise<CreateWorkspaceResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
@@ -82,6 +87,7 @@ export async function createWorkspace(
        VALUES ($1, $2, (SELECT id FROM role WHERE workspace_id IS NULL AND key = 'owner'))`,
         [id, owner.id],
       );
+      if (input.set) await orderBegin(client, owner.id, id, input.set);
       return { status: "created" as const, id, name, ownerEmail };
     },
   );

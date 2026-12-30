@@ -58,7 +58,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
      deadline_told token_expiry_told page_notified change change_head purged personal_departure personal_export
      task_import task_import_item task_origin page_import page_import_item page_import_content page_import_origin
      page_import_source base_import base_import_item base_import_content base_import_link base_import_origin
-     base_import_source template_use`,
+     base_import_source template_use workspace_begin`,
   ),
   ...because(
     "of a single person, or how something is shown",

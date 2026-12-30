@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { Sheet } from "@/app/_ui/sheet";
+import { WorkspaceSetChoice } from "@/app/_ui/workspace-set-choice";
 import { createWorkspaceAction } from "./actions";
 
 export function WorkspaceForm() {
@@ -24,6 +25,8 @@ export function WorkspaceForm() {
         autoComplete="off"
         required
       />
+      {/* A refused form comes back with its choice. */}
+      <WorkspaceSetChoice preset={state?.set ?? null} />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <SubmitButton busy={pending}>Workspace anlegen</SubmitButton>
     </form>

@@ -51,6 +51,7 @@ import {
 } from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
 import { TEMPLATE_USE_JOB } from "@/lib/templates/use-order";
+import { WORKSPACE_BEGIN_JOB } from "@/lib/workspaces/begin";
 import { WORKSPACE_PURGE_JOB } from "@/lib/workspaces/purge";
 import {
   refreshInstanceStorage,
@@ -314,6 +315,7 @@ async function main(): Promise<void> {
           WORKSPACE_PURGE_JOB,
           PERSONAL_EXPORT_JOB,
           TEMPLATE_USE_JOB,
+          WORKSPACE_BEGIN_JOB,
           FORMULA_JOB,
           BASE_CONVERSION_JOB,
           BASE_UNDO_JOB,
@@ -360,6 +362,8 @@ async function main(): Promise<void> {
     runJobs({ only: WORKSPACE_PURGE_JOB }, 1),
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
     runJobs({ only: TEMPLATE_USE_JOB }, 1),
+    // Apart from those: a new owner waits for the first contents.
+    runJobs({ only: WORKSPACE_BEGIN_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
     runJobs({ only: BASE_CONVERSION_JOB }, 1),
     runJobs({ only: BASE_UNDO_JOB }, 1),

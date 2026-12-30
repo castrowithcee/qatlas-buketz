@@ -188,6 +188,8 @@ export function withSharedTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   return withActingAccount(actor, async (client) => {
+    // Inside another one its work for the end waits for the end of that, since more may follow there.
+    if (sharedTransaction.getStore()?.open) return fn(client);
     const shared: SharedTransaction = {
       actor,
       client,
