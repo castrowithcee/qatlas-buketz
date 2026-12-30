@@ -280,6 +280,8 @@ INSERT INTO app.notification (id, account_id, event, events, task_id, actor_id) 
 INSERT INTO app.notification (id, account_id, event, events, review_page_id, review_due_on, review_kind, review_stands_in) VALUES ('${id("review notification")}', '${member}', 'page_review', '{page_review}', '${id("page")}', '2026-01-08', 'due', false);
 INSERT INTO app.notification (id, account_id, event, events, workspace_id, deadline_day) VALUES ('${id("deadline notification")}', '${member}', 'deadline_near', '{deadline_near}', '${ws}', '2026-01-01');
 INSERT INTO app.notification_task (notification_id, account_id, task_id, kind) VALUES ('${id("deadline notification")}', '${member}', '${id("task")}', 'tomorrow');
+INSERT INTO app.notification (id, account_id, event, events, actor_id, chat_channel_id, chat_thread_id, chat_message_id, chat_from, chat_position)
+  VALUES ('${id("chat notification")}', '${member}', 'chat_mention', '{chat_mention}', '${owner}', '${id("channel")}', '${id("message")}', '${id("reply")}', 1, 1);
 INSERT INTO app.search_synonym (workspace_id, terms) VALUES ('${ws}', '{Schraube,Bolzen}');
 INSERT INTO app.search_word (workspace_id, word) VALUES ('${ws}', 'seltenes') ON CONFLICT DO NOTHING;
 INSERT INTO app.search_section (object_id, kind, starts, headings) VALUES ('${id("page")}', 'page', '{1}', '{Kapitel}') ON CONFLICT DO NOTHING;

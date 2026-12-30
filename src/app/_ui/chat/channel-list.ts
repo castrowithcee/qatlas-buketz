@@ -30,7 +30,7 @@ export type ChannelListState = {
   hasMoreConversations: boolean;
   /** The same by id, and the open ones that are only looked at. */
   byId: ReadonlyMap<string, ChatChannel>;
-  /** Of all channels and conversations together, but not of archived and hidden ones, which nothing leads to. */
+  /** Of all that count, but not of archived and hidden ones, which nothing leads to. */
   unread: number;
 };
 /**
@@ -65,14 +65,14 @@ type Entry = {
 
 const isDirect = ({ kind }: ChatChannel) => kind === "direct";
 /** What a conversation adds to the number for all of them. */
-const countedOf = ({ hidden, unread }: ChatChannel) =>
-  hidden ? 0 : (unread ?? 0);
+const countedOf = ({ hidden, counts, unread }: ChatChannel) =>
+  hidden || !counts ? 0 : (unread ?? 0);
 /** By which it tells whether anything changed that counts. */
 const stateOf = ({
   told,
   lastPosition,
 }: Pick<Entry, "told" | "lastPosition">) =>
-  [lastPosition, told.readPosition, told.hidden].join();
+  [lastPosition, told.readPosition, told.hidden, told.counts].join();
 const later = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? "") > (b ?? "") ? a : b;
 
@@ -133,7 +133,7 @@ export function createChannelList(accountId: string, api: ChatApi) {
       hasMoreConversations: told.hasMore || conversations.length > size,
       byId: new Map(sorted.map(({ shown }) => [shown.id, shown])),
       unread: channels.reduce(
-        (sum, { archived, unread }) => sum + (archived ? 0 : (unread ?? 0)),
+        (sum, channel) => sum + (channel.archived ? 0 : countedOf(channel)),
         Math.max(
           0,
           direct.reduce(
