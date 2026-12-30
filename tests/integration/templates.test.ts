@@ -129,16 +129,20 @@ const newBelow = async (title: string, parentId?: string, more: object = {}) =>
       201,
     )
   ).id;
-/** By default by the colleague, who sees everything that a text here refers to. */
+/** Replaces the content, by default by the colleague, who sees everything that a text here refers to. */
 async function write(id: string, content: string, who: Who = "colleague") {
   const now = await call(who, "GET", `/pages/${id}/content`);
   await now.body?.cancel();
-  await ok(
-    call(who, "PUT", `/pages/${id}/content`, {
-      content,
-      revision: Number(/\d+/.exec(now.headers.get("etag")!)![0]),
-    }),
-  );
+  const revision = Number(/\d+/.exec(now.headers.get("etag")!)![0]);
+  const put = (more: object = {}) =>
+    call(who, "PUT", `/pages/${id}/content`, { content, revision, ...more });
+  let answer = await put();
+  // What was there before may go.
+  if (answer.status === 409) {
+    const { error } = (await answer.json()) as { error: { losses: object[] } };
+    answer = await put({ allow_loss: error.losses });
+  }
+  await ok(Promise.resolve(answer));
 }
 const contentOf = async (id: string, who: Who = "member", format = "json") => {
   const response = await call(
