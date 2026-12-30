@@ -1289,3 +1289,44 @@ describe("the page that connects an assistant", () => {
     );
   });
 });
+
+describe("the calendar of a subscription", () => {
+  const SECRET = "s".repeat(43);
+  const ask = (path: string, init: RequestInit = {}) =>
+    proxy(
+      new NextRequest(new URL(path, "https://app.test"), {
+        ...init,
+        signal: undefined,
+      }),
+    );
+
+  it("passes without a session, names nobody and is in no index", async () => {
+    const response = await ask(`/kalender/${SECRET}.ics`, {
+      headers: { cookie: "buketz.session_token=x" },
+    });
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(response.headers.get("x-middleware-request-cookie")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    // The handler says how it is cached.
+    expect(response.headers.get("cache-control")).toBeNull();
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countPublicRequest).toHaveBeenCalledOnce();
+    expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
+  });
+
+  it("is only read, and is nothing at any other address", async () => {
+    expect(
+      (await ask(`/kalender/${SECRET}.ics`, { method: "POST" })).status,
+    ).toBe(405);
+    expect((await ask(`/kalender/${SECRET}/x`)).status).toBe(404);
+  });
+
+  it("is refused to an address of a client that asks too much", async () => {
+    countPublicRequest.mockResolvedValue({ seconds: 5, capacity: 600 });
+    const response = await ask(`/kalender/${SECRET}.ics`);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("x-middleware-next")).toBeNull();
+    expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
+  });
+});

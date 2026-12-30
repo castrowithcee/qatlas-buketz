@@ -4,6 +4,7 @@ export const HOME_PATH = "/";
 export const ACCOUNT_PATH = "/konto";
 export const ACCOUNT_SECURITY_PATH = `${ACCOUNT_PATH}/sicherheit`;
 export const APPEARANCE_PATH = `${ACCOUNT_PATH}/darstellung`;
+export const ACCOUNT_CALENDAR_PATH = `${ACCOUNT_PATH}/kalender`;
 export const KNOWLEDGE_PATH = "/wissen";
 export const NOTIFICATIONS_PATH = "/hinweise";
 /** Marks the notification as read and leads to what it is about. For a whole page load, not for a link. */
@@ -353,6 +354,17 @@ export function publicSymbolPath(token: string, imageId: string): string {
   return `${publicSharePath(token)}/symbole/${imageId}`;
 }
 
+const CALENDAR_FEED_PREFIX = "/kalender/";
+
+/** The calendar of a subscription. The token in it is the secret, see src/lib/calendars/feed.ts. */
+export const calendarFeedPath = (token: string) =>
+  `${CALENDAR_FEED_PREFIX}${token}.ics`;
+
+const CALENDAR_FEED = /^\/kalender\/[^/]+$/;
+/** Whether there is anything at an address below the prefix at all. */
+export const isCalendarFeedRoute = (pathname: string): boolean =>
+  CALENDAR_FEED.test(pathname);
+
 const GUEST_PREFIX = "/g/";
 
 /** Where people without an account come to a board. Its answer is the same for every ID. */
@@ -474,6 +486,7 @@ export const isDomainRoute = (pathname: string) =>
 export type PathKind =
   | "public"
   | "public-share"
+  | "calendar-feed"
   | "public-app-data"
   | "guest-board"
   | "app-look"
@@ -489,6 +502,7 @@ export function classifyPath(pathname: string): PathKind {
   if (PUBLIC_PAGES.has(pathname)) return "public";
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
   if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
+  if (pathname.startsWith(CALENDAR_FEED_PREFIX)) return "calendar-feed";
   if (pathname.startsWith(PUBLIC_APP_DATA_PREFIX)) return "public-app-data";
   if (pathname.startsWith(GUEST_PREFIX)) return "guest-board";
   if (APP_LOOK.test(pathname)) return "app-look";

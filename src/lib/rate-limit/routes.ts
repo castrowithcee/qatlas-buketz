@@ -78,6 +78,12 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "proxy",
   },
   {
+    pattern: /^\/kalender\//,
+    limit:
+      "requests per address, as below /s/, and per subscribed calendar and hour in src/lib/calendars/feed.ts",
+    by: "proxy",
+  },
+  {
     pattern: /^\/app-daten\//,
     limit:
       "requests per address, apart from the views of public apps, and what is sent per app, address and day in src/lib/apps/public-sending.ts, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",

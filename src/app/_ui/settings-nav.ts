@@ -9,6 +9,7 @@ import {
   ADMIN_SETTINGS_PATH,
   ADMIN_SIGN_IN_PATH,
   ADMIN_STORAGE_PATH,
+  ACCOUNT_CALENDAR_PATH,
   API_TOKENS_PATH,
   APPEARANCE_PATH,
   personalAreasPath,
@@ -226,6 +227,7 @@ const ACCOUNT: SettingsEntry[] = [
   { title: "Profil", href: ACCOUNT_PATH, icon: "account" },
   { title: "Sicherheit", href: ACCOUNT_SECURITY_PATH, icon: "shield" },
   { title: "Agents und Tokens", href: API_TOKENS_PATH, icon: "agent" },
+  { title: "Kalender", href: ACCOUNT_CALENDAR_PATH, icon: "calendar" },
   { title: "Darstellung", href: APPEARANCE_PATH, icon: "palette" },
 ];
 
