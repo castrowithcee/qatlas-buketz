@@ -23,7 +23,7 @@ import { inboxCursor, readInboxCursor } from "./cursor";
 
 export const dynamic = "force-dynamic";
 
-/** Reverse proxies may close a connection that is silent for 60 seconds, see docs/self-hosting.md. */
+/** Reverse proxies may close a connection that is silent for 60 seconds, see docs/reverse-proxy.md. */
 const LONGEST_SILENCE_SECONDS = 55;
 
 const toAnswer = ({ message, ...item }: ChatInboxItem) => ({

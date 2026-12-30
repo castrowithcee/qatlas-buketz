@@ -31,6 +31,7 @@ Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Ha
 ## Konventionen
 
 - Eine `README.md` entsteht oder ändert sich nur auf Anforderung oder mit Bestätigung des Inhabers, nie nebenbei mit einer anderen Änderung.
+- Jede Datei in `docs/` behandelt einen Gegenstand und hat höchstens 2.000 Wörter, die `README.md` höchstens 300. `npm test` prüft die Länge.
 - Code-Kommentare englisch und nur für ein nicht offensichtliches Warum.
 - Node 22 (`.nvmrc`), Abhängigkeiten exakt festgelegt.
 

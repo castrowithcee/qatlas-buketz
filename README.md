@@ -26,8 +26,7 @@ agent already works with it.
   team needs has a place of its own.
 - **Your data stays yours.** Run Buketz on your own server, keep workspaces strictly apart, and take your data with
   you in open formats.
-- **Your way of working.** Statuses, fields, page types and groups are up to each workspace. Buketz prescribes no
-  method.
+- **Your way of working.** Statuses, fields and groups are up to each workspace. Buketz prescribes no method.
 
 ## Documentation
 
