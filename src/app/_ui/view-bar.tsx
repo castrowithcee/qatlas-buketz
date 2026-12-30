@@ -353,7 +353,7 @@ export function ViewBar<Options extends DisplayOptions>({
                       href={keep(item.href)}
                       scroll={false}
                       aria-current={item === view ? "page" : undefined}
-                      title={item.name}
+                      data-tip={item.name}
                       className={LINK}
                     >
                       <Icon

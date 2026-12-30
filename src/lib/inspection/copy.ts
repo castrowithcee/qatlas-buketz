@@ -343,7 +343,13 @@ export function copyInspectedPage(
     const object = { kind: "page" as const, id: pageId };
     const { entryId, value } = await copying.read(object, async (client) => {
       const stored = await selectRevision(client, pageId);
-      const fields = ["title", "labels", "hasChildren", "symbol"] as const;
+      const fields = [
+        "title",
+        "labels",
+        "customFields",
+        "hasChildren",
+        "symbol",
+      ] as const;
       const page = await getPage(actor, pageId, fields);
       const found = await selectOwnInspection(client, inspectionId);
       if (!stored || !page || !found) return null;
@@ -386,6 +392,7 @@ export function copyInspectedPage(
       const created = await createPage(actor, target, {
         title: title!,
         labels: value.labels,
+        copiedFields: value.page.customFields,
         content,
       });
       if (created.status === "created") return created.page.id;

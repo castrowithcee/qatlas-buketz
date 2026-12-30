@@ -45,7 +45,7 @@ test("a short id in a comment leads to the task", async ({ page, member }) => {
   await expect(shown).toHaveText(`Danach ${shortId} und NIX-99`);
   const link = shown.getByRole("link");
   await expect(link).toHaveCount(1);
-  await expect(link).toHaveAttribute("title", /^Wartung · /);
+  await expect(link).toHaveAttribute("data-tip", /^Wartung · /);
   await link.click();
   await expect(page).toHaveURL(new RegExp(`${address}$`));
   await expect(page.getByRole("heading", { name: "Wartung" })).toBeVisible();

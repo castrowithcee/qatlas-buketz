@@ -239,7 +239,7 @@ export function ItemPage({
               inView.close();
             }}
             aria-label="Schließen"
-            title="Schließen"
+            data-tip="Schließen"
             data-edge-back
             className={buttonClass("quiet", "square")}
           >

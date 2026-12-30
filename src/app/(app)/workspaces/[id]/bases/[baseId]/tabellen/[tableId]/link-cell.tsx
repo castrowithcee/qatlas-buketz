@@ -68,7 +68,8 @@ export function LinkCell({
     <button
       type="button"
       data-cell={at}
-      title={`${field.name} ändern`}
+      data-tip={`${field.name} ändern`}
+      aria-description={`${field.name} ändern`}
       aria-haspopup="dialog"
       onClick={() => open()}
       onKeyDown={(event: KeyboardEvent) => {

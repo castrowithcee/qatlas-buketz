@@ -148,7 +148,7 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     ["Regal", "Keller", "80", "Möbel", "Keller, 80,00 €, Möbel"],
   ] as const;
   for (const [item, place, price, kind, line] of items) {
-    const add = main.getByTitle("Eintrag anlegen");
+    const add = main.locator('[data-tip="Eintrag anlegen"]');
     await hydrated(add);
     await add.click();
     const field = main.getByRole("textbox", { name: "Name", exact: true });
@@ -267,8 +267,8 @@ test("takes the inputs away with the right to edit, and everything with that to 
   await expect(kept).toHaveValue("Mein Vorschlag");
   await expect(kept).not.toBeEditable();
   await expect(cell(page, entry, place)).toHaveText("Halle");
-  await expect(page.getByTitle("Eintrag anlegen")).toHaveCount(0);
-  await expect(page.getByTitle("Ort ändern")).toHaveCount(0);
+  await expect(page.locator('[data-tip="Eintrag anlegen"]')).toHaveCount(0);
+  await expect(page.locator('[data-tip="Ort ändern"]')).toHaveCount(0);
 
   base.lose();
   // The page behind the address, after everything was loaded anew.
@@ -367,7 +367,7 @@ test("adds and changes entries by keyboard alone", async ({ page, member }) => {
   await expect(cell(page, entry, stock)).toBeFocused();
   await expect(cell(page, entry, stock)).toContainText("25");
 
-  const add = page.getByTitle("Eintrag anlegen");
+  const add = page.locator('[data-tip="Eintrag anlegen"]');
   await add.focus();
   await page.keyboard.press("Enter");
   const name = page.getByRole("textbox", { name: "Name", exact: true });

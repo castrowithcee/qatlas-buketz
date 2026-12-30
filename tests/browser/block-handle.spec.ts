@@ -96,7 +96,6 @@ test("leaves the icons of nested callouts to click", async ({ page }) => {
 test("opens the menu of a nested block and drags it", async ({ page }) => {
   // All of the page is in view.
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await text(page, "Frei").click();
   await text(page, "Tief innen").hover();
   await handle(page).click();
   await page.getByRole("menuitem", { name: "Nach unten verschieben" }).click();
@@ -111,4 +110,33 @@ test("opens the menu of a nested block and drags it", async ({ page }) => {
   await expect(page.locator("[data-drag-line]")).toBeVisible();
   await page.mouse.up();
   await expect(field(page)).toHaveText(/Frei\s*Ebene drei/);
+});
+
+test("works on the block beside it, whatever is selected around it", async ({
+  page,
+}) => {
+  const menu = (name: string) => page.getByRole("menu", { name, exact: true });
+  const openBeside = async (name: string) => {
+    await text(page, name).hover();
+    await handle(page).click();
+  };
+  // Nobody has clicked into the text yet, which starts with a callout.
+  await openBeside("Tief innen");
+  await expect(menu("Absatz")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The cursor is in the item around it.
+  await text(page, "Ebene eins").click();
+  await openBeside("Ebene drei");
+  await page.getByRole("menuitem", { name: "Löschen" }).click();
+  await expect(text(page, "Ebene drei")).toHaveCount(0);
+  await expect(text(page, "Ebene eins")).toBeVisible();
+
+  // Several selected blocks stay so.
+  await text(page, "Tief innen").click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+End");
+  await openBeside("Tief darunter");
+  await expect(menu("2 Bausteine")).toBeVisible();
 });

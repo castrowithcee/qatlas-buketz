@@ -285,7 +285,7 @@ export function AppFrame({
       look="quiet"
       icon="panelLeft"
       label="Seitenleiste einklappen"
-      title="Seitenleiste einklappen (Strg+B)"
+      data-tip="Seitenleiste einklappen (Strg+B)"
       aria-keyshortcuts="Control+B Meta+B"
       onClick={toggle}
     />
@@ -381,7 +381,7 @@ export function AppFrame({
                 look="quiet"
                 icon="panelLeft"
                 label="Seitenleiste ausklappen"
-                title="Seitenleiste ausklappen (Strg+B)"
+                data-tip="Seitenleiste ausklappen (Strg+B)"
                 aria-keyshortcuts="Control+B Meta+B"
                 onClick={toggle}
               />

@@ -82,7 +82,7 @@ export function ModeButton({ modes }: { modes: Modes }) {
       href={modes.pages[area]}
       prefetch={false}
       aria-label={hasTrouble ? way + TROUBLE : way}
-      title={way}
+      data-tip={way}
       className={`${buttonClass("quiet", "square")} relative`}
     >
       <Icon name={icon} />

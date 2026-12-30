@@ -34,6 +34,9 @@ import {
 import { dateInputOf } from "@/app/_ui/date-test";
 import { selectOf } from "@/app/_ui/select-test";
 
+const tipped = (text: string, root: ParentNode = document) =>
+  root.querySelector<HTMLElement>(`[data-tip="${text}"]`);
+
 vi.mock("./without-account-actions", () => ({
   countWithoutAccountAction: vi.fn(),
   deleteWithoutAccountAction: vi.fn(),
@@ -79,7 +82,7 @@ describe("entries that were added without an account", () => {
         }),
       );
       const [first] = screen.getAllByRole("button", { name: SIGN });
-      expect(within(first!).getByTitle("Ohne Konto erfasst")).toBeTruthy();
+      expect(tipped("Ohne Konto erfasst", first)).toBeTruthy();
       expect(
         screen.queryByRole("button", { name: /Titel 2.*Ohne Konto/ }),
       ).toBeNull();

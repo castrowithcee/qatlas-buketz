@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { sans } from "./_ui/font";
 import { THEME_COOKIE, themeColor, themeOf } from "./_ui/theme";
 import { ThemeSync } from "./_ui/theme-switch";
+import { Tooltips } from "./_ui/tooltips";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default async function RootLayout({
     >
       <body className="min-h-dvh font-sans antialiased">
         <ThemeSync />
+        <Tooltips />
         {children}
       </body>
     </html>

@@ -48,7 +48,7 @@ export function ParentHint({
   return (
     <p className={`flex flex-wrap items-center gap-x-1 ${size}`}>
       {compact ? (
-        <span title="Hauptaufgabe" className="text-muted flex shrink-0">
+        <span data-tip="Hauptaufgabe" className="text-muted flex shrink-0">
           <Icon name="up" className="size-3.5" />
           <span className="sr-only">Hauptaufgabe:</span>
         </span>

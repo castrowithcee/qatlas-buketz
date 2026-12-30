@@ -150,7 +150,7 @@ for (const width of [375, 1280]) {
     await member.signIn();
     const history = await placeIn(page);
     // It comes with the script, beside the link.
-    await expect(page.getByTitle("Eintrag anlegen")).toBeVisible();
+    await expect(page.locator('[data-tip="Eintrag anlegen"]')).toBeVisible();
     const after = await history.boundingBox();
     expect(Math.abs(after!.x - before!.x)).toBeLessThan(1);
     expect(Math.abs(after!.y - before!.y)).toBeLessThan(1);

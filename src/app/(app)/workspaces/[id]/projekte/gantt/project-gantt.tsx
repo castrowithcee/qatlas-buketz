@@ -84,7 +84,7 @@ function Row({
           <ProjectName id={id}>
             <Link
               href={href}
-              title={bar ? name : `${name}\n${facts}`}
+              data-tip={bar ? name : `${name}\n${facts}`}
               className={`${NAME_LINK} ${archived ? "text-faint" : ""}`}
             >
               {name}
@@ -120,7 +120,7 @@ function Row({
               key={index}
               aria-hidden="true"
               data-gantt-milestone
-              title={`${title}, ${day(date)}`}
+              data-tip={`${title}, ${day(date)}`}
               style={{ left: `calc(var(--day) * ${at + 0.5})` }}
               className="bg-fg border-bg pointer-events-none absolute top-1/2 z-3 size-2.5 -translate-1/2 rotate-45 rounded-[0.125rem] border"
             />

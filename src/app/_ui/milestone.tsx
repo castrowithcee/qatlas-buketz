@@ -4,7 +4,7 @@ import { Icon } from "./icons";
 export function MilestoneMark() {
   return (
     <span
-      title="Meilenstein"
+      data-tip="Meilenstein"
       className="text-accent mr-1 inline-flex align-text-bottom"
     >
       <Icon name="milestone" />

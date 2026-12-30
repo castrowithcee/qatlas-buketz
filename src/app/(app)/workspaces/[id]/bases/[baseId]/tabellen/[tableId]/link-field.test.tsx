@@ -6,11 +6,18 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { BaseEntry } from "@/lib/bases";
 import { goTo, resetAddress } from "./test-address";
 import { answerFetch, entryOf, fieldOf, resetHeld, table } from "./test-table";
+
+function found(text: string) {
+  const element = document.querySelector<HTMLElement>(`[data-tip="${text}"]`);
+  if (!element) throw new Error(`No ${text}`);
+  return element;
+}
 
 const server = vi.hoisted(() => ({
   load: vi.fn(),
@@ -97,7 +104,7 @@ afterEach(() => {
 
 async function open() {
   render(table([fieldOf("link")], [entry()]));
-  fireEvent.click(await screen.findByTitle("F-link ändern"));
+  fireEvent.click(await waitFor(() => found("F-link ändern")));
   const dialog = await screen.findByRole("dialog", { name: "F-link" });
   const search = within(dialog).getByRole("combobox");
   await within(dialog).findByRole("option", { name: "Mosel" });
@@ -183,7 +190,7 @@ it("counts what is hidden, and offers nothing where the target is", async () => 
   rules = { multiple: true, hidden: 2, closed: true };
   linked = [];
   render(table([fieldOf("link")], [entry()]));
-  fireEvent.click(await screen.findByTitle("F-link ändern"));
+  fireEvent.click(await waitFor(() => found("F-link ändern")));
   const dialog = await screen.findByRole("dialog", { name: "F-link" });
   await within(dialog).findByText("Keine Berechtigung: 2 Verknüpfungen");
   expect(within(dialog).queryByRole("combobox")).toBeNull();
@@ -202,7 +209,7 @@ it("shows all of 200 links and sends only a change", async () => {
 
 it("opens with what is typed in the cell", async () => {
   render(table([fieldOf("link")], [entry()]));
-  press(await screen.findByTitle("F-link ändern"), "B");
+  press(await waitFor(() => found("F-link ändern")), "B");
   const dialog = await screen.findByRole("dialog", { name: "F-link" });
   expect((within(dialog).getByRole("combobox") as HTMLInputElement).value).toBe(
     "B",

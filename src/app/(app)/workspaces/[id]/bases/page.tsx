@@ -75,7 +75,8 @@ export default async function BasesPage({
   const addLink = (label: string, shape?: "compact") => (
     <Link
       href={newBasePath(id)}
-      title="Base anlegen"
+      data-tip="Base anlegen"
+      aria-description="Base anlegen"
       className={buttonClass("primary", shape)}
     >
       <Icon name="plus" />

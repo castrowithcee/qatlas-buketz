@@ -40,6 +40,7 @@ const onSaved = vi.fn();
 const onClose = vi.fn();
 
 beforeEach(() => {
+  HTMLElement.prototype.showPopover ??= () => {};
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   save.mockImplementation(async (): Promise<SymbolAnswer> => ({
@@ -147,9 +148,10 @@ describe("the window for a symbol", () => {
     await open(NOTHING);
     tab("Farbe");
     expect(screen.getAllByRole("radio")).toHaveLength(20);
-    fireEvent.change(document.querySelector("input[type=color]")!, {
-      target: { value: "#102a6b" },
-    });
+    await press("Eigene Farbe wählen");
+    const field = await screen.findByRole("textbox", { name: "Farbwert" });
+    fireEvent.change(field, { target: { value: "#102a6b" } });
+    fireEvent.blur(field);
     expect(
       screen.getByText("(#102a6b, gewählt)", { exact: false }),
     ).toBeTruthy();

@@ -213,6 +213,7 @@ describe("the calendar of a subscription", () => {
         headers: {
           "Content-Type": "application/json",
           Origin: baseUrl,
+          "Idempotency-Key": randomUUID(),
           "X-Forwarded-For": client,
           ...(init.headers as Record<string, string>),
         },

@@ -38,7 +38,7 @@ export const pageArchiveQuerySchema = z.object({
     .meta({ description: "true takes all subpages along." }),
 });
 
-const PAGE_ARCHIVE = `A ZIP in the format ${PAGE_ARCHIVE_FORMAT} in version ${PAGE_ARCHIVE_FORMAT_VERSION}: pages/page-N/ holds content.json with the blocks, page.md and page.html of each page, files/file-N/ the newest released version of every file their content shows, and manifest.json, the last entry, names them: exportedAt, source { kind, title }, pages { id, origin, parent, title, type, content, markdown, html } with parents before their children and siblings in their order, files { id, origin, name, contentType, size, sha256, path, missing }, outside { id, kind, title } and hiddenReferences. In the blocks every id of an object is one of the archive: page-N and file-N are in it, outside-N is listed in outside, "hidden" is one the account does not see and is only counted. A board is always outside: page.html embeds its drawing up to a size limit as an image, without links and images in it. A file without its content has path null and says why in missing: pending or blocked by the virus scan, replaced or unavailable meanwhile. origin stays the same from export to export. Only the current content, without history, links, watchers and pages in the trash. The download breaks off when the account loses access and is only complete when the archive ends with its directory. One export runs per account at a time, another one answers 429, and 503 when too many run for others, both with Retry-After.`;
+const PAGE_ARCHIVE = `A ZIP in the format ${PAGE_ARCHIVE_FORMAT} in version ${PAGE_ARCHIVE_FORMAT_VERSION}: pages/page-N/ holds content.json with the blocks, page.md and page.html of each page, files/file-N/ the newest released version of every file their content shows, and manifest.json, the last entry, names them: exportedAt, source { kind, title }, pages { id, origin, parent, title, type, labels, fields, symbol, content, markdown, html } with parents before their children and siblings in their order, files { id, origin, name, contentType, size, sha256, path, missing }, outside { id, kind, title } and hiddenReferences. In the blocks every id of an object is one of the archive: page-N and file-N are in it, outside-N is listed in outside, "hidden" is one the account does not see and is only counted. A board is always outside: page.html embeds its drawing up to a size limit as an image, without links and images in it. A file without its content has path null and says why in missing: pending or blocked by the virus scan, replaced or unavailable meanwhile. origin stays the same from export to export. fields holds the values of the custom fields of a page with name, type and value, an option by its name; the value of a person is null, because an archive names no people. Only the current content, without history, links, watchers and pages in the trash. The download breaks off when the account loses access and is only complete when the archive ends with its directory. One export runs per account at a time, another one answers 429, and 503 when too many run for others, both with Retry-After.`;
 
 const counted = (
   source: string,
@@ -630,7 +630,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     right: "export",
     summary: "Download the pages and boards of a project as a ZIP",
     description:
-      "Needs project.view. One Markdown file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
+      "Needs project.view. One Markdown file per page with title, type, labels, id and the values of its custom fields as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
     params: projectParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },
@@ -665,7 +665,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     right: "export",
     summary: "Download the pages and boards of a teamspace as a ZIP",
     description:
-      "Needs project.view in the teamspace. One Markdown file per page with title, type and id as front matter, the current content only. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
+      "Needs project.view in the teamspace. One Markdown file per page with title, type, labels, id and the values of its custom fields as front matter, the current content only. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
     params: teamspaceParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },

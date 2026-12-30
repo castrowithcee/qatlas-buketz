@@ -51,10 +51,12 @@ it("shows the preview before a page comes back to a public place", async () => {
     },
     endingShares: { total: 0, shares: [] },
     publicChange: { ending: 0, hidden: false, opened: true },
+    unselectableFields: [{ id, name: "Etat" }],
   } as never);
   expect(await restoreAction(input)).toMatchObject({
     status: "preview",
     publicChange: { opened: true },
+    unselectableFields: [{ id, name: "Etat" }],
   });
   expect(restorePage).not.toHaveBeenCalled();
 });

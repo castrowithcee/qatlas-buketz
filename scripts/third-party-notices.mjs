@@ -319,9 +319,9 @@ export function standardTexts(entries, dir = join(LICENSES, "spdx")) {
     .map((file) => text(basename(file, ".txt"), join(dir, file)));
 }
 
-/** Node.js, npm, corepack and yarn of the base image. */
+/** Node.js of the base image, whose package managers stay out of the image. */
 export function nodeImageEntries() {
-  const entries = [
+  return [
     {
       name: "Node.js",
       version: process.versions.node,
@@ -330,24 +330,6 @@ export function nodeImageEntries() {
       texts: [text("LICENSE with all components", "/usr/local/LICENSE")],
     },
   ];
-  const yarn = `/opt/${readdirSync("/opt").find((d) => d.startsWith("yarn-"))}`;
-  const dirs = [yarn, ...packageDirs("/usr/local/lib/node_modules")];
-  for (const name of ["npm", "corepack"]) {
-    const dir = `/usr/local/lib/node_modules/${name}`;
-    if (!dirs.includes(dir)) throw new Error(`${dir} not found`);
-  }
-  entries.push(...dirs.map((dir) => packageEntry(dir)));
-  // yarn is one bundled file without a package list; these are the notices it kept.
-  const notices = readFileSync(join(yarn, "lib/cli.js"), "utf8")
-    .match(/\/\*[\s\S]*?\*\//g)
-    ?.filter((comment) => /copyright|@license/i.test(comment));
-  entries
-    .find((e) => e.name === "yarn")
-    .texts.push({
-      title: "Notices inside lib/cli.js",
-      text: [...new Set(notices)].join("\n\n"),
-    });
-  return entries;
 }
 
 function jarFile(jar, path) {
@@ -435,7 +417,7 @@ export function migrateEntries(flyway) {
 
 /** Entries once per name and version, then the standard texts. */
 export function render(entries, standard = []) {
-  // The first one wins: what Buketz uses comes before the copies npm carries.
+  // The first one wins.
   const unique = new Map(
     entries.toReversed().map((e) => [`${e.name}@${e.version}`, e]),
   );

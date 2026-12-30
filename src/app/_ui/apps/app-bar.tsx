@@ -121,7 +121,7 @@ export function AppBar({
             href={leaveTo}
             prefetch={false}
             aria-label="App verlassen"
-            title="App verlassen"
+            data-tip="App verlassen"
             className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] min-h-0! min-w-0! shrink-0 items-center justify-center max-md:size-[44px] pointer-coarse:size-[44px]"
           >
             <Icon name="back" />

@@ -1,5 +1,6 @@
 /** What differs between two versions of a page, block by block, and how both looked. */
 
+import type { FieldValues } from "@/lib/fields/values";
 import { findMoved } from "../format/changes";
 import {
   pageToEmbeddedHtml,
@@ -26,6 +27,7 @@ export type VersionSide = {
   /** Of the page. */
   labels: string[];
   type: string;
+  customFields: FieldValues;
 };
 export interface CompareInput {
   from: VersionSide;

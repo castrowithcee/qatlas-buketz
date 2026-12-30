@@ -95,6 +95,8 @@ services:
       dockerfile: db/Dockerfile
     profiles: ["backup"]
     restart: "no"
+    # Writes to a directory of the host, whoever owns that.
+    user: "0:0"
     entrypoint: ["backup.sh"]
     environment:
       PGHOST: db
@@ -116,6 +118,8 @@ services:
       dockerfile: db/Dockerfile
     profiles: ["restore"]
     restart: "no"
+    # Gives the files to the account of the app, whoever owns the volume.
+    user: "0:0"
     entrypoint: ["restore.sh"]
     environment:
       PGHOST: db
