@@ -132,6 +132,22 @@ const rows = ({ element }: Opened) =>
 const pointer = { pointerId: 1, isPrimary: true, button: 0 };
 
 describe("TableHandles", () => {
+  it("lead back to the handle at once after its menu, before the browser says that it is closed", () => {
+    const editor = open();
+    act(() => editor.select("c"));
+    const press = (key: string) =>
+      fireEvent.keyDown(editor.view.dom, { key, altKey: true });
+    const handle = "Zeile verschieben oder ändern";
+    press("F10");
+    fireEvent.click(button(handle));
+    HTMLElement.prototype.hidePopover = () => {};
+    fireEvent.click(screen.getByRole("menuitem", { name: "Zeile darunter" }));
+    press("Alt");
+    press("F10");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button(handle));
+  });
+
   it("stand beside the cell below the mouse and work on it", () => {
     const editor = open();
     act(() => editor.select("Danach"));
