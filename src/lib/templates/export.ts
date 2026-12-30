@@ -11,8 +11,14 @@ import {
 import { PRIVATE_PLACES } from "@/lib/places/private";
 import type { ExportedSymbol } from "@/lib/symbols/export";
 import type { ActorAccount } from "@/lib/tasks/sql";
-import type { BaseContent, PlaceContent, TaskPart } from "./parts";
-import { selectStored, selectTemplate } from "./read";
+import {
+  entriesOf,
+  type BaseContent,
+  type PartEntry,
+  type PlaceContent,
+  type TaskPart,
+} from "./parts";
+import { selectEntriesPart, selectStored, selectTemplate } from "./read";
 import type { TemplateKind, TemplatePart } from "./rules";
 
 export type ExportedPart = ExportedContent & {
@@ -39,9 +45,10 @@ export type ExportedTemplate = {
   partsUnreadable: boolean;
   parts: ExportedPart[];
   leavesOut: TemplatePart[];
+  withEntries: boolean;
   /** Of a project or teamspace what belongs to it itself, null of any other. */
   place: (PlaceContent & Shown) | null;
-  /** Of a base its structure, null of any other. */
+  /** Of a base its structure, null of any other. For its entries see listTemplateEntriesForExport. */
   base: (BaseContent & Shown) | null;
   /** In the order of the project, whatever is below another one. */
   tasks: Omit<TaskPart, "kind" | "symbol">[];
@@ -68,7 +75,9 @@ export async function listTemplatesForExport(
     if (!rows[0]) return null;
     const { id } = rows[0];
     const template = await selectTemplate(client, id);
-    const stored = await selectStored(client, id);
+    const stored = await selectStored(client, id, undefined, {
+      withEntries: false,
+    });
     if (!template || !stored) return null;
     // From a place of the team, so that nothing of a personal area counts as seen.
     const place = await client.query<{ id: string }>(
@@ -90,7 +99,9 @@ export async function listTemplatesForExport(
   if (!found) return { items: [], next: null };
   const { template, stored, placeId, files } = found;
   const own: Target[] = [
-    ...(stored.parts ?? []).map(({ kind, id }) => ({ kind, id })),
+    ...(stored.parts ?? []).flatMap(({ kind, id }) =>
+      kind === "base_entries" ? [] : [{ kind, id }],
+    ),
     ...files.map(({ id }) => ({ kind: "file" as const, id })),
   ];
   const parts: ExportedPart[] = [];
@@ -98,6 +109,7 @@ export async function listTemplatesForExport(
   let place: ExportedTemplate["place"] = null;
   let base: ExportedTemplate["base"] = null;
   for (const part of stored.parts ?? []) {
+    if (part.kind === "base_entries") continue;
     const { id, parentId, title, symbol } = part;
     if (part.kind === "task") {
       const { labels, type, priority, milestone, fields, section } = part;
@@ -142,16 +154,45 @@ export async function listTemplatesForExport(
     });
   }
   const { id, kind, name, description, createdAt, savedAt } = template;
-  const { createdBy, createdByAgent, leavesOut } = template;
+  const { createdBy, createdByAgent, leavesOut, withEntries } = template;
   return {
     items: [
       {
         ...{ id, kind, name, description, createdAt, savedAt },
         ...{ createdBy, createdByAgent, parts, files },
-        ...{ leavesOut, place, base, tasks },
+        ...{ leavesOut, withEntries, place, base, tasks },
         partsUnreadable: stored.parts === null,
       },
     ],
     next: id,
   };
+}
+
+export type ExportedTemplateEntry = Required<Omit<PartEntry, "id">> & {
+  id: string;
+  /** Of the table in the template. */
+  tableId: string;
+};
+
+/** The entries of the template of a base, some of a table at once. */
+export function listTemplateEntriesForExport(
+  actor: Actor,
+  templateId: string,
+  after: number | null,
+): Promise<{ items: ExportedTemplateEntry[]; next: number | null }> {
+  return withActingAccount(actor, async (client) => {
+    const found = await selectEntriesPart(client, templateId, after ?? -1);
+    if (!found) return { items: [], next: null };
+    const { part, position } = found;
+    return {
+      items: entriesOf(part).map(
+        ({ id, values, links, files, attached, description }) => ({
+          ...{ id, tableId: part.table },
+          ...{ values: values ?? {}, links: links ?? {}, files: files ?? {} },
+          ...{ attached: attached ?? [], description: description ?? "" },
+        }),
+      ),
+      next: position,
+    };
+  });
 }

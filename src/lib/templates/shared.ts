@@ -81,6 +81,7 @@ export type ChangeAccess =
       source: TemplateSource;
       withSubpages: boolean;
       leavesOut: TemplatePart[];
+      withEntries: boolean;
     }
   | { status: AdministrationDenied };
 
@@ -97,12 +98,13 @@ export async function checkChange(
     sourceId: string;
     withSubpages: boolean;
     leavesOut: TemplatePart[];
+    withEntries: boolean;
     version: number;
     mayChange: boolean;
     isOwn: boolean;
   }>(
     `SELECT workspace_id AS "workspaceId", kind, source_id AS "sourceId", with_subpages AS "withSubpages",
-            leaves_out AS "leavesOut", version,
+            leaves_out AS "leavesOut", with_entries AS "withEntries", version,
             app.may_change_template(workspace_id, kind, created_by) AS "mayChange",
             created_by IS NOT DISTINCT FROM app.acting_account() AS "isOwn"
        FROM template WHERE id = $1`,

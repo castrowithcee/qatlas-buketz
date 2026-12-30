@@ -28,8 +28,10 @@ import {
   withReaders,
 } from "./base-structure";
 import { LEFT_OUT, type GatherRefusal } from "./gather";
+import { gatherEntries } from "./gather-entries";
 import type {
   BasePart,
+  EntriesPart,
   PartBaseField,
   PartBaseRule,
   PartBaseTable,
@@ -40,8 +42,9 @@ import { ruleName } from "./views-and-rules";
 
 /**
  * Reads the structure of a whole base as the actor sees it now, whose tables, fields, options and views get ids of the
- * template. Entries, people, rights, protection, history, webhooks, public shares, personal views and what is in the
- * trash stay out. A field that depends on something that the actor does not see, or that is deleted, comes as a text.
+ * template, and on demand its entries, see gather-entries.ts. People, rights, protection, history, webhooks, public
+ * shares, personal views and what is in the trash stay out. A field that depends on something that the actor does not
+ * see, or that is deleted, comes as a text.
  */
 
 type Options = NonNullable<PartBaseField["options"]>;
@@ -158,8 +161,14 @@ function defaultOf(
 export async function gatherBase(
   actor: Actor,
   baseId: string,
+  { withEntries }: { withEntries: boolean },
 ): Promise<
-  { status: "ok"; parts: BasePart[]; omitted: Omitted[] } | GatherRefusal
+  | {
+      status: "ok";
+      parts: (BasePart | EntriesPart)[];
+      omitted: Omitted[];
+    }
+  | GatherRefusal
 > {
   return withSharedTransaction(actor, async (client) => {
     const base = await getBase(actor, baseId);
@@ -185,6 +194,22 @@ export async function gatherBase(
         .filter(({ id }) => gone.has(id))
         .map((field) => omittedField(table, field)),
     );
+
+    const ids = new Map<string, string>(
+      plain
+        .flatMap(({ id, fields }) => [
+          id,
+          ...fields.flatMap((field) => [
+            field.id,
+            ...(field.options ?? []).map((option) => option.id),
+          ]),
+        ])
+        .map((id) => [id, randomUUID()]),
+    );
+    const entries = withEntries
+      ? await gatherEntries(client, actor, baseId, plain, gone, ids)
+      : { status: "ok" as const, parts: [] };
+    if (entries.status !== "ok") return entries;
 
     const all = found.tables.flatMap(({ fields }) => fields);
     const compared = comparedFields(all);
@@ -215,12 +240,13 @@ export async function gatherBase(
           const isLost = [options, shown].some((it) => dependsOn(it, gone));
           const kept = isLost
             ? null
-            : viewWithoutFixed(shown, compared, inside);
+            : viewWithoutFixed(shown, compared, inside, ids);
           if (!kept) {
             omitted.push(omittedView(plain[i]!, { name }));
             return [];
           }
           const isBoard = presentation === "board" && !!kept.group;
+          ids.set(id, randomUUID());
           return [
             {
               ...{ id, name, options: kept },
@@ -249,17 +275,6 @@ export async function gatherBase(
         fields.flatMap(({ link }) => link?.tableId ?? []),
       ),
     );
-    const ids = new Map<string, string>(
-      tables
-        .flatMap(({ id, fields, views }) => [
-          ...[id, ...views.map((view) => view.id)],
-          ...fields.flatMap((field) => [
-            field.id,
-            ...(field.options ?? []).map((option) => option.id),
-          ]),
-        ])
-        .map((id) => [id, randomUUID()]),
-    );
     const part: BasePart = {
       ...{ kind: "base", id: baseId, parentId: null, title: base.name },
       symbol: await getSymbolForExport(actor, baseId),
@@ -276,6 +291,10 @@ export async function gatherBase(
         ids,
       ),
     };
-    return { status: "ok" as const, parts: [part], omitted };
+    return {
+      status: "ok" as const,
+      parts: [part, ...entries.parts],
+      omitted,
+    };
   });
 }

@@ -57,10 +57,10 @@ const COLUMNS = `id, workspace_id AS "workspaceId", template_id AS "templateId",
 /**
  * What a request makes itself: each of these shares takes about a second. A task is a row of a few statements for
  * all, a page or board is converted and stored with some twenty statements of its own, as is a field or view of a base,
- * and a file is copied.
+ * a file is copied, and an entry is written, linked and calculated.
  */
 const SHARE = {
-  ...{ tasks: 200, contents: 20, fields: 20, files: 20 },
+  ...{ tasks: 200, contents: 20, fields: 20, entries: 500, files: 20 },
   bytes: 50 * 1024 * 1024,
 };
 const MOST_SHARES = 3;
@@ -76,6 +76,8 @@ async function isLarge(
               (SELECT COALESCE(sum(json_array_length(t -> 'fields') + json_array_length(t -> 'views')), 0)::integer
                  FROM template_part p CROSS JOIN LATERAL json_array_elements(p.content -> 'tables') t
                 WHERE p.template_id = $1 AND p.kind = 'base' AND p.format <= $2) AS fields,
+              (SELECT COALESCE(sum((details ->> 'count')::integer), 0)::integer
+                 FROM template_part WHERE template_id = $1 AND kind = 'base_entries') AS entries,
               count(f.id)::integer AS files, COALESCE(sum(v.size), 0)::double precision AS bytes
          FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version WHERE f.template_id = $1`,
       [templateId, TEMPLATE_FORMAT_VERSION],
@@ -215,10 +217,10 @@ async function makePlace(
       if (!held.rows[0]) return null;
       const created = await createPlace(actor, prepared);
       if (created.status !== "created") return created;
-      const { id, tasks, pages, files, omitted } = created;
+      const { id, tasks, pages, files, entries, omitted } = created;
       await client.query(
         `UPDATE template_use SET status = 'done', result = $2::jsonb, finished_at = clock_timestamp() WHERE id = $1`,
-        [useId, JSON.stringify({ id, tasks, pages, files, omitted })],
+        [useId, JSON.stringify({ id, tasks, pages, files, entries, omitted })],
       );
       return null;
     });

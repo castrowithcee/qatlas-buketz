@@ -20,6 +20,7 @@ import type {
 } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import type { BaseFieldType, FieldType, FieldValue } from "@/lib/fields/value";
+import type { FieldValues } from "@/lib/fields/values";
 import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
 import type { ProjectLink } from "@/lib/projects/details";
 import type { ProjectHistoryAccess } from "@/lib/projects/history-access";
@@ -43,7 +44,7 @@ export const TEMPLATE_FORMAT_VERSION = 1;
 type Part_<Kind extends string> = {
   kind: Kind;
   id: string;
-  /** The page or the task above it. Always null for a board or a place. */
+  /** The page or the task above it, of entries their base. Always null for a board or a place. */
   parentId: string | null;
   title: string;
   symbol: ExportedSymbol | null;
@@ -187,7 +188,39 @@ export type BaseContent = {
   rules: PartBaseRule[];
 };
 export type BasePart = Part_<"base"> & { base: BaseContent };
-export type Part = PagePart | BoardPart | TaskPart | PlacePart | BasePart;
+
+/**
+ * An entry of a base, without what is empty. Its links in the base stand at one of both ends alone, and those out of it
+ * have the id of what they lead to. Of what is calculated it says nothing.
+ */
+export type PartEntry = {
+  id: string;
+  values?: FieldValues;
+  /** By the field. */
+  links?: Record<string, string[]>;
+  files?: Record<string, string[]>;
+  /** Files of the entry itself. */
+  attached?: string[];
+  /** Markdown. */
+  description?: string;
+};
+/** Some of the entries of a table in their order. A table has as many of these parts as it takes, behind each other. */
+export type EntriesPart = Part_<"base_entries"> & {
+  /** One of those of the base. */
+  table: string;
+  count: number;
+  /** The JSON of a list of PartEntry. It stays a text, because all of them together would fill the memory. */
+  entries: string;
+};
+export const entriesOf = ({ entries }: EntriesPart) =>
+  JSON.parse(entries) as PartEntry[];
+
+export type Part =
+  PagePart | BoardPart | TaskPart | PlacePart | BasePart | EntriesPart;
+
+/** The kind of the part that is above one of this kind. */
+export const parentKindOf = (kind: Part["kind"]): Part["kind"] =>
+  kind === "base_entries" ? "base" : kind;
 
 export type PartRow = {
   id: string;
@@ -206,6 +239,7 @@ export type PartRow = {
 type Symbol_ = Omit<ExportedSymbol, "image"> | null;
 type PageDetails = Pick<PagePart, "labels" | "fields"> & { symbol: Symbol_ };
 type BoardDetails = Pick<BoardPart, "look"> & { symbol: Symbol_ };
+type EntriesDetails = Pick<EntriesPart, "table" | "count"> & { symbol: null };
 type TaskDetails = Omit<TaskPart, keyof Part_<"task"> | "description"> & {
   symbol: null;
 };
@@ -241,6 +275,15 @@ export function toRow(part: Part): PartRow {
       content: JSON.stringify(description),
     };
   }
+  if (part.kind === "base_entries") {
+    const { table, count, entries } = part;
+    return {
+      ...row,
+      format: TEMPLATE_FORMAT_VERSION,
+      details: { table, count, symbol: null } satisfies EntriesDetails,
+      content: entries,
+    };
+  }
   if (part.kind !== "board") {
     return {
       ...row,
@@ -266,6 +309,7 @@ const NEWEST: Record<Part["kind"], number> = {
   project: TEMPLATE_FORMAT_VERSION,
   teamspace: TEMPLATE_FORMAT_VERSION,
   base: TEMPLATE_FORMAT_VERSION,
+  base_entries: TEMPLATE_FORMAT_VERSION,
 };
 /** Under which name a part has its content. */
 const CONTENT: Record<Part["kind"], string> = {
@@ -275,6 +319,7 @@ const CONTENT: Record<Part["kind"], string> = {
   project: "place",
   teamspace: "place",
   base: "base",
+  base_entries: "entries",
 };
 
 /** Null for what a newer version of the app has saved. */
@@ -285,7 +330,11 @@ export function readParts(format: number, rows: PartRow[]): Part[] | null {
     const { id, kind, parentId, title } = row;
     if (row.format > NEWEST[kind]) return null;
     const { symbol: shown, ...details } = row.details as
-      PageDetails | BoardDetails | TaskDetails | { symbol: Symbol_ };
+      | PageDetails
+      | BoardDetails
+      | TaskDetails
+      | EntriesDetails
+      | { symbol: Symbol_ };
     const image =
       row.symbolImage && row.symbolImageType
         ? { content: row.symbolImage, contentType: row.symbolImageType }
@@ -294,7 +343,10 @@ export function readParts(format: number, rows: PartRow[]): Part[] | null {
       ...{ id, kind, parentId, title },
       symbol: shown && { ...shown, image },
       ...details,
-      [CONTENT[kind]]: JSON.parse(row.content) as unknown,
+      [CONTENT[kind]]:
+        kind === "base_entries"
+          ? row.content
+          : (JSON.parse(row.content) as unknown),
     } as Part);
   }
   return parts;

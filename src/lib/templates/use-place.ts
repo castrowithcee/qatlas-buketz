@@ -27,7 +27,7 @@ import {
   valueWithIds,
 } from "./match";
 import { keyOf } from "./outside";
-import type { BasePart, PlacePart, TaskPart } from "./parts";
+import type { BasePart, EntriesPart, PlacePart, TaskPart } from "./parts";
 import { selectStored } from "./read";
 import type { Omitted, PlaceTemplateKind } from "./rules";
 import { idsIn, isMember, selectAnyPlace, UUID } from "./shared";
@@ -78,8 +78,14 @@ type PreparedContent = Prepared & {
   pages: NewPage[];
   boards: NewBoard[];
 };
-export type PreparedPlace =
-  PreparedContent | (Prepared & { kind: "base"; base: BasePart } & PlaceChoice);
+type PreparedBase = Prepared &
+  PlaceChoice & {
+    kind: "base";
+    /** Has the id of the new one. */
+    base: BasePart;
+    entries: EntriesPart[];
+  };
+export type PreparedPlace = PreparedContent | PreparedBase;
 
 export type PlaceChoice = {
   /** Of a base alone: whether it goes into the personal area of the actor, and not to the team. */
@@ -94,6 +100,8 @@ export type CreatedPlace = {
   tasks: number;
   pages: number;
   files: number;
+  /** Only of a base. */
+  entries: number;
   /** What the workspace has no more and the actor may not make, and what of the project depends on it. */
   omitted: Omitted[];
 };
@@ -182,15 +190,6 @@ export async function preparePlace(
   const { parts, version } = stored;
   const original = parts?.find((part) => part.kind === kind);
   if (!parts || !original) return { status: "unreadable" };
-  if (kind === "base") {
-    return {
-      ...{ status: "prepared", kind, workspaceId, name, personal },
-      template: { id: templateId, version },
-      base: original as BasePart,
-      copies: { own: [], outside: [] },
-    };
-  }
-
   const ids = new Map(
     parts.map((part) => [keyOf(part), randomUUID() as string]),
   );
@@ -202,6 +201,15 @@ export async function preparePlace(
   );
   if (renewed.status !== "renewed") return renewed;
   const { copies } = renewed;
+  if (kind === "base") {
+    const all = Map.groupBy(renewed.parts, (part) => part.kind);
+    return {
+      ...{ status: "prepared", kind, workspaceId, name, personal, copies },
+      template: { id: templateId, version },
+      base: all.get("base")![0] as BasePart,
+      entries: (all.get("base_entries") ?? []) as EntriesPart[],
+    };
+  }
   let isReady = false;
   try {
     const made = await makeParts(
@@ -250,7 +258,12 @@ export function createPlace(
     }
     // Also keeps rules from running and people from being told.
     await muteWebhooks(client);
-    if (prepared.kind === "base") return createBaseOf(client, actor, prepared);
+    if (prepared.kind === "base") {
+      const created = await createBaseOf(client, actor, prepared);
+      const copied = copiesOf(prepared).map((copy) => copy.id);
+      if (created.status === "created") await recordCopies(client, copied);
+      return created;
+    }
     const { kind, id, symbol, place } = prepared.place;
     const at = { workspaceId, projectId: id };
     const made =
@@ -347,6 +360,7 @@ export function createPlace(
       tasks: tasks.length,
       pages: prepared.pages.length,
       files: copiesOf(prepared).length,
+      entries: 0,
     };
   });
 }

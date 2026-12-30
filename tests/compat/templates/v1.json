@@ -677,6 +677,70 @@
       },
       "symbolImage": null,
       "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000250",
+      "kind": "base_entries",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+        "count": 2,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000251",
+          "values": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000211": "Adler"
+          },
+          "links": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000212": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000253"
+            ],
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000217": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000291"
+            ]
+          },
+          "attached": ["2f0c9a52-6f0e-4f0a-8f5b-000000000120"],
+          "description": "Siehe :ref[Aufgabe]{task=\"2f0c9a52-6f0e-4f0a-8f5b-000000000190\"}."
+        },
+        {
+          "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000252"
+        }
+      ],
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000260",
+      "kind": "base_entries",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+        "count": 1,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000253",
+          "values": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000221": "Dach",
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000223": 99.5,
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000224": "2f0c9a52-6f0e-4f0a-8f5b-000000000231"
+          },
+          "links": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000227": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000190"
+            ]
+          }
+        }
+      ],
+      "symbolImage": null,
+      "symbolImageType": null
     }
   ]
 }

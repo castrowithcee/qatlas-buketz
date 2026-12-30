@@ -74,21 +74,23 @@ const isPerson = (as: ComparedAs) =>
 const isDay = (as: ComparedAs) => as.type === "date" || isMoment(as.type);
 
 /**
- * The options of a view without the people and days in its filter, and without the entries of the base itself, which stay
- * there. "ich" and the empty value are none. Null when nothing else is left of a condition: the view would show more
- * than it did.
+ * The options of a view without the people and days in its filter, and without the entries of the base itself that do not
+ * come along. "ich" and the empty value are none. Null when nothing else is left of a condition: the view would show
+ * more than it did.
  */
 export function viewWithoutFixed(
   options: BaseViewOptions,
   fields: ComparedFields,
   /** The link fields that lead to tables of the base. */
   inside: ReadonlySet<string>,
+  /** The entries that come along. */
+  taken: Pick<ReadonlySet<string>, "has">,
 ): BaseViewOptions | null {
   const stays = (fieldId: string, value: unknown) => {
     const as = fields.get(fieldId);
     if (!as || value === null) return true;
     if (isPerson(as)) return value === ME;
-    return !isDay(as) && !inside.has(fieldId);
+    return !isDay(as) && (!inside.has(fieldId) || taken.has(String(value)));
   };
   const kept = <C extends { fieldId: string; values: unknown[] }>(
     one: C,

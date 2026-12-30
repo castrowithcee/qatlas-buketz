@@ -101,6 +101,7 @@ const FIELDS = new Map<string, ComparedAs | null>([
   [id(6), compared("created_at")],
 ]);
 const INSIDE = new Set([id(3)]);
+const TAKEN = new Set([id(51)]);
 const filtered = (fieldId: string, values: unknown[]) =>
   viewWithoutFixed(
     options({
@@ -108,6 +109,7 @@ const filtered = (fieldId: string, values: unknown[]) =>
     }),
     FIELDS,
     INSIDE,
+    TAKEN,
   )?.filter.conditions;
 
 describe("viewWithoutFixed", () => {
@@ -119,6 +121,9 @@ describe("viewWithoutFixed", () => {
       { values: [null] },
     ]);
     expect(filtered(id(3), [null, id(50)])).toMatchObject([{ values: [null] }]);
+    expect(filtered(id(3), [id(50), id(51)])).toMatchObject([
+      { values: [id(51)] },
+    ]);
     expect(filtered(id(4), [id(50)])).toMatchObject([{ values: [id(50)] }]);
     expect(filtered(id(5), ["2031-07-19"])).toMatchObject([
       { values: ["2031-07-19"] },
@@ -141,8 +146,10 @@ describe("viewWithoutFixed", () => {
         ],
       },
     });
-    expect(viewWithoutFixed(grouped, FIELDS, INSIDE)).toBeNull();
-    expect(viewWithoutFixed(grouped, FIELDS, new Set())).toEqual(grouped);
+    expect(viewWithoutFixed(grouped, FIELDS, INSIDE, TAKEN)).toBeNull();
+    expect(viewWithoutFixed(grouped, FIELDS, new Set(), TAKEN)).toEqual(
+      grouped,
+    );
   });
 });
 

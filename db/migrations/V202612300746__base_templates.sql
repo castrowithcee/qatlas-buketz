@@ -1,12 +1,16 @@
 -- Templates of whole bases. They have one part of their own kind, with the tables, their fields and views and what else
--- everybody shares in the base. See V202612300401 for the rest.
+-- everybody shares in the base, and below it on demand the entries of each table in parts of some hundred. See
+-- V202612300401 for the rest.
 
 ALTER TABLE app.template
   DROP CONSTRAINT template_kind_check,
-  ADD CONSTRAINT template_kind_check CHECK (kind IN ('page', 'board', 'project', 'teamspace', 'base'));
+  ADD CONSTRAINT template_kind_check CHECK (kind IN ('page', 'board', 'project', 'teamspace', 'base')),
+  -- Whether the entries of a base came along. Saving it anew does the same.
+  ADD COLUMN with_entries boolean NOT NULL DEFAULT false,
+  ADD CONSTRAINT template_with_entries_check CHECK (NOT with_entries OR kind = 'base');
 ALTER TABLE app.template_part
   DROP CONSTRAINT template_part_kind_check,
-  ADD CONSTRAINT template_part_kind_check CHECK (kind IN ('page', 'board', 'task', 'project', 'teamspace', 'base'));
+  ADD CONSTRAINT template_part_kind_check CHECK (kind IN ('page', 'board', 'task', 'project', 'teamspace', 'base', 'base_entries'));
 
 -- As before. One of a base can only come from there, so a token needs access to bases alone.
 CREATE OR REPLACE FUNCTION app.sees_template(ws uuid, of_kind text) RETURNS boolean
@@ -71,6 +75,27 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- An entry can have files of any place, whose copies everybody gets who sees the template. So a token also needs access to
+-- all projects and teamspaces.
+CREATE POLICY template_with_entries ON app.template AS RESTRICTIVE
+  USING (NOT with_entries OR app.token_covers_workspace(workspace_id, ARRAY['project', 'teamspace']));
+
+-- As before, and for a base to come, also one in the personal area.
+ALTER POLICY file_upload_insert ON app.file_upload
+  WITH CHECK (
+    (app.has_place_permission(COALESCE(project_id, teamspace_id, personal_id, base_id), 'project.edit')
+     OR (num_nonnulls(project_id, teamspace_id, personal_id, base_id, channel_id, file_id) = 0
+         AND (app.has_workspace_permission(workspace_id, 'projects.create')
+              OR app.has_workspace_permission(workspace_id, 'teamspaces.create')
+              OR app.has_workspace_permission(workspace_id, 'bases.create')
+              OR app.may_create_own(workspace_id, 'base'))))
+    AND created_by = app.acting_account()
+    AND created_by_token IS NOT DISTINCT FROM app.acting_token()
+    AND (file_id IS NULL OR EXISTS (
+      SELECT 1 FROM app.file f
+       WHERE f.id = file_upload.file_id AND app.has_place_permission(f.place_id, 'project.edit')))
+  );
 
 -- A base can also be made in the personal area of whoever asks for it.
 ALTER TABLE app.template_use

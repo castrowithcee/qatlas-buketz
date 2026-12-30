@@ -16,7 +16,9 @@ import type {
   UseRefusal,
 } from "@/lib/templates";
 import {
+  TEMPLATE_ENTRIES_MAX_BYTES,
   TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_ENTRIES,
   TEMPLATE_MAX_FIELDS,
   TEMPLATE_MAX_TASKS,
 } from "@/lib/templates/rules";
@@ -83,6 +85,18 @@ export function throwTemplateRefusal(
         `Nothing was saved. A template of a base has at most ${TEMPLATE_MAX_FIELDS} fields.`,
         undefined,
         "Delete tables or fields that are not to be in it first.",
+      );
+    case "too_many_entries":
+      throw errors.conflict(
+        `Nothing was saved. A template of a base has at most ${TEMPLATE_MAX_ENTRIES} entries of each table.`,
+        undefined,
+        "Save it without withEntries, or a copy of the base that has fewer.",
+      );
+    case "entries_too_large":
+      throw errors.conflict(
+        `Nothing was saved. The entries of a template have at most ${TEMPLATE_ENTRIES_MAX_BYTES} bytes together.`,
+        undefined,
+        "Save it without withEntries, or a copy of the base that has fewer.",
       );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);

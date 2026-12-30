@@ -32,19 +32,22 @@ import {
 } from "./base-structure";
 import type {
   BasePart,
+  EntriesPart,
   PartBaseField,
   PartBaseRule,
   PartBaseTable,
 } from "./parts";
 import type { Omitted } from "./rules";
 import { UUID } from "./shared";
+import type { UsedCopies } from "./use";
+import { addEntries } from "./use-entries";
 import type { CreatedPlace, PlaceUseRefusal } from "./use-place";
 import { ruleName } from "./views-and-rules";
 
 /**
  * Making a new base of a template, inside the transaction of createPlace. Every table, field and rule is made with the
  * operations that people use, so a template cannot hold anything that these refuse. What depends on another base stays
- * only while the actor may change that one.
+ * only while the actor may change that one. For its entries see use-entries.ts.
  */
 
 type Placed = { table: PartBaseTable; field: PartBaseField };
@@ -79,24 +82,30 @@ export async function createBaseOf(
     workspaceId,
     name,
     personal,
-    base: { symbol, base: content },
+    base: { id: baseId, symbol, base: content },
+    entries,
+    copies,
   }: {
     workspaceId: string;
     name: string;
     personal: boolean;
+    /** Has the id of the new one. */
     base: BasePart;
+    entries: EntriesPart[];
+    copies: UsedCopies;
   },
 ): Promise<CreatedPlace | PlaceUseRefusal> {
   const made = await (personal ? createOwnBase : createBase)(
     actor,
     workspaceId,
     { name, description: content.description },
+    baseId,
   );
   if (made.status === "forbidden" || made.status === "not_found") {
     return { status: made.status };
   }
   const { base } = must(made, "created");
-  const { id: baseId, version } = base;
+  const { version } = base;
   const { tables, timeZone } = content;
   if (timeZone !== null && timeZone !== base.timeZone) {
     must(await changeBase(actor, baseId, { version, timeZone }), "changed");
@@ -115,6 +124,7 @@ export async function createBaseOf(
   await addTables(at);
   await addLinks(at);
   await addCalculated(at);
+  const count = await addEntries(at, entries, copies);
   await finishFields(at);
   await addViews(at);
   await arrange(at, content.diagram);
@@ -127,7 +137,8 @@ export async function createBaseOf(
   return {
     status: "created",
     ...{ kind: "base", id: baseId, omitted: at.omitted },
-    ...{ tasks: 0, pages: 0, files: 0 },
+    ...{ entries: count, tasks: 0, pages: 0 },
+    files: copies.own.length + copies.outside.length,
   };
 }
 

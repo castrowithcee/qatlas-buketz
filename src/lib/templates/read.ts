@@ -12,6 +12,7 @@ import { instant, personSql, type ActorAccount } from "@/lib/tasks/sql";
 import {
   readParts,
   TEMPLATE_FORMAT_VERSION,
+  type EntriesPart,
   type Part,
   type PartBaseField,
   type PartRow,
@@ -35,11 +36,15 @@ export type Template = {
   tasks: number;
   /** How many a base has. */
   tables: number;
+  /** How many of its entries came along. */
+  entries: number;
   /** How many files of its own it has. */
   files: number;
   withSubpages: boolean;
   /** What of a project or teamspace was not to be saved. */
   leavesOut: TemplatePart[];
+  /** Whether a base was to be saved with its entries. */
+  withEntries: boolean;
   /** Null when the account is gone. */
   createdBy: ActorAccount | null;
   createdByAgent: boolean;
@@ -58,8 +63,11 @@ const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.descri
   (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind = 'task') AS tasks,
   COALESCE((SELECT CASE WHEN p.format <= ${TEMPLATE_FORMAT_VERSION} THEN json_array_length(p.content -> 'tables') END
               FROM template_part p WHERE p.template_id = t.id AND p.kind = 'base'), 0) AS tables,
+  (SELECT COALESCE(sum((p.details ->> 'count')::integer), 0)::integer
+     FROM template_part p WHERE p.template_id = t.id AND p.kind = 'base_entries') AS entries,
   (SELECT count(*)::integer FROM file f WHERE f.template_id = t.id) AS files,
-  t.with_subpages AS "withSubpages", t.leaves_out AS "leavesOut", ${personSql("t.created_by")} AS "createdBy",
+  t.with_subpages AS "withSubpages", t.leaves_out AS "leavesOut", t.with_entries AS "withEntries",
+  ${personSql("t.created_by")} AS "createdBy",
   t.created_by_token IS NOT NULL AS "createdByAgent", ${instant("t.created_at")} AS "createdAt",
   ${instant("t.saved_at")} AS "savedAt", t.version, m.may AS "mayChange",
   m.may AND app.may_save_template(t.workspace_id, t.kind, t.source_id) AS "mayReplace"`;
@@ -243,11 +251,18 @@ export type StoredTemplate = {
   files: CopySource[];
 };
 
+/** The parts with the content of the template, or one of them. */
+const PARTS = `SELECT id, kind, parent_id AS "parentId", title, format, details, content::text AS content,
+            symbol_image AS "symbolImage", symbol_image_type AS "symbolImageType", position
+       FROM template_part WHERE template_id = $1`;
+
 /** Everything of the template, or one of its parts. Null when the actor sees none. */
 export async function selectStored(
   client: PoolClient,
   templateId: string,
   partId?: string,
+  /** Those of a base can be many megabytes. */
+  { withEntries = true } = {},
 ): Promise<StoredTemplate | null> {
   const found = await client.query<{
     workspaceId: string;
@@ -261,10 +276,8 @@ export async function selectStored(
   if (!found.rows[0]) return null;
   const { format, ...template } = found.rows[0];
   const { rows } = await client.query<PartRow>(
-    `SELECT id, kind, parent_id AS "parentId", title, format, details, content::text AS content,
-            symbol_image AS "symbolImage", symbol_image_type AS "symbolImageType"
-       FROM template_part WHERE template_id = $1 AND ($2::uuid IS NULL OR id = $2) ORDER BY position`,
-    [templateId, partId ?? null],
+    `${PARTS} AND ($2::uuid IS NULL OR id = $2) AND ($3 OR kind <> 'base_entries') ORDER BY position`,
+    [templateId, partId ?? null, withEntries],
   );
   const files = await withTemplateFiles(client, async () => {
     const own = await client.query<{ id: string }>(
@@ -277,6 +290,22 @@ export async function selectStored(
     );
   });
   return { ...template, parts: readParts(format, rows), files };
+}
+
+/** The next part with entries of a base behind this position. Null at the end. */
+export async function selectEntriesPart(
+  client: PoolClient,
+  templateId: string,
+  after: number,
+): Promise<{ part: EntriesPart; position: number } | null> {
+  const { rows } = await client.query<PartRow & { position: number }>(
+    `${PARTS} AND kind = 'base_entries' AND format <= $3 AND position > $2 ORDER BY position LIMIT 1`,
+    [templateId, after, TEMPLATE_FORMAT_VERSION],
+  );
+  if (!rows[0]) return null;
+  const { position, ...row } = rows[0];
+  const [part] = readParts(row.format, [row])!;
+  return { part: part as EntriesPart, position };
 }
 
 export type PartRefusal = {
@@ -295,12 +324,13 @@ async function openPart(actor: Actor, templateId: string, partId: string) {
     const placeId = await selectAnyPlace(client, workspaceId);
     // Those that a reference in a page can name.
     const named = await client.query<{
-      kind: Part["kind"];
+      kind: Exclude<Part["kind"], "base_entries">;
       id: string;
       title: string;
-    }>("SELECT kind, id, title FROM template_part WHERE template_id = $1", [
-      templateId,
-    ]);
+    }>(
+      "SELECT kind, id, title FROM template_part WHERE template_id = $1 AND kind <> 'base_entries'",
+      [templateId],
+    );
     const own = await withTemplateFiles(client, async () => {
       const ids = files.map(({ id }) => id);
       const { rows } = await client.query<{ id: string; title: string }>(

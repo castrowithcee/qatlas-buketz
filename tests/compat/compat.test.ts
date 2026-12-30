@@ -165,6 +165,7 @@ const FORMATS: Record<string, Format> = {
       const parts = readParts(format, rows)!;
       expect(parts.map(({ kind }) => kind)).toEqual([
         ...["page", "page", "board", "project", "task", "task", "base"],
+        ...["base_entries", "base_entries"],
       ]);
       for (const part of parts) {
         if (part.kind === "page") {

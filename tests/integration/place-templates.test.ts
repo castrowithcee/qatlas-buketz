@@ -332,7 +332,7 @@ describe("a template of a project", () => {
     const { id } = result;
     expect(result).toEqual({
       ...{ kind: "project", id: expect.any(String), tasks: 3, pages: 2 },
-      files: 1,
+      ...{ files: 1, entries: 0 },
       // A token does not write them.
       omitted: [{ kind: "instructions", name: "Umbau Süd" }],
     });

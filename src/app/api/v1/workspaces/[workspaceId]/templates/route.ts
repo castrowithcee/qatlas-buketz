@@ -62,7 +62,8 @@ export const POST = apiRoute(
       );
       const body = await parseBody(templateCreationSchema, request);
       const { pageId, boardId, projectId, teamspaceId, baseId, ...rest } = body;
-      const { withSubpages = true, leaveOut = [], ...about } = rest;
+      const { withSubpages = true, leaveOut = [], ...others } = rest;
+      const { withEntries = false, ...about } = others;
       const [source] = (
         [
           { kind: "page", id: pageId },
@@ -75,7 +76,7 @@ export const POST = apiRoute(
       const prepared = await opening(
         converting(
           prepareTemplate(auth.actor, source!, {
-            ...{ withSubpages, workspaceId },
+            ...{ withSubpages, withEntries, workspaceId },
             leavesOut: [...new Set(leaveOut)],
           }),
         ),

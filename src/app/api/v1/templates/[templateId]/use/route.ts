@@ -88,9 +88,9 @@ export const POST = apiRoute(
     if ("place" in prepared) {
       const result = await converting(createPlace(auth.actor, prepared.place));
       if (result.status !== "created") return throwPlaceUseRefusal(result);
-      const { kind, id, pages, files, tasks, omitted } = result;
+      const { kind, id, pages, files, tasks, entries, omitted } = result;
       return Response.json(
-        { ...{ kind, id, pages, files }, tasks, omitted },
+        { ...{ kind, id, pages, files }, tasks, entries, omitted },
         { status: 201 },
       );
     }

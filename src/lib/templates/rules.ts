@@ -20,6 +20,10 @@ export const TEMPLATE_MAX_TASKS = 2_000;
 export const TEMPLATE_MAX_BOARDS = 200;
 /** Of a base, in all of its tables. */
 export const TEMPLATE_MAX_FIELDS = 1_000;
+/** Of a table of a base. */
+export const TEMPLATE_MAX_ENTRIES = 5_000;
+/** Of all entries of a base together, without their files. Nothing of a request or the worker holds more at once. */
+export const TEMPLATE_ENTRIES_MAX_BYTES = 64 * 1024 * 1024;
 
 /** Why a project, a teamspace or a base that the worker was to make of a template is not there. */
 export const TEMPLATE_USE_FAILURES = [

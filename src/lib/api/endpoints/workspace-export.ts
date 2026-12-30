@@ -583,6 +583,24 @@ const exportedTemplateTaskSchema = z.object({
     description: "Orders the tasks by when the originals were made.",
   }),
 });
+const exportedTemplateEntrySchema = z.object({
+  id: z.uuid(),
+  tableId: z.uuid().meta({ description: "One of the tables of base." }),
+  values: z.record(z.uuid(), valueField).meta({
+    description: "By field id, never of people and dates.",
+  }),
+  links: z.record(z.uuid(), z.array(z.uuid())).meta({
+    description:
+      "By field id. Of a link with another side in the template only one of both has them. An id that is none of the template is one of the workspace.",
+  }),
+  files: z.record(z.uuid(), z.array(z.uuid())).meta({
+    description: "By field id.",
+  }),
+  attached: z.array(z.uuid()).meta({
+    description: "The files of the entry itself.",
+  }),
+  description: z.string().meta({ description: "Markdown." }),
+});
 const exportedTemplateSchema = templateSchema
   .pick({
     id: true,
@@ -594,6 +612,7 @@ const exportedTemplateSchema = templateSchema
     createdAt: true,
     savedAt: true,
     leavesOut: true,
+    withEntries: true,
   })
   .extend({
     partsUnreadable: z.boolean().meta({
@@ -606,6 +625,10 @@ const exportedTemplateSchema = templateSchema
     }),
     base: exportedTemplateBaseSchema.nullable().meta({
       description: "The structure of a base. null for every other template.",
+    }),
+    entries: z.array(exportedTemplateEntrySchema).meta({
+      description:
+        "The entries of a base, table by table in their order. Empty unless withEntries.",
     }),
     tasks: z.array(exportedTemplateTaskSchema).meta({
       description:

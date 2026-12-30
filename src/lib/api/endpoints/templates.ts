@@ -9,8 +9,10 @@ import {
   OMITTED_KINDS,
   PLACE_TEMPLATE_KINDS,
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
+  TEMPLATE_ENTRIES_MAX_BYTES,
   TEMPLATE_KINDS,
   TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_ENTRIES,
   TEMPLATE_MAX_FIELDS,
   TEMPLATE_MAX_TASKS,
   TEMPLATE_NAME_MAX_LENGTH,
@@ -33,13 +35,16 @@ const templateShape = {
   workspaceId: z.uuid(),
   kind: z.enum(TEMPLATE_KINDS).meta({
     description:
-      "page: a page, on demand with all pages below it. board: one board. project and teamspace: a whole one, with what leavesOut does not name. base: the structure of a whole base, without its entries.",
+      "page: a page, on demand with all pages below it. board: one board. project and teamspace: a whole one, with what leavesOut does not name. base: a whole base, with its entries only when withEntries is true.",
   }),
   name: z.string(),
   description: z.string(),
   parts: z.int().meta({ description: "How many pages and boards it holds." }),
   tasks: z.int().meta({ description: "How many tasks it holds." }),
   tables: z.int().meta({ description: "How many tables of a base it holds." }),
+  entries: z.int().meta({
+    description: "How many entries of a base it holds, in all of its tables.",
+  }),
   files: z
     .int()
     .meta({ description: "How many files it holds, copies of their own." }),
@@ -50,6 +55,10 @@ const templateShape = {
   leavesOut: z.array(z.enum(TEMPLATE_PARTS)).meta({
     description:
       "What of a project or teamspace was not to be saved, which counts for saving it anew.",
+  }),
+  withEntries: z.boolean().meta({
+    description:
+      "Whether a base was to be saved with its entries, which counts for saving it anew.",
   }),
   createdBy: z
     .object({
@@ -203,6 +212,10 @@ export const templateCreationSchema = z
     withSubpages: z.boolean().optional().meta({
       description: "Of a page: with all pages below it. true without it.",
     }),
+    withEntries: z.boolean().optional().meta({
+      description:
+        "Of a base: with its entries. false without it, because every member of the workspace sees what is in a template.",
+    }),
     name: nameField,
     description: descriptionField.optional(),
   })
@@ -219,6 +232,11 @@ export const templateCreationSchema = z
       projectId !== undefined ||
       teamspaceId !== undefined,
     { message: "Only for a project or teamspace.", path: ["leaveOut"] },
+  )
+  .refine(
+    ({ withEntries, baseId }) =>
+      withEntries === undefined || baseId !== undefined,
+    { message: "Only for a base.", path: ["withEntries"] },
   );
 const omittedSchema = z.array(
   z.object({
@@ -315,6 +333,10 @@ const createdFromTemplateSchema = z.object({
     description:
       "How many tasks were created, only of a project, teamspace or base.",
   }),
+  entries: z.int().optional().meta({
+    description:
+      "How many entries were created, only of a project, teamspace or base.",
+  }),
   omitted: omittedSchema.optional().meta({
     description:
       "Only of a project, teamspace or base: what the workspace has no more, by its name, and the views and rules that depend on it. Of a base the fields that came as texts, because they depend on another base that the account may not change.",
@@ -353,7 +375,7 @@ const SAVERS =
   "Needs the permission to manage the place of the original, in a personal area only its owner has it. A token needs the level manage for projects and for knowledge, for a project or teamspace only the one of the two, for a base only the one for bases.";
 const HOLDS = `It holds title, labels, values of custom fields but people and dates, symbol, content and copies of the files, as far as the account sees them. Mentions, comments, versions, history, shares, protection and checks stay out. References between the pages lead to the new pages later, all others stay as they are and grant nothing, and one to something that the account does not see becomes a text without a name. 409 for more than ${COPY_MAX_PAGES} pages, and for more than ${COPY_MAX_FILES} files or ${COPY_MAX_BYTES} bytes together. Its files count to the storage of the workspace. 503 when there is no time to read the pages, when the storage fails or something changes meanwhile, and then nothing was saved.`;
 const HOLDS_PLACE = `A project comes with name, symbol, description, links, color, settings, instructions, sections, fields, their values, shared views, rules, tasks, documentation, boards and files with their folders, a teamspace with name, symbol, description, pages, boards and files. Tasks come from the project alone, in every status, with subtasks, dependencies, labels, type, priority, values of fields and attachments, as far as the account sees them. Never in it: people, members, groups and rights, dates and deadlines, comments, history, claims, webhooks, shares, short ids and the code of the project. 409 for more than ${TEMPLATE_MAX_TASKS} tasks, ${COPY_MAX_PAGES} pages or ${TEMPLATE_MAX_BOARDS} boards.`;
-const HOLDS_BASE = `A base comes with name, symbol, description, time zone, tables in their order, fields of all types with options, formats, defaults and what they demand, links with both sides, lookups, formulas, shared views, the places of its tables in the diagram, buttons and rules. Never in it: entries, people, also as defaults and in filters, days as defaults and in filters, members, groups and rights, protection, history, webhooks, public shares and personal views. A field that depends on something that the account does not see comes as a text. 409 for more than ${TEMPLATE_MAX_FIELDS} fields.`;
+const HOLDS_BASE = `A base comes with name, symbol, description, time zone, tables in their order, fields of all types with options, formats, defaults and what they demand, links with both sides, lookups, formulas, shared views, the places of its tables in the diagram, buttons and rules. Never in it: people, also as defaults and in filters, days as defaults and in filters, members, groups and rights, protection, history, webhooks, public shares and personal views. A field that depends on something that the account does not see comes as a text. 409 for more than ${TEMPLATE_MAX_FIELDS} fields. Its entries come only with withEntries, in their order, with the values of all fields but people and days, links, description and copies of the files in fields and of the attached ones, as far as the account sees them. What is calculated is calculated anew in the new base. Comments, history and who made an entry never come. Then 409 as well for more than ${TEMPLATE_MAX_ENTRIES} entries in one table or ${TEMPLATE_ENTRIES_MAX_BYTES} bytes of all entries together, and nothing is left out of them instead. A token then also needs access to all projects and teamspaces, for reading and using the template too, because the files can come from there.`;
 const TEMPLATES = "/api/v1/workspaces/{workspaceId}/templates";
 const TEMPLATE = "/api/v1/templates/{templateId}";
 
@@ -425,7 +447,7 @@ export const templatesEndpoints: Endpoint[] = [
     path: `${TEMPLATE}/use`,
     summary:
       "Make new pages, a board, a project, a teamspace or a base of a template",
-    description: `With name alone a template of a project, teamspace or base makes a new one, for whoever may create an empty one, who becomes its manager. All tasks begin in the first open status. Statuses, labels, types, fields and options are found by their id or else by their name. What is missing is created only for whoever administers the catalogs, for everybody else it stays out and omitted names it. A field of a base that links to another base stays one only if the account may change that base now. Otherwise it becomes a text, and so do the lookups and formulas that need it, and omitted names them. Rules come switched off. Nobody is told of anything, and neither rules nor webhooks run. The place appears once it is finished: with 201, or for a large template later, then the answer is 202 with an order whose state GET /api/v1/template-uses/{useId} tells. Of a page or board it creates the pages of the template at the end of the top pages of a project, a teamspace or a personal area, or of those below a page, or the board there. With pageId an existing page without content gets the content of the topmost page and the others below it: it keeps its id and what it has already, gets the title only while it has none, and besides the labels, values of fields and symbol that it lacks. For everybody who sees the template and may edit in the target, which lies in the same workspace and is not archived. Labels that are not in use any more stay out, and so do values that cannot be chosen there. References to something that the account does not see become a text without a name. Nobody is told of it as a mention. 409 when the page has content already. The files are copied, up to ${COPY_MAX_FILES} with ${COPY_MAX_BYTES} bytes together. 503 when there is no time to convert the pages, when the storage fails or something changes meanwhile, and then nothing was created.`,
+    description: `With name alone a template of a project, teamspace or base makes a new one, for whoever may create an empty one, who becomes its manager. All tasks begin in the first open status. Statuses, labels, types, fields and options are found by their id or else by their name. What is missing is created only for whoever administers the catalogs, for everybody else it stays out and omitted names it. A field of a base that links to another base stays one only if the account may change that base now. Otherwise it becomes a text, and so do the lookups and formulas that need it, and omitted names them. Entries of a base come with it, and of their links outside of the template those that the account sees now, all others are left out without a word. Rules come switched off. Nobody is told of anything, and neither rules nor webhooks run. The place appears once it is finished: with 201, or for a large template later, then the answer is 202 with an order whose state GET /api/v1/template-uses/{useId} tells. Of a page or board it creates the pages of the template at the end of the top pages of a project, a teamspace or a personal area, or of those below a page, or the board there. With pageId an existing page without content gets the content of the topmost page and the others below it: it keeps its id and what it has already, gets the title only while it has none, and besides the labels, values of fields and symbol that it lacks. For everybody who sees the template and may edit in the target, which lies in the same workspace and is not archived. Labels that are not in use any more stay out, and so do values that cannot be chosen there. References to something that the account does not see become a text without a name. Nobody is told of it as a mention. 409 when the page has content already. The files are copied, up to ${COPY_MAX_FILES} with ${COPY_MAX_BYTES} bytes together. 503 when there is no time to convert the pages, when the storage fails or something changes meanwhile, and then nothing was created.`,
     params: templateParamsSchema,
     body: templateUseSchema,
     responses: { 201: createdFromTemplateSchema, 202: templateUseStateSchema },

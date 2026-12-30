@@ -44,6 +44,7 @@ import {
 } from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
 import {
+  listTemplateEntriesForExport,
   listTemplatesForExport,
   type ExportedPart,
 } from "@/lib/templates/export";
@@ -532,6 +533,13 @@ async function* templates({ actor, workspaceId, onFile }: ExportContext) {
       ...template,
       place: place && { ...place, symbol: symbolJson(place.symbol) },
       base: base && { ...base, symbol: symbolJson(base.symbol) },
+      entries: base
+        ? new StreamedList(
+            allPages((after: number | null) =>
+              listTemplateEntriesForExport(actor, template.id, after),
+            ),
+          )
+        : [],
       parts: new StreamedList(templateParts(parts)),
     };
   }
