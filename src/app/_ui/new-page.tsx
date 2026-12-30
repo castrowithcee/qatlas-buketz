@@ -110,7 +110,8 @@ export function NewPageButton({
     <button
       type="button"
       aria-label={label}
-      title={title}
+      data-tip={title}
+      aria-description={title === label ? undefined : title}
       aria-busy={isBusy || undefined}
       data-new-page={parentId ?? place.id}
       className={`noscript:hidden ${className}`}

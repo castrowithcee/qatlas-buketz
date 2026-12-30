@@ -179,7 +179,7 @@ type Comparison = {
 const compare = (id: string, from: number, to: number, who?: Who, more = "") =>
   get(`${versionsUrl(id)}/compare?from=${from}&to=${to}${more}`, who);
 const ALL =
-  "number,title,labels,type,reason,name,format,revision,actors,createdAt";
+  "number,title,labels,type,customFields,reason,name,format,revision,actors,createdAt";
 const versions = async (id: string, who?: Who) =>
   (
     await ok<Listing>(
@@ -519,6 +519,7 @@ describe("what people write", () => {
       title: "Seite",
       labels: [label],
       type: label,
+      customFields: {},
       reason: "automatic",
       name: null,
       format: FORMAT_VERSION,
@@ -588,6 +589,7 @@ describe("what people write", () => {
       title: "Seite",
       labels: [label],
       type: label,
+      customFields: {},
       reason: "requested",
       name: "Vor dem Umbau",
       format: FORMAT_VERSION,
@@ -901,6 +903,7 @@ describe("restoring", () => {
       title: "Seite",
       labels: [label],
       type: label,
+      customFields: {},
       blocks: [
         { id: expect.any(String), type: "paragraph", change: "removed" },
       ],

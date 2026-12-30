@@ -191,7 +191,7 @@ export function BoardView({
             compact
             icon={isFull ? "minimize" : "maximize"}
             aria-label={isFull ? "Vollbild beenden" : "Vollbild"}
-            title={isFull ? "Vollbild beenden" : "Vollbild"}
+            data-tip={isFull ? "Vollbild beenden" : "Vollbild"}
             onClick={() => setFull(!isFull)}
           >
             {isFull ? "Vollbild beenden" : "Vollbild"}

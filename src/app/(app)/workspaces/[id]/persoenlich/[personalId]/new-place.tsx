@@ -86,7 +86,8 @@ export function NewPlaceButton({
       <Button
         icon="plus"
         aria-haspopup="dialog"
-        title={hint}
+        data-tip={hint}
+        aria-description={hint}
         onClick={() => setOpen(true)}
       >
         {noun}

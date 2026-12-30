@@ -101,7 +101,7 @@ export function EditorHead({
         href={leave.href}
         prefetch={false}
         aria-label="Editor verlassen"
-        title="Editor verlassen"
+        data-tip="Editor verlassen"
         onNavigate={leave.onNavigate}
         className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] min-h-0! min-w-0! shrink-0 items-center justify-center pointer-coarse:size-[44px]"
       >
@@ -116,7 +116,7 @@ export function EditorHead({
         />
       </span>
       <h1
-        title={app.name}
+        data-tip={app.name}
         className="min-w-0 flex-1 truncate text-base leading-5 font-semibold"
       >
         {app.name}
@@ -189,7 +189,7 @@ export function EditorHead({
         // Not disabled, so that it can say why and keeps the focus.
         aria-disabled={blockedReason !== null}
         aria-describedby={blockedReason ? "app-publish-why" : undefined}
-        title={blockedReason ?? undefined}
+        data-tip={blockedReason ?? undefined}
         onClick={onPublish}
         className="shrink-0 aria-disabled:opacity-60"
       >

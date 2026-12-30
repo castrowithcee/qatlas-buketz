@@ -29,7 +29,7 @@ export function SymbolButton({
     <button
       type="button"
       aria-label={`Symbol von „${name}“ ändern`}
-      title="Symbol ändern"
+      data-tip="Symbol ändern"
       aria-haspopup="dialog"
       onClick={() => open(subject)}
       className={`rounded-control hover:brightness-95 ${BOX}`}

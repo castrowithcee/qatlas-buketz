@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { FieldValues } from "@/lib/fields/values";
 import {
   compareFile,
   comparePage,
@@ -13,15 +14,23 @@ import {
 const written = {
   title: "A",
   labels: ["t1"],
+  customFields: { f1: "x", f2: ["a", "b"] },
   parentId: null,
   revision: 3,
   sha256: "old",
   links: {},
 };
-const now = { title: "A", labels: ["t1"], parentId: null, revision: 3 };
+const now = {
+  title: "A",
+  labels: ["t1"],
+  customFields: { f1: "x", f2: ["b", "a"] },
+  parentId: null,
+  revision: 3,
+};
 const source = {
   title: "A",
   labels: ["t1"],
+  customFields: { f1: "x", f2: ["a", "b"] } as FieldValues | null,
   parentId: null,
   sha256: "old",
   hasNewLinks: false,
@@ -44,7 +53,10 @@ describe("comparePage", () => {
         changedInBuketz: false,
       },
     ]);
-    const edited = { title: "C", labels: ["t2"], parentId: "p", revision: 4 };
+    const edited = {
+      ...{ title: "C", labels: ["t2"], parentId: "p", revision: 4 },
+      customFields: now.customFields,
+    };
     expect(comparePage(source, edited, written)).toEqual([
       { field: "title", oldValue: "C", newValue: "A", changedInBuketz: true },
       {
@@ -76,6 +88,30 @@ describe("comparePage", () => {
         changedInBuketz: true,
       },
     ]);
+  });
+
+  it("compares the values of fields that the source tells of", () => {
+    const wanted = { f1: "y", f2: ["a", "b"], f3: null };
+    const other = {
+      ...now,
+      customFields: { ...now.customFields, f3: 1, f4: 2 },
+    };
+    expect(
+      comparePage({ ...source, customFields: wanted }, other, written),
+    ).toEqual([
+      {
+        field: "customFields",
+        oldValue: '{"f1":"x","f3":1}',
+        newValue: '{"f1":"y","f3":null}',
+        changedInBuketz: true,
+      },
+    ]);
+    expect(
+      comparePage({ ...source, customFields: { f1: "y" } }, now, written),
+    ).toMatchObject([{ field: "customFields", changedInBuketz: false }]);
+    expect(
+      comparePage({ ...source, customFields: null }, other, written),
+    ).toEqual([]);
   });
 
   it("does not count what is the same on both sides", () => {
@@ -113,6 +149,7 @@ describe("a page without content", () => {
       { revision: 1 },
       { title: "B" },
       { labels: ["t2"] },
+      { customFields: {} },
       { parentId: "p" },
     ]) {
       expect(isUnfilled(source, { ...empty, ...touched }, folder)).toBe(false);

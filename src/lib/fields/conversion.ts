@@ -29,8 +29,8 @@ import { hasOptions, type FieldType, type FieldValue } from "./value";
 const SORT_KEY_LENGTH = 100;
 
 export type LostValue = {
-  target: "task" | "project";
-  /** Of the task or project. */
+  target: "task" | "project" | "page";
+  /** Of what has the value. */
   id: string;
   name: string;
   /** Of a task alone. */
@@ -220,11 +220,11 @@ function planConcealed(
 async function readSeen(client: PoolClient, field: Field, plan: Plan) {
   const { rows: values } = await client.query<{
     key: string;
-    tasks: number;
+    total: number;
     projects: number;
   }>(
     `SELECT app.field_value_key(app.field_value_json(v)) AS key,
-            count(v.task_id)::integer AS tasks, count(v.project_id)::integer AS projects
+            count(*)::integer AS total, count(v.project_id)::integer AS projects
        FROM field_value v WHERE v.definition_id = $1 GROUP BY 1`,
     [field.id],
   );
@@ -308,9 +308,9 @@ export function previewConversion(
 
     let seenTotal = 0;
     let seenLost = 0;
-    for (const { key, tasks, projects } of seen.values) {
-      seenTotal += tasks + projects;
-      if (!byKey.get(key)?.result) seenLost += tasks + projects;
+    for (const { key, total } of seen.values) {
+      seenTotal += total;
+      if (!byKey.get(key)?.result) seenLost += total;
     }
     const names = new Map(
       [...plan.options, ...plan.newOptions].map(({ id, name }) => [id, name]),
@@ -386,13 +386,15 @@ async function lostValues(
     }
   >(
     `SELECT * FROM (
-       SELECT CASE WHEN v.task_id IS NULL THEN 'project' ELSE 'task' END AS target,
-              COALESCE(t.id, p.id) AS id, COALESCE(t.title, p.name) AS name,
+       SELECT CASE WHEN v.task_id IS NOT NULL THEN 'task' WHEN v.page_id IS NOT NULL THEN 'page'
+                   ELSE 'project' END AS target,
+              COALESCE(t.id, g.id, p.id) AS id, COALESCE(t.title, g.title, p.name) AS name,
               CASE WHEN t.id IS NOT NULL THEN ${shortIdSql("t.id")} END AS "shortId",
               app.field_value_json(v) AS value,
-              left(lower(COALESCE(t.title, p.name)), ${SORT_KEY_LENGTH}) AS "sortKey"
+              left(lower(COALESCE(t.title, g.title, p.name)), ${SORT_KEY_LENGTH}) AS "sortKey"
          FROM field_value v
          LEFT JOIN task t ON t.id = v.task_id
+         LEFT JOIN page g ON g.id = v.page_id
          LEFT JOIN project p ON p.id = v.project_id
         WHERE v.definition_id = $1
           AND app.field_value_key(app.field_value_json(v)) = ANY ($2::text[])) o
@@ -478,6 +480,7 @@ export function convertField(
       changed: {
         tasks: string[];
         projects: Changed[];
+        pages: (Changed & { placeId: string })[];
         projectFields: (Changed & { projectId: string })[];
       };
     }>("SELECT app.convert_field($1, $2, $3::jsonb) AS changed", [
@@ -501,7 +504,7 @@ export function convertField(
     options.push(...switched.rows);
     const field = (await selectField(client, workspaceId, fieldId))!;
 
-    const { tasks, projects, projectFields } = done.rows[0]!.changed;
+    const { tasks, projects, pages, projectFields } = done.rows[0]!.changed;
     await recordTasks(client, tasks);
     const own = { projectId: field.projectId };
     const changes = [
@@ -512,6 +515,11 @@ export function convertField(
         ...row,
         projectId: row.id,
         type: "project",
+      })),
+      ...pages.map(({ placeId, ...row }) => ({
+        ...row,
+        projectId: placeId,
+        type: "page",
       })),
     ];
     await runAtEnd(client, async () => {

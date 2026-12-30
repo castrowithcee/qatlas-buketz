@@ -113,7 +113,7 @@ export function TreeRow({
           // A level may hold hundreds of them.
           prefetch={false}
           aria-current={current}
-          title={name}
+          data-tip={name}
           className={`in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm ${overview ? "font-[550]" : "aria-[current]:font-semibold"}`}
         >
           {fold && sign}

@@ -24,6 +24,7 @@ export function PropertyLine({
   name,
   icon,
   button,
+  input,
   mark,
   below,
   children,
@@ -31,6 +32,8 @@ export function PropertyLine({
   name: string;
   icon: IconName;
   button?: ComponentProps<"button">;
+  /** In the place of the button, for a value that is entered. */
+  input?: ReactNode;
   /** The state of saving, beside the button. */
   mark?: ReactNode;
   below?: ReactNode;
@@ -61,15 +64,17 @@ export function PropertyLine({
       </span>
       {button ? (
         <div className="flex min-w-0 items-center gap-1">
-          <button
-            type="button"
-            title={`${name} ändern`}
-            className="hover:bg-hover aria-expanded:bg-hover rounded-control min-h-target -ml-1.5 flex min-w-0 flex-wrap items-center gap-1 px-1.5 py-1 text-left max-md:min-h-[44px]"
-            {...button}
-          >
-            <span className="sr-only">{name}: </span>
-            {children}
-          </button>
+          {input || (
+            <button
+              type="button"
+              title={`${name} ändern`}
+              className="hover:bg-hover aria-expanded:bg-hover rounded-control min-h-target -ml-1.5 flex min-w-0 flex-wrap items-center gap-1 px-1.5 py-1 text-left max-md:min-h-[44px]"
+              {...button}
+            >
+              <span className="sr-only">{name}: </span>
+              {children}
+            </button>
+          )}
           {mark}
         </div>
       ) : (

@@ -16,6 +16,7 @@ import {
   BLOCKED_TEXTS,
   CHANGE_LABELS,
   contentErrorText,
+  droppedFieldText,
   OUTCOME_LABELS,
 } from "./messages";
 import { Filters, Findings, More, Skipped, Totals } from "./parts";
@@ -73,6 +74,7 @@ export async function PreviewSection({
       "title",
       "sourceLabels",
       "labels",
+      "droppedFields",
       "outcome",
       "changes",
       "changedInBuketz",
@@ -153,6 +155,14 @@ export async function PreviewSection({
           ["Hinweise der Umwandlung", summary.notes],
           ["Seiten und Dateien mit Fehler", summary.errors],
           ["Seiten mit unbekanntem Etikett", summary.unmappedTypes],
+          ...(isArchive
+            ? [
+                [
+                  "Seiten mit Feldern, die nicht mitkommen",
+                  summary.unmappedFields ?? 0,
+                ] as [string, number],
+              ]
+            : []),
         ]}
       />
       <Skipped skipped={job.skipped} />
@@ -286,9 +296,18 @@ function Row({
             <li key={change.field}>
               {change.field === "content"
                 ? "Inhalt weicht ab."
-                : `${CHANGE_LABELS[change.field]}: bisher „${valueText(change.field, change.oldValue)}“, neu „${valueText(change.field, change.newValue, item.parent === null ? TOP : "Eine neue Seite aus diesem Import")}“.`}
+                : change.field === "customFields"
+                  ? "Werte von Feldern weichen ab."
+                  : `${CHANGE_LABELS[change.field]}: bisher „${valueText(change.field, change.oldValue)}“, neu „${valueText(change.field, change.newValue, item.parent === null ? TOP : "Eine neue Seite aus diesem Import")}“.`}
               {change.changedInBuketz && " (in Buketz geändert)"}
             </li>
+          ))}
+        </ul>
+      )}
+      {item.droppedFields.length > 0 && (
+        <ul className="flex flex-col gap-1 [overflow-wrap:anywhere]">
+          {item.droppedFields.map((dropped, n) => (
+            <li key={n}>{droppedFieldText(dropped)}</li>
           ))}
         </ul>
       )}

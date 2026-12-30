@@ -10,7 +10,7 @@ const menuOf = (page: Page, title: string) => {
     toStatus: page.getByRole("menuitem", { name: "Status", exact: true }),
     statuses,
     entry: (name: string) => statuses.getByRole("menuitemradio", { name }),
-    shown: page.getByRole("main").getByTitle("Status: In Arbeit"),
+    shown: page.getByRole("main").locator('[data-tip="Status: In Arbeit"]'),
   };
 };
 

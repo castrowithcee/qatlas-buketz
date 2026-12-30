@@ -21,6 +21,8 @@ export const SOURCE_SQL = {
   title: "t.title",
   sourceLabels: `COALESCE(${SOURCE_LABELS_SQL}, '[]'::jsonb)`,
   labels: `CASE WHEN t.kind = 'page' THEN ${RESULT_LABELS_SQL} END`,
+  customFields: "t.result->'customFields'",
+  droppedFields: "COALESCE(t.result->'droppedFields', '[]'::jsonb)",
   sourceType: "t.source_type",
   type: "t.result->'type'",
   error: "t.error",

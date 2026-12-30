@@ -33,6 +33,14 @@ import {
   versionOptions,
   type LabelName,
 } from "./page-history-data";
+import {
+  changedFields,
+  fieldChanges,
+  fieldsOfRestoration,
+  fieldTextsOf,
+  knownFields,
+  type KnownFields,
+} from "./page-field-data";
 import { lockOf } from "./page-locked";
 import { PageTreeButton } from "./page-tree-panel";
 import { Sign } from "./symbol";
@@ -108,13 +116,22 @@ export async function PlacePageHistory({
         );
   const to = sides && (await get(sides.to!));
   const from = sides?.from === undefined ? null : await get(sides.from);
-  const labelName = await labelNames(actor, creation.workspaceId);
+  const [labelName, known] = await Promise.all([
+    labelNames(actor, creation.workspaceId),
+    knownFields(
+      actor,
+      creation.workspaceId,
+      page.id,
+      [page, from, to].map((one) => one?.customFields ?? {}),
+    ),
+  ]);
   const view = sides ? viewOf(query, sides) : "to";
   const isCurrent = (version: PageVersion) =>
     version.number === newest &&
     version.revision === page.revision &&
     version.title === page.title &&
-    version.labels.join() === page.labels.map(({ id }) => id).join();
+    version.labels.join() === page.labels.map(({ id }) => id).join() &&
+    changedFields(version.customFields, page.customFields).length === 0;
   const restore = (version: PageVersion, label: string) => (
     <RestoreForm
       // Another choice begins anew, but not what the same address shows after a change.
@@ -125,12 +142,13 @@ export async function PlacePageHistory({
         number: version.number,
         name: `${versionName(version)}, ${versionTime(version)}`,
         revision: page.revision,
-        changes: restoreChanges(version, page, creation.labels),
+        changes: restoreChanges(version, page, creation.labels, known),
       }}
     />
   );
   const lock = lockOf(page, !page.mayChange);
   const shown = view === "from" && from ? from : to;
+  const values = shown ? fieldTextsOf(known, shown.customFields) : [];
 
   return (
     <HistoryView
@@ -186,6 +204,7 @@ export async function PlacePageHistory({
                   from={from}
                   to={to}
                   labelName={labelName}
+                  known={known}
                   unchanged={query.alles === "1"}
                   toggle={(all) =>
                     historyHref(historyPath(href), filter, {
@@ -204,6 +223,16 @@ export async function PlacePageHistory({
                     Etiketten dieser Fassung:{" "}
                     {shown.labels.map(labelName).join(", ") || "Keine"}
                   </p>
+                  {values.length > 0 && (
+                    <div className="text-muted text-sm wrap-anywhere">
+                      <p>Eigenschaften dieser Fassung:</p>
+                      <ul className="list-disc pl-5 whitespace-pre-wrap">
+                        {values.map((value, index) => (
+                          <li key={index}>{value}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <Content
                     actor={actor}
                     pageId={page.id}
@@ -234,11 +263,15 @@ export async function PlacePageHistory({
   );
 }
 
-/** What comes back beside the content. A label that is not active any more cannot, unless the page still has it. */
+/**
+ * What comes back beside the content. A label that is not active any more cannot, unless the page still has it, and
+ * neither can a value that cannot be chosen any more.
+ */
 function restoreChanges(
   version: PageVersion,
   page: PageView,
   active: { id: string; name: string }[],
+  fields: KnownFields,
 ): string[] {
   const changes: string[] = [];
   if (version.title !== page.title) {
@@ -259,6 +292,21 @@ function restoreChanges(
   if (back.length < version.labels.length) {
     changes.push(
       "Etiketten dieser Fassung, die nicht mehr in Gebrauch sind, kommen nicht zurück.",
+    );
+  }
+  const { names, isLess } = fieldsOfRestoration(
+    fields,
+    page.customFields,
+    version.customFields,
+  );
+  if (names.length > 0) {
+    changes.push(
+      `Diese Eigenschaften sind dann wieder wie in dieser Fassung: „${names.join("“, „")}“.`,
+    );
+  }
+  if (isLess) {
+    changes.push(
+      "Werte dieser Fassung, die sich hier nicht mehr wählen lassen, kommen nicht zurück.",
     );
   }
   return changes;
@@ -309,6 +357,7 @@ async function Compared({
   to,
   unchanged,
   labelName,
+  known,
   toggle,
 }: {
   actor: Actor;
@@ -318,6 +367,7 @@ async function Compared({
   /** Whether what is the same is shown, too. */
   unchanged: boolean;
   labelName: LabelName;
+  known: KnownFields;
   toggle: (all: boolean) => string;
 }) {
   let result;
@@ -338,7 +388,11 @@ async function Compared({
         Verglichen mit: {versionName(from)}, {versionTime(from)}. Neues ist
         unterstrichen, Entferntes durchgestrichen.
       </p>
-      <PageComparisonView comparison={comparison} labelName={labelName} />
+      <PageComparisonView
+        comparison={comparison}
+        labelName={labelName}
+        fields={fieldChanges(known, from.customFields, to.customFields)}
+      />
       <Link
         replace
         scroll={false}

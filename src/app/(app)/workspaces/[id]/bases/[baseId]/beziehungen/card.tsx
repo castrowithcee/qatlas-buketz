@@ -169,7 +169,7 @@ export const Card = memo(function Card({
         <Link
           href={href}
           draggable={false}
-          title={name}
+          data-tip={name}
           className={`${head} ${fields.length ? "border-line border-b" : ""}`}
           style={height}
           onClickCapture={(event) => {
@@ -183,7 +183,7 @@ export const Card = memo(function Card({
       ) : canArrange ? (
         <button
           type="button"
-          title={name}
+          data-tip={name}
           className={head}
           style={height}
           {...handle}
@@ -191,7 +191,7 @@ export const Card = memo(function Card({
           {title}
         </button>
       ) : (
-        <div title={name} className={head} style={height}>
+        <div data-tip={name} className={head} style={height}>
           {title}
         </div>
       )}
@@ -220,7 +220,7 @@ export const Card = memo(function Card({
                   : "h-[1.625rem]"
             }`;
             return (
-              <li key={field.id} title={field.name}>
+              <li key={field.id} data-tip={field.name}>
                 {linked && onEdit && (editable?.has(field.id) ?? true) ? (
                   <button
                     type="button"

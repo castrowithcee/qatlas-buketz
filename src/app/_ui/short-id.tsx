@@ -84,7 +84,7 @@ export function ShortId({
       <button
         type="button"
         aria-label={`Nummer ${shown} kopieren`}
-        title="Nummer kopieren"
+        data-tip="Nummer kopieren"
         onClick={async () => setSaid(await copyText(shown, `${shown} kopiert`))}
         className={`${look} hover:bg-active hover:text-fg rounded-control cursor-pointer px-1.5 py-0.5`}
       >

@@ -194,7 +194,7 @@ describe("chips", () => {
     );
     expect(shown).toContain(`src="${icon}"`);
     expect(shown).toContain("Gespeichert");
-    expect(shown).toContain('title="example.org"');
+    expect(shown).toContain('data-tip="example.org"');
     expect(shown).toContain('data-kind="web"');
     expect(shown).toContain('rel="noopener noreferrer nofollow"');
     expect(shown).not.toContain('<img src="https:');
@@ -258,7 +258,7 @@ describe("a short id", () => {
         {text}
       </SafeMarkdown>,
     );
-  const link = `<a href="${href}" title="&lt;i&gt;Bauen&lt;/i&gt; · Offen" data-kind="task" data-status="blue" data-mark="open" class="underline">WEB-12</a>`;
+  const link = `<a href="${href}" data-tip="&lt;i&gt;Bauen&lt;/i&gt; · Offen" aria-description="&lt;i&gt;Bauen&lt;/i&gt; · Offen" data-kind="task" data-status="blue" data-mark="open" class="underline">WEB-12</a>`;
 
   it("is a link to the task, whatever it stands in", () => {
     expect(show("Siehe WEB-12, WEB-13.")).toContain(

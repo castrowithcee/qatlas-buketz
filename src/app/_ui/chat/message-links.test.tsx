@@ -71,7 +71,7 @@ describe("what a text names", () => {
       "/ziel/1",
     ]);
     expect(links.some((link) => link.target)).toBe(false);
-    expect(links[2]!.title).toBe("Etiketten · In Arbeit");
+    expect(links[2]!.dataset.tip).toBe("Etiketten · In Arbeit");
   });
 
   it("shows nothing of what is hidden, not even what its source calls it", () => {

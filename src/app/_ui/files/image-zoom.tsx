@@ -138,7 +138,7 @@ export function ImageZoom({ src, name }: { src: string; name: string }) {
         </button>
         <button
           type="button"
-          title="Ganze Größe"
+          data-tip="Ganze Größe"
           aria-label={`Ganze Größe, jetzt ${Math.round(view.scale * 100)} %`}
           onClick={() => setView(WHOLE)}
           className={`${CONTROL} min-w-14 tabular-nums`}

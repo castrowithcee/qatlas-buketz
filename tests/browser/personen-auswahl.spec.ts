@@ -77,7 +77,7 @@ for (const { screen, size } of SCREENS) {
     await expect(search).toBeHidden();
     await expect(actions).toBeFocused();
     const main = page.getByRole("main");
-    const assigned = main.getByTitle(`Zuständig: ${colleague.name}`);
+    const assigned = main.locator(`[data-tip="Zuständig: ${colleague.name}"]`);
     await expect(assigned).toBeAttached();
 
     const filter = page.getByRole("button", { name: /^Filter\s*\d*$/ }).first();
