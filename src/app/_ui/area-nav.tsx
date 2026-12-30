@@ -58,7 +58,7 @@ export function AreaNav({
           <span className="min-w-0 truncate in-[dialog]:whitespace-normal">
             {entry.title}
           </span>
-          {isMixed && entry.isReadOnly && (
+          {isMixed && entry.isReadOnly && !entry.hasOwn && (
             <span className="text-faint ml-auto shrink-0 text-xs font-normal">
               {READ_ONLY}
             </span>

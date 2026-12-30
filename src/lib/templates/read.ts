@@ -52,6 +52,21 @@ const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.descri
 const FROM = `template t CROSS JOIN LATERAL (
     SELECT app.may_change_template(t.workspace_id, t.kind, t.created_by) AS may OFFSET 0) m`;
 
+/** Whether the actor is a member of the workspace who sees its templates, which a guest never does. */
+export function seesTemplates(
+  actor: Actor,
+  workspaceId: string,
+): Promise<boolean> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(false);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ sees: boolean }>(
+      "SELECT app.sees_template($1, 'page') AS sees",
+      [workspaceId],
+    );
+    return rows[0]!.sees;
+  });
+}
+
 export type TemplateCursor = { name: string; id: string };
 
 /** By name. Null when the actor is no member of the workspace, and none at all for a guest. */

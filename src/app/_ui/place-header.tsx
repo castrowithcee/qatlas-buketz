@@ -38,6 +38,7 @@ import {
 } from "./sidebar-actions";
 import { SymbolButton } from "./symbol-button";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
+import { TemplateBoardButton } from "./templates/use-board";
 import { useScript } from "./use-script";
 import { useWatch, withWatch } from "./watch";
 
@@ -255,11 +256,18 @@ export function PlaceHeader({
             action
           ) : view === "boards" ? (
             canAddPages && (
-              <NewBoardButton
-                workspaceId={workspaceId}
-                place={{ kind, id: place.id }}
-                compact
-              />
+              <div className="flex items-start gap-2">
+                <TemplateBoardButton
+                  workspaceId={workspaceId}
+                  place={{ kind, id: place.id }}
+                  compact
+                />
+                <NewBoardButton
+                  workspaceId={workspaceId}
+                  place={{ kind, id: place.id }}
+                  compact
+                />
+              </div>
             )
           ) : (
             view === "pages" &&

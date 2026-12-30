@@ -6,6 +6,7 @@ export {
   listTemplates,
   openTemplateBoard,
   readTemplatePage,
+  seesTemplates,
   type PartOutline,
   type PartRefusal,
   type Template,

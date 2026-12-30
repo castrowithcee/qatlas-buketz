@@ -26,6 +26,7 @@ import {
   workspacePublicSharesPath,
   workspaceRolesPath,
   workspaceSettingsPath,
+  workspaceTemplatesPath,
   workspaceUsagePath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
@@ -46,6 +47,8 @@ export type SettingsEntry = {
   alsoAt?: string;
   /** The account may read the area, but not manage it. */
   isReadOnly?: true;
+  /** Somebody who only reads the area may still change what is its own there. */
+  hasOwn?: true;
 };
 
 export type SettingsGroup = {
@@ -78,6 +81,7 @@ export function workspaceGroups({
   canInspect,
   canViewUsage,
   canViewAudit,
+  seesTemplates,
 }: NavWorkspace): SettingsGroup[] {
   const managed = (
     isAllowed: boolean | undefined,
@@ -159,6 +163,13 @@ export function workspaceGroups({
       title: "Anweisungen",
       href: workspaceInstructionsPath(id),
       icon: "comment",
+    }),
+    // Everybody but a guest changes its own templates there.
+    ...managed(seesTemplates, {
+      title: "Vorlagen",
+      href: workspaceTemplatesPath(id),
+      icon: "template",
+      ...(!canManageSettings && { isReadOnly: true, hasOwn: true }),
     }),
     ...managed(canManageSettings, {
       title: "Schutz vor Bots",
@@ -252,7 +263,7 @@ export function settingsFrame(
     const current = currentSetting(entriesOf(groups), pathname);
     if (current) {
       const { id, name } = workspace;
-      const isReadOnly = !!current.isReadOnly;
+      const isReadOnly = !!current.isReadOnly && !current.hasOwn;
       return { title: name, workspaceId: id, groups, isReadOnly };
     }
   }

@@ -5,6 +5,7 @@ import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useRef, useState } from "react";
 import { NewBoardButton, useNewBoard } from "@/app/_ui/boards/new-board";
 import { buttonClass } from "@/app/_ui/button";
+import { TemplateBoardButton } from "@/app/_ui/templates/use-board";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
@@ -109,7 +110,18 @@ export function PersonalHeader({
           ) : isBoards ? (
             below === undefined &&
             personal.canEdit && (
-              <NewBoardButton workspaceId={workspaceId} place={place} compact />
+              <div className="flex items-start gap-2">
+                <TemplateBoardButton
+                  workspaceId={workspaceId}
+                  place={place}
+                  compact
+                />
+                <NewBoardButton
+                  workspaceId={workspaceId}
+                  place={place}
+                  compact
+                />
+              </div>
             )
           ) : (
             isOverview && (

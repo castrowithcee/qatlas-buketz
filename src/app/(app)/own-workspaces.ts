@@ -16,6 +16,7 @@ import {
 import { listPersonal } from "@/lib/personal";
 import { getWorkspaceProjects, listOwnProjects } from "@/lib/projects";
 import { listSharedWithMe, readPublicMarks } from "@/lib/shares";
+import { seesTemplates } from "@/lib/templates";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listDeletedWorkspaces, listOwnWorkspaces } from "@/lib/workspaces";
 
@@ -112,6 +113,7 @@ export const ownWorkspaces = cache(async () => {
         canViewAudit,
         canRename,
         canInspect,
+        usesTemplates,
         inPersonal,
         personalBases,
         publicMarks,
@@ -132,6 +134,7 @@ export const ownWorkspaces = cache(async () => {
         may("audit.view"),
         may("places.manage"),
         may("personal.inspect"),
+        actor ? seesTemplates(actor, workspace.id) : false,
         ownProjects(workspace.id),
         ownBases(workspace.id),
         actor && readPublicMarks(actor, workspace.id),
@@ -161,6 +164,7 @@ export const ownWorkspaces = cache(async () => {
           canViewAudit,
           canRename,
           canInspect,
+          seesTemplates: usesTemplates,
           hasPersonal:
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalPlaces.length > 0,
