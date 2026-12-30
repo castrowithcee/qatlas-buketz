@@ -113,7 +113,9 @@ async function download(path: string, who: Name | null): Promise<Buffer> {
 
 type Exported = z.infer<typeof workspaceExportSchema>;
 function parsed(text: string): Exported {
-  const raw = JSON.parse(text);
+  // Only the own personal area has these two, which the schema of the workspace does not name.
+  const { personalArea, taskReferences, ...raw } = JSON.parse(text);
+  expect(personalArea === undefined).toBe(taskReferences === undefined);
   // The names of what the schema does not know are missing after parsing.
   expect(workspaceExportSchema.parse(raw)).toEqual(raw);
   return raw;
@@ -381,7 +383,8 @@ describe("the export of the workspace", () => {
     expect(document.notIncluded).toMatchObject({
       ...{ chatChannels: null, directMessages: true },
     });
-    lacks(text, [...NEVER(), secret.private, chat.open]);
+    // The description of the task leads to the channel, which says no more than that.
+    lacks(text, [...NEVER(), secret.private, chat.private, "Wer hilft?"]);
   });
 
   it("has them as Markdown as well in an archive, with their files", async () => {
