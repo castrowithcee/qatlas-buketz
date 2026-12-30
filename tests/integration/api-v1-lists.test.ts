@@ -283,6 +283,7 @@ describe("TOON", () => {
     const taskImport = randomUUID();
     const webhook = randomUUID();
     const baseWebhook = randomUUID();
+    const template = randomUUID();
     const automation = randomUUID();
     const baseAutomation = randomUUID();
     const executedImport = randomUUID();
@@ -525,6 +526,8 @@ INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, tr
   VALUES ('${baseAutomation}', '${data[0]!.id}', '${base}', '${ids.u}', '${table}', 'entry.created', '{"type": "notify", "accountId": "${ids.u}"}', now(), 'manual');
 INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
   VALUES ('${baseAutomation}', '${data[0]!.id}', 'base_entry', '${entry}', 'day:2090-01-01', now(), 'done', now());
+INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_subpages, created_by)
+  VALUES ('${template}', '${data[0]!.id}', 'board', 'V, W', 1, '${board}', false, '${ids.u}');
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${data[0]!.id}', 'G');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
