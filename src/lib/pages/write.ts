@@ -4,10 +4,17 @@ import type { Actor } from "@/lib/auth/actor";
 import { areActive } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { bringPageValues, checkPageValues } from "@/lib/fields/page-values";
+import {
+  writeFieldValues,
+  type CheckedFieldValues,
+  type FieldValues,
+} from "@/lib/fields/values";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import {
+  PAGE_FIELD_VALUES,
   PAGE_FIELDS,
   PAGE_LABEL_IDS,
   UUID,
@@ -32,7 +39,7 @@ import { PAGE_TITLE_MAX_LENGTH, normalizePageTitle } from "./rules";
 import { saveVersion } from "./version-save";
 
 /**
- * Title and labels of a page. Every change names the version it is based on and adds a new one with
+ * Title, labels and values of custom fields of a page. Every change names the version it is based on and adds a new one with
  * its actor. The content has revisions of its own, see content-write.ts.
  */
 
@@ -78,7 +85,7 @@ async function setLabels(
 }
 
 /**
- * Adds the entry that names who set title and labels, which the page then refers to, with the labels
+ * Adds the entry that names who set title, labels and values, which the page then refers to, with those
  * the page has now. Needs the lock of the page. Versions with content come from version-save.ts.
  */
 async function insertTitle(
@@ -94,9 +101,10 @@ async function insertTitle(
 ): Promise<void> {
   await client.query(
     `INSERT INTO page_version
-       (page_id, workspace_id, number, title, label_ids, content, created_by, created_by_token)
+       (page_id, workspace_id, number, title, label_ids, field_values, content, created_by, created_by_token)
      VALUES ($1, $2, app.next_page_version($1), $3,
-             ARRAY(SELECT x.label_id FROM page_label x WHERE x.page_id = $1 ORDER BY 1), $4, $5, $6)`,
+             ARRAY(SELECT x.label_id FROM page_label x WHERE x.page_id = $1 ORDER BY 1),
+             app.page_field_values($1), $4, $5, $6)`,
     [
       version.pageId,
       version.workspaceId,
@@ -112,6 +120,7 @@ export type PageTitle = {
   title: string;
   /** In the order of the catalog. */
   labels: string[];
+  customFields: FieldValues;
   /** The text of a page that still has its content as Markdown. */
   content: string | null;
 };
@@ -122,6 +131,7 @@ export async function selectTitle(
 ): Promise<PageTitle> {
   const { rows } = await client.query<PageTitle>(
     `SELECT p.title, ${labelsSql(PAGE_LABEL_IDS)} AS labels,
+            ${PAGE_FIELD_VALUES} AS "customFields",
             CASE WHEN h.state_revision IS NULL THEN v.content END AS content
        FROM page p JOIN page_head h ON h.page_id = p.id
        LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
@@ -131,16 +141,30 @@ export async function selectTitle(
   return rows[0]!;
 }
 
-/** Gives the page title and labels with a new version of it. Needs the lock of its row. */
+/** Gives the page title, labels and values with a new version of it. Needs the lock of its row. */
 export async function updateTitle(
   client: PoolClient,
   actor: Actor,
   page: PageRow,
-  /** Without labels it keeps those it has. */
-  { title, labels, content }: Omit<PageTitle, "labels"> & { labels?: string[] },
+  /** Without labels it keeps those it has, and the values are only those that change. */
+  {
+    title,
+    labels,
+    values = [],
+    content,
+  }: Pick<PageTitle, "title" | "content"> & {
+    labels?: string[];
+    values?: CheckedFieldValues;
+  },
 ): Promise<void> {
   const { id, workspaceId } = page;
   if (labels) await setLabels(client, page, labels);
+  await writeFieldValues(
+    client,
+    workspaceId,
+    { column: "page_id", id },
+    values,
+  );
   await insertTitle(client, actor, { pageId: id, workspaceId, title, content });
   await client.query(
     "UPDATE page SET title = $2, version = version + 1 WHERE id = $1",
@@ -268,6 +292,10 @@ export async function createPage(
     labels?: string[];
     /** Deprecated, see page-types.ts. Counts only without labels. */
     type?: string | null;
+    /** By id of the field, see listPageFields. */
+    customFields?: Record<string, unknown>;
+    /** Those of another page: what a page here cannot have is left out. */
+    copiedFields?: FieldValues;
     /** From prepareNewContent. */
     content?: NewContent;
     parentId?: string | null;
@@ -311,6 +339,13 @@ export async function createPage(
     if (!(await areActive(client, "labels", workspaceId, labels))) {
       return INVALID_LABELS;
     }
+    const at = { workspaceId, placeId: place.id };
+    const checked = await checkPageValues(client, at, input.customFields, {});
+    if (checked.status !== "ok") return checked;
+    const values = [
+      ...checked.changes,
+      ...(await bringPageValues(client, at, input.copiedFields ?? {}, {})),
+    ];
     const id = randomUUID();
     // The lock of the tree keeps two new pages of a level apart.
     const level =
@@ -334,6 +369,12 @@ export async function createPage(
       ],
     );
     if (labels.length > 0) await setLabels(client, { id, workspaceId }, labels);
+    await writeFieldValues(
+      client,
+      workspaceId,
+      { column: "page_id", id },
+      values,
+    );
     await insertTitle(client, actor, {
       ...{ pageId: id, workspaceId, title, content: null },
     });
@@ -358,8 +399,8 @@ export type ChangePageResult =
   | VersionConflict;
 
 /**
- * Adds a version with the title, the labels or both. What is not given stays as it is, and without an
- * actual change there is no new version. The labels replace those of before.
+ * Adds a version with the title, the labels, values of fields or all of them. What is not given stays as it is, and
+ * without an actual change there is no new version. The labels replace those of before.
  */
 export async function changePage(
   actor: Actor,
@@ -370,6 +411,8 @@ export async function changePage(
     labels?: string[];
     /** Deprecated, see page-types.ts. Counts only without labels. */
     type?: string | null;
+    /** New values by id of the field, null empties it. */
+    customFields?: Record<string, unknown>;
   },
 ): Promise<ChangePageResult> {
   const newTitle =
@@ -396,7 +439,15 @@ export async function changePage(
     const added = labels.filter((id) => !before.labels.includes(id));
     const isRelabeled =
       added.length > 0 || labels.length !== before.labels.length;
-    if (title === before.title && !isRelabeled) {
+    const checked = await checkPageValues(
+      client,
+      { workspaceId, placeId, pageId },
+      change.customFields,
+      before.customFields,
+    );
+    if (checked.status !== "ok") return checked;
+    const { changes: values } = checked;
+    if (title === before.title && !isRelabeled && values.length === 0) {
       return {
         status: "changed" as const,
         page: (await selectPage(client, pageId, PAGE_FIELDS)) as Page,
@@ -414,6 +465,7 @@ export async function changePage(
     await updateTitle(client, actor, page, {
       ...{ title, content },
       labels: isRelabeled ? labels : undefined,
+      values,
     });
     if (isAgent) await saveVersion(client, pageId, null, "agent");
     return {

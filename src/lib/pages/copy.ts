@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { selectActive } from "@/lib/catalogs";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
+import type { FieldValues } from "@/lib/fields/values";
 import {
   areCurrent,
   copyContents,
@@ -37,6 +38,7 @@ import { selectTopmost } from "./move-many";
 import {
   isPageOf,
   labelsSql,
+  PAGE_FIELD_VALUES,
   PAGE_LABEL_IDS,
   UUID,
   type PagePlace,
@@ -51,7 +53,7 @@ import { createPage, mayAddBelow } from "./write";
 
 /**
  * Copying pages into a place, each with everything below it, all or nothing. A copy is new work of the
- * actor with title, labels, symbol and current content. Versions, history, shares and protection stay with
+ * actor with title, labels, values of fields, symbol and current content. Versions, history, shares and protection stay with
  * the original. The files that the pages show are copied too, everything else they point to stays the
  * same, and what the actor does not see becomes a text. Needs project.view where the pages are and
  * project.edit in the target. Reading, converting and copying comes in front of the transaction.
@@ -86,6 +88,7 @@ type Original = {
   parentId: string | null;
   title: string;
   labels: string[];
+  customFields: FieldValues;
 };
 /** Each behind its parent and those in front of it. */
 type Plan = { status: "ok"; workspaceId: string; pages: Original[] };
@@ -123,7 +126,7 @@ async function selectPlan(
   if (all.length > COPY_MAX_PAGES) return { status: "too_many_pages" };
   const { rows } = await client.query<Original>(
     `SELECT p.id, p.place_id AS "placeId", p.parent_id AS "parentId", p.title,
-            ${labelsSql(PAGE_LABEL_IDS)} AS labels
+            ${labelsSql(PAGE_LABEL_IDS)} AS labels, ${PAGE_FIELD_VALUES} AS "customFields"
        FROM page p WHERE p.id = ANY ($1::uuid[]) ORDER BY p.position, p.id`,
     [all],
   );
@@ -322,9 +325,9 @@ export function copyPages(
     await releaseCopies(client, files, target.id);
     const copyOf = new Map<string, string>();
     for (const page of pages) {
-      const { title, labels, content, symbol } = page;
+      const { title, labels, customFields, content, symbol } = page;
       const created = await createPage(actor, target, {
-        ...{ title, labels, content },
+        ...{ title, labels, copiedFields: customFields, content },
         parentId: page.parentId === null ? parentId : copyOf.get(page.parentId),
       });
       // It pointed to something that has gone since.

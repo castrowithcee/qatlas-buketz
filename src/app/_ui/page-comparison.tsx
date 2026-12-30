@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PageComparison } from "@/lib/pages/collab";
+import type { FieldChanges } from "./page-field-data";
 import { withSymbols } from "./symbol-html";
 
 /** What differs between two versions, readable without colour. */
@@ -212,19 +213,54 @@ export const labelChanges = (from: string[], to: string[]) => ({
   added: to.filter((id) => !from.includes(id)),
 });
 
+/** The values of fields that differ, readable by the names of options and people. */
+function FieldsChange({ shown, hidden }: FieldChanges) {
+  return (
+    <section
+      aria-label="Eigenschaften"
+      className="border-control rounded-box flex flex-col gap-2 border p-3"
+    >
+      <h3 className="text-sm font-semibold">Eigenschaften geändert</h3>
+      {shown.length > 0 && (
+        <dl className="flex flex-col gap-2">
+          {shown.map(({ name, before, after }, index) => (
+            <div key={index}>
+              <dt className="text-muted text-sm wrap-anywhere">{name}</dt>
+              <dd className="page-content page-compare flex flex-wrap gap-x-2 wrap-anywhere whitespace-pre-wrap">
+                {before !== null && <del>{before}</del>}
+                {after !== null && <ins>{after}</ins>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {hidden && (
+        <p className="text-muted text-sm">
+          {shown.length > 0 ? "Auch Felder" : "Felder"}, die du nicht siehst,
+          haben andere Werte.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function PageComparisonView({
   comparison: { from, to, title, rows, omitted },
   labelName,
+  fields,
 }: {
   comparison: PageComparison;
   /** Also of one that is not in use any more. */
   labelName: (id: string) => string;
+  fields: FieldChanges;
 }) {
   const { removed, added } = labelChanges(from.labels, to.labels);
   const isRelabeled = removed.length > 0 || added.length > 0;
+  const hasOtherValues = fields.shown.length > 0 || fields.hidden;
   const isSame =
     !title &&
     !isRelabeled &&
+    !hasOtherValues &&
     rows.every(({ change }) => change === "unchanged");
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -245,6 +281,7 @@ export function PageComparisonView({
           </p>
         </section>
       )}
+      {hasOtherValues && <FieldsChange {...fields} />}
       {omitted > 0 && (
         <p role="status" className="bg-notice-soft rounded-box p-3 text-sm">
           Der Vergleich ist zu groß, um alles zu zeigen. Nicht angezeigte Teile:{" "}
@@ -253,7 +290,8 @@ export function PageComparisonView({
       )}
       {isSame && (
         <p>
-          Am Inhalt, am Titel und an den Etiketten hat sich nichts geändert.
+          Am Inhalt, am Titel, an den Etiketten und an den Eigenschaften hat
+          sich nichts geändert.
         </p>
       )}
       <ol aria-label="Unterschiede" className="flex min-w-0 flex-col gap-3">

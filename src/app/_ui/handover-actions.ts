@@ -84,6 +84,7 @@ export type PagesPreview = {
   files: ShownFiles;
   endingShares: EndingShares;
   publicChange: PublicChange;
+  unselectableFields: { id: string; name: string }[];
 };
 
 const PAGE_REFUSALS: Record<
@@ -133,6 +134,7 @@ async function pagesPreview(
     files: shownFiles(result.files),
     endingShares,
     publicChange: result.publicChange,
+    unselectableFields: result.unselectableFields,
   };
   return { status: "preview", seen: seenOf([target.id, shown]), ...shown };
 }
