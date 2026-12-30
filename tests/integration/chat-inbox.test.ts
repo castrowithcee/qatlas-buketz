@@ -548,37 +548,49 @@ describe("a call that waits", () => {
 
   it("holds neither a connection to the database nor a place among the calls at the same time", async () => {
     const agents = Array.from({ length: 12 }, () => agentOf());
-    const connections = () =>
-      sql(`SELECT count(*), count(*) FILTER (WHERE xact_start < now() - interval '1 second')
- FROM pg_stat_activity WHERE usename = 'buketz_app'`)
-        .split("|")
-        .map(Number) as [number, number];
-    const [before] = connections();
-    // As many of one account as could never run at the same time.
-    const calls = await Promise.all(
-      [...agents, ...agents, ...agents].map((agent) => waits(agent, 55)),
-    );
-    for (let i = 0; i < 5; i++) {
-      const [open, busy] = connections();
-      // The connections for API clients and the listener.
-      expect(open).toBeLessThanOrEqual(before + 6);
-      expect(busy).toBe(0);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+    const started = sql("SELECT clock_timestamp()");
+    // Together more of one account than could run at the same time. Token by token, as what waits already does not count.
+    const waiting: Awaited<ReturnType<typeof waits>>[] = [];
+    for (const agent of agents) {
+      const calls = await Promise.all([1, 2, 3, 4].map(() => waits(agent, 55)));
+      // The fourth to arrive is refused, so the others wait by then, however long that took.
+      const refused = await Promise.race(
+        calls.map(async (call) => ({ call, ...(await call.answer) })),
+      );
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.limit).toMatchObject({
+        ...{ name: "concurrent_waits", value: 3 },
+      });
+      waiting.push(...calls.filter((call) => call !== refused.call));
     }
-    // The fourth of a token is refused, everything else goes on.
-    const refused = await ask(agents[0]!, { wait: "5" });
-    expect(refused.status).toBe(429);
-    expect((await refused.json()).error.limit).toMatchObject({
-      ...{ name: "concurrent_waits", value: 3 },
-    });
+    // A call that holds one while it waits stays in this state, others only pass through it.
+    const held = await waitFor(
+      async () =>
+        sql(
+          "SELECT count(*) FROM pg_stat_activity WHERE usename = 'buketz_app' AND state LIKE 'idle in transaction%'",
+        ),
+      (count) => count === "0",
+      10_000,
+      100,
+    );
+    expect(held).toBe("0");
+    // The pools of all services open new ones as well, but not one for each call.
+    expect(
+      Number(
+        sql(
+          `SELECT count(*) FROM pg_stat_activity WHERE usename = 'buketz_app' AND backend_start > '${started}'`,
+        ),
+      ),
+    ).toBeLessThan(waiting.length);
+    // Everything else of the token goes on.
     expect(await status(ask(agents[0]!))).toBe(200);
 
     const talk = await conversation(agents[0]!);
     const id = await written(actor("member"), talk, "Hallo");
-    const at = [calls[0]!, calls[12]!, calls[24]!];
-    for (const { answer } of at)
+    for (const { answer } of waiting.slice(0, 3)) {
       expect(idsOf((await answer).body)).toEqual([id]);
-    for (const { leave } of calls) leave();
+    }
+    for (const { leave } of waiting) leave();
     // Whoever hangs up gives its place back.
     const [again] = await waitFor(
       async () => {
