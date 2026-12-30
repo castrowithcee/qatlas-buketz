@@ -67,8 +67,8 @@ INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_
 INSERT INTO app.template_part (template_id, workspace_id, id, kind, parent_id, position, title, format, details, content) VALUES
   ('${id("template")}', '${ws}', '${id("template page")}', 'page', NULL, 0, 'Protokoll', 6, '{}', ${doc}),
   ('${id("template")}', '${ws}', '${id("template subpage")}', 'page', '${id("template page")}', 1, 'Anhang', 6, '{}', ${doc});
-INSERT INTO app.template_use (id, workspace_id, template_id, kind, name, created_by) VALUES
-  ('${id("template use")}', '${ws}', '${id("template")}', 'project', 'Neues Projekt', '${member}');
+INSERT INTO app.template_use (id, workspace_id, template_id, kind, name, created_by, status, result, finished_at) VALUES
+  ('${id("template use")}', '${ws}', '${id("template")}', 'project', 'Neues Projekt', '${member}', 'done', '{}', now());
 INSERT INTO app.file (id, workspace_id, template_id, name, version) VALUES ('${id("template file")}', '${ws}', '${id("template")}', 'Bild.png', 1);
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at) VALUES
   ('${id("template file")}', '${ws}', 1, 'Bild.png', 'image/png', 4, ${sha}, '${key("template file")}', 'clean', now());
