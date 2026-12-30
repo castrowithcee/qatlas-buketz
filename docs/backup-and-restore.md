@@ -59,7 +59,7 @@ Copy each of them over with its comment, which says whether it needs a value.
 **From 0.4.0 or older**, when Qatlas One was still called Buketz, change two lines in `.env` before you start the new
 version. Your directory can keep its name:
 
-- Rename `BUKETZ_VERSION` to `QONE_VERSION`.
+- Rename `BUKETZ_VERSION` to `QONE_VERSION` instead of copying that line over. It may stand there only once.
 - Add `COMPOSE_PROJECT_NAME=buketz`. Without it Docker looks for your data under the new name and starts empty. Nothing is
   lost then: stop it, add the line and start it again.
 
@@ -87,7 +87,7 @@ A backup goes into an empty instance of the same version or a newer one. Nothing
 old server had, or a newer one. Instead of creating new secrets, take `.env`, `secrets.env` and
 `compose.override.yaml` from the old server, with the `Caddyfile` if you use Caddy, and check that `QONE_VERSION` in
 `.env` is the version you downloaded. If the old server ran 0.4.0 or older, change `.env` as described under
-[Update](#update), but leave out `COMPOSE_PROJECT_NAME`. Copy both files of the backup into `backups/`.
+[Update](#update). Copy both files of the backup into `backups/`.
 
 **On the same server**, stop Qatlas One and delete its data first. This cannot be undone, so make sure that the
 backup is there:
