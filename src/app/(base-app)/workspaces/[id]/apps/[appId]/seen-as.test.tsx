@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { use, useState } from "react";
 import {
   afterEach,
   beforeAll,
@@ -118,6 +119,23 @@ describe("the choice in the head of an app", () => {
     expect(at.push).toHaveBeenLastCalledWith(`${OWN}/ansehen-als/omar`);
     choose("Eigene Sicht");
     expect(at.push).toHaveBeenLastCalledWith(OWN);
+  });
+
+  it("leads back while the page of the person is still loading", async () => {
+    let load: (page: Promise<void>) => void;
+    function Page() {
+      const [page, setPage] = useState<Promise<void>>();
+      load = setPage;
+      if (page) use(page);
+      return null;
+    }
+    at.push.mockImplementation(() => load(new Promise(() => {})));
+    showHead({ person: null });
+    render(<Page />);
+    await open();
+    choose("Omar Aziz");
+    choose("Eigene Sicht");
+    expect(at.push.mock.calls).toEqual([[`${OWN}/ansehen-als/omar`], [OWN]]);
   });
 
   it("finds somebody by typing, and nobody else with Enter", async () => {

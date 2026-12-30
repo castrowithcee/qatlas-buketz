@@ -37,9 +37,8 @@ test("creates a task and changes its title", async ({ page, member }) => {
   await newName(page).fill(title);
   await newName(page).press("Enter");
 
-  const link = page.getByRole("link", { name: title });
-  await hydrated(link);
-  await link.click();
+  // Pressed as long as a person does: meanwhile the row from the server may take the place of the first one.
+  await page.getByRole("link", { name: title }).click({ delay: 500 });
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   const edit = sheet.getByTitle("Titel ändern");
   await hydrated(edit);

@@ -126,6 +126,9 @@ export function TableHandles({
             })
           : null;
 
+  // The menu goes with the handles, and then nothing tells that it is closed.
+  if (!cell && open !== null) setOpen(null);
+
   function drop(dropped: Drop) {
     const { part } = dropped;
     showGrowth(view, null);

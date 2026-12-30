@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import Link from "next/link";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuickAddState } from "./actions";
 import { NewTaskButton } from "./new-task-button";
@@ -105,6 +106,40 @@ const press = (key: string, input = field()) =>
   });
 
 describe("a new task in a view", () => {
+  it("opens when the view takes its row over while it is pressed", async () => {
+    const { rerender } = render(view());
+    add("Bau");
+    type("Eins");
+    await press("Enter");
+    const clicked: string[] = [];
+    const there = (name: string, id: string) => (
+      <Link
+        href={`/workspaces/w/projekte/p/aufgaben/${id}`}
+        onClick={(event) => {
+          event.preventDefault();
+          clicked.push(name);
+        }}
+      >
+        {name}
+      </Link>
+    );
+    fireEvent.pointerDown(list("Bau").getByRole("link", { name: "Eins" }));
+    rerender(
+      <>
+        {view({ shown: ["id-Eins"] })}
+        {there("Andere", "id-Andere")}
+        {there("Eins", "id-Eins")}
+      </>,
+    );
+    expect(list("Bau").queryByRole("link", { name: "Eins" })).toBeNull();
+    const other = screen.getByRole("link", { name: "Andere" });
+    fireEvent.pointerUp(other);
+    fireEvent.click(other);
+    expect(clicked).toEqual(["Eins"]);
+    // Until then further clicks are swallowed.
+    await new Promise((done) => setTimeout(done));
+  });
+
   it("is added with Enter, one after the other, with the values of its group", async () => {
     render(view());
     add("Bau");
