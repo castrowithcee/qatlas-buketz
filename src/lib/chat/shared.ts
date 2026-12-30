@@ -420,6 +420,21 @@ export async function holdChannel(
   return rows[0]?.state ?? "not_found";
 }
 
+/** What a new membership violates when its account becomes a guest or leaves the workspace meanwhile. */
+const ACCESS_CONSTRAINTS = [
+  "chat_channel_member_guest",
+  "chat_channel_member_workspace_id_user_id_fkey",
+];
+
+/**
+ * Whether the database refused a statement because an account has lost its rights since they were read. The transaction
+ * is aborted then, so only a refusal can be the answer.
+ */
+export function lostAccess(error: unknown): boolean {
+  const { code, constraint } = error as { code?: string; constraint?: string };
+  return code === "42501" || ACCESS_CONSTRAINTS.includes(constraint ?? "");
+}
+
 /** The row is locked by lockChannel already, which lets those wait less that only refer to it than lockVersion. */
 export const versionConflict = (
   { version }: { version: number },

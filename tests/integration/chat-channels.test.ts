@@ -788,22 +788,16 @@ UPDATE app.workspace_member SET role_id = '${id}' WHERE workspace_id = '${ws.own
     expect(await seen({ accountId: account })).toContain(general());
   });
 
-  it("does not stay in a channel that it joins at that moment", async () => {
-    const account = newcomer("member");
-    const { id } = await create("anna", "open");
+  /** What run answers when the account loses its access after its rights were read, before the change of them ends. */
+  async function meanwhile(change: string, run: () => Promise<unknown>) {
     const session = databaseSession();
     try {
-      await session.run(
-        `BEGIN; UPDATE app.workspace_member SET role_id = ${role("guest")} WHERE workspace_id = '${ws.own}' AND user_id = '${account}';`,
-      );
-      const joining = joinChatChannel({ accountId: account }, ws.own, id).then(
-        ({ status }) => status,
-        (error: Error) => error.message,
-      );
+      await session.run(`BEGIN; ${change}`);
+      const answer = run().catch((error: Error) => error.message);
       const waiting = await waitFor(
         async () =>
           sql(
-            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ~ 'chat_channel_member'",
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ~ 'chat_channel'",
           ),
         (count) => count !== "0",
         10_000,
@@ -811,10 +805,71 @@ UPDATE app.workspace_member SET role_id = '${id}' WHERE workspace_id = '${ws.own
       );
       expect(waiting).not.toBe("0");
       await session.run("COMMIT;");
-      expect(await joining).not.toBe("joined");
+      return await answer;
     } finally {
       await session.end();
     }
+  }
+  const toGuest = (account: string) =>
+    `UPDATE app.workspace_member SET role_id = ${role("guest")} WHERE workspace_id = '${ws.own}' AND user_id = '${account}';`;
+  const removal = (account: string) =>
+    `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.own}' AND user_id = '${account}';`;
+
+  it.each([
+    ["becomes a guest", toGuest],
+    ["leaves the workspace", removal],
+  ])(
+    "gets the same answer from a channel that it joins at the moment it %s as after it",
+    async (_, change) => {
+      const account = newcomer("member");
+      const { id } = await create("anna", "open");
+      const join = () => joinChatChannel({ accountId: account }, ws.own, id);
+      expect(await meanwhile(change(account), join)).toEqual(NOT_FOUND);
+      expect(await join()).toEqual(NOT_FOUND);
+      expect(people(id)).toBe("anna*");
+    },
+  );
+
+  it("creates no channel at that moment", async () => {
+    const account = newcomer("member");
+    const add = () =>
+      createChatChannel({ accountId: account }, ws.own, {
+        name: "Zu spät",
+        kind: "open",
+      });
+    expect(await meanwhile(toGuest(account), add)).toEqual(FORBIDDEN);
+    expect(await add()).toEqual(FORBIDDEN);
+    expect(
+      sql(
+        `SELECT count(*) FROM app.chat_channel WHERE created_by = '${account}'`,
+      ),
+    ).toBe("0");
+  });
+
+  it("gets no channel back from the trash at that moment", async () => {
+    const account = newcomer("member");
+    const who = { accountId: account };
+    const alone = await createChatChannel(who, ws.own, {
+      name: "Allein",
+      kind: "private",
+    });
+    if (alone.status !== "created") throw new Error(alone.status);
+    await leaveChatChannel(who, ws.own, alone.channel.id);
+    const [found] = await trash(who);
+    const restore = () =>
+      restoreChatChannel(who, ws.own, found!.id, found!.version);
+    expect(await meanwhile(toGuest(account), restore)).toEqual(NOT_FOUND);
+    expect(await restore()).toEqual(NOT_FOUND);
+    expect(people(alone.channel.id)).toBe("");
+  });
+
+  it("is not invited at the moment it leaves the workspace", async () => {
+    const account = newcomer("member");
+    const { id } = await create("anna", "private");
+    const invite = () => inviteToChatChannel(as("anna"), ws.own, id, account);
+    const refusal = { status: "not_workspace_member" };
+    expect(await meanwhile(removal(account), invite)).toEqual(refusal);
+    expect(await invite()).toEqual(refusal);
     expect(people(id)).toBe("anna*");
   });
 });
