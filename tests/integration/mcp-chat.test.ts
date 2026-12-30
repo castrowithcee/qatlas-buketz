@@ -199,6 +199,8 @@ describe("the tools for the chat", () => {
     const direct = await openChatConversation(member, workspace, ids.colleague);
     if (direct.status !== "opened") throw new Error(direct.status);
     const talk = direct.conversation.id;
+    // The other person has the conversation only from its first message on.
+    await say(member, talk, "Nur für dich");
     const between = await say(colleague, talk, "Unter uns beiden");
     const nothing = randomUUID();
 
@@ -239,9 +241,8 @@ describe("the tools for the chat", () => {
       expect(news).not.toContain(id);
     }
     for (const query of ["Verborgenes", "Unter uns beiden"]) {
-      expect(
-        await good("write", "search", { query, kinds: ["message"] }),
-      ).toContain("results[0]");
+      const text = await good("write", "search", { query, kinds: ["message"] });
+      expect(inside(text).results).toEqual([]);
     }
 
     // The same channel once the person is in it, and in the search with its place.
