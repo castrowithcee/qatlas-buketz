@@ -10,7 +10,8 @@ const add = (page: Page) =>
     .getByRole("button", { name: "Eigenschaft", exact: true });
 const line = (page: Page) =>
   page.getByRole("main").locator('[data-property="Erneut prüfen"]');
-const value = (page: Page) => line(page).getByTitle("Erneut prüfen ändern");
+const value = (page: Page) =>
+  line(page).locator('[data-tip="Erneut prüfen ändern"]');
 
 for (const { screen, size } of SCREENS) {
   test(`sets a day, is told when it has come and checks the page, on ${screen}`, async ({
