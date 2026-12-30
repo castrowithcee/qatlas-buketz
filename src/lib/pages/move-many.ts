@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { selectUnselectableFields } from "@/lib/fields/page-values";
 import { recordMovedFiles } from "@/lib/files";
 import {
   checkTarget,
@@ -229,9 +230,10 @@ export async function previewPagesMove(
           shares.push(await selectEndingShares(client, tops, ids));
         }
         const total = shares.reduce((sum, ending) => sum + ending.total, 0);
+        const all = plan.leaving.flatMap(({ ids }) => ids);
         return {
           status: "ok",
-          pages: plan.leaving.reduce((sum, { ids }) => sum + ids.length, 0),
+          pages: all.length,
           newReaders: byId(newReaders),
           losingReaders: byId(losingReaders),
           newHistoryReaders: byId(newHistoryReaders),
@@ -253,9 +255,14 @@ export async function previewPagesMove(
               : await selectPublicChange(
                   client,
                   plan.roots.map(({ id }) => id),
-                  plan.leaving.flatMap(({ ids }) => ids),
+                  all,
                   { placeId: target.id },
                 ),
+          unselectableFields: await selectUnselectableFields(
+            client,
+            all,
+            target.id,
+          ),
         };
       },
     );
