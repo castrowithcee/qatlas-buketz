@@ -49,3 +49,19 @@ test("says at each field what is missing, by keyboard and in forced colors", asy
   await page.keyboard.press("Enter");
   await expect(page.locator("output")).toHaveText("gesendet");
 });
+
+test("takes what is typed after a refusal, and says nothing about the field that is empty again", async ({
+  page,
+}) => {
+  const name = page.getByRole("textbox", { name: "Name" });
+  await name.press("Enter");
+  await expect(name).toHaveAccessibleDescription("Bitte ausfüllen");
+  await page.keyboard.type("Neu");
+  await expect(name).toHaveValue("Neu");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Angelegt: Neu")).toBeVisible();
+  await expect(name).toHaveValue("");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(name).not.toHaveAttribute("aria-invalid");
+});

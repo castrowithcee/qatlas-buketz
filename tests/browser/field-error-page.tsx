@@ -8,6 +8,8 @@ import { Field, TextArea } from "@/app/_ui/form";
 
 function Page() {
   const [isSent, setSent] = useState(false);
+  const [name, setName] = useState("");
+  const [named, setNamed] = useState("");
   return (
     <main className="p-4">
       <form
@@ -30,6 +32,22 @@ function Page() {
         <Button type="submit">Senden</Button>
       </form>
       <output>{isSent ? "gesendet" : ""}</output>
+      <form
+        aria-label="Liste"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setNamed(name);
+          setName("");
+        }}
+      >
+        <Field
+          label="Name"
+          required
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </form>
+      <p>Angelegt: {named}</p>
     </main>
   );
 }

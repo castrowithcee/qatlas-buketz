@@ -83,8 +83,8 @@ export function SubtaskList({
   const add = useSend<AddSubtaskAnswer>(addSubtaskAction, lostAdd);
   const move = useSend<ParentAnswer>(changeParentAction, lostParent);
   const search = useSend<SearchAnswer>(searchTasksAction, lostSearch);
-  const titleField = useFieldError();
-  const wantedField = useFieldError();
+  const titleField = useFieldError(undefined, "basis-full");
+  const wantedField = useFieldError(undefined, "basis-full");
   const [typed, setTyped] = useState<string | null>(null);
   const [seen, setSeen] = useState(add.answer);
   if (add.answer !== seen) {
@@ -213,37 +213,37 @@ export function SubtaskList({
                   !title &&
                   !event.currentTarget.contains(event.relatedTarget)
                 ) {
+                  // Also what was said about it.
+                  event.currentTarget.reset();
                   closeAdding();
                 }
               }}
             >
               <Hidden fields={target} />
-              <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-                <label className="flex min-w-0 flex-col">
-                  <span className="sr-only">Neue Unteraufgabe</span>
-                  <input
-                    name="title"
-                    placeholder="Unteraufgabe hinzufügen"
-                    required
-                    autoComplete="off"
-                    readOnly={add.busy}
-                    className={controlClass}
-                    {...titleField.control}
-                    value={title}
-                    onChange={({ target: { value } }) => setTyped(value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") setTyped("");
-                    }}
-                  />
-                </label>
-                {titleField.error}
-              </div>
+              <label className="flex min-w-0 flex-1 basis-40 flex-col">
+                <span className="sr-only">Neue Unteraufgabe</span>
+                <input
+                  name="title"
+                  placeholder="Unteraufgabe hinzufügen"
+                  required
+                  autoComplete="off"
+                  readOnly={add.busy}
+                  className={controlClass}
+                  {...titleField.control}
+                  value={title}
+                  onChange={({ target: { value } }) => setTyped(value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setTyped("");
+                  }}
+                />
+              </label>
               {/* Enter sends; the button joins once there is something to send. */}
               <span className={title ? "" : "hidden noscript:inline"}>
                 <Button type="submit" disabled={add.busy}>
                   Anlegen
                 </Button>
               </span>
+              {titleField.error}
             </form>
             <div aria-live="polite">
               {add.answer?.status === "refused" && (
@@ -275,27 +275,25 @@ export function SubtaskList({
             className="flex flex-wrap items-end gap-2"
           >
             <Hidden fields={target} />
-            <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-              <label className="flex min-w-0 flex-col gap-1">
-                <span>Hauptaufgabe über den Titel suchen</span>
-                <input
-                  type="search"
-                  name="query"
-                  required
-                  className={controlClass}
-                  {...wantedField.control}
-                  value={query}
-                  onChange={({ target: { value } }) => {
-                    setWanted(value);
-                    move.reset();
-                  }}
-                />
-              </label>
-              {wantedField.error}
-            </div>
+            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+              <span>Hauptaufgabe über den Titel suchen</span>
+              <input
+                type="search"
+                name="query"
+                required
+                className={controlClass}
+                {...wantedField.control}
+                value={query}
+                onChange={({ target: { value } }) => {
+                  setWanted(value);
+                  move.reset();
+                }}
+              />
+            </label>
             <Button type="submit" disabled={search.busy}>
               Suchen
             </Button>
+            {wantedField.error}
           </form>
           {search.answer?.status === "refused" && (
             <Notice tone="error">{search.answer.message}</Notice>

@@ -61,7 +61,7 @@ export function DependencyList({
   const search = useSend<SearchAnswer>(searchTasksAction, lost);
   const change = useSend<ChangeAnswer>(changeDependencyAction, lost);
   const refusal = change.answer?.status === "refused" ? change.answer : null;
-  const needed = useFieldError();
+  const needed = useFieldError(undefined, "basis-full");
   const [typed, setTyped] = useState<string | null>(null);
   // Without JavaScript the page is new after each form, so the text comes back with the answer.
   const query = typed ?? search.answer?.query ?? refusal?.query ?? "";
@@ -209,27 +209,25 @@ export function DependencyList({
             className="flex flex-wrap items-end gap-2"
           >
             <Hidden fields={target} />
-            <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-              <label className="flex min-w-0 flex-col gap-1">
-                <span>Aufgabe über den Titel suchen</span>
-                <input
-                  type="search"
-                  name="query"
-                  required
-                  className={controlClass}
-                  {...needed.control}
-                  value={query}
-                  onChange={({ target: { value } }) => {
-                    setTyped(value);
-                    change.reset();
-                  }}
-                />
-              </label>
-              {needed.error}
-            </div>
+            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+              <span>Aufgabe über den Titel suchen</span>
+              <input
+                type="search"
+                name="query"
+                required
+                className={controlClass}
+                {...needed.control}
+                value={query}
+                onChange={({ target: { value } }) => {
+                  setTyped(value);
+                  change.reset();
+                }}
+              />
+            </label>
             <Button type="submit" disabled={search.busy}>
               Suchen
             </Button>
+            {needed.error}
           </form>
           {search.answer?.status === "refused" && (
             <Notice tone="error">{search.answer.message}</Notice>
