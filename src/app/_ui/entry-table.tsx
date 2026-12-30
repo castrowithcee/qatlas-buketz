@@ -7,6 +7,7 @@ import { DataTable, type Column } from "./data-table";
 import { DragArea, DragHandle } from "./drag";
 import { Menu, type MenuItem } from "./menu";
 import { Rename } from "./rename";
+import { useFieldError } from "./field-error";
 
 /** A named entry of a list that is managed in a table. */
 export type TableEntry = {
@@ -343,6 +344,7 @@ export function NewEntryRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const needed = useFieldError({ "aria-invalid": error ? true : undefined });
   const input = useRef<HTMLInputElement>(null);
   const before = useRef<Element | null>(null);
 
@@ -397,7 +399,6 @@ export function NewEntryRow({
           }}
           name="name"
           aria-label="Name des neuen Eintrags"
-          aria-invalid={error ? true : undefined}
           placeholder="Name"
           autoComplete="off"
           required
@@ -405,6 +406,7 @@ export function NewEntryRow({
           value={name}
           onChange={(event) => setName(event.target.value)}
           className={`${controlClass} flex-1 basis-40`}
+          {...needed.control}
         />
         {children}
         <Button type="submit" look="primary" aria-busy={busy}>
@@ -412,6 +414,7 @@ export function NewEntryRow({
         </Button>
         <Button onClick={close}>Abbrechen</Button>
       </div>
+      {needed.error}
       {error && (
         <span role="alert" className="text-negative text-sm">
           {error}

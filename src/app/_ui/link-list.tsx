@@ -33,6 +33,7 @@ import { Disclosure, sectionClass, sectionHeading } from "./section";
 import { Status, type StatusLook } from "./status";
 import { ShortId } from "./short-id";
 import { Sign, type ObjectSymbol } from "./symbol";
+import { useFieldError } from "./field-error";
 
 export type LinkItem = {
   kind: LinkKind;
@@ -121,6 +122,7 @@ export function LinkList({
     onKeyDown: onPanelKeyDown,
   } = useAddPanel("link", inScope && addKinds.length > 0);
   const [isAsked, setAsked] = useState(false);
+  const needed = useFieldError();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!quiet) return;
@@ -206,23 +208,27 @@ export function LinkList({
         className="flex flex-wrap items-end gap-2"
       >
         <Hidden fields={{ ...fields, kinds: addKinds.join(",") }} />
-        <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-          <span>
-            {addKinds.map((kind) => KIND_NAMES[kind]).join(" oder ")} über den
-            Titel suchen
-          </span>
-          <input
-            type="search"
-            name="query"
-            required
-            className={controlClass}
-            value={query}
-            onChange={({ target: { value } }) => {
-              setTyped(value);
-              change.reset();
-            }}
-          />
-        </label>
+        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
+            <span>
+              {addKinds.map((kind) => KIND_NAMES[kind]).join(" oder ")} über den
+              Titel suchen
+            </span>
+            <input
+              type="search"
+              name="query"
+              required
+              className={controlClass}
+              {...needed.control}
+              value={query}
+              onChange={({ target: { value } }) => {
+                setTyped(value);
+                change.reset();
+              }}
+            />
+          </label>
+          {needed.error}
+        </div>
         <Button type="submit" disabled={search.busy}>
           Suchen
         </Button>

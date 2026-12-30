@@ -15,6 +15,7 @@ import {
   setDomainAction,
   type DomainAnswer,
 } from "./public-domain-actions";
+import { useFieldError } from "./field-error";
 
 const day = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 const MUTED = "text-muted wrap-anywhere";
@@ -55,6 +56,7 @@ export function PublicDomainSettings({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [entered, setEntered] = useState("");
+  const needed = useFieldError({ "aria-describedby": `${id}-note` });
   const [asked, setAsked] = useState<{
     title: string;
     confirm: string;
@@ -157,8 +159,8 @@ export function PublicDomainSettings({
           autoCapitalize="none"
           spellCheck={false}
           required
-          aria-describedby={`${id}-note`}
           className={`${controlClass} flex-1 basis-40`}
+          {...needed.control}
         />
         <Button type="submit" look="primary" aria-busy={busy}>
           {domain ? "Speichern" : "Eintragen"}
@@ -174,6 +176,7 @@ export function PublicDomainSettings({
           </Button>
         )}
       </div>
+      {needed.error}
     </form>
   );
 

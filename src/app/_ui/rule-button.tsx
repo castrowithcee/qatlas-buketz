@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import type { ButtonRun } from "@/lib/automations/buttons";
 import { buttonClass } from "./button";
 import { followRun, NO_ANSWER, NO_RULE } from "./button-run";
@@ -13,6 +13,7 @@ const say = (text: string) => offerUndo({ text });
 /** A button that sets off a rule for an entry, wherever it stands, and tells what became of it. */
 export function RuleButton({
   label,
+  style,
   reason,
   gone,
   leaves,
@@ -21,6 +22,8 @@ export function RuleButton({
   onSettled,
 }: {
   label: string;
+  /** A color of its own, which it keeps while it cannot be pressed. */
+  style?: CSSProperties;
   /** Why it cannot be pressed. */
   reason: string | null;
   /** Told when there is nothing to press any more. */
@@ -70,6 +73,7 @@ export function RuleButton({
     <div className="flex min-w-0 flex-col items-start gap-1">
       <button
         type="button"
+        style={style}
         // Not disabled: a tap tells why.
         aria-disabled={reason !== null || busy || undefined}
         aria-busy={busy}

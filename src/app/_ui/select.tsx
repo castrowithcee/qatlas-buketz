@@ -12,6 +12,7 @@ import {
 import { flushSync } from "react-dom";
 import { CARRIER_CLASS, leadToFirst, useDrawn, useShownFocus } from "./carrier";
 import { controlClass } from "./control-class";
+import { FieldError } from "./field-error";
 import { Icon } from "./icons";
 import { nextOption, OptionLook, SEARCH_FROM, type Option } from "./option";
 import { OptionPopover } from "./option-popover";
@@ -244,13 +245,7 @@ export function Select({
         </select>
       </div>
       {isMissing && (
-        <span
-          id={`${controlId}-missing`}
-          role="alert"
-          className="text-negative text-[0.8125rem]"
-        >
-          Bitte ausfüllen
-        </span>
+        <FieldError id={`${controlId}-missing`}>Bitte ausfüllen</FieldError>
       )}
       {open !== null &&
         (people ? (

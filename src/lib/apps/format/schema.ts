@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { baseFilterSchema } from "@/lib/bases/view-options";
 import { isBlockId } from "@/lib/pages/format/ids";
+import { blockColorSchema } from "./colors";
 import { COLUMNS, firstOverlap, MAX_BLOCK_ROWS, MAX_ROWS } from "./grid";
 import { MAX_SIGN_IN_PICTURE_BYTES } from "./sign-in";
 
@@ -86,6 +87,18 @@ const frame = {
   visibleTo: visibleTo.optional(),
 };
 
+/** Of the blocks that can have a surface. A view has one of its own. */
+const colors = {
+  fill: blockColorSchema.optional().meta({
+    description:
+      "Color of the surface of the block, shown with or without background: a name of the palette or #rrggbb.",
+  }),
+  textColor: blockColorSchema.optional().meta({
+    description:
+      "Color of the text in the block: a name of the palette or #rrggbb.",
+  }),
+};
+
 const form = {
   title: label.optional(),
   fields: z
@@ -143,6 +156,7 @@ const TWICE = { path: ["fields"], message: "A field is named twice." };
 const formSchema = z
   .strictObject({
     ...frame,
+    ...colors,
     type: z.literal("form"),
     tableId: target.meta({
       description: "Where every sent form adds an entry.",
@@ -165,6 +179,7 @@ const blockSchema = z.discriminatedUnion("type", [
   z
     .strictObject({
       ...frame,
+      ...colors,
       type: z.literal("text"),
       text: text(MAX_APP_TEXT),
       heading: z.boolean().optional(),
@@ -173,6 +188,7 @@ const blockSchema = z.discriminatedUnion("type", [
   z
     .strictObject({
       ...frame,
+      ...colors,
       type: z.literal("field"),
       fieldId: target.meta({ description: "Of the table of the page." }),
       large: z.boolean().optional(),
@@ -188,6 +204,7 @@ const blockSchema = z.discriminatedUnion("type", [
   z
     .strictObject({
       ...frame,
+      ...colors,
       type: z.literal("linked"),
       fieldId: target.meta({
         description: "A field of type link of the table of the page.",
@@ -223,6 +240,7 @@ const blockSchema = z.discriminatedUnion("type", [
   z
     .strictObject({
       ...frame,
+      ...colors,
       type: z.literal("button"),
       ruleId: target,
       entryId: target.optional().meta({
@@ -230,6 +248,10 @@ const blockSchema = z.discriminatedUnion("type", [
           "The entry that it starts the rule for, of the table of the rule. Needed on a page of kind free and only there: on one of kind list it is the entry that is chosen. Nobody who uses the app learns of it.",
       }),
       label,
+      color: blockColorSchema.optional().meta({
+        description:
+          "Color of the button itself: a name of the palette or #rrggbb.",
+      }),
     })
     .meta({ description: "Starts a rule of the base." }),
 ]);
