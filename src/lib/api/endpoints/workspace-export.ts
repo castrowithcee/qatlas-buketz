@@ -96,7 +96,13 @@ const exportedProjectSchema = projectSchema
     fields: z
       .array(
         projectFieldSchema
-          .pick({ id: true, fieldId: true, target: true, required: true })
+          .pick({
+            id: true,
+            fieldId: true,
+            target: true,
+            required: true,
+            alwaysShown: true,
+          })
           .extend({
             defaultValue: valueWithPerson.meta({
               description: "As in customFields, null without one.",
@@ -575,7 +581,7 @@ export const workspaceExportSchema = z.object({
       }),
       chatChannels: hiddenCount.nullable().meta({
         description:
-          "Channels of the chat that the account does not read, private ones included, without those in the trash or switched off. Direct messages are not counted. null for a token, for which there is no chat.",
+          "Channels of the chat that the account does not read, private ones included, without those in the trash or switched off. Direct messages are not counted. null for a token, whatever its level for the chat.",
       }),
       directMessages: z.boolean().meta({
         description:
@@ -654,11 +660,11 @@ export const workspaceExportSchema = z.object({
     }),
   chatChannels: z.array(exportedChatChannelSchema).meta({
     description:
-      "Every channel of the chat that the account reads, by name, archived ones included. Direct messages are never part of it. Empty for a token, for which there is no chat, and in the export of a personal area.",
+      "Every channel of the chat that the account reads, by name, archived ones included. Direct messages are never part of it. Empty for a token, whatever its level for the chat, and in the export of a personal area.",
   }),
   directMessages: z.array(exportedDirectMessagesSchema).optional().meta({
     description:
-      "Only in the export of the own personal area: every own conversation in the workspace with a message in it, by name, hidden ones included. Empty for a token.",
+      "Only in the export of the own personal area: every own conversation in the workspace with a message in it, by name, hidden ones and those with an agent included. Empty for a token, whatever its level for the chat.",
   }),
   files: z.array(exportedFileSchema).meta({
     description:
@@ -678,7 +684,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     path: EXPORT,
     right: "export",
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. It also holds the channels of the chat that the account reads, with their messages, threads and reactions, unless a token asks: for that there is no chat. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces, bases and channels are missing. Direct messages are never part of it, not even the own ones, and nothing tells whether there are any. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. It also holds the channels of the chat that the account reads, with their messages, threads and reactions, unless a token asks, whatever its level for the chat: with one it reads them over the API. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces, bases and channels are missing. Direct messages are never part of it, not even the own ones, and nothing tells whether there are any. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,

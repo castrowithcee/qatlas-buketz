@@ -19,8 +19,9 @@ import {
 
 /**
  * What an export has of the chat, as far as the actor reads it at that moment: of the team its channels, and with the own
- * personal area the own direct conversations. The export of a workspace never has one of these and does not tell whether
- * there are any. Nothing tells how far somebody has read. For a token there is no chat.
+ * personal area the own conversations with people and agents. The export of a workspace never has one of these and does
+ * not tell whether there are any. Nothing tells how far somebody has read. A token gets nothing of the chat, whatever its
+ * level.
  */
 
 export type ExportedChat = Pick<

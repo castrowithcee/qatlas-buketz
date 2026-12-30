@@ -215,7 +215,8 @@ async function* projectFields(
   for await (const bound of allPages((after: PositionCursor | null) =>
     listProjectFieldsPage(actor, projectId, { limit: PAGE, after }),
   )) {
-    const { id, fieldId, target, required, defaultValue, type } = bound;
+    const { id, fieldId, target, required, alwaysShown, defaultValue, type } =
+      bound;
     named.add(fieldId);
     const isPerson = type === "person" && defaultValue !== null;
     if (isPerson) accounts ??= await listProjectFieldAccounts(actor, projectId);
@@ -224,6 +225,7 @@ async function* projectFields(
       fieldId,
       target,
       required,
+      alwaysShown,
       defaultValue: isPerson
         ? (accounts!.find((account) => account.id === defaultValue) ?? null)
         : defaultValue,

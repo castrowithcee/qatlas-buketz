@@ -33,7 +33,7 @@ const REFERENCES_PAGE = 1000;
  * The personal area of the actor with its projects and bases as a ZIP: the document of the export of a
  * workspace about these places alone, with the contents of their files, the tasks of each project as
  * CSV, each base in the open format for one and as CSV files and the pages of each place as an archive of their own, all
- * of which the imports of Buketz read. With it come the own direct conversations in the workspace.
+ * of which the imports of Buketz read. With it come the own conversations in the workspace.
  *
  * Document, tasks and bases are one state of the database. Each archive of pages is another one, because
  * the first is given up before the files, which can take hours. Rights are looked up as for the
@@ -76,7 +76,7 @@ export function exportOwnArea(
           // Of what the export is about nothing is hidden.
           notIncluded: {
             ...{ projects: 0, teamspaces: 0, bases: 0, chatChannels: 0 },
-            // For a token there is no chat.
+            // A token gets nothing of the chat, whatever its level.
             directMessages: actor.tokenId !== undefined,
           },
           personalArea: {

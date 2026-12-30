@@ -38,7 +38,7 @@ export async function loadTaskForm(
   const view = await getTaskView(actor, projectId, taskId);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   if (!view || !data) return null;
-  const fields = (await getProjectFields(actor, projectId, "task")).filter(
+  const fields = (await taskFields(actor, projectId, view.task)).filter(
     ({ fieldId }) => !view.hiddenFields.includes(fieldId),
   );
   const required = view.task
@@ -84,4 +84,35 @@ export async function loadTaskForm(
     quickAdd: quickAddOf(source),
     statuses: source.statuses,
   };
+}
+
+/**
+ * The fields of this project, then those that only other projects of the task use, as far as the
+ * actor sees them: values of all of them can be written here.
+ */
+async function taskFields(
+  actor: Actor,
+  projectId: string,
+  task: { projects: { id: string }[] } | null,
+) {
+  const ids = [
+    projectId,
+    ...(task?.projects ?? [])
+      .map(({ id }) => id)
+      .filter((id) => id !== projectId),
+  ];
+  const all = (
+    await Promise.all(ids.map((id) => getProjectFields(actor, id, "task")))
+  ).flat();
+  return all
+    .filter(
+      (field, at) =>
+        all.findIndex(({ fieldId }) => fieldId === field.fieldId) === at,
+    )
+    .map((field) => ({
+      ...field,
+      alwaysShown: all.some(
+        (other) => other.fieldId === field.fieldId && other.alwaysShown,
+      ),
+    }));
 }

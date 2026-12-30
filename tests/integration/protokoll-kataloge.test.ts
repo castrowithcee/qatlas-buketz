@@ -358,7 +358,12 @@ describe("a custom field", () => {
     ).toEqual([
       told({
         ...{ ...its, before: null },
-        after: { target: "task", required: false, defaultValue: "set" },
+        after: {
+          target: "task",
+          required: false,
+          alwaysShown: false,
+          defaultValue: "set",
+        },
       }),
     ]);
     const change = (to: object) => () =>
