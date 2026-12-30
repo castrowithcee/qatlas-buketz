@@ -41,6 +41,8 @@ import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
 import { administrationStart, readableAreas } from "./settings-nav";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
+import { SaveTemplateSheet } from "./templates/save-sheet";
+import { SAVE_TEMPLATE } from "./templates/words";
 import { useTableActions } from "./table-menu";
 import { useScript } from "./use-script";
 import { useWatch, withWatch, type Tell, type WatchTarget } from "./watch";
@@ -199,6 +201,7 @@ export function placeItems(
   canImport: boolean,
   /** Whether it lies in the own personal area. */
   isOwn: boolean,
+  canSaveTemplate = false,
 ): MenuItem[] {
   const path = (page?: string) =>
     placeSettingsPath(workspaceId, { kind, id: place.id }, page);
@@ -254,6 +257,7 @@ export function placeItems(
     ...(kind === "base" ? [EMBED] : []),
     ...(isOwn ? [HANDOVER] : []),
     COPY,
+    ...(canSaveTemplate ? [SAVE_TEMPLATE] : []),
     ...(canManage ? endingItems(place) : []),
   ];
 }
@@ -322,7 +326,10 @@ export function useRowActions(
   const [confirming, setConfirming] = useState<NavPlace | null>(null);
   const [deleting, setDeleting] = useState<DeletablePlace | null>(null);
   const [publishing, setPublishing] = useState<NavPlace | null>(null);
-  const { own } = useOwnPlaces();
+  const { own, personal, templates } = useOwnPlaces();
+  const [saving, setSaving] = useState<
+    (NavPlace & { kind: "project" | "teamspace" }) | null
+  >(null);
   /** Of the rows here only bases can lie in the own area. */
   const [handedBase, setHandedBase] = useState<HandedPlace | null>(null);
   const [embedding, setEmbedding] = useState<NavPlace | null>(null);
@@ -404,6 +411,10 @@ export function useRowActions(
           place.canManage,
           place.canEdit,
           own.has(place.id),
+          kind !== "base" &&
+            place.canManage &&
+            templates.has(workspace!.id) &&
+            !personal.has(place.id),
         )}
         onSelect={(id) => {
           if (id === "rename") {
@@ -414,7 +425,9 @@ export function useRowActions(
           } else if (id === PUBLISH.id) setPublishing(place);
           else if (id === HANDOVER.id) setHandedBase(place);
           else if (id === EMBED.id) setEmbedding(place);
-          else if (id === "copy") void copy(path);
+          else if (id === SAVE_TEMPLATE.id && kind !== "base") {
+            setSaving({ ...place, kind });
+          } else if (id === "copy") void copy(path);
           else if (id === "archive") {
             // There is no way back for a project.
             if (kind === "project") setConfirming(place);
@@ -502,6 +515,20 @@ export function useRowActions(
             workspaceId={workspace!.id}
             object={{ kind: "base", id: embedding.id, name: embedding.name }}
             onClose={() => setEmbedding(null)}
+          />
+        )}
+        {saving && (
+          <SaveTemplateSheet
+            workspaceId={workspace!.id}
+            kind={saving.kind}
+            id={saving.id}
+            title={saving.name}
+            isPersonal={false}
+            onClose={() => setSaving(null)}
+            onSaved={(text) => {
+              setSaving(null);
+              tell("info", text);
+            }}
           />
         )}
         {publishing && (

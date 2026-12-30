@@ -4,6 +4,7 @@ export { type Part } from "./parts";
 export {
   getTemplate,
   listTemplates,
+  listTemplateTasks,
   openTemplateBoard,
   readTemplatePage,
   seesTemplates,
@@ -11,10 +12,20 @@ export {
   type PartRefusal,
   type Template,
   type TemplateCursor,
+  type TemplateTask,
 } from "./read";
 export * from "./rules";
 export * from "./save";
+export type { HiddenParts } from "./gather-place";
 export type { TemplateSource } from "./shared";
+export * from "./use-order";
+export {
+  createPlace,
+  preparePlace,
+  type CreatedPlace,
+  type PlaceUseRefusal,
+  type PreparedPlace,
+} from "./use-place";
 export {
   copiesOf,
   createFromTemplate,

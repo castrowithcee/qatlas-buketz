@@ -1,95 +1,136 @@
-import { boardPath, filePath, pagePath } from "@/lib/auth/routes";
+import { boardPath, filePath, pagePath, taskPath } from "@/lib/auth/routes";
+import type { AutomationAction } from "@/lib/automations/rules";
 import { fileOf, withFile } from "@/lib/boards/format";
-import { replaceByText, toJson } from "@/lib/import/pages/archive-targets";
+import { INSTRUCTIONS_MAX_LENGTH } from "@/lib/instructions/text";
 import { parseAnyAddress } from "@/lib/links/address";
 import type { Target } from "@/lib/pages/collab";
 import { listTargets } from "@/lib/pages/collab/targets";
-import { isObject } from "@/lib/pages/format/schema";
-import type { Page, UnknownNode } from "@/lib/pages/format/types";
-import { visitTargets } from "@/lib/pages/format/visit-targets";
 import type { ContentPlaceKind } from "@/lib/permissions";
+import { PROJECT_DESCRIPTION_MAX_LENGTH } from "@/lib/projects/details";
+import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import type { Part } from "./parts";
+import { relinkPage, type Relinking } from "./relink-page";
+import { relinkPlainText, relinkText, targetsOfText } from "./relink-text";
 
 /**
  * How the parts of a template name each other and everything else. Saving gives them ids of their own, using the template
  * gives those of the new objects. Without database access.
  */
 
-export type Relinking = {
-  /** The id that stands for the object from now on, null when it is to become a text or an image without a file. */
-  target: (target: Target) => string | null;
-  /** The address to stand there from now on. */
-  address: (href: string) => string;
-};
-
-/** Without the people that a text mentions: they belong to the original. */
-function rewrite(
-  nodes: unknown[],
-  address: Relinking["address"],
-): UnknownNode[] {
-  const withAddress = <T extends Record<string, unknown>>(it: T): T =>
-    isObject(it.attrs) && typeof it.attrs.href === "string"
-      ? { ...it, attrs: { ...it.attrs, href: address(it.attrs.href) } }
-      : it;
-  return (
-    nodes.filter(isObject) as (UnknownNode & Record<string, unknown>)[]
-  ).flatMap((node) => {
-    if (node.type === "mention") return [];
-    const { content, marks } = node;
-    return [
-      {
-        ...withAddress(node),
-        ...(Array.isArray(marks) && {
-          marks: marks.map((mark) => withAddress({ ...mark })),
-        }),
-        ...(Array.isArray(content) && { content: rewrite(content, address) }),
-      },
-    ];
-  });
-}
-
 /** Everything that the content of the part shows or refers to, except by an address. */
 export function targetsOf(part: Part): Target[] {
-  if (part.kind === "page") return listTargets(part.page.content ?? []);
-  const files = part.elements.flatMap((element) => fileOf(element) ?? []);
-  return [...new Set(files)].map((id) => ({ kind: "file", id }));
+  switch (part.kind) {
+    case "page":
+      return listTargets(part.page.content ?? []);
+    case "board":
+      return filesOf(part.elements.flatMap((element) => fileOf(element) ?? []));
+    case "task":
+      return [...targetsOfText(part.description), ...filesOf(part.files)];
+    default: {
+      const { description, files, project } = part.place;
+      return [
+        // Of a teamspace it is plain text.
+        ...(project ? targetsOfText(description) : []),
+        ...filesOf(files.map(({ id }) => id)),
+      ];
+    }
+  }
+}
+const filesOf = (ids: string[]): Target[] =>
+  [...new Set(ids)].map((id) => ({ kind: "file", id }));
+
+export function relinkPart<P extends Part>(part: P, relinking: Relinking): P {
+  const { target, address } = relinking;
+  /** The copy. Null for a file without one, which stays out: only what shows a file can do so from elsewhere. */
+  const copyOf = (id: string) => {
+    const next = target({ kind: "file", id });
+    return next === id ? null : next;
+  };
+  switch (part.kind) {
+    case "page":
+      return { ...part, page: relinkPage(part.page, relinking) };
+    case "board": {
+      const elements = part.elements.map((element) => {
+        const { link } = element;
+        const file = fileOf(element);
+        return {
+          ...(file
+            ? withFile(element, target({ kind: "file", id: file }) ?? undefined)
+            : element),
+          ...(typeof link === "string" && { link: address(link) }),
+        };
+      });
+      return { ...part, elements };
+    }
+    case "task": {
+      const { description, blockedBy, files } = part;
+      const most = DESCRIPTION_MAX_LENGTH;
+      return {
+        ...part,
+        description: relinkText(description, relinking, most),
+        blockedBy: blockedBy.flatMap(
+          (id) => target({ kind: "task", id }) ?? [],
+        ),
+        files: files.flatMap((id) => copyOf(id) ?? []),
+      };
+    }
+    default: {
+      const { project, ...place } = part.place;
+      return {
+        ...part,
+        place: {
+          ...place,
+          files: place.files.flatMap((file) => {
+            const id = copyOf(file.id);
+            return id ? [{ ...file, id }] : [];
+          }),
+          ...(project && {
+            description: relinkText(
+              place.description,
+              relinking,
+              PROJECT_DESCRIPTION_MAX_LENGTH,
+            ),
+          }),
+          project: project && {
+            ...project,
+            instructions: relinkPlainText(
+              project.instructions,
+              relinking,
+              INSTRUCTIONS_MAX_LENGTH,
+            ),
+            webLinks: project.webLinks.map((link) => ({
+              ...link,
+              url: address(link.url),
+            })),
+            rules: project.rules.map((rule) => ({
+              ...rule,
+              action: relinkAction(rule.action, target),
+            })),
+          },
+        },
+      };
+    }
+  }
 }
 
-export function relinkPart<P extends Part>(
-  part: P,
-  { target, address }: Relinking,
-): P {
-  if (part.kind === "board") {
-    const elements = part.elements.map((element) => {
-      const { link } = element;
-      const file = fileOf(element);
-      return {
-        ...(file
-          ? withFile(element, target({ kind: "file", id: file }) ?? undefined)
-          : element),
-        ...(typeof link === "string" && { link: address(link) }),
-      };
-    });
-    return { ...part, elements };
-  }
-  const page: Page = {
-    ...part.page,
-    content: rewrite(part.page.content ?? [], address),
+/** A rule can make tasks in its own project, which has another id in the template and in the new project. */
+function relinkAction(
+  action: AutomationAction,
+  target: Relinking["target"],
+): AutomationAction {
+  if (action.type !== "create_task") return action;
+  const { projectId } = action;
+  return {
+    ...action,
+    projectId: target({ kind: "project", id: projectId }) ?? projectId,
   };
-  visitTargets(page.content!, (place) => {
-    const { node, attribute, kind, id } = place;
-    const next = target({ kind, id });
-    if (next === null) return replaceByText(place, null);
-    node.attrs = { ...node.attrs, [attribute]: next };
-  });
-  return { ...part, page: JSON.parse(toJson(page)) as Page };
 }
 
 type IdOf = (target: Target) => string | undefined;
 
 /**
- * Lets an address of an object that has a new id lead to that. place: where the new pages and boards are. Null for the
- * parts of a template, whose addresses name neither a host nor where the original was.
+ * Lets an address of an object that has a new id lead to that. place: where the new objects are. Null for the parts of a
+ * template, whose addresses name neither a host nor where the original was.
  */
 export const relinkAddress =
   (
@@ -105,13 +146,23 @@ export const relinkAddress =
     const { pathname, search, hash } = new URL(href, instance);
     // An address in the template needs some place to be read again.
     const at = place ?? { kind: "teamspace" as const, id };
-    const path =
-      found.kind === "board"
-        ? boardPath(workspaceId, at, id)
-        : found.kind === "page"
-          ? pagePath(workspaceId, at, id)
-          : pathname.startsWith("/api/")
-            ? `/api/v1/files/${id}/content`
-            : filePath(workspaceId, place, id);
-    return `${place ? instance.origin : ""}${path}${search}${hash}`;
+    const host = place ? instance.origin : "";
+    switch (found.kind) {
+      case "board":
+        return `${host}${boardPath(workspaceId, at, id)}${search}${hash}`;
+      case "page":
+        return `${host}${pagePath(workspaceId, at, id)}${search}${hash}`;
+      // What stands behind these names a comment, a saved view or people of the original.
+      case "task":
+        return `${host}${taskPath(workspaceId, at.id, id)}`;
+      case "project":
+      case "teamspace":
+        return `${host}${pathname.replace(new RegExp(found.id, "i"), id)}`;
+      default: {
+        const path = pathname.startsWith("/api/")
+          ? `/api/v1/files/${id}/content`
+          : filePath(workspaceId, place, id);
+        return `${host}${path}${search}${hash}`;
+      }
+    }
   };

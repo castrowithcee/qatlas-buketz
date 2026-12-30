@@ -18,7 +18,10 @@ import {
 import { apiRoute } from "@/lib/api/route";
 import { opening } from "@/app/api/v1/boards/content-answer";
 import { converting } from "@/app/api/v1/pages/content-answer";
-import { throwTemplateRefusal } from "@/app/api/v1/templates/refusal";
+import {
+  savedAnswer,
+  throwTemplateRefusal,
+} from "@/app/api/v1/templates/refusal";
 import { discardCopies } from "@/lib/files";
 import { listTemplates, prepareTemplate, saveTemplate } from "@/lib/templates";
 
@@ -58,16 +61,22 @@ export const POST = apiRoute(
         "parameter",
       );
       const body = await parseBody(templateCreationSchema, request);
-      const { pageId, boardId, withSubpages = true, ...about } = body;
+      const { pageId, boardId, projectId, teamspaceId, ...rest } = body;
+      const { withSubpages = true, leaveOut = [], ...about } = rest;
+      const [source] = (
+        [
+          { kind: "page", id: pageId },
+          { kind: "board", id: boardId },
+          { kind: "project", id: projectId },
+          { kind: "teamspace", id: teamspaceId },
+        ] as const
+      ).flatMap(({ kind, id }) => (id === undefined ? [] : [{ kind, id }]));
       const prepared = await opening(
         converting(
-          prepareTemplate(
-            auth.actor,
-            boardId === undefined
-              ? { kind: "page", id: pageId! }
-              : { kind: "board", id: boardId },
-            { withSubpages, workspaceId },
-          ),
+          prepareTemplate(auth.actor, source!, {
+            ...{ withSubpages, workspaceId },
+            leavesOut: [...new Set(leaveOut)],
+          }),
         ),
       );
       return prepared.status === "prepared"
@@ -80,7 +89,7 @@ export const POST = apiRoute(
   async ({ auth }, { prepared, about }) => {
     const result = await converting(saveTemplate(auth.actor, prepared, about));
     return result.status === "saved"
-      ? Response.json(result.template, { status: 201 })
+      ? Response.json(savedAnswer(result), { status: 201 })
       : throwTemplateRefusal(result);
   },
 );

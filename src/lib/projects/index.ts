@@ -120,11 +120,12 @@ export async function createProject(
   workspaceId: string,
   rawName: string,
   responsibleGroup: NewResponsibleGroup | null = null,
+  /** When others name it already. Never one that a client chose. */
+  id: string = randomUUID(),
 ): Promise<CreateProjectResult> {
   const name = normalizeProjectName(rawName);
   if (!name) return { status: "invalid_name" };
   if (!UUID.test(workspaceId)) return { status: "not_found" };
-  const id = randomUUID();
 
   return withActingAccount<CreateProjectResult>(actor, async (client) => {
     const member = await client.query<{ allowed: boolean }>(

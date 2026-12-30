@@ -23,6 +23,10 @@ import {
 } from "@/app/_ui/sidebar-actions";
 import { SYMBOL, useSymbolWindow } from "@/app/_ui/symbol-window";
 import { useWatch, withWatch } from "@/app/_ui/watch";
+import { useOwnPlaces } from "@/app/_ui/own-places";
+import { SaveTemplateSheet } from "@/app/_ui/templates/save-sheet";
+import { PlaceTemplateButton } from "@/app/_ui/templates/use-place-button";
+import { SAVE_TEMPLATE } from "@/app/_ui/templates/words";
 import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
 import type { NewPlaceGroups } from "@/lib/groups";
 import { renameProjectAction } from "./actions";
@@ -47,6 +51,7 @@ export function NewProjectButton({
           onSelect={() => setWithGroup(true)}
         />
       )}
+      <PlaceTemplateButton kind="project" compact />
       <Button
         look="primary"
         icon="plus"
@@ -145,9 +150,12 @@ export function NoProjects({ canCreate }: { canCreate: boolean }) {
     <EmptyState
       title="Womit fangt ihr an?"
       action={
-        <Button look="primary" icon="plus" onClick={startAdding}>
-          Erstes Projekt anlegen
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <PlaceTemplateButton kind="project" />
+          <Button look="primary" icon="plus" onClick={startAdding}>
+            Erstes Projekt anlegen
+          </Button>
+        </div>
       }
     >
       Ein Projekt bündelt Aufgaben, Dokumentation und Dateien zu einem Vorhaben.
@@ -237,7 +245,10 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
     tell,
   } = useProjects();
   const [choosing, setChoosing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const { templates, personal } = useOwnPlaces();
   const { id, name, canManage, statusId } = project;
+  const canSave = canManage && templates.has(workspaceId) && !personal.has(id);
   const watch = useWatch({ kind: "project", id }, (tone, text) =>
     tell({ tone, text }),
   );
@@ -278,6 +289,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
           : []),
         COPY,
         { id: "settings", label: "Einstellungen", icon: "settings" },
+        ...(canSave ? [SAVE_TEMPLATE] : []),
         ...(canManage ? endingItems(project) : []),
       ];
 
@@ -293,6 +305,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
     } else if (chosen === RENAME.id) setRenaming(project);
     else if (chosen === SYMBOL.id) openSymbol({ kind: "project", id, name });
     else if (chosen === PERIOD) askPeriod(project);
+    else if (chosen === SAVE_TEMPLATE.id) setSaving(true);
     else if (chosen === ARCHIVE.id) askArchive(project);
     else if (chosen === DELETE.id) askDelete(project);
     else if (chosen === COPY.id) {
@@ -313,6 +326,20 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
           if (!isOpen) setChoosing(false);
         }}
       />
+      {saving && (
+        <SaveTemplateSheet
+          workspaceId={workspaceId}
+          kind="project"
+          id={id}
+          title={name}
+          isPersonal={false}
+          onClose={() => setSaving(false)}
+          onSaved={(text) => {
+            setSaving(false);
+            tell({ tone: "info", text });
+          }}
+        />
+      )}
     </span>
   );
 }

@@ -59,11 +59,11 @@ export async function selectCopyable(
 /**
  * Copies the contents of the current versions for files in the place. Whoever calls it passes the
  * copies on to releaseCopies or discardCopies. Throws a CopyError when the storage fails. of: they are files of the
- * chat or of a template.
+ * chat or of a template. place: its id, or its workspace while it is still to be made.
  */
 export async function copyContents(
   actor: Actor,
-  placeId: string,
+  place: string | { workspaceId: string },
   fileIds: string[],
   { of }: { of?: "chat" | "template" } = {},
 ): Promise<FileCopy[]> {
@@ -86,7 +86,7 @@ export async function copyContents(
     const keys = await registerContents(
       client,
       actor,
-      await selectContentPlace(client, placeId),
+      await selectContentPlace(client, place),
       rows.map(({ size }) => size),
     );
     return rows.map(({ key, size, ...row }, i) => ({

@@ -6,7 +6,10 @@ import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { opening } from "@/app/api/v1/boards/content-answer";
 import { converting } from "@/app/api/v1/pages/content-answer";
-import { throwTemplateRefusal } from "@/app/api/v1/templates/refusal";
+import {
+  savedAnswer,
+  throwTemplateRefusal,
+} from "@/app/api/v1/templates/refusal";
 import { discardCopies } from "@/lib/files";
 import { prepareReplacement, replaceTemplate } from "@/lib/templates";
 
@@ -38,7 +41,7 @@ export const POST = apiRoute(
       replaceTemplate(auth.actor, templateId, version, prepared),
     );
     return result.status === "replaced"
-      ? Response.json(result.template)
+      ? Response.json(savedAnswer(result))
       : throwTemplateRefusal(result);
   },
 );

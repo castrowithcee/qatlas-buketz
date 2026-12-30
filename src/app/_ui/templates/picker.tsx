@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type { TemplateCursor } from "@/lib/templates";
-import type { TemplateKind } from "@/lib/templates/rules";
+import { isPlaceTemplate, type TemplateKind } from "@/lib/templates/rules";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
 import { Field, Notice } from "../form";
@@ -14,6 +14,7 @@ import { Sheet } from "../sheet";
 import {
   listTemplatesAction,
   previewTemplateAction,
+  templateTasksAction,
   type TemplateCard,
   type TemplatePreview,
 } from "./actions";
@@ -29,15 +30,26 @@ type Found = {
   next: TemplateCursor | null;
 };
 
-/** The subpages of the preview, each under its parent. */
+/** What the one who uses a template may need while it makes the new thing. */
+export type TemplateRun = {
+  name: string;
+  /** Aborted when the window closes. */
+  signal: AbortSignal;
+  /** The worker makes it, so the window may be closed. */
+  onWaiting: () => void;
+};
+
+/** The pages of the preview, each under its parent. */
 function Outline({
   parts,
   parentId,
 }: {
   parts: TemplatePreview["outline"];
-  parentId: string;
+  parentId: string | null;
 }) {
-  const below = parts.filter((part) => part.parentId === parentId);
+  const below = parts.filter(
+    (part) => part.kind === "page" && part.parentId === parentId,
+  );
   if (below.length === 0) return null;
   return (
     <ul className="list-disc pl-5">
@@ -48,6 +60,84 @@ function Outline({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What is in a project or teamspace of the template. */
+function PlaceContents({
+  templateId,
+  preview,
+  onError,
+}: {
+  templateId: string;
+  preview: TemplatePreview;
+  onError: (message: string) => void;
+}) {
+  const [tasks, setTasks] = useState(preview.tasks);
+  const boards = preview.outline.filter(({ kind }) => kind === "board");
+
+  async function more() {
+    if (!tasks?.next) return;
+    const answer = await templateTasksAction(templateId, tasks.next).catch(
+      lost,
+    );
+    if (answer.status === "refused") return onError(answer.message);
+    setTasks({
+      count: tasks.count,
+      items: [...tasks.items, ...answer.items],
+      next: answer.next,
+    });
+  }
+
+  return (
+    <>
+      {!!tasks?.count && (
+        <div className="flex flex-col items-start gap-1">
+          <h3 className="font-semibold">
+            {tasks.count.toLocaleString("de-DE")}{" "}
+            {tasks.count === 1 ? "Aufgabe" : "Aufgaben"}
+          </h3>
+          <ul aria-label="Aufgaben" className="list-disc pl-5">
+            {tasks.items.map(({ id, parentId, title }) => (
+              <li
+                key={id}
+                className={`wrap-anywhere ${parentId ? "ml-4" : ""}`}
+              >
+                {title}
+              </li>
+            ))}
+          </ul>
+          {tasks.next !== null && (
+            <Button look="quiet" onClick={() => void more()}>
+              Weitere Aufgaben laden
+            </Button>
+          )}
+        </div>
+      )}
+      {preview.outline.some(({ kind }) => kind === "page") && (
+        <div>
+          <h3 className="font-semibold">Seiten</h3>
+          <Outline parts={preview.outline} parentId={null} />
+        </div>
+      )}
+      {boards.length > 0 && (
+        <div>
+          <h3 className="font-semibold">Boards</h3>
+          <ul className="list-disc pl-5">
+            {boards.map(({ id, title }) => (
+              <li key={id} className="wrap-anywhere">
+                {title}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!tasks?.count && preview.outline.length === 0 && (
+        <p className="text-muted">
+          Ohne Aufgaben, Seiten und Boards, nur die Einrichtung.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -70,7 +160,11 @@ export function TemplatePicker({
   confirm?: string;
   /** To choose where the new one goes. */
   places?: Places;
-  onUse: (templateId: string, placeId: string) => Promise<string | null>;
+  onUse: (
+    templateId: string,
+    placeId: string,
+    run: TemplateRun,
+  ) => Promise<string | null>;
   onClose: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -82,6 +176,13 @@ export function TemplatePicker({
   );
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const closing = useRef<AbortController>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    closing.current = controller;
+    return () => controller.abort();
+  }, []);
   /** The card that gets the focus back. */
   const lastId = useRef<string>(undefined);
   const list = useRef<HTMLDivElement>(null);
@@ -159,8 +260,13 @@ export function TemplatePicker({
     if (places && !placeId) return setError("Wähle zuerst einen Ort.");
     setBusy(true);
     setError(undefined);
-    const message = await onUse(chosen.id, placeId);
+    const message = await onUse(chosen.id, placeId, {
+      name: chosen.name,
+      signal: closing.current!.signal,
+      onWaiting: () => setWaiting(true),
+    });
     setBusy(false);
+    setWaiting(false);
     if (message) setError(message);
   }
 
@@ -174,15 +280,19 @@ export function TemplatePicker({
       footer={
         chosen ? (
           <>
-            <Button
-              ref={back}
-              onClick={() => {
-                setChosen(undefined);
-                setError(undefined);
-              }}
-            >
-              Zurück
-            </Button>
+            {waiting ? (
+              <Button onClick={onClose}>Schließen</Button>
+            ) : (
+              <Button
+                ref={back}
+                onClick={() => {
+                  setChosen(undefined);
+                  setError(undefined);
+                }}
+              >
+                Zurück
+              </Button>
+            )}
             <Button
               look="primary"
               aria-busy={busy}
@@ -198,6 +308,11 @@ export function TemplatePicker({
       }
     >
       {error && <Notice tone="error">{error}</Notice>}
+      <p role="status" className={waiting ? "text-sm" : "sr-only"}>
+        {waiting
+          ? "Wird angelegt. Das dauert einen Moment. Du darfst das Fenster schließen, die Arbeit läuft weiter."
+          : ""}
+      </p>
       {chosen ? (
         <div className="flex flex-col gap-3 text-sm">
           {chosen.description && (
@@ -223,7 +338,13 @@ export function TemplatePicker({
               aria-label="Vorschau"
               className="border-line rounded-box flex flex-col gap-3 border p-3"
             >
-              {preview.page ? (
+              {isPlaceTemplate(kind) ? (
+                <PlaceContents
+                  templateId={chosen.id}
+                  preview={preview}
+                  onError={setError}
+                />
+              ) : preview.page ? (
                 <PageBodyView
                   body={{ status: "ok", ...preview.page }}
                   hasOutline
@@ -238,7 +359,7 @@ export function TemplatePicker({
                   />
                 )
               )}
-              {preview.outline.length > 1 && top && (
+              {!isPlaceTemplate(kind) && preview.outline.length > 1 && top && (
                 <div>
                   <h3 className="font-semibold">Unterseiten</h3>
                   <Outline parts={preview.outline} parentId={top.id} />

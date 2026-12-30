@@ -20,13 +20,16 @@ import type { BoardPart, PagePart } from "./parts";
  * people nor dates. The mentions in the text go when the parts get their own ids, see relink.ts.
  */
 
-const LEFT_OUT: FieldType[] = ["person", "date"];
+export const LEFT_OUT: FieldType[] = ["person", "date"];
 
 export type GatherRefusal = {
   status:
     | "not_found"
     /** With those below more than COPY_MAX_PAGES. */
     | "too_many_pages"
+    /** More than TEMPLATE_MAX_TASKS or TEMPLATE_MAX_BOARDS. */
+    | "too_many_tasks"
+    | "too_many_boards"
     /** One of the pages is too large, damaged or of a newer format. */
     | "unreadable";
 };
@@ -58,6 +61,7 @@ export async function gatherPages(
     const all: string[] = [];
     for (const id of rootIds) {
       all.push(...(withSubpages ? await selectSubtree(client, id) : [id]));
+      if (all.length > COPY_MAX_PAGES) break;
     }
     if (all.length > COPY_MAX_PAGES) {
       return { status: "too_many_pages" as const };

@@ -54,9 +54,9 @@ import { addSymbol, getSymbolForExport } from "@/lib/symbols";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { keyOf, selectOutside } from "./outside";
 import type { BoardPart, PagePart, Part } from "./parts";
-import { selectStored } from "./read";
+import { selectStored, type StoredTemplate } from "./read";
 import { relinkAddress, relinkPart, targetsOf } from "./relink";
-import type { TemplateKind } from "./rules";
+import { isPlaceTemplate, type TemplateKind } from "./rules";
 import { UUID } from "./shared";
 
 /**
@@ -87,7 +87,7 @@ export type UseRefusal =
         | "unknown_parent"
         /** The page has content already. */
         | "not_empty"
-        /** Only pages go below a page or onto one. */
+        /** Only pages go below a page or onto one, and a project or teamspace goes into no place. */
         | "wrong_kind"
         | "invalid_title"
         /** A newer version of the app has saved it, or a page of it is beyond the limits of today. */
@@ -97,13 +97,16 @@ export type UseRefusal =
   | TargetRefusal
   | FilesRefusal;
 
-type NewPage = Pick<PagePart, "title" | "labels" | "fields" | "symbol"> & {
+export type NewPage = Pick<
+  PagePart,
+  "title" | "labels" | "fields" | "symbol"
+> & {
   /** Of the new page. */
   id: string;
   parentId: string | null;
   content: NewContent;
 };
-type NewBoard = Pick<BoardPart, "title" | "look" | "symbol"> & {
+export type NewBoard = Pick<BoardPart, "title" | "look" | "symbol"> & {
   id: string;
   board: BoardDocument;
 };
@@ -120,16 +123,17 @@ export type PreparedUse = {
     (Omit<NewPage, "content" | "parentId"> & { change: PreparedChange }) | null;
   pages: NewPage[];
   boards: NewBoard[];
-  copies: {
-    /** Of files of the template. */
-    own: FileCopy[];
-    /** Of files elsewhere that the template still names, such as one that was not released when it was saved. */
-    outside: FileCopy[];
-  };
+  copies: UsedCopies;
+};
+export type UsedCopies = {
+  /** Of files of the template. */
+  own: FileCopy[];
+  /** Of files elsewhere that the template still names, such as one that was not released when it was saved. */
+  outside: FileCopy[];
 };
 
 /** Whoever calls prepareFromTemplate passes these on to discardCopies in the end. */
-export const copiesOf = ({ copies }: PreparedUse): FileCopy[] => [
+export const copiesOf = ({ copies }: { copies: UsedCopies }): FileCopy[] => [
   ...copies.own,
   ...copies.outside,
 ];
@@ -225,7 +229,10 @@ export async function prepareFromTemplate(
   const { stored, place, parentId } = found;
   const { workspaceId, kind, version, parts } = stored;
   if (!parts) return { status: "unreadable" };
-  if (kind !== "page" && (pageId !== null || parentId !== null)) {
+  if (
+    isPlaceTemplate(kind) ||
+    (kind !== "page" && (pageId !== null || parentId !== null))
+  ) {
     return { status: "wrong_kind" };
   }
   const named = "title" in target ? target.title : undefined;
@@ -244,36 +251,16 @@ export async function prepareFromTemplate(
       (i === 0 ? pageId : null) ?? randomUUID(),
     ]),
   );
-  const own = new Set(stored.files.map(({ id }) => id));
-  const targets = parts
-    .flatMap(targetsOf)
-    .filter((it) => !ids.has(keyOf(it)) && !own.has(it.id));
-  const { seen, sources } = await withActingAccount(actor, (client) =>
-    selectOutside(client, place.id, targets, { except: place.id }),
+  const renewed = await renewParts(
+    actor,
+    { ...stored, parts },
+    { ids, place, seenFrom: place.id, isThere: true },
   );
-  const copied = await copyAll(actor, place.id, [
-    { sources: stored.files, of: "template" },
-    { sources },
-  ]);
-  if (copied.status !== "copied") return copied;
-  const [ofTemplate = [], outside = []] = copied.copies;
-  for (const { source, id } of copied.copies.flat()) {
-    ids.set(keyOf({ kind: "file", id: source }), id);
-  }
-  const { publicUrl } = readAuthEnv();
-  const relinking = {
-    target: (it: Target) =>
-      ids.get(keyOf(it)) ?? (seen.has(keyOf(it)) ? it.id : null),
-    address: relinkAddress(publicUrl, workspaceId, place, (it) =>
-      ids.get(keyOf(it)),
-    ),
-  };
-  const placed = parts.map((part, i) => ({
-    ...relinkPart(part, relinking),
-    id: ids.get(keyOf(part))!,
-    parentId: part.parentId
-      ? ids.get(keyOf({ kind: part.kind, id: part.parentId }))!
-      : parentId,
+  if (renewed.status !== "renewed") return renewed;
+  const { copies } = renewed;
+  const placed = renewed.parts.map((part, i) => ({
+    ...part,
+    parentId: part.parentId ?? parentId,
     ...(i === 0 && title && { title }),
   }));
   let isReady = false;
@@ -296,15 +283,76 @@ export async function prepareFromTemplate(
       onto: made.onto,
       pages: made.pages,
       boards: made.boards,
-      copies: { own: ofTemplate, outside },
+      copies,
     };
   } finally {
-    if (!isReady) await discardCopies(actor, copied.copies.flat());
+    if (!isReady) await discardCopies(actor, copiesOf({ copies }));
   }
 }
 
-/** Converts the contents. What they name in `made` is there only once they are stored. */
-async function makeParts(
+/**
+ * The parts with the ids of the new objects, by which they name each other, and with copies of the files that they show.
+ * ids has one for each part and gets those of the files. seenFrom: a place from which the actor looks at what is
+ * outside of the template. isThere: whether the place of the new objects is there already.
+ */
+export async function renewParts(
+  actor: Actor,
+  { workspaceId, parts, files }: StoredTemplate & { parts: Part[] },
+  {
+    ids,
+    place,
+    seenFrom,
+    isThere,
+  }: {
+    ids: Map<string, string>;
+    place: PagePlace;
+    seenFrom: string;
+    isThere: boolean;
+  },
+): Promise<
+  { status: "renewed"; parts: Part[]; copies: UsedCopies } | FilesRefusal
+> {
+  const mine = new Set(files.map(({ id }) => id));
+  const targets = parts
+    .flatMap(targetsOf)
+    .filter((it) => !ids.has(keyOf(it)) && !mine.has(it.id));
+  const { seen, sources } = await withActingAccount(actor, (client) =>
+    selectOutside(client, seenFrom, targets, {
+      except: isThere ? place.id : null,
+    }),
+  );
+  const copied = await copyAll(actor, isThere ? place.id : { workspaceId }, [
+    { sources: files, of: "template" },
+    { sources },
+  ]);
+  if (copied.status !== "copied") return copied;
+  const [own = [], outside = []] = copied.copies;
+  for (const { source, id } of copied.copies.flat()) {
+    ids.set(keyOf({ kind: "file", id: source }), id);
+  }
+  const { publicUrl } = readAuthEnv();
+  const relinking = {
+    target: (it: Target) =>
+      ids.get(keyOf(it)) ?? (seen.has(keyOf(it)) ? it.id : null),
+    address: relinkAddress(publicUrl, workspaceId, place, (it) =>
+      ids.get(keyOf(it)),
+    ),
+  };
+  return {
+    status: "renewed",
+    parts: parts.map((part) => ({
+      ...relinkPart(part, relinking),
+      id: ids.get(keyOf(part))!,
+      parentId:
+        part.parentId &&
+        ids.get(keyOf({ kind: part.kind, id: part.parentId }))!,
+    })),
+    copies: { own, outside },
+  };
+}
+
+/** Converts the contents of pages and boards. What they name in `made` is there only once they are stored. */
+export async function makeParts(
   actor: Actor,
   parts: Part[],
   madeIds: ReadonlySet<string>,
@@ -323,6 +371,7 @@ async function makeParts(
       result.boards.push({ id, title, look: part.look, symbol, board });
       continue;
     }
+    if (part.kind !== "page") continue;
     const { labels, fields } = part;
     const json = toJson(part.page);
     const newTargets = targetsOf(part).filter((it) => !madeIds.has(it.id));
@@ -403,17 +452,10 @@ export function createFromTemplate(
     const { open, version } = rows[0]!;
     if (!open) return { status: "archived" as const };
     if (version === null) return { status: "not_found" as const };
-    if (
-      version !== prepared.template.version ||
-      !(await withTemplateFiles(client, () =>
-        areCurrent(client, copies.own),
-      )) ||
-      !(await areCurrent(client, copies.outside))
-    ) {
+    if (version !== prepared.template.version) {
       throw new ConversionError("conversion_busy");
     }
-    await releaseTemplateCopies(client, copies.own, { placeId: place.id });
-    await releaseCopies(client, copies.outside, place.id);
+    await releaseUsed(client, copies, place.id);
     await placeParts(client, actor, prepared);
     await recordCopies(
       client,
@@ -427,6 +469,22 @@ export function createFromTemplate(
       files: copiesOf(prepared).length,
     };
   });
+}
+
+/** Makes the copies files of the place. Throws a ConversionError when a file has changed since it was copied. */
+export async function releaseUsed(
+  client: PoolClient,
+  { own, outside }: UsedCopies,
+  placeId: string,
+): Promise<void> {
+  if (
+    !(await withTemplateFiles(client, () => areCurrent(client, own))) ||
+    !(await areCurrent(client, outside))
+  ) {
+    throw new ConversionError("conversion_busy");
+  }
+  await releaseTemplateCopies(client, own, { placeId });
+  await releaseCopies(client, outside, placeId);
 }
 
 /** The values of those fields that still have the type for which they were stored. */

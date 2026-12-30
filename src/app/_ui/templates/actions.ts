@@ -18,28 +18,44 @@ import {
 } from "@/lib/pages/rules";
 import {
   changeTemplate,
+  chooseUse,
   copiesOf,
   createFromTemplate,
+  createPlace,
   deleteTemplate,
   getTemplate,
+  getTemplateUse,
   listTemplates,
+  listTemplateTasks,
+  orderPlace,
   prepareFromTemplate,
+  preparePlace,
   prepareReplacement,
   prepareTemplate,
   readTemplatePage,
   replaceTemplate,
   saveTemplate,
   type PartOutline,
+  type PlaceUseRefusal,
   type TemplateCursor,
+  type TemplateTask,
 } from "@/lib/templates";
 import {
+  isPlaceTemplate,
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
   TEMPLATE_KINDS,
+  TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_TASKS,
   TEMPLATE_NAME_MAX_LENGTH,
+  TEMPLATE_PARTS,
+  type Omitted,
   type TemplateKind,
+  type TemplateUseFailure,
 } from "@/lib/templates/rules";
+import { PROJECT_NAME_MAX_LENGTH } from "@/lib/projects/name";
 import { PAGE_LOCKED, PAGE_RESTRICTED } from "../page-locked";
 import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
+import { savedWithoutText } from "./words";
 
 // What the interface does with templates. The operations check every right themselves.
 
@@ -77,6 +93,8 @@ const MESSAGES = {
   busy: "Hier wird gerade viel geändert. Versuche es gleich noch einmal.",
   failed: "Der Inhalt ließ sich nicht umwandeln. Nichts wurde geändert.",
   damaged: "Ein Board ist beschädigt. Nichts wurde gespeichert.",
+  too_many_tasks: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_TASKS.toLocaleString("de-DE")} Aufgaben. Speichere ohne Aufgaben.`,
+  too_many_boards: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_BOARDS} Boards. Speichere ohne Boards.`,
 } as const;
 
 const refused = (status: string): Refused => ({
@@ -116,24 +134,33 @@ const SAVE = z.object({
   name: z.string(),
   description: z.string(),
   withSubpages: z.boolean(),
+  leavesOut: z.array(z.enum(TEMPLATE_PARTS)),
 });
 
 export async function saveTemplateAction(input: z.infer<typeof SAVE>) {
   const parsed = SAVE.safeParse(input);
   if (!parsed.success) return unreadInput();
-  const { workspaceId, kind, id, withSubpages, ...about } = parsed.data;
+  const { workspaceId, kind, id, withSubpages, leavesOut, ...about } =
+    parsed.data;
   return asActor(async (actor) => {
     const prepared = await prepareTemplate(
       actor,
       { kind, id },
-      { withSubpages, workspaceId },
+      { withSubpages, leavesOut, workspaceId },
     );
+    if (prepared.status === "too_many_pages" && isPlaceTemplate(kind)) {
+      return {
+        status: "refused" as const,
+        message: `Eine Vorlage hat höchstens ${COPY_MAX_PAGES} Seiten. Speichere ohne Seiten.`,
+      };
+    }
     if (prepared.status !== "prepared") return refused(prepared.status);
     try {
       const result = await saveTemplate(actor, prepared, about);
       if (result.status !== "saved") return refused(result.status);
       refresh();
-      return { status: "done" as const, name: result.template.name };
+      const { template, hidden, omitted } = result;
+      return { status: "done" as const, name: template.name, hidden, omitted };
     } finally {
       await discardCopies(actor, prepared.copies);
     }
@@ -181,15 +208,29 @@ export type TemplatePreview = {
   outline: PartOutline[];
   /** Of the topmost page. Bases and apps in it stay placeholders. */
   page?: { html: string; headings: Heading[] };
+  /** Of a project: how many tasks it holds and the first of them. */
+  tasks?: { count: number; items: TemplateTask[]; next: number | null };
 };
+
+const TASKS_SHOWN = 20;
 
 export async function previewTemplateAction(templateId: string) {
   return asActor(async (actor) => {
     const template = await getTemplate(actor, templateId);
-    const top = template?.outline[0];
-    if (!template || !top) return refused("not_found");
+    if (!template) return refused("not_found");
+    const top = template.outline[0];
+    // A project or teamspace may hold neither pages nor boards.
+    if (!top && !isPlaceTemplate(template.kind)) return refused("not_found");
     const preview: TemplatePreview = { outline: template.outline };
-    if (template.kind === "page") {
+    if (template.kind === "project") {
+      const first = await listTemplateTasks(actor, templateId, {
+        limit: TASKS_SHOWN,
+        after: null,
+      });
+      if (!first) return refused("not_found");
+      preview.tasks = { count: template.tasks, ...first };
+    }
+    if (template.kind === "page" && top) {
       const read = await readTemplatePage(actor, templateId, top.id, "html", {
         embedded: true,
       });
@@ -200,6 +241,85 @@ export async function previewTemplateAction(templateId: string) {
       };
     }
     return { status: "ok" as const, ...preview };
+  });
+}
+
+export async function templateTasksAction(templateId: string, after: number) {
+  return asActor(async (actor) => {
+    const page = await listTemplateTasks(actor, templateId, {
+      limit: TASKS_SHOWN,
+      after,
+    });
+    return page ? { status: "ok" as const, ...page } : refused("not_found");
+  });
+}
+
+/** Why no project or teamspace came of a template. */
+const MADE_NOTHING: Record<
+  PlaceUseRefusal["status"] | TemplateUseFailure,
+  string
+> = {
+  not_found: "Die Vorlage gibt es nicht mehr, oder du siehst sie nicht.",
+  forbidden: MESSAGES.forbidden,
+  invalid_name: "Der Name der Vorlage lässt sich nicht verwenden.",
+  wrong_kind: "Aus dieser Vorlage entsteht kein Projekt und kein Teamspace.",
+  unreadable: MESSAGES.newer_format,
+  too_much_to_copy: `Es sind mehr als ${COPY_MAX_FILES} Dateien oder mehr als ${COPY_MAX_BYTES / 1_000_000} MB. Nichts wurde angelegt.`,
+  copy_failed: MESSAGES.copy_failed,
+  storage_limit_reached: STORAGE_LIMIT_MESSAGE,
+  internal: "Beim Anlegen ist ein Fehler passiert. Versuche es erneut.",
+};
+
+const madeNothing = (reason: keyof typeof MADE_NOTHING): Refused => ({
+  status: "refused",
+  message: MADE_NOTHING[reason],
+});
+
+/** Makes a project or teamspace, or orders it from the worker when that takes long. */
+export async function createPlaceAction(templateId: string, name: string) {
+  return asActor(async (actor) => {
+    // A template may have a longer name than a place; no half of a character stays behind.
+    const short = name
+      .slice(0, PROJECT_NAME_MAX_LENGTH)
+      .replace(/[\uD800-\uDBFF]$/, "");
+    const choice = await chooseUse(actor, templateId, short);
+    if (choice.status === "large") {
+      const ordered = await orderPlace(actor, templateId, short);
+      return ordered.status === "ordered"
+        ? { status: "ordered" as const, useId: ordered.use.id }
+        : madeNothing(ordered.status);
+    }
+    if (choice.status !== "small") return madeNothing(choice.status);
+    const prepared = await preparePlace(actor, templateId, short);
+    if (prepared.status !== "prepared") return madeNothing(prepared.status);
+    try {
+      const result = await createPlace(actor, prepared);
+      if (result.status !== "created") return madeNothing(result.status);
+      refresh();
+      const { id, omitted } = result;
+      return { status: "created" as const, id, omitted };
+    } finally {
+      await discardCopies(actor, copiesOf(prepared));
+    }
+  });
+}
+
+/** How far the worker is with an order. */
+export async function templateUseAction(
+  useId: string,
+): Promise<
+  | { status: "pending" }
+  | { status: "created"; id: string; omitted: Omitted[] }
+  | Refused
+> {
+  return asActor(async (actor) => {
+    const use = await getTemplateUse(actor, useId);
+    if (!use) return madeNothing("not_found");
+    if (use.status === "pending") return { status: "pending" as const };
+    if (!use.result) return madeNothing(use.reason ?? "internal");
+    refresh();
+    const { id, omitted } = use.result;
+    return { status: "created" as const, id, omitted };
   });
 }
 
@@ -260,7 +380,8 @@ export async function replaceTemplateAction(
       );
       if (result.status !== "replaced") return refused(result.status);
       refresh();
-      return { status: "done" as const };
+      const missing = savedWithoutText(result.hidden, result.omitted);
+      return { status: "done" as const, missing };
     } finally {
       await discardCopies(actor, prepared.copies);
     }

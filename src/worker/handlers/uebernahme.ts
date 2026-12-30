@@ -11,6 +11,11 @@ import {
   PAGE_IMPORT_JOB,
   runPageImport,
 } from "@/lib/import/pages";
+import {
+  cleanUpTemplateUses,
+  runTemplateUse,
+  TEMPLATE_USE_JOB,
+} from "@/lib/templates/use-order";
 import type { JobHandlers } from "../registry";
 
 export const uebernahmeHandlers: JobHandlers = {
@@ -18,10 +23,12 @@ export const uebernahmeHandlers: JobHandlers = {
     await deleteExpiredImports();
     await deleteExpiredPageImports();
     await deleteExpiredBaseImports();
+    await cleanUpTemplateUses();
   },
   "imports.execute": runExecution,
   "imports.preview": runPreview,
   [PAGE_IMPORT_JOB]: runPageImport,
   [BASE_IMPORT_JOB]: runBaseImport,
   [PERSONAL_EXPORT_JOB]: runPersonalExport,
+  [TEMPLATE_USE_JOB]: runTemplateUse,
 };

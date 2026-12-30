@@ -11,13 +11,13 @@ import {
 import { PRIVATE_PLACES } from "@/lib/places/private";
 import type { ExportedSymbol } from "@/lib/symbols/export";
 import type { ActorAccount } from "@/lib/tasks/sql";
-import type { Part } from "./parts";
+import type { PlaceContent, TaskPart } from "./parts";
 import { selectStored, selectTemplate } from "./read";
-import type { TemplateKind } from "./rules";
+import type { TemplateKind, TemplatePart } from "./rules";
 
 export type ExportedPart = ExportedContent & {
   id: string;
-  kind: Part["kind"];
+  kind: "page" | "board";
   parentId: string | null;
   title: string;
   /** Of a page, null of a board. */
@@ -37,6 +37,12 @@ export type ExportedTemplate = {
   /** A newer version of the app has saved it, so its parts are missing. */
   partsUnreadable: boolean;
   parts: ExportedPart[];
+  leavesOut: TemplatePart[];
+  /** Of a project or teamspace what belongs to it itself, null of a page or board. */
+  place:
+    (PlaceContent & { title: string; symbol: ExportedSymbol | null }) | null;
+  /** In the order of the project, whatever is below another one. */
+  tasks: Omit<TaskPart, "kind" | "symbol">[];
   files: {
     id: string;
     name: string;
@@ -86,8 +92,24 @@ export async function listTemplatesForExport(
     ...files.map(({ id }) => ({ kind: "file" as const, id })),
   ];
   const parts: ExportedPart[] = [];
+  const tasks: ExportedTemplate["tasks"] = [];
+  let place: ExportedTemplate["place"] = null;
   for (const part of stored.parts ?? []) {
-    const { id, kind, parentId, title, symbol } = part;
+    const { id, parentId, title, symbol } = part;
+    if (part.kind === "task") {
+      const { labels, type, priority, milestone, fields, section } = part;
+      const { description, blockedBy, files, created } = part;
+      tasks.push({
+        ...{ id, parentId, title, description, labels, type, priority },
+        ...{ milestone, fields, section, blockedBy, files, created },
+      });
+      continue;
+    }
+    if (part.kind !== "page" && part.kind !== "board") {
+      place = { title, symbol, ...part.place };
+      continue;
+    }
+    const { kind } = part;
     parts.push({
       ...{ id, kind, parentId, title, symbol },
       labels: part.kind === "page" ? part.labels : null,
@@ -113,12 +135,13 @@ export async function listTemplatesForExport(
     });
   }
   const { id, kind, name, description, createdAt, savedAt } = template;
-  const { createdBy, createdByAgent } = template;
+  const { createdBy, createdByAgent, leavesOut } = template;
   return {
     items: [
       {
         ...{ id, kind, name, description, createdAt, savedAt },
         ...{ createdBy, createdByAgent, parts, files },
+        ...{ leavesOut, place, tasks },
         partsUnreadable: stored.parts === null,
       },
     ],

@@ -55,6 +55,7 @@ import {
   removeUnusedWords,
 } from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
+import { TEMPLATE_USE_JOB } from "@/lib/templates/use-order";
 import { WORKSPACE_PURGE_JOB } from "@/lib/workspaces/purge";
 import {
   refreshInstanceStorage,
@@ -301,7 +302,7 @@ async function main(): Promise<void> {
   };
   // Other people's servers, a file that takes its whole time limit, a large import, a large chat, place,
   // table or workspace to delete, a table that is calculated again or converted, a long history that is taken back, a
-  // large export, a slow mail server and counting a large workspace hold up nothing else.
+  // large export, a large project made of a template, a slow mail server and counting a large workspace hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
           BASE_PURGE_JOB,
           WORKSPACE_PURGE_JOB,
           PERSONAL_EXPORT_JOB,
+          TEMPLATE_USE_JOB,
           FORMULA_JOB,
           BASE_CONVERSION_JOB,
           BASE_UNDO_JOB,
@@ -369,6 +371,7 @@ async function main(): Promise<void> {
     runJobs({ only: BASE_PURGE_JOB }, 1),
     runJobs({ only: WORKSPACE_PURGE_JOB }, 1),
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
+    runJobs({ only: TEMPLATE_USE_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
     runJobs({ only: BASE_CONVERSION_JOB }, 1),
     runJobs({ only: BASE_UNDO_JOB }, 1),

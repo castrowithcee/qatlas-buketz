@@ -8,10 +8,24 @@ import {
 import type {
   InvalidTemplate,
   PartRefusal,
+  PlaceUseRefusal,
   ReplaceRefusal,
+  SavedWithout,
   SaveRefusal,
+  Template,
   UseRefusal,
 } from "@/lib/templates";
+import { TEMPLATE_MAX_BOARDS, TEMPLATE_MAX_TASKS } from "@/lib/templates/rules";
+
+/** The template, and what whoever saved it has to know now. */
+export const savedAnswer = ({
+  template,
+  hidden,
+  omitted,
+}: { template: Template } & SavedWithout) => ({
+  ...template,
+  ...{ hidden, omitted },
+});
 
 const NEWER =
   "The template was saved by a newer version of the app and cannot be read.";
@@ -40,13 +54,25 @@ export function throwTemplateRefusal(
       throw errors.conflict(
         "Nothing was changed. The original of the template does not exist any more, or the account does not see it.",
         undefined,
-        "Save a new template from another page or board and delete this one.",
+        "Save a new template from something else and delete this one.",
       );
     case "too_many_pages":
       throw errors.conflict(
         `Nothing was saved. A template has at most ${COPY_MAX_PAGES} pages.`,
-        "withSubpages",
-        "Save it without the pages below, or a page further down.",
+        undefined,
+        "Save it without the pages below or a page further down, a project or teamspace without its pages.",
+      );
+    case "too_many_tasks":
+      throw errors.conflict(
+        `Nothing was saved. A template has at most ${TEMPLATE_MAX_TASKS} tasks.`,
+        undefined,
+        "Save it without the tasks, or delete or move those that are not to be in it first.",
+      );
+    case "too_many_boards":
+      throw errors.conflict(
+        `Nothing was saved. A template has at most ${TEMPLATE_MAX_BOARDS} boards.`,
+        undefined,
+        "Save it without the boards.",
       );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
@@ -81,6 +107,33 @@ function throwFilesRefusal({
   );
 }
 
+/** The refusals of making a project or teamspace. */
+export function throwPlaceUseRefusal(refusal: PlaceUseRefusal): never {
+  switch (refusal.status) {
+    case "not_found":
+      throw errors.notFound();
+    case "forbidden":
+      throw errors.forbidden(
+        "The account may not create projects or teamspaces in this workspace.",
+      );
+    case "invalid_name":
+      throw errors.invalidRequest(
+        "The name is empty, too long or holds control characters.",
+        "name",
+      );
+    case "wrong_kind":
+      throw errors.invalidRequest(
+        "A template of pages or of a board goes into a place.",
+        "name",
+        "Send the place instead of the name.",
+      );
+    case "unreadable":
+      throw errors.conflict(`Nothing was created. ${NEWER}`, undefined, UPDATE);
+    default:
+      return throwFilesRefusal(refusal);
+  }
+}
+
 export function throwUseRefusal(refusal: UseRefusal): never {
   switch (refusal.status) {
     case "not_found":
@@ -109,9 +162,9 @@ export function throwUseRefusal(refusal: UseRefusal): never {
       );
     case "wrong_kind":
       throw errors.invalidRequest(
-        "A board goes neither below a page nor onto one.",
-        "pageId",
-        "Send the place alone.",
+        "A board goes neither below a page nor onto one, and a template of a project or teamspace into no place.",
+        undefined,
+        "Send the place alone, or for a project or teamspace the name alone.",
       );
     case "not_empty":
       throw errors.conflict(

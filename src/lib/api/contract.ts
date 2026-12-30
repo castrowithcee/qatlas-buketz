@@ -232,7 +232,7 @@ export type Endpoint = {
    * "page": the content of a page in one of its formats, "svg": an image that is text.
    */
   responses: Partial<
-    Record<200 | 201, z.ZodType | "binary" | "events" | "page" | "svg">
+    Record<200 | 201 | 202, z.ZodType | "binary" | "events" | "page" | "svg">
   > & {
     204?: null;
   };

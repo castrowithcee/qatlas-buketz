@@ -5,7 +5,7 @@ import {
   useRouter,
   useSelectedLayoutSegments,
 } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NewBoardButton } from "./boards/new-board";
 import { buttonClass } from "./button";
 import { Chip } from "./chip";
@@ -38,7 +38,10 @@ import {
 } from "./sidebar-actions";
 import { SymbolButton } from "./symbol-button";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
+import { newPlaces } from "./templates/new-places";
+import { SaveTemplateSheet } from "./templates/save-sheet";
 import { TemplateBoardButton } from "./templates/use-board";
+import { SAVE_TEMPLATE } from "./templates/words";
 import { useScript } from "./use-script";
 import { useWatch, withWatch } from "./watch";
 
@@ -105,7 +108,17 @@ export function PlaceHeader({
   const script = useScript();
   const openSymbol = useSymbolWindow();
   const openLock = useLockWindow();
-  const isOwn = useOwnPlaces().own.has(place.id);
+  const { own, personal, templates } = useOwnPlaces();
+  const isOwn = own.has(place.id);
+  const canSaveTemplate =
+    kind !== "base" &&
+    canManage &&
+    templates.has(workspaceId) &&
+    !personal.has(place.id);
+  const [saving, setSaving] = useState(false);
+  /** Set when the place has just been made of a template. */
+  const [arrived] = useState(() => newPlaces.get(place.id));
+  useEffect(() => void newPlaces.delete(place.id), [place.id]);
   const [handsOver, setHandsOver] = useState(false);
   const [embedding, setEmbedding] = useState(false);
   const view = usePlaceView(kind);
@@ -113,7 +126,9 @@ export function PlaceHeader({
   const [renaming, setRenaming] = useState<{
     name: string;
     version: number;
-  } | null>(null);
+  } | null>(() =>
+    arrived === undefined ? null : { name: place.name, version: place.version },
+  );
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -122,7 +137,9 @@ export function PlaceHeader({
     tone: "info" | "error";
     text: string;
     path: string;
-  } | null>(null);
+  } | null>(() =>
+    arrived ? { tone: "info", text: arrived, path: pathname } : null,
+  );
   const tell = (tone: "info" | "error", text: string) =>
     setNotice({ tone, text, path: pathname });
   const { path, label, rename, archive: archiveAction } = KINDS[kind];
@@ -160,6 +177,8 @@ export function PlaceHeader({
       setHandsOver(true);
     } else if (id === EMBED.id) {
       setEmbedding(true);
+    } else if (id === SAVE_TEMPLATE.id) {
+      setSaving(true);
     } else if (id === DELETE.id) {
       setDeleting(true);
     } else if (id === PUBLISH.id) {
@@ -177,6 +196,7 @@ export function PlaceHeader({
     canManage,
     canAddPages,
     isOwn,
+    canSaveTemplate,
   );
 
   // A page has its own way back.
@@ -296,6 +316,20 @@ export function PlaceHeader({
           name={place.name}
           onClose={() => setConfirming(false)}
           onConfirm={() => void archive()}
+        />
+      )}
+      {saving && kind !== "base" && (
+        <SaveTemplateSheet
+          workspaceId={workspaceId}
+          kind={kind}
+          id={place.id}
+          title={place.name}
+          isPersonal={false}
+          onClose={() => setSaving(false)}
+          onSaved={(text) => {
+            setSaving(false);
+            tell("info", text);
+          }}
         />
       )}
       {publishing && (

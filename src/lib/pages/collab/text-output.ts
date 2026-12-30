@@ -83,7 +83,7 @@ const readsAs = (text: string, blocks: Blocks) =>
   isEqual(readText(text), blocks);
 
 /** The text is the same for all its readers, so it names no title and nobody's access, only the kind. */
-const KIND_LABELS: Partial<Record<TitleKind, string>> = {
+export const KIND_LABELS: Partial<Record<TitleKind, string>> = {
   page: "Seite",
   task: "Aufgabe",
   project: "Projekt",

@@ -1,7 +1,49 @@
 /** What a template may be. Without database access, so that client components and the API contract can use it too. */
 
-export const TEMPLATE_KINDS = ["page", "board"] as const;
+export const PLACE_TEMPLATE_KINDS = ["project", "teamspace"] as const;
+export type PlaceTemplateKind = (typeof PLACE_TEMPLATE_KINDS)[number];
+export const TEMPLATE_KINDS = [
+  "page",
+  "board",
+  ...PLACE_TEMPLATE_KINDS,
+] as const;
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
+
+export const isPlaceTemplate = (kind: string): kind is PlaceTemplateKind =>
+  (PLACE_TEMPLATE_KINDS as readonly string[]).includes(kind);
+
+/** What can be left out when a project or teamspace is saved. A teamspace has no tasks. */
+export const TEMPLATE_PARTS = ["tasks", "pages", "boards", "files"] as const;
+export type TemplatePart = (typeof TEMPLATE_PARTS)[number];
+
+export const TEMPLATE_MAX_TASKS = 2_000;
+export const TEMPLATE_MAX_BOARDS = 200;
+
+/** Why a project or teamspace that the worker was to make of a template is not there. */
+export const TEMPLATE_USE_FAILURES = [
+  /** The template, or the workspace for the account. */
+  "not_found",
+  "forbidden",
+  "unreadable",
+  "too_much_to_copy",
+  "copy_failed",
+  "storage_limit_reached",
+  "internal",
+] as const;
+export type TemplateUseFailure = (typeof TEMPLATE_USE_FAILURES)[number];
+
+/** What did not come along, by its name. A rule has none, so that is its trigger and its action. */
+export const OMITTED_KINDS = [
+  "status",
+  "label",
+  "task_type",
+  "field",
+  "option",
+  "view",
+  "rule",
+  "instructions",
+] as const;
+export type Omitted = { kind: (typeof OMITTED_KINDS)[number]; name: string };
 
 export const TEMPLATE_NAME_MAX_LENGTH = 200;
 export const TEMPLATE_DESCRIPTION_MAX_LENGTH = 500;

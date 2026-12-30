@@ -524,12 +524,13 @@ async function* files(context: ExportContext) {
 
 /** One at a time, because each can have some megabytes. */
 async function* templates({ actor, workspaceId, onFile }: ExportContext) {
-  for await (const { parts, ...template } of allPages((after: string | null) =>
-    listTemplatesForExport(actor, workspaceId, after),
+  for await (const { parts, place, ...template } of allPages(
+    (after: string | null) => listTemplatesForExport(actor, workspaceId, after),
   )) {
     for (const { id, version } of template.files) onFile?.({ id, version });
     yield {
       ...template,
+      place: place && { ...place, symbol: symbolJson(place.symbol) },
       parts: new StreamedList(templateParts(parts)),
     };
   }
