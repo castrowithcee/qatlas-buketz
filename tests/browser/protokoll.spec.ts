@@ -1,9 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { expect, goTo, hydrated, ownerWithTotp, sql, test } from "./fixtures";
 
 /** Deletes the tasks as this account, in one step, so that they make one line of the audit log. */
-function deleteAs(userId: string, workspaceId: string, titles: string[]) {
+function deleteAs(
+  userId: string,
+  workspaceId: string,
+  titles: string[],
+  tokenId = "",
+) {
   sql(`BEGIN;
-SELECT set_config('buketz.acting_account', '${userId}', true);
+SELECT set_config('buketz.acting_account', '${userId}', true), set_config('buketz.acting_token', '${tokenId}', true);
 UPDATE app.task SET deleted_at = now(), deleted_with = id
  WHERE workspace_id = '${workspaceId}' AND title IN (${titles.map((title) => `'${title}'`).join(",")});
 COMMIT;`);
@@ -78,6 +84,10 @@ test("leads an owner from the hint to the line, where it is restored and checked
 }) => {
   const { workspace } = member;
   await ownerWithTotp(member.userId, workspace.id);
+  // Lower than the preset, so that fewer tasks are enough.
+  sql(
+    `UPDATE app.workspace_setting SET audit_alert_from = 20 WHERE workspace_id = '${workspace.id}';`,
+  );
   const titles = Array.from({ length: 20 }, (_, n) => `Vorgang ${n + 1}`);
   for (const title of titles) member.addTask(title);
   // By somebody else: nobody is told what they did themselves.
@@ -113,3 +123,52 @@ test("leads an owner from the hint to the line, where it is restored and checked
   await expect(page.getByRole("heading", { name: "Zuletzt" })).toBeVisible();
   await expect(hints).toHaveCount(0);
 });
+
+for (const width of [375, 1280]) {
+  test(`mutes a token at the notification and turns it on in the settings at ${width} pixels`, async ({
+    page,
+    member,
+  }) => {
+    const { workspace } = member;
+    await ownerWithTotp(member.userId, workspace.id);
+    sql(
+      `UPDATE app.workspace_setting SET audit_alert_from = 3 WHERE workspace_id = '${workspace.id}';`,
+    );
+    const token = randomUUID();
+    sql(
+      `INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES ('${token}', '${member.userId}', 'Nachtlauf', '${randomUUID()}', 'x');`,
+    );
+    const titles = [1, 2, 3].map((n) => `Sicherung ${n} ${workspace.name}`);
+    for (const title of titles) member.addTask(title);
+    deleteAs(member.userId, workspace.id, titles, token);
+
+    await page.setViewportSize({ width, height: 800 });
+    await member.signIn();
+    const actions = page.getByRole("button", {
+      name: /^Aktionen für .*3 Inhalte/,
+    });
+    // The worker counts.
+    await expect(async () => {
+      await page.goto("/hinweise");
+      await expect(actions).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 60_000 });
+    await hydrated(actions);
+    await actions.click();
+    await page
+      .getByRole("menuitem", { name: "Für dieses Token nicht mehr melden" })
+      .click();
+    await expect(page.getByText(/keine Hinweise mehr/)).toBeVisible();
+
+    await goTo(page, `/workspaces/${workspace.id}/protokoll`);
+    const settings = page.getByRole("button", { name: "Protokoll einstellen" });
+    await hydrated(settings);
+    await settings.click();
+    const muted = page.getByRole("region", { name: "Nicht mehr gemeldet" });
+    await expect(muted).toContainText("Agent „Nachtlauf“");
+    await muted.getByRole("button", { name: /^Wieder melden/ }).click();
+    await expect(
+      page.getByText("Für „Nachtlauf“ wird wieder gemeldet."),
+    ).toBeVisible();
+    await expect(muted).toHaveCount(0);
+  });
+}
