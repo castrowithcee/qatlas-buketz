@@ -212,6 +212,7 @@ vi.mock("@/lib/fields", () => ({
         archived: true,
         target: "task",
         required: false,
+        alwaysShown: false,
         defaultValue,
         version: 1,
       })),
