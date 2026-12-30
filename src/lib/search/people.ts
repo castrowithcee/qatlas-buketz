@@ -153,22 +153,27 @@ export async function searchPeople(
       pools.set(id, pool);
       const found = foundSql(pool, { text, nameOnly: filter.titleOnly }, arg);
       const max = pool.check ? MAX_CHECKED_COUNT : SEARCH_MAX_COUNT;
-      const check = pool.check ?? "true";
       const space = `${arg(id)}::uuid`;
+      const ordered = `SELECT f.* FROM found f
+        ${after ? `WHERE (f.rank, f.sort, f.id, ${space}) > (${arg(after.rank)}::integer, ${arg(after.name)}::text, ${arg(after.id)}::uuid, ${arg(after.workspaceId)}::uuid)` : ""}
+        ORDER BY f.rank, f.sort, f.id`;
+      // The first page and the count ask for the right of the same people, so both read them from one list.
       // OFFSET 0 keeps the order below the check, so that it stops with the last one needed. One extra row tells whether
       // another page follows.
+      const isShared = counts && !after;
+      const size = `${arg((isShared ? Math.max(limit, max) : limit) + 1)}::bigint`;
+      const check = pool.check?.(`SELECT c.id FROM (${ordered}) c`, size);
+      const all = pool.check?.("SELECT f.id FROM found f", `${max + 1}`);
+      const total = isShared
+        ? "(SELECT count(*)::integer FROM holding)"
+        : counts
+          ? `(SELECT count(*)::integer FROM (SELECT 1 FROM found o WHERE ${all ?? "true"} LIMIT ${max + 1}) c)`
+          : "0";
       parts.push(
-        `(WITH ${found}
-          SELECT s.id, s.rank, s.sort, ${space} AS "workspaceId", ${
-            counts
-              ? `(SELECT count(*)::integer FROM (SELECT 1 FROM found o WHERE ${check} LIMIT ${max + 1}) c)`
-              : "0"
-          } AS total
-            FROM (SELECT o.* FROM (
-                    SELECT f.* FROM found f
-                    ${after ? `WHERE (f.rank, f.sort, f.id, ${space}) > (${arg(after.rank)}::integer, ${arg(after.name)}::text, ${arg(after.id)}::uuid, ${arg(after.workspaceId)}::uuid)` : ""}
-                     ORDER BY f.rank, f.sort, f.id OFFSET 0) o
-                   WHERE ${check} LIMIT ${arg(limit + 1)}) s)`,
+        `(WITH ${found}, holding AS MATERIALIZED (
+            SELECT o.* FROM (${ordered} OFFSET 0) o WHERE ${check ?? "true"} LIMIT ${size})
+          SELECT h.id, h.rank, h.sort, ${space} AS "workspaceId", ${total} AS total
+            FROM holding h ORDER BY h.rank, h.sort, h.id LIMIT ${arg(limit + 1)})`,
       );
     }
     if (parts.length === 0) return NONE;

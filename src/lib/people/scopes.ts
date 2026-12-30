@@ -31,9 +31,10 @@ export type Pool = {
   accounts: string;
   /**
    * SQL that tells whether the account "o.id" really counts. Asked only for those about to be shown, so
-   * that no choice asks for the right of everybody.
+   * that no choice asks for the right of everybody: "accounts" is SQL that selects ids in their order, and
+   * "max" is SQL for how many of them are needed, for a check that takes them all at once.
    */
-  check?: string;
+  check?: (accounts: string, max: string) => string;
   /** all: seen by the actor in this place. typed: only the one address that it typed whole. */
   email: "none" | "typed" | "all";
   /** Also accounts that are locked: what is chosen by exists already. */
@@ -69,7 +70,8 @@ export function holders(
   return {
     workspaceIds: unique(places.map(({ workspaceId }) => workspaceId)),
     accounts: `SELECT app.place_candidates(${ids}, '${permission}') AS id`,
-    check: `app.account_holds_where_seen(o.id, ${ids}, '${permission}')`,
+    check: (accounts, max) =>
+      `o.id IN (SELECT app.first_holders_where_seen(ARRAY(${accounts}), ${ids}, '${permission}', ${max}))`,
     email: "none",
   };
 }
@@ -220,7 +222,7 @@ const workspaceOf = async (
 const editors = (of: string) =>
   ({
     accounts: `SELECT app.editor_candidates(${of}) AS id`,
-    check: `app.edits_page_or_base(o.id, ${of})`,
+    check: () => `app.edits_page_or_base(o.id, ${of})`,
     email: "none",
   }) satisfies Partial<Pool>;
 
