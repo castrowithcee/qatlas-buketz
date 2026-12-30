@@ -44,6 +44,7 @@ const field = (name: string, own: boolean): ProjectFieldWithOptions => ({
   archived: false,
   target: "task",
   required: false,
+  alwaysShown: false,
   defaultValue: null,
   version: 4,
   own,

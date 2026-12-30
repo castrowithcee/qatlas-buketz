@@ -16,6 +16,7 @@ function literal(value: unknown): string {
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
+  if (value instanceof Date) return literal(value.toISOString());
   if (value instanceof Uint8Array) {
     return `'\\x${Buffer.from(value).toString("hex")}'::bytea`;
   }

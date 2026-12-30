@@ -96,7 +96,13 @@ const exportedProjectSchema = projectSchema
     fields: z
       .array(
         projectFieldSchema
-          .pick({ id: true, fieldId: true, target: true, required: true })
+          .pick({
+            id: true,
+            fieldId: true,
+            target: true,
+            required: true,
+            alwaysShown: true,
+          })
           .extend({
             defaultValue: valueWithPerson.meta({
               description: "As in customFields, null without one.",

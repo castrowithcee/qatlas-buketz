@@ -107,10 +107,10 @@ test("a field with text and the description of a project look the same", async (
   await goTo(page, member.addTask("Schreiben"));
   const add = page
     .getByRole("main")
-    .getByRole("button", { name: "Angabe", exact: true });
+    .getByRole("button", { name: "Feld", exact: true });
   await hydrated(add);
   await add.click();
-  await page.getByRole("menuitem", { name: "Notiz", exact: true }).click();
+  await page.getByRole("option", { name: "Notiz", exact: true }).click();
   const note = page.getByRole("textbox", { name: "Notiz" });
   await isWrittenIn(note);
   await note.fill("Erste Zeile\nZweite Zeile");

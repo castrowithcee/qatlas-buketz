@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type FocusEvent } from "react";
 import {
   Autocomplete,
   Header,
@@ -80,6 +80,7 @@ export function OptionList({
     <ListBox
       aria-label={label}
       autoFocus="first"
+      onFocus={focusOption}
       // What Escape and a pick do is up to the popover.
       escapeKeyBehavior="none"
       selectionMode={multiple ? "multiple" : "single"}
@@ -133,6 +134,18 @@ export function OptionList({
       )}
     </I18nProvider>
   );
+}
+
+/**
+ * Opened anew with a key, the list itself keeps the focus instead of its entry, and Enter would do nothing. React Aria
+ * has marked the entry by the next frame.
+ */
+function focusOption({ target }: FocusEvent) {
+  if (target.getAttribute("role") !== "listbox") return;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return;
+    target.querySelector<HTMLElement>("[role=option][data-focused]")?.focus();
+  });
 }
 
 function Search({ label }: { label: string }) {
