@@ -62,6 +62,33 @@ const items = (menu: string) =>
 describe("the pages of a base", () => {
   const base = { id: "b", name: "Inventar", version: 1, archived: false };
 
+  it("offers to save it as a template only to who manages it and sees templates", () => {
+    const shown = (canManage: boolean, seesTemplates: boolean) => {
+      render(
+        <OwnPlacesProvider
+          workspaces={[
+            {
+              id: "w",
+              seesTemplates,
+              personalPlaces: ["b"],
+            } as NavWorkspace,
+          ]}
+        >
+          <BaseHeader workspaceId="w" base={base} canManage={canManage} />
+        </OwnPlacesProvider>,
+      );
+      const offered = items("Aktionen für Base Inventar").includes(
+        "Als Vorlage speichern",
+      );
+      cleanup();
+      return offered;
+    };
+    // Also in a personal area.
+    expect(shown(true, true)).toBe(true);
+    expect(shown(false, true)).toBe(false);
+    expect(shown(true, false)).toBe(false);
+  });
+
   it("offers its menu, and a reader the export but no changes", () => {
     render(<BaseHeader workspaceId="w" base={base} canManage />);
     expect(items("Aktionen für Base Inventar")).toEqual([
