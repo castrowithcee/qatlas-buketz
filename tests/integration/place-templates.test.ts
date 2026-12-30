@@ -20,6 +20,7 @@ import {
   sql,
   team,
   tearDown,
+  tokens,
   ws,
   type Doc,
   type Name,
@@ -176,7 +177,10 @@ let plan = "";
 
 beforeAll(async () => {
   setUp();
-  admin(`UPDATE app.api_token SET can_automate = true WHERE user_id = '${ids.member}';
+  // What a token may do never changes, so another one with its value takes its place.
+  admin(`DELETE FROM app.api_token WHERE user_id = '${ids.member}';
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES
+  ('${ids.member}', 'privat', '${tokens.member.hash}', '${tokens.member.displayPrefix}', true);
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.owner}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';`);
   project = await post(`/workspaces/${ws.own}/projects`, {
