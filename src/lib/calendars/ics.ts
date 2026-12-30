@@ -26,8 +26,8 @@ const midnight = (day: string) => new Date(`${day}T00:00:00Z`);
 
 export function buildCalendar(entries: readonly FeedEntry[]): string {
   const calendar = ical({
-    prodId: { company: "Buketz", product: "Buketz", language: "DE" },
-    name: "Buketz",
+    prodId: { company: "Qatlas One", product: "Qatlas One", language: "DE" },
+    name: "Qatlas One",
     ttl: 3600,
   });
   for (const entry of entries) {
@@ -35,7 +35,7 @@ export function buildCalendar(entries: readonly FeedEntry[]): string {
     const project =
       entry.projectName === null ? null : oneLine(entry.projectName);
     calendar.createEvent({
-      id: `${entry.taskId}-${entry.kind}@buketz`,
+      id: `${entry.taskId}-${entry.kind}@qatlas-one`,
       stamp: new Date(entry.updatedAt),
       // The end of an all-day event is the day after it.
       ...(entry.day === null

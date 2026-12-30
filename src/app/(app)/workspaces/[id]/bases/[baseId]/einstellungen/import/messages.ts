@@ -31,7 +31,7 @@ export const STATUS_LABELS: Record<BaseImportStatus, string> = {
 
 export const ERROR_TEXTS: Record<BaseImportError, string> = {
   invalid_json: "Die Datei ist kein gültiges JSON.",
-  invalid_format: "Die Datei passt nicht zum Format buketz-base.",
+  invalid_format: "Die Datei passt nicht zum Format qatlas-one-base.",
   format_newer:
     "Die Datei hat eine neuere Version des Formats, als diese Instanz liest.",
   invalid_csv: "Die CSV-Datei lässt sich so nicht lesen.",
@@ -66,7 +66,7 @@ export const RETRYABLE: readonly BaseImportError[] = [
 
 export const NOTICE_TEXTS: Record<BaseNotice, string> = {
   formula:
-    "Formel: Die Werte kommen als Text, die Formel steht in der Beschreibung. Buketz rechnet nicht weiter.",
+    "Formel: Die Werte kommen als Text, die Formel steht in der Beschreibung. Qatlas One rechnet nicht weiter.",
   formula_changed:
     "Die Formel ist hier eine andere als in der Quelle. Sie bleibt, wie sie ist.",
   unknown_type: "Unbekannter Feldtyp: Die Werte kommen als Text.",

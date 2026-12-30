@@ -79,7 +79,7 @@ export type ReconciledBaseField = {
   fieldId: string | null;
   /** Entries with a value, of a link field its links and of one with files these. */
   source: number;
-  /** Null for a field that Buketz fills itself. */
+  /** Null for a field that Qatlas One fills itself. */
   base: number | null;
 };
 export type BaseReconciliation = Counted & {

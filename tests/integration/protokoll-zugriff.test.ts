@@ -20,7 +20,7 @@ import { psql } from "./stack";
 // consequences. Changes are made as the runtime role, as the operations of the app do.
 
 const run = randomUUID().slice(0, 8);
-const address = (name: string) => `${name}-${run}@buketz.test`;
+const address = (name: string) => `${name}-${run}@qatlas-one.test`;
 const at = {
   project: randomUUID(),
   teamspace: randomUUID(),

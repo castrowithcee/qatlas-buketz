@@ -63,14 +63,14 @@ vi.mock("@/lib/assistants/fetch", async () => ({
   fetchDocument: (await import("../fake-assistants")).fetchFakeDocument,
 }));
 
-const ORIGIN = "https://buketz.test";
+const ORIGIN = "https://qatlas-one.test";
 const SECRET = "s".repeat(40);
 
 const cookieOf = (who: Name) => {
   // openSessions gives a session the id of its account as token.
   const token = ids[who];
   const signature = createHmac("sha256", SECRET).update(token).digest("base64");
-  return `__Secure-buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  return `__Secure-qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 };
 const by = (who: Name) => new Headers({ cookie: cookieOf(who) });
 const handle = (request: Request) => getAuth().handler(request);

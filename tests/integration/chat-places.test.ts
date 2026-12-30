@@ -161,7 +161,7 @@ beforeAll(() => {
   const member = (n: Name, key: string) =>
     `('${ws}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatplace-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatplace-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'ChatPlaces ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names

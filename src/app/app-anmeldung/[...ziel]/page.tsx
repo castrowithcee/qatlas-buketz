@@ -40,7 +40,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { address, look } = await readTarget(props);
   return {
     robots: { index: false, follow: false },
-    title: look ? look.name : "Anmelden – Buketz",
+    title: look ? look.name : "Anmelden – Qatlas One",
     ...(address && look && appDeviceMetadata(address, look.name)),
   };
 }
@@ -59,7 +59,7 @@ export default async function AppSignInPage(props: Props) {
         className="min-h-dvh"
         foot={
           <p className="text-muted flex flex-wrap items-center gap-x-3 text-[0.8125rem]">
-            Anmeldung über Buketz
+            Anmeldung über Qatlas One
             <Link
               href={LICENSES_PATH}
               className="min-h-target inline-flex items-center underline"

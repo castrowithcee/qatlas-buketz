@@ -3,7 +3,7 @@ import { readDbConfig } from "@/lib/db";
 
 const base = {
   DB_HOST: "db",
-  DB_NAME: "buketz",
+  DB_NAME: "qatlas-one",
   DB_USER: "buketz_app",
   DB_PASSWORD: "secret",
 };
@@ -13,7 +13,7 @@ describe("readDbConfig", () => {
     expect(readDbConfig(base)).toEqual({
       host: "db",
       port: 5432,
-      database: "buketz",
+      database: "qatlas-one",
       user: "buketz_app",
       password: "secret",
     });
@@ -68,7 +68,7 @@ describe("withActingAccount", () => {
       },
     }));
     vi.stubEnv("DB_HOST", "db");
-    vi.stubEnv("DB_NAME", "buketz");
+    vi.stubEnv("DB_NAME", "qatlas-one");
     vi.stubEnv("DB_USER", "buketz_app");
     vi.stubEnv("DB_PASSWORD", "secret");
     return { db: await import("@/lib/db"), calls, release, pools, options };

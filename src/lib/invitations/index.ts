@@ -28,11 +28,11 @@ export function invitationMailText(
   workspaceName?: string,
 ): Omit<Mail, "to"> {
   return {
-    subject: "Buketz: Einladung",
+    subject: "Qatlas One: Einladung",
     text:
       (workspaceName
-        ? `Du bist zum Workspace „${workspaceName}“ in Buketz eingeladen.`
-        : "Du bist zu Buketz eingeladen.") +
+        ? `Du bist zum Workspace „${workspaceName}“ in Qatlas One eingeladen.`
+        : "Du bist zu Qatlas One eingeladen.") +
       " Über diesen Link legst du dein Passwort fest und aktivierst dein Konto:\n\n" +
       `${url}\n\n` +
       `Der Link gilt ${INVITATION_DAYS} Tage und nur einmal. Erwartest du keine Einladung, ignoriere diese Mail.`,

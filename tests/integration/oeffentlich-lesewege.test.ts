@@ -165,7 +165,7 @@ const secrets = () => [
   file.restricted,
   file.deleted,
   // The addresses of all accounts.
-  "@buketz.test",
+  "@qatlas-one.test",
   ...madeSaid,
 ];
 const leaksIn = (text: string) => {
@@ -347,7 +347,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}; buketz-theme=dark`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}; qatlas-one-theme=dark`;
   admin(
     `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.owner}');`,
   );
@@ -1063,7 +1063,7 @@ describe("without an account", () => {
       // A browser sends it to its own link alone.
       const headers: Record<string, string> = isGuest
         ? {
-            Cookie: `buketz-gast=${guest.session}`,
+            Cookie: `qatlas-one-gast=${guest.session}`,
             Authorization: `Bearer ${guest.session}`,
           }
         : {};
@@ -1161,7 +1161,7 @@ describe("without an account", () => {
       await asShare.body?.cancel();
       // Neither is the session of a guest, whichever way it comes.
       const asGuest = await visit(address, {
-        headers: { Cookie: `buketz-gast=${guest.session}` },
+        headers: { Cookie: `qatlas-one-gast=${guest.session}` },
       });
       if (asGuest.status !== 401) answered.push(`as a guest ${address}`);
       await asGuest.body?.cancel();

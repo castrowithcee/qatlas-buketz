@@ -181,9 +181,9 @@ describe("the archive", () => {
     // Nothing in it that the schema does not describe.
     expect(baseExportSchema.parse(document)).toEqual(document);
     expect(document).toMatchObject({
-      format: "buketz-base",
+      format: "qatlas-one-base",
       formatVersion: 1,
-      source: `buketz:${bases.reading}`,
+      source: `qatlas-one:${bases.reading}`,
       base: { name: "Lesestoff", description: "Lesestoff" },
       persons: [{ id: ids.member, name: "Konto member" }],
     });

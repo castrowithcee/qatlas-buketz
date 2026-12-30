@@ -113,7 +113,7 @@ beforeAll(async () => {
   vi.stubEnv("VIRUS_SCAN", "0");
   setUp();
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
-  VALUES ('${partner.accountId}', 'Konto partner', '${partner.accountId}@buketz.test', true);
+  VALUES ('${partner.accountId}', 'Konto partner', '${partner.accountId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${partner.accountId}', ${role("owner")});
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix)
   VALUES ('${ownerToken.tokenId}', '${ids.owner}', 'einsicht', '${"0".repeat(63)}2', 'bkz_');`);

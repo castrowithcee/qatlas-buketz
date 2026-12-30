@@ -6,7 +6,7 @@ import { choosePerson } from "./choose-option";
 import { expect, goTo, hydrated, sql, test, type Member } from "./fixtures";
 
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 
 const role = (key: string) =>
   `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
@@ -47,7 +47,7 @@ async function signIn(page: Page, email: string, password: string) {
 }
 
 for (const width of [1280, 375]) {
-  test(`is all that a guest sees of Buketz, from the invitation to the own entry, at a width of ${width}`, async ({
+  test(`is all that a guest sees of Qatlas One, from the invitation to the own entry, at a width of ${width}`, async ({
     browser,
     page,
     member,
@@ -76,7 +76,7 @@ for (const width of [1280, 375]) {
     };
     const app = await store.addApp("Kundenportal", [own]);
     const run = randomBytes(6).toString("hex");
-    const email = `portal-${run}@buketz.test`;
+    const email = `portal-${run}@qatlas-one.test`;
     const address = `portal-${run}`;
 
     // Whoever manages the base names the address and invites, both in the same window.
@@ -123,7 +123,7 @@ for (const width of [1280, 375]) {
       theirs.on("framenavigated", (frame) => {
         if (frame === theirs.mainFrame()) visited.push(new URL(frame.url()));
       });
-      /** Neither what the app is made of nor any way to the rest of Buketz. */
+      /** Neither what the app is made of nor any way to the rest of Qatlas One. */
       const expectOnlyTheApp = async () => {
         const html = await theirs.content();
         for (const word of [
@@ -165,7 +165,7 @@ for (const width of [1280, 375]) {
       await expect(portal).toBeVisible();
       await expect(theirs).toHaveURL(`${baseUrl}/a/${address}`);
       await expect(theirs).toHaveTitle("Kundenportal");
-      await expect(theirs.getByText("Anmeldung über Buketz")).toBeVisible();
+      await expect(theirs.getByText("Anmeldung über Qatlas One")).toBeVisible();
       await expectOnlyTheApp();
 
       // The account is there by now, and the order becomes the one of the guest.

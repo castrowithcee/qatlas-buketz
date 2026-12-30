@@ -1,3 +1,4 @@
+import { withCurrentName } from "@/lib/former-name";
 import { randomUUID } from "node:crypto";
 import { CsvError, decodeCsv } from "../csv";
 import type { SkippedRow } from "../columns";
@@ -159,7 +160,9 @@ async function readJsonUpload(
   archive?: OpenedArchive & { upload: StoredContent },
 ): Promise<void> {
   const cut = cutEntries(bytes);
-  const raw = parsePart(cut.rest);
+  const part = parsePart(cut.rest);
+  const raw =
+    typeof part === "object" && part !== null ? withCurrentName(part) : part;
   // First, because everything else may look different in another version.
   const { format, formatVersion } = (raw ?? {}) as Record<string, unknown>;
   if (format !== BASE_FORMAT) {

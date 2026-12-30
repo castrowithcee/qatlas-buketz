@@ -198,7 +198,7 @@ const mentionable = async (who: Actor, channel: string) =>
   (await findMentionableChatAgents(who, channel, { limit: 100 })).map(
     ({ id }) => id,
   );
-const mention = ({ id, name }: Agent) => `[@${name}](buketz:agent/${id})`;
+const mention = ({ id, name }: Agent) => `[@${name}](qatlas-one:agent/${id})`;
 const position = () =>
   Number(
     sql(
@@ -329,7 +329,7 @@ describe("a person and its own agent", () => {
         await written(
           agent.actor,
           id,
-          `[@Du](buketz:account/${ids.member}) und [@Sie](buketz:account/${ids.colleague})`,
+          `[@Du](qatlas-one:account/${ids.member}) und [@Sie](qatlas-one:account/${ids.colleague})`,
         )
       ).mentions,
     ).toEqual([{ id: ids.member, name: "Konto member" }]);
@@ -579,7 +579,7 @@ describe("an agent of somebody else", () => {
     const message = await written(
       actor("member"),
       channel,
-      `${mention(agent)} [@Nichts](buketz:agent/${randomUUID()})`,
+      `${mention(agent)} [@Nichts](qatlas-one:agent/${randomUUID()})`,
     );
     expect(message).toMatchObject({ mentionedAgents: [], thread: null });
     expect(
@@ -727,7 +727,7 @@ describe("a deleted account", () => {
     const id = randomUUID();
     const agent = randomUUID();
     passing.push(id);
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'Erika', '${id}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'Erika', '${id}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${id}', ${role("member")});
 INSERT INTO app.agent (id, user_id, name) VALUES ('${agent}', '${id}', 'Bote');`);
     const her: Actor = { accountId: id };
@@ -868,7 +868,7 @@ describe("an agent that is mentioned", () => {
     const [one, two] = [agentOf("member"), agentOf("member")];
     const helper = await workspaceAgent();
     const channel = await channelOf("member", "open", helper.account);
-    const all = `${mention(one)} ${mention(two)} ${mention(helper)} [@Du](buketz:account/${ids.member})`;
+    const all = `${mention(one)} ${mention(two)} ${mention(helper)} [@Du](qatlas-one:account/${ids.member})`;
     const by = async (who: Actor) => {
       const { mentionedAgents, mentions } = await written(who, channel, all);
       return [
@@ -937,7 +937,7 @@ describe("the search and the export", () => {
       },
     });
     // The name alone, not where the mention leads.
-    expect(JSON.stringify(mine)).not.toContain("buketz:agent");
+    expect(JSON.stringify(mine)).not.toContain("qatlas-one:agent");
     expect((await find(agent.actor, word)).map(({ id }) => id)).toEqual(
       [asked, answered, inChannel].map(({ id }) => id).reverse(),
     );

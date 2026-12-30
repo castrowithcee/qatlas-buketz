@@ -7,7 +7,7 @@ import { loadInstructions } from "@/app/_ui/instructions/load";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 
-export const metadata: Metadata = { title: "Anweisungen – Buketz" };
+export const metadata: Metadata = { title: "Anweisungen – Qatlas One" };
 
 export default async function WorkspaceInstructionsPage({
   params,

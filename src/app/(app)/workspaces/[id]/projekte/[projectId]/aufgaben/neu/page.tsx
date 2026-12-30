@@ -7,7 +7,7 @@ import { loadTaskForm } from "../data";
 import { TaskForm } from "../task-form";
 import { timeZones } from "../time-zones";
 
-export const metadata: Metadata = { title: "Neue Aufgabe – Buketz" };
+export const metadata: Metadata = { title: "Neue Aufgabe – Qatlas One" };
 
 export default async function NewTaskPage({
   params,

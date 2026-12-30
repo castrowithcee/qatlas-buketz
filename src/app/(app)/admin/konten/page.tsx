@@ -13,7 +13,7 @@ import { AccountSearch } from "./account-search";
 import { AccountTable } from "./account-table";
 import { accountListPath, readAccountQuery, STATUS_PARAMS } from "./query";
 
-export const metadata: Metadata = { title: "Konten – Buketz" };
+export const metadata: Metadata = { title: "Konten – Qatlas One" };
 
 const ACCOUNTS_PER_PAGE = 50;
 const date = new Intl.DateTimeFormat("de-DE", {

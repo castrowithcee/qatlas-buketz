@@ -43,7 +43,7 @@ const RUNS = env("MEASURE_RUNS", 11);
 const LINKED = Math.floor(BIG / 5);
 /** So many entries link to the first one of the visible linked table. */
 const POPULAR = Math.min(10_000, BIG / 10);
-const MARKER = "buketz base entry measurement";
+const MARKER = "qatlas-one base entry measurement";
 
 /** The fields of the big base. The small ones have those in SMALL_FIELDS. */
 const FIELDS: [number, number, string][] = [

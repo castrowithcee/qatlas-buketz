@@ -85,7 +85,7 @@ describe("the sign-in of an app", () => {
       screen.getByRole("heading", { level: 1, name: "Lager" }),
     ).toBeTruthy();
     expect(html).toContain("#warehouse");
-    expect(html).toContain("Anmeldung über Buketz");
+    expect(html).toContain("Anmeldung über Qatlas One");
     expect(await generateMetadata(props("lager"))).toMatchObject({
       title: "Lager",
       robots: { index: false },
@@ -109,7 +109,7 @@ describe("the sign-in of an app", () => {
     expect(html).not.toContain("#warehouse");
     expect(html).toContain('src="/a/lager/anmeldebild"');
     expect(html).toContain('data-sign-in-layout="left"');
-    for (const kept of ["Anmeldung über Buketz", "Passwort", "Frag Jana"]) {
+    for (const kept of ["Anmeldung über Qatlas One", "Passwort", "Frag Jana"]) {
       expect(html).toContain(kept);
     }
   });

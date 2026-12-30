@@ -169,10 +169,10 @@ beforeAll(async () => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-exportchat-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-exportchat-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix)
@@ -271,7 +271,7 @@ INSERT INTO app.job (type) VALUES ('files.cleanup');`);
 const NEVER = () => [
   ...[secret.direct, secret.foreign, secret.trashed, secret.gone, secret.off],
   ...[chat.direct, chat.foreign, chat.empty, chat.trashed, chat.off],
-  ...[file.direct, "@buketz.test"],
+  ...[file.direct, "@qatlas-one.test"],
 ];
 function lacks(text: string, words: string[]) {
   for (const word of words) expect(text).not.toContain(word);
@@ -481,7 +481,7 @@ describe("the export of the own personal area", () => {
     );
     for (const content of [...entries.keys(), ...entries.values()]) {
       lacks(content.toString(), [
-        ...[secret.foreign, chat.foreign, chat.empty, "@buketz.test"],
+        ...[secret.foreign, chat.foreign, chat.empty, "@qatlas-one.test"],
         ...[secret.private, secret.lead, chat.open, chat.private],
       ]);
     }

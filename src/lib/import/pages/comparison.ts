@@ -40,7 +40,7 @@ import { selectIssues } from "./resolve";
 import type { PageImportKind } from "./rules";
 
 /**
- * The pages and files of an import against what is in Buketz, in parts that each fit a transaction:
+ * The pages and files of an import against what is in Qatlas One, in parts that each fit a transaction:
  * for the preview, and once more when the execution is over. It writes nothing.
  */
 
@@ -102,7 +102,7 @@ export type ComparedItem = {
   /** Whether it lies below another page of the source. */
   isSubpage: boolean;
   objectId: string | null;
-  /** Undefined for one that is not in Buketz, or in the trash. */
+  /** Undefined for one that is not in Qatlas One, or in the trash. */
   current: CurrentObject | undefined;
   /** Those it gets, null for a file and when the source says nothing about them. */
   labels: string[] | null;
@@ -119,8 +119,8 @@ export type ComparedItem = {
   issueLinkCount: number;
   /** Those of the open ones that were hidden from whoever exported the page. */
   hiddenLinkCount: number;
-  /** All links of the page in the source, and those that lead to their target in Buketz. */
-  links: { source: number; buketz: number };
+  /** All links of the page in the source, and those that lead to their target in Qatlas One. */
+  links: { source: number; here: number };
   hasError: boolean;
   noteCount: number;
   /** A label it names has no counterpart. */
@@ -321,7 +321,7 @@ async function comparePart(
                     ? above.id
                     : undefined
                   : // An archive may hold a part of a tree, and does not say where its top belongs.
-                    place.format === "buketz-page"
+                    place.format === "qatlas-one-page"
                     ? now.parentId
                     : context.parentId,
                 hasNewLinks: hasNewLinks(
@@ -365,7 +365,7 @@ async function comparePart(
       hiddenLinkCount: links?.hidden ?? 0,
       links: {
         source: (links?.openCount ?? 0) + count(() => true),
-        buketz: now
+        here: now
           ? count((key) => {
               const target = resolve(key);
               return "id" in target && written?.links[key] === target.id;

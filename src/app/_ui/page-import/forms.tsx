@@ -328,8 +328,8 @@ export function ExecuteForm({
           <fieldset className="flex flex-col gap-1">
             <legend className="text-sm font-semibold">Überschreiben</legend>
             <p className="text-sm">
-              Überschreiben ersetzt, was in Buketz steht, auch Änderungen von
-              dort. Der bisherige Stand bleibt als Version erhalten.
+              Überschreiben ersetzt, was in Qatlas One steht, auch Änderungen
+              von dort. Der bisherige Stand bleibt als Version erhalten.
             </p>
             <Check
               name="all"

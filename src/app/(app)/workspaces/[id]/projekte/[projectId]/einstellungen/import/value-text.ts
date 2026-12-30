@@ -10,7 +10,7 @@ import { germanReason, PROBLEM_LABELS, PROPERTIES } from "./messages";
 export type Names = {
   /** Catalog entries, people, fields and options by id. */
   names: ReadonlyMap<string, string>;
-  /** Titles of tasks in Buketz that the values refer to, by id. */
+  /** Titles of tasks in Qatlas One that the values refer to, by id. */
   titles: ReadonlyMap<string, string>;
 };
 

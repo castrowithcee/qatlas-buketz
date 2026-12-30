@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
  */
 
 /** Kept until the page was loaded, so that it is never loaded again and again. */
-const KEY = "buketz-own-document";
+const KEY = "qatlas-one-own-document";
 const never = () => () => {};
 /** The document was loaded with the address of such a page. */
 let isOwn = false;

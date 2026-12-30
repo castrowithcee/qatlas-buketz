@@ -670,7 +670,7 @@ export const commentParts = (mentionable: string) => ({
     .string()
     .nullable()
     .meta({
-      description: `Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to buketz:account/<account id> mentions that account, its text is not checked: take the name from GET ${mentionable}.`,
+      description: `Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to qatlas-one:account/<account id> mentions that account, its text is not checked: take the name from GET ${mentionable}.`,
     }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   editedAt: timeOrNull.meta({ description: "Time of the last edit." }),

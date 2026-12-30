@@ -8,7 +8,7 @@ import { requireProject } from "../../project";
 import { deliveryPage } from "./delivery-data";
 import { CreateWebhookForm, WebhookList } from "./forms";
 
-export const metadata: Metadata = { title: "Webhooks – Buketz" };
+export const metadata: Metadata = { title: "Webhooks – Qatlas One" };
 
 export default async function ProjectWebhooksPage({
   params,
@@ -33,8 +33,8 @@ export default async function ProjectWebhooksPage({
     <section className="flex flex-col gap-3">
       <h2 className="sr-only">Webhooks</h2>
       <p className="text-muted text-sm">
-        Buketz meldet gewählte Ereignisse des Projekts signiert an eine Adresse,
-        zum Beispiel an Make oder n8n.
+        Qatlas One meldet gewählte Ereignisse des Projekts signiert an eine
+        Adresse, zum Beispiel an Make oder n8n.
       </p>
       <Disclosure
         chevron={false}

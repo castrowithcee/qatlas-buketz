@@ -7,7 +7,7 @@ import {
   listShownBases,
 } from "./derive";
 
-const instance = new URL("http://buketz.localhost:27000");
+const instance = new URL("http://qatlas-one.localhost:27000");
 const w = "11111111-1111-4111-8111-111111111111";
 const p = "22222222-2222-4222-8222-222222222222";
 const id = (digit: number) =>

@@ -20,7 +20,7 @@ import {
   type TemplateCursor,
 } from "@/lib/templates";
 
-export const metadata: Metadata = { title: "Vorlagen – Buketz" };
+export const metadata: Metadata = { title: "Vorlagen – Qatlas One" };
 
 export default async function WorkspaceTemplatesPage({
   params,

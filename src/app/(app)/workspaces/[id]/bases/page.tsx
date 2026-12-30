@@ -21,7 +21,7 @@ import { currentActor, ownWorkspaces } from "../../../own-workspaces";
 import { BaseList, type ListedBase } from "./base-list";
 import { LiveBases } from "./live-bases";
 
-export const metadata: Metadata = { title: "Bases – Buketz" };
+export const metadata: Metadata = { title: "Bases – Qatlas One" };
 
 const FILTER =
   "border-control aria-[current]:bg-active rounded-control min-h-target inline-flex items-center px-3 text-sm aria-[current]:font-semibold border";

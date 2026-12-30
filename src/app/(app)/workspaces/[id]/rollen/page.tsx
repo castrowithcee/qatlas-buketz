@@ -4,7 +4,7 @@ import { requireRoles } from "./load";
 import { NewRoleButton, RoleList } from "./role-list";
 import { ordered } from "./text";
 
-export const metadata: Metadata = { title: "Rollen – Buketz" };
+export const metadata: Metadata = { title: "Rollen – Qatlas One" };
 
 const SECTIONS = [
   { level: "workspace", title: "Rollen im Workspace" },

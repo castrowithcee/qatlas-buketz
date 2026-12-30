@@ -12,7 +12,7 @@ import { timeZones } from "../workspaces/[id]/projekte/[projectId]/aufgaben/time
 import { NameForm } from "./name-form";
 import { TimeZoneForm } from "./time-zone-form";
 
-export const metadata: Metadata = { title: "Profil – Buketz" };
+export const metadata: Metadata = { title: "Profil – Qatlas One" };
 
 /** Name beside its value from a tablet on. The inputs carry their own labels. */
 function Row({ label, children }: { label: string; children: ReactNode }) {

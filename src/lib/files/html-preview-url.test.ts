@@ -3,7 +3,7 @@ import { isHtmlPreviewHost, readHtmlPreviewUrl } from "./html-preview-url";
 
 const read = (
   preview: string | undefined,
-  own = "https://buketz.example.com",
+  own = "https://qatlas-one.example.com",
 ) =>
   readHtmlPreviewUrl({
     PUBLIC_URL: own,
@@ -18,7 +18,7 @@ describe("the address of the second domain", () => {
 
   it("may be any domain that has nothing in common with that of the app", () => {
     for (const [preview, own, origin = preview] of [
-      ["https://buketz-html.net", undefined],
+      ["https://qatlas-one-html.net", undefined],
       [
         "https://html.other-example.com/",
         undefined,
@@ -31,7 +31,7 @@ describe("the address of the second domain", () => {
       ],
       ["https://bücher.de", undefined, "https://xn--bcher-kva.de"],
       ["https://example.com.net", undefined],
-      ["https://html.net", "http://buketz.example.com"],
+      ["https://html.net", "http://qatlas-one.example.com"],
       // Different sites for a browser, and what the tests of the stack use.
       ["http://localhost:3002", "http://127.0.0.1:3000"],
       ["http://b.localhost", "http://a.localhost"],
@@ -44,17 +44,17 @@ describe("the address of the second domain", () => {
 
   it("is refused where a browser could take both for one site", () => {
     for (const [preview, own] of [
-      ["https://buketz.example.com"],
-      ["https://buketz.example.com:8443"],
-      ["https://BUKETZ.example.com."],
-      ["https://buketz.example.com", "https://buketz.example.com."],
-      ["https://html.buketz.example.com"],
+      ["https://qatlas-one.example.com"],
+      ["https://qatlas-one.example.com:8443"],
+      ["https://QATLAS-ONE.example.com."],
+      ["https://qatlas-one.example.com", "https://qatlas-one.example.com."],
+      ["https://html.qatlas-one.example.com"],
       ["https://example.com"],
       ["https://html.example.com"],
       ["https://a.b.example.com"],
       ["https://html.bücher.de", "https://xn--bcher-kva.de"],
       // Too strict on purpose, without a list of such endings.
-      ["https://html.co.uk", "https://buketz.co.uk"],
+      ["https://html.co.uk", "https://qatlas-one.co.uk"],
       ["https://html.host", "https://host"],
       ["https://host", "https://a.b.host"],
       ["http://127.0.0.1:3002", "http://127.0.0.1:3000"],

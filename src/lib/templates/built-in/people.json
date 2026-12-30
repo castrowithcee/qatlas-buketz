@@ -425,7 +425,7 @@
                 "content": [
                   {
                     "type": "text",
-                    "text": "In Buketz gibt es für Seiten die Vorlage „Einarbeitung“. Sie enthält eine Liste zum Abhaken für eine einzelne Person."
+                    "text": "In Qatlas One gibt es für Seiten die Vorlage „Einarbeitung“. Sie enthält eine Liste zum Abhaken für eine einzelne Person."
                   }
                 ],
                 "attrs": {
@@ -943,7 +943,7 @@
                 "content": [
                   {
                     "type": "text",
-                    "text": "Angaben zur Gesundheit gehören nicht in Buketz, sondern nur zu den Personen, die sie brauchen."
+                    "text": "Angaben zur Gesundheit gehören nicht in Qatlas One, sondern nur zu den Personen, die sie brauchen."
                   }
                 ],
                 "attrs": {

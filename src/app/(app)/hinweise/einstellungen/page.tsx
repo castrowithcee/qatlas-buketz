@@ -15,7 +15,7 @@ import { EventSwitches } from "./event-switches";
 import { PhoneSection } from "./phone-section";
 import { QuietHoursSection } from "./quiet-hours-section";
 
-export const metadata: Metadata = { title: "Hinweise einstellen – Buketz" };
+export const metadata: Metadata = { title: "Hinweise einstellen – Qatlas One" };
 
 const date = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",

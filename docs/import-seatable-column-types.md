@@ -1,14 +1,14 @@
-# SeaTable column types in Buketz
+# SeaTable column types in Qatlas One
 
 How each SeaTable column, its values, persons and files are written into the file. Read [Build the file](import-seatable.md#3-build-the-file)
-in [Moving a SeaTable base to Buketz](import-seatable.md) first.
+in [Moving a SeaTable base to Qatlas One](import-seatable.md) first.
 
 **"As text"** below means: a string, number or boolean written as it is; of a list every item as text, joined with
 `, `; of an object its `display_value`, else its `name`, else its compact JSON.
 
 ## Column types
 
-Where Buketz has no such type, `type` is the SeaTable type: the import keeps the values as text and names the type
+Where Qatlas One has no such type, `type` is the SeaTable type: the import keeps the values as text and names the type
 in the description of the field.
 
 | SeaTable `type`                       | `type`                          | Value and further properties                                                                                                                                         |
@@ -44,7 +44,7 @@ If a value does not have the shape described here, do not guess: write it as tex
 carried over.
 
 **Percent values.** SeaTable documents for its function `text()` that a percentage keeps the absolute value: `0.5`
-is 50 %. Buketz stores the number it shows, so write `value * 100`, rounded to 10 decimals. The documentation does
+is 50 %. Qatlas One stores the number it shows, so write `value * 100`, rounded to 10 decimals. The documentation does
 not say this for the API value of a cell: ask the user what one cell shows. If it shows the number that the API
 returns, do not multiply.
 
@@ -64,7 +64,7 @@ below 255 `blue`, below 290 `purple`, else `pink`.
 
 A `collaborator` cell is a list. If no row of the column has more than one person, the field is `person` and the
 value the person id. Otherwise the whole column is `collaborator` and the value the names joined with `, `, because
-a person field of Buketz takes one.
+a person field of Qatlas One takes one.
 
 `persons` = `{ "id": email, "name": name }` for every id that a `person` value, `createdBy` or `updatedBy` names,
 sorted by id. Where a name is needed and `user_list` does not hold the id, the name is the id.
@@ -75,7 +75,7 @@ Every item of a `file` or `image` cell is one entry of `files`, in the order of 
 `{ "id": "{row _id}.{column key}.{index from 0}", "name", "size", "address" }`. An item is an object (`name`,
 `size`, `url`) or a URL string; its name is then the last part of the path, percent-decoded. `address` is the URL
 resolved against `https://{server}`; leave it out when that is no `http(s)` address, and `size` when there is none.
-A file of JSON alone brings no contents: Buketz keeps the name and the address as text, and the address needs a
+A file of JSON alone brings no contents: Qatlas One keeps the name and the address as text, and the address needs a
 SeaTable login.
 
 **With the contents.** When the user wants them and you can download them, upload a ZIP instead of the JSON file,
@@ -120,5 +120,5 @@ only for creating a column. So look at `data` of the answer: when the properties
 derive them from others. Every other case is `type` = `link-formula`, `sourceType` =
 `link-formula ({data.formula})`, and the value as text. Report each. A list of 50 values may be cut: report it.
 
-The value of a `lookup` field is the value of the cell, a list as a list of its items as text. Buketz computes the
+The value of a `lookup` field is the value of the cell, a list as a list of its items as text. Qatlas One computes the
 lookup itself and keeps the values only if it cannot (notice `lookup_as_text`).

@@ -179,7 +179,7 @@ INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${field}', '${workspace}', '${base}', '${table}', 'Name', 'text', 1);`;
   const inside = names.filter((n) => n !== "outsider" && n !== "stranger");
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-kommentare-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-kommentare-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Kommentare 1 ${run}'), ('${ws.other}', 'Kommentare 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${inside.map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},

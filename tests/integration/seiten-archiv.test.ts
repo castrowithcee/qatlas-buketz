@@ -111,7 +111,7 @@ beforeAll(async () => {
   const at = (place: string, n: Name, key: string) =>
     `('${place}', '${ws.own}', 'teamspace', '${ids[n]}', ${role("project", key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-archiv-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-archiv-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${tokens[n].id}', '${ids[n]}', 'Agent ${n}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES

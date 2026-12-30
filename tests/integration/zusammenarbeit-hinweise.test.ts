@@ -118,7 +118,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-hinweise-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-hinweise-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Hin 1 ${run}'), ('${ws.other}', 'Hin 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${inside.map((n) => `('${ws.own}', '${ids[n]}', ${role(n === "owner" ? "owner" : "member")})`).join(",")},
@@ -204,7 +204,7 @@ it("reaches whoever sees the task, on any way, and nobody else", async () => {
   // Also the account of the agent itself.
   await write(
     task,
-    `${names.map(mention).join(" ")} [@x](buketz:account/${randomUUID()})`,
+    `${names.map(mention).join(" ")} [@x](qatlas-one:account/${randomUUID()})`,
   );
   expect(notified(task)).toEqual(["author", "grouped", "owner", "reader"]);
   const code = await create();

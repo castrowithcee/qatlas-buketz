@@ -162,7 +162,7 @@ for (const width of [375, 1280]) {
 const keptInputs = (page: Page) =>
   page.evaluate(() =>
     Object.entries(sessionStorage).filter(([key]) =>
-      key.startsWith("buketz.unsent"),
+      key.startsWith("qatlas-one.unsent"),
     ),
   );
 

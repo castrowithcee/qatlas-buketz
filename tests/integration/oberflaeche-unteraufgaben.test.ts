@@ -70,13 +70,13 @@ beforeAll(() => {
   ]).trim();
   const value = randomBytes(24).toString("hex");
   const signature = createHmac("sha256", secret).update(value).digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
   const role = (key: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${editor}', 'Konto ${run}', 'unt-${run}@buketz.test', true);
+  ('${editor}', 'Konto ${run}', 'unt-${run}@qatlas-one.test', true);
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${editor}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'Unt ${run}');

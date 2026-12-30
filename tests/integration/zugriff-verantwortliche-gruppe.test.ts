@@ -124,7 +124,7 @@ beforeAll(() => {
   const workspaceRole = (n: Name) =>
     n === "owner" || n === "admin" || n === "guest" ? n : "member";
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-verantwortlich-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-verantwortlich-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES ('${token}', '${ids.maker}', 'x', 'verantwortlich-${run}', 'x');

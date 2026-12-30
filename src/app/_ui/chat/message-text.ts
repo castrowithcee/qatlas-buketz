@@ -1,9 +1,9 @@
 import type { ChatLinkKind } from "@/lib/chat/rules";
 import { parseChatAddress } from "@/lib/links/address";
 import {
-  AGENT_MENTION_PREFIX,
+  AGENT_MENTION_PREFIXES,
   agentMentionMarkdown,
-  MENTION_PREFIX,
+  MENTION_PREFIXES,
   mentionMarkdown,
 } from "@/lib/notifications/rules";
 import type { Person } from "../editor/mention-field";
@@ -30,13 +30,13 @@ export type WrittenText = {
   links?: LinkPlace[];
 };
 
-const mentions = (prefix: string) =>
+const mentions = (prefixes: string[]) =>
   new RegExp(
-    `\\[@((?:\\\\.|[^\\\\[\\]])*)\\]\\(${prefix}([0-9a-f-]{36})\\)`,
+    `\\[@((?:\\\\.|[^\\\\[\\]])*)\\]\\((?:${prefixes.join("|")})([0-9a-f-]{36})\\)`,
     "gi",
   );
-const MENTION = mentions(MENTION_PREFIX);
-const AGENT_MENTION = mentions(AGENT_MENTION_PREFIX);
+const MENTION = mentions(MENTION_PREFIXES);
+const AGENT_MENTION = mentions(AGENT_MENTION_PREFIXES);
 
 const unescaped = (label: string) => label.replace(/\\(.)/g, "$1");
 

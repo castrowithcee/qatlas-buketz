@@ -171,7 +171,7 @@ beforeAll(() => {
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-threads-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-threads-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Threads 1 ${run}'), ('${ws.other}', 'Threads 2 ${run}');

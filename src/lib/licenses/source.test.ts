@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sourceLinks } from "./source";
 
-const REPO = "https://github.com/castrowithcee/qatlas-buketz";
+const REPO = "https://github.com/castrowithcee/qatlas-one";
 
 describe("sourceLinks", () => {
   it("leads to the repository for an unversioned build", () => {

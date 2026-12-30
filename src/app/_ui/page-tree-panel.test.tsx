@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  document.cookie = "buketz-page-tree-closed=; Path=/; Max-Age=0";
+  document.cookie = "qatlas-one-page-tree-closed=; Path=/; Max-Age=0";
 });
 
 const settle = () => act(() => new Promise((done) => setTimeout(done, 0)));
@@ -63,9 +63,9 @@ describe("PageTreePanel", () => {
     fireEvent.click(button);
     expect(column()).toBeNull();
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(document.cookie).toContain("buketz-page-tree-closed=1");
+    expect(document.cookie).toContain("qatlas-one-page-tree-closed=1");
     fireEvent.click(button);
-    expect(document.cookie).toContain("buketz-page-tree-closed=0");
+    expect(document.cookie).toContain("qatlas-one-page-tree-closed=0");
   });
 
   it("stays away from the list of all pages", () => {

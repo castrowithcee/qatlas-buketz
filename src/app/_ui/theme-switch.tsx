@@ -6,8 +6,8 @@ import { Segmented } from "./choice";
 import { THEME_COOKIE, themeColor, themeOf, type Theme } from "./theme";
 
 /** Tells the other tabs that the cookie changed. */
-export const THEME_CHANNEL = "buketz-theme";
-const APPLIED = "buketz:theme";
+export const THEME_CHANNEL = "qatlas-one-theme";
+const APPLIED = "qatlas-one:theme";
 
 function apply(theme: Theme) {
   const root = document.documentElement;

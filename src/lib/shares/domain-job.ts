@@ -61,8 +61,8 @@ export function domainMail(told: Told, ended: boolean, publicUrl: URL): Mail {
   return {
     to: told.email,
     subject: ended
-      ? `Buketz: ${told.hostname} wird nicht mehr ausgeliefert`
-      : `Buketz: DNS-Nachweis für ${told.hostname} fehlt`,
+      ? `Qatlas One: ${told.hostname} wird nicht mehr ausgeliefert`
+      : `Qatlas One: DNS-Nachweis für ${told.hostname} fehlt`,
     text: [
       ended
         ? `Der DNS-Nachweis für ${told.hostname} hat sieben Tage lang gefehlt. Der Teamspace „${told.teamspace}“ ist unter dieser Domain nicht mehr erreichbar. Sobald der Eintrag wieder da ist, wird die Domain erneut bestätigt.`

@@ -146,8 +146,8 @@ beforeAll(() => {
   setUp();
   admin(`BEGIN;
 INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${owner}', 'owner', 'owner-aufraeumen-${run}@buketz.test', true),
-  ('${loner}', 'loner', 'loner-aufraeumen-${run}@buketz.test', true);
+  ('${owner}', 'owner', 'owner-aufraeumen-${run}@qatlas-one.test', true),
+  ('${loner}', 'loner', 'loner-aufraeumen-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   (${W}, '${owner}', ${role("owner")}), (${W}, '${loner}', ${role("member")});
 INSERT INTO app.personal (id, workspace_id, owner_id) VALUES
@@ -401,7 +401,7 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     "pending",
     (id) => `WITH started AS (
         INSERT INTO app.base_import (workspace_id, base_id, created_by, source, format, status)
-          VALUES (${W}, '${base}', '${ids.manager}', '${id}', 'buketz-base', 'executing') RETURNING id)
+          VALUES (${W}, '${base}', '${ids.manager}', '${id}', 'qatlas-one-base', 'executing') RETURNING id)
       INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data)
         SELECT id, ${W}, 1, 't', 'e', 'x', '{}' FROM started;
       INSERT INTO app.base_import_origin (workspace_id, base_id, source, kind, origin_id, file_id) VALUES (${W}, '${base}', '${id}', 'file', 'f', '${id}');`,

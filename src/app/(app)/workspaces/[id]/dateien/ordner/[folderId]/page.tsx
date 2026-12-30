@@ -5,7 +5,7 @@ import { FolderPage } from "@/app/_ui/files/views";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor } from "../../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Ordner – Buketz" };
+export const metadata: Metadata = { title: "Ordner – Qatlas One" };
 
 export default async function FolderInWorkspacePage({
   params,

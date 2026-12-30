@@ -17,7 +17,7 @@ import { CLIENT_TABLES, KEY_TABLE } from "./schema";
 import { liveConnection } from "./live";
 
 /**
- * Buketz as the server where assistants sign in (OAuth 2.1), made of the plugins of Better Auth. Its part is the
+ * Qatlas One as the server where assistants sign in (OAuth 2.1), made of the plugins of Better Auth. Its part is the
  * protocol: documents and keys of the assistants, codes, and access that is renewed. What a connection is and may do is
  * a token of the person, see index.ts, and every access names the one connection it is for.
  */

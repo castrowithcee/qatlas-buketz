@@ -615,7 +615,7 @@ describe("a person and its agent", () => {
     const asked = await written(
       it.actor,
       channel,
-      `[@Du](buketz:account/${ids.member}) bitte`,
+      `[@Du](qatlas-one:account/${ids.member}) bitte`,
     );
     expect(asked.mentions).toEqual([{ id: ids.member, name: "Konto member" }]);
     expect(

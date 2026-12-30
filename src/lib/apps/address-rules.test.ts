@@ -19,7 +19,7 @@ it("takes small letters, digits and single hyphens", () => {
   }
 });
 
-it("refuses everything else, what could be an id and words of Buketz", () => {
+it("refuses everything else, what could be an id and words of Qatlas One", () => {
   for (const chosen of [
     "",
     "a",

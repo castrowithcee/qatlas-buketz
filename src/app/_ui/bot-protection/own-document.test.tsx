@@ -49,7 +49,7 @@ it("loads a page once that a link has led to", async () => {
 });
 
 it("never loads it again and again", () => {
-  sessionStorage.setItem("buketz-own-document", "/schutz");
+  sessionStorage.setItem("qatlas-one-own-document", "/schutz");
   render(<Page />);
   expect(screen.getByText("ready")).toBeTruthy();
   expect(reload).not.toHaveBeenCalled();

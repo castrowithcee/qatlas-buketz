@@ -5,7 +5,7 @@ import { baseTablePath } from "@/lib/auth/routes";
 import { requireBase } from "../base";
 import { CreateTableForm } from "../table-forms";
 
-export const metadata: Metadata = { title: "Tabellen – Buketz" };
+export const metadata: Metadata = { title: "Tabellen – Qatlas One" };
 
 /** The empty state of a base without tables. */
 export default async function BaseTablesPage({

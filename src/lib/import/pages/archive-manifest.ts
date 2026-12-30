@@ -3,6 +3,7 @@
  * src/lib/export/page-format.ts.
  */
 
+import { withCurrentName } from "@/lib/former-name";
 import {
   PAGE_ARCHIVE_FORMAT,
   PAGE_ARCHIVE_FORMAT_VERSION,
@@ -37,6 +38,7 @@ export function readManifest(content: Uint8Array): ManifestResult {
   } catch {
     return { status: "foreign" };
   }
+  if (isObject(input)) input = withCurrentName(input);
   if (!isObject(input) || input.format !== PAGE_ARCHIVE_FORMAT) {
     return { status: "foreign" };
   }

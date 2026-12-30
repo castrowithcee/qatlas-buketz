@@ -25,7 +25,7 @@ import { ChatRetentionSetting } from "./chat-retention";
 import { DeleteWorkspaceSetting } from "./delete-workspace";
 import { RenameForm } from "./rename-form";
 
-export const metadata: Metadata = { title: "Allgemein – Buketz" };
+export const metadata: Metadata = { title: "Allgemein – Qatlas One" };
 
 const PRESETS = [30, 90, 180, 365];
 const HISTORY_PRESETS = [30, 90, 365, 730];

@@ -4,7 +4,7 @@ import {
   type Priority,
   type TaskDate,
 } from "@/lib/tasks/rules";
-import { BUKETZ_CSV_MARKER, splitList } from "./buketz-csv";
+import { isOwnCsvMarker, splitList } from "./own-csv";
 import { CsvError, openCsv, type CsvDelimiter } from "./csv";
 import {
   IMPORT_FORMAT_VERSION,
@@ -113,10 +113,9 @@ export function analyzeCsv(text: string, delimiter?: CsvDelimiter) {
   const file = openCsv(text, delimiter);
   const taken = new Set<CsvAttribute>();
   const columns = file.header.map((name, index) => {
-    const attribute =
-      name === BUKETZ_CSV_MARKER
-        ? "originId"
-        : suggestions.get(folded(name).replace(/[\s_-]/g, ""));
+    const attribute = isOwnCsvMarker(name)
+      ? "originId"
+      : suggestions.get(folded(name).replace(/[\s_-]/g, ""));
     const suggestion = attribute && !taken.has(attribute) ? attribute : null;
     if (suggestion) taken.add(suggestion);
     return {
@@ -168,8 +167,8 @@ const TIME = String.raw`(?:[T ]([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?
 /** More than any date with time and time zone needs. */
 const DATE_MAX_LENGTH = 200;
 
-/** buketz: the file is an export of Buketz, which writes lists, numbers and times in its own way. */
-function converters(options: CsvOptions, buketz: boolean) {
+/** isOwn: the file is an export of Qatlas One, which writes lists, numbers and times in its own way. */
+function converters(options: CsvOptions, isOwn: boolean) {
   const booleans = new Map<string, boolean>();
   for (const [value, names] of BOOLEANS) {
     for (const name of names.split(" ")) booleans.set(name, value);
@@ -199,7 +198,7 @@ function converters(options: CsvOptions, buketz: boolean) {
       `Not a date in the format ${options.dateFormat}.`,
     );
     if (text.length > DATE_MAX_LENGTH) throw invalid;
-    const zoned = buketz && /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z) (\S+)$/.exec(text);
+    const zoned = isOwn && /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z) (\S+)$/.exec(text);
     if (zoned) return { at: zoned[1]!, timeZone: zoned[2]! };
     const match = dated.exec(text);
     if (!match) throw invalid;
@@ -234,7 +233,7 @@ function converters(options: CsvOptions, buketz: boolean) {
     return value;
   };
   const list = (text: string) =>
-    (buketz ? splitList(text) : text.split(options.listSeparator))
+    (isOwn ? splitList(text) : text.split(options.listSeparator))
       .map((entry) => entry.trim())
       .filter((entry) => entry !== "");
 
@@ -279,7 +278,7 @@ function converters(options: CsvOptions, buketz: boolean) {
         return boolean(text);
       case "number": {
         const value = Number(text.replace(",", "."));
-        if (!(buketz || isNumber(text)) || !Number.isFinite(value)) {
+        if (!(isOwn || isNumber(text)) || !Number.isFinite(value)) {
           throw new Unusable(
             `Not a number with '${options.decimalSeparator}' before the decimals and no grouping.`,
           );
@@ -357,9 +356,9 @@ export function convertCsv(
   options: CsvOptions,
   newId: () => string,
 ): { file: TaskImportFile; csv: CsvImport } {
-  const { header, rows, buketz } = openCsv(text, options.delimiter);
+  const { header, rows, isOwn } = openCsv(text, options.delimiter);
   const { chosen, mapped, hasOriginId } = chosenColumns(options, header);
-  const convert = converters(options, buketz);
+  const convert = converters(options, isOwn);
   const idPrefix = hasOriginId ? "" : newId();
   const tasks: { line: number; task: Record<string, unknown> }[] = [];
   const skipped: SkippedRow[] = [];

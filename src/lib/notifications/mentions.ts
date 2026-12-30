@@ -6,8 +6,8 @@ import { BY_NAME, findPeople } from "@/lib/people";
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import {
-  AGENT_MENTION_PREFIX,
-  MENTION_PREFIX,
+  AGENT_MENTION_PREFIXES,
+  MENTION_PREFIXES,
   mentionedAccount,
   mentionedAccountId,
   mentionedAgent,
@@ -63,11 +63,11 @@ function find(
  * fast has no mentions.
  */
 export const findMentions = (markdown: string): string[] =>
-  find(markdown, [MENTION_PREFIX, ":mention"], mentionedBy);
+  find(markdown, [...MENTION_PREFIXES, ":mention"], mentionedBy);
 
 /** The agents that a message of the chat names in the same way. */
 export const findAgentMentions = (markdown: string): string[] =>
-  find(markdown, [AGENT_MENTION_PREFIX], (node) =>
+  find(markdown, AGENT_MENTION_PREFIXES, (node) =>
     node.type === "link" ? mentionedAgent(node.url) : null,
   );
 

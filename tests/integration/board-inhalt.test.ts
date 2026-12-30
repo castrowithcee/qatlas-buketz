@@ -154,7 +154,7 @@ beforeAll(async () => {
       .update(token)
       .digest("base64");
     cookies[who] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     admin(
       `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
          VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[who]}');`,

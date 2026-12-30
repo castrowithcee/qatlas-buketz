@@ -6,7 +6,7 @@ import { hasProjectPermission } from "@/lib/permissions";
 import { requireProject } from "../../project";
 import { TRASH_KINDS } from "./kinds";
 
-export const metadata: Metadata = { title: "Papierkorb – Buketz" };
+export const metadata: Metadata = { title: "Papierkorb – Qatlas One" };
 
 export default async function ProjectTrashPage({
   params,

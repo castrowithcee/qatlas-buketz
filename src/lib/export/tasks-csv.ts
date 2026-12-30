@@ -1,9 +1,9 @@
 import type { FieldType, FieldValue } from "../fields/value";
-import { BUKETZ_CSV_MARKER, joinList, protectCell } from "../import/buketz-csv";
+import { OWN_CSV_MARKER, joinList, protectCell } from "../import/own-csv";
 import type { CsvDelimiter } from "../import/csv";
 import type { TaskDate } from "../tasks/rules";
 
-/** The CSV of the tasks of a project, as the import of Buketz reads it. Without database access. */
+/** The CSV of the tasks of a project, as the import of Qatlas One reads it. Without database access. */
 
 export type ExportedTask = {
   id: string;
@@ -64,7 +64,7 @@ export const csvLine = (cells: string[], delimiter: CsvDelimiter) =>
 /** With a byte order mark, without which Excel does not read UTF-8. */
 export const csvHeader = (fields: ExportedField[], delimiter: CsvDelimiter) =>
   `\ufeff${csvLine(
-    [BUKETZ_CSV_MARKER, ...BEFORE, ...fields.map(({ name }) => name), ...AFTER],
+    [OWN_CSV_MARKER, ...BEFORE, ...fields.map(({ name }) => name), ...AFTER],
     delimiter,
   )}`;
 

@@ -197,7 +197,7 @@ export async function setUp(): Promise<void> {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   const inWorkspace: [string, Name, string][] = [
     [ws.own, "owner", "owner"],
@@ -209,7 +209,7 @@ export async function setUp(): Promise<void> {
     [ws.other, "outsider", "owner"],
   ];
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-orte-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-orte-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES

@@ -28,7 +28,7 @@ import {
 } from "../../../own-workspaces";
 import { TeamspaceTable } from "./teamspace-table";
 
-export const metadata: Metadata = { title: "Wissen – Buketz" };
+export const metadata: Metadata = { title: "Wissen – Qatlas One" };
 
 const SHARED_SHOWN = 5;
 

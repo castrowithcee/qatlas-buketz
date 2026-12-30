@@ -4,7 +4,7 @@ import { InstructionsField } from "@/app/_ui/instructions/field";
 import { loadInstructions } from "@/app/_ui/instructions/load";
 import { requireProject } from "../../project";
 
-export const metadata: Metadata = { title: "Anweisungen – Buketz" };
+export const metadata: Metadata = { title: "Anweisungen – Qatlas One" };
 
 export default async function ProjectInstructionsPage({
   params,

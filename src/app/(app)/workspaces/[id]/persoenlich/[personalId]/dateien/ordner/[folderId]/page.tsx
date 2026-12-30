@@ -3,7 +3,7 @@ import { toSearchParams } from "@/app/_ui/display-options";
 import { FolderPage } from "@/app/_ui/files/views";
 import { requirePersonal } from "../../../personal";
 
-export const metadata: Metadata = { title: "Ordner – Buketz" };
+export const metadata: Metadata = { title: "Ordner – Qatlas One" };
 
 export default async function FolderInPersonalPage({
   params,

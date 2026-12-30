@@ -26,7 +26,7 @@ vi.mock("@/lib/bot-protection/widget", async (original) => ({
 }));
 vi.mock("./own-document", () => ({ useOwnDocument: vi.fn() }));
 
-const HOST = "buketz.example";
+const HOST = "qatlas-one.example";
 const KEPT = { siteKey: "0x4AAA", isTest: false };
 const save = vi.fn<ComponentProps<typeof TurnstileKeys>["save"]>();
 const remove = vi.fn<ComponentProps<typeof TurnstileKeys>["remove"]>();
@@ -38,7 +38,7 @@ const keysOf = (
     info={{ keys, hostname: HOST, action: "act" }}
     {...{ version, save, remove }}
     reach="Er gilt für alle Apps."
-    loss="Ab sofort schützt Buketz selbst."
+    loss="Ab sofort schützt Qatlas One selbst."
   />
 );
 const site = () => screen.getByLabelText<HTMLInputElement>("Websiteschlüssel");
@@ -148,7 +148,7 @@ it("asks before it removes them", async () => {
   const asked = within(
     screen.getByRole("dialog", { name: "Schlüssel entfernen?" }),
   );
-  expect(asked.getByText(/Ab sofort schützt Buketz selbst/)).toBeTruthy();
+  expect(asked.getByText(/Ab sofort schützt Qatlas One selbst/)).toBeTruthy();
   expect(remove).not.toHaveBeenCalled();
   await act(async () =>
     fireEvent.click(asked.getByRole("button", { name: "Entfernen" })),

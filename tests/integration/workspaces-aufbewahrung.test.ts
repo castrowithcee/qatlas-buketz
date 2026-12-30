@@ -123,7 +123,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-aufbewahrung-${run}@buketz.test', true, ${confirmed.includes(n)})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-aufbewahrung-${run}@qatlas-one.test', true, ${confirmed.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${confirmed.map((n) => `('s', 'b', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}'), ('${ids.instanceNoTotp}');

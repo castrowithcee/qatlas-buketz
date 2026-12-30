@@ -21,7 +21,7 @@ import {
   type TargetField,
 } from "./mapping";
 
-const instance = new URL("https://buketz.test");
+const instance = new URL("https://qatlas-one.test");
 
 const files = [
   { id: "d1", name: "Bild.jpg", address: "https://quelle.test/1" },

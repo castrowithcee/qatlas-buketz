@@ -1,7 +1,7 @@
 import { SERVICE_LABELS } from "../../src/lib/instance-overview/reasons";
 import { expect, goTo, hydrated, sql, test } from "./fixtures";
 
-const external = "Diese Instanz wird außerhalb von Buketz gesichert";
+const external = "Diese Instanz wird außerhalb von Qatlas One gesichert";
 const forget = `DELETE FROM app.instance_setting WHERE key = 'backup.external';`;
 
 test("shows an instance admin the state of the instance", async ({
@@ -48,7 +48,7 @@ ${forget}`);
 
     await page.goto("/admin/einstellungen");
     const box = page.getByRole("switch", {
-      name: "Sicherung außerhalb von Buketz",
+      name: "Sicherung außerhalb von Qatlas One",
     });
     await hydrated(box);
     await box.click();

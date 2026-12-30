@@ -47,7 +47,7 @@ it("gives every workspace its general channel with everybody but the guests", ()
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
   const [owner, member, guest, client, keeper] = accounts.map(({ id }) => id);
   asSuperuser(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${accounts.map(({ name, id }) => `('${id}', '${name}', '${id}@buketz.test', true)`).join(",")};
+  ${accounts.map(({ name, id }) => `('${id}', '${name}', '${id}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${used}', 'Benutzt'), ('${deleted}', 'Gelöscht'), ('${empty}', 'Leer');
 INSERT INTO app.role (id, workspace_id, key, name, level) VALUES
   ('${without}', '${used}', 'custom_1', 'Kunde', 'workspace'), ('${withOne}', '${used}', 'custom_2', 'Konten', 'workspace');

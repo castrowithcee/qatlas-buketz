@@ -4,7 +4,7 @@ import { decodeCursor } from "@/lib/api/query";
 import { SEAL_BYTES, sealer } from "@/lib/api/seal";
 
 /** Sealed: the numbers of the sequence would tell how much happened that the reader does not see, such as in a personal area. */
-const { seal, unseal } = sealer("buketz change cursor");
+const { seal, unseal } = sealer("qatlas-one change cursor");
 const ID_LENGTH = 36;
 /** Of every number alike, as the length of a cursor can be seen. */
 const SEQ_LENGTH = String(Number.MAX_SAFE_INTEGER).length;

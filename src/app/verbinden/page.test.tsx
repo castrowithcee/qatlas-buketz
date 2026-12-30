@@ -14,7 +14,7 @@ import { targetOf } from "./words";
 
 const query = vi.hoisted(() => ({ text: "" }));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-buketz-query": query.text }),
+  headers: async () => new Headers({ "x-qatlas-one-query": query.text }),
   cookies: async () => ({ get: () => ({ value: "w2" }) }),
 }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -77,7 +77,7 @@ it("asks with the last workspace and nothing further ticked, and goes to the ass
   });
   await show();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-    "Claude möchte mit Buketz arbeiten",
+    "Claude möchte mit Qatlas One arbeiten",
   );
   expect(document.body.textContent).toContain(
     "einem Programm auf diesem Gerät (localhost:4000)",
@@ -158,7 +158,7 @@ it("shows a text of its own for an error, and nothing that came with it", async 
   query.text =
     "error=unknown_assistant&error_description=Ruf+an&state=fremd&sig=y";
   await show();
-  expect(document.body.textContent).toContain("kennt Buketz nicht");
+  expect(document.body.textContent).toContain("kennt Qatlas One nicht");
   expect(document.body.textContent).not.toMatch(/Ruf|fremd|Anna/);
 });
 

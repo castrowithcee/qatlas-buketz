@@ -19,7 +19,7 @@ import { KIND_ICONS } from "../../zugriffe/view";
 import { AssistantSettingsSection } from "../assistenten/section";
 import { NewWorkspaceAgentButton, WorkspaceAgentList } from "./agent-list";
 
-export const metadata: Metadata = { title: "Agents – Buketz" };
+export const metadata: Metadata = { title: "Agents – Qatlas One" };
 
 export default async function WorkspaceAgentsPage({
   params,

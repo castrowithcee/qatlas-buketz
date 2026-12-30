@@ -5,7 +5,7 @@ import { listTargets } from "@/lib/pages/collab/targets";
 import { descriptionHere, filesInDescription } from "./descriptions";
 
 const id = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
-const instance = new URL("https://buketz.test");
+const instance = new URL("https://qatlas-one.test");
 const [F1, HERE, X] = [id(1), id(9), id(7)];
 const files = new Map([
   [F1, { fileId: HERE }],
@@ -50,15 +50,18 @@ describe("a description of the source", () => {
   });
 
   it.each([
-    [`[Dort](https://buketz.test${project})`, "Dort"],
+    [`[Dort](https://qatlas-one.test${project})`, "Dort"],
     [
-      `https://buketz.test${project} ok`,
-      `\`https://buketz.test${project}\` ok`,
+      `https://qatlas-one.test${project} ok`,
+      `\`https://qatlas-one.test${project}\` ok`,
     ],
-    [`<https://buketz.test${project}>`, `\`https://buketz.test${project}\``],
     [
-      `[https://buketz.test${project}](https://buketz.test${project})`,
-      `\`https://buketz.test${project}\``,
+      `<https://qatlas-one.test${project}>`,
+      `\`https://qatlas-one.test${project}\``,
+    ],
+    [
+      `[https://qatlas-one.test${project}](https://qatlas-one.test${project})`,
+      `\`https://qatlas-one.test${project}\``,
     ],
   ])("leads to nothing here by its full address: %s", (text, expected) => {
     expect(named(text)).not.toEqual([]);
@@ -129,7 +132,7 @@ describe("a description of the source", () => {
       `:ref[a]{file="${F1}"} `,
       `[a](&#47;api/v1/files/${F1}/content) `,
       `[a]: ${content(F1)}\n`,
-      `https://buketz.test${project} `,
+      `https://qatlas-one.test${project} `,
     ]) {
       const text = `${X} x](y) ${part.repeat(100_000 / part.length)}`;
       const start = performance.now();

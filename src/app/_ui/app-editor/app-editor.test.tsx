@@ -727,7 +727,7 @@ describe("the sign-in", () => {
     await open(free(note("a", 0)));
     fireEvent.click(screen.getByRole("link", { name: "Anmeldeseite" }));
     expect(window.location.pathname).toMatch(/\/bearbeiten\/anmeldung$/);
-    expect(preview().textContent).toMatch(/^Lager.*Anmeldung über Buketz$/);
+    expect(preview().textContent).toMatch(/^Lager.*Anmeldung über Qatlas One$/);
     // Nothing of a page can be added here.
     expect(screen.queryByRole("button", { name: /^Text/ })).toBeNull();
     fireEvent.click(button("Links"));

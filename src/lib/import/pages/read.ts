@@ -25,7 +25,7 @@ import {
 
 /**
  * Reads what was uploaded: the tree of pages, the files beside them, and what every page would hold
- * and lack. The result does not depend on the mapping or on what is in Buketz.
+ * and lack. The result does not depend on the mapping or on what is in Qatlas One.
  */
 
 /** Of Markdown per conversion, which has a time limit. */
@@ -41,7 +41,7 @@ export type Item = {
   contentPath: string | null;
   sha256: string | null;
   title: string;
-  /** Only of a page in an archive that Buketz exported. */
+  /** Only of a page in an archive that Qatlas One exported. */
   symbol?: ArchivedSymbol | null;
   /** Likewise. */
   fields?: SourceField[];

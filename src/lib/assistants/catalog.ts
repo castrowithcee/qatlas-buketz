@@ -40,10 +40,11 @@ export const PROVIDERS: readonly Provider[] = [
         text: "Claude öffnet sich, Name und Adresse sind schon ausgefüllt. Bestätige dort mit „Hinzufügen“.",
       },
       {
-        text: "Klicke in Claude auf „Verbinden“. Buketz fragt dich, worauf Claude zugreifen darf.",
+        text: "Klicke in Claude auf „Verbinden“. Qatlas One fragt dich, worauf Claude zugreifen darf.",
       },
     ],
-    command: (address) => `claude mcp add --transport http buketz ${address}`,
+    command: (address) =>
+      `claude mcp add --transport http qatlas-one ${address}`,
     clients: [
       {
         name: "Claude",
@@ -66,10 +67,10 @@ export const PROVIDERS: readonly Provider[] = [
         text: "Öffne in ChatGPT im Browser „Plugins“, dann das Plus und „Add custom MCP server“.",
       },
       {
-        text: "Trage „Buketz“ als Name und diese Adresse ein, bestätige den Hinweis und wähle „Create as a plugin“.",
+        text: "Trage „Qatlas One“ als Name und diese Adresse ein, bestätige den Hinweis und wähle „Create as a plugin“.",
         address: true,
       },
-      { text: "Buketz fragt dich danach, worauf ChatGPT zugreifen darf." },
+      { text: "Qatlas One fragt dich danach, worauf ChatGPT zugreifen darf." },
     ],
     note: "Ob das geht, hängt von deinem Tarif und deinen Rechten bei ChatGPT ab.",
     clients: [
@@ -115,6 +116,6 @@ export function connectLink(
 ): string {
   const { url, connector } = provider;
   if (!connector) return url;
-  const query = `modal=add-custom-connector&connectorName=Buketz&connectorUrl=${encodeURIComponent(address)}`;
+  const query = `modal=add-custom-connector&connectorName=Qatlas One&connectorUrl=${encodeURIComponent(address)}`;
   return `${new URL(asOwner ? connector.ownerPath : connector.path, url)}?${query}`;
 }

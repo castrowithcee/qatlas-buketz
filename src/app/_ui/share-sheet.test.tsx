@@ -24,7 +24,7 @@ import { selectOf } from "@/app/_ui/select-test";
 // Has its own test.
 vi.mock("./public-share-section", () => ({ PublicShareSection: () => null }));
 
-const address = (name: string) => `${name}@buketz.test`;
+const address = (name: string) => `${name}@qatlas-one.test`;
 
 vi.mock("./share-actions", () => ({
   changeShareAction: vi.fn(),

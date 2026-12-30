@@ -5,7 +5,7 @@ import expected from "../data/uebernahme-github/expected-import.json";
 import { baseUrl, psql, psqlSession, waitFor } from "./stack";
 
 // The example of docs/import-github.md, imported twice with the worker of the stack. Everything in
-// Buketz is named like in the source, so the mapping needs no decision.
+// Qatlas One is named like in the source, so the mapping needs no decision.
 const run = randomBytes(4).toString("hex");
 const ids = {
   editor: randomUUID(),
@@ -84,7 +84,7 @@ async function importExample() {
   return { previewed, executed: await reach(created.id, "executed") };
 }
 
-const both = (count: number) => ({ source: count, buketz: count });
+const both = (count: number) => ({ source: count, here: count });
 const reconciled = {
   tasks: { ...both(8), different: 0, missing: 0, trashed: 0 },
   subtasks: both(2),
@@ -126,7 +126,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${people.map(([id, name]) => `('${id}', '${name}', '${name}-${run}@buketz.test', true)`).join(",")};
+  ${people.map(([id, name]) => `('${id}', '${name}', '${name}-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ids.workspace}', 'GitHub ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${people.map(([id]) => `('${ids.workspace}', '${id}', ${role("member")})`).join(",")};

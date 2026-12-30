@@ -5,7 +5,7 @@ import { sameValue, type FieldValues } from "@/lib/fields/values";
 import { byName } from "../mapping";
 
 /**
- * What the values of custom fields in an archive of pages are in Buketz. Like a label, a field goes to the one of the
+ * What the values of custom fields in an archive of pages are in Qatlas One. Like a label, a field goes to the one of the
  * same name, which also has to be of the same type, and an option to the one of its name. Nothing is created for one
  * that has no counterpart. Without database access.
  */

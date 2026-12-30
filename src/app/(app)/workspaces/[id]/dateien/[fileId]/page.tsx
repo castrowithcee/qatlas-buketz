@@ -4,7 +4,7 @@ import { FilePage } from "@/app/_ui/files/file-page";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Datei – Buketz" };
+export const metadata: Metadata = { title: "Datei – Qatlas One" };
 
 export default async function FileInWorkspacePage({
   params,

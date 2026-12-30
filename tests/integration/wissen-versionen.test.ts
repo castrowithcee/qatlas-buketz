@@ -250,7 +250,7 @@ beforeAll(() => {
       .update(token)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   const role = (key: string) =>
@@ -266,7 +266,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-versionen-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-versionen-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Versionen 1 ${run}'), ('${ws.other}', 'Versionen 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES

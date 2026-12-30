@@ -3,7 +3,7 @@ import { boardPath, fileContentPath, teamspacePath } from "@/lib/auth/routes";
 import { namedBy, wordsOf } from "./derive";
 import type { BoardElement } from "./format";
 
-const instance = new URL("https://buketz.example.com");
+const instance = new URL("https://qatlas-one.example.com");
 const id = (digit: number) =>
   `${`${digit}`.repeat(8)}-0000-4000-8000-000000000000`;
 const element = (

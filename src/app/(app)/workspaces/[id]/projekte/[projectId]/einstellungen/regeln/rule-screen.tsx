@@ -33,8 +33,8 @@ export function RuleScreen({
       intro="Regeln anlegen und ändern dürfen nur Verwalter. Eine Regel handelt mit den Rechten der Person, die sie zuletzt geändert hat."
       empty={
         <EmptyState title="Noch keine Regeln">
-          Lass Buketz Routine erledigen, zum Beispiel jemanden benachrichtigen,
-          sobald eine Aufgabe in Prüfung geht.
+          Lass Qatlas One Routine erledigen, zum Beispiel jemanden
+          benachrichtigen, sobald eine Aufgabe in Prüfung geht.
         </EmptyState>
       }
       forbidden="Du darfst die Regeln dieses Projekts nicht verwalten."

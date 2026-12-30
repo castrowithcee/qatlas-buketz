@@ -154,7 +154,7 @@ function Comparison({
               Quelle
             </th>
             <th scope="col" className="text-right">
-              Buketz
+              Qatlas One
             </th>
           </tr>
         </thead>
@@ -165,14 +165,14 @@ function Comparison({
                 {label}
               </th>
               <td className="text-right">{both.source}</td>
-              <td className="text-right">{both.buketz}</td>
+              <td className="text-right">{both.here}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p>
         Mit Abweichung: {r.pages.different + r.files.different}. Fehlen in
-        Buketz: {r.pages.missing + r.files.missing}. Im Papierkorb:{" "}
+        Qatlas One: {r.pages.missing + r.files.missing}. Im Papierkorb:{" "}
         {r.pages.trashed + r.files.trashed}.
       </p>
     </div>
@@ -291,7 +291,7 @@ async function Entries({
   });
   if (page.status !== "ok") return null;
   const items = page.items as PageExecutionItem[];
-  const isArchive = job.format === "buketz-page";
+  const isArchive = job.format === "qatlas-one-page";
   const unit = isArchive ? "Baustein" : "Zeile";
   const href = (id: string, next?: number) => {
     const params = new URLSearchParams(id === "alle" ? {} : { filter: id });

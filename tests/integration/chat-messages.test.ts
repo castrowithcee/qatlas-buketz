@@ -132,7 +132,7 @@ beforeAll(() => {
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-messages-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-messages-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
@@ -545,7 +545,7 @@ describe("writing", () => {
   it("costs the same with two members and with two hundred", async () => {
     const crowd = Array.from({ length: 200 }, () => randomUUID());
     passing.push(...crowd);
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) SELECT id, 'x', id || '@buketz.test', true FROM unnest(ARRAY[${list(crowd)}]::uuid[]) id;
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) SELECT id, 'x', id || '@qatlas-one.test', true FROM unnest(ARRAY[${list(crowd)}]::uuid[]) id;
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) SELECT '${ws.own}', id, ${role("member")} FROM unnest(ARRAY[${list(crowd)}]::uuid[]) id;`);
     const small = await filled("anna", "open", ["ben"]);
     const large = await filled("anna", "open", ["ben"]);
@@ -706,7 +706,7 @@ describe("reading on", () => {
   it("names a deleted account no longer", async () => {
     const account = randomUUID();
     passing.push(account);
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${account}', 'Erika', '${account}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${account}', 'Erika', '${account}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${account}', ${role("member")});`);
     const { id } = await filled("anna", "open", ["ben"]);
     await joinChatChannel({ accountId: account }, ws.own, id);

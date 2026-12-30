@@ -14,7 +14,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // stack stays free of test data and of an instance admin. The plain tokens exist only here.
 const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const names = ["u", "ia", "other", "lim", "ui"] as const;
 type Name = (typeof names)[number];
@@ -22,7 +22,7 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
   string
 >;
-const email = (n: Name) => `${n}-lists-${run}@buketz.test`;
+const email = (n: Name) => `${n}-lists-${run}@qatlas-one.test`;
 const cookies = {} as Record<Name, string>;
 const tok = {
   u: createApiTokenValue(),
@@ -501,7 +501,7 @@ INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_t
 INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result)
   VALUES ('${baseImport}', '${data[0]!.id}', 1, 'csv', '1', 'A, B', '{"id": "1", "values": {"N": "A, B"}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}');
 INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, entry_count, link_count, expires_at)
-  SELECT '${executedBaseImport}', '${data[0]!.id}', '${base}', user_id, id, 'J', 'buketz-base', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+  SELECT '${executedBaseImport}', '${data[0]!.id}', '${base}', user_id, id, 'J', 'qatlas-one-base', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
 INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result, step, executed, problems, comparison)
   VALUES ('${executedBaseImport}', '${data[0]!.id}', 1, 'T', '1', 'A, B', '{"id": "1", "values": {}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}',
     'done', 'rejected', '[{"code": "not_created", "field": null, "message": null, "references": []}]', '{"outcome": "missing", "entryId": null, "changes": [], "exceptions": []}');
@@ -572,7 +572,7 @@ INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
 INSERT INTO app.public_share (id, workspace_id, place_id, token)
   VALUES (gen_random_uuid(), '${data[0]!.id}', '${closed}', '${randomUUID()}');
 INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
-  SELECT 'gast-lists-${run}@buketz.test', '${randomUUID()}', now() + interval '1 day', '${data[0]!.id}', id
+  SELECT 'gast-lists-${run}@qatlas-one.test', '${randomUUID()}', now() + interval '1 day', '${data[0]!.id}', id
     FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`,
     );
     expect(out).not.toContain("ERROR");

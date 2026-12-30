@@ -210,7 +210,7 @@ export const REASONS = {
   },
   backup_external: {
     status: "external",
-    message: "Diese Instanz wird außerhalb von Buketz gesichert.",
+    message: "Diese Instanz wird außerhalb von Qatlas One gesichert.",
   },
   backup_never: {
     status: "warning",

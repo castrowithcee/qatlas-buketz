@@ -39,7 +39,7 @@ describe.each([
 });
 
 it("stands in for the root layout with the chosen theme", () => {
-  document.cookie = "buketz-theme=dark; Path=/";
+  document.cookie = "qatlas-one-theme=dark; Path=/";
   render(<GlobalError error={new Error("Geheim")} />, { container: document });
   expect(document.documentElement.lang).toBe("de");
   expect(document.documentElement.dataset.theme).toBe("dark");

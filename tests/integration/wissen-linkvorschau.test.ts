@@ -118,7 +118,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-preview-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-preview-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.ia}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws1}', 'Vorschau ${run}'), ('${ws2}', 'Andere ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES

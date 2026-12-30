@@ -193,7 +193,7 @@ beforeAll(async () => {
   const confirmed: Name[] = ["owner", "outsider", "boss"];
   area =
     admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-grenze-${run}@buketz.test', true, ${confirmed.includes(n)})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-grenze-${run}@qatlas-one.test', true, ${confirmed.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${confirmed.map((n) => `('s', 'b', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.boss}'), ('${ids.half}');
@@ -398,7 +398,7 @@ describe("the limit", () => {
       201,
     );
     const entries = await ok(
-      call("POST", `bases/${base}/imports`, { format: "buketz-base" }),
+      call("POST", `bases/${base}/imports`, { format: "qatlas-one-base" }),
       201,
     );
     /** The current one, which every version released meanwhile raises. */
@@ -569,7 +569,7 @@ ${symbol("project_id", other)}`);
     admin(`INSERT INTO app.page_import (id, workspace_id, place_id, created_by, source, expires_at)
   VALUES ('${page}', '${ws.own}', '${project}', '${ids.member}', 'x', now() + interval '1 day');
 INSERT INTO app.base_import (id, workspace_id, base_id, created_by, format, expires_at)
-  VALUES ('${entries}', '${ws.own}', '${base}', '${ids.member}', 'buketz-base', now() + interval '1 day');
+  VALUES ('${entries}', '${ws.own}', '${base}', '${ids.member}', 'qatlas-one-base', now() + interval '1 day');
 INSERT INTO app.page_import_content (storage_key, import_id, workspace_id, path, size, sha256)
   VALUES ('${first}', '${page}', '${ws.own}', 'a', 70, repeat('0', 64));
 INSERT INTO app.base_import_content (storage_key, import_id, workspace_id, size, sha256)

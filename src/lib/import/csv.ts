@@ -1,4 +1,4 @@
-import { BUKETZ_CSV_MARKER, unprotectCell } from "./buketz-csv";
+import { isOwnCsvMarker, unprotectCell } from "./own-csv";
 import { IMPORT_MAX_TASKS } from "./format";
 
 /**
@@ -148,9 +148,9 @@ export function openCsv(
   if (first.value.count > CSV_MAX_COLUMNS) {
     throw new CsvError(`At most ${CSV_MAX_COLUMNS} columns.`);
   }
-  const buketz = first.value.fields.includes(BUKETZ_CSV_MARKER);
+  const isOwn = first.value.fields.some(isOwnCsvMarker);
   const header = first.value.fields.map((name) =>
-    (buketz ? unprotectCell(name) : name)
+    (isOwn ? unprotectCell(name) : name)
       .replaceAll("\0", "")
       .trim()
       .slice(0, NAME_MAX_LENGTH)
@@ -164,9 +164,9 @@ export function openCsv(
           `At most ${maxRows} rows. Split the file into several imports.`,
         );
       }
-      if (buketz) record.fields = record.fields.map(unprotectCell);
+      if (isOwn) record.fields = record.fields.map(unprotectCell);
       yield record;
     }
   }
-  return { delimiter: used, header, rows: rows(), buketz };
+  return { delimiter: used, header, rows: rows(), isOwn };
 }

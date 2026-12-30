@@ -9,7 +9,7 @@ import { requireBaseTables } from "../../../../../base";
 import { CHANGES_PAGE } from "../../../../../verlauf/pages";
 import { EntryHistory } from "./entry-history";
 
-export const metadata: Metadata = { title: "Verlauf – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Qatlas One" };
 
 export default async function BaseEntryHistoryPage({
   params,

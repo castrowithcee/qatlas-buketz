@@ -115,7 +115,7 @@ async function person(key = "member"): Promise<Person> {
   const token = createApiTokenValue();
   const name = `Person ${people.length} ${run}`;
   people.push(id);
-  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${name}', '${id}@buketz.test', true);
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${name}', '${id}@qatlas-one.test', true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${id}', 'weg', '${token.hash}', '${token.displayPrefix}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws.own}', '${id}', ${role(key)}), ('${ws.other}', '${id}', ${role("member")});`);
@@ -209,7 +209,7 @@ beforeAll(() => {
   setUp();
   const secured = `'${ids.owner}', '${ids.admin}', '${ids.member}', '${ids.outsider}', '${partner.accountId}'`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
-  VALUES ('${partner.accountId}', 'Konto partner', '${partner.accountId}@buketz.test', true);
+  VALUES ('${partner.accountId}', 'Konto partner', '${partner.accountId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${partner.accountId}', ${role("owner")});
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
   SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${secured});
@@ -246,7 +246,7 @@ describe("leaving", () => {
     admin(`BEGIN;
 SELECT set_config('buketz.acting_account', '${ids.owner}', true) \\g /dev/null
 INSERT INTO app.invitation (id, email, token_hash, expires_at, workspace_id, role_id, only_shares)
-  VALUES ('${invitation}', 'neu-${invitation}@buketz.test', '${invitation}', now() + interval '7 days', '${ws.own}', ${role("guest")}, true);
+  VALUES ('${invitation}', 'neu-${invitation}@qatlas-one.test', '${invitation}', now() + interval '7 days', '${ws.own}', ${role("guest")}, true);
 COMMIT;
 INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id)
   VALUES (gen_random_uuid(), '${page}', '${area}', '${ws.own}', '${ids.colleague}', ${role("project_viewer")});
@@ -379,7 +379,7 @@ DELETE FROM app.personal WHERE id = '${without.area}';`);
   it("leaves no area behind that is opened at the same moment", async () => {
     const id = randomUUID();
     people.push(id);
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'Eilig', '${id}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'Eilig', '${id}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${id}', ${role("member")});`);
     const removal = psqlConnection("postgres");
     const isGone = new Promise((resolve) => removal.on("close", resolve));

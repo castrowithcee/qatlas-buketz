@@ -3,8 +3,8 @@ import { ICON_PATHS } from "@/lib/auth/routes";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Buketz",
-    short_name: "Buketz",
+    name: "Qatlas One",
+    short_name: "Qatlas One",
     start_url: "/",
     scope: "/",
     display: "standalone",

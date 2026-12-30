@@ -14,7 +14,7 @@ import { CopyButton } from "../../copy";
 import { requireInspection } from "../../inspection";
 import { NotShown } from "../../view";
 
-export const metadata: Metadata = { title: "Seite – Buketz" };
+export const metadata: Metadata = { title: "Seite – Qatlas One" };
 
 export default async function InspectedPagePage({
   params,

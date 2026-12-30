@@ -100,7 +100,7 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${Object.entries(more)
     .map(
       ([n, id]) =>
-        `('${id}', 'Konto ${n}', '${n}-geloescht-${run}@buketz.test', true)`,
+        `('${id}', 'Konto ${n}', '${n}-geloescht-${run}@qatlas-one.test', true)`,
     )
     .join(",")};
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES

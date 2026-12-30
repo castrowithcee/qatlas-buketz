@@ -10,7 +10,7 @@ const run = randomBytes(4).toString("hex");
 const person = (name: string) => ({
   id: randomUUID(),
   name: `${name} ${run}`,
-  email: `konto-${name}-${run}@buketz.test`,
+  email: `konto-${name}-${run}@qatlas-one.test`,
   sessions: [randomUUID(), randomUUID(), randomUUID()] as const,
   tokens: [0, 1, 2].map(() => randomBytes(24).toString("hex")),
 });
@@ -64,7 +64,7 @@ beforeAll(() => {
       .digest("base64");
     cookies.set(
       one,
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
     );
   }
   cookie = cookies.get(anna)!;

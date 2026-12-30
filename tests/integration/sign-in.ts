@@ -10,7 +10,7 @@ import { baseUrl } from "./stack";
 // All tests of a stack come from few addresses, and after some failures of any of them the sign-in asks for a proof
 // against bots. So whoever signs in with a password goes through here.
 
-/** What a browser that does not reach Cloudflare makes of the challenge, by default of the sign-in of Buketz itself. */
+/** What a browser that does not reach Cloudflare makes of the challenge, by default of the sign-in of Qatlas One itself. */
 export async function solveSignIn(
   app: string | null = null,
   headers: Record<string, string> = {},

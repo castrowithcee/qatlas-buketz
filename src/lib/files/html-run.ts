@@ -28,7 +28,7 @@ const TAG_BYTES = 16;
 let key: Buffer | undefined;
 const sealingKey = () =>
   (key ??= Buffer.from(
-    hkdfSync("sha256", readAuthSecret(), "", "buketz html run", 32),
+    hkdfSync("sha256", readAuthSecret(), "", "qatlas-one html run", 32),
   ));
 
 export function sealHtmlRun(

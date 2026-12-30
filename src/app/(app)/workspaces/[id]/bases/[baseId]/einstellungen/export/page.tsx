@@ -3,7 +3,7 @@ import { PlaceExport } from "@/app/_ui/place-export";
 import { exceedsImportLimits } from "@/lib/export/base-limits";
 import { requireBase } from "../../base";
 
-export const metadata: Metadata = { title: "Export – Buketz" };
+export const metadata: Metadata = { title: "Export – Qatlas One" };
 
 export default async function BaseExportPage({
   params,

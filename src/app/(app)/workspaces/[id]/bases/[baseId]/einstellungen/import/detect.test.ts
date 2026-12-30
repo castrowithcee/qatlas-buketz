@@ -3,15 +3,15 @@ import { baseNameIn, detectFormat, stemOf } from "./detect";
 
 describe("detectFormat", () => {
   it("goes by the ending, else by the content", () => {
-    expect(detectFormat("a.json", "x")).toBe("buketz-base");
+    expect(detectFormat("a.json", "x")).toBe("qatlas-one-base");
     expect(detectFormat("a.CSV", "{")).toBe("csv");
-    expect(detectFormat("a", '\uFEFF \n{"format"')).toBe("buketz-base");
+    expect(detectFormat("a", '\uFEFF \n{"format"')).toBe("qatlas-one-base");
     expect(detectFormat("a.txt", "Name;Ort")).toBe("csv");
   });
 
   it("takes a ZIP as the archive of a base", () => {
-    expect(detectFormat("a.zip", "")).toBe("buketz-base");
-    expect(detectFormat("a", "PK\u0003\u0004")).toBe("buketz-base");
+    expect(detectFormat("a.zip", "")).toBe("qatlas-one-base");
+    expect(detectFormat("a", "PK\u0003\u0004")).toBe("qatlas-one-base");
   });
 });
 

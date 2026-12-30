@@ -11,7 +11,7 @@ import { hasProjectPermission } from "@/lib/permissions";
 import { requireProject } from "../../project";
 import { ProjectFieldScreen } from "./field-screen";
 
-export const metadata: Metadata = { title: "Felder – Buketz" };
+export const metadata: Metadata = { title: "Felder – Qatlas One" };
 
 const SECTIONS: { target: FieldTarget; title: string; intro: string }[] = [
   {

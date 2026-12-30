@@ -624,7 +624,7 @@ describe("an open page", () => {
   function open(page: string, who: Name) {
     const client = openClient(baseUrl, page, {
       Origin: new URL(baseUrl).origin,
-      Cookie: `buketz.session_token=${encodeURIComponent(`${sessions[who]}.${signature(sessions[who])}`)}`,
+      Cookie: `qatlas-one.session_token=${encodeURIComponent(`${sessions[who]}.${signature(sessions[who])}`)}`,
     });
     clients.push(client);
     const mine = (told[who] = [] as string[]);

@@ -68,7 +68,7 @@ describe("the rows of the log of the instance", () => {
         }),
       ),
     ).toMatchObject({
-      who: "Buketz",
+      who: "Qatlas One",
       what: "läuft in Version 0.2.0",
       avatar: { kind: "system" },
     });

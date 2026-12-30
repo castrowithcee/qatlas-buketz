@@ -100,7 +100,7 @@ beforeAll(async () => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-teamdatei-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-teamdatei-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'teamdatei', '${tokens[n].hash}', 'p')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'Teamdateien ${run}'), ('${other}', 'Fremd ${run}');

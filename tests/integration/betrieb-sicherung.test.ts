@@ -11,11 +11,11 @@ import { compose, psql, psqlSession, startWorker } from "./stack";
 // Backs up the stack under test and restores into a second, empty one. Only compose.yaml describes
 // the second stack, so it publishes no port and requests run inside its app container.
 const run = randomBytes(4).toString("hex");
-const target = `buketz-restore-${run}`;
-const directory = mkdtempSync(join(tmpdir(), "buketz-backup-"));
+const target = `qatlas-one-restore-${run}`;
+const directory = mkdtempSync(join(tmpdir(), "qatlas-one-backup-"));
 process.env.BACKUP_PATH = directory;
 
-const user = { id: randomUUID(), email: `backup-${run}@buketz.test` };
+const user = { id: randomUUID(), email: `backup-${run}@qatlas-one.test` };
 const password = randomBytes(16).toString("hex");
 const workspace = { id: randomUUID(), name: `Sicherung ${run}` };
 const project = randomUUID();
@@ -132,9 +132,10 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix)
   } finally {
     await startWorker();
   }
-  file = /^backup written: (buketz-.+-\d{8}T\d{6}Z\.dump) \(\d+ bytes\)$/m.exec(
-    log,
-  )![1]!;
+  file =
+    /^backup written: (qatlas-one-.+-\d{8}T\d{6}Z\.dump) \(\d+ bytes\)$/m.exec(
+      log,
+    )![1]!;
   onTarget("up", "-d", "--wait", "db");
 }, 300_000);
 
@@ -161,7 +162,7 @@ describe("backup and restore", () => {
   it("refuses a backup of a newer version and unknown names", () => {
     const timestamp = file.slice(-"20270101T000000Z.dump".length);
     const named = (version: string) => {
-      const copy = `buketz-${version}-${timestamp}`;
+      const copy = `qatlas-one-${version}-${timestamp}`;
       inBackups(`cp "${file}" "${copy}"`);
       return copy;
     };
@@ -231,7 +232,7 @@ describe("backup and restore", () => {
       `INSERT INTO public.flyway_schema_history (installed_rank, version, description, type, script, installed_by, execution_time, success)
 VALUES (9999, '209901010000', 'future', 'SQL', 'V209901010000__future.sql', 'test', 0, true)`,
     );
-    const newer = /buketz-\S+\.dump/.exec(
+    const newer = /qatlas-one-\S+\.dump/.exec(
       onTarget("run", "--rm", "backup"),
     )![0];
     expect(restoreError("restore", newer)).toContain(

@@ -8,7 +8,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { MENTION_PREFIX } from "@/lib/notifications/rules";
+import { MENTION_PREFIX, MENTION_PREFIXES } from "@/lib/notifications/rules";
 import { placeBox } from "../place-box";
 import { applyChange } from "./change";
 import {
@@ -20,9 +20,9 @@ import {
 
 // A comment keeps a mention as a link. The format takes no address with that scheme. In the editor it is a path of the same length, so that
 // the limit of the text stays right.
-const STAND_IN = "/buketz-person/";
+const STAND_IN = "/qatlas-one-person/";
 const ID = "(?=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})";
-const MENTION = new RegExp(MENTION_PREFIX + ID, "g");
+const MENTION = new RegExp(`(?:${MENTION_PREFIXES.join("|")})${ID}`, "g");
 const HIDDEN = new RegExp(STAND_IN + ID, "g");
 
 export const hideMentions = (markdown: string) =>

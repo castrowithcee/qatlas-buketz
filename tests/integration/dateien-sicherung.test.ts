@@ -17,7 +17,7 @@ import {
 // Backup and restore of files, once per storage driver, each into a second, empty stack. The S3
 // part runs a second app container on the stack under test, with STORAGE_DRIVER=s3.
 const run = randomBytes(4).toString("hex");
-const directory = mkdtempSync(join(tmpdir(), "buketz-files-backup-"));
+const directory = mkdtempSync(join(tmpdir(), "qatlas-one-files-backup-"));
 process.env.BACKUP_PATH = directory;
 
 const s3 = s3TestServer();
@@ -31,7 +31,7 @@ const s3Env = {
   VIRUS_SCAN: "0",
 };
 const s3App = {
-  name: `buketz-s3-app-${run}`,
+  name: `qatlas-one-s3-app-${run}`,
   port: process.env.CI_S3_APP_PORT ?? "3001",
 };
 
@@ -164,14 +164,14 @@ function inBackups(command: string): string {
   ]).trim();
 }
 const writtenDump = (log: string) =>
-  /^backup written: (buketz-.+-\d{8}T\d{6}Z\.dump) /m.exec(log)![1]!;
+  /^backup written: (qatlas-one-.+-\d{8}T\d{6}Z\.dump) /m.exec(log)![1]!;
 const inApp = (command: string) =>
   compose(["exec", "-T", "app", "sh", "-c", command]).trim();
 
 beforeAll(() => {
   const out = psqlSession(
     "postgres",
-    `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${user}', 'Sicherung', 'dateien-backup-${run}@buketz.test', true);
+    `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${user}', 'Sicherung', 'dateien-backup-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'Dateisicherung ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT '${workspace}', '${user}', id FROM app.role WHERE workspace_id IS NULL AND level = 'workspace' AND key = 'member';
@@ -207,7 +207,7 @@ DELETE FROM app.auth_user WHERE id = '${user}';`,
 }, 300_000);
 
 describe("files on the filesystem", () => {
-  const target = secondStack(`buketz-files-${run}`, {});
+  const target = secondStack(`qatlas-one-files-${run}`, {});
   let file: Awaited<ReturnType<typeof uploadTwoVersions>>;
   let dump: string;
   let archive: string;
@@ -293,7 +293,7 @@ describe("files on the filesystem", () => {
   it("refuses a missing or changed file and leaves the system empty", () => {
     const [first, second, third] = keys();
     const broken = (time: string, command: string) => {
-      const name = `buketz-dev-20000101T${time}Z`;
+      const name = `qatlas-one-dev-20000101T${time}Z`;
       inBackups(
         `cp ${dump} ${name}.dump && mkdir /tmp/x && tar -C /tmp/x -xf ${archive} && ${command.replace("OUT", `/backups/${name}.files.tar`)}`,
       );
@@ -352,7 +352,7 @@ describe("files on the filesystem", () => {
 });
 
 describe("files in S3", () => {
-  const target = secondStack(`buketz-files-s3-${run}`, s3Env);
+  const target = secondStack(`qatlas-one-files-s3-${run}`, s3Env);
   const base = `http://127.0.0.1:${s3App.port}`;
   let file: Awaited<ReturnType<typeof uploadTwoVersions>>;
   let dump: string;

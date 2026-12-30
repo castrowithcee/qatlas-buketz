@@ -43,7 +43,7 @@ import { baseUrl, compose, filesScanned, waitFor } from "./stack";
 // lookup of their own, the worker asks the name server of the stack. The owner of the workspace
 // manages the teamspace, member and colleague edit there.
 vi.mock("@/lib/db", async () => import("./psql-db"));
-vi.stubEnv("PUBLIC_URL", "https://buketz.example.test");
+vi.stubEnv("PUBLIC_URL", "https://qatlas-one.example.test");
 vi.stubEnv("HTML_PREVIEW_URL", "https://html.vorschau.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
@@ -80,7 +80,7 @@ const told = async () =>
     .map((item) => item.event)
     .toSorted();
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 /** The mails about the domain. */
 async function mailsTo(name: "owner" | "member"): Promise<number> {
   const email = sql(
@@ -162,8 +162,8 @@ describe("managing the domain", () => {
       ["127.0.0.1", "invalid"],
       ["kunde", "invalid"],
       ["*.kunde.test", "invalid"],
-      ["buketz.example.test", "instance_domain"],
-      ["a.buketz.example.test", "instance_domain"],
+      ["qatlas-one.example.test", "instance_domain"],
+      ["a.qatlas-one.example.test", "instance_domain"],
       ["example.test", "instance_domain"],
       ["HTML.vorschau.test.", "instance_domain"],
     ] as const) {
@@ -490,7 +490,7 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
     const signature = createHmac("sha256", secret)
       .update(session)
       .digest("base64");
-    cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+    cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
     admin(
       `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.owner}');`,
     );
@@ -508,7 +508,7 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
       expect(text).toContain(`src="${onDomain.symbol(image)}"`);
       // Nothing that leads to the app.
       expect(text).not.toMatch(/manifest\.webmanifest|apple-icon|"\/s\//);
-      expect(text).not.toMatch(/<(meta|link)[^>]*Buketz/i);
+      expect(text).not.toMatch(/<(meta|link)[^>]*Qatlas One/i);
       expect(headers["cache-control"]).toBe("no-store");
       expect(headers["referrer-policy"]).toBe("no-referrer");
       expect(headers["x-content-type-options"]).toBe("nosniff");

@@ -31,9 +31,9 @@ const END: Record<BoardEnd, string> = {
   gone: "Dieses Board gibt es nicht mehr, oder du darfst es nicht mehr sehen.",
   signed_out: "Du bist abgemeldet und kannst hier gerade nicht zeichnen.",
   full: "Gerade haben zu viele Personen Boards offen. Versuche es gleich noch einmal.",
-  outdated: "Buketz wurde aktualisiert. Lade die Seite neu.",
+  outdated: "Qatlas One wurde aktualisiert. Lade die Seite neu.",
   newer_board:
-    "Dieses Board wurde mit einer neueren Version von Buketz gezeichnet und lässt sich hier nicht öffnen.",
+    "Dieses Board wurde mit einer neueren Version von Qatlas One gezeichnet und lässt sich hier nicht öffnen.",
 };
 
 /** Where a guest has to be told something else. */

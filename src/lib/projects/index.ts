@@ -57,7 +57,7 @@ export * from "./own";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
 
-export const PRODUCT_NAME = "Buketz";
+export const PRODUCT_NAME = "Qatlas One";
 
 /**
  * Project operations. They take the Actor and reach project tables only through

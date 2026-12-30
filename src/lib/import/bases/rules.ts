@@ -3,7 +3,7 @@ import { ARCHIVE_ERRORS } from "../archive-rules";
 
 export { MAX_FIELD_OPTIONS } from "@/lib/bases/rules";
 
-export const BASE_IMPORT_FORMATS = ["buketz-base", "csv"] as const;
+export const BASE_IMPORT_FORMATS = ["qatlas-one-base", "csv"] as const;
 export type BaseImportFormat = (typeof BASE_IMPORT_FORMATS)[number];
 
 export const BASE_IMPORT_STATUSES = [
@@ -41,7 +41,7 @@ export type BaseImportError = (typeof BASE_IMPORT_ERRORS)[number];
 
 /**
  * Of the uploaded file. The worker holds its bytes, but parses one entry after the other: 20,000
- * entries of 40 fields with ids as Buketz has them are 41 MiB, and reading them takes about 100 MB
+ * entries of 40 fields with ids as Qatlas One has them are 41 MiB, and reading them takes about 100 MB
  * beside the bytes, just as a file that is made to take more.
  */
 export const MAX_BASE_FILE_BYTES = 64 * 1024 * 1024;

@@ -232,10 +232,10 @@ function cookieOf(n: Name): string {
   const signature = createHmac("sha256", authSecret)
     .update(session)
     .digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
 }
 const previewUrl = process.env.HTML_PREVIEW_URL;
-/** What is framed on every page of Buketz, where the stack has a second domain also from there. */
+/** What is framed on every page of Qatlas One, where the stack has a second domain also from there. */
 const OWN_FRAMES = `${origin}${HTML_PAGES_PREFIX}${previewUrl ? ` ${previewUrl}${HTML_RUNS_PREFIX}` : ""}`;
 /** A page as the browser gets it first, and which frames its policy lets it open. */
 async function pageAt(path: string, who?: Name) {
@@ -368,7 +368,7 @@ beforeAll(async () => {
   admin(`INSERT INTO app.auth_account (account_id, provider_id, user_id, password, updated_at)
   VALUES ('${ids.friend}', 'credential', '${ids.friend}', '${await hashPassword(password)}', now());`);
   mail.known = mailOf("friend");
-  mail.nobody = `niemand-${run}@buketz.test`;
+  mail.nobody = `niemand-${run}@qatlas-one.test`;
   for (const at of ["own", "other"] as const) {
     const by = at === "own" ? owner : outsider;
     base[at] = got(
@@ -913,7 +913,7 @@ describe("the sign-in", () => {
       expect((await signIn(mail.known, password, {}, ip)).status).toBe(200);
     }
     for (const name of ["a", "b", "c"]) {
-      const email = `${name}-${run}@buketz.test`;
+      const email = `${name}-${run}@qatlas-one.test`;
       expect(await answered(signIn(email, "wrong", {}, ip))).toEqual(WRONG);
     }
     expect(await answered(signIn(mail.known, password, {}, ip))).toEqual(ASKED);
@@ -1035,7 +1035,7 @@ describe("the settings", () => {
 });
 
 describe("the keys of the instance", () => {
-  it("are up to its admins and protect the sign-in of Buketz itself alone", async () => {
+  it("are up to its admins and protect the sign-in of Qatlas One itself alone", async () => {
     const keys = await newWidget("instanz");
     const { action, version, ...info } = got(
       await getSignInKeys(instance),

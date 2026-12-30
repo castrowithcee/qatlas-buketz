@@ -308,7 +308,7 @@ it("is about the own area alone, and names what it needs of the workspace", asyn
   const document = JSON.parse((await read()).get("export.json")!);
   expect(scopes).toEqual(Array(7).fill("own"));
   expect(document).toMatchObject({
-    format: "buketz-workspace",
+    format: "qatlas-one-workspace",
     personalArea: { id: AREA },
     notIncluded: {
       ...{ projects: 0, teamspaces: 0, bases: 0 },

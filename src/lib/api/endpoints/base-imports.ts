@@ -104,7 +104,7 @@ const csvShape = {
   slashDates,
   listSeparator: z.literal("|").optional().meta({
     description:
-      "Only of a CSV export of Buketz, which separates the options of a value with | and writes \\| for one in a name.",
+      "Only of a CSV export of Qatlas One, which separates the options of a value with | and writes \\| for one in a name.",
   }),
   columns: z
     .array(
@@ -362,7 +362,7 @@ export const baseImportSchema = z.object({
               }),
               base: z.int().nullable().meta({
                 description:
-                  "The same in the base, only for entries where the source says something about the field. null for a field that Buketz fills itself.",
+                  "The same in the base, only for entries where the source says something about the field. null for a field that Qatlas One fills itself.",
               }),
             }),
           ),
@@ -434,7 +434,7 @@ export const baseReadingSchema = z.strictObject({
       slashDates: slashDates.optional(),
       listSeparator: z.string().min(1).max(5).optional().meta({
         description:
-          "Between several options in a value. Without it | for a CSV export of Buketz, else a comma.",
+          "Between several options in a value. Without it | for a CSV export of Qatlas One, else a comma.",
       }),
       tableName: z.string().trim().min(1).max(200).optional().meta({
         description: "Name of a new table, the source without it.",
@@ -480,7 +480,7 @@ const targetField = z.uuid().nullable().meta({
 });
 const typeField = z.enum(BASE_FIELD_TYPES).nullable().meta({
   description:
-    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. file only from an archive and for a field with files, formula only for one of a base of Buketz, button only for a button.",
+    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. file only from an archive and for a field with files, formula only for one of a base of Qatlas One, button only for a button.",
 });
 const mappingItemShape = {
   ...objectShape,
@@ -494,7 +494,7 @@ const mappingItemShape = {
   }),
   notices: z.array(z.enum(BASE_NOTICES)).meta({
     description:
-      "formula: it is not calculated here, because it is in another language or names something that does not come. The results come as values and the formula into the description. formula_changed: the formula of the field in the base is another one than in the source, and stays. unknown_type: the type is not known here, the values come as text. computed_type: Buketz fills such a field itself, so the values of the source come as a date or text. files: the names of the files come as text, with their address if there is one, because the import is no archive or the field takes text. outside_link: it leads out of the file, so the names of what it links to come as text. lookup_as_text: what it reads does not come, the values come as text. target_left_out: it links to a table that is left out and is left out as well. other_side_apart: the field and the one on the other side do not belong together in the base, each shows the links on its own. text_shortened: name or description is too long. name_field_added: no field of the table can name an entry, so one is added in front.",
+      "formula: it is not calculated here, because it is in another language or names something that does not come. The results come as values and the formula into the description. formula_changed: the formula of the field in the base is another one than in the source, and stays. unknown_type: the type is not known here, the values come as text. computed_type: Qatlas One fills such a field itself, so the values of the source come as a date or text. files: the names of the files come as text, with their address if there is one, because the import is no archive or the field takes text. outside_link: it leads out of the file, so the names of what it links to come as text. lookup_as_text: what it reads does not come, the values come as text. target_left_out: it links to a table that is left out and is left out as well. other_side_apart: the field and the one on the other side do not belong together in the base, each shows the links on its own. text_shortened: name or description is too long. name_field_added: no field of the table can name an entry, so one is added in front.",
   }),
   newName: z.string().nullable().meta({
     description: "What a new table or field is called. Untrusted content.",

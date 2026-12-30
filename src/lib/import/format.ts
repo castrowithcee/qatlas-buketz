@@ -12,7 +12,7 @@ import {
 } from "@/lib/tasks/rules";
 
 /**
- * The open import format for tasks. Values stay as the source calls them: what they are in Buketz
+ * The open import format for tasks. Values stay as the source calls them: what they are in Qatlas One
  * is decided by the mapping, not here. Without database access.
  *
  * Messages and paths of a failure must not repeat what was sent, because refusals are stored.
@@ -178,7 +178,7 @@ export const taskSchema = z.strictObject({
   type: nameField("Type of the task in the source.").nullable().optional(),
   priority: z.enum(PRIORITIES).optional().meta({
     description:
-      "The priority in Buketz. Whoever reads the source translates it.",
+      "The priority in Qatlas One. Whoever reads the source translates it.",
   }),
   labels: listOf(nameField("Label in the source."), MAX_ENTRIES)
     .optional()

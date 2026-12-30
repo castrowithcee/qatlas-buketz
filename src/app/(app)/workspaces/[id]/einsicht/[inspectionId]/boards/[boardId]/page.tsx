@@ -7,7 +7,7 @@ import { requireInspection } from "../../inspection";
 import { NotShown, ObjectPage } from "../../view";
 import { BoardDrawing } from "./drawing";
 
-export const metadata: Metadata = { title: "Board – Buketz" };
+export const metadata: Metadata = { title: "Board – Qatlas One" };
 
 export default async function InspectedBoardPage({
   params,

@@ -10,7 +10,7 @@ const run = randomBytes(4).toString("hex");
 // Sorted, so that the two invitees open the first and the last workspace of any fixed order.
 const workspaces = [randomUUID(), randomUUID()].sort();
 const invitees = workspaces.map((opened, i) => ({
-  email: `gleichzeitig-${i}-${run}@buketz.test`,
+  email: `gleichzeitig-${i}-${run}@qatlas-one.test`,
   opened: { id: randomUUID(), workspace: opened, ...createInvitationToken() },
   other: {
     id: randomUUID(),
@@ -82,7 +82,7 @@ async function expectWaiting(text: string, count: number): Promise<void> {
 /** Two workspaces, sorted by id, and one address with an open invitation into each. */
 function invitedTwice(name: string) {
   const ids = [randomUUID(), randomUUID()].sort();
-  const email = `${name}-${run}@buketz.test`;
+  const email = `${name}-${run}@qatlas-one.test`;
   const invitations = ids.map((workspace) => ({
     id: randomUUID(),
     workspace,

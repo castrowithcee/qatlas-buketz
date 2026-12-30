@@ -145,7 +145,7 @@ describe("CommentList", () => {
 });
 
 const anna = { id: "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a01", name: "Anna B" };
-const mention = `[@Anna B](buketz:account/${anna.id})`;
+const mention = `[@Anna B](qatlas-one:account/${anna.id})`;
 type Written = HTMLElement & { editor: Editor };
 /** The editor behind the input of this name, once it has taken the place of the text field. */
 const editor = (name: string) =>
@@ -185,7 +185,7 @@ describe("CommentList with the editor", () => {
     await settle();
     expect(document.activeElement).toBe(written);
     expect(written.textContent).toContain("Hallo @Anna B");
-    expect(written.textContent).not.toContain("buketz");
+    expect(written.textContent).not.toContain("qatlas-one");
     expect(textareaIn(written).value).toBe(body);
     expect(sessionStorage.length).toBe(0);
 

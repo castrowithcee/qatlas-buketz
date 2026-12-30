@@ -10,7 +10,7 @@ import {
 import { changeInstanceSetting, readInstanceSetting } from ".";
 
 /**
- * The keys of Cloudflare Turnstile for the sign-in of Buketz itself. With them it protects that sign-in, without them
+ * The keys of Cloudflare Turnstile for the sign-in of Qatlas One itself. With them it protects that sign-in, without them
  * ALTCHA does. The sign-ins of apps have those of their workspace, see src/lib/workspaces/bot-protection.ts.
  */
 

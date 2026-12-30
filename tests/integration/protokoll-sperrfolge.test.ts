@@ -15,7 +15,7 @@ function admin(sql: string): string {
 
 beforeAll(() => {
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled)
-  VALUES ('${owner}', 'Sperrfolge', '${owner}@buketz.test', true, true);
+  VALUES ('${owner}', 'Sperrfolge', '${owner}@qatlas-one.test', true, true);
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${owner}', true);`);
 });
 afterAll(() => {

@@ -72,7 +72,7 @@ test("shows a store with its numbers, charts, cards and columns", async ({
   await page.goto(app.path);
   await expect(page).toHaveTitle("Heute – Lager");
   await expect(heading(page, "Heute")).toBeVisible();
-  // Nothing of Buketz stands around it.
+  // Nothing of Qatlas One stands around it.
   await expect(
     page.getByRole("navigation", { name: "Hauptnavigation" }),
   ).toHaveCount(0);

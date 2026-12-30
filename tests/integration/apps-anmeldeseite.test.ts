@@ -159,7 +159,7 @@ describe("the sign-in of an app", () => {
       page: page({ kind: "scene", name: "vineyard" }),
     });
     const shown = await html(app.address);
-    for (const word of [...words, "Anmeldung über Buketz"]) {
+    for (const word of [...words, "Anmeldung über Qatlas One"]) {
       expect(shown).toContain(word);
     }
     // Whoever only sees the base does not get it with the app, and hears nothing of a change.

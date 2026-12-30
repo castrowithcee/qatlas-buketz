@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PlaceBoards } from "@/app/_ui/boards/place-boards";
 import { requirePersonal } from "../personal";
 
-export const metadata: Metadata = { title: "Boards – Buketz" };
+export const metadata: Metadata = { title: "Boards – Qatlas One" };
 
 export default async function BoardsInPersonalPage({
   params,

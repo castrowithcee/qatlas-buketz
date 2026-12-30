@@ -87,7 +87,7 @@ describe("the upload of a base file", () => {
       expect.objectContaining({
         baseId: null,
         name: "Lager",
-        format: "buketz-base",
+        format: "qatlas-one-base",
       }),
     );
     expect(FakeRequest.sent[0]!.url).toBe("/api/v1/base-imports/i1/content");
@@ -126,11 +126,11 @@ describe("the upload of a base file", () => {
     render(<UploadForm workspaceId="w" />);
     await choose("lager.zip", "PK\u0003\u0004");
     expect(screen.getByRole("status").textContent).toContain(
-      "Archiv einer Base aus Buketz",
+      "Archiv einer Base aus Qatlas One",
     );
     await submit();
     expect(createImportAction).toHaveBeenCalledWith(
-      expect.objectContaining({ format: "buketz-base", name: "lager" }),
+      expect.objectContaining({ format: "qatlas-one-base", name: "lager" }),
     );
   });
 });

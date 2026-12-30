@@ -223,7 +223,7 @@ beforeAll(() => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   const role = (key: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
@@ -233,7 +233,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-erwaehnt-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-erwaehnt-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Erwähnt 1 ${run}'), ('${ws.other}', 'Erwähnt 2 ${run}');
@@ -448,7 +448,7 @@ describe("a mention in a description", () => {
 
   it("is no mention in the notation of comments or as code", async () => {
     const task = await createTask(
-      `[@Ben](buketz:account/${ids.ben}) \`${mention("ben")}\``,
+      `[@Ben](qatlas-one:account/${ids.ben}) \`${mention("ben")}\``,
     );
     await settle(task);
     expect(told(task)).toEqual([]);

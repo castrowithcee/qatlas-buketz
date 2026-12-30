@@ -30,7 +30,7 @@ const CLOUDFLARE = "https://challenges.cloudflare.com";
 const STUB = `http://127.0.0.1:${process.env.CI_TURNSTILE_PORT ?? "8093"}`;
 const TASTING = "Riesling im Vergleich";
 
-/** As much of the script of Cloudflare as Buketz uses. The frame says when it asks and what the token is. */
+/** As much of the script of Cloudflare as Qatlas One uses. The frame says when it asks and what the token is. */
 const SCRIPT = `{
   const widgets = new Map();
   addEventListener("message", ({ source, data }) => {

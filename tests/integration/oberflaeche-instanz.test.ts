@@ -4,7 +4,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // Where an instance admin starts, and that nobody else notices the instance. Data is created and removed with SQL.
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const names = [
   "bare", // instance admin without a workspace
@@ -78,7 +78,7 @@ beforeAll(() => {
   const rows = names
     .map(
       (n) =>
-        `('${ids[n]}', '${n}', '${n}-${run}@buketz.test', true, ${withTotp.includes(n)})`,
+        `('${ids[n]}', '${n}', '${n}-${run}@qatlas-one.test', true, ${withTotp.includes(n)})`,
     )
     .join(",");
   const sessions = names.map((n) => {

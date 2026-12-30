@@ -3,7 +3,7 @@ import type { Query } from "@/app/_ui/history/items";
 import { PlacePageHistory } from "@/app/_ui/page-history";
 import { requireProject } from "../../../project";
 
-export const metadata: Metadata = { title: "Verlauf – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Qatlas One" };
 
 export default async function PageHistoryInProjectPage({
   params,

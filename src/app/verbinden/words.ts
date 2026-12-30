@@ -13,14 +13,15 @@ const FAILED =
 /** For the parameter `error`, whose value comes from outside: only known codes have a text of their own. */
 const CONNECT_ERRORS: Record<string, string> = {
   unknown_assistant:
-    "Diesen Assistenten kennt Buketz nicht. Verbinden lassen sich Claude, Claude Code und ChatGPT.",
+    "Diesen Assistenten kennt Qatlas One nicht. Verbinden lassen sich Claude, Claude Code und ChatGPT.",
   invalid_client:
     "Der Assistent hat sich nicht richtig ausgewiesen. Beginne im Assistenten neu.",
   invalid_redirect:
     "Die Adresse, zu der es zurückgehen soll, gehört nicht zum Assistenten.",
   invalid_redirect_uri:
     "Die Adresse, zu der es zurückgehen soll, gehört nicht zum Assistenten.",
-  server_error: "In Buketz ist etwas schiefgegangen. Versuche es noch einmal.",
+  server_error:
+    "In Qatlas One ist etwas schiefgegangen. Versuche es noch einmal.",
   temporarily_unavailable:
     "Der Assistent ist gerade nicht erreichbar. Versuche es später noch einmal.",
 };

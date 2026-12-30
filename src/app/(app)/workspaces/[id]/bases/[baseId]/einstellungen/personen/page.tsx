@@ -3,7 +3,9 @@ import type { SearchParams } from "@/app/_ui/people-list";
 import { PlaceAccess } from "@/app/_ui/place-access";
 import { requireBase } from "../../base";
 
-export const metadata: Metadata = { title: "Personen und Gruppen – Buketz" };
+export const metadata: Metadata = {
+  title: "Personen und Gruppen – Qatlas One",
+};
 
 export default async function BaseAccessPage({
   params,

@@ -20,7 +20,7 @@ import { requireBase } from "../base";
 import { AppList } from "./app-list";
 import { CreateApp } from "./create-app";
 
-export const metadata: Metadata = { title: "Apps – Buketz" };
+export const metadata: Metadata = { title: "Apps – Qatlas One" };
 
 const APPS_PER_PART = 50;
 const AFTER = "nach";

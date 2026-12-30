@@ -167,7 +167,7 @@ describe("boardPath", () => {
 });
 
 it("keeps the secret of a guest link away from the server", () => {
-  const link = new URL(guestLinkPath("1", "geheim"), "https://buketz.test");
+  const link = new URL(guestLinkPath("1", "geheim"), "https://qatlas-one.test");
   expect(link.pathname).toBe(guestBoardPath("1"));
   expect(link.hash).toBe("#geheim");
   expect(link.search).toBe("");

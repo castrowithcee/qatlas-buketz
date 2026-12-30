@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { SignInScene } from "@/lib/apps/format";
 
-/** The pictures that come with Buketz, drawn so that they are sharp in every size and need no request. */
+/** The pictures that come with Qatlas One, drawn so that they are sharp in every size and need no request. */
 
 const HEIGHT = 900;
 /** Hills from this height down to the ground, rising and falling by the swing. */

@@ -154,14 +154,14 @@ beforeAll(() => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}'))`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-kataloge-${run}@buketz.test', true, ${withTotp.includes(n)})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-kataloge-${run}@qatlas-one.test', true, ${withTotp.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${withTotp.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES

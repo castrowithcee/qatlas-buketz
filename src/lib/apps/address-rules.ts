@@ -5,7 +5,7 @@ export const APP_ADDRESS_MAX_LENGTH = 50;
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-/** What Buketz itself may want to use there. A name that is given once stays, so the list can only grow for new ones. */
+/** What Qatlas One itself may want to use there. A name that is given once stays, so the list can only grow for new ones. */
 const RESERVED = new Set([
   "abmelden",
   "admin",
@@ -14,7 +14,7 @@ const RESERVED = new Set([
   "api",
   "app",
   "apps",
-  "buketz",
+  "qatlas-one",
   "einladung",
   "einstellungen",
   "hilfe",

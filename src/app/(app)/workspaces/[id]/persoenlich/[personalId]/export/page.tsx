@@ -4,7 +4,7 @@ import { getPersonalExport } from "@/lib/export";
 import { requirePersonal } from "../personal";
 import { ExportView } from "./export-view";
 
-export const metadata: Metadata = { title: "Export – Buketz" };
+export const metadata: Metadata = { title: "Export – Qatlas One" };
 
 export default async function PersonalExportPage({
   params,

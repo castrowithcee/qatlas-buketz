@@ -81,7 +81,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Zugänge zu E-Mail, Kalender und Buketz angelegt"
+                        "text": "Zugänge zu E-Mail, Kalender und Qatlas One angelegt"
                       }
                     ],
                     "attrs": {
@@ -489,7 +489,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Buketz"
+                        "text": "Qatlas One"
                       }
                     ]
                   },

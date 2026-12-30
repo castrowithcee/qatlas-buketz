@@ -123,7 +123,7 @@ describe("EditablePage", () => {
   });
 
   it("shows the HTML until everything is there, then the editor", async () => {
-    document.cookie = "buketz-outline-pinned=1";
+    document.cookie = "qatlas-one-outline-pinned=1";
     render(
       <OutlineProvider headings={[]}>
         <div>

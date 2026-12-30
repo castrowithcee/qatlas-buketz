@@ -15,7 +15,7 @@ import {
 } from "@/lib/teamspaces";
 import { requireTeamspace } from "../teamspace";
 
-export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+export const metadata: Metadata = { title: "Einstellungen – Qatlas One" };
 
 export default async function TeamspaceSettingsPage({
   params,

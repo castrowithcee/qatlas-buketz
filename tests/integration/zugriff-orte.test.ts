@@ -66,7 +66,7 @@ const memberships = () =>
 beforeAll(async () => {
   const out = admin(
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-orte-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-orte-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.w1}', 'Orte 1 ${run}'), ('${ws.w2}', 'Orte 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names.map((n) => `('${n === "foreign" ? ws.w2 : ws.w1}', '${ids[n]}', ${role("member")})`).join(",")};
@@ -322,7 +322,7 @@ describe("the last manager of a place", () => {
   beforeAll(() => {
     const out = admin(
       `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${who[n]}', '${n}', '${n}-manager-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${who[n]}', '${n}', '${n}-manager-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${home}', 'Verwalter ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names.map((n) => `('${home}', '${who[n]}', ${role(n === "boss" ? "admin" : "member")})`).join(",")};`,

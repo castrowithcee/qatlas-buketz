@@ -170,7 +170,7 @@ function show(
     <AppFrame
       workspaces={list}
       account={{ id: "me", name: "Mira", admin, hasTotp }}
-      address="buketz.example"
+      address="qatlas-one.example"
       symbols={{}}
       prefs={{ ...devicePrefs(() => undefined), ...prefs }}
     >
@@ -230,11 +230,11 @@ describe("AppFrame", () => {
     expect(nav.queryByRole("link", { name: "Offen" })).toBeNull();
     nav.goTo("/workspaces/w/projekte/p");
     expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
-    expect(document.cookie).toContain("buketz-workspace=w");
+    expect(document.cookie).toContain("qatlas-one-workspace=w");
     nav.goTo("/hinweise");
     expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
     nav.goTo("/workspaces/x/projekte");
-    expect(document.cookie).toContain("buketz-workspace=x");
+    expect(document.cookie).toContain("qatlas-one-workspace=x");
   });
 
   it("passes over a workspace the account cannot open", () => {
@@ -423,7 +423,7 @@ describe("AppFrame", () => {
     expect(grip.getAttribute("aria-valuenow")).toBe("480");
     fireEvent.keyDown(grip, { key: "ArrowLeft" });
     expect(grip.getAttribute("aria-valuenow")).toBe("464");
-    expect(document.cookie).toContain("buketz-sidebar-width=464");
+    expect(document.cookie).toContain("qatlas-one-sidebar-width=464");
   });
 
   it("folds the sidebar with its button and Strg+B, but not while typing", () => {
@@ -439,10 +439,10 @@ describe("AppFrame", () => {
     button.focus();
     fireEvent.click(button);
     expect(document.activeElement).toBe(expand());
-    expect(document.cookie).toContain("buketz-sidebar-collapsed=1");
+    expect(document.cookie).toContain("qatlas-one-sidebar-collapsed=1");
     fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
     expect(expand()).toBeNull();
-    expect(document.cookie).toContain("buketz-sidebar-collapsed=0");
+    expect(document.cookie).toContain("qatlas-one-sidebar-collapsed=0");
   });
 
   it("leads to the search from the top of the sidebar, and on a phone from the top of Mehr", () => {
@@ -837,7 +837,7 @@ describe("AppFrame", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     expect(nav.queryByRole("link", { name: "Offen" })).toBeNull();
     expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBe("true");
-    expect(document.cookie).toContain("buketz-projects-closed=1");
+    expect(document.cookie).toContain("qatlas-one-projects-closed=1");
   });
 
   it("leads to shared pages only where there are some, also without a teamspace", () => {
@@ -1048,8 +1048,11 @@ describe("the instance", () => {
   });
 
   it("does not follow a stored page of elsewhere", () => {
-    sessionStorage.setItem("buketz-last-work:me", "//evil.test/x");
-    sessionStorage.setItem("buketz-last-instance:me", "/workspaces/w/projekte");
+    sessionStorage.setItem("qatlas-one-last-work:me", "//evil.test/x");
+    sessionStorage.setItem(
+      "qatlas-one-last-instance:me",
+      "/workspaces/w/projekte",
+    );
     show("/konto", { admin: true });
     expect(way("Arbeiten")).toBe("/workspaces/w/projekte");
     expect(way("Instanz")).toBe("/admin/uebersicht");
@@ -1068,7 +1071,7 @@ describe("the instance", () => {
     ).toBe("page");
     expect(nav.getByRole("button", { name: "Mira" })).toBeTruthy();
     expect(nav.queryByRole("button", { name: "Werk" })).toBeNull();
-    expect(screen.getAllByText("buketz.example")).toHaveLength(2);
+    expect(screen.getAllByText("qatlas-one.example")).toHaveLength(2);
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
     await act(() => vi.dynamicImportSettled());
     expect(screen.queryByRole("combobox")).toBeNull();

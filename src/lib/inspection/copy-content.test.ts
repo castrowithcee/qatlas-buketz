@@ -19,7 +19,7 @@ import {
   pageForCopy,
 } from "./copy-content";
 
-const instance = new URL("https://buketz.example");
+const instance = new URL("https://qatlas-one.example");
 const [ws, area, hidden, team, file, copy, lost, person] = Array.from(
   { length: 8 },
   () => randomUUID(),

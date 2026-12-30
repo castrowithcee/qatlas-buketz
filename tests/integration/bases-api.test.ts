@@ -90,7 +90,8 @@ beforeAll(async () => {
   const users = names
     .filter((n) => n !== "narrow")
     .map(
-      (n) => `('${ids[n]}', '${n}', '${n}-basesapi-${run}@buketz.test', true)`,
+      (n) =>
+        `('${ids[n]}', '${n}', '${n}-basesapi-${run}@qatlas-one.test', true)`,
     );
   const tokens = names.map(
     (n) =>

@@ -61,10 +61,10 @@ export function AppBots({
         <p id={`${id}-protection`} className={SHARE_DETAIL}>
           {inherited}
           {inUse === "altcha"
-            ? "Buketz schützt unsichtbar auf dem eigenen Server, ohne fremden Dienst."
+            ? "Qatlas One schützt unsichtbar auf dem eigenen Server, ohne fremden Dienst."
             : workspace.hasKeys
-              ? "Der Browser der Besucher lädt dafür ein Skript von Cloudflare. Antwortet Cloudflare nicht, übernimmt Buketz."
-              : "Es fehlen aber die Schlüssel von Cloudflare, deshalb schützt Buketz. Ein Admin hinterlegt sie in der Verwaltung des Workspace unter „Schutz vor Bots“."}
+              ? "Der Browser der Besucher lädt dafür ein Skript von Cloudflare. Antwortet Cloudflare nicht, übernimmt Qatlas One."
+              : "Es fehlen aber die Schlüssel von Cloudflare, deshalb schützt Qatlas One. Ein Admin hinterlegt sie in der Verwaltung des Workspace unter „Schutz vor Bots“."}
         </p>
       </div>
       <div className="flex flex-col gap-1">
@@ -83,7 +83,7 @@ export function AppBots({
               ? "Fremden zeigt die Anmeldeseite diese App nicht."
               : "Die Anmeldeseite zeigt diese App Fremden nicht, siehe „Adresse“."}{" "}
             „Immer“ wirkt dort deshalb nicht: Es bleibt beim dritten Fehlversuch
-            und beim Schutz von Buketz.
+            und beim Schutz von Qatlas One.
           </p>
         )}
       </div>

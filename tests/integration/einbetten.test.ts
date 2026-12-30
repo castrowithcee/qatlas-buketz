@@ -98,7 +98,7 @@ function openEditor(page: string) {
     .digest("base64");
   const client = openClient(baseUrl, page, {
     Origin: new URL(baseUrl).origin,
-    Cookie: `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
+    Cookie: `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
   });
   const until = (is: (client: TestClient) => boolean) =>
     waitFor(async () => is(client), Boolean, 30_000, 50).then((done) =>

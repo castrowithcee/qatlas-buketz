@@ -14,7 +14,7 @@ import {
 } from "./actions";
 import { ProtectionChoice } from "./protection-choice";
 
-export const metadata: Metadata = { title: "Schutz vor Bots – Buketz" };
+export const metadata: Metadata = { title: "Schutz vor Bots – Qatlas One" };
 
 export default async function WorkspaceBotsPage({
   params,
@@ -48,7 +48,7 @@ export default async function WorkspaceBotsPage({
           info={{ keys, hostname, action }}
           version={String(version)}
           reach="Er gilt für alle Apps."
-          loss="Ab sofort schützt Buketz alle Formulare und Anmeldungen selbst, auch bei Apps, die Cloudflare Turnstile gewählt haben."
+          loss="Ab sofort schützt Qatlas One alle Formulare und Anmeldungen selbst, auch bei Apps, die Cloudflare Turnstile gewählt haben."
           save={saveKeysAction.bind(null, id)}
           remove={removeKeysAction.bind(null, id)}
         />

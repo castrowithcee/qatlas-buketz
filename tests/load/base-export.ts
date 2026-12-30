@@ -33,7 +33,7 @@ const ENTRIES = env("MEASURE_ENTRIES", 100_000);
 const LINKED = env("MEASURE_LINKED", 10_000);
 const RUNS = env("MEASURE_RUNS", 3);
 const LINKS_PER_ENTRY = 2;
-const MARKER = "buketz base export measurement";
+const MARKER = "qatlas-one base export measurement";
 
 /** The value of a field for the entry s, in SQL. "Name" is there already. */
 const FIELDS: [name: string, type: BaseFieldType, value: string][] = [

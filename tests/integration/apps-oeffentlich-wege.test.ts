@@ -77,7 +77,7 @@ function cookieOf(accountId: string): string {
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
 }
 /** Each one from another address, so that the limits stay out of the way. */
 const someAddress = () =>
@@ -222,7 +222,7 @@ describe("the address of a public app", () => {
       for (const word of [SECRET, base, ws.own, page.hidden, ids.owner]) {
         expect(text).not.toContain(word);
       }
-      expect(text).not.toContain("@buketz.test");
+      expect(text).not.toContain("@qatlas-one.test");
     }
   });
 
@@ -279,7 +279,7 @@ describe("the address of a public app", () => {
       const answer = await visit(`${appAddressPath(ADDRESS)}?anmelden`, init);
       expect(answer.status).toBe(200);
       const html = await answer.text();
-      expect(html).toContain("Anmeldung über Buketz");
+      expect(html).toContain("Anmeldung über Qatlas One");
       expect(html).not.toContain("Willkommen zur Probe");
     }
   });
@@ -447,7 +447,7 @@ describe("an app that is not public any more", () => {
     expect((await visit(content(file.shown))).status).toBe(404);
     // Its sign-in, as at every other address.
     const html = await (await visit(appAddressPath(ADDRESS))).text();
-    expect(html).toContain("Anmeldung über Buketz");
+    expect(html).toContain("Anmeldung über Qatlas One");
     expect(html).not.toContain("Willkommen zur Probe");
     const headers = { Cookie: cookieOf(ids.friend) };
     const unknown = `probe-${randomBytes(4).toString("hex")}`;

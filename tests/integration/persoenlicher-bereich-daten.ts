@@ -141,7 +141,7 @@ COMMIT;`;
 export function setUp(): void {
   const { project, teamspace, base, page, task, file } = team;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-privat-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-privat-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.instance}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.instance}';
@@ -189,7 +189,7 @@ export function signedIn(who: Name): string {
   const signature = createHmac("sha256", key).update(value).digest("base64");
   admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[who]}');`);
-  return `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
 }
 
 export function tearDown(): void {

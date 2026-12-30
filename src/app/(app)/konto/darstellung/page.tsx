@@ -7,7 +7,7 @@ import { THEME_COOKIE, themeOf } from "@/app/_ui/theme";
 import { ThemeSwitch } from "@/app/_ui/theme-switch";
 import { ownWorkspaces } from "../../own-workspaces";
 
-export const metadata: Metadata = { title: "Darstellung – Buketz" };
+export const metadata: Metadata = { title: "Darstellung – Qatlas One" };
 
 export default async function AppearancePage() {
   await requireSession();

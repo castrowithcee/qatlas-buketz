@@ -256,7 +256,7 @@ export function buildOpenApiDocument(
   return {
     openapi: "3.1.0",
     info: {
-      title: "Buketz API",
+      title: "Qatlas One API",
       version: "1.0.0",
       description: [
         "Versioned REST API. The path prefix /api/v1 stays stable for this contract.",
@@ -281,7 +281,7 @@ export function buildOpenApiDocument(
         sessionCookie: {
           type: "apiKey",
           in: "cookie",
-          name: "buketz.session_token",
+          name: "qatlas-one.session_token",
         },
       },
       schemas: { Error: jsonSchema(errorSchema) },

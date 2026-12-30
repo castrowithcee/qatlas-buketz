@@ -3,7 +3,7 @@
 // every paragraph must be there. Creates its data with SQL and removes it again.
 //
 //   npx esbuild tests/load/page-writes.ts --bundle --platform=node --outfile=<dir>/page-writes.js
-//   BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> COMPOSE_ENV_FILES=.env,secrets.env
+//   QATLAS_ONE_TEST_URL=<PUBLIC_URL> QATLAS_ONE_COMPOSE_PROJECT=<name> COMPOSE_ENV_FILES=.env,secrets.env
 //     node <dir>/page-writes.js      (from the folder with compose.yaml)
 //
 // WRITES sets the writes per account and page set (default 5). A token may make 600 requests a
@@ -30,7 +30,7 @@ function setup(): void {
   sql(
     `BEGIN;
 INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${writers.map(({ id }, n) => `('${id}', 'Writer ${n}', 'writer-${n}-${run}@buketz.test', true)`).join(",")};
+  ${writers.map(({ id }, n) => `('${id}', 'Writer ${n}', 'writer-${n}-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'Writes ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT '${workspace}', id, ${role("member")} FROM app.auth_user WHERE id IN (${users});

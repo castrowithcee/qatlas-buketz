@@ -13,7 +13,7 @@ export const ERROR_LABELS: Record<DeliveryError, string> = {
   connection: "Keine Verbindung zum Empfänger.",
   tls: "Die verschlüsselte Verbindung ist fehlgeschlagen.",
   timeout: "Der Empfänger hat nicht rechtzeitig geantwortet.",
-  redirect: "Der Empfänger leitet weiter, dem folgt Buketz nicht.",
+  redirect: "Der Empfänger leitet weiter, dem folgt Qatlas One nicht.",
   status: "Der Empfänger hat mit einem Fehler geantwortet.",
   secret: "Das Geheimnis lässt sich nicht mehr lesen. Lege den Webhook neu an.",
 };

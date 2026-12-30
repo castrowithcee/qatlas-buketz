@@ -103,7 +103,7 @@ export async function createImportAction(input: {
     baseId,
     input.format === "csv"
       ? { format: "csv", source }
-      : { format: "buketz-base" },
+      : { format: "qatlas-one-base" },
   );
   if (result.status === "created") {
     const { id, version } = result.import;

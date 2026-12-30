@@ -1,9 +1,14 @@
 /**
- * What the CSV export of Buketz writes and its import takes back. Without database access.
+ * What the CSV export of Qatlas One writes and its import takes back. Without database access.
  */
 
-/** Header of the id column. It marks a file of Buketz; no other file is changed by the import. */
-export const BUKETZ_CSV_MARKER = "ID (Buketz CSV 1)";
+/** Header of the id column. It marks a file of Qatlas One; no other file is changed by the import. */
+export const OWN_CSV_MARKER = "ID (Qatlas One CSV 1)";
+/** Files from the time under the former name, see src/lib/former-name.ts. */
+const FORMER_CSV_MARKER = "ID (Buketz CSV 1)";
+
+export const isOwnCsvMarker = (name: string) =>
+  name === OWN_CSV_MARKER || name === FORMER_CSV_MARKER;
 
 /*
  * A spreadsheet runs a cell that starts with one of these as a formula. An apostrophe starts it

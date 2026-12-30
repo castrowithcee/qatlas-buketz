@@ -9,7 +9,7 @@ import { requireBase } from "../../base";
 import { STATUS_LABELS } from "./messages";
 import { UploadForm } from "./upload-form";
 
-export const metadata: Metadata = { title: "Importieren – Buketz" };
+export const metadata: Metadata = { title: "Importieren – Qatlas One" };
 
 export default async function BaseImportPage({
   params,
@@ -35,7 +35,7 @@ export default async function BaseImportPage({
       </h2>
       <p className="text-muted text-sm">
         Aus einer CSV-Datei wird eine Tabelle, aus einer Base im Format
-        buketz-base werden Tabellen mit Feldern und Verknüpfungen. Vor dem
+        qatlas-one-base werden Tabellen mit Feldern und Verknüpfungen. Vor dem
         Anlegen siehst du eine Vorschau.
       </p>
       <Steps current="Datei" />

@@ -11,7 +11,7 @@ export type OwnApp = GrantedApp & {
 
 /**
  * The apps of an account that has nothing else on the whole instance: no place, no page, no right in a workspace.
- * Buketz has nothing to show it but these. Empty when also the last of them was taken away, null for everybody who has
+ * Qatlas One has nothing to show it but these. Empty when also the last of them was taken away, null for everybody who has
  * more, and without any membership.
  */
 export function listOnlyApps(actor: Actor): Promise<OwnApp[] | null> {

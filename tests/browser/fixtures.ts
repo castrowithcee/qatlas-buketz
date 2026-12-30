@@ -129,7 +129,7 @@ async function signInAs(context: BrowserContext, userId: string) {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
   await context.addCookies([
     {
-      name: "buketz.session_token",
+      name: "qatlas-one.session_token",
       value: encodeURIComponent(`${token}.${signature}`),
       url: baseUrl,
     },
@@ -176,7 +176,7 @@ export const test = base.extend<{ member: Member; colleague: Colleague }>({
       name: `Projekt ${run}`,
       path: `/workspaces/${workspace.id}/projekte/${projectId}`,
     };
-    const email = `browser-${run}@buketz.test`;
+    const email = `browser-${run}@qatlas-one.test`;
     const role = (key: string) =>
       `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
     sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${userId}', 'Browser', '${email}', true);
@@ -290,12 +290,12 @@ DELETE FROM app.auth_rate_limit WHERE key LIKE '${userId}|%';`);
   colleague: async ({ context, member }, provide) => {
     const userId = randomUUID();
     const name = `Kollegin ${userId.slice(0, 8)}`;
-    sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${userId}', '${name}', '${userId}@buketz.test', true);
+    sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${userId}', '${name}', '${userId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${member.workspace.id}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member'));
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${member.project.id}', '${member.workspace.id}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));`);
     await provide({
       name,
-      email: `${userId}@buketz.test`,
+      email: `${userId}@qatlas-one.test`,
       userId,
       signIn: (into = context) => signInAs(into, userId),
       becomeGuest() {

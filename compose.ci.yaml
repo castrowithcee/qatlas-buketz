@@ -143,7 +143,7 @@ services:
     environment:
       ROOT_ACCESS_KEY: ${CI_S3_ACCESS_KEY_ID:?CI_S3_ACCESS_KEY_ID missing}
       ROOT_SECRET_KEY: ${CI_S3_SECRET_ACCESS_KEY:?CI_S3_SECRET_ACCESS_KEY missing}
-      S3_BUCKET: ${CI_S3_BUCKET:-buketz-ci}
+      S3_BUCKET: ${CI_S3_BUCKET:-qatlas-one-ci}
     ports:
       - "127.0.0.1:${CI_S3_PORT:-7070}:7070"
     volumes:

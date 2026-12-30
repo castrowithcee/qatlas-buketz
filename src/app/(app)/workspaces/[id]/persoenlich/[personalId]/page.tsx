@@ -18,7 +18,9 @@ import { PersonalProjects } from "./personal-projects";
 import { requirePersonal } from "./personal";
 import { PersonalFiles, type ListedFile } from "./personal-files";
 
-export const metadata: Metadata = { title: "Persönlicher Bereich – Buketz" };
+export const metadata: Metadata = {
+  title: "Persönlicher Bereich – Qatlas One",
+};
 
 const FILES_PER_PART = 50;
 

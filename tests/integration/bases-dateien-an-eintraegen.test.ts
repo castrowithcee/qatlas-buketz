@@ -214,7 +214,7 @@ beforeAll(async () => {
     `('${place}', '${n === "outsider" ? ws.other : ws.own}', '${kind}', '${ids[n]}', ${role(key)})`;
   const insiders = names.filter((n) => n !== "outsider" && n !== "stranger");
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-eintragsdatei-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-eintragsdatei-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'eintragsdatei', '${tokens[n].hash}', 'p')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids)

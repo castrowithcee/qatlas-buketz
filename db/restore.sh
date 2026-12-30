@@ -54,10 +54,11 @@ Check STORAGE_S3_* in .env and secrets.env and the bucket. Nothing was written, 
 }
 
 file="${1:-}"
-[ -n "$file" ] || refuse "name the file, for example: docker compose run --rm restore buketz-1.4.0-20270101T020000Z.dump"
-[[ "$file" =~ ^buketz-(.+)-[0-9]{8}T[0-9]{6}Z\.dump$ && "$file" != */* ]] ||
+[ -n "$file" ] || refuse "name the file, for example: docker compose run --rm restore qatlas-one-1.4.0-20270101T020000Z.dump"
+# Up to version 0.4.0 the name of a backup starts with buketz.
+[[ "$file" =~ ^(qatlas-one|buketz)-(.+)-[0-9]{8}T[0-9]{6}Z\.dump$ && "$file" != */* ]] ||
   refuse "$file is not a file name written by the backup command"
-version="${BASH_REMATCH[1]}"
+version="${BASH_REMATCH[2]}"
 path="/backups/$file"
 [ -f "$path" ] || refuse "$file not found in the backup directory"
 

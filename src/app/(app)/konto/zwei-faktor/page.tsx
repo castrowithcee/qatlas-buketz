@@ -9,7 +9,9 @@ import { Notice } from "@/app/_ui/form";
 import { StatusSign } from "@/app/_ui/status";
 import { TotpSetup } from "./totp-setup";
 
-export const metadata: Metadata = { title: "Zwei-Faktor-Anmeldung – Buketz" };
+export const metadata: Metadata = {
+  title: "Zwei-Faktor-Anmeldung – Qatlas One",
+};
 
 export default async function TwoFactorPage() {
   const session = await requireSession();
@@ -25,8 +27,8 @@ export default async function TwoFactorPage() {
         </p>
         <p className="text-muted text-sm">
           {status.totp
-            ? "Beim Anmelden fragt Buketz nach dem Passwort zusätzlich nach einem Code aus deiner Authenticator-App oder einem deiner Backup-Codes. Hast du beides verloren, setzt ein Instanz-Admin den zweiten Faktor zurück."
-            : "Ist sie eingerichtet, fragt Buketz beim Anmelden nach dem Passwort zusätzlich nach einem Code aus deiner Authenticator-App. Wer die Instanz oder einen Workspace verwaltet, braucht sie."}
+            ? "Beim Anmelden fragt Qatlas One nach dem Passwort zusätzlich nach einem Code aus deiner Authenticator-App oder einem deiner Backup-Codes. Hast du beides verloren, setzt ein Instanz-Admin den zweiten Faktor zurück."
+            : "Ist sie eingerichtet, fragt Qatlas One beim Anmelden nach dem Passwort zusätzlich nach einem Code aus deiner Authenticator-App. Wer die Instanz oder einen Workspace verwaltet, braucht sie."}
         </p>
         {status.totp && (
           <Link href={next} className={`${buttonClass()} self-start`}>

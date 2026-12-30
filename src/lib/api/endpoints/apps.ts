@@ -32,7 +32,7 @@ const look = {
   }),
   icon: z.string().nullable().meta({
     description:
-      "Name of an icon in the library of Buketz, a selection of Lucide, such as wine. null for none.",
+      "Name of an icon in the library of Qatlas One, a selection of Lucide, such as wine. null for none.",
   }),
   color: z.string().nullable().meta({ description: "#rrggbb, null for none." }),
 };

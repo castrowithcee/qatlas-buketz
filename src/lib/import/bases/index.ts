@@ -227,11 +227,11 @@ export type CreateBaseImportResult =
   | { status: "archived" }
   | Protected;
 
-/** An import that takes its content next. A file in the format of Buketz names its source itself. */
+/** An import that takes its content next. A file in the format of Qatlas One names its source itself. */
 export function createBaseImport(
   actor: Actor,
   baseId: string,
-  input: { format: "buketz-base" } | { format: "csv"; source: string },
+  input: { format: "qatlas-one-base" } | { format: "csv"; source: string },
 ): Promise<CreateBaseImportResult> {
   return withActingAccount(actor, async (client) => {
     const refusal = await baseRefusal(client, baseId);

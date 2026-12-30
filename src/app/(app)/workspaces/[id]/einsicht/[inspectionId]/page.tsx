@@ -7,7 +7,9 @@ import { FileBrowser, NamedList, PageTree } from "./lists";
 import { filePart, FILES_PER_PART } from "./parts";
 import { Section } from "./view";
 
-export const metadata: Metadata = { title: "Persönlicher Bereich – Buketz" };
+export const metadata: Metadata = {
+  title: "Persönlicher Bereich – Qatlas One",
+};
 
 export default async function InspectedAreaPage({
   params,

@@ -63,7 +63,7 @@ import type {
  * then the comments, and last the comparison with the source. Every task remembers its next step, so
  * a part that is interrupted or delivered twice neither repeats nor leaves out anything.
  *
- * A task that is in Buketz already keeps everything it has and only gets new comments, unless it was
+ * A task that is in Qatlas One already keeps everything it has and only gets new comments, unless it was
  * chosen to be overwritten.
  */
 

@@ -6,7 +6,9 @@ import { sourceLinks } from "@/lib/licenses/source";
 import { buttonClass } from "../_ui/button";
 import { Shell } from "../_ui/form";
 
-export const metadata: Metadata = { title: "Quellcode und Lizenzen – Buketz" };
+export const metadata: Metadata = {
+  title: "Quellcode und Lizenzen – Qatlas One",
+};
 
 export default function LicensesPage() {
   const version = appVersion();
@@ -14,7 +16,7 @@ export default function LicensesPage() {
   return (
     <Shell title="Quellcode und Lizenzen">
       <p className="text-sm break-words">
-        Version {version}. Buketz ist freie Software unter der GNU Affero
+        Version {version}. Qatlas One ist freie Software unter der GNU Affero
         General Public License, Version 3 (AGPL-3.0).
       </p>
       <div className="flex flex-col gap-3">
@@ -32,7 +34,7 @@ export default function LicensesPage() {
         href={HOME_PATH}
         className="min-h-target inline-flex items-center text-sm underline"
       >
-        Zu Buketz
+        Zu Qatlas One
       </Link>
     </Shell>
   );

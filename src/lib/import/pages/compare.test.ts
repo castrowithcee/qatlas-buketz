@@ -41,16 +41,16 @@ describe("comparePage", () => {
     expect(comparePage(source, now, written)).toEqual([]);
   });
 
-  it("tells a change of the source from one in Buketz", () => {
+  it("tells a change of the source from one in Qatlas One", () => {
     expect(
       comparePage({ ...source, title: "B", sha256: "new" }, now, written),
     ).toEqual([
-      { field: "title", oldValue: "A", newValue: "B", changedInBuketz: false },
+      { field: "title", oldValue: "A", newValue: "B", changedHere: false },
       {
         field: "content",
         oldValue: null,
         newValue: null,
-        changedInBuketz: false,
+        changedHere: false,
       },
     ]);
     const edited = {
@@ -58,19 +58,19 @@ describe("comparePage", () => {
       customFields: now.customFields,
     };
     expect(comparePage(source, edited, written)).toEqual([
-      { field: "title", oldValue: "C", newValue: "A", changedInBuketz: true },
+      { field: "title", oldValue: "C", newValue: "A", changedHere: true },
       {
         field: "labels",
         oldValue: "t2",
         newValue: "t1",
-        changedInBuketz: true,
+        changedHere: true,
       },
-      { field: "parent", oldValue: "p", newValue: null, changedInBuketz: true },
+      { field: "parent", oldValue: "p", newValue: null, changedHere: true },
       {
         field: "content",
         oldValue: null,
         newValue: null,
-        changedInBuketz: true,
+        changedHere: true,
       },
     ]);
   });
@@ -85,7 +85,7 @@ describe("comparePage", () => {
         field: "labels",
         oldValue: "t1,t2",
         newValue: null,
-        changedInBuketz: true,
+        changedHere: true,
       },
     ]);
   });
@@ -103,12 +103,12 @@ describe("comparePage", () => {
         field: "customFields",
         oldValue: '{"f1":"x","f3":1}',
         newValue: '{"f1":"y","f3":null}',
-        changedInBuketz: true,
+        changedHere: true,
       },
     ]);
     expect(
       comparePage({ ...source, customFields: { f1: "y" } }, now, written),
-    ).toMatchObject([{ field: "customFields", changedInBuketz: false }]);
+    ).toMatchObject([{ field: "customFields", changedHere: false }]);
     expect(
       comparePage({ ...source, customFields: null }, other, written),
     ).toEqual([]);
@@ -137,7 +137,7 @@ describe("a page without content", () => {
       [],
     );
     expect(comparePage(source, edited, folder)).toMatchObject([
-      { field: "content", changedInBuketz: true },
+      { field: "content", changedHere: true },
     ]);
   });
 
@@ -163,8 +163,8 @@ it("compares files by their name and bytes", () => {
   expect(
     compareFile({ ...file, sha256: "2" }, { ...file, title: "y.png" }, file),
   ).toMatchObject([
-    { field: "title", changedInBuketz: true },
-    { field: "content", changedInBuketz: false },
+    { field: "title", changedHere: true },
+    { field: "content", changedHere: false },
   ]);
 });
 

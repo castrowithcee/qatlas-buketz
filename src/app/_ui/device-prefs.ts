@@ -3,28 +3,29 @@
  * that the server renders it right away. Their values are not trustworthy.
  */
 
-export const WORKSPACE_COOKIE = "buketz-workspace";
-export const SIDEBAR_WIDTH_COOKIE = "buketz-sidebar-width";
-export const SIDEBAR_COLLAPSED_COOKIE = "buketz-sidebar-collapsed";
+export const WORKSPACE_COOKIE = "qatlas-one-workspace";
+export const SIDEBAR_WIDTH_COOKIE = "qatlas-one-sidebar-width";
+export const SIDEBAR_COLLAPSED_COOKIE = "qatlas-one-sidebar-collapsed";
 
 /** Which groups of the sidebar are folded. */
 export const SIDEBAR_CLOSED_COOKIES = {
-  projects: "buketz-projects-closed",
-  teamspaces: "buketz-teamspaces-closed",
-  bases: "buketz-bases-closed",
+  projects: "qatlas-one-projects-closed",
+  teamspaces: "qatlas-one-teamspaces-closed",
+  bases: "qatlas-one-bases-closed",
 } as const;
 
 /** Whether the page tree beside a page is folded. */
-export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
+export const PAGE_TREE_CLOSED_COOKIE = "qatlas-one-page-tree-closed";
 
 /** Whether the outline of a page is a column beside it. */
-export const OUTLINE_PINNED_COOKIE = "buketz-outline-pinned";
+export const OUTLINE_PINNED_COOKIE = "qatlas-one-outline-pinned";
 
 /** How much time a Gantt chart shows at once, see scaleOf. */
-export const GANTT_SCALE_COOKIE = "buketz-gantt-scale";
+export const GANTT_SCALE_COOKIE = "qatlas-one-gantt-scale";
 
 /** Whether the calendar of the tasks leaves out the calendars of others. */
-export const OTHER_CALENDARS_HIDDEN_COOKIE = "buketz-other-calendars-hidden";
+export const OTHER_CALENDARS_HIDDEN_COOKIE =
+  "qatlas-one-other-calendars-hidden";
 
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;

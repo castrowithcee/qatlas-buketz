@@ -738,7 +738,9 @@ describe("the API", () => {
     ]);
     expect(found(await read(members, "owner", "?q=pflege"))).toEqual(["head"]);
     // A token sees no address and finds nobody by it.
-    expect(found(await read(members, "owner", "?q=buketz.test"))).toEqual([]);
+    expect(found(await read(members, "owner", "?q=qatlas-one.test"))).toEqual(
+      [],
+    );
     expect(
       found(await read(`/api/v1/bases/${place.base}/members`, "owner", "?q=x")),
     ).toEqual([]);

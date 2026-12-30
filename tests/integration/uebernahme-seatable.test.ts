@@ -75,7 +75,7 @@ const reach = async (id: string, status: string) => {
 };
 async function importExample() {
   const created = await send<Import>("POST", `/bases/${ids.base}/imports`, {
-    format: "buketz-base",
+    format: "qatlas-one-base",
   });
   const path = `/base-imports/${created.id}`;
   await send("POST", `${path}/content`, expected);
@@ -91,7 +91,7 @@ async function importExample() {
   return { read, mapping, previewed, executed };
 }
 
-/** What the fields lose or become: formulas, files and types that Buketz does not have. */
+/** What the fields lose or become: formulas, files and types that Qatlas One does not have. */
 const NOTICES = {
   c010: "files",
   c011: "unknown_type",

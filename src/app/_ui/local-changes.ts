@@ -5,6 +5,7 @@
 
 import type { Patch } from "@/lib/boards/format/element";
 
+// The former name of the app: what lies unsent on a device under it would be lost with another one.
 const DATABASE = "buketz-pages";
 const STORE = "unsaved";
 

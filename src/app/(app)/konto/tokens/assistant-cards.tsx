@@ -60,7 +60,7 @@ export function AssistantCards({
       </h2>
       <p className="text-muted text-sm">
         Du arbeitest weiter in Claude oder ChatGPT, mit deinem Abo dort. Der
-        Assistent liest und bearbeitet Buketz in deinem Namen.
+        Assistent liest und bearbeitet Qatlas One in deinem Namen.
       </p>
       {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
       <ul className="grid gap-2.5 md:grid-cols-2">

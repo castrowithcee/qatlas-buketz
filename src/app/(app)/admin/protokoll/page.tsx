@@ -12,7 +12,7 @@ import { loadOlderEvents } from "./actions";
 import { readLog } from "./data";
 import { toLogRow } from "./rows";
 
-export const metadata: Metadata = { title: "Protokoll – Buketz" };
+export const metadata: Metadata = { title: "Protokoll – Qatlas One" };
 
 export default async function AccountLogPage({
   searchParams,

@@ -6,7 +6,7 @@ const page = (seconds: number) => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="${seconds}">
-<title>Zu viele Anfragen – Buketz</title>
+<title>Zu viele Anfragen – Qatlas One</title>
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0; min-height: 100dvh; display: grid; place-content: center; font: 1rem/1.5 system-ui, sans-serif; }

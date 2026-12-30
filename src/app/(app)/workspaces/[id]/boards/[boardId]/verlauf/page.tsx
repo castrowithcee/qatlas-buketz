@@ -6,7 +6,7 @@ import type { Query } from "@/app/_ui/history/items";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor } from "../../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Verlauf – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Qatlas One" };
 
 export default async function BoardHistoryInWorkspacePage({
   params,

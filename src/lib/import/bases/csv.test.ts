@@ -147,7 +147,7 @@ describe("the entries", () => {
     ]);
     expect(
       structureSchema.safeParse({
-        format: "buketz-base",
+        format: "qatlas-one-base",
         formatVersion: 1,
         source: "x",
         ...structure,

@@ -121,7 +121,7 @@ async function conversation(agent: Agent) {
   if (result.status !== "opened") throw new Error(result.status);
   return result.conversation.id;
 }
-const mention = ({ id, name }: Agent) => `[@${name}](buketz:agent/${id})`;
+const mention = ({ id, name }: Agent) => `[@${name}](qatlas-one:agent/${id})`;
 
 type Entry = Partial<Omit<ChatInboxItem, "message">> & {
   id: string;
@@ -149,7 +149,7 @@ VALUES ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[
   const signature = createHmac("sha256", secret).update(value).digest("base64");
   return fetch(new URL(`/api/v1${INBOX}`, baseUrl), {
     headers: {
-      Cookie: `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`,
+      Cookie: `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`,
     },
   });
 }
@@ -615,8 +615,8 @@ describe("an agent that runs", () => {
       {
         env: {
           ...process.env,
-          ...{ BUKETZ_URL: baseUrl, BUKETZ_TOKEN: agent.token },
-          BUKETZ_WORKSPACE: ws.own,
+          ...{ QATLAS_ONE_URL: baseUrl, QATLAS_ONE_TOKEN: agent.token },
+          QATLAS_ONE_WORKSPACE: ws.own,
         },
         stdio: "inherit",
       },

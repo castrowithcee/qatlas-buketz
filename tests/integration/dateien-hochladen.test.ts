@@ -192,7 +192,7 @@ beforeAll(async () => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-dateien-${run}@buketz.test', true, ${n === "admin" || n === "outsider"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-dateien-${run}@qatlas-one.test', true, ${n === "admin" || n === "outsider"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ('x', 'x', '${ids.admin}', true), ('x', 'x', '${ids.outsider}', true);
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Dateien 1 ${run}'), ('${ws.other}', 'Dateien 2 ${run}');

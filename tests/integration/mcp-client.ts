@@ -89,7 +89,7 @@ export function messageOf({ headers, text }: Answer) {
 }
 /** What stands between the tags, and what the server says behind them. */
 export function split(text: string): { inside: string; behind: string } {
-  const tag = /^<(buketz-(?:data|instructions)-[0-9a-f]{16})>$/m.exec(
+  const tag = /^<(qatlas-one-(?:data|instructions)-[0-9a-f]{16})>$/m.exec(
     text,
   )![1]!;
   const start = text.indexOf(`<${tag}>\n`) + tag.length + 3;

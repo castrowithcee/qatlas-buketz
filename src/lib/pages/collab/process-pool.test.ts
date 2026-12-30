@@ -101,7 +101,7 @@ describe("the conversion process", { timeout: 60_000 }, () => {
   });
 });
 
-const folder = mkdtempSync(join(tmpdir(), "buketz-converter-"));
+const folder = mkdtempSync(join(tmpdir(), "qatlas-one-converter-"));
 afterAll(() => rmSync(folder, { recursive: true }));
 
 /** A program that uses the pool, bundled as the worker is. */

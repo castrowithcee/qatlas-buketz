@@ -14,6 +14,7 @@ import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
 import { cutEntries, parsePart } from "@/lib/import/bases/cut";
 import {
+  BASE_FORMAT,
   BASE_FORMAT_VERSION,
   baseExportSchema,
   baseFormatSchema,
@@ -21,7 +22,8 @@ import {
   entrySchema,
   structureSchema,
 } from "@/lib/import/bases/format";
-import { BUKETZ_CSV_MARKER } from "@/lib/import/buketz-csv";
+import { OWN_CSV_MARKER } from "@/lib/import/own-csv";
+import { withCurrentName } from "@/lib/former-name";
 import { analyzeCsv, convertCsv, type CsvOptions } from "@/lib/import/columns";
 import { decodeCsv } from "@/lib/import/csv";
 import { IMPORT_FORMAT_VERSION, importFormatSchema } from "@/lib/import/format";
@@ -79,12 +81,15 @@ const FORMATS: Record<string, Format> = {
     read(sample, version) {
       const file = JSON.parse(sample.toString());
       expect(file.formatVersion).toBe(version);
-      expect(baseFormatSchema.parse(file)).toEqual(file);
+      // The samples are from before the app got its name, the import reads them under the one of today.
+      const read = withCurrentName(file);
+      expect(read.format).toBe(BASE_FORMAT);
+      expect(baseFormatSchema.parse(read)).toEqual(read);
     },
   },
   "import-csv": {
-    constant: "BUKETZ_CSV_MARKER",
-    version: Number(/CSV (\d+)\)$/.exec(BUKETZ_CSV_MARKER)?.[1]),
+    constant: "OWN_CSV_MARKER",
+    version: Number(/CSV (\d+)\)$/.exec(OWN_CSV_MARKER)?.[1]),
     extension: "csv",
     read: readCsvSample,
   },
@@ -142,7 +147,11 @@ const FORMATS: Record<string, Format> = {
         },
       });
       const ajv = new Ajv2020({ strict: false, validateFormats: false });
-      expect(ajv.validate(schema, file), ajv.errorsText()).toBe(true);
+      const read = withCurrentName(file);
+      for (const base of read.bases) {
+        base.document &&= withCurrentName(base.document);
+      }
+      expect(ajv.validate(schema, read), ajv.errorsText()).toBe(true);
     },
   },
   // The parts of a template, as the database keeps them. Their pages are blocks, also of an older version.
@@ -193,7 +202,10 @@ const FORMATS: Record<string, Format> = {
     read(sample, version) {
       const manifest = JSON.parse(sample.toString());
       expect(manifest.formatVersion).toBe(version);
-      expect(readManifest(sample)).toEqual({ status: "ok", manifest });
+      expect(readManifest(sample)).toEqual({
+        status: "ok",
+        manifest: withCurrentName(manifest),
+      });
     },
   },
   // The database writes the payload, the integration tests compare a delivered one with these.
@@ -220,7 +232,7 @@ function readCsvSample(sample: Buffer) {
   const { delimiter, columns } = analyzeCsv(text);
   const column = (name: string) =>
     columns.find((entry) => entry.name === name)!.column;
-  // The marker is what the import recognises a file of Buketz by.
+  // The marker is what the import recognises a file of Qatlas One by.
   expect(columns[0]!.suggestion).toBe("originId");
   const to = (name: string, target: string, type?: string) => ({
     column: column(name),
@@ -412,7 +424,7 @@ describe("the file of a base", () => {
   it("as an export writes it is still read, and known in all its parts", () => {
     const name = `export-v${BASE_FORMAT_VERSION}.json`;
     const sample = readFileSync(`${root}/tests/compat/import-base/${name}`);
-    const file = JSON.parse(sample.toString());
+    const file = withCurrentName(JSON.parse(sample.toString()));
     expect(file.formatVersion).toBe(BASE_FORMAT_VERSION);
     expect(baseExportSchema.parse(file)).toEqual(file);
     expect(baseFormatSchema.parse(file)).toEqual(file);
@@ -421,7 +433,7 @@ describe("the file of a base", () => {
     const { rest, entries, leftOut } = cutEntries(sample);
     expect(leftOut).toEqual(["tables.comments", "apps"]);
     const names = { unknown: new Set<string>(), notTaken: new Set<string>() };
-    const structure = parsePart(rest);
+    const structure = withCurrentName(parsePart(rest) as object);
     collectLeftOut(structure, "", names);
     structureSchema.parse(structure);
     for (const { start, end } of entries) {

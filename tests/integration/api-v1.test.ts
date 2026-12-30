@@ -8,14 +8,14 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // no-store header. Accounts, sessions and tokens are created and removed with SQL; the plain
 // tokens exist only in this process, the database gets their hashes like in production.
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 const names = ["a", "b"] as const;
 type Name = (typeof names)[number];
 const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
   string
 >;
-const email = (n: Name) => `${n}-${run}@buketz.test`;
+const email = (n: Name) => `${n}-${run}@qatlas-one.test`;
 const cookies = {} as Record<Name, string>;
 const values = {
   a: createApiTokenValue(),

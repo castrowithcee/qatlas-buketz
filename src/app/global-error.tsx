@@ -13,7 +13,7 @@ export default function GlobalError({ error }: { error: unknown }) {
   return (
     <html lang="de" className={sans.variable}>
       <body className="min-h-dvh font-sans antialiased">
-        <title>{`${errorTitle} – Buketz`}</title>
+        <title>{`${errorTitle} – Qatlas One`}</title>
         <Shell title={errorTitle}>
           {/* Nothing of the page is left that could fetch its content again. */}
           <ErrorText error={error} retry={() => window.location.reload()} />

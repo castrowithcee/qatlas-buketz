@@ -117,7 +117,7 @@ async function prepare(
   leaveOut: { table: string; source: string }[] = [],
 ) {
   const own = await ok<Import>(
-    send("POST", `/bases/${base}/imports`, who, { format: "buketz-base" }),
+    send("POST", `/bases/${base}/imports`, who, { format: "qatlas-one-base" }),
     201,
   );
   await ok(send("POST", `${path(own.id)}/content`, who, archive), 201);
@@ -292,7 +292,7 @@ const view = (n: number, name: string, presentation: string, more: object) => ({
   },
 });
 
-/** Two linked tables with what calculates in them, files and saved views, as an export of Buketz has them. */
+/** Two linked tables with what calculates in them, files and saved views, as an export of Qatlas One has them. */
 function archiveOf(
   source: number,
   change?: (document: Document) => void,
@@ -307,9 +307,9 @@ function archiveOf(
     };
   };
   const document: Document = {
-    ...{ format: "buketz-base", formatVersion: 1 },
+    ...{ format: "qatlas-one-base", formatVersion: 1 },
     ...{ base: { name: "Vorlage", timeZone: "Europe/Berlin" } },
-    source: `buketz:${uuid(source)}`,
+    source: `qatlas-one:${uuid(source)}`,
     ...{ persons: [], folders: [] },
     files: [file(PHOTO, "Foto.txt", "eins"), file(MANUAL, "Heft.txt", "zwei")],
     tables: [
@@ -559,7 +559,7 @@ describe("an exported base", () => {
       [out, source],
       [again, base],
     ] as const) {
-      expect(document.document.source).toBe(`buketz:${of}`);
+      expect(document.document.source).toBe(`qatlas-one:${of}`);
     }
 
     // It calculates by itself from now on.
@@ -876,7 +876,7 @@ describe("what cannot be calculated", () => {
     });
   });
 
-  it("is every formula of a source that is no base of Buketz", async () => {
+  it("is every formula of a source that is no base of Qatlas One", async () => {
     const base = newBase();
     const own = await prepare(
       base,
@@ -914,7 +914,7 @@ it("needs whoever manages the base for its fields, and only edits for the rest",
   ).toBe("0");
   for (const who of ["reader", "outsider"] as const) {
     const answer = await send("POST", `/bases/${base}/imports`, who, {
-      format: "buketz-base",
+      format: "qatlas-one-base",
     });
     expect(answer.status, who).toBe(who === "reader" ? 403 : 404);
     expect((await send("GET", path(own.id), who)).status, who).toBe(404);

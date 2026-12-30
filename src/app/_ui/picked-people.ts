@@ -21,7 +21,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const keyOf = (accountId: string) => {
   const [, workspace = ""] =
     /^\/workspaces\/([^/]+)/.exec(window.location.pathname) ?? [];
-  return `buketz:people:${accountId}:${workspace.toLowerCase()}`;
+  return `qatlas-one:people:${accountId}:${workspace.toLowerCase()}`;
 };
 
 /** The ids of those the account chose last in this workspace, the latest first. */

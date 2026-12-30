@@ -53,12 +53,12 @@ beforeAll(() => {
   ]).trim();
   const token = randomBytes(24).toString("hex");
   const signature = createHmac("sha256", secret).update(token).digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ('${boss}', 'boss', 'boss-responsible-${run}@buketz.test', true, true),
-  ('${head}', 'head', 'head-responsible-${run}@buketz.test', true, false);
+  ('${boss}', 'boss', 'boss-responsible-${run}@qatlas-one.test', true, true),
+  ('${head}', 'head', 'head-responsible-${run}@qatlas-one.test', true, false);
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('x', 'x', '${boss}', true);
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${boss}');

@@ -30,7 +30,7 @@ const CUSTOMERS = BIG / 5;
 const MANY = BIG / 10;
 const PEOPLE = 1000;
 const TEXTS = 12;
-const MARKER = "buketz app entry measurement";
+const MARKER = "qatlas-one app entry measurement";
 
 /** The same ids as md5(key)::uuid in SQL. */
 const uuid = (key: string) =>

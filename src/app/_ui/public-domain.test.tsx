@@ -33,7 +33,7 @@ afterEach(() => {
 
 const domain = (more: Partial<PublicDomain> = {}): PublicDomain => ({
   hostname: "hilfe.firma.test",
-  record: { name: "_buketz.hilfe.firma.test", value: "proof-value" },
+  record: { name: "_qatlas-one.hilfe.firma.test", value: "proof-value" },
   state: "pending",
   verifiedAt: null,
   lostAt: null,
@@ -89,7 +89,7 @@ describe("the domain of a public teamspace", () => {
       hostname: "hilfe.firma.test",
     });
     screen.getByText(/Wartet auf den Eintrag im DNS/);
-    screen.getByText("_buketz.hilfe.firma.test");
+    screen.getByText("_qatlas-one.hilfe.firma.test");
     screen.getByText("proof-value");
   });
 

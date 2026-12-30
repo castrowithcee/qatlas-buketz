@@ -9,7 +9,7 @@ import { listPersonalMembersPage } from "@/lib/personal";
 import { getPlaceMemberSummary } from "@/lib/places";
 import { requirePersonal } from "../../personal";
 
-export const metadata: Metadata = { title: "Personen – Buketz" };
+export const metadata: Metadata = { title: "Personen – Qatlas One" };
 
 async function readPeople(
   actor: Actor,

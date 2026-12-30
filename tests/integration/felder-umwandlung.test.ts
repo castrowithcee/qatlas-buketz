@@ -271,7 +271,7 @@ beforeAll(() => {
   const withTotp: readonly Name[] = ["owner", "admin", "outsider"];
   sql(
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-umwandlung-${run}@buketz.test', true, ${withTotp.includes(n)})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-umwandlung-${run}@qatlas-one.test', true, ${withTotp.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${withTotp.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Umwandlung 1 ${run}'), ('${ws.other}', 'Umwandlung 2 ${run}');
@@ -1260,7 +1260,7 @@ describe("the pages", () => {
     const signature = createHmac("sha256", secret)
       .update(session)
       .digest("base64");
-    cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+    cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
     sql(
       `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.admin}');`,

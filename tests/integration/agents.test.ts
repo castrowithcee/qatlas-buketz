@@ -591,7 +591,7 @@ describe("the migration", () => {
     ) =>
       `('${id}', '${account[who]}', '${name}', '${id}', 'x', timestamptz '2026-01-01' + ${day++} * interval '1 day', ${isRevoked ? "now()" : "NULL"})`;
     asSuperuser(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${account.anna}', 'Anna', '${account.anna}@buketz.test', true), ('${account.ben}', 'Ben', '${account.ben}@buketz.test', true), ('${account.gone}', 'Weg', '${account.gone}@buketz.test', true);
+  ('${account.anna}', 'Anna', '${account.anna}@qatlas-one.test', true), ('${account.ben}', 'Ben', '${account.ben}@qatlas-one.test', true), ('${account.gone}', 'Weg', '${account.gone}@qatlas-one.test', true);
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, created_at, revoked_at) VALUES
   ${[
     row("anna", "Nachtlauf", true, old),

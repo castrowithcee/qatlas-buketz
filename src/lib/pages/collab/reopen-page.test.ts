@@ -10,7 +10,7 @@ import type { Source } from "./source";
 import { listTargets } from "./targets";
 import { after, findBlock, pageOf, store } from "./test-page";
 
-const INSTANCE = "https://buketz.example";
+const INSTANCE = "https://qatlas-one.example";
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const [SEEN, HIDDEN] = [uuid(1), uuid(2)];
 const INSIDE = `${INSTANCE}/workspaces/${uuid(3)}/projekte/${uuid(4)}`;

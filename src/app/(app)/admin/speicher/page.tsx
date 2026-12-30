@@ -9,7 +9,7 @@ import { getInstanceOverview } from "@/lib/instance-overview";
 import { listAllWorkspaces, listStorageLimits } from "@/lib/workspaces";
 import { StorageView } from "./storage-view";
 
-export const metadata: Metadata = { title: "Speicher – Buketz" };
+export const metadata: Metadata = { title: "Speicher – Qatlas One" };
 
 export default async function InstanceStoragePage() {
   const session = await requireInstanceAdmin();

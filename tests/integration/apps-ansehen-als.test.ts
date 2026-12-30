@@ -596,7 +596,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('
       .update(token)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}');`);
   }
@@ -1032,7 +1032,7 @@ describe("it ends with the next request", () => {
 
   it("an address that waits for its invitation is nobody yet", async () => {
     const at = await newApp();
-    const email = `wartet-${randomUUID()}@buketz.test`;
+    const email = `wartet-${randomUUID()}@qatlas-one.test`;
     const { guest } = got(
       await prepareAppGuest(
         ...([as("owner"), owner, base, at, { email }] as const),

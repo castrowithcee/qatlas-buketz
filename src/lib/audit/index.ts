@@ -92,7 +92,7 @@ type Named = {
 };
 
 export type AuditActor = {
-  /** public: somebody without an account through a public app. system: Buketz itself. */
+  /** public: somebody without an account through a public app. system: Qatlas One itself. */
   type: "person" | "token" | "automation" | "public" | "system";
   /** For whom a token or a rule acted. Null without an account. */
   account: Named | null;
@@ -166,7 +166,7 @@ export type AuditContent = {
    * sharing, protection, timeZone}, app {botProtection, alwaysAtSignIn}, webhook {host, events,
    * allTables, paused}, automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
    * turnstileKeys, symbolImage, instructions, address, secret, tables, triggerDetails, actionDetails, account.
-   * cause is why Buketz halted a webhook or rule, one of its pause reasons.
+   * cause is why Qatlas One halted a webhook or rule, one of its pause reasons.
    */
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -197,7 +197,7 @@ export type AuditLine = {
   action: AuditAction;
   actor: AuditActor;
   channel: AuditChannel;
-  /** Why Buketz did it, otherwise null. Why it halted a webhook or rule is in the content, as cause. */
+  /** Why Qatlas One did it, otherwise null. Why it halted a webhook or rule is in the content, as cause. */
   reason: "trash_expired" | "unused" | null;
   /** Null for what concerns the workspace itself. A content can be in further projects. */
   place: AuditPlace | null;

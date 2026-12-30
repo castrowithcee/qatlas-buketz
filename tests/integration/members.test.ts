@@ -9,9 +9,9 @@ import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 // SQL, so the stack stays free of test data and of an instance admin.
 const origin = new URL(baseUrl).origin;
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const names = [
   "admin", // admin of w1, TOTP
@@ -34,7 +34,7 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
   string
 >;
-const email = (n: string) => `${n}-${run}@buketz.test`;
+const email = (n: string) => `${n}-${run}@qatlas-one.test`;
 const ws = {
   w1: randomUUID(),
   w2: randomUUID(),
@@ -229,9 +229,9 @@ afterAll(async () => {
   const list = names.map((n) => `'${ids[n]}'`).join(",");
   psqlSession(
     "postgres",
-    `DELETE FROM app.invitation WHERE email LIKE '%-${run}@buketz.test';
+    `DELETE FROM app.invitation WHERE email LIKE '%-${run}@qatlas-one.test';
 DELETE FROM app.workspace WHERE name LIKE '% ${run}';
-DELETE FROM app.auth_user WHERE id IN (${list}) OR email LIKE '%-${run}@buketz.test';`,
+DELETE FROM app.auth_user WHERE id IN (${list}) OR email LIKE '%-${run}@qatlas-one.test';`,
   );
   if (mailIds.length > 0) {
     await fetch(`${mailpitUrl}/api/v1/messages`, {

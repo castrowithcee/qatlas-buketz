@@ -84,7 +84,7 @@ export function throwBaseAppRefusal(result: Refusal): never {
       );
     case "reserved_address":
       throw errors.invalidRequest(
-        "Buketz keeps this name for itself.",
+        "Qatlas One keeps this name for itself.",
         "address",
         "Send another name, or null for none.",
       );

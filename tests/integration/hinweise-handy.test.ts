@@ -111,7 +111,7 @@ function addSession(n: Name) {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
   return {
     id,
-    cookie: `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
+    cookie: `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
   };
 }
 
@@ -257,7 +257,7 @@ beforeAll(async () => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-handy-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-handy-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Handy 1 ${run}'), ('${ws.other}', 'Handy 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${inside.map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},
@@ -735,7 +735,7 @@ describe("a notification", () => {
     await settle();
     const messages = await phone.messages();
     expect(messages).toMatchObject([
-      { title: "Buketz", body: "Status geändert: „Dach“" },
+      { title: "Qatlas One", body: "Status geändert: „Dach“" },
       { title: "Konto anna", body: "Neuer Kommentar: „Keller“" },
     ]);
     expect(JSON.stringify(messages)).not.toContain("geheim");
@@ -775,7 +775,7 @@ INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, 
         id: expect.any(String),
         title: "Konto anna",
         body: expect.stringMatching(
-          /^hat innerhalb von \d Minuten 112 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
+          /^hat innerhalb von \d Minuten 112 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Qatlas One das meldet, .*„Protokoll einstellen“ ein$/,
         ),
         url: expect.stringMatching(/^\/hinweise\//),
         badge: 1,

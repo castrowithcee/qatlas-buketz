@@ -6,7 +6,7 @@ import { keyOf, type MappingEntry, type Targets } from "./mapping";
 import type { MappingKind, UNMAPPED_REASONS } from "./rules";
 
 /**
- * What an imported task is in Buketz and how it differs from the task that is there. What the
+ * What an imported task is in Qatlas One and how it differs from the task that is there. What the
  * source does not mention is never a difference. Without database access.
  */
 
@@ -61,7 +61,7 @@ export const isBlank = (value: unknown) =>
   (typeof value === "string" && value.trim() === "") ||
   (Array.isArray(value) && value.length === 0);
 
-/** The values of the task in Buketz by field, and each one that has no counterpart there. */
+/** The values of the task in Qatlas One by field, and each one that has no counterpart there. */
 export function mapTask(
   task: ImportedTask,
   { target, fields, accountIds }: MappingContext,
@@ -212,7 +212,7 @@ const BLANK: Record<string, unknown> = {
 
 /**
  * What the import would change, for a new task (current null) all it would hold. originOf gives the
- * id in the source of a task in Buketz.
+ * id in the source of a task in Qatlas One.
  */
 export function differences(
   values: ReadonlyMap<string, unknown>,

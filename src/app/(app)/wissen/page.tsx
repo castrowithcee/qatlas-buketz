@@ -8,7 +8,7 @@ import { listOwnWorkspaces } from "@/lib/workspaces";
 import { AppPage } from "@/app/_ui/app-page";
 import { Sign } from "@/app/_ui/symbol";
 
-export const metadata: Metadata = { title: "Wissen – Buketz" };
+export const metadata: Metadata = { title: "Wissen – Qatlas One" };
 
 export default async function KnowledgePage() {
   await requireSession();

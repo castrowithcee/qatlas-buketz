@@ -779,7 +779,7 @@ async function agents(
     for (let i = 0; i < RUNS; i++) {
       const id = randomUUID();
       const start = performance.now();
-      const mention = `[@Agent](buketz:agent/${uuid(`agent ${(i % AGENTS) + 1}`)})`;
+      const mention = `[@Agent](qatlas-one:agent/${uuid(`agent ${(i % AGENTS) + 1}`)})`;
       ok(
         await chat.writeChatMessage(ALL, WORKSPACE, general, {
           ...{ id, body: mention },

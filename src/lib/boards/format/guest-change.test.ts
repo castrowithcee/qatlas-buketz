@@ -6,7 +6,7 @@ import { BoardDocument } from "./document";
 import type { Patch } from "./element";
 import { add, shape, slowUpdate } from "./test-board";
 
-const OWN = "https://buketz.example/";
+const OWN = "https://qatlas-one.example/";
 /** Client IDs as the service gives them away: the first who comes gets one, but none of the board. */
 function rulesFor(copy: BoardCopy): GuestRules {
   const inBoard = Y.decodeStateVector(

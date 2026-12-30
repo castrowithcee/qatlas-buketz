@@ -19,7 +19,7 @@ import { NetworksForm } from "./networks-form";
 import { SwitchRow, WindowRow } from "./rows";
 import { StreamLimitsForm } from "./stream-limits-form";
 
-export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+export const metadata: Metadata = { title: "Einstellungen – Qatlas One" };
 
 const TRASH_HINT =
   "So lange darf ein Workspace Gelöschtes höchstens aufbewahren. Wählt ein Workspace länger, gilt für ihn diese Obergrenze.";
@@ -53,12 +53,12 @@ export default async function InstanceSettingsPage() {
           />
         </WindowRow>
         <SwitchRow
-          title="Sicherung außerhalb von Buketz"
+          title="Sicherung außerhalb von Qatlas One"
           name="external"
           on={backup.value}
           version={backup.version}
           change={changeExternalBackupAction}
-          hint="Sicherst du den Server auf anderem Weg als mit dem Dienst von Buketz, kennzeichne das hier. Die Übersicht nennt die Sicherung dann extern und warnt nicht."
+          hint="Sicherst du den Server auf anderem Weg als mit dem Dienst von Qatlas One, kennzeichne das hier. Die Übersicht nennt die Sicherung dann extern und warnt nicht."
         />
       </Group>
       <Group title="Verbindungen nach außen">
@@ -68,7 +68,7 @@ export default async function InstanceSettingsPage() {
           on={releases.value}
           version={releases.version}
           change={changeReleaseCheckAction}
-          hint="Buketz fragt dafür einmal am Tag bei GitHub nach. Übertragen wird nur diese Anfrage, GitHub sieht dabei die Internetadresse des Servers. Abgeschaltet fragt Buketz nicht nach und zeigt keinen Hinweis."
+          hint="Qatlas One fragt dafür einmal am Tag bei GitHub nach. Übertragen wird nur diese Anfrage, GitHub sieht dabei die Internetadresse des Servers. Abgeschaltet fragt Qatlas One nicht nach und zeigt keinen Hinweis."
         />
         <SwitchRow
           title="Vorschauen externer Links abrufen"
@@ -76,7 +76,7 @@ export default async function InstanceSettingsPage() {
           on={previews.value}
           version={previews.version}
           change={changeLinkPreviewsAction}
-          hint="Für eine Vorschau ruft Buketz eine eingefügte Adresse ab. Der fremde Server erfährt dadurch diese Adresse. Abgeschaltet ruft Buketz nichts ab, vorhandene Vorschauen bleiben sichtbar."
+          hint="Für eine Vorschau ruft Qatlas One eine eingefügte Adresse ab. Der fremde Server erfährt dadurch diese Adresse. Abgeschaltet ruft Qatlas One nichts ab, vorhandene Vorschauen bleiben sichtbar."
         />
         <WindowRow
           title="Webhooks in private Netze"

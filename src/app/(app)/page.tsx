@@ -20,7 +20,7 @@ import {
   ownWorkspaces,
 } from "./own-workspaces";
 
-export const metadata: Metadata = { title: "Projekte – Buketz" };
+export const metadata: Metadata = { title: "Projekte – Qatlas One" };
 
 /**
  * Leads to the workspace the frame would choose, and whoever has nothing but apps to these. An

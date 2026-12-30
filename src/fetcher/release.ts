@@ -1,11 +1,11 @@
-/** The newest release of Buketz. The address is fixed, so that this is no way to fetch any other. */
+/** The newest release of Qatlas One. The address is fixed, so that this is no way to fetch any other. */
 import { RELEASE_LIMITS, type WireRelease } from "@/lib/link-previews/protocol";
 import { FetchError } from "./error";
 import type { PreviewOptions } from "./preview";
 import { fetchResource } from "./request";
 
 export const RELEASE_URL =
-  "https://api.github.com/repos/castrowithcee/qatlas-buketz/releases/latest";
+  "https://api.github.com/repos/castrowithcee/qatlas-one/releases/latest";
 
 export async function fetchRelease(
   options: PreviewOptions,

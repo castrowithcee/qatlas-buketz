@@ -26,7 +26,7 @@ const file = (n: number) => ({
   missing: null as string | null,
 });
 const manifest = (change: object = {}) => ({
-  format: "buketz-page",
+  format: "qatlas-one-page",
   formatVersion: 1,
   exportedAt: "2026-01-01T00:00:00.000Z",
   source: { kind: "tree", title: "Seite 1" },
@@ -88,7 +88,10 @@ describe("the manifest of an archive of pages", () => {
   it.each([
     ["nothing readable", readManifest(Uint8Array.of(0xff, 0x7b))],
     ["another file of this name", read({ name: "App", icons: [] })],
-    ["the export of a workspace", read(manifest({ format: "buketz-export" }))],
+    [
+      "the export of a workspace",
+      read(manifest({ format: "qatlas-one-export" })),
+    ],
   ])("is left to the other formats when it is %s", (_, result) => {
     expect(result).toEqual({ status: "foreign" });
   });
@@ -144,7 +147,7 @@ describe("the manifest of an archive of pages", () => {
 
   it("says that it is newer, whatever else it holds", () => {
     expect(
-      read({ format: "buketz-page", formatVersion: 2, pages: "neu" }),
+      read({ format: "qatlas-one-page", formatVersion: 2, pages: "neu" }),
     ).toEqual({ status: "refused", error: "archive_newer" });
   });
 

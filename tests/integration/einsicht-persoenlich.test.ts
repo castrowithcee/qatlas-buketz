@@ -144,8 +144,8 @@ beforeAll(async () => {
   setUp();
   const people = `'${ids.owner}', '${ids.admin}', '${ids.member}', '${ids.outsider}', ${extra}`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${partner.accountId}', 'Konto partner', 'partner-${partner.accountId}@buketz.test', true),
-  ('${operator.accountId}', 'Konto operator', 'operator-${operator.accountId}@buketz.test', true);
+  ('${partner.accountId}', 'Konto partner', 'partner-${partner.accountId}@qatlas-one.test', true),
+  ('${operator.accountId}', 'Konto operator', 'operator-${operator.accountId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws.own}', '${partner.accountId}', ${role("owner")}), ('${ws.own}', '${operator.accountId}', ${role("owner")});
 INSERT INTO app.instance_admin (user_id) VALUES ('${operator.accountId}');

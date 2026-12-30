@@ -36,7 +36,7 @@ import {
 import type { InvalidQuery } from "@/lib/bases/entry-filter";
 
 /** Sealed: the place in the table would tell how much of it is held back. */
-const { seal, unseal } = sealer("buketz app entries cursor");
+const { seal, unseal } = sealer("qatlas-one app entries cursor");
 /** So does the number of its digits, which the length of a cursor would tell. JSON.parse skips the spaces. */
 const padded = (text: string) =>
   text.padEnd(Math.ceil(text.length / 256) * 256);

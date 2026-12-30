@@ -500,7 +500,7 @@ describe("the address of an app", () => {
 
   it.each([
     ["invalid_address", /2 bis 50 Zeichen/],
-    ["reserved_address", /braucht Buketz selbst/],
+    ["reserved_address", /braucht Qatlas One selbst/],
     ["address_taken", /schon vergeben/],
     ["archived", /archiviert/],
     ["not_found", /gibt es hier nicht mehr/],

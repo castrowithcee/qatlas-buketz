@@ -2,17 +2,17 @@ import type { ImportedTask } from "./format";
 
 /**
  * Parents and dependencies the source names: whether what they refer to exists, and whether they
- * close a cycle, alone or with what is in Buketz already. Without database access.
+ * close a cycle, alone or with what is in Qatlas One already. Without database access.
  */
 
 export type LinkedTask = Pick<ImportedTask, "id" | "parent" | "blockedBy">;
 /** The task that an earlier import made of an id of the source. */
 export type KnownTask = { taskId: string; trashed: boolean };
-/** A link in Buketz as app.task_links_from gives it. */
+/** A link in Qatlas One as app.task_links_from gives it. */
 export type ExistingLink = { task: string; next: string; hidden: boolean };
 
 /**
- * A task at the other end. taskId is null while it is not in Buketz, originId for a task that is
+ * A task at the other end. taskId is null while it is not in Qatlas One, originId for a task that is
  * not from this source. A hidden one has neither.
  */
 export type Reference = {
@@ -86,7 +86,7 @@ export function components(
   return component;
 }
 
-/** A task of the source in Buketz, or as it will be there. */
+/** A task of the source in Qatlas One, or as it will be there. */
 const nodesOf = (known: ReadonlyMap<string, KnownTask>) => (id: string) =>
   known.get(id)?.taskId ?? `new:${id}`;
 
@@ -187,7 +187,7 @@ export function checkLinks(
       if (field === "blockedBy") links.blockedBy = references;
       else if (named === null) links.parent = null;
       else if (references[0]) links.parent = references[0];
-      else continue; // The parent in Buketz stays.
+      else continue; // The parent in Qatlas One stays.
       replaced.add(nodeOf(task.id));
       used.set(task.id, usable);
       for (const id of usable) connect(nodeOf(task.id), nodeOf(id));

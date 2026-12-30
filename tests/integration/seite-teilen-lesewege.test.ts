@@ -552,7 +552,7 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids,
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
   admin(
     `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.guest}');`,
   );

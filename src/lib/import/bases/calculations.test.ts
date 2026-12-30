@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { withCurrentName } from "@/lib/former-name";
 import {
   isExport,
   type BaseFile,
@@ -335,11 +336,13 @@ describe("formulas of the source", () => {
   });
 
   it("of an export are those of the sample", () => {
-    const file = JSON.parse(
-      readFileSync("tests/compat/import-base/export-v1.json", "utf8"),
-    ) as BaseFile;
+    const file = withCurrentName(
+      JSON.parse(
+        readFileSync("tests/compat/import-base/export-v1.json", "utf8"),
+      ) as BaseFile,
+    );
     expect(isExport(file)).toBe(true);
-    expect(isExport({ source: "buketz:mine" })).toBe(false);
+    expect(isExport({ source: "qatlas-one:mine" })).toBe(false);
     const { tables, calculations } = resolve(
       file.tables.map(({ id, name, fields }) => ({
         ...{ id, name, entryCount: 0 },

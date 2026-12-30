@@ -86,8 +86,8 @@ export type PageImportSummary = {
   pages: Outcomes;
   /** With the originals, if they are kept. */
   files: Outcomes;
-  /** Of the different ones, those that somebody changed in Buketz. */
-  changedInBuketz: number;
+  /** Of the different ones, those that somebody changed in Qatlas One. */
+  changedHere: number;
   /** Of the different ones, empty pages of an interrupted import that get their content anyway. */
   unfilled: number;
   /** Links that stay as they are, to issues without a task included. */
@@ -142,7 +142,7 @@ export type PagePreviewItem = {
   type: string | null;
   outcome: PreviewOutcome;
   /** Null unless it is different. */
-  changedInBuketz: boolean | null;
+  changedHere: boolean | null;
   error: ContentError | null;
   notes: PageNotes["items"];
   noteCount: number;
@@ -198,7 +198,7 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
   const summary: PageImportSummary = {
     pages: noOutcomes(),
     files: noOutcomes(),
-    changedInBuketz: 0,
+    changedHere: 0,
     unfilled: 0,
     openLinks: 0,
     issueLinks: 0,
@@ -245,8 +245,8 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
     done = items.at(-1)!.number;
     for (const item of items) {
       summary[item.kind === "page" ? "pages" : "files"][outcomeOf(item)]++;
-      if (item.changes.some(({ changedInBuketz }) => changedInBuketz)) {
-        summary.changedInBuketz++;
+      if (item.changes.some(({ changedHere }) => changedHere)) {
+        summary.changedHere++;
       }
       if (item.isUnfilled) summary.unfilled++;
       summary.openLinks += item.openLinkCount;
@@ -272,8 +272,8 @@ const ITEM_SQL: Record<PagePreviewField, string> = {
   objectId: "t.result->'objectId'",
   changes: "t.result->'changes'",
   isUnfilled: "t.result->'isUnfilled'",
-  changedInBuketz: `CASE WHEN t.outcome = 'different'
-    THEN jsonb_path_exists(t.result, '$.changes[*] ? (@.changedInBuketz == true)') END`,
+  changedHere: `CASE WHEN t.outcome = 'different'
+    THEN jsonb_path_exists(t.result, '$.changes[*] ? (@.changedHere == true)') END`,
   openLinks: "t.result->'openLinks'",
   openLinkCount: "t.result->'openLinkCount'",
   blockedBy: "t.result->'blockedBy'",
@@ -283,7 +283,7 @@ const FINDING_SQL = {
   links: "(t.result->>'openLinkCount')::integer > 0",
   notes: "t.notes IS NOT NULL AND jsonb_array_length(t.notes->'items') > 0",
   error: "t.error IS NOT NULL",
-  changedInBuketz: `COALESCE(${ITEM_SQL.changedInBuketz}, false)`,
+  changedHere: `COALESCE(${ITEM_SQL.changedHere}, false)`,
 };
 export type PagePreviewFinding = keyof typeof FINDING_SQL;
 

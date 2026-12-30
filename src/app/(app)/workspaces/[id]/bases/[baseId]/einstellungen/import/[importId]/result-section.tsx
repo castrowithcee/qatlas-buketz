@@ -133,7 +133,7 @@ function Both({
             Quelle
           </th>
           <th scope="col" className="text-right">
-            Buketz
+            Qatlas One
           </th>
         </tr>
       </thead>

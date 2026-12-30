@@ -214,7 +214,7 @@ export function UploadForm({
             Import wiederholt: Vorhandene Seiten werden wiedererkannt und nicht
             doppelt angelegt.
             {selection.archive &&
-              " Ein Seitenarchiv von Buketz bringt seine Kennung selbst mit, der Name zählt dort nicht."}
+              " Ein Seitenarchiv von Qatlas One bringt seine Kennung selbst mit, der Name zählt dort nicht."}
           </p>
         </>
       )}

@@ -9,7 +9,7 @@ import {
 import type { NumberFormat } from "@/lib/bases/fields";
 import { normalizeEntryName } from "@/lib/catalogs/rules";
 import { checkFieldValue, hasOptions } from "@/lib/fields/value";
-import { BUKETZ_CSV_MARKER, splitList } from "../buketz-csv";
+import { isOwnCsvMarker, splitList } from "../own-csv";
 import type { SkippedRow } from "../columns";
 import { CsvError, openCsv, type CsvDelimiter } from "../csv";
 import { storable } from "../format";
@@ -96,7 +96,7 @@ export type CsvAnalysis = {
   rows: number;
   decimalSeparator: "," | ".";
   slashDates: SlashDates;
-  /** Only of an export of Buketz, which separates lists with |. */
+  /** Only of an export of Qatlas One, which separates lists with |. */
   listSeparator?: "|";
   columns: AnalyzedColumn[];
 };
@@ -204,9 +204,9 @@ export function analyzeBaseCsv(
   delimiter?: CsvDelimiter,
 ): CsvAnalysis {
   const file = openCsv(text, delimiter, MAX_BASE_ENTRIES);
-  const marked = file.header.indexOf(BUKETZ_CSV_MARKER);
-  const isBuketz = marked >= 0;
-  const named = isBuketz
+  const marked = file.header.findIndex(isOwnCsvMarker);
+  const isOwn = marked >= 0;
+  const named = isOwn
     ? marked
     : file.header.findIndex((name) =>
         ID_NAMES.has(name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")),
@@ -239,7 +239,7 @@ export function analyzeBaseCsv(
       return seen.filled > 0 && read[one] && !read[other];
     });
   const decimalSeparator =
-    isBuketz ||
+    isOwn ||
     only(",", ".", "numbers") ||
     (file.delimiter === ";" && !only(".", ",", "numbers"))
       ? ","
@@ -255,7 +255,7 @@ export function analyzeBaseCsv(
     rows,
     decimalSeparator,
     slashDates,
-    ...(isBuketz && { listSeparator: "|" as const }),
+    ...(isOwn && { listSeparator: "|" as const }),
     columns: columns.map((seen, index) => ({
       column: index + 1,
       name: file.header[index]!,
@@ -328,7 +328,7 @@ function readCell(
   { type, format }: SourceField,
   raw: string,
   { decimalSeparator, slashDates, listSeparator }: CsvReading,
-  isBuketz: boolean,
+  isOwn: boolean,
 ): SourceValue {
   const text = raw.trim();
   if (text === "") return null;
@@ -348,7 +348,7 @@ function readCell(
     case "multi_select":
       return [
         ...new Set(
-          (isBuketz && listSeparator === "|"
+          (isOwn && listSeparator === "|"
             ? splitList(text)
             : text.split(listSeparator)
           ).flatMap((part) => {
@@ -383,7 +383,7 @@ export function readBaseCsv(
   const open = () => openCsv(text, options.delimiter, MAX_BASE_ENTRIES);
   const { header, rows } = open();
   const columns = chooseColumns(options, header);
-  const isBuketz = header.includes(BUKETZ_CSV_MARKER);
+  const isOwn = header.some(isOwnCsvMarker);
   const isUsable = ({ broken, count }: { broken: boolean; count: number }) =>
     !broken && count === header.length;
 
@@ -401,7 +401,7 @@ export function readBaseCsv(
           field,
           record.fields[column - 1]!,
           options,
-          isBuketz,
+          isOwn,
         );
         for (const name of [value].flat()) {
           // A longer one is no name, the preview tells of it.
@@ -468,7 +468,7 @@ export function readBaseCsv(
               ? [
                   [
                     field.id,
-                    readCell(field, fields[column - 1]!, options, isBuketz),
+                    readCell(field, fields[column - 1]!, options, isOwn),
                   ],
                 ]
               : [],

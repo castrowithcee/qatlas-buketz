@@ -79,7 +79,7 @@ export function send(
         headers: {
           "content-type": "application/json",
           "content-length": Buffer.byteLength(body),
-          "user-agent": "Buketz-Webhooks/1",
+          "user-agent": "QatlasOne-Webhooks/1",
           ...headers,
         },
       },

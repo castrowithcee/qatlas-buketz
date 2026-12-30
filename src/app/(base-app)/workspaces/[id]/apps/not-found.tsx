@@ -6,7 +6,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { LostAppInputs } from "./lost-inputs";
 import { SeenAsEnded } from "./seen-as-ended";
 
-export const metadata: Metadata = { title: `${notFoundTitle} – Buketz` };
+export const metadata: Metadata = { title: `${notFoundTitle} – Qatlas One` };
 
 /** The same for every app that the account cannot open, with what it has entered in one that got lost. */
 export default async function AppNotFound() {

@@ -16,7 +16,7 @@ import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
 import { visitTargets } from "@/lib/pages/format/visit-targets";
 import type { ObjectKind } from "@/lib/pages/format/write-inline";
 
-export const PAGE_ARCHIVE_FORMAT = "buketz-page";
+export const PAGE_ARCHIVE_FORMAT = "qatlas-one-page";
 /** Goes up when a member changes its meaning or goes away, not when one is added. */
 export const PAGE_ARCHIVE_FORMAT_VERSION = 1;
 export const PAGE_ARCHIVE_MANIFEST = "manifest.json";

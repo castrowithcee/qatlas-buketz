@@ -752,7 +752,7 @@ describe("a new base for a page", () => {
 
   beforeAll(() => {
     admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${locked}', 'Konto locked', 'gesperrt-${run}@buketz.test', true), ('${lead}', 'Konto lead', 'leitung-${run}@buketz.test', true);
+  ('${locked}', 'Konto locked', 'gesperrt-${run}@qatlas-one.test', true), ('${lead}', 'Konto lead', 'leitung-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws.own}', '${locked}', ${role("member")}), ('${ws.own}', '${lead}', ${role("member")});
 INSERT INTO app.role (id, workspace_id, level, key, name) VALUES ('${ownRole}', '${ws.own}', 'project', 'pruefer', 'Prüfer');

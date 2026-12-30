@@ -5,16 +5,16 @@ import { idOf } from "./forms";
 import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
-// Needs a stack without instance admin whose PUBLIC_URL equals BUKETZ_TEST_URL, and Mailpit
-// as its SMTP server (BUKETZ_MAILPIT_URL, default the local Traefik route).
+// Needs a stack without instance admin whose PUBLIC_URL equals QATLAS_ONE_TEST_URL, and Mailpit
+// as its SMTP server (QATLAS_ONE_MAILPIT_URL, default the local Traefik route).
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
 const foreignOrigin = "https://evil.example";
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const run = randomBytes(4).toString("hex");
-const email = `admin-${run}@buketz.test`;
+const email = `admin-${run}@qatlas-one.test`;
 const firstPassword = randomBytes(18).toString("base64url");
 const secondPassword = randomBytes(18).toString("base64url");
 // Everything that must never show up in a log line.
@@ -25,7 +25,7 @@ const inviteePassword = randomBytes(18).toString("base64url");
 secrets.push(inviteePassword);
 
 function inviteeAddress(label: string): string {
-  const address = `${label}-${run}@buketz.test`;
+  const address = `${label}-${run}@qatlas-one.test`;
   invitees.push(address);
   return address;
 }
@@ -332,7 +332,7 @@ describe("sign-in", () => {
 
   it("offers no self sign-up", async () => {
     const response = await post("/api/auth/sign-up/email", {
-      email: `signup-${run}@buketz.test`,
+      email: `signup-${run}@qatlas-one.test`,
       password: firstPassword,
       name: "Signup",
     });
@@ -341,7 +341,7 @@ describe("sign-in", () => {
     expect(
       psql(
         "buketz_app",
-        `SELECT count(*) FROM auth_user WHERE email = 'signup-${run}@buketz.test'`,
+        `SELECT count(*) FROM auth_user WHERE email = 'signup-${run}@qatlas-one.test'`,
       ),
     ).toBe("0");
   });
@@ -364,7 +364,7 @@ describe("sign-in", () => {
     });
     expect(reset.status).toBe(200);
 
-    const second = createAdmin(`second-${run}@buketz.test`);
+    const second = createAdmin(`second-${run}@qatlas-one.test`);
     expect(second.ok).toBe(false);
     expect(second.output).toContain("bereits einen Instanz-Admin");
   });
@@ -732,7 +732,7 @@ describe("sign-in", () => {
 
   it("resets the password by mail and ends existing sessions", async () => {
     const unknown = await post("/api/auth/request-password-reset", {
-      email: `nobody-${run}@buketz.test`,
+      email: `nobody-${run}@qatlas-one.test`,
       redirectTo: `${origin}/passwort-neu`,
     });
     const requested = await post("/api/auth/request-password-reset", {
@@ -764,7 +764,7 @@ describe("sign-in", () => {
   });
 
   it("answers a locked account like a wrong password and mails it nothing", async () => {
-    const address = `invited-${run}@buketz.test`;
+    const address = `invited-${run}@qatlas-one.test`;
     const ip = "203.0.113.77";
     const jar = new Jar();
     const enter = (password: string, into = new Jar()) =>
@@ -819,7 +819,7 @@ describe("sign-in", () => {
           ip,
         );
       const asked = await reset(address);
-      const unknown = await reset(`nobody-${run}@buketz.test`);
+      const unknown = await reset(`nobody-${run}@qatlas-one.test`);
       expect(asked.status).toBe(200);
       expect(await asked.json()).toEqual(await unknown.json());
       await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -855,7 +855,7 @@ describe("sign-in", () => {
     // The limit holds for the right password as well.
     expect((await signIn(secondPassword)).status).toBe(429);
     // What the limit writes to the log names no address, see below.
-    secrets.push(email, `invited-${run}@buketz.test`);
+    secrets.push(email, `invited-${run}@qatlas-one.test`);
   });
 
   it("keeps passwords, tokens and cookie values out of the logs", () => {

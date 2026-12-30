@@ -10,7 +10,7 @@ import {
 import { timeZones } from "../../../projekte/[projectId]/aufgaben/time-zones";
 import { requireBase } from "../base";
 
-export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+export const metadata: Metadata = { title: "Einstellungen – Qatlas One" };
 
 const TIME_ZONE_HINT =
   "In dieser Zeitzone rechnet die Base mit Tagen und Uhrzeiten: in Formeln, Filtern und Gruppen.";

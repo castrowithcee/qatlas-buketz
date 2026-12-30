@@ -6,7 +6,7 @@ import { Notice, Shell } from "../../_ui/form";
 import { AcceptForm } from "./accept-form";
 
 export const metadata: Metadata = {
-  title: "Einladung – Buketz",
+  title: "Einladung – Qatlas One",
   // The URL carries the one-time token.
   referrer: "no-referrer",
 };

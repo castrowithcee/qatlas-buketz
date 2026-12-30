@@ -1,6 +1,6 @@
 import { query } from "@/lib/db";
 
-/** Left by a trigger for every entry of the audit log that deletes, moves or exports, unless Buketz itself did it. */
+/** Left by a trigger for every entry of the audit log that deletes, moves or exports, unless Qatlas One itself did it. */
 export const AUDIT_COUNT_JOB = "audit_log.count";
 
 /** Counts what the same actor did around an entry and tells the owners when it is much. For the worker. */

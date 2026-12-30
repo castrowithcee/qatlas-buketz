@@ -100,7 +100,7 @@ export function UploadForm({
       );
     }
     const named =
-      format === "buketz-base" && !isArchive && file.size <= NAME_READ_BYTES
+      format === "qatlas-one-base" && !isArchive && file.size <= NAME_READ_BYTES
         ? baseNameIn(await file.text())
         : null;
     if (at !== picked.current) return;
@@ -200,7 +200,7 @@ export function UploadForm({
         <span>
           {tableId
             ? "CSV-Datei"
-            : "CSV-Datei, Base im Format buketz-base (JSON) oder Archiv einer Base (ZIP)"}
+            : "CSV-Datei, Base im Format qatlas-one-base (JSON) oder Archiv einer Base (ZIP)"}
         </span>
         <input
           type="file"
@@ -219,10 +219,10 @@ export function UploadForm({
           <p className="text-sm wrap-anywhere" role="status">
             Gewählt: {chosen.file.name}, {size(chosen.file.size)},{" "}
             {chosen.isArchive
-              ? "Archiv einer Base aus Buketz"
+              ? "Archiv einer Base aus Qatlas One"
               : chosen.format === "csv"
                 ? "CSV"
-                : "Base im Format buketz-base"}
+                : "Base im Format qatlas-one-base"}
             .
           </p>
           {baseId === null && !made && (

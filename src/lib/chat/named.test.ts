@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findNamed } from "./named";
 
-const instance = new URL("https://buketz.test");
+const instance = new URL("https://qatlas-one.test");
 const WS = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const PLACE = "33333333-3333-4333-8333-333333333333";
@@ -14,12 +14,12 @@ describe("what a message names", () => {
     expect(
       named(
         [
-          `Siehe https://buketz.test${at(`projekte/${PLACE}/aufgaben/${id(1)}`)}, dann WEB-12.`,
+          `Siehe https://qatlas-one.test${at(`projekte/${PLACE}/aufgaben/${id(1)}`)}, dann WEB-12.`,
           `- [Seite](${at(`wissen/${PLACE}/seiten/${id(2)}`)})`,
           `- :ref[Datei]{file="${id(3).toUpperCase()}"} und **WEB-3**`,
           `- [Lager][b] und ${"`WEB-4`"}`,
-          `- <https://buketz.test${at(`projekte/${PLACE}/boards/${id(5)}`)}>`,
-          `- https://buketz.test/api/v1/files/${id(6)}/content`,
+          `- <https://qatlas-one.test${at(`projekte/${PLACE}/boards/${id(5)}`)}>`,
+          `- https://qatlas-one.test/api/v1/files/${id(6)}/content`,
           "",
           `[b]: ${at(`bases/${id(4)}/tabellen/${PLACE}?ansicht=1`)}`,
         ].join("\r\n"),

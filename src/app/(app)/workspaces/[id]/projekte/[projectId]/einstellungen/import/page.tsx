@@ -9,7 +9,7 @@ import { STATUS_LABELS } from "./messages";
 import { Steps } from "./steps";
 import { UploadForm } from "./upload-form";
 
-export const metadata: Metadata = { title: "Import – Buketz" };
+export const metadata: Metadata = { title: "Import – Qatlas One" };
 
 export default async function ImportPage({
   params,

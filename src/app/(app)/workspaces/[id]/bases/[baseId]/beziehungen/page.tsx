@@ -7,7 +7,7 @@ import { hasPlacePermission } from "@/lib/permissions";
 import { requireBase } from "../base";
 import { RelationsEditor } from "./relations-editor";
 
-export const metadata: Metadata = { title: "Beziehungen – Buketz" };
+export const metadata: Metadata = { title: "Beziehungen – Qatlas One" };
 
 /** The link fields of the diagram whose base the account manages and which takes changes from it. */
 async function editableFields(actor: Actor, diagram: BaseDiagram) {

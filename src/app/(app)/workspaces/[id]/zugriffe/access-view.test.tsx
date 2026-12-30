@@ -32,7 +32,7 @@ const show = (list: ListData, hidesPlaces = true) =>
       search=""
       person=""
       timeZone="Europe/Berlin"
-      publicUrl="https://buketz.example/"
+      publicUrl="https://qatlas-one.example/"
       totals={totals}
       list={list}
       hidesPlaces={hidesPlaces}
@@ -90,7 +90,7 @@ describe("AccessOverview", () => {
       items: [link("Offen", "/s/abc"), link("Zu", null)],
       next: null,
     });
-    expect(screen.getByText("https://buketz.example/s/abc")).toBeTruthy();
+    expect(screen.getByText("https://qatlas-one.example/s/abc")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: /Ansehen/ })).toHaveLength(1);
     const closed = screen.getByText("Zu").closest("li")!;
     expect(closed.textContent).toBe("ZuSeite in Vertrieb, seit 02.03.2026");

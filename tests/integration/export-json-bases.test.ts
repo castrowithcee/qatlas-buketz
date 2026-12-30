@@ -166,7 +166,7 @@ describe("as JSON", () => {
     expect(shop).toMatchObject({ id: own.bases.shop });
     expect(shop).not.toHaveProperty("path");
     expect(shop!.document).toMatchObject({
-      ...{ format: "buketz-base", source: `buketz:${own.bases.shop}` },
+      ...{ format: "qatlas-one-base", source: `qatlas-one:${own.bases.shop}` },
       ...{ exportedAt: document.asOf, base: { description: "Alles" } },
       tables: [{ id: own.tables.orders.id, name: "Bestellung" }],
     });

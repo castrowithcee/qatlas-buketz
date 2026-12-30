@@ -94,7 +94,7 @@ export function setUp(): void {
   const totp = ["admin", "outsider"];
   sql(`BEGIN;
 INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${accounts[n]}', 'Konto ${n}', '${n}-suche-${run}@buketz.test', true, ${totp.includes(n)})`).join(",")};
+  ${names.map((n) => `('${accounts[n]}', 'Konto ${n}', '${n}-suche-${run}@qatlas-one.test', true, ${totp.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
   SELECT 'x', 'x', id, true FROM app.auth_user WHERE id IN ('${accounts.admin}', '${accounts.outsider}');
 INSERT INTO app.workspace (id, name) VALUES

@@ -139,13 +139,13 @@ const watchAll = () => ({
 
 // The pages and the route handlers each have a copy of this module.
 const perProcess = globalThis as {
-  buketzServiceWatch?: ReturnType<typeof watchAll>;
-  buketzLastProbes?: Probes;
+  qatlasOneServiceWatch?: ReturnType<typeof watchAll>;
+  qatlasOneLastProbes?: Probes;
 };
 
 /** All at the same time, so that it takes as long as the slowest and two seconds at most. */
 export async function askServices(): Promise<Probes> {
-  const ask = (perProcess.buketzServiceWatch ??= watchAll());
+  const ask = (perProcess.qatlasOneServiceWatch ??= watchAll());
   const [database, storage, virusScan, mail, liveEditing] = await Promise.all([
     ask.database(),
     ask.storage(),
@@ -154,10 +154,10 @@ export async function askServices(): Promise<Probes> {
     ask.liveEditing(),
   ]);
   const probes = { database, storage, virusScan, mail, liveEditing };
-  perProcess.buketzLastProbes = probes;
+  perProcess.qatlasOneLastProbes = probes;
   return probes;
 }
 
 /** What askServices last told somebody, null when nobody has asked since the start. Asks no service. */
 export const lastProbes = (): Probes | null =>
-  perProcess.buketzLastProbes ?? null;
+  perProcess.qatlasOneLastProbes ?? null;

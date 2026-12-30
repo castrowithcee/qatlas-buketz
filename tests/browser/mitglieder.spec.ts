@@ -22,7 +22,7 @@ async function withPeople(
 ) {
   const ids = names.map(() => randomUUID());
   const groupId = randomUUID();
-  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${ids.map((id, n) => `('${id}', '${names[n]}', '${id}@buketz.test', true)`).join(",")};
+  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${ids.map((id, n) => `('${id}', '${names[n]}', '${id}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ${ids.map((id) => `('${workspace.id}', '${id}', ${roleOf("member")})`).join(",")};
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${groupId}', '${workspace.id}', '${group.name}');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ${ids
@@ -150,7 +150,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${member.userId}'
       // Two of the same name, told apart by the group. Nobody learns an address here.
       await expect(personIn(list, "Mara Vogt")).toHaveCount(2);
       await expect(list.getByText("Einkauf", { exact: true })).toHaveCount(1);
-      await expect(list.getByText("@buketz.test")).toHaveCount(0);
+      await expect(list.getByText("@qatlas-one.test")).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(add).toBeFocused();
 

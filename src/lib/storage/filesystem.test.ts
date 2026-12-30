@@ -17,7 +17,7 @@ import { StorageNotFoundError, StorageTooLargeError } from "./types";
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "buketz-storage-"));
+  root = await mkdtemp(join(tmpdir(), "qatlas-one-storage-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });

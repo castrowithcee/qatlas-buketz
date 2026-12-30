@@ -11,7 +11,7 @@ for (const width of [375, 1280]) {
     sql(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${member.userId}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${member.userId}';
 INSERT INTO app.instance_admin (user_id) VALUES ('${member.userId}');
-INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${name}', '${name}@buketz.test', true);`);
+INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${name}', '${name}@qatlas-one.test', true);`);
     try {
       const noOverflow = async () =>
         expect(

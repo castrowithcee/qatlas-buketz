@@ -19,7 +19,7 @@ export * from "./versions";
 
 /**
  * What agents are told about how to work: one text for a workspace, one for a project and one for an agent. All of them
- * count together, see applying.ts. Buketz hands them out and makes nobody follow them.
+ * count together, see applying.ts. Qatlas One hands them out and makes nobody follow them.
  */
 
 export type Instructions = {

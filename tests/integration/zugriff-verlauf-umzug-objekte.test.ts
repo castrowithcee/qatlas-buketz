@@ -200,7 +200,7 @@ beforeAll(() => {
     `('${place}', '${workspace}', '${kind}', '${ids[n]}', ${role("project", `project_${key}`)})`;
   const inOwn = ["keeper", "mover", "reader", "member"] as const;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-objekte-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-objekte-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'Agent ${n}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Objekte 1 ${run}'), ('${ws.other}', 'Objekte 2 ${run}');

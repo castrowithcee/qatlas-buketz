@@ -39,7 +39,7 @@ const stateShape = {
   }),
   errorCode: z.enum(PAGE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Buketz. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: no longer used. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. storage_limit_reached: the workspace has reached the limit of its storage, make room or ask an instance admin for a higher one, then request the same step again. internal: request the same step again.",
+      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Qatlas One. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: no longer used. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. storage_limit_reached: the workspace has reached the limit of its storage, make room or ask an instance admin for a higher one, then request the same step again. internal: request the same step again.",
   }),
   pageCount: z.int().nullable().meta({
     description:
@@ -62,13 +62,13 @@ const stateShape = {
 export const pageImportStateSchema = z.object(stateShape);
 
 const both = (description: string, more: z.ZodRawShape = {}) =>
-  z.object({ source: z.int(), buketz: z.int(), ...more }).meta({ description });
+  z.object({ source: z.int(), here: z.int(), ...more }).meta({ description });
 const objects = (description: string) =>
   both(description, {
     different: z.int().meta({
-      description: "Of those in Buketz, the ones that differ in something.",
+      description: "Of those in Qatlas One, the ones that differ in something.",
     }),
-    missing: z.int().meta({ description: "Not in Buketz at all." }),
+    missing: z.int().meta({ description: "Not in Qatlas One at all." }),
     trashed: z.int().meta({ description: "In the trash." }),
   });
 
@@ -85,11 +85,11 @@ export const pageImportSchema = z.object({
   ...stateShape,
   source: z.string().meta({
     description:
-      "As sent, buketz-page once an archive of pages was read. Untrusted content.",
+      "As sent, qatlas-one-page once an archive of pages was read. Untrusted content.",
   }),
   format: z.enum(PAGE_IMPORT_FORMATS).meta({
     description:
-      "What the import holds, told by its content once it was read, markdown until then. markdown: a collection of Markdown files. buketz-page: an archive of pages that Buketz has exported. Its pages and files are identified by their id in the instance of the archive, which their path is.",
+      "What the import holds, told by its content once it was read, markdown until then. markdown: a collection of Markdown files. qatlas-one-page: an archive of pages that Qatlas One has exported. Its pages and files are identified by their id in the instance of the archive, which their path is.",
   }),
   uploaded: z
     .object({
@@ -133,9 +133,9 @@ export const pageImportSchema = z.object({
       files: outcomes(
         "Files by outcome, with the Markdown files if keepOriginals is set.",
       ),
-      changedInBuketz: z.int().meta({
+      changedHere: z.int().meta({
         description:
-          "Those of the different ones that somebody changed in Buketz since the last import.",
+          "Those of the different ones that somebody changed in Qatlas One since the last import.",
       }),
       unfilled: z.int().meta({
         description:
@@ -193,15 +193,17 @@ export const pageImportSchema = z.object({
     }),
   reconciliation: z
     .object({
-      pages: objects("Pages in the source and in Buketz, folders included."),
+      pages: objects(
+        "Pages in the source and in Qatlas One, folders included.",
+      ),
       files: objects(
         "Files likewise, with the Markdown files if keepOriginals is set.",
       ),
       subpages: both(
-        "Pages that lie below another one of the source, and those that lie below the same one in Buketz.",
+        "Pages that lie below another one of the source, and those that lie below the same one in Qatlas One.",
       ),
       links: both(
-        "Links of the source to pages, files and issues, and those that lead to their target in Buketz. The rest are openLinks of the execution.",
+        "Links of the source to pages, files and issues, and those that lead to their target in Qatlas One. The rest are openLinks of the execution.",
       ),
       absent: z
         .object({ pages: z.int(), files: z.int(), trashed: z.int() })
@@ -213,7 +215,7 @@ export const pageImportSchema = z.object({
     .nullable()
     .meta({
       description:
-        "What the source holds and what is in Buketz, read from the pages and files themselves when the execution was over. What the account does not see and what is in the trash does not count in Buketz. null while the import is not executed.",
+        "What the source holds and what is in Qatlas One, read from the pages and files themselves when the execution was over. What the account does not see and what is in the trash does not count in Qatlas One. null while the import is not executed.",
     }),
 });
 export const PAGE_IMPORT_FIELDS = Object.keys(pageImportSchema.shape);
@@ -394,9 +396,9 @@ const previewItemShape = {
     description:
       "The page or file of an earlier import, null when there is none.",
   }),
-  changedInBuketz: z.boolean().nullable().meta({
+  changedHere: z.boolean().nullable().meta({
     description:
-      "Only for a different one: true when somebody changed it in Buketz since the last import, false when only the source did.",
+      "Only for a different one: true when somebody changed it in Qatlas One since the last import, false when only the source did.",
   }),
   changes: z
     .array(
@@ -407,13 +409,13 @@ const previewItemShape = {
         }),
         oldValue: z.string().nullable().meta({
           description:
-            "In Buketz: a title, the id of a page, the ids of labels, joined with commas, or the differing values of custom fields as a JSON object by field id, null for an empty one. null for a content, for the top of the place and for no label.",
+            "In Qatlas One: a title, the id of a page, the ids of labels, joined with commas, or the differing values of custom fields as a JSON object by field id, null for an empty one. null for a content, for the top of the place and for no label.",
         }),
         newValue: z.string().nullable().meta({
           description:
             "From the source likewise, null also for a page that comes with this import.",
         }),
-        changedInBuketz: z.boolean(),
+        changedHere: z.boolean(),
       }),
     )
     .meta({
@@ -514,7 +516,7 @@ export const PAGE_PREVIEW_CORE_FIELDS = [
   "parent",
   "title",
   "outcome",
-  "changedInBuketz",
+  "changedHere",
   "objectId",
 ] as const;
 export const pagePreviewListQuerySchema = listQuery(
@@ -525,13 +527,10 @@ export const pagePreviewListQuerySchema = listQuery(
   outcome: z.enum(PREVIEW_OUTCOMES).optional().meta({
     description: "Only those with this outcome.",
   }),
-  finding: z
-    .enum(["links", "notes", "error", "changedInBuketz"])
-    .optional()
-    .meta({
-      description:
-        "Only those with openLinks, notes or an error, or that somebody changed in Buketz.",
-    }),
+  finding: z.enum(["links", "notes", "error", "changedHere"]).optional().meta({
+    description:
+      "Only those with openLinks, notes or an error, or that somebody changed in Qatlas One.",
+  }),
 });
 
 export const pageExecutionSchema = z.strictObject({
@@ -588,7 +587,7 @@ const executionItemShape = {
     }),
   outcome: z.enum(RECONCILED_OUTCOMES).nullable().meta({
     description:
-      "How it compares with the source, null until the import is executed. complete: it is what the source says. different: see changes. missing: it is not in Buketz, problems tell why. trashed: it is in the trash.",
+      "How it compares with the source, null until the import is executed. complete: it is what the source says. different: see changes. missing: it is not in Qatlas One, problems tell why. trashed: it is in the trash.",
   }),
   changes: previewItemShape.changes.nullable().meta({
     description:
@@ -731,7 +730,7 @@ export const seitenimportEndpoints: Endpoint[] = [
     path: `${IMPORT}/archive`,
     right: "import",
     summary: "Upload a collection or an archive of pages as a ZIP",
-    description: `An archive of pages that Buketz has exported is recognised by its content and takes no part in what follows about folders; it has to be as it was exported, and one of a newer version of Buketz ends the reading with archive_newer. In a collection of Markdown files, folders become pages with subpages, README.md or index.md in one becomes its content, and a single folder around everything is left out. At most ${MAX_INPUT_BYTES / MB} MiB and the size limit of the instance for a file, else 413. When it is read, at most ${MAX_IMPORT_ITEMS} entries with ${MAX_IMPORT_BYTES / MB} MiB unpacked count; an entry beyond ${MAX_ENTRY_BYTES / MB} MiB is left out. Another archive takes the place of the one before. ${content} ${ownOnly}`,
+    description: `An archive of pages that Qatlas One has exported is recognised by its content and takes no part in what follows about folders; it has to be as it was exported, and one of a newer version of Qatlas One ends the reading with archive_newer. In a collection of Markdown files, folders become pages with subpages, README.md or index.md in one becomes its content, and a single folder around everything is left out. At most ${MAX_INPUT_BYTES / MB} MiB and the size limit of the instance for a file, else 413. When it is read, at most ${MAX_IMPORT_ITEMS} entries with ${MAX_IMPORT_BYTES / MB} MiB unpacked count; an entry beyond ${MAX_ENTRY_BYTES / MB} MiB is left out. Another archive takes the place of the one before. ${content} ${ownOnly}`,
     params: pageImportParamsSchema,
     body: "binary",
     responses: { 201: uploadedSchema },
@@ -763,7 +762,7 @@ export const seitenimportEndpoints: Endpoint[] = [
     method: "GET",
     path: `${IMPORT}/mapping`,
     summary: "The labels that an import names",
-    description: `Every label that the pages of the source name, once, with what it is in Buketz: those of labels in the front matter or in an archive of pages, without them its type as one label. A name goes to the only label of the same name until somebody decides otherwise, and one without a counterpart is left out. The import creates no labels. Values of custom fields in an archive of pages follow the names alone, see customFields and droppedFields in the preview. parentId and keepOriginals are fields of the import. 409 until it was read. ${ownOnly}`,
+    description: `Every label that the pages of the source name, once, with what it is in Qatlas One: those of labels in the front matter or in an archive of pages, without them its type as one label. A name goes to the only label of the same name until somebody decides otherwise, and one without a counterpart is left out. The import creates no labels. Values of custom fields in an archive of pages follow the names alone, see customFields and droppedFields in the preview. parentId and keepOriginals are fields of the import. 409 until it was read. ${ownOnly}`,
     params: pageImportParamsSchema,
     query: importLabelListQuerySchema,
     responses: {

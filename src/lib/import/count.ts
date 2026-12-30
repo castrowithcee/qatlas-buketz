@@ -16,7 +16,7 @@ export type Reconciled = {
   missingComments: string[];
 };
 
-/** What the task in Buketz still lacks. Why a link was refused is told by the execution. */
+/** What the task in Qatlas One still lacks. Why a link was refused is told by the execution. */
 export function reconcile(
   item: Pick<
     ComparedItem,
@@ -46,8 +46,8 @@ export function reconcile(
 
 const COUNTED = ["subtasks", "dependencies", "fieldValues"] as const;
 type Counts = Record<(typeof COUNTED)[number], number>;
-export type Both = { source: number; buketz: number };
-/** In Buketz only what the actor sees, and nothing in the trash. */
+export type Both = { source: number; here: number };
+/** In Qatlas One only what the actor sees, and nothing in the trash. */
 export type Reconciliation = Record<(typeof COUNTED)[number], Both> & {
   tasks: Both & { different: number; missing: number; trashed: number };
   comments: Both & { deleted: number };
@@ -57,11 +57,11 @@ export type Reconciliation = Record<(typeof COUNTED)[number], Both> & {
 };
 
 export const nothingCounted = (): Reconciliation => ({
-  tasks: { source: 0, buketz: 0, different: 0, missing: 0, trashed: 0 },
-  subtasks: { source: 0, buketz: 0 },
-  dependencies: { source: 0, buketz: 0 },
-  fieldValues: { source: 0, buketz: 0 },
-  comments: { source: 0, buketz: 0, deleted: 0 },
+  tasks: { source: 0, here: 0, different: 0, missing: 0, trashed: 0 },
+  subtasks: { source: 0, here: 0 },
+  dependencies: { source: 0, here: 0 },
+  fieldValues: { source: 0, here: 0 },
+  comments: { source: 0, here: 0, deleted: 0 },
   unmapped: 0,
   absentTasks: { tasks: 0, trashed: 0 },
 });
@@ -69,7 +69,7 @@ export const nothingCounted = (): Reconciliation => ({
 const FIELD = "customFields.";
 
 /**
- * Adds a task as it was uploaded and as it was read from Buketz. There only counts what the source
+ * Adds a task as it was uploaded and as it was read from Qatlas One. There only counts what the source
  * says something about, so that both are the same once nothing differs.
  */
 export function countItem(
@@ -84,7 +84,7 @@ export function countItem(
       ({ value }) => !isBlank(value),
     ).length,
   };
-  const buketz: Counts = {
+  const here: Counts = {
     subtasks: data.parent !== undefined && task?.parent ? 1 : 0,
     dependencies: (data.blockedBy && task?.blockedBy.length) || 0,
     fieldValues: [...values.keys()].filter(
@@ -95,10 +95,10 @@ export function countItem(
   };
   for (const name of COUNTED) {
     total[name].source += source[name];
-    total[name].buketz += buketz[name];
+    total[name].here += here[name];
   }
   total.tasks.source += 1;
-  if (task) total.tasks.buketz += 1;
+  if (task) total.tasks.here += 1;
   if (outcome !== "complete") total.tasks[outcome] += 1;
   total.comments.source += data.comments?.length ?? 0;
   total.unmapped += unmapped.length;

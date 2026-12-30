@@ -48,7 +48,7 @@ const tokens = byName(() => createApiTokenValue());
 const ownerOtherProject = createApiTokenValue(); // limited to a project that does not change
 const as = (n: Name) => accountActor(ids[n]);
 const headers = (n: Name) => new Headers({ "x-account": ids[n] });
-const email = (n: Name) => `${n}-sync-${run}@buketz.test`;
+const email = (n: Name) => `${n}-sync-${run}@qatlas-one.test`;
 
 const ws = { main: randomUUID(), other: randomUUID(), race: randomUUID() };
 const quiet = randomUUID();

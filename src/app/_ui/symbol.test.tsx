@@ -68,12 +68,13 @@ describe("the sign before a name", () => {
 describe("the tile", () => {
   it("has the first letter of a workspace without an icon", () => {
     expect(
-      show(<SymbolTile kind="workspace" id="own" name="buketz" size="large" />)
-        .textContent,
+      show(
+        <SymbolTile kind="workspace" id="own" name="qatlas-one" size="large" />,
+      ).textContent,
     ).toBe("b");
     cleanup();
     const chosen = show(
-      <SymbolTile kind="workspace" id="icon" name="buketz" size="mark" />,
+      <SymbolTile kind="workspace" id="icon" name="qatlas-one" size="mark" />,
     );
     expect(chosen.textContent).toBe("");
     expect(chosen.querySelector("use")).not.toBeNull();

@@ -4,7 +4,7 @@ import { requireProject } from "../../project";
 import { loadRules } from "./rule-data";
 import { RuleScreen } from "./rule-screen";
 
-export const metadata: Metadata = { title: "Regeln – Buketz" };
+export const metadata: Metadata = { title: "Regeln – Qatlas One" };
 
 export default async function ProjectRulesPage({
   params,

@@ -1,9 +1,9 @@
-# Running Buketz on your own server
+# Running Qatlas One on your own server
 
 This guide takes you from an empty Linux server to a running instance, and through updates, backups and restoring
 one. You need no copy of the repository, only a few files of a release.
 
-Buketz is in active development and not yet stable. The interface is in German, so this guide names buttons and
+Qatlas One is in active development and not yet stable. The interface is in German, so this guide names buttons and
 pages as they appear there. It is written for versions after 0.1.1.
 
 - [What you need](#what-you-need)
@@ -27,7 +27,7 @@ pages as they appear there. It is written for versions after 0.1.1.
   [without the virus scan](#small-servers-without-the-virus-scan).
 - **Docker** with Compose 2.24 or newer (`docker compose version`), and `curl` and `openssl`.
 - **A domain name** that points to the server, and the ports 80 and 443 open to the internet. This guide uses
-  `buketz.example.com`: put in your own wherever it appears.
+  `qatlas-one.example.com`: put in your own wherever it appears.
 - **A mail account** that may send over SMTP. Without it nobody can sign in, because even the first password is set
   over a link in a mail.
 
@@ -36,26 +36,26 @@ The server has to reach the internet itself: for images, for signatures of the v
 [Cloudflare Turnstile](public-pages-and-domains.md#public-pages), for `challenges.cloudflare.com` (port 443). App and worker both send mail, so both
 have to reach the mail server.
 
-Once a day Buketz asks `api.github.com` (port 443) for its latest release, to tell an instance admin that there is a
+Once a day Qatlas One asks `api.github.com` (port 443) for its latest release, to tell an instance admin that there is a
 newer version. Nothing is sent but the request itself: no version, no identifier, no address of your instance. As with
 any request, GitHub sees the internet address of your server. To turn it off, open the settings (“Einstellungen”) under
 `/admin` and switch off “Nach neuen Versionen suchen”.
 
 ## Install
 
-Look up the newest version among the [tags](https://github.com/castrowithcee/qatlas-buketz/tags). There is no
+Look up the newest version among the [tags](https://github.com/castrowithcee/qatlas-one/tags). There is no
 `latest`: you always name the version you run. Put it in here without the leading `v`:
 
 ```sh
-version=0.4.0
+version=0.4.1
 ```
 
 Create a directory and download the files of this version:
 
 ```sh
-mkdir -p ~/buketz/scripts ~/buketz/backups
-cd ~/buketz
-files="https://raw.githubusercontent.com/castrowithcee/qatlas-buketz/v$version"
+mkdir -p ~/qatlas-one/scripts ~/qatlas-one/backups
+cd ~/qatlas-one
+files="https://raw.githubusercontent.com/castrowithcee/qatlas-one/v$version"
 curl -fsSL --retry 3 -o compose.yaml "$files/compose.yaml"
 curl -fsSL --retry 3 -o .env.example "$files/.env.example"
 curl -fsSL --retry 3 -o secrets.env.example "$files/secrets.env.example"
@@ -75,13 +75,13 @@ together with `compose.override.yaml`, which [comes next](#reverse-proxy): a bac
 Open `.env` in an editor and set these values. The others work as they are, the comments there explain them.
 
 ```ini
-BUKETZ_VERSION=0.4.0
-PUBLIC_URL=https://buketz.example.com
+QATLAS_ONE_VERSION=0.4.1
+PUBLIC_URL=https://qatlas-one.example.com
 SMTP_HOST=mail.example.com
 SMTP_PORT=587
 SMTP_SECURE=false
-SMTP_USER=buketz@example.com
-MAIL_FROM=Buketz <buketz@example.com>
+SMTP_USER=qatlas-one@example.com
+MAIL_FROM=Qatlas One <qatlas-one@example.com>
 ```
 
 - `PUBLIC_URL` is exactly the address people open in their browser, without a path. Signing in, links in mails and
@@ -96,8 +96,8 @@ If the server has less than 8 GB of memory, [turn off the virus scan](#small-ser
 
 ## Reverse proxy
 
-A reverse proxy in front of Buketz provides https and passes the requests on. Set it up as described in
-[Reverse proxy](reverse-proxy.md) before you start Buketz.
+A reverse proxy in front of Qatlas One provides https and passes the requests on. Set it up as described in
+[Reverse proxy](reverse-proxy.md) before you start Qatlas One.
 
 ## First start and first admin
 
@@ -105,11 +105,11 @@ Compose reads `secrets.env` only when it is told to. Do this in every new shell 
 guide:
 
 ```sh
-cd ~/buketz
+cd ~/qatlas-one
 export COMPOSE_ENV_FILES=.env,secrets.env
 ```
 
-Start Buketz. The first start downloads the images and can take several minutes:
+Start Qatlas One. The first start downloads the images and can take several minutes:
 
 ```sh
 docker compose up -d --wait
@@ -119,7 +119,7 @@ It is ready when the command ends without an error. The proxy may need another m
 it from outside, and look for `"status":"ok"` and your version in the answer:
 
 ```sh
-curl https://buketz.example.com/api/health
+curl https://qatlas-one.example.com/api/health
 ```
 
 Create your own account, the first admin of the instance:
@@ -130,8 +130,8 @@ docker compose exec app node create-admin.js --email you@example.com --name "You
 
 1. Open the link in the mail you get and choose a password. The link holds for one hour. Run the same command again for
    a new one.
-2. Sign in at `https://buketz.example.com`.
-3. Open `https://buketz.example.com/admin`. Buketz asks you to set up a second factor first: enter your password
+2. Sign in at `https://qatlas-one.example.com`.
+3. Open `https://qatlas-one.example.com/admin`. Qatlas One asks you to set up a second factor first: enter your password
    (“Weiter”), add the key to an authenticator app, keep the backup codes in a safe place, and confirm with a code from
    the app (“Bestätigen”). Without it nobody can administer the instance.
 4. Still under `/admin`, create a workspace (“Workspace”) and enter your own address as its first owner. It then
@@ -171,20 +171,20 @@ Files are kept in a Docker volume on the server. To keep them in a bucket of a s
 STORAGE_DRIVER=s3
 STORAGE_S3_ENDPOINT=https://s3.example.com
 STORAGE_S3_REGION=eu-central-1
-STORAGE_S3_BUCKET=buketz
+STORAGE_S3_BUCKET=qatlas-one
 ```
 
 The keys go into `secrets.env`, as `STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY`. Leave the endpoint
-empty for AWS. The region has to be the one the provider names. The bucket has to exist, and nobody but Buketz should
+empty for AWS. The region has to be the one the provider names. The bucket has to exist, and nobody but Qatlas One should
 have access to it. Apply it with `docker compose up -d --wait`.
 
-Buketz does not move files that are already there when you change this. Its backup does not contain the files of a
+Qatlas One does not move files that are already there when you change this. Its backup does not contain the files of a
 bucket either: back them up at the storage provider.
 
 ## Notifications on phones
 
 `secrets.env` holds a key for them, `VAPID_PRIVATE_KEY`, which `create-secrets.sh` has created. They need https. Each
-person turns them on for each device in the settings of the notifications (“Hinweise”). On an iPhone or iPad, Buketz has
+person turns them on for each device in the settings of the notifications (“Hinweise”). On an iPhone or iPad, Qatlas One has
 to be added to the home screen first.
 
 Without the key everything else works, and notifications show in the app only. Do not change it: that ends the

@@ -1,5 +1,5 @@
 export const BOT_PROTECTION_NAMES = {
-  altcha: "Buketz",
+  altcha: "Qatlas One",
   turnstile: "Cloudflare Turnstile",
 } as const;
 /** What an app can choose. */

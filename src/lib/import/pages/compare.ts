@@ -1,5 +1,5 @@
 /**
- * What an import would do with the pages and files of a collection, against what is in Buketz and
+ * What an import would do with the pages and files of a collection, against what is in Qatlas One and
  * what the last import wrote there. Without database access.
  */
 
@@ -14,12 +14,12 @@ import {
 
 export type Difference = {
   field: PageImportChange;
-  /** In Buketz, null for a content. */
+  /** In Qatlas One, null for a content. */
   oldValue: string | null;
   /** From the source, null for a content and for a parent that is still to come. */
   newValue: string | null;
-  /** Whether somebody changed it in Buketz since the last import. */
-  changedInBuketz: boolean;
+  /** Whether somebody changed it in Qatlas One since the last import. */
+  changedHere: boolean;
 };
 
 /** What an earlier import wrote, or what is there now. */
@@ -83,7 +83,7 @@ const difference = (
           field,
           oldValue: now,
           newValue: source,
-          changedInBuketz: now !== written,
+          changedHere: now !== written,
         },
       ];
 
@@ -125,7 +125,7 @@ export function comparePage(
             field: "parent" as const,
             oldValue: now.parentId,
             newValue: null,
-            changedInBuketz: now.parentId !== written.parentId,
+            changedHere: now.parentId !== written.parentId,
           },
         ]
       : difference("parent", now.parentId, source.parentId, written.parentId)),
@@ -135,7 +135,7 @@ export function comparePage(
             field: "content" as const,
             oldValue: null,
             newValue: null,
-            changedInBuketz: isEdited,
+            changedHere: isEdited,
           },
         ]
       : []),
@@ -145,7 +145,7 @@ export function comparePage(
             field: "customFields" as const,
             oldValue: fieldText(fields, now.customFields),
             newValue: fieldText(fields, source.customFields!),
-            changedInBuketz:
+            changedHere:
               fieldText(fields, now.customFields) !==
               fieldText(fields, written.customFields),
           },
@@ -187,7 +187,7 @@ export const compareFile = (
           field: "content" as const,
           oldValue: null,
           newValue: null,
-          changedInBuketz: now.sha256 !== written.sha256,
+          changedHere: now.sha256 !== written.sha256,
         },
       ]),
 ];

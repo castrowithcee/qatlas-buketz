@@ -426,7 +426,7 @@ describe("access from outside", () => {
   const board = randomUUID();
   const invitation = (email: string, expires: string, accepted = "NULL") =>
     `INSERT INTO app.invitation (email, token_hash, expires_at, accepted_at, workspace_id, role_id)
-  SELECT '${email}-${app}@buketz.test', encode(sha256('${email}-${app}'::bytea), 'hex'), ${expires}, ${accepted}, '${ws.own}', id
+  SELECT '${email}-${app}@qatlas-one.test', encode(sha256('${email}-${app}'::bytea), 'hex'), ${expires}, ${accepted}, '${ws.own}', id
     FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`;
   const share = (column: string, values: string) =>
     `INSERT INTO app.public_share (id, workspace_id, place_id${column}, token)

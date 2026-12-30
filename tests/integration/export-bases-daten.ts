@@ -201,7 +201,7 @@ export async function setUp(
 ): Promise<void> {
   const inside = names.filter((n) => n !== "outsider" && n !== "stranger");
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-basexport-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-basexport-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Basexport 1 ${run}'), ('${ws.other}', 'Basexport 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${inside.map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},

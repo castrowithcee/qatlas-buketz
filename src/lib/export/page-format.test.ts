@@ -105,7 +105,7 @@ describe("the references of a page in the archive", () => {
 describe("the HTML document of the archive", () => {
   it("points to the files in the archive, but leaves texts alone", () => {
     const body =
-      '<a href="/buketz-archive/page-2">S</a><img src="/api/v1/files/file-1/content" alt=""><a href="/api/v1/files/file-2/content">b</a><p>a href="/api/v1/files/file-1/content"</p>';
+      '<a href="/qatlas-one-archive/page-2">S</a><img src="/api/v1/files/file-1/content" alt=""><a href="/api/v1/files/file-2/content">b</a><p>a href="/api/v1/files/file-1/content"</p>';
     const file = {
       id: "file-1",
       origin: "",

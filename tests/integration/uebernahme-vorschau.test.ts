@@ -151,7 +151,7 @@ beforeAll(() => {
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
   const role = (key: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
   const member = (workspace: string, n: Name, key = "member") =>
@@ -161,7 +161,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-import-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-import-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.editor}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Import 1 ${run}'), ('${ws.other}', 'Import 2 ${run}');
@@ -711,7 +711,7 @@ describe("the origin of tasks and comments", () => {
   });
 });
 
-// What the source below names and what there is in Buketz.
+// What the source below names and what there is in Qatlas One.
 const catalog = {
   open: randomUUID(),
   inactive: randomUUID(),
@@ -1251,7 +1251,7 @@ describe("the preview", () => {
       errors: [],
       comments: [{ id: "c2", outcome: "new" }],
     });
-    // It waits for another task in Buketz, which the source does not mention.
+    // It waits for another task in Qatlas One, which the source does not mention.
     expect(items.same).toMatchObject({
       outcome: "same",
       taskId: task.same,

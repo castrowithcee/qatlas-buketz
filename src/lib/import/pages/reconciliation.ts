@@ -103,7 +103,7 @@ export type AbsentEntryPage =
     }
   | { status: "not_found" | "not_shown" };
 
-/** What is in Buketz, but not in the source, as it is now. In no order that says anything. */
+/** What is in Qatlas One, but not in the source, as it is now. In no order that says anything. */
 export async function listAbsentEntries(
   actor: Actor,
   importId: string,

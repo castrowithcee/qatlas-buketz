@@ -38,7 +38,7 @@ export const INSTANCE_SETTINGS = {
     schema: z.boolean(),
     fallback: true as boolean,
   },
-  // Asks GitHub once a day for the newest release of Buketz, see src/lib/releases.
+  // Asks GitHub once a day for the newest release of Qatlas One, see src/lib/releases.
   "release_check.enabled": {
     schema: z.boolean(),
     fallback: true as boolean,
@@ -56,7 +56,7 @@ export const INSTANCE_SETTINGS = {
     schema: limitValuesSchema,
     fallback: DEFAULT_LIMIT_VALUES,
   },
-  // The keys of a widget of Cloudflare Turnstile for the sign-in of Buketz itself, see sign-in-keys.ts. The secret is
+  // The keys of a widget of Cloudflare Turnstile for the sign-in of Qatlas One itself, see sign-in-keys.ts. The secret is
   // encrypted, and nothing but that file and src/lib/auth/sign-in-protection.ts reads the value.
   "sign_in.turnstile": {
     schema: signInKeysSchema,

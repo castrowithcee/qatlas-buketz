@@ -1,4 +1,4 @@
-/** Whether there is a newer Buketz, asked once a day by the worker if the instance wants it. */
+/** Whether there is a newer Qatlas One, asked once a day by the worker if the instance wants it. */
 import { query } from "@/lib/db";
 import { appVersion } from "@/lib/health/version";
 import { getInstanceSetting } from "@/lib/instance-settings";

@@ -238,7 +238,7 @@ describe("with a second domain for HTML files", () => {
     ]) {
       for (const headers of [
         { host: "html.example" },
-        { host: "HTML.example:443", cookie: "buketz.session_token=x" },
+        { host: "HTML.example:443", cookie: "qatlas-one.session_token=x" },
         { host: "app:3000", "x-forwarded-host": "html.example" },
       ] as Record<string, string>[]) {
         const response = await ask(path, headers);
@@ -298,7 +298,7 @@ describe("the frame of Cloudflare Turnstile", () => {
     }
   });
 
-  it("depends on the keys of the app at the address, and at the sign-in of Buketz on those of the instance", async () => {
+  it("depends on the keys of the app at the address, and at the sign-in of Qatlas One on those of the instance", async () => {
     signOut();
     hasSignInKeys.mockImplementation(async (app) => app === "lager");
     expect(await framesOf("/a/Lager")).toBe(`${OWN} ${CLOUDFLARE}`);
@@ -523,7 +523,7 @@ describe("what is public to everybody with the link", () => {
       new NextRequest(new URL(path, "http://app.test"), {
         method,
         headers: {
-          cookie: "buketz.session_token=secret; buketz-theme=dark",
+          cookie: "qatlas-one.session_token=secret; qatlas-one-theme=dark",
           authorization: "Bearer secret",
           "x-other": "stays",
         },
@@ -619,7 +619,7 @@ describe("the domain of a teamspace", () => {
       new NextRequest(new URL(path, "http://0.0.0.0:3000"), {
         method,
         headers: {
-          cookie: "buketz.session_token=secret",
+          cookie: "qatlas-one.session_token=secret",
           authorization: "Bearer secret",
           ...headers,
         },
@@ -778,7 +778,7 @@ describe("the domain of a teamspace", () => {
       { host: "fremd.test" },
       { host: "www.app.test" },
       { host: "my_app.internal", "x-forwarded-host": "app.test" },
-      { host: "buketz.internal.test", "x-forwarded-host": "app.test" },
+      { host: "qatlas-one.internal.test", "x-forwarded-host": "app.test" },
     ] as Record<string, string>[]) {
       const what = JSON.stringify(headers);
       for (const path of [
@@ -903,7 +903,7 @@ describe("what is for guests of a board", () => {
         method,
         headers: {
           cookie:
-            "buketz.session_token=secret; buketz-gast=guest; __Secure-buketz.session_token=secret; buketz-theme=dark",
+            "qatlas-one.session_token=secret; qatlas-one-gast=guest; __Secure-qatlas-one.session_token=secret; qatlas-one-theme=dark",
           authorization: "Bearer secret",
           origin: "https://app.test",
           ...more,
@@ -916,7 +916,7 @@ describe("what is for guests of a board", () => {
       const { headers } = await ask(path);
       expect(headers.get("x-middleware-next"), path).toBe("1");
       expect(headers.get("x-middleware-request-cookie")).toBe(
-        "buketz-gast=guest",
+        "qatlas-one-gast=guest",
       );
       const passed = headers.get("x-middleware-override-headers")!.split(",");
       expect(passed).not.toContain("authorization");
@@ -926,7 +926,7 @@ describe("what is for guests of a board", () => {
       expect(headers.get("x-content-type-options")).toBe("nosniff");
       expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
     }
-    const { headers } = await ask(PAGE, "GET", { cookie: "buketz=1" });
+    const { headers } = await ask(PAGE, "GET", { cookie: "qatlas-one=1" });
     expect(
       headers.get("x-middleware-override-headers")!.split(","),
     ).not.toContain("cookie");
@@ -1086,7 +1086,7 @@ describe("a public app", () => {
   const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
   const PAGE = "aaaaaaaaaaaa";
   const HEADERS = {
-    cookie: "buketz.session_token=secret; buketz-theme=dark",
+    cookie: "qatlas-one.session_token=secret; qatlas-one-theme=dark",
     authorization: "Bearer secret",
   };
   const ask = (
@@ -1270,14 +1270,14 @@ describe("the page that connects an assistant", () => {
   };
 
   it("stands in no frame and is handed its query as it came, whoever claims another", async () => {
-    const response = await ask({ "x-buketz-query": "error=spoofed" });
+    const response = await ask({ "x-qatlas-one-query": "error=spoofed" });
     isGuarded(response);
     expect(
       response.headers.get("content-security-policy")!.split("; "),
     ).toContain("frame-ancestors 'none'");
-    expect(response.headers.get("x-middleware-request-x-buketz-query")).toBe(
-      "client_id=a&sig=b%3D",
-    );
+    expect(
+      response.headers.get("x-middleware-request-x-qatlas-one-query"),
+    ).toBe("client_id=a&sig=b%3D");
   });
 
   it("leads to the sign-in with the same query without a session", async () => {
@@ -1302,7 +1302,7 @@ describe("the calendar of a subscription", () => {
 
   it("passes without a session, names nobody and is in no index", async () => {
     const response = await ask(`/kalender/${SECRET}.ics`, {
-      headers: { cookie: "buketz.session_token=x" },
+      headers: { cookie: "qatlas-one.session_token=x" },
     });
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(response.headers.get("x-middleware-request-cookie")).toBeNull();

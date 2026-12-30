@@ -23,7 +23,7 @@ vi.mock("@/lib/shares", () => ({
   endGuestLink: vi.fn(),
   listGuestLinks: vi.fn(),
 }));
-vi.stubEnv("PUBLIC_URL", "https://buketz.test");
+vi.stubEnv("PUBLIC_URL", "https://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
 const boardId = "0197a000-0000-7000-8000-000000000001";
@@ -57,7 +57,7 @@ it("gives the whole address and takes the last day in full", async () => {
     createGuestLinkAction({ boardId, canDraw: true, expiresAt: inDays(days) });
   expect(await make(7)).toMatchObject({
     tone: "info",
-    url: `https://buketz.test/g/${linkId}#geheim`,
+    url: `https://qatlas-one.test/g/${linkId}#geheim`,
   });
   expect(daysOf(0)).toBeCloseTo(7, 2);
   // The evening of the ninetieth day.

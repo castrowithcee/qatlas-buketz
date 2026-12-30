@@ -6,7 +6,7 @@
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 
-export const THEME_COOKIE = "buketz-theme";
+export const THEME_COOKIE = "qatlas-one-theme";
 
 /** --bg of globals.css; the browser chrome cannot read it from there. */
 export const THEME_COLORS = { light: "#ffffff", dark: "#15171b" } as const;

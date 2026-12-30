@@ -90,7 +90,7 @@ afterEach(() => {
   for (const end of ends) end();
   ends = [];
   sessionStorage.clear();
-  document.cookie = "buketz-chat-projects=; Path=/; Max-Age=0";
+  document.cookie = "qatlas-one-chat-projects=; Path=/; Max-Age=0";
   router.push.mockClear();
   router.replace.mockClear();
   window.history.replaceState(null, "", "/");
@@ -280,7 +280,7 @@ describe("the messages", () => {
     });
     await open(server);
     const notice =
-      "Ab dem 8. Januar 2026 um 12:30 löscht Buketz hier Nachrichten, die älter als 90 Tage sind. Ein Thread zählt nach seiner letzten Antwort.";
+      "Ab dem 8. Januar 2026 um 12:30 löscht Qatlas One hier Nachrichten, die älter als 90 Tage sind. Ein Thread zählt nach seiner letzten Antwort.";
     expect(screen.getByText(notice)).toBeTruthy();
     server.keep({ days: null, next: null });
     act(() =>
@@ -521,7 +521,7 @@ describe("writing", () => {
     fireEvent.keyDown(field(), { key: "Enter" });
     await wait();
     expect(server.api.write.mock.lastCall![1].body).toBe(
-      `Hallo [@Anna Muster](buketz:account/${ANNA})`,
+      `Hallo [@Anna Muster](qatlas-one:account/${ANNA})`,
     );
     expect(find.mock.lastCall![0]).toEqual({
       kind: "mentionable",
@@ -874,7 +874,7 @@ describe("what a message names", () => {
     fireEvent.keyDown(field(), { key: "Enter" });
     await wait();
     expect(server.api.write.mock.lastCall![1].body).toBe(
-      "Danke [@Tom](buketz:account/tom)",
+      "Danke [@Tom](qatlas-one:account/tom)",
     );
   });
 
@@ -1771,7 +1771,7 @@ describe("agents", () => {
     fireEvent.keyDown(field(), { key: "Enter" });
     await wait();
     expect(server.api.write.mock.lastCall![1].body).toBe(
-      `Danke [@Martina](buketz:agent/${AGENT})`,
+      `Danke [@Martina](qatlas-one:agent/${AGENT})`,
     );
   });
 });

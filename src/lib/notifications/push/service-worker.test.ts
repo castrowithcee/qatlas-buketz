@@ -111,7 +111,7 @@ describe("the service worker", () => {
       const { self, dispatch } = start();
       await dispatch("push", { data });
       expect(self.registration.showNotification).toHaveBeenCalledWith(
-        "Buketz",
+        "Qatlas One",
         expect.objectContaining({ data: { url: "/hinweise" } }),
       );
     }

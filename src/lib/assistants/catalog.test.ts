@@ -5,7 +5,7 @@ const [claude, chatgpt] = PROVIDERS;
 
 describe("the link to the form of a provider", () => {
   it.each([
-    "https://buketz.example/mcp",
+    "https://qatlas-one.example/mcp",
     "https://münchen.example/a b/?x=1&y=#z+%",
   ])("carries %s as it is", (address) => {
     for (const asOwner of [false, true]) {
@@ -17,7 +17,7 @@ describe("the link to the form of a provider", () => {
       );
       expect([...link.searchParams]).toEqual([
         ["modal", "add-custom-connector"],
-        ["connectorName", "Buketz"],
+        ["connectorName", "Qatlas One"],
         ["connectorUrl", address],
       ]);
       expect(link.hash).toBe("");
@@ -25,7 +25,7 @@ describe("the link to the form of a provider", () => {
   });
 
   it("is the start page where there is no form to fill in", () => {
-    expect(connectLink(chatgpt!, "https://buketz.example/mcp")).toBe(
+    expect(connectLink(chatgpt!, "https://qatlas-one.example/mcp")).toBe(
       "https://chatgpt.com/",
     );
   });

@@ -125,7 +125,7 @@ export function fakeChat(filled = 0) {
     findNamed(
       body ?? "",
       "w",
-      new URL(globalThis.window?.location.origin ?? "https://buketz.test"),
+      new URL(globalThis.window?.location.origin ?? "https://qatlas-one.test"),
     ).flatMap((one) => ("kind" in one ? [{ ...one, madeHere: false }] : []));
 
   const without = <T extends object, K extends keyof T>(from: T, key: K) => {

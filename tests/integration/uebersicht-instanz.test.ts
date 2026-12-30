@@ -43,7 +43,7 @@ const accounts = {
 };
 type Caller = keyof typeof accounts | Name;
 const cookies: Partial<Record<Caller, string>> = {};
-const directory = mkdtempSync(join(tmpdir(), "buketz-overview-"));
+const directory = mkdtempSync(join(tmpdir(), "qatlas-one-overview-"));
 process.env.BACKUP_PATH = directory;
 
 let secret: string;
@@ -52,7 +52,7 @@ function signIn(who: Caller, id: string) {
   const token = randomBytes(24).toString("hex");
   const signature = createHmac("sha256", secret).update(token).digest("base64");
   cookies[who] =
-    `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
   admin(
     `INSERT INTO app.auth_session (expires_at, token, updated_at, user_id) VALUES (now() + interval '1 hour', '${token}', now(), '${id}');`,
   );
@@ -120,7 +120,7 @@ beforeAll(async () => {
   ${Object.entries(accounts)
     .map(
       ([name, id]) =>
-        `('${id}', '${name}', '${name}-instanz-${run}@buketz.test', true, ${name === "boss"})`,
+        `('${id}', '${name}', '${name}-instanz-${run}@qatlas-one.test', true, ${name === "boss"})`,
     )
     .join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${accounts.boss}', true);

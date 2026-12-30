@@ -33,7 +33,7 @@ import { currentActor } from "../../../../own-workspaces";
 import { SharedPageHead } from "./shared-page-head";
 
 // Without the title: it would stand in the history of the browser after the share has ended.
-export const metadata: Metadata = { title: "Geteilte Seite – Buketz" };
+export const metadata: Metadata = { title: "Geteilte Seite – Qatlas One" };
 
 const SUBPAGES_PER_PART = 100;
 const AFTER = "unterseiten-nach";

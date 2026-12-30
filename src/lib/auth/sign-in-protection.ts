@@ -17,10 +17,10 @@ import { query, withPublicPool } from "@/lib/db";
 import { readInstanceSetting } from "@/lib/instance-settings";
 
 /**
- * What protects a sign-in against bots: that of an app has the keys of its workspace, that of Buketz itself those of the
+ * What protects a sign-in against bots: that of an app has the keys of its workspace, that of Qatlas One itself those of the
  * instance, and without keys it is ALTCHA. When it is asked for is decided in attempts.ts.
  *
- * `app` is an address below /a/ as readAppAddress gives it, null for the sign-in of Buketz. Nobody learns here whether
+ * `app` is an address below /a/ as readAppAddress gives it, null for the sign-in of Qatlas One. Nobody learns here whether
  * there is an app: one that does not show itself at its sign-in is like none, and like none it has neither the keys of
  * a workspace nor those of the instance.
  */

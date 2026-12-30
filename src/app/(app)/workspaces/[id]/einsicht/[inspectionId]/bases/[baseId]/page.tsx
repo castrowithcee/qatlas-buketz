@@ -7,7 +7,7 @@ import { FileBrowser, NamedList } from "../../lists";
 import { filePart, FILES_PER_PART } from "../../parts";
 import { NotShown, ObjectPage, Section } from "../../view";
 
-export const metadata: Metadata = { title: "Base – Buketz" };
+export const metadata: Metadata = { title: "Base – Qatlas One" };
 
 export default async function InspectedBasePage({
   params,

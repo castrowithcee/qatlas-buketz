@@ -59,7 +59,7 @@ const as = (n: TokenName): Actor => ({
   tokenId: tokens[n].id,
 });
 
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 let cookie = ""; // session of a
 
 const list = (values: string[]) => values.map((v) => `'${v}'`).join(",");
@@ -116,7 +116,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-scope-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-scope-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.a}');
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.ia}');

@@ -30,7 +30,7 @@ const cookies = {} as Record<Name, string>;
 const narrow = createApiTokenValue(); // of ben, for project b only
 const signer = {
   id: randomUUID(),
-  email: `signer-deadline-${run}@buketz.test`,
+  email: `signer-deadline-${run}@qatlas-one.test`,
   password: randomBytes(18).toString("base64url"),
 };
 const ws = { own: randomUUID(), other: randomUUID() };
@@ -139,7 +139,7 @@ beforeAll(async () => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   const role = (key: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
@@ -149,7 +149,7 @@ beforeAll(async () => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-deadline-${run}@buketz.test', true)`).join(",")},
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-deadline-${run}@qatlas-one.test', true)`).join(",")},
   ('${signer.id}', 'Konto signer', '${signer.email}', true);
 INSERT INTO app.auth_account (account_id, provider_id, user_id, password, updated_at) VALUES
   ('${signer.id}', 'credential', '${signer.id}', '${await hashPassword(signer.password)}', now());
@@ -469,7 +469,7 @@ describe("the time zone of the browser", () => {
         headers: {
           "Content-Type": "application/json",
           Origin: origin,
-          Cookie: `buketz.time_zone=${timeZone}`,
+          Cookie: `qatlas-one.time_zone=${timeZone}`,
         },
         body: JSON.stringify({
           ...{ email: signer.email, password: signer.password },

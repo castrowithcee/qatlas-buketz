@@ -28,7 +28,7 @@ export const symbolChangeSchema = z
     }),
     icon: z.string().nullable().optional().meta({
       description:
-        "Name of an icon in the library of Buketz, a selection of Lucide. null removes it. With an icon the image is no longer shown unless showsImage is sent as well, but it is kept.",
+        "Name of an icon in the library of Qatlas One, a selection of Lucide. null removes it. With an icon the image is no longer shown unless showsImage is sent as well, but it is kept.",
     }),
     color: z
       .string()

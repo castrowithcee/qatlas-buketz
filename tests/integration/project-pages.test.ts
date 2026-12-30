@@ -7,7 +7,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // the stack stays free of test data and of an instance admin.
 const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const names = [
   "owner", // member of w1, creates the project in the UI
@@ -26,7 +26,7 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
   string
 >;
-const email = (n: string) => `${n}-${run}@buketz.test`;
+const email = (n: string) => `${n}-${run}@qatlas-one.test`;
 const ws = { w1: randomUUID(), w2: randomUUID() };
 const cookies = {} as Record<Name, string>;
 let projectId = "";

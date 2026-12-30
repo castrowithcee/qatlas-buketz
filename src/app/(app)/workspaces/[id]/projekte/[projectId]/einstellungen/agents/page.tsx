@@ -8,7 +8,7 @@ import { requireSession } from "@/lib/auth/page";
 import { placeSettingsPath } from "@/lib/auth/routes";
 import { OfferList } from "./offer-list";
 
-export const metadata: Metadata = { title: "Agents – Buketz" };
+export const metadata: Metadata = { title: "Agents – Qatlas One" };
 
 export default async function ProjectAgentsPage({
   params,

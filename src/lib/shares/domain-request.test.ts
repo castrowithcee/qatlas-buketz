@@ -5,7 +5,7 @@ const listDomainNames = vi.fn();
 vi.mock("./domain-serving", () => ({ getDomainLink, listDomainNames }));
 const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
-vi.stubEnv("PUBLIC_URL", "https://buketz.example.org:8443");
+vi.stubEnv("PUBLIC_URL", "https://qatlas-one.example.org:8443");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
 let request: typeof import("./domain-request");
@@ -33,8 +33,8 @@ describe("the domain that a request asks for", () => {
     for (const host of [
       undefined,
       "",
-      "buketz.example.org",
-      "BUKETZ.example.org.:443",
+      "qatlas-one.example.org",
+      "QATLAS-ONE.example.org.:443",
       "app",
       "app:3000",
       "localhost.",
@@ -45,7 +45,7 @@ describe("the domain that a request asks for", () => {
       "my_app.internal",
       "*.kunde.test",
       "docs.kunde.test/x",
-      ["buketz.example.org", "docs.kunde.test"].join("@"),
+      ["qatlas-one.example.org", "docs.kunde.test"].join("@"),
       "docs.kunde.test:x",
       "a docs.kunde.test",
     ]) {
@@ -63,9 +63,9 @@ describe("the domain that a request asks for", () => {
       ["größe.test", "xn--gre-6ka8i.test"],
     ] as const) {
       expect(await of(host), host).toBe(domain);
-      expect(await of("buketz.example.org", host), host).toBe(domain);
-      expect(await of(host, "buketz.example.org"), host).toBe(domain);
-      expect(await of("buketz.internal.test", host), host).toBe(domain);
+      expect(await of("qatlas-one.example.org", host), host).toBe(domain);
+      expect(await of(host, "qatlas-one.example.org"), host).toBe(domain);
+      expect(await of("qatlas-one.internal.test", host), host).toBe(domain);
       expect(await of("app", [...many, host].join(", ")), host).toBe(domain);
     }
     expect(await of("docs.kunde.test", "größe.test")).toBe("");

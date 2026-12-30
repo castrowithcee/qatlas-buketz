@@ -39,7 +39,7 @@ function role(key: string): string {
 
 beforeAll(() => {
   const userRows = users
-    .map((u) => `('${ids[u]}', '${u}', '${u}-${run}@buketz.test', true)`)
+    .map((u) => `('${ids[u]}', '${u}', '${u}-${run}@qatlas-one.test', true)`)
     .join(",");
   psqlSession(
     "postgres",

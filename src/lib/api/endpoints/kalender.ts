@@ -32,7 +32,7 @@ export const otherCalendarSchema = z.object({
   }),
   error: z.enum(OTHER_CALENDAR_ERRORS).nullable().meta({
     description:
-      "Why the last comparison failed. The dates of the one before stay. unreachable is also said of an address that Buketz does not fetch, such as one in a private network.",
+      "Why the last comparison failed. The dates of the one before stay. unreachable is also said of an address that Qatlas One does not fetch, such as one in a private network.",
   }),
   paused: z.boolean().meta({
     description:

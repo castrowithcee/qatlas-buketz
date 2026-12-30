@@ -3,7 +3,7 @@ import type { OpenApp } from "@/lib/apps";
 import { AppHead } from "./app-head";
 import { AppShell, barPages } from "./app-shell";
 
-/** An app on its own, without the navigation of Buketz. */
+/** An app on its own, without the navigation of Qatlas One. */
 export function AppFrame({
   app,
   pathOf,

@@ -1,4 +1,4 @@
-/** Reading a release of Buketz and comparing versions. The texts come from outside. */
+/** Reading a release of Qatlas One and comparing versions. The texts come from outside. */
 const SEMVER =
   /^v?(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(-[0-9A-Za-z.-]{1,50})?(\+[0-9A-Za-z.-]{1,50})?$/;
 export const MAX_NOTES_LENGTH = 2000;

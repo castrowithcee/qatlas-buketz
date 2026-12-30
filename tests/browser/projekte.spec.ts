@@ -41,7 +41,7 @@ test("opens the overview of the workspace last used after signing in", async ({
     .toContain(other.id);
   // An open page that loses its session leaves for the sign-in and would abort the next navigation.
   await page.goto("about:blank");
-  await page.context().clearCookies({ name: "buketz.session_token" });
+  await page.context().clearCookies({ name: "qatlas-one.session_token" });
 
   await signInByForm(page, member);
   await expect(page).toHaveURL(new RegExp(`${overview(other)}$`));

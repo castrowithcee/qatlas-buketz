@@ -182,9 +182,9 @@ beforeAll(async () => {
   ).id;
 });
 afterAll(() => {
-  admin(`DELETE FROM app.invitation WHERE email LIKE '%-teilen-${run}@buketz.test';
-DELETE FROM app.workspace_member WHERE user_id IN (SELECT id FROM app.auth_user WHERE email LIKE '%-teilen-${run}@buketz.test');
-DELETE FROM app.auth_user WHERE email LIKE '%-teilen-${run}@buketz.test';`);
+  admin(`DELETE FROM app.invitation WHERE email LIKE '%-teilen-${run}@qatlas-one.test';
+DELETE FROM app.workspace_member WHERE user_id IN (SELECT id FROM app.auth_user WHERE email LIKE '%-teilen-${run}@qatlas-one.test');
+DELETE FROM app.auth_user WHERE email LIKE '%-teilen-${run}@qatlas-one.test';`);
   tearDown();
 });
 
@@ -274,7 +274,11 @@ describe("managing the shares of a page", () => {
       ).toEqual(refused);
       expect(await listPageShares(who, page.id)).toEqual(refused);
       expect(
-        await findShareCandidate(who, page.id, `wer-teilen-${run}@buketz.test`),
+        await findShareCandidate(
+          who,
+          page.id,
+          `wer-teilen-${run}@qatlas-one.test`,
+        ),
       ).toEqual(refused);
       expect(await listShareGroupCandidates(who, page.id)).toBeNull();
       expect(
@@ -288,7 +292,7 @@ describe("managing the shares of a page", () => {
         expect(
           await invitePerson(headers, page.id, {
             ...input,
-            email: `niemand-teilen-${run}@buketz.test`,
+            email: `niemand-teilen-${run}@qatlas-one.test`,
           }),
         ).toEqual(refused);
       }
@@ -902,7 +906,7 @@ describe("the pages shared with me", () => {
 });
 
 describe("an invitation by address", () => {
-  const address = (name: string) => `${name}-teilen-${run}@buketz.test`;
+  const address = (name: string) => `${name}-teilen-${run}@qatlas-one.test`;
   const mails: Mail[] = [];
   const deliver = async (mail: Mail) => void mails.push(mail);
   const invite = (

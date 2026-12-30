@@ -92,20 +92,20 @@ const PUBLIC_CONNECTIONS = 3;
 const PUBLIC_WAIT_MS = 2_000;
 const PUBLIC_STATEMENT_MS = 5_000;
 // The proxy, the pages and the route handlers each have a copy of this module.
-const perProcess = globalThis as { buketzPublicPool?: Pool };
+const perProcess = globalThis as { qatlasOnePublicPool?: Pool };
 
 function getPublicPool(): Pool {
-  if (!perProcess.buketzPublicPool) {
-    perProcess.buketzPublicPool = new Pool({
+  if (!perProcess.qatlasOnePublicPool) {
+    perProcess.qatlasOnePublicPool = new Pool({
       ...readDbConfig(),
       max: PUBLIC_CONNECTIONS,
       connectionTimeoutMillis: PUBLIC_WAIT_MS,
       options: `-c jit=off -c statement_timeout=${PUBLIC_STATEMENT_MS}`,
     });
     // As above.
-    perProcess.buketzPublicPool.on("error", () => {});
+    perProcess.qatlasOnePublicPool.on("error", () => {});
   }
-  return perProcess.buketzPublicPool;
+  return perProcess.qatlasOnePublicPool;
 }
 
 /**
@@ -255,9 +255,9 @@ export function withActingAccount<T>(
 }
 
 export async function closePool(): Promise<void> {
-  const current = [pool, apiPool, timedPool, perProcess.buketzPublicPool];
+  const current = [pool, apiPool, timedPool, perProcess.qatlasOnePublicPool];
   pool = undefined;
-  perProcess.buketzPublicPool = undefined;
+  perProcess.qatlasOnePublicPool = undefined;
   apiPool = undefined;
   timedPool = undefined;
   await Promise.all(current.map((it) => it?.end()));

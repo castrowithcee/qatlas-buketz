@@ -14,7 +14,7 @@ import { SOURCE_LABELS_SQL } from "./items";
 import { selectClosed } from "./preview";
 
 /**
- * Where an import goes and what the labels that it names are in Buketz, read and set by the actor it belongs to.
+ * Where an import goes and what the labels that it names are in Qatlas One, read and set by the actor it belongs to.
  * Setting it ends a preview, complete or being made. Once the execution has begun it stays as it is.
  */
 
@@ -128,7 +128,7 @@ export type PageLabelsPage =
   /** Its labels are not known before it was read. */
   | { status: "not_found" | "not_read" };
 
-/** The labels that the source names, with what they are in Buketz. */
+/** The labels that the source names, with what they are in Qatlas One. */
 export async function listImportLabels(
   actor: Actor,
   importId: string,

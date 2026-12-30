@@ -1,7 +1,7 @@
 import { setFlagsFromString } from "node:v8";
 import { describe, expect, it, vi } from "vitest";
 import { csvImportSchema } from "@/lib/api/endpoints/uebernahme";
-import { BUKETZ_CSV_MARKER } from "./buketz-csv";
+import { OWN_CSV_MARKER } from "./own-csv";
 import { analyzeCsv, convertCsv, type CsvColumn } from "./columns";
 
 const file = Buffer.from("x").toString("base64");
@@ -73,7 +73,7 @@ describe("translating rows", () => {
         `2026-01-01T10:00:00Z ${digits}`,
       ]) {
         expect(cells("ID", "1", text)).toEqual([[4, date]]);
-        expect(cells(BUKETZ_CSV_MARKER, "1", text)).toEqual([[4, date]]);
+        expect(cells(OWN_CSV_MARKER, "1", text)).toEqual([[4, date]]);
       }
     } finally {
       setFlagsFromString("--regexp-optimization");

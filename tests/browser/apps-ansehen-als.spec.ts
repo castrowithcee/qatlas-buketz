@@ -140,7 +140,7 @@ test("goes from one person to another, and leaves what was done before alone", a
   const wines = app.pages[1]!.id;
   const third = `Dritte ${randomUUID().slice(0, 8)}`;
   const thirdId = randomUUID();
-  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${thirdId}', '${third}', '${thirdId}@buketz.test', true);
+  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${thirdId}', '${third}', '${thirdId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   VALUES ('${member.workspace.id}', '${thirdId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member'));`);
   try {
@@ -247,7 +247,7 @@ test("is not there for whoever only uses the app", async ({
   await store.giveAccess(app, colleague.userId, "edit");
   const third = `Dritte ${randomUUID().slice(0, 8)}`;
   const thirdId = randomUUID();
-  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${thirdId}', '${third}', '${thirdId}@buketz.test', true);
+  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${thirdId}', '${third}', '${thirdId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   VALUES ('${member.workspace.id}', '${thirdId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member'));`);
   const context = await browser.newContext({ baseURL: baseUrl });

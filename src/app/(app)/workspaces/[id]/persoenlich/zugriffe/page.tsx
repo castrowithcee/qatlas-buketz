@@ -16,7 +16,7 @@ import { listInspectionLog } from "@/lib/inspection";
 import { currentActor } from "../../../../own-workspaces";
 
 export const metadata: Metadata = {
-  title: "Zugriffe auf deinen Bereich – Buketz",
+  title: "Zugriffe auf deinen Bereich – Qatlas One",
 };
 
 /** Not below the area: who looked into it stays to be seen once it is gone. */

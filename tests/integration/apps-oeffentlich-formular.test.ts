@@ -74,7 +74,7 @@ const NOT_FOUND = { status: "not_found" };
 const CLOSED = { status: "closed" };
 const EXPIRED = { status: "expired" };
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 
 let base: string;
 let elsewhere: string;
@@ -635,7 +635,7 @@ describe("the limits", () => {
   }, 120_000);
 
   it("count the runs of rules, and nothing is mailed to an address that was filled in", async () => {
-    const mail = `formular-${run}@buketz.test`;
+    const mail = `formular-${run}@qatlas-one.test`;
     const rule = got(
       await createBaseAutomation(owner, base, {
         trigger: { type: "entry.created", tableId: orders.id },

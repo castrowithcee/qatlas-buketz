@@ -88,7 +88,7 @@ const ownAgent: Actor = {
 const workspaceAgent: Actor = {
   ...{ accountId: virtual, tokenId: helper.token, writesChat: true },
 };
-const mention = (n: Name) => `[@${n}](buketz:account/${ids[n]})`;
+const mention = (n: Name) => `[@${n}](qatlas-one:account/${ids[n]})`;
 /** Statements of the runtime role for the account, in one transaction. */
 const acting = (accountId: string, statements: string) =>
   psqlSession(
@@ -250,7 +250,7 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   const people = [...names.map((n) => [ids[n], n]), ...crowd.map((id) => [id])];
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${people.map(([id, name = "Jemand"]) => `('${id}', '${name}', '${id}@buketz.test', true)`).join(",")};
+  ${people.map(([id, name = "Jemand"]) => `('${id}', '${name}', '${id}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_user (id, name, email, email_verified, is_agent) VALUES ('${virtual}', 'Agent', 'agent:${virtual}', false, true);
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'ChatNotifications ${run}');
 INSERT INTO app.agent (id, user_id, workspace_id, name) VALUES ('${helper.id}', '${virtual}', '${ws}', 'Agent ${run}'),
@@ -291,7 +291,7 @@ COMMIT;`);
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
 
   // The receiver alone, as the worker reaches it.
   const receiver = compose([
@@ -561,7 +561,7 @@ describe("a mention", () => {
     await written(
       "anna",
       id,
-      `${mention("ben")} [@Agent](buketz:account/${virtual})`,
+      `${mention("ben")} [@Agent](qatlas-one:account/${virtual})`,
     );
     await settle();
     expect(await listed(as("ben"))).toEqual(["chat_mention 1"]);
@@ -805,7 +805,7 @@ describe("what an agent writes", () => {
   it("is told by one of the workspace as well, which hears nothing itself", async () => {
     const messages = await phoneOfBen();
     const id = await withAgent("ben", helper.id);
-    await written("ben", id, `[@Agent](buketz:agent/${helper.id})`);
+    await written("ben", id, `[@Agent](qatlas-one:agent/${helper.id})`);
     await written(workspaceAgent, id, mention("ben"));
     await settle();
     expect(told("ben")).toBe("chat_mention 1");
@@ -835,7 +835,7 @@ it("a message that concerns nobody leaves nothing, however many are in the chann
   await written("anna", id, `${mention("ben")} ${mention("cara")}`);
   expect(jobs()).toBe("1");
   expect(sql(`SELECT payload::text FROM app.job WHERE ${ofChat}`)).not.toMatch(
-    /buketz:account/,
+    /qatlas-one:account/,
   );
   await settle();
   expect(
