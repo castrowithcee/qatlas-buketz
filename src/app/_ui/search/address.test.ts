@@ -196,6 +196,28 @@ describe("the number of hits in a tab", () => {
   });
 });
 
+it("narrows messages to channels, which are a filter only where there are some", () => {
+  expect(groups.some(({ id }) => id === "channel")).toBe(false);
+  const channel = { workspaceId: "w1", isDirect: false, archived: false };
+  const all = searchGroups(choices, people, [
+    { ...channel, id: "b", name: "Bert", isDirect: true },
+    { ...channel, id: "k", name: "Kelter", archived: true },
+  ]);
+  const { options } = all.find(({ id }) => id === "channel")!;
+  expect(options.map(({ id, group, detail }) => [id, group, detail])).toEqual([
+    ["k", "Channels", "Werk, archiviert"],
+    ["b", "Direktnachrichten", "Werk"],
+  ]);
+  const asked = readSearch(
+    new URLSearchParams("art=nachrichten&channel=k&channel=fremd"),
+    all,
+  );
+  expect(searchFilter(asked, "2026-03-01")).toMatchObject({
+    kind: ["message"],
+    channel: ["k"],
+  });
+});
+
 it("asks for no kind of object in the tab of the people", () => {
   expect(searchFilter(read("art=personen"), "2026-03-01").kind).toEqual([]);
 });

@@ -451,8 +451,14 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
     const inTask = sql(
       `SELECT count(*) FROM app.task t WHERE t::text LIKE '%${secret}%'`,
     );
+    const found = () =>
+      sql(
+        `SELECT count(*) FROM app.chat_search_entry WHERE message_id IN ('${old}', '${reply}')`,
+      );
+    expect(found()).toBe("2");
     keep(ws, 30);
     await expire();
+    expect(found()).toBe("0");
     expect(left(old!, reply, young!, ...untouched)).toEqual([
       young,
       ...untouched,

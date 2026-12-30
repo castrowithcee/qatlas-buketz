@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import type { Color } from "@/lib/catalogs/rules";
+import { ARCHIVED, CHANNEL_NAME, PLACE_TABLES, UUID } from "@/lib/chat/shared";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { placeNameSql } from "./place-name";
@@ -28,6 +29,39 @@ export type SearchChoices = {
   /** Of the workspaces with one of these places, inactive ones too, in the order of the catalog. */
   labels: { id: string; name: string; active: boolean; workspaceId: string }[];
 };
+
+/** A channel or direct conversation that messages can be narrowed to. */
+export type ChannelChoice = {
+  id: string;
+  /** Of a direct conversation that of the other person. */
+  name: string;
+  isDirect: boolean;
+  workspaceId: string;
+  archived: boolean;
+};
+
+/**
+ * The channels that the actor is in, by name, and of those that are asked for the ones that it may read besides. A
+ * hidden one is left out like one that does not exist.
+ */
+export function getChannelChoices(
+  actor: Actor,
+  asked: string[],
+): Promise<ChannelChoice[]> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<ChannelChoice>(
+      `SELECT x.* FROM (
+         SELECT c.id, ${CHANNEL_NAME} AS name, c.kind = 'direct' AS "isDirect", c.workspace_id AS "workspaceId",
+                ${ARCHIVED} AS archived
+           FROM chat_channel c ${PLACE_TABLES}
+          WHERE c.deleted_at IS NULL
+            AND (c.id IN (SELECT o.channel_id FROM own_chat_channel o) OR c.id = ANY ($1::uuid[]))) x
+        ORDER BY lower(x.name), x.id`,
+      [asked.filter((id) => UUID.test(id))],
+    );
+    return rows;
+  });
+}
 
 export async function selectOwnWorkspaces(
   client: PoolClient,

@@ -43,6 +43,7 @@ import { tendDepartures } from "@/lib/personal/worker";
 import { PLACE_PURGE_JOB } from "@/lib/places/purge";
 import { checkForRelease } from "@/lib/releases";
 import {
+  indexMessages,
   indexWaitingEntries,
   rebuildSearchStep,
   removeUnusedWords,
@@ -201,7 +202,9 @@ async function maintainSearchIndex(): Promise<void> {
         "search rebuild",
         // What somebody has just written goes before a rebuild, which can take an hour.
         async () =>
-          (await indexWaitingEntries()) || (await rebuildSearchStep()),
+          (await indexWaitingEntries()) ||
+          (await indexMessages()) ||
+          (await rebuildSearchStep()),
       ],
       ["removal of unused search words", removeUnusedWords],
     ] as const) {

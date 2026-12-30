@@ -64,6 +64,7 @@ const fitsPeople = (filter: SearchFilter) =>
   !filter.archived &&
   !(filter.shared && !filter.place) &&
   [
+    filter.channel,
     filter.person,
     filter.status,
     filter.label,

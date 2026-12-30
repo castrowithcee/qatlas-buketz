@@ -23,6 +23,10 @@ async function unlessHeld<T>(sql: string, held: T): Promise<T> {
 export const rebuildSearchStep = () =>
   unlessHeld<string | null>("SELECT app.rebuild_search_step() AS done", null);
 
+/** Makes the entries of the next few messages of the chat. As well for the worker. Returns whether to go on at once. */
+export const indexMessages = () =>
+  unlessHeld("SELECT app.rebuild_chat_search_step() AS done", false);
+
 /**
  * Indexes the next few entries of bases that were written many at once. For the worker as well. Returns
  * whether to go on at once.

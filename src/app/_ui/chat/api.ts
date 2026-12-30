@@ -116,6 +116,8 @@ const REACTIONS_PER_PAGE = 100;
 const PROJECTS_PER_PAGE = 100;
 /** Of people and of objects, for one text searched for. */
 const SUGGESTIONS = 8;
+/** As many hits of a search in a channel stand in its list. */
+const FOUND = 20;
 export const THREADS_PER_PAGE = 25;
 /** So many of the threads with the latest replies are counted here, others by the server. */
 const THREAD_STATES = 100;
@@ -274,6 +276,20 @@ export function chatApi(workspaceId: string) {
         `${API_V1_PREFIX}search?${query}`,
       );
       return answer.data;
+    },
+    /** The messages of a channel and its threads that match a text, the last one first. */
+    async find(channelId: string, text: string) {
+      const query = new URLSearchParams({
+        channel: channelId,
+        kind: "message",
+        limit: String(FOUND),
+        q: text,
+      });
+      const { data, nextCursor } = await ask<{
+        data: ShownHit[];
+        nextCursor: string | null;
+      }>(`${API_V1_PREFIX}search?${query}`);
+      return { hits: data, hasMore: nextCursor !== null };
     },
     /** What the account may know of these now, in their order. */
     async linkTargets(targets: NamedObject[]) {
