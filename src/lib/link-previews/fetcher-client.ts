@@ -7,12 +7,16 @@ import {
 } from "@/lib/files/rules";
 import { pingService } from "@/lib/health/ping";
 import {
+  CALENDAR_FETCH_REASONS,
+  CALENDAR_TYPE,
   FETCHER_PORT,
   ICON_MAX_BYTES,
   IMAGE_MAX_BYTES,
+  MAX_CALENDAR_BYTES,
   RELEASE_LIMITS,
   TEXT_LIMITS,
   UNAVAILABLE_REASONS,
+  type CalendarFetchReason,
   type UnavailableReason,
   type WireAsset,
 } from "./protocol";
@@ -86,17 +90,22 @@ function checkAsset(
     : null;
 }
 
-/** The body as text, null when it is larger than any honest answer. */
-async function readAnswer(response: Response): Promise<string | null> {
+/** The body, null when it is larger than any honest answer. */
+async function readBytes(
+  response: Response,
+  maxBytes: number,
+): Promise<Buffer | null> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body ?? []) {
     size += chunk.length;
-    if (size > MAX_ANSWER_BYTES) return null;
+    if (size > maxBytes) return null;
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
+const readAnswer = async (response: Response): Promise<string | null> =>
+  (await readBytes(response, MAX_ANSWER_BYTES))?.toString("utf8") ?? null;
 
 export async function requestPreview(
   url: string,
@@ -161,5 +170,47 @@ export async function requestRelease({
     return answer.success ? answer.data : null;
   } catch {
     return null;
+  }
+}
+
+const refusalSchema = z.object({
+  status: z.literal("unavailable"),
+  reason: z.enum(CALENDAR_FETCH_REASONS),
+});
+
+export type CalendarResult =
+  | { kind: "ok"; data: Buffer }
+  | { kind: "unavailable"; reason: CalendarFetchReason }
+  /** The service is of an older version, so asking again changes nothing. */
+  | { kind: "unsupported" }
+  /** The service is unreachable, busy or broken: worth another attempt. */
+  | { kind: "retry" };
+
+/** The calendar as the server behind the address wrote it, up to MAX_CALENDAR_BYTES. */
+export async function requestCalendar(
+  url: string,
+  { baseUrl = FETCHER_URL, timeoutMs = TIMEOUT_MS } = {},
+): Promise<CalendarResult> {
+  try {
+    const response = await fetch(`${baseUrl}/calendar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return { kind: response.status === 404 ? "unsupported" : "retry" };
+    }
+    const isCalendar = response.headers.get("content-type") === CALENDAR_TYPE;
+    const data = await readBytes(response, MAX_CALENDAR_BYTES);
+    if (data === null) return { kind: "retry" };
+    if (isCalendar) return { kind: "ok", data };
+    const { reason } = refusalSchema.parse(JSON.parse(data.toString("utf8")));
+    return { kind: "unavailable", reason };
+  } catch {
+    // As above: errors name addresses.
+    return { kind: "retry" };
   }
 }
