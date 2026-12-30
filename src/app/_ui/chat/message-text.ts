@@ -2,6 +2,7 @@ import type { ChatLinkKind } from "@/lib/chat/rules";
 import { parseChatAddress } from "@/lib/links/address";
 import {
   AGENT_MENTION_PREFIX,
+  agentMentionMarkdown,
   MENTION_PREFIX,
   mentionMarkdown,
 } from "@/lib/notifications/rules";
@@ -37,6 +38,20 @@ const mentions = (prefix: string) =>
 const MENTION = mentions(MENTION_PREFIX);
 const AGENT_MENTION = mentions(AGENT_MENTION_PREFIX);
 
+const unescaped = (label: string) => label.replace(/\\(.)/g, "$1");
+
+export const mentionOf = (person: Person): string =>
+  person.agent ? agentMentionMarkdown(person) : mentionMarkdown(person);
+
+/** The agents that the Markdown of a message mentions, each once. */
+export function agentMentionsIn(markdown: string) {
+  const found = new Map<string, { id: string; name: string }>();
+  for (const [, label, id] of markdown.matchAll(AGENT_MENTION)) {
+    found.set(id!, { id: id!, name: unescaped(label!) });
+  }
+  return [...found.values()];
+}
+
 /** Not in "[text](address)" or "<address>", where it is part of something else. */
 const ADDRESS = /(?<![\p{L}\p{N}<]|\]\()https?:\/\/[^\s<>]+/gu;
 /** What may stand behind an address without becoming a part of it. */
@@ -57,15 +72,16 @@ export function toShown(
   titleOf: (address: string) => string | null = () => null,
 ): Required<WrittenText> {
   const people = new Map<string, Person>();
-  const source = markdown.replace(
-    MENTION,
-    (link, label: string, id: string) => {
-      const name = label.replace(/\\(.)/g, "$1");
+  const shownAs =
+    (agent: boolean) => (link: string, label: string, id: string) => {
+      const name = unescaped(label);
       if ((people.get(name)?.id ?? id) !== id) return link;
-      people.set(name, { id, name });
+      people.set(name, { id, name, ...(agent && { agent }) });
       return `@${name}`;
-    },
-  );
+    };
+  const source = markdown
+    .replace(MENTION, shownAs(false))
+    .replace(AGENT_MENTION, shownAs(true));
   const links: LinkPlace[] = [];
   let text = "";
   let read = 0;
@@ -152,7 +168,7 @@ export function toMarkdown({ text, people, links = [] }: WrittenText): string {
       "gu",
     ),
     (_, before: string, name: string) =>
-      before + mentionMarkdown(people.find((person) => person.name === name)!),
+      before + mentionOf(people.find((person) => person.name === name)!),
   );
 }
 
@@ -165,10 +181,7 @@ const NAMED =
  */
 export const previewText = (markdown: string, origin: string): string =>
   toShown(markdown)
-    .text.replace(
-      AGENT_MENTION,
-      (_, name: string) => `@${name.replace(/\\(.)/g, "$1")}`,
-    )
+    .text.replace(AGENT_MENTION, (_, name: string) => `@${unescaped(name)}`)
     .replace(NAMED, (text, kind?: string) => {
       const named = kind ?? parseChatAddress(text, new URL(origin))?.kind ?? "";
       return Object.hasOwn(LINK_KINDS, named)

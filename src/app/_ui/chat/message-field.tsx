@@ -24,34 +24,52 @@ import type { WorkspaceChat } from "./workspace-chat";
 /** With a finger there is no other key for a new line. */
 export const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 
-/** Whom a message can mention, the best match first. */
-function useMentionSearch(channelId: string) {
+/** As many as the list after "@" shows. */
+const MENTIONS = 8;
+/** So many places of the list are kept for agents. */
+const AGENTS_KEPT = 3;
+
+/** Whom a message can mention, the best match first, the people before the agents. */
+function useMentionSearch(chat: WorkspaceChat, channelId: string) {
   const find = useContext(PeopleContext)!.find;
   return useMemo<SearchPeople>(
     () => async (text, recent) => {
       const at = { kind: "chat_channel" as const, id: channelId };
-      const { items } = await find(
-        { kind: "mentionable", at },
-        { text, recent },
-      );
-      return items.map(({ id, name, groups }) => ({
-        ...{ id, name },
-        detail: groups.map((group) => group.name).join(", "),
-      }));
+      const [{ items }, agents] = await Promise.all([
+        find({ kind: "mentionable", at }, { text, recent }),
+        // People can be mentioned all the same.
+        chat.api.mentionableAgents(channelId, text).catch(() => []),
+      ]);
+      const people = items
+        .slice(0, MENTIONS - Math.min(agents.length, AGENTS_KEPT))
+        .map(({ id, name, groups }) => ({
+          ...{ id, name },
+          detail: groups.map((group) => group.name).join(", "),
+        }));
+      const running = chat.running.snapshot();
+      return [
+        ...people,
+        ...agents
+          .slice(0, MENTIONS - people.length)
+          .map(({ id, name, workspaceAgent }) => ({
+            ...{ id, name, agent: true },
+            detail: `${workspaceAgent ? "Agent des Workspace" : "Agent"} · ${running.has(id) ? "läuft" : "läuft gerade nicht"}`,
+          })),
+      ];
     },
-    [find, channelId],
+    [find, chat, channelId],
   );
 }
 
 type SearchedPerson = Awaited<ReturnType<SearchPeople>>[number];
 type Written = ReturnType<typeof useMessageText>;
 
-const personLook = ({ id, name, detail }: SearchedPerson) => ({
+const personLook = ({ id, name, detail, agent }: SearchedPerson) => ({
   id,
-  value: { id, name },
+  value: { id, name, agent },
   look: (
     <FoundLook
-      sign={<Avatar id={id} name={name} />}
+      sign={<Avatar id={id} name={name} agent={agent} />}
       name={name}
       detail={detail}
     />
@@ -166,7 +184,7 @@ export function MessageField({
   /** Lets files be chosen. Without it none can be attached. */
   onAttach?: (way: AttachWay) => void;
 }) {
-  const searchPeople = useMentionSearch(channelId);
+  const searchPeople = useMentionSearch(chat, channelId);
   const { accountId } = useContext(PeopleContext)!;
   /** What is looked for, and the button that asked for it. */
   const [finding, setFinding] = useState<{
@@ -297,7 +315,7 @@ export function MessageField({
         <FindPopover
           key="person"
           label="Jemanden erwähnen"
-          placeholder="Person suchen"
+          placeholder="Person oder Agent suchen"
           none={{
             found:
               "Niemand gefunden. Erwähnen lässt sich, wer diesen Channel lesen darf.",
@@ -309,7 +327,7 @@ export function MessageField({
             )
           }
           onPick={(person) => {
-            rememberPerson(accountId, person.id);
+            if (!person.agent) rememberPerson(accountId, person.id);
             insert(written.mention(person));
           }}
           anchor={anchor}

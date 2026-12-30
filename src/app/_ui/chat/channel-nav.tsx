@@ -21,6 +21,8 @@ import { Button, buttonClass } from "../button";
 import { Icon } from "../icons";
 import { PeopleButton } from "../people-button";
 import { UnreadText } from "../unread";
+import { AgentPicker } from "./agent-picker";
+import { AgentState } from "./agent-state";
 import type { ChatChannel } from "./api";
 import { isMember, NO_CHANNELS } from "./channel-list";
 import { ChatSearch } from "./chat-search";
@@ -89,6 +91,7 @@ function NavLink({
   sign,
   name,
   note,
+  state: stateSign,
   count,
   isQuiet = false,
   isMuted = false,
@@ -100,6 +103,8 @@ function NavLink({
   name: string;
   /** For a screen reader, what the sign says. */
   note?: string;
+  /** Behind the name, with its own words. */
+  state?: ReactNode;
   /** What is unread there. */
   count: number;
   /** What is unread does not count, so it stands back. */
@@ -118,6 +123,7 @@ function NavLink({
       {sign}
       <span className="min-w-0 truncate">{name}</span>
       {note && <span className="sr-only">{note}</span>}
+      {stateSign}
       {isMuted && (
         <>
           <Icon name="bellOff" className="text-muted size-3.5 shrink-0" />
@@ -163,6 +169,32 @@ export function ChannelNav({
   );
   const router = useRouter();
   const directId = useId();
+  const agentsId = useId();
+  /** Whether there is an agent that can be written to. */
+  const [hasAgents, setHasAgents] = useState(false);
+  const [agentProblem, setAgentProblem] = useState(false);
+  useEffect(() => {
+    let isLeft = false;
+    chat.api.writableAgents("").then(
+      (agents) => {
+        if (!isLeft) setHasAgents(agents.length > 0);
+      },
+      () => {},
+    );
+    return () => {
+      isLeft = true;
+    };
+  }, [chat]);
+  async function writeTo(agentId: string) {
+    setAgentProblem(false);
+    try {
+      router.push(
+        chatChannelPath(workspaceId, await chat.converseWithAgent(agentId)),
+      );
+    } catch {
+      setAgentProblem(true);
+    }
+  }
   const pathname = usePathname();
   const isStart = pathname === chatPath(workspaceId);
   const threads = useSyncExternalStore(
@@ -195,6 +227,8 @@ export function ChannelNav({
   const direct = isHeld
     ? [...conversations].sort((a, b) => placeOf(a) - placeOf(b))
     : conversations;
+  const withPeople = direct.filter(({ kind }) => kind !== "agent");
+  const withAgents = direct.filter(({ kind }) => kind === "agent");
 
   return (
     <>
@@ -275,21 +309,19 @@ export function ChannelNav({
             </PeopleButton>
           </div>
           <ul aria-labelledby={directId}>
-            {direct.map(
-              ({ id, name, person, agent, unread, notify, counts }) => (
-                <li key={id}>
-                  <NavLink
-                    href={chatChannelPath(workspaceId, id)}
-                    sign={<Avatar name={name} id={(person ?? agent)?.id} />}
-                    name={name}
-                    count={unread ?? 0}
-                    isQuiet={counts === false}
-                    isMuted={notify === "muted"}
-                    isCurrent={id === opened}
-                  />
-                </li>
-              ),
-            )}
+            {withPeople.map(({ id, name, person, unread, notify, counts }) => (
+              <li key={id}>
+                <NavLink
+                  href={chatChannelPath(workspaceId, id)}
+                  sign={<Avatar name={name} id={person?.id} />}
+                  name={name}
+                  count={unread ?? 0}
+                  isQuiet={counts === false}
+                  isMuted={notify === "muted"}
+                  isCurrent={id === opened}
+                />
+              </li>
+            ))}
           </ul>
           {state.hasMoreConversations && (
             <Button
@@ -299,6 +331,52 @@ export function ChannelNav({
             >
               Mehr anzeigen
             </Button>
+          )}
+          {(hasAgents || withAgents.length > 0) && (
+            <>
+              <div className={HEADING}>
+                <h2 id={agentsId}>Agents</h2>
+                {hasAgents && (
+                  <AgentPicker
+                    label="Agent anschreiben"
+                    icon="plus"
+                    look="quiet"
+                    iconOnly
+                    running={chat.running}
+                    find={chat.api.writableAgents}
+                    onPick={({ id }) => void writeTo(id)}
+                  />
+                )}
+              </div>
+              <ul aria-labelledby={agentsId}>
+                {withAgents.map(
+                  ({ id, name, agent, unread, notify, counts }) => (
+                    <li key={id}>
+                      <NavLink
+                        href={chatChannelPath(workspaceId, id)}
+                        sign={<Avatar name={name} id={agent?.id} agent />}
+                        name={name}
+                        state={
+                          agent &&
+                          !agent.deleted && (
+                            <AgentState running={chat.running} id={agent.id} />
+                          )
+                        }
+                        count={unread ?? 0}
+                        isQuiet={counts === false}
+                        isMuted={notify === "muted"}
+                        isCurrent={id === opened}
+                      />
+                    </li>
+                  ),
+                )}
+              </ul>
+              {agentProblem && (
+                <p role="alert" className={NOTE}>
+                  Die Unterhaltung lässt sich gerade nicht öffnen.
+                </p>
+              )}
+            </>
           )}
         </ChatSearch>
         <p role="status" className="text-muted px-2.5 text-sm">

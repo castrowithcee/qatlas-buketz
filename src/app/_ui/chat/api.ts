@@ -1,5 +1,7 @@
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type {
+  ChatAgent,
+  ChatAgentChoice,
   ChatBacklink as Backlink,
   ChatChannel as Channel,
   ChatLinkTarget,
@@ -63,6 +65,8 @@ export type ChatMember = {
   name: string;
   external: boolean;
   manages: boolean;
+  /** Only of an agent of the workspace. */
+  agent?: ChatAgent;
 };
 export type { TrashedChatChannel };
 
@@ -243,6 +247,35 @@ export function chatApi(workspaceId: string) {
       send<ChatChannel>("POST", `${channels}/${channelId}/restore`, {
         version,
       }),
+    /** The agents that the account can write to. */
+    async writableAgents(text: string) {
+      const query = new URLSearchParams(text && { q: text });
+      const answer = await ask<{ data: ChatAgentChoice[] }>(
+        `${API_V1_PREFIX}workspaces/${workspaceId}/chat-agents?${query}`,
+      );
+      return answer.data;
+    },
+    async mentionableAgents(channelId: string, text: string) {
+      const query = new URLSearchParams(text && { q: text });
+      const answer = await ask<{ data: ChatAgentChoice[] }>(
+        `${channels}/${channelId}/mentionable-agents?${query}`,
+      );
+      return answer.data;
+    },
+    /** The conversation with an agent, a new one when there is none. */
+    converseWithAgent: (agentId: string) =>
+      send<ChatChannel>(
+        "PUT",
+        `${API_V1_PREFIX}workspaces/${workspaceId}/chat-agents/${agentId}/conversation`,
+      ),
+    /** Whom to invite, by a part of the name. */
+    async candidates(channelId: string, search: string) {
+      const query = new URLSearchParams({ search });
+      const answer = await ask<{
+        data: { id: string; name: string; agent?: true }[];
+      }>(`${channels}/${channelId}/candidates?${query}`);
+      return answer.data;
+    },
     invite: (channelId: string, accountId: string) =>
       send<null>("POST", `${channels}/${channelId}/members`, { accountId }),
     setManages: (channelId: string, accountId: string, manages: boolean) =>
@@ -371,7 +404,7 @@ export function chatApi(workspaceId: string) {
     ) {
       const query = new URLSearchParams({
         limit: String(MEMBERS_PER_PAGE),
-        fields: "id,name,external,manages",
+        fields: "id,name,external,manages,agent",
         ...(text && { q: text }),
         ...(cursor && { cursor }),
       });

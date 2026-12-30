@@ -464,4 +464,48 @@ describe("the members of a channel", () => {
     await click("button", "Entfernen");
     expect(server.api.removeMember).toHaveBeenCalledWith("c", "anna");
   });
+
+  it("include agents, which are invited, shown as such and only removed", async () => {
+    const server = fakeChat();
+    server.become({ general: true, canManage: true });
+    server.agents.writable = [
+      {
+        ...{ id: "a1", name: "Nachtlauf" },
+        ...{ workspaceAgent: true, reachable: true, runningUntil: null },
+      },
+    ];
+    server.members.push({
+      ...{ id: "acc", name: "Martina", external: false, manages: false },
+      agent: {
+        ...{ id: "a2", deleted: false, runningUntil: null },
+        responsible: null,
+      },
+    });
+    await members(server);
+    expect(dialog().textContent).toContain("Martina Agent");
+    await click("button", "Aktionen für Martina");
+    const actions = within(
+      screen.getByRole("menu", { name: "Aktionen für Martina", hidden: true }),
+    );
+    expect(
+      actions
+        .getAllByRole("menuitem", { hidden: true })
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Entfernen"]);
+    fireEvent.click(actions.getByRole("menuitem", { hidden: true }));
+    await wait();
+    await click("button", "Entfernen");
+    expect(server.api.removeMember).toHaveBeenCalledWith("c", "acc");
+    await click("button", "Agent einladen");
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Agent suchen", hidden: true }),
+      { target: { value: "Nacht" } },
+    );
+    await wait(200);
+    fireEvent.click(
+      screen.getByRole("option", { name: /Nachtlauf/, hidden: true }),
+    );
+    await wait();
+    expect(server.api.invite).toHaveBeenCalledWith("c", "a1");
+  });
 });

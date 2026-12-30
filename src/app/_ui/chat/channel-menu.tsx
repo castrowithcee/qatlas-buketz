@@ -110,6 +110,10 @@ export function ChannelMenu({
     !archived &&
     (kind === "private" ? canManage : joined);
 
+  // Agents of the workspace are invited into the general channel as well.
+  const mayInviteAgent =
+    isMember && !archived && (kind === "private" ? canManage : joined);
+
   async function change(action: () => Promise<unknown>, taken?: string) {
     onProblem(null);
     try {
@@ -200,6 +204,7 @@ export function ChannelMenu({
           channel={channel}
           accountId={accountId}
           mayInvite={mayInvite}
+          mayInviteAgent={mayInviteAgent}
           onClose={() => setOpen(null)}
         />
       )}

@@ -21,6 +21,7 @@ import { createOutbox, type Outbox } from "./outbox";
 import { createPendingFiles, type PendingFiles } from "./pending-files";
 import { createReactions, type Wishes } from "./reactions";
 import { createReads } from "./reads";
+import { createRunningAgents, type RunningAgents } from "./running";
 import { createStore, type Store } from "./store";
 import { createThreadList, type ThreadListState } from "./thread-list";
 import {
@@ -38,6 +39,8 @@ export type WorkspaceChat = {
   /** Follows the stream and loads the list, until everybody who asked has called what it returns. */
   start: () => () => void;
   channels: Store<ChannelListState>;
+  /** The agents that run, as far as any answer has told. */
+  running: RunningAgents;
   /** How many replies are unread in the threads that the account takes part in. */
   threads: Store<ThreadListState>;
   /** All unread messages and replies together. */
@@ -69,6 +72,8 @@ export type WorkspaceChat = {
    * takes the focus, see isToWrite. Returns its id.
    */
   converse: (accountId: string) => Promise<string>;
+  /** The same for the conversation with an agent. */
+  converseWithAgent: (agentId: string) => Promise<string>;
   /** Whether the channel is to be opened to write in it. */
   isToWrite: (channelId: string) => boolean;
   /** Takes a channel into the list that was made or changed here. */
@@ -105,6 +110,21 @@ export type WorkspaceChat = {
   takeTexts: (channelId: string) => OwnText[];
 };
 
+/** The same calls, with every answer told to the listener before the caller gets it. */
+function listening(api: ChatApi, listener: (answer: unknown) => void): ChatApi {
+  type Call = (...args: unknown[]) => unknown;
+  return Object.fromEntries(
+    Object.keys(api).map((name) => [
+      name,
+      (...args: unknown[]) => {
+        const result = (api[name as keyof ChatApi] as Call)(...args);
+        if (result instanceof Promise) void result.then(listener, () => {});
+        return result;
+      },
+    ]),
+  ) as ChatApi;
+}
+
 const chats = new Map<string, WorkspaceChat>();
 
 /** Call it in the browser only: on the server it would be shared by all accounts. */
@@ -118,8 +138,10 @@ export function chatOf(workspaceId: string, accountId: string): WorkspaceChat {
 export function createChat(
   workspaceId: string,
   accountId: string,
-  api: ChatApi = chatApi(workspaceId),
+  calls: ChatApi = chatApi(workspaceId),
 ): WorkspaceChat {
+  const running = createRunningAgents();
+  const api = listening(calls, running.learn);
   const list = createChannelList(accountId, api);
   const reads = createReads({
     api,
@@ -248,7 +270,9 @@ export function createChat(
           changed(null);
         }
       },
+      chatAgent: running.learn,
       chat(channelId, said) {
+        running.learn(said);
         const { message } = said;
         if (message) {
           outboxes.get(channelId)?.arrived(message.id);
@@ -271,6 +295,7 @@ export function createChat(
         }
       },
       chatReply(channelId, threadId, said) {
+        running.learn(said);
         const { message } = said;
         if (message) {
           outboxes.get(placeKey(channelId, threadId))?.arrived(message.id);
@@ -322,6 +347,7 @@ export function createChat(
     channels: { subscribe: list.subscribe, snapshot: list.snapshot },
     threads: { subscribe: threads.subscribe, snapshot: threads.snapshot },
     unread: { subscribe: unread.subscribe, snapshot: unread.snapshot },
+    running,
     refresh: list.refresh,
     async join(channelId) {
       try {
@@ -375,6 +401,12 @@ export function createChat(
     moreConversations: list.moreConversations,
     async converse(personId) {
       const conversation = await api.converse(personId);
+      list.add(conversation);
+      toWrite = conversation.id;
+      return conversation.id;
+    },
+    async converseWithAgent(agentId) {
+      const conversation = await api.converseWithAgent(agentId);
       list.add(conversation);
       toWrite = conversation.id;
       return conversation.id;

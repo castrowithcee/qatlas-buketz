@@ -128,6 +128,10 @@ const label = ({ name }: Person) =>
 export const mentionMarkdown = (person: Person): string =>
   `[@${label(person)}](${MENTION_PREFIX}${person.id})`;
 
+/** The same of an agent, only in the chat. */
+export const agentMentionMarkdown = (agent: Person): string =>
+  `[@${label(agent)}](${AGENT_MENTION_PREFIX}${agent.id})`;
+
 /** The same on a page or in a description. */
 export const mentionDirective = (person: Person): string =>
   `:mention[${label(person)}]{account="${person.id}"}`;

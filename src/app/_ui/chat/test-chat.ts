@@ -108,6 +108,11 @@ export function fakeChat(filled = 0) {
   ];
   /** What the channel is, apart from its messages. */
   const about: Partial<ChatChannel> = {};
+  /** The agents that can be written to and mentioned. */
+  const agents: {
+    writable: Awaited<ReturnType<ChatApi["writableAgents"]>>;
+    mentionable: Awaited<ReturnType<ChatApi["mentionableAgents"]>>;
+  } = { writable: [], mentionable: [] };
   /** Requests by name that wait, or fail. */
   const gates = new Map<string, Promise<void>>();
   const faults = new Map<string, ChatError>();
@@ -497,6 +502,28 @@ export function fakeChat(filled = 0) {
       answer("trashed", () => ({ data: [], nextCursor: null })),
     ),
     restore: vi.fn<ChatApi["restore"]>(() => answer("restore", channel)),
+    writableAgents: vi.fn<ChatApi["writableAgents"]>(() =>
+      answer("writableAgents", () => agents.writable),
+    ),
+    mentionableAgents: vi.fn<ChatApi["mentionableAgents"]>((_id, text) =>
+      answer("mentionableAgents", () =>
+        agents.mentionable.filter(({ name }) =>
+          name.toLowerCase().includes(text.toLowerCase()),
+        ),
+      ),
+    ),
+    converseWithAgent: vi.fn<ChatApi["converseWithAgent"]>(() =>
+      answer("converseWithAgent", channel),
+    ),
+    candidates: vi.fn<ChatApi["candidates"]>((_id, search) =>
+      answer("candidates", () =>
+        agents.writable.flatMap(({ id, name }) =>
+          name.toLowerCase().includes(search.toLowerCase())
+            ? [{ id, name, agent: true as const }]
+            : [],
+        ),
+      ),
+    ),
     invite: vi.fn<ChatApi["invite"]>(() => answer("invite", () => null)),
     setManages: vi.fn<ChatApi["setManages"]>(() =>
       answer("setManages", () => null),
@@ -602,6 +629,7 @@ export function fakeChat(filled = 0) {
     api,
     /** Who is in the channel. */
     members,
+    agents,
     write,
     reply,
     amend,

@@ -29,6 +29,7 @@ import { Notice } from "../form";
 import { Icon } from "../icons";
 import { isPlainClick } from "../item-view";
 import { OwnTexts } from "../own-text";
+import { AgentNotes } from "./agent-notes";
 import type { ChatChannel, ChatFile, ChatMessage } from "./api";
 import {
   messageCount,
@@ -588,6 +589,7 @@ export function ConversationView({
                   newReplies={threadId ? null : (unreadIn.get(key) ?? 0)}
                   workspaceId={workspaceId}
                   links={chat.links}
+                  running={chat.running}
                   uploads={uploads}
                   actions={actions}
                   editor={
@@ -670,6 +672,13 @@ export function ConversationView({
           Hier lesen auch Gäste{" "}
           {place?.kind === "project" ? "des Projekts" : "des Teamspace"} mit.
         </p>
+      )}
+      {canWrite && threadId === null && channel.agent && (
+        <AgentNotes
+          workspaceId={workspaceId}
+          agent={channel.agent}
+          running={chat.running}
+        />
       )}
       {canWrite ? (
         <Composer

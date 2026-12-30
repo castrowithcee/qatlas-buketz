@@ -24,6 +24,7 @@ import { OfferedTexts, UNAVAILABLE, type OwnText } from "../own-text";
 import { PageHeader } from "../page-header";
 import { PHONE } from "../touch";
 import { useMedia } from "../use-media";
+import { AgentMark, AgentState } from "./agent-state";
 import type { ChatChannel } from "./api";
 import { isMember, NO_CHANNELS } from "./channel-list";
 import { ChannelMenu } from "./channel-menu";
@@ -91,11 +92,14 @@ export function ChannelView({
   const [problem, setProblem] = useState<string | null>(null);
   const channel = byId.get(first.id) ?? first;
   const partner = channel.person ?? channel.agent;
+  const agent = channel.agent && !channel.agent.deleted ? channel.agent : null;
   const wanted = messageId !== null && UUID.test(messageId) ? messageId : null;
   const { conversation, state } = useConversation(chat, first.id, () =>
     chat.open(channel, { messageId: wanted }),
   );
   useShowOpened(first.id);
+  // The page was made with what the server knew then.
+  useEffect(() => chat.running.learn(first), [chat, first]);
   const { place } = first;
   const path =
     inPlace && place
@@ -164,7 +168,11 @@ export function ChannelView({
           title={channel.name}
           icon={
             partner ? (
-              <Avatar name={channel.name} id={partner.id} />
+              <Avatar
+                name={channel.name}
+                id={partner.id}
+                agent={!!channel.agent}
+              />
             ) : (
               <Icon
                 name={channel.kind === "private" ? "lock" : "hash"}
@@ -177,7 +185,17 @@ export function ChannelView({
             label: "Zurück zu den Channels",
           }}
           detail={channel.description || memberCountText(channel.memberCount)}
-          menu={menu}
+          menu={
+            channel.agent ? (
+              <>
+                <AgentMark />
+                {agent && <AgentState running={chat.running} id={agent.id} />}
+                {menu}
+              </>
+            ) : (
+              menu
+            )
+          }
           action={
             place && (
               <Link

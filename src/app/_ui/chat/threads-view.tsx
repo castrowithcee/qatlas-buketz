@@ -134,9 +134,11 @@ function ThreadLink({
           name={
             channel.kind === "private"
               ? "lock"
-              : isConversationKind(channel.kind)
-                ? "account"
-                : "hash"
+              : channel.kind === "agent"
+                ? "agent"
+                : isConversationKind(channel.kind)
+                  ? "account"
+                  : "hash"
           }
           className="size-3.5 shrink-0"
         />

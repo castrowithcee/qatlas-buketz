@@ -34,5 +34,6 @@ export type {
   ChatPerson,
   ChatReactionSummary,
   ChatThreadSummary,
+  ChatAgent,
   MentionedChatAgent,
 } from "./shared";

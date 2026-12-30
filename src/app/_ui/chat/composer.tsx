@@ -7,6 +7,7 @@ import { Notice } from "../form";
 import { PHONE } from "../touch";
 import { useUploads } from "../uploads/uploads";
 import { useMedia } from "../use-media";
+import { AsleepLine } from "./agent-notes";
 import type { ChatChannel } from "./api";
 import { useMaxFileBytes } from "./chat-frame";
 import {
@@ -16,6 +17,7 @@ import {
   type AttachWay,
 } from "./message-field";
 import { useAddressTitle } from "./message-links";
+import { agentMentionsIn } from "./message-text";
 import { PendingFileList } from "./pending-file-list";
 import { stateOf, type PendingFile } from "./pending-files";
 import { useMessageText } from "./use-message-text";
@@ -71,6 +73,12 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
   const inputs = useRef(new Map<AttachWay, HTMLInputElement>());
   const isPhone = useMedia(PHONE);
+  const mentioned = agentMentionsIn(written.markdown());
+  const hasMentioned = mentioned.length > 0;
+  // A draft from before may name agents that nothing has told of yet.
+  useEffect(() => {
+    if (hasMentioned) void chat.api.mentionableAgents(id, "").catch(() => {});
+  }, [chat, id, hasMentioned]);
   useEffect(() => {
     if (takesFocus && !isTouch()) field.current!.focus({ preventScroll: true });
   }, [takesFocus]);
@@ -184,6 +192,7 @@ export function Composer({
       <p role="status" className="sr-only">
         {progressText(countOf("running"), countOf("uploaded"))}
       </p>
+      <AsleepLine agents={mentioned} running={chat.running} />
       <MessageField
         ref={field}
         label={threadId ? "Antworten" : `Nachricht an ${name}`}
