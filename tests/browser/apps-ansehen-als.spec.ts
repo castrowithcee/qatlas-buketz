@@ -103,6 +103,7 @@ for (const width of [1280, 375]) {
     ).toHaveCount(0);
     await choose(page, colleague.name);
     await expect(note(page)).toBeVisible();
+    await expect(chooser(page)).toHaveText(new RegExp(`${colleague.name}$`));
     await choose(page, OWN);
     await expect(note(page)).toHaveCount(0);
 

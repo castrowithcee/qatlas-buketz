@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
-import { useRef, useState } from "react";
+import { startTransition, useOptimistic, useRef, useState } from "react";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
@@ -43,7 +43,8 @@ export function SeenAsMenu({
 }) {
   const router = useRouter();
   const [isOpen, setOpen] = useState(false);
-  const chosen = person?.id ?? OWN;
+  /** Already the last choice while its page is still loading, so that the one before it can be chosen again. */
+  const [chosen, choose] = useOptimistic(person?.id ?? OWN);
   const people = usePeopleSearch(
     isOpen
       ? {
@@ -72,16 +73,19 @@ export function SeenAsMenu({
         onSelect={(id) => {
           people.note(id);
           if (id === chosen) return;
-          router.push(
-            id === OWN
-              ? ownPath(address, pageId)
-              : baseAppSeenAsPath(
-                  address.workspaceId,
-                  address.appId,
-                  id,
-                  pageId ?? undefined,
-                ),
-          );
+          startTransition(() => {
+            choose(id);
+            router.push(
+              id === OWN
+                ? ownPath(address, pageId)
+                : baseAppSeenAsPath(
+                    address.workspaceId,
+                    address.appId,
+                    id,
+                    pageId ?? undefined,
+                  ),
+            );
+          });
         }}
         className="max-w-[min(16rem,38vw)] font-normal! md:max-w-[min(16rem,28vw)]"
       >
