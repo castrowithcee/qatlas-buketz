@@ -18,7 +18,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "session" }, async ({ auth, params }) => {
+export const GET = apiRoute({ access: "chat" }, async ({ auth, params }) => {
   const { workspaceId, channelId, messageId } = parseInput(
     chatMessageParamsSchema,
     params,
@@ -35,7 +35,7 @@ export const GET = apiRoute({ access: "session" }, async ({ auth, params }) => {
 });
 
 export const PATCH = apiRoute(
-  { access: "session" },
+  { access: "chat" },
   async ({ request, auth, params }) => {
     const { workspaceId, channelId, messageId } = parseInput(
       chatMessageParamsSchema,
@@ -56,7 +56,7 @@ export const PATCH = apiRoute(
 );
 
 export const DELETE = apiRoute(
-  { access: "session" },
+  { access: "chat" },
   async ({ request, auth, params }) => {
     const { workspaceId, channelId, messageId } = parseInput(
       chatMessageParamsSchema,

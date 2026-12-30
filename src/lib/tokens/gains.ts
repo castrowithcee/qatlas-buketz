@@ -1,8 +1,10 @@
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import {
   isAbove,
+  isChatAbove,
   TOKEN_AREAS,
   TOKEN_RIGHTS,
+  type ChatLevel,
   type TokenAccess,
   type TokenArea,
   type TokenLevel,
@@ -25,6 +27,7 @@ export type TokenGain =
    */
   | { kind: "write" | "personal" }
   | { kind: "level"; area: TokenArea; from: TokenLevel; to: TokenLevel }
+  | { kind: "chat"; from: ChatLevel; to: ChatLevel }
   | { kind: "right"; right: TokenRight }
   /** Every workspace, with the personal areas or without. */
   | { kind: "all"; personal: boolean }
@@ -58,6 +61,8 @@ export function gainKey(gain: TokenGain): string {
       return `place:${gain.id}`;
     case "level":
       return `level:${gain.area}:${gain.to}`;
+    case "chat":
+      return `chat:${gain.to}`;
     case "right":
       return `right:${gain.right}`;
     case "limit":
@@ -82,6 +87,9 @@ export function gainsOf(
     const from = before.levels[area];
     const to = after.levels[area];
     if (isAbove(to, from)) gains.push({ kind: "level", area, from, to });
+  }
+  if (isChatAbove(after.chat, before.chat)) {
+    gains.push({ kind: "chat", from: before.chat, to: after.chat });
   }
   for (const right of TOKEN_RIGHTS) {
     if (after.rights[right] && !before.rights[right]) {

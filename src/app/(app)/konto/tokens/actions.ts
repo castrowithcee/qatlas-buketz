@@ -14,6 +14,7 @@ import { changeConnection, endConnection } from "@/lib/assistants";
 import { gainKey } from "@/lib/tokens/gains";
 import {
   enteredAccess,
+  enteredChat,
   enteredExpiry,
   enteredIn,
   enteredLimits,
@@ -189,7 +190,9 @@ export async function createTokenAction(
 const changeInput = (form: FormData) => ({
   ...readForm(form),
   // Only the form of a token that already only reads offers to keep that.
-  ...(form.get("access") === "keep" ? { readOnly: true } : enteredAccess(form)),
+  ...(form.get("access") === "keep"
+    ? { readOnly: true, chat: enteredChat(form) }
+    : enteredAccess(form)),
   version: Number(form.get("version")),
   confirmed: form.getAll("confirmed").map(String),
 });

@@ -113,6 +113,13 @@ export const mentionedAccount = (url: string): string | null =>
     ? mentionedAccountId(url.slice(MENTION_PREFIX.length))
     : null;
 
+/** The same for an agent, only in the chat: [@Name](buketz:agent/<id>). */
+export const AGENT_MENTION_PREFIX = "buketz:agent/";
+export const mentionedAgent = (url: string): string | null =>
+  url.startsWith(AGENT_MENTION_PREFIX)
+    ? mentionedAccountId(url.slice(AGENT_MENTION_PREFIX.length))
+    : null;
+
 type Person = { id: string; name: string };
 const label = ({ name }: Person) =>
   name.replace(/\s+/g, " ").replace(/[\\`*_[\]<>&~!|:]/g, "\\$&");
@@ -120,6 +127,10 @@ const label = ({ name }: Person) =>
 /** The mention of an account as Markdown, in a comment. */
 export const mentionMarkdown = (person: Person): string =>
   `[@${label(person)}](${MENTION_PREFIX}${person.id})`;
+
+/** The same of an agent, only in the chat. */
+export const agentMentionMarkdown = (agent: Person): string =>
+  `[@${label(agent)}](${AGENT_MENTION_PREFIX}${agent.id})`;
 
 /** The same on a page or in a description. */
 export const mentionDirective = (person: Person): string =>

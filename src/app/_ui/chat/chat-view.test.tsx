@@ -1347,6 +1347,38 @@ describe("a direct conversation", () => {
     expect(screen.getByText(/Dieses Konto gibt es nicht mehr/)).toBeTruthy();
   });
 
+  it("is called like the agent when it is with one, also once that is deleted", async () => {
+    const server = fakeChat(1);
+    const agent = {
+      ...{ id: "a", name: "Martina", deleted: false },
+      ...{ workspaceAgent: true, reachable: true, runningUntil: null },
+    };
+    const about = { kind: "agent", name: "Martina", person: null } as const;
+    direct(server, { ...about, agent });
+    await open(server);
+    expect(field().placeholder).toBe("Nachricht an Martina");
+    expect(
+      screen.getByRole("region", { name: "Unterhaltung mit Martina" }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Agents" })).getByRole("link")
+        .textContent,
+    ).toContain("Martina");
+    expect(
+      within(
+        screen.getByRole("list", { name: "Direktnachrichten" }),
+      ).queryAllByRole("link"),
+    ).toHaveLength(0);
+    cleanup();
+    const gone = fakeChat(1);
+    direct(gone, {
+      ...{ ...about, canWrite: false },
+      agent: { ...agent, deleted: true },
+    });
+    await open(gone);
+    expect(screen.getByText(/Diesen Agent gibt es nicht mehr/)).toBeTruthy();
+  });
+
   it("opens by the person, with the focus in the field", async () => {
     const server = fakeChat();
     direct(server);
@@ -1643,5 +1675,100 @@ describe("a thread beside its channel", () => {
     );
     tell(server, server.reply(T, "tom", "Noch eine"));
     expect(links()[0]!.textContent).toContain("3 neue Antworten");
+  });
+});
+
+describe("agents", () => {
+  const AGENT = "00000000-0000-4000-8000-0000000000aa";
+  const martina = {
+    ...{ id: AGENT, name: "Martina" },
+    ...{ workspaceAgent: false, reachable: true, runningUntil: null },
+  };
+  const until = () => new Date(Date.now() + 90_000).toISOString();
+  const withAgent = (server: Server, more: Partial<typeof martina> = {}) =>
+    server.become({
+      ...{ kind: "agent", name: "Martina", person: null, memberCount: null },
+      agent: { ...martina, ...more, deleted: false },
+    });
+
+  it("says in their conversation whether they run, until the time is over", async () => {
+    const server = fakeChat(1);
+    withAgent(server);
+    await open(server);
+    expect(
+      screen.getByText(
+        "Martina läuft gerade nicht und liest deine Nachricht beim nächsten Start.",
+      ),
+    ).toBeTruthy();
+    act(() =>
+      source().send("chat_agent", { agentId: AGENT, runningUntil: until() }),
+    );
+    expect(screen.getByText("Martina läuft gerade und antwortet")).toBeTruthy();
+    await wait(91_000);
+    expect(screen.getByText(/läuft gerade nicht und liest/)).toBeTruthy();
+  });
+
+  it("tells that a token cannot read, and who reads along", async () => {
+    const server = fakeChat(1);
+    withAgent(server, { reachable: false, workspaceAgent: true });
+    await open(server);
+    expect(
+      screen.getByText("Sein Token darf den Chat nicht lesen."),
+    ).toBeTruthy();
+    // Without the right there is no page to lead to.
+    expect(screen.queryByRole("link", { name: "Zu den Tokens" })).toBeNull();
+    expect(
+      screen.getByText("Mitlesen kann, wer ein Token dieses Agents hat."),
+    ).toBeTruthy();
+    cleanup();
+    const own = fakeChat(1);
+    withAgent(own, { reachable: false });
+    await open(own);
+    expect(
+      screen.getByRole("link", { name: "Zu den Tokens" }).getAttribute("href"),
+    ).toBe("/konto/tokens");
+  });
+
+  it("can be written to from the list", async () => {
+    const server = fakeChat();
+    server.agents.writable = [martina];
+    await open(server);
+    fireEvent.click(screen.getByRole("button", { name: "Agent anschreiben" }));
+    await wait(200);
+    fireEvent.click(
+      screen.getByRole("option", { name: /Martina/, hidden: true }),
+    );
+    await wait();
+    expect(server.api.converseWithAgent).toHaveBeenCalledWith(AGENT);
+    expect(router.push).toHaveBeenCalledWith("/workspaces/w/chat/c");
+  });
+
+  it("are mentioned after @, with a line when they do not run", async () => {
+    const server = fakeChat(1);
+    server.agents.mentionable = [martina];
+    await open(server);
+    write("Danke @Mart");
+    field().setSelectionRange(11, 11);
+    fireEvent.select(field());
+    await wait(200);
+    const option = screen.getByRole("option", { name: /Martina/ });
+    expect(option.textContent).toContain("Agent · läuft gerade nicht");
+    fireEvent.click(option);
+    await wait();
+    expect(field().value).toBe("Danke @Martina ");
+    expect(
+      screen.getByText(
+        "Martina läuft gerade nicht und liest das beim nächsten Start.",
+      ),
+    ).toBeTruthy();
+    act(() =>
+      source().send("chat_agent", { agentId: AGENT, runningUntil: until() }),
+    );
+    expect(screen.queryByText(/liest das beim nächsten Start/)).toBeNull();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await wait();
+    expect(server.api.write.mock.lastCall![1].body).toBe(
+      `Danke [@Martina](buketz:agent/${AGENT})`,
+    );
   });
 });

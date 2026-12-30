@@ -20,8 +20,12 @@ const quote = (text: string) =>
     .map((line) => (line === "" ? ">" : `> ${line}`))
     .join("\n");
 const time = (at: string) => `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
-const nameOf = (person: { name: string } | null) =>
-  plain(person?.name ?? "Unbekannt");
+const nameOf = (author: ExportedChatMessage["author"]) =>
+  plain(
+    author?.agent
+      ? `${author.agent.tokenName} (Agent)`
+      : (author?.name ?? "Unbekannt"),
+  );
 
 function messageText(message: ExportedChatMessage, isReply: boolean): string {
   const { author, body, createdAt, editedAt, deletedAt } = message;

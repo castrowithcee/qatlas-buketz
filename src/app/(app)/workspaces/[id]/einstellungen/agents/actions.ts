@@ -148,7 +148,7 @@ const TOKEN_MESSAGES: Record<
   invalid_scope:
     "Die Auswahl enthält einen Ort, an dem der Agent keine Rolle mehr hat. Lade die Seite neu.",
   beyond_rights:
-    "An einem Ort darfst du oder wer das Token erstellt hat weniger als der Agent. Wähle den Ort ab oder bitte einen Owner um ein neues Token.",
+    "An einem Ort darfst du oder wer das Token erstellt hat weniger als der Agent. Wähle den Ort ab oder bitte einen Owner um ein neues Token. Für den Chat muss außerdem noch im Workspace sein, wer das Token erstellt hat.",
   agent_not_found: GONE,
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",

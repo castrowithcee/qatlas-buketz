@@ -25,6 +25,7 @@ import {
 } from "@/lib/projects/overview-rules";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import {
+  CHAT_LEVELS,
   TOKEN_AREAS,
   TOKEN_LEVELS,
   TOKEN_RIGHTS,
@@ -72,7 +73,7 @@ export const meSchema = accountSchema.extend({
       name: z.string(),
       readOnly: z.boolean().meta({
         description:
-          "Whether the token changes nothing. With all levels 'manage' it is a token from before the levels: it reads whatever its account reads, more than the level 'read' shows, such as the audit log.",
+          "Whether the token changes nothing outside the chat. With all levels 'manage' it is a token from before the levels: it reads whatever its account reads, more than the level 'read' shows, such as the audit log.",
       }),
       levels: z
         .object(
@@ -84,6 +85,10 @@ export const meSchema = accountSchema.extend({
           description:
             "By area: projects with their pages, files and boards, knowledge (teamspaces and personal areas), bases with their apps. A level never adds to what the account may do. With 'none' everything in the area behaves as if it did not exist. Creating a place needs 'manage' in its area, what concerns the whole workspace needs it in all.",
         }),
+      chat: z.enum(CHAT_LEVELS).meta({
+        description:
+          "What the token may do in the chat of the workspaces it reaches, whatever its other levels are. none: every call of the chat answers 403. read: it reads channels, messages, reactions and the conversations of its agent, never direct ones between people. write: it writes and reacts as well, as its agent.",
+      }),
       rights: z
         .object(
           Object.fromEntries(

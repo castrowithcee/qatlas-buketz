@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
-import { findMentions } from "@/lib/notifications/mentions";
+import { findAgentMentions, findMentions } from "@/lib/notifications/mentions";
 import { MAX_MENTIONS } from "@/lib/notifications/rules";
 import { mayHaveShortId } from "@/lib/pages/format/short-ids";
 import { selectByShortId, toResolved } from "@/lib/tasks/short-id";
@@ -9,7 +9,7 @@ import { CHAT_LINKS_MAX, type ChatLinkKind } from "./rules";
 
 /**
  * What the text of a message names: objects of its workspace by their address, by a reference like
- * those of pages or by a short id, and people by a mention. Whether a target exists or the writer
+ * those of pages or by a short id, and people and agents by a mention. Whether a target exists or the writer
  * sees it is not told, only short ids need a task that the writer sees. See
  * V202612291636__chat_links.sql.
  */
@@ -23,7 +23,11 @@ type WrittenLink = {
   /** Nothing else in the text names it. */
   isShort: boolean;
 };
-type ReadText = { links: WrittenLink[]; mentions: string[] };
+export type ReadText = {
+  links: WrittenLink[];
+  mentions: string[];
+  mentionedAgents: string[];
+};
 
 /** What a text names, for storeChatLinks. Each target once, and no more than count. */
 export async function readChatText(
@@ -60,6 +64,7 @@ export async function readChatText(
   return {
     links: [...links.values()].slice(0, CHAT_LINKS_MAX),
     mentions: findMentions(body).slice(0, MAX_MENTIONS),
+    mentionedAgents: findAgentMentions(body).slice(0, MAX_MENTIONS),
   };
 }
 
@@ -71,16 +76,17 @@ export async function readChatText(
 export async function storeChatLinks(
   client: PoolClient,
   messageId: string,
-  { links, mentions }: ReadText,
+  { links, mentions, mentionedAgents }: ReadText,
 ): Promise<void> {
   await client.query(
-    "SELECT app.set_chat_links($1, $2::text[], $3::uuid[], $4::boolean[], $5::uuid[])",
+    "SELECT app.set_chat_links($1, $2::text[], $3::uuid[], $4::boolean[], $5::uuid[], $6::uuid[])",
     [
       messageId,
       links.map(({ kind }) => kind),
       links.map(({ id }) => id),
       links.map(({ isShort }) => isShort),
       mentions,
+      mentionedAgents,
     ],
   );
 }

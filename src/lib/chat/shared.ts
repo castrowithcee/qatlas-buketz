@@ -6,9 +6,11 @@ import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
 import type { ScanStatus } from "@/lib/files/shown";
 import { recordChange } from "@/lib/sync";
 import { instant, personSql, type EntryActor } from "@/lib/tasks/sql";
+import type { WritableChatAgent } from "./agents";
 import {
   CHAT_REACTION_PEOPLE_SHOWN,
   CHAT_THREAD_PEOPLE_SHOWN,
+  isConversationKind,
   type ChatChannelKind,
   type ChatLinkKind,
   type ChatNotifyLevel,
@@ -19,22 +21,36 @@ import {
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Whether there can be something with these ids for the actor at all. For a token there is no chat. */
-export const mayExist = (actor: Actor, ...ids: string[]) =>
-  actor.tokenId === undefined && ids.every((id) => UUID.test(id));
+export const areIds = (...ids: string[]) => ids.every((id) => UUID.test(id));
 
-/** SQL for the EntryActor of an account. Nobody but a person does anything here. */
+/** Whether there can be something with these ids for the actor, of what only a person does or has in the chat. */
+export const mayExist = (actor: Actor, ...ids: string[]) =>
+  actor.tokenId === undefined && areIds(...ids);
+
+/** Whether the workspace has a chat for the actor. For a token without a level there is none. */
+export async function seesChat(
+  client: Pick<PoolClient, "query">,
+  workspaceId: string,
+): Promise<boolean> {
+  const { rows } = await client.query<{ allowed: boolean }>(
+    "SELECT app.sees_workspace_chat($1) AS allowed",
+    [workspaceId],
+  );
+  return rows[0]!.allowed;
+}
+
+/** SQL for the EntryActor of an account that acted in person. */
 export const personActor = (account: string) =>
   `json_build_object('type', 'account', 'tokenName', NULL, 'account', ${personSql(account)})`;
 
 export type ChatChannel = {
   id: string;
   workspaceId: string;
-  /** place: that of a project or teamspace, which only switchPlaceChat makes. direct: see direct.ts. */
-  kind: ChatChannelKind | "place" | "direct";
+  /** place: that of a project or teamspace, which only switchPlaceChat makes. direct: see direct.ts. agent: see agents.ts. */
+  kind: ChatChannelKind | "place" | "direct" | "agent";
   /** The one that everybody in the workspace but its guests is in. */
   general: boolean;
-  /** A direct conversation has none of its own and is called like the other person. */
+  /** A conversation has none of its own and is called like the other person or agent. */
   name: string;
   /** Plain text, empty when there is none. */
   description: string;
@@ -42,8 +58,10 @@ export type ChatChannel = {
   archived: boolean;
   /** Whose channel it is, null for every other kind. */
   place: { id: string; kind: "project" | "teamspace"; name: string } | null;
-  /** With whom the direct conversation is, null for every other kind. */
+  /** With whom the direct conversation is, for an agent also its conversation with a person. Null for every other kind. */
   person: (ChatPerson & { deleted: boolean }) | null;
+  /** The agent that the conversation is with, null for every other kind and for the agent itself. */
+  agent: (WritableChatAgent & { deleted: boolean }) | null;
   /** Of the channel of a place: whether a guest of the workspace sees that place as well. Null for every other kind. */
   guests: boolean | null;
   /** Whether the actor is in it. An open one can also be read without. In that of a place is whoever sees the place. */
@@ -58,31 +76,32 @@ export type ChatChannel = {
   memberCount: number | null;
   /** The place of the last message, also of one that is gone. 0 when there never was one. */
   lastPosition: number;
-  /** The place of the last message that the actor has read, null when it is not in the channel. */
+  /** The place of the last message that the actor has read, null when it is not in the channel, and for a token. */
   readPosition: number | null;
-  /** Messages of others after it that are not deleted, null when the actor is not in the channel. */
+  /** Messages of others after it that are not deleted, those of the own agents among them. Null like readPosition. */
   unread: number | null;
-  /** What of it the actor is told, null when it is not in the channel. In a direct conversation never mentions. */
+  /** What of it the actor is told, null like readPosition. In a conversation never mentions. */
   notify: ChatNotifyLevel | null;
-  /** Whether what is unread belongs in the number at the chat, unless the channel is hidden or archived. */
+  /** Whether what is unread belongs in the number at the chat, unless the channel is hidden or archived. Never for a token. */
   counts: boolean;
   version: number;
 };
 
 // From the numbers of the head, so that only what does not count is looked at, not every message. Up to
 // expired_through the numbers say nothing any more, but few messages are left there.
+// Without a position, as for a token, there is no number: GREATEST passes over null.
 const READ_THROUGH = "GREATEST(o.read_position, h.expired_through)";
-export const UNREAD_MESSAGES = `CASE WHEN o.user_id IS NOT NULL THEN
+export const UNREAD_MESSAGES = `CASE WHEN o.read_position IS NOT NULL THEN
          (h.last_position - ${READ_THROUGH}
            - (SELECT count(*) FROM chat_message x
                WHERE x.channel_id = c.id AND x.position > ${READ_THROUGH} AND x.deleted_at IS NOT NULL)
            - (SELECT count(*) FROM chat_message x
                WHERE x.channel_id = c.id AND x.position > ${READ_THROUGH} AND x.deleted_at IS NULL
-                 AND x.created_by = o.user_id)
+                 AND x.created_by = o.user_id AND x.agent_id IS NULL)
            + CASE WHEN o.read_position >= h.expired_through THEN 0 ELSE
              (SELECT count(*) FROM chat_message x
                WHERE x.channel_id = c.id AND x.position > o.read_position AND x.position <= h.expired_through
-                 AND x.deleted_at IS NULL AND x.created_by IS DISTINCT FROM o.user_id) END)::float8 END`;
+                 AND x.deleted_at IS NULL AND (x.created_by IS DISTINCT FROM o.user_id OR x.agent_id IS NOT NULL)) END)::float8 END`;
 /** How far the account of the membership o has read, as part of a query of CHANNEL_TABLES. */
 export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
        o.read_position::float8 AS "readPosition", ${UNREAD_MESSAGES} AS unread`;
@@ -91,12 +110,15 @@ export const eventCounts = (event: "chat_direct" | "chat_reply") =>
   `(SELECT s.in_app FROM app.notification_channels(app.acting_account(), '${event}') s)`;
 /** See ChatChannel.counts, for the channel c with the own membership o. */
 export const CHANNEL_COUNTS = `(COALESCE(o.notify_level, 'muted') <> 'muted'
-         AND (c.kind <> 'direct' OR ${eventCounts("chat_direct")}))`;
+         AND (c.kind NOT IN ('direct', 'agent') OR ${eventCounts("chat_direct")}))`;
 
-const PARTNER_SQL = `FROM chat_direct_member cd JOIN auth_user cu ON cu.id = cd.other_id
-        WHERE cd.channel_id = c.id AND cd.user_id = app.acting_account()`;
+// For an agent the person of its conversation.
+const PARTNER_SQL = `FROM auth_user cu WHERE cu.id = CASE c.kind
+          WHEN 'direct' THEN (SELECT cd.other_id FROM chat_direct_member cd WHERE cd.channel_id = c.id AND cd.user_id = app.acting_account())
+          WHEN 'agent' THEN (SELECT cd.user_id FROM chat_with_agent cd WHERE cd.channel_id = c.id AND app.acting_token() IS NOT NULL) END`;
 /** The name of the channel c. */
-export const CHANNEL_NAME = `COALESCE(c.name, (SELECT cu.name ${PARTNER_SQL}))`;
+export const CHANNEL_NAME = `CASE WHEN c.name IS NOT NULL THEN c.name
+         ELSE COALESCE((SELECT cu.name ${PARTNER_SQL}), app.agent_chat_name(c.id)) END`;
 /** Brings the place of the channel c along, for ARCHIVED. */
 export const PLACE_TABLES = `LEFT JOIN project cp ON cp.id = c.place_id
        LEFT JOIN teamspace ct ON ct.id = c.place_id`;
@@ -110,11 +132,12 @@ export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c
        c.description, ${ARCHIVED} AS archived,
        CASE WHEN c.place_id IS NOT NULL THEN json_build_object('id', c.place_id,
          'kind', CASE WHEN cp.id IS NULL THEN 'teamspace' ELSE 'project' END, 'name', COALESCE(cp.name, ct.name)) END AS place,
-       CASE WHEN c.kind = 'direct' THEN
+       CASE WHEN c.kind IN ('direct', 'agent') THEN
          (SELECT json_build_object('id', cu.id, 'name', cu.name, 'deleted', cu.deleted_at IS NOT NULL) ${PARTNER_SQL}) END AS person,
+       CASE WHEN c.kind = 'agent' THEN app.agent_of_chat(c.id) END AS agent,
        CASE WHEN c.place_id IS NOT NULL THEN c.place_id IN (SELECT app.places_with_guests($1)) END AS guests,
        o.user_id IS NOT NULL AS joined, c.id IN (SELECT app.writable_chat_channels()) AS "canWrite",
-       CASE c.kind WHEN 'place' THEN c.place_id IN (SELECT app.places_with_permission('project.manage'))
+       (SELECT app.acting_token()) IS NULL AND CASE c.kind WHEN 'place' THEN c.place_id IN (SELECT app.places_with_permission('project.manage'))
          ELSE COALESCE(o.manages, false)
            OR (c.kind = 'open' AND (SELECT app.has_workspace_permission($1, 'workspace_settings.manage'))) END AS "canManage",
        COALESCE(o.hidden, false) AS hidden,
@@ -126,10 +149,14 @@ export const CHANNEL_TABLES = `chat_channel c
        LEFT JOIN own_chat_channel o ON o.channel_id = c.id
        ${PLACE_TABLES}`;
 
-/** Why nobody comes into the channel or out of it: that follows from the place, or it is between two people. */
+/** Why nobody comes into the channel or out of it: that follows from the place, or it is between two. */
 export type Fixed = { status: "of_place" | "direct" };
-export const fixedMembers = ({ place, person }: ChatChannel): Fixed | null =>
-  place ? { status: "of_place" } : person ? { status: "direct" } : null;
+export const fixedMembers = ({ place, kind }: ChatChannel): Fixed | null =>
+  place
+    ? { status: "of_place" }
+    : isConversationKind(kind)
+      ? { status: "direct" }
+      : null;
 
 /** The channel, when it is one of the workspace that the acting account may read. */
 export async function selectChannel(
@@ -157,8 +184,8 @@ export async function lockChannel(
 }
 
 /**
- * Locks a channel and runs change with it. To a token no channel exists, and a hidden one is as
- * good as none, so that nothing tells of it.
+ * Locks a channel and runs change with it, for a person alone. A hidden one is as good as none, so that nothing tells
+ * of it.
  */
 export function withChannel<T>(
   actor: Actor,
@@ -184,6 +211,27 @@ export function withChannel<T>(
 }
 
 export type ChatPerson = { id: string; name: string };
+/** One of those who took part or reacted: a person, or with agent an agent of the account. */
+export type ChatParticipant = ChatPerson & {
+  /** tokenName: its name, called as in an EntryActor. */
+  agent?: { id: string; tokenName: string };
+};
+/** An agent with whoever answers for it: its person, or whoever looks after an agent of the workspace. */
+export type ChatAgent = {
+  id: string;
+  deleted: boolean;
+  /** See ChatAgentChoice, as it was when this was read. */
+  runningUntil: string | null;
+  /** Null for an agent of the workspace that nobody looks after. */
+  responsible: ChatPerson | null;
+};
+
+/** tokenName: its present name. runningUntil: see ChatAgentChoice, as it was when this was read. */
+export type MentionedChatAgent = {
+  id: string;
+  tokenName: string;
+  runningUntil: string | null;
+};
 
 export type ChatReactionSummary = {
   emoji: string;
@@ -191,7 +239,7 @@ export type ChatReactionSummary = {
   /** Whether the actor is one of them. */
   reacted: boolean;
   /** The first of them, up to CHAT_REACTION_PEOPLE_SHOWN. */
-  people: ChatPerson[];
+  people: ChatParticipant[];
 };
 
 /** The thread of a message of a channel. */
@@ -199,8 +247,8 @@ export type ChatThreadSummary = {
   /** Deleted ones left out, at least one. */
   replies: number;
   lastReplyAt: string;
-  /** The first who took part, up to CHAT_THREAD_PEOPLE_SHOWN. */
-  people: ChatPerson[];
+  /** The first who took part, up to CHAT_THREAD_PEOPLE_SHOWN. An agent only once it has written there. */
+  people: ChatParticipant[];
 };
 
 /** Something that a message names. Whoever reads it need not see the target, see link-targets.ts. */
@@ -210,6 +258,9 @@ export type ChatLink = {
   /** The task that was made from the message, see message-task.ts. */
   madeHere: boolean;
 };
+
+/** A person, or with agent the agent that wrote it, by its present name. */
+export type ChatAuthor = EntryActor & { agent?: ChatAgent };
 
 /** A file that a message has attached. Its content is at the same addresses as that of any other, see getDownload. */
 export type ChatFile = {
@@ -243,8 +294,7 @@ export type ChatMessage = {
    * made from it, or the scan of one of its files came to a result.
    */
   seq: number;
-  /** Always a person. */
-  author: EntryActor;
+  author: ChatAuthor;
   /** Markdown like a comment, untrusted. Null once the message is deleted, and may be empty when it has files. */
   body: string | null;
   createdAt: string;
@@ -262,9 +312,22 @@ export type ChatMessage = {
   links: ChatLink[];
   /** Whom it mentions, as far as they may read it, by name. */
   mentions: ChatPerson[];
+  /** The agents that it mentions, by their present name. */
+  mentionedAgents: MentionedChatAgent[];
   /** In the order in which they were attached. */
   files: ChatFile[];
 };
+
+/** SQL for the ChatParticipant of an account, or of the agent where there is one, all SQL expressions. */
+export const participantSql = (
+  account: string,
+  agent: string,
+  channel: string,
+) =>
+  `CASE WHEN ${agent} IS NULL THEN ${personSql(account)} ELSE
+     (SELECT json_build_object('id', g.shown->'account'->'id', 'name', g.shown->'account'->'name',
+               'agent', json_build_object('id', g.shown->'agent'->'id', 'tokenName', g.shown->'tokenName'))
+        FROM (SELECT app.chat_agent(${agent}, ${channel}) AS shown OFFSET 0) g) END`;
 
 // The files themselves are hidden from this query. Most messages have none.
 const FILES = `CASE WHEN EXISTS (SELECT 1 FROM chat_message_file mf WHERE mf.message_id = m.id) THEN
@@ -278,21 +341,30 @@ const FILES = `CASE WHEN EXISTS (SELECT 1 FROM chat_message_file mf WHERE mf.mes
 /** Columns of the message m. */
 export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
   COALESCE(m.position, m.thread_position)::float8 AS position, m.seq::float8 AS seq,
-  ${personActor("m.created_by")} AS author,
+  CASE WHEN m.agent_id IS NULL THEN ${personActor("m.created_by")} ELSE app.chat_agent(m.agent_id, m.channel_id) END AS author,
   m.body, ${instant("m.created_at")} AS "createdAt", ${instant("m.edited_at")} AS "editedAt",
   ${instant("m.deleted_at")} AS "deletedAt", m.version, m.revision,
   (SELECT json_build_object('replies', mt.replies, 'lastReplyAt', ${instant("mt.last_reply_at")},
-            'people', (SELECT COALESCE(json_agg(${personSql("tm.user_id")} ORDER BY tm.joined_at, tm.user_id), '[]')
-                         FROM (SELECT p.user_id, p.joined_at FROM chat_thread_member p WHERE p.thread_id = mt.id
-                                ORDER BY p.joined_at, p.user_id LIMIT ${CHAT_THREAD_PEOPLE_SHOWN}) tm))
+            'people', (SELECT COALESCE(json_agg(${participantSql("tm.user_id", "tm.agent_id", "m.channel_id")}
+                                                   ORDER BY tm.joined_at, tm.user_id, tm.agent_id), '[]')
+                         FROM (SELECT p.user_id, NULL::uuid AS agent_id, p.joined_at FROM chat_thread_member p WHERE p.thread_id = mt.id
+                               UNION ALL
+                               SELECT NULL, p.agent_id, p.joined_at FROM chat_thread_agent p
+                                WHERE p.thread_id = mt.id AND EXISTS (
+                                  SELECT 1 FROM chat_message w
+                                   WHERE w.agent_id = p.agent_id AND w.channel_id = p.channel_id AND mt.id IN (w.id, w.thread_id))
+                                ORDER BY joined_at, user_id, agent_id LIMIT ${CHAT_THREAD_PEOPLE_SHOWN}) tm))
      FROM chat_thread mt WHERE mt.id = m.id AND mt.replies > 0) AS thread,
   (SELECT COALESCE(json_agg(json_build_object('emoji', e.emoji, 'count', e.count, 'reacted', e.reacted,
-            'people', (SELECT json_agg(${personSql("er.user_id")} ORDER BY er.created_at, er.user_id)
-                         FROM (SELECT r.user_id, r.created_at FROM chat_reaction r
+            'people', (SELECT json_agg(${participantSql("er.user_id", "er.agent_id", "m.channel_id")}
+                                          ORDER BY er.created_at, er.user_id, er.agent_id)
+                         FROM (SELECT r.user_id, r.agent_id, r.created_at FROM chat_reaction r
                                 WHERE r.message_id = m.id AND r.emoji = e.emoji
-                                ORDER BY r.created_at, r.user_id LIMIT ${CHAT_REACTION_PEOPLE_SHOWN}) er))
+                                ORDER BY r.created_at, r.user_id, r.agent_id LIMIT ${CHAT_REACTION_PEOPLE_SHOWN}) er))
             ORDER BY e.first, e.emoji), '[]')
-     FROM (SELECT r.emoji, count(*)::integer AS count, bool_or(r.user_id = app.acting_account()) AS reacted,
+     FROM (SELECT r.emoji, count(*)::integer AS count, 
+                  bool_or(r.user_id = app.acting_account()
+                    AND r.agent_id IS NOT DISTINCT FROM (SELECT app.acting_agent())) AS reacted,
                   min(r.created_at) AS first
              FROM chat_reaction r WHERE r.message_id = m.id GROUP BY r.emoji) e) AS reactions,
   (SELECT COALESCE(json_agg(json_build_object('kind', e.kind, 'id', e.id, 'madeHere', e.made) ORDER BY e.made, e.place), '[]')
@@ -302,6 +374,10 @@ export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
            SELECT 'task', m.task_id, 0, true WHERE m.task_id IS NOT NULL) e) AS links,
   (SELECT COALESCE(json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY lower(u.name), u.id), '[]')
      FROM chat_message_mention x JOIN auth_user u ON u.id = x.user_id WHERE x.message_id = m.id) AS mentions,
+  (SELECT COALESCE(json_agg(json_build_object('id', x.agent_id, 'tokenName', g.name, 'runningUntil', g.running_until)
+                            ORDER BY lower(g.name), x.agent_id), '[]')
+     FROM chat_mentioned_agent x CROSS JOIN LATERAL app.mentioned_agent(x.agent_id, x.channel_id) g
+    WHERE x.message_id = m.id) AS "mentionedAgents",
   ${FILES} AS files`;
 
 /** The message or reply, when it is one of the channel. */
@@ -323,7 +399,7 @@ export type Closed = {
     | "not_found"
     /** It may read the channel, but is not in it. */
     | "not_joined"
-    /** It sees the place of the channel, but may not comment there, or cannot write to the other person. */
+    /** It sees the place of the channel, but may not comment there, or cannot write to the other side. */
     | "read_only"
     | "archived";
 };

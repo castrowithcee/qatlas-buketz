@@ -11,7 +11,8 @@ import {
 } from "react";
 import { placeBox } from "../place-box";
 import { axisOf, takeTouch } from "../touch";
-import type { ChatMessage, ChatPerson } from "./api";
+import type { ChatMessage, ChatParticipant } from "./api";
+import { participantName } from "./who";
 
 type Reaction = ChatMessage["reactions"][number];
 
@@ -31,7 +32,7 @@ export function ReactionBar({
   /** Otherwise they can only be read. */
   canReact: boolean;
   onReact: (emoji: string, reacted: boolean) => void;
-  loadPeople: (emoji: string) => Promise<ChatPerson[]>;
+  loadPeople: (emoji: string) => Promise<ChatParticipant[]>;
 }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1">
@@ -57,16 +58,17 @@ function ReactionButton({
   reaction: Reaction;
   canReact: boolean;
   onReact: (emoji: string, reacted: boolean) => void;
-  loadPeople: (emoji: string) => Promise<ChatPerson[]>;
+  loadPeople: (emoji: string) => Promise<ChatParticipant[]>;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
   /** What has opened the names, null while they are closed. */
   const [by, setBy] = useState<"pointer" | "focus" | "hold" | null>(null);
-  const [all, setAll] = useState<{ of: string; people: ChatPerson[] } | null>(
-    null,
-  );
+  const [all, setAll] = useState<{
+    of: string;
+    people: ChatParticipant[];
+  } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const from = useRef({ x: 0, y: 0 });
   /** A finger has rested on it, so that lifting it is no press. */
@@ -89,7 +91,7 @@ function ReactionButton({
 
   const shown = isShort && all?.of === version ? all.people : people;
   const rest = count - shown.length;
-  const names = `${shown.map(({ name }) => name).join(", ")}${rest > 0 ? ` und ${rest} weitere` : ""}`;
+  const names = `${shown.map(participantName).join(", ")}${rest > 0 ? ` und ${rest} weitere` : ""}`;
 
   const place = () => {
     if (!tip.current) return;

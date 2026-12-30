@@ -2,7 +2,7 @@ import {
   ChatError,
   type ChatApi,
   type ChatMessage,
-  type ChatPerson,
+  type ChatParticipant,
   type WrittenMessage,
 } from "./api";
 import { CHAT_REACTION_PEOPLE_SHOWN } from "@/lib/chat/rules";
@@ -72,7 +72,7 @@ export function createReactions(
 export function withWishes(
   message: ChatMessage,
   wishes: Wishes,
-  me: ChatPerson,
+  me: ChatParticipant,
 ): ChatMessage {
   const own = wishes.get(message.id);
   if (!own) return message;
@@ -84,7 +84,9 @@ export function withWishes(
       reactions = [...reactions, { emoji, count: 1, reacted, people: [me] }];
       continue;
     }
-    const others = known.people.filter(({ id }) => id !== me.id);
+    const others = known.people.filter(
+      ({ id, agent }) => agent || id !== me.id,
+    );
     const next = {
       emoji,
       reacted,

@@ -5,7 +5,7 @@ import { selectTitles } from "@/lib/pages/content-titles";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import { selectShortIds } from "@/lib/tasks/short-id";
 import type { ChatLinkKind } from "./rules";
-import { mayExist } from "./shared";
+import { areIds, seesChat } from "./shared";
 
 type Target = { kind: ChatLinkKind; id: string };
 
@@ -41,15 +41,11 @@ export function readChatLinkTargets(
   workspaceId: string,
   targets: Target[],
 ): Promise<ChatLinkTarget[] | null> {
-  if (!mayExist(actor, workspaceId, ...targets.map(({ id }) => id))) {
+  if (!areIds(workspaceId, ...targets.map(({ id }) => id))) {
     return Promise.resolve(null);
   }
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{ allowed: boolean }>(
-      "SELECT app.is_workspace_member($1) AS allowed",
-      [workspaceId],
-    );
-    if (!rows[0]!.allowed) return null;
+    if (!(await seesChat(client, workspaceId))) return null;
     const own = `/workspaces/${workspaceId.toLowerCase()}/`;
     const keyOf = ({ kind, id }: { kind: string; id: string }) =>
       `${kind} ${id.toLowerCase()}`;

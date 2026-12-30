@@ -46,9 +46,17 @@ const input = (name: string) => ({
   teamspaceIds: [] as string[],
   baseIds: [] as string[],
 });
-/** As the token stores them: the levels, and the rights to delete, export, import and automate. */
-const WRITES = ["manage", "manage", "manage", true, true, true, false];
-const READS = ["manage", "manage", "manage", false, true, false, false];
+/** As the token stores them: the levels, the rights to delete, export, import and automate, and the level for the chat. */
+const WRITES = [
+  ...["manage", "manage", "manage"],
+  ...[true, true, true, false],
+  "none",
+];
+const READS = [
+  ...["manage", "manage", "manage"],
+  ...[false, true, false, false],
+  "none",
+];
 const creating = (text: string) => {
   if (text.includes("count(*)")) return { rows: [{ count: "0" }] };
   if (text.includes("FROM workspace w\n      WHERE")) {
@@ -268,9 +276,10 @@ describe("createApiToken", () => {
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
     // Its levels alone make it one that only reads.
     expect(insert.values[4]).toBe(true);
-    expect(insert.values.slice(12, 18)).toEqual([
+    expect(insert.values.slice(12, 20)).toEqual([
       ...["read", "none", "read"],
-      ...[true, false, false],
+      ...[true, false, false, false],
+      "none",
     ]);
 
     calls.length = 0;
@@ -372,6 +381,7 @@ describe("changeApiToken", () => {
   const now = {
     ...{ version: 3, isLive: true, readOnly: true, excludesPersonal: false },
     levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+    chat: "none",
     rights: { delete: false, export: true, import: false, automate: false },
     ...{ workspaceIds: [] as string[], placeIds: [PROJECT, AGENT_ID] },
     limits: { requests: 30, changes: null, concurrent: null },
@@ -546,6 +556,7 @@ describe("authenticateApiToken", () => {
     request_limit: 30,
     change_limit: null,
     concurrency_limit: 2,
+    chat: "read",
   };
   const limits = { requests: 30, changes: null, concurrent: 2 };
 
@@ -556,6 +567,7 @@ describe("authenticateApiToken", () => {
     expect(await tokens.authenticateApiToken(token)).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      chat: "read",
       rights: { delete: false, export: true, import: false, automate: false },
       limits,
     });
@@ -602,6 +614,7 @@ describe("authenticateApiToken", () => {
     ).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      chat: "read",
       rights: { delete: false, export: true, import: false, automate: false },
       limits,
     });

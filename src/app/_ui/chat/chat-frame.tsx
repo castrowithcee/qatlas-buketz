@@ -14,6 +14,9 @@ import { createStore } from "./store";
 /** The channel that the page shows, for the list beside it. */
 const Opened = createContext(createStore<string | null>(null));
 
+/** Whether the account manages the agents of the workspace. */
+export const ManagesAgents = createContext(false);
+
 export const MaxFileBytes = createContext(0);
 /** The size of the largest file that the server takes. */
 export const useMaxFileBytes = () => use(MaxFileBytes);
@@ -65,11 +68,13 @@ export function ChatFrame({
   workspaceId,
   accountId,
   maxFileBytes,
+  managesAgents = false,
   children,
 }: {
   workspaceId: string;
   accountId: string;
   maxFileBytes: number;
+  managesAgents?: boolean;
   children: ReactNode;
 }) {
   const main = useKeyboardRoom();
@@ -85,7 +90,9 @@ export function ChatFrame({
           accountId={accountId}
           opened={opened}
         />
-        <MaxFileBytes value={maxFileBytes}>{children}</MaxFileBytes>
+        <MaxFileBytes value={maxFileBytes}>
+          <ManagesAgents value={managesAgents}>{children}</ManagesAgents>
+        </MaxFileBytes>
       </main>
     </Opened>
   );

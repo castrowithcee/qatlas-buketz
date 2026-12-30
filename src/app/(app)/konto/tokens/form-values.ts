@@ -3,19 +3,25 @@ import {
   TOKEN_AREAS,
   TOKEN_RIGHTS,
   type AccessInput,
+  type ChatLevel,
   type TokenLevels,
   type TokenRightsHeld,
 } from "@/lib/tokens/levels";
 
+export const enteredChat = (form: FormData) =>
+  String(form.get("level.chat")) as ChatLevel;
+
 /** resolveAccess refuses a level that does not exist, a missing one included. */
 export function enteredAccess(form: FormData): AccessInput & {
   levels: TokenLevels;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
 } {
   return {
     levels: Object.fromEntries(
       TOKEN_AREAS.map((area) => [area, String(form.get(`level.${area}`))]),
     ) as TokenLevels,
+    chat: enteredChat(form),
     rights: Object.fromEntries(
       TOKEN_RIGHTS.map((right) => [right, form.has(`right.${right}`)]),
     ) as TokenRightsHeld,

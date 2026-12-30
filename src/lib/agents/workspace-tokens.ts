@@ -17,6 +17,7 @@ import {
   SUMMARY_COLUMNS,
   UUID,
   type ApiTokenSummary,
+  type ChatLevel,
   type InputRefusal,
   type TokenExpiry,
   type TokenGain,
@@ -147,6 +148,8 @@ const isBeyondRights = (error: unknown) =>
 export type AgentTokenInput = {
   name: string;
   levels: TokenLevels;
+  /** none without it. A channel that only some are in opens only while its creator is in it, see the migration. */
+  chat?: ChatLevel;
   /** By default as for a new token of a person. Never automate, see COMMON_RIGHTS. */
   rights?: Omit<TokenRightsHeld, "automate">;
   /** Places in which the agent has a role. null: all of them, also later ones, as far as the rule allows. */
@@ -203,7 +206,7 @@ export async function createAgentToken(
            (user_id, agent_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, excludes_personal,
             request_limit, change_limit, concurrency_limit, issued_by, follows_agent, ${ACCESS_NAMES}, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, '{}', $7::uuid[], true, $8, $9, $10, $11, $12,
-                 $13, $14, $15, $16, $17, $18, $19, $20)
+                 $13, $14, $15, $16, $17, $18, $19, $20, $21)
          RETURNING ${COLUMNS}`,
         [
           accountId,
@@ -277,7 +280,8 @@ export async function changeAgentToken(
             placeIds: string[];
           }
         >(
-          `SELECT version, app.token_is_live(revoked_at, expires_at) AS "isLive", read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
+          `SELECT version, app.token_is_live(revoked_at, expires_at) AS "isLive", read_only AS "readOnly",
+                  ${LEVELS} AS levels, chat_level AS chat, ${RIGHTS} AS rights,
                   true AS "excludesPersonal",
                   workspace_ids AS "workspaceIds", project_ids AS "placeIds",
                   json_build_object('requests', request_limit, 'changes', change_limit,
@@ -321,8 +325,8 @@ export async function changeAgentToken(
           `UPDATE api_token AS t
               SET label = $3, read_only = $4, project_ids = $5::uuid[], follows_agent = $6,
                   request_limit = $7, change_limit = $8, concurrency_limit = $9,
-                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15, $16),
-                  expires_at = CASE WHEN $17 THEN $18::timestamptz ELSE t.expires_at END
+                  (${ACCESS_NAMES}) = ROW ($10, $11, $12, $13, $14, $15, $16, $17),
+                  expires_at = CASE WHEN $18 THEN $19::timestamptz ELSE t.expires_at END
             WHERE t.id = $1 AND t.user_id = $2
            RETURNING ${COLUMNS}`,
           [

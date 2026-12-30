@@ -111,7 +111,7 @@ it("hands the actor of an assistant on inside the process, never its access", as
   });
   expect(sent().headers.get("authorization")).toBe("Bearer");
 
-  const connection = { readOnly: true, rights: {}, limits: {} };
+  const connection = { readOnly: true, chat: "none", rights: {}, limits: {} };
   liveConnection.mockResolvedValue(connection);
   expect(await authenticateRequest(sent().headers)).toEqual({
     ...{ via: "token", actor, ...connection },

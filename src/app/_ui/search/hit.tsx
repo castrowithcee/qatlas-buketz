@@ -179,6 +179,7 @@ const CHANNELS = {
   private: "Privater Channel",
   place: "Channel",
   direct: "Direktnachricht",
+  agent: "Agent",
 };
 
 /** Where it is, as far as the account knows, from the workspace down to its table or the pages above it. */

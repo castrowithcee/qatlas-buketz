@@ -45,7 +45,7 @@ export function identityStatements(actor: Actor): Statement[] {
 /**
  * The statements that bind a transaction to the actor, in order, before anything else runs in it.
  * For a read-only token the last one makes the whole transaction read only. PostgreSQL refuses to
- * take that back once a query has run.
+ * take that back once a query has run. Only a write in the chat goes by the level of the token there.
  */
 export function actingStatements(actor: Actor): Statement[] {
   const identity = identityStatements(actor);
@@ -53,7 +53,9 @@ export function actingStatements(actor: Actor): Statement[] {
   return [
     ...identity,
     {
-      text: "SELECT set_config('transaction_read_only', 'on', true) WHERE app.acting_token_is_read_only()",
+      text: `SELECT set_config('transaction_read_only', 'on', true) WHERE app.acting_token_is_read_only()${
+        actor.writesChat ? " AND app.acting_chat_level() <> 'write'" : ""
+      }`,
       values: [],
     },
   ];

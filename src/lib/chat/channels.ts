@@ -3,17 +3,20 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import {
+  isConversationKind,
   normalizeChatChannelDescription,
   normalizeChatChannelName,
   type ChatChannelArchiveFilter,
   type ChatChannelKind,
 } from "./rules";
 import {
+  areIds,
   ARCHIVED,
   CHANNEL_COLUMNS,
   CHANNEL_TABLES,
   pageOf,
   recordChannel,
+  seesChat,
   selectChannel,
   UUID,
   versionConflict,
@@ -31,7 +34,7 @@ export type ChatChannelPage = {
 /**
  * The channels that the actor may read, sorted by lower(name), id. Null when the workspace does not
  * exist for the actor. Nothing in it tells that there are others. The channel of a place is among them
- * once somebody has written in it, unless the actor has hidden it. Direct conversations have a list of
+ * once somebody has written in it, unless the actor has hidden it. Conversations have a list of
  * their own, see listChatConversations.
  */
 export function listChatChannels(
@@ -47,20 +50,14 @@ export function listChatChannels(
     hidden?: boolean;
   },
 ): Promise<ChatChannelPage | null> {
-  if (actor.tokenId !== undefined || !UUID.test(workspaceId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    const member = await client.query<{ allowed: boolean }>(
-      "SELECT app.is_workspace_member($1) AS allowed",
-      [workspaceId],
-    );
-    if (!member.rows[0]!.allowed) return null;
+    if (!(await seesChat(client, workspaceId))) return null;
     // One extra row tells whether another page follows.
     const { rows } = await client.query<ChatChannel & { sortName: string }>(
       `SELECT ${CHANNEL_COLUMNS}, lower(c.name) AS "sortName"
          FROM ${CHANNEL_TABLES}
-        WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.kind <> 'direct'
+        WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.kind NOT IN ('direct', 'agent')
           AND ($2::text IS NULL OR (lower(c.name), c.id) > ($2::text, $3::uuid))
           AND ($4::boolean IS NULL OR (o.user_id IS NOT NULL) = $4::boolean)
           AND ($5::boolean IS NULL OR (${ARCHIVED}) = $5::boolean)
@@ -90,13 +87,7 @@ export function getChatChannel(
   workspaceId: string,
   channelId: string,
 ): Promise<ChatChannel | null> {
-  if (
-    actor.tokenId !== undefined ||
-    !UUID.test(workspaceId) ||
-    !UUID.test(channelId)
-  ) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId)) return Promise.resolve(null);
   return withActingAccount(actor, (client) =>
     selectChannel(client, workspaceId, channelId),
   );
@@ -195,7 +186,7 @@ export async function changeChatChannel(
     workspaceId,
     channelId,
     async (client, before) => {
-      if (before.person) return { status: "direct" };
+      if (isConversationKind(before.kind)) return { status: "direct" };
       if (!before.canManage) return { status: "forbidden" };
       if (before.general && change.archived) return { status: "general" };
       if (before.place && change.archived !== undefined) {

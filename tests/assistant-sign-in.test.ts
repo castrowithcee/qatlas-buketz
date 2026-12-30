@@ -42,6 +42,7 @@ const query = vi.fn(async (text: string, values: unknown[] = []) => {
             {
               clientId: known.clientId,
               readOnly: false,
+              chat: "none",
               rights: {},
               limits: {},
             },

@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { mentionMarkdown } from "@/lib/notifications/rules";
 import type { Person } from "../editor/mention-field";
 import type { Draft } from "./kept-text";
 import {
   keepLinks,
+  mentionOf,
   toMarkdown,
   toShown,
   withAddresses,
@@ -53,7 +53,7 @@ export function useMessageText(
     mention(person: Person): string {
       const name = person.name.replace(/\s+/g, " ");
       const known = people.current.find((other) => other.name === name);
-      if (known && known.id !== person.id) return mentionMarkdown(person);
+      if (known && known.id !== person.id) return mentionOf(person);
       if (!known) people.current = [...people.current, { ...person, name }];
       return `@${name}`;
     },

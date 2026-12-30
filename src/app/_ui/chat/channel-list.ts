@@ -1,3 +1,4 @@
+import { isConversationKind } from "@/lib/chat/rules";
 import type { Connection } from "../follow-changes";
 import {
   isStatus,
@@ -8,6 +9,7 @@ import {
 } from "./api";
 import { createLoop } from "./loop";
 import { createStore } from "./store";
+import { isWrittenBy } from "./who";
 
 /** Changes close together make one request. */
 const CHANGE_MS = 300;
@@ -63,7 +65,7 @@ type Entry = {
   shown: ChatChannel;
 };
 
-const isDirect = ({ kind }: ChatChannel) => kind === "direct";
+const isDirect = ({ kind }: ChatChannel) => isConversationKind(kind);
 /** What a conversation adds to the number for all of them. */
 const countedOf = ({ hidden, counts, unread }: ChatChannel) =>
   hidden || !counts ? 0 : (unread ?? 0);
@@ -111,7 +113,7 @@ export function createChannelList(accountId: string, api: ChatApi) {
         ({ joined, hidden, kind, lastPosition }) =>
           joined &&
           !hidden &&
-          kind !== "direct" &&
+          !isConversationKind(kind) &&
           !(kind === "place" && lastPosition === 0),
       );
     const direct = sorted.filter((entry) => isDirect(entry.told));
@@ -218,7 +220,7 @@ export function createChannelList(accountId: string, api: ChatApi) {
       return false;
     }
     const { position, author, deletedAt } = message;
-    const isOther = author.account?.id !== accountId;
+    const isOther = !isWrittenBy(author, accountId);
     const isLater = position > entry.told.lastPosition;
     if (isDirect(entry.told) && position >= entry.lastPosition) {
       const { createdAt } = message;

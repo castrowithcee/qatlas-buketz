@@ -3,6 +3,6 @@ import { apiRoute } from "@/lib/api/route";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "session" }, getHandler("project"));
+export const GET = apiRoute({ access: "chat" }, getHandler("project"));
 
 export const PUT = apiRoute({ access: "session" }, switchHandler("project"));

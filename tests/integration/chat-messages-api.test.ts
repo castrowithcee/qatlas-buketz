@@ -471,6 +471,7 @@ describe("messages over the API", () => {
       reactions: [],
       links: [],
       mentions: [],
+      mentionedAgents: [],
       files: [],
     });
     const since = (after: string, n: Name) =>

@@ -5,9 +5,11 @@ import {
   listChatReadStates,
   listChatThreadsRead,
   listChatThreadStates,
+  listRunningChatAgents,
   type ChatMessage,
   type ChatReadState,
   type OwnChatThreadState,
+  type RunningChatAgent,
 } from "@/lib/chat";
 import type { Change } from "./index";
 
@@ -43,13 +45,17 @@ export type ChatEvent =
    * How far it has read in a thread that it takes part in, after it has read there and after
    * something happened to a reply.
    */
-  | ({ type: "chat_thread" } & OwnChatThreadState);
+  | ({ type: "chat_thread" } & OwnChatThreadState)
+  /** An agent that the account can see in the chat runs, or goes on running. That it no longer does nobody tells. */
+  | ({ type: "chat_agent" } & RunningChatAgent);
 
 /** As much as one read holds in memory: a message can be long. */
 const CHANNELS = 10;
 const MESSAGES = 20;
 /** So much longer than since the last look it looks back, for a read that was not committed then. */
 const READ_MARGIN_MS = 10_000;
+/** Between two looks at the agents that run, so that many of them cost a stream no more than a few. */
+const AGENTS_EVERY_MS = 10_000;
 
 /** lookAfterMs: how often it looks for itself for what nobody told of. */
 export function followChat(
@@ -67,6 +73,9 @@ export function followChat(
   /** The same for threads. Of what is told only as much is kept as a look can find again. */
   let toldThreads: Map<string, number> | undefined;
   const threads = new Set<string>();
+  /** Agents that have called, whether the account can see them or not, and when to ask for them. */
+  const agents = new Set<string>();
+  let nextAgents = 0;
   let lastLook = Date.now();
   let nextLook = 0;
   /** The channels may be others than the known ones, until that was read. */
@@ -128,6 +137,14 @@ export function followChat(
 
   async function readStates(): Promise<ChatEvent[]> {
     const events: ChatEvent[] = [];
+    if (agents.size > 0 && Date.now() >= nextAgents) {
+      const ids = [...agents];
+      agents.clear();
+      nextAgents = Date.now() + AGENTS_EVERY_MS;
+      const running = await listRunningChatAgents(actor, workspaceId, ids);
+      for (const agent of running)
+        events.push({ type: "chat_agent", ...agent });
+    }
     if (readIn.size > 0) {
       const channels = [...readIn];
       readIn.clear();
@@ -155,6 +172,8 @@ export function followChat(
     /** The same when the account has read there, or in one of its threads. */
     tellRead: (channelId: string, threadId?: string) =>
       threadId ? add(threads, channelId, threadId) : add(readIn, channelId),
+    /** An agent has called. One that was missed is told of with a later call, a minute on. */
+    tellAgent: (agentId: string) => void agents.add(agentId),
     /** Something may have happened that nobody told of. */
     missed() {
       nextLook = 0;
@@ -163,8 +182,10 @@ export function followChat(
       waiting.size > 0 ||
       readIn.size > 0 ||
       threads.size > 0 ||
+      (agents.size > 0 && Date.now() >= nextAgents) ||
       Date.now() >= nextLook,
-    nextLook: () => nextLook,
+    nextLook: () =>
+      agents.size > 0 ? Math.min(nextLook, nextAgents) : nextLook,
     /**
      * What is new, as much as one read takes. changes are those that go out together with it: a
      * channel they name is known before the client learns of it, so what follows is not lost.

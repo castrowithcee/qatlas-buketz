@@ -120,6 +120,7 @@ describe("direct conversations over the API", () => {
       archived: false,
       place: null,
       person: { id: ids.ben, name: "ben", deleted: false },
+      agent: null,
       guests: null,
       joined: true,
       canWrite: true,
@@ -147,6 +148,7 @@ describe("direct conversations over the API", () => {
     const listed = {
       id: mine.id,
       person: { id: ids.ben, name: "ben", deleted: false },
+      agent: null,
       unread: 1,
       lastMessageAt,
     };
@@ -259,6 +261,69 @@ describe("direct conversations over the API", () => {
     expect(self!.status).toBe(404);
     expect(self!.text).toBe(outside!.text);
     await ok(call("GET", CONVERSATIONS, as("instance")), 404);
+  });
+
+  it("open with an agent in the same way, which is found by its name", async () => {
+    // The token of each account has an agent of its own without a level for the chat.
+    const name = `directapi ${run}`;
+    const agentOf = (n: Name) =>
+      psql(
+        "postgres",
+        `SELECT agent_id FROM app.api_token WHERE user_id = '${ids[n]}'`,
+      );
+    const id = agentOf("cara");
+    const choice = { id, name, workspaceAgent: false, runningUntil: null };
+    const agents = `${HERE}/chat-agents`;
+    for (const query of ["", "?q=api%20dir", `?q=${run}`]) {
+      expect(await ok(call("GET", `${agents}${query}`, as("cara")))).toEqual({
+        data: [{ ...choice, reachable: false }],
+      });
+    }
+    expect(await ok(call("GET", `${agents}?q=zzz`, as("cara")))).toEqual({
+      data: [],
+    });
+    await ok(call("GET", agents, as("instance")), 404);
+    await ok(call("GET", agents, bearer("cara")), 403);
+
+    const conversation = `${agents}/${id}/conversation`;
+    const mine = await ok(call("PUT", conversation, as("cara")));
+    expect(mine).toMatchObject({
+      ...{ kind: "agent", name, person: null, lastMessageAt: null },
+      agent: { ...choice, reachable: false, deleted: false },
+      canWrite: true,
+    });
+    await say("cara", mine.id, "Bis später");
+    expect(
+      (await ok(call("GET", CONVERSATIONS, as("cara")))).data,
+    ).toContainEqual({
+      ...{ id: mine.id, person: null, unread: 0 },
+      agent: mine.agent,
+      lastMessageAt: expect.any(String),
+    });
+    // Nobody hears that it is somebody else's.
+    const [foreign, none] = await Promise.all(
+      [id, randomUUID()].map((agent) =>
+        call("PUT", `${agents}/${agent}/conversation`, as("anna")),
+      ),
+    );
+    expect(foreign!.status).toBe(404);
+    expect(foreign!.text).toBe(none!.text);
+
+    const mentionable = `${HERE}/chat-channels/${mine.id}/mentionable-agents`;
+    expect(await ok(call("GET", mentionable, as("cara")))).toEqual({
+      data: [],
+    });
+    const setLevel = (level: string) =>
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.cara}', true);
+UPDATE app.api_token SET chat_level = '${level}' WHERE agent_id = '${id}';
+COMMIT;`);
+    setLevel("read");
+    expect(await ok(call("GET", mentionable, as("cara")))).toEqual({
+      data: [choice],
+    });
+    await ok(call("GET", mentionable, as("anna")), 404);
+    setLevel("none");
   });
 
   it("are found in the search by the person, for a session alone", async () => {

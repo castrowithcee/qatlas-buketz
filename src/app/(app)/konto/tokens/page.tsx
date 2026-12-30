@@ -123,6 +123,7 @@ export default async function TokensPage() {
     version: token.version,
     readOnly: token.readOnly,
     levels: token.levels,
+    chat: token.chat,
     rights: token.rights,
     excludesPersonal: token.excludesPersonal,
     scope: token.scope,

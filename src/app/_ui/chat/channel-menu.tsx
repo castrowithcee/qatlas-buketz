@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { CHAT_NOTIFY_LEVELS, type ChatNotifyLevel } from "@/lib/chat/rules";
+import {
+  CHAT_NOTIFY_LEVELS,
+  isConversationKind,
+  type ChatNotifyLevel,
+} from "@/lib/chat/rules";
 import { ConfirmSheet } from "../confirm-sheet";
 import { Menu, type MenuItem } from "../menu";
 import type { ChatChannel } from "./api";
@@ -18,7 +22,7 @@ const LEVEL = "notify:";
 /** The choice of what is told, for whoever is in the channel. */
 function levelItems({ notify, kind }: ChatChannel): MenuItem[] {
   if (!notify) return [];
-  const isDirect = kind === "direct";
+  const isDirect = isConversationKind(kind);
   const group = "Benachrichtigungen";
   return [
     ...CHAT_NOTIFY_LEVELS.filter(
@@ -63,7 +67,7 @@ export function ChannelMenu({
   const [open, setOpen] = useState<Open>(null);
   const { id, kind, general, archived, joined, canManage, hidden } = channel;
   // Its members, archive and end follow from the place, and a direct conversation has none.
-  const isFixed = kind === "place" || kind === "direct";
+  const isFixed = kind === "place" || isConversationKind(kind);
   const items: MenuItem[] = [
     ...(canManage
       ? [{ id: "settings", label: "Einstellungen", icon: "settings" as const }]
@@ -105,6 +109,10 @@ export function ChannelMenu({
     !general &&
     !archived &&
     (kind === "private" ? canManage : joined);
+
+  // Agents of the workspace are invited into the general channel as well.
+  const mayInviteAgent =
+    isMember && !archived && (kind === "private" ? canManage : joined);
 
   async function change(action: () => Promise<unknown>, taken?: string) {
     onProblem(null);
@@ -171,7 +179,9 @@ export function ChannelMenu({
   return (
     <>
       <Menu
-        label={kind === "direct" ? "Menü der Unterhaltung" : "Channel-Menü"}
+        label={
+          isConversationKind(kind) ? "Menü der Unterhaltung" : "Channel-Menü"
+        }
         look="quiet"
         items={[
           ...levelItems(channel),
@@ -194,6 +204,7 @@ export function ChannelMenu({
           channel={channel}
           accountId={accountId}
           mayInvite={mayInvite}
+          mayInviteAgent={mayInviteAgent}
           onClose={() => setOpen(null)}
         />
       )}

@@ -40,6 +40,7 @@ export const toAnswer = ({
   archived,
   place,
   person,
+  agent,
   guests,
   joined,
   canWrite,
@@ -61,6 +62,7 @@ export const toAnswer = ({
   archived,
   place,
   person,
+  agent,
   guests,
   joined,
   canWrite,
@@ -108,6 +110,7 @@ export const toWriteAnswer = ({
   reactions,
   links,
   mentions,
+  mentionedAgents,
   files,
 }: ChatMessage) => ({
   id,
@@ -123,6 +126,7 @@ export const toWriteAnswer = ({
   reactions,
   links,
   mentions,
+  mentionedAgents,
   files: files.map(toFileAnswer),
 });
 export const toMessageAnswer = (message: ChatMessage) => ({
@@ -223,7 +227,7 @@ export function throwChatRefusal(result: Refusal): never {
       );
     case "read_only":
       throw errors.forbidden(
-        "The account may only read here: it may not comment in the place of the channel, or can no longer write to the other person.",
+        "The account may only read here: it may not comment in the place of the channel, or can no longer write to the other person or agent.",
         "Ask somebody who manages the place for a role that may comment.",
       );
     case "of_place":
@@ -234,19 +238,19 @@ export function throwChatRefusal(result: Refusal): never {
       );
     case "direct":
       throw errors.conflict(
-        "A direct conversation is between its two people, and nothing about it can be changed.",
+        "A conversation is between its two people, or a person and an agent, and nothing about it can be changed.",
         undefined,
         "Hide it instead, or create a channel for more people.",
       );
     case "not_of_place":
       throw errors.conflict(
-        "Only the channel of a project or teamspace and a direct conversation can be hidden.",
+        "Only the channel of a project or teamspace and a conversation with one person or agent can be hidden.",
         undefined,
         "Leave the channel instead.",
       );
     case "no_mentions_only":
       throw errors.invalidRequest(
-        "Of a direct conversation the account is told everything or nothing.",
+        "Of a conversation with one person or agent the account is told everything or nothing.",
         "notify",
       );
     case "personal_place":
@@ -273,6 +277,8 @@ export function throwChatRefusal(result: Refusal): never {
         undefined,
         "Reply to the message of the channel that its threadId names.",
       );
+    case "needs_person":
+      throw errors.threadNeedsPerson();
     case "invalid_emoji":
       throw errors.invalidRequest(
         "This is not exactly one emoji as Unicode recommends it.",
@@ -326,6 +332,12 @@ export function throwChatRefusal(result: Refusal): never {
         "The channel is archived.",
         undefined,
         "Ask somebody who manages the channel, or the place it belongs to, to bring it back.",
+      );
+    case "agent":
+      throw errors.conflict(
+        "An agent of the workspace manages no channel.",
+        "manages",
+        "Make a person a manager instead.",
       );
     case "already_member":
       throw errors.conflict(

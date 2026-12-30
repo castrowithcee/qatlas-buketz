@@ -386,15 +386,15 @@ describe("toLogRow", () => {
       settingsChange(
         content({
           ...{ kind: "token", before },
-          after: { ...before, granted: ["automate"] },
+          after: { ...before, chat: "write", granted: ["automate"] },
         }),
         "UTC",
       ),
     ).toEqual({
       before:
-        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nMit Zusatzrecht: Nichts",
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nChat: kein Zugriff\nMit Zusatzrecht: Nichts",
       after:
-        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nMit Zusatzrecht: Webhooks und Regeln",
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nChat: Schreiben\nMit Zusatzrecht: Webhooks und Regeln",
     });
     const ending = { ...before, expiresAt: "2027-03-31T21:59:59.999+00:00" };
     expect(
