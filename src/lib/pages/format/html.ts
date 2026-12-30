@@ -75,6 +75,8 @@ export interface HtmlOptions {
    * everything else gets `data-change`. Blocks have no `id` then, because both states may stand on one page.
    */
   changes?: ReadonlyMap<unknown, string>;
+  /** Shown by the interface and not handed out: a title becomes what src/app/_ui/tooltips.tsx shows. */
+  inInterface?: boolean;
 }
 
 /** What a stored preview says about a foreign page. Pictures are addresses of this instance. */
@@ -760,7 +762,9 @@ function embed(tree: Root): Heading[] {
  * without a name reads as not available and is not linked.
  */
 export function pageToHtml(page: unknown, options: HtmlOptions = {}): string {
-  return toHtml(pageTree(page, options));
+  const tree = pageTree(page, options);
+  if (options.inInterface) explain(tree);
+  return toHtml(tree);
 }
 
 /** The same for a page of the interface, with the headings to jump to. */
@@ -770,7 +774,19 @@ export function pageToEmbeddedHtml(
 ): { html: string; headings: Heading[] } {
   const tree = pageTree(page, options);
   const headings = embed(tree);
+  explain(tree);
   return { html: toHtml(tree), headings };
+}
+
+/** After the allow list, which keeps `title`: a screen reader hears it from the description. */
+function explain(node: Root | ElementContent) {
+  if (node.type === "element" && typeof node.properties.title === "string") {
+    const { title } = node.properties;
+    delete node.properties.title;
+    node.properties.dataTip = title;
+    node.properties["aria-description"] = title;
+  }
+  if ("children" in node) (node.children as ElementContent[]).forEach(explain);
 }
 
 /** The blocks as a tree that has passed the allow list. */

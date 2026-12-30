@@ -95,7 +95,7 @@ export function MenuItems({
             type="button"
             role="menuitemradio"
             aria-checked={item.checked ?? false}
-            title={item.text}
+            data-tip={item.text}
             disabled={item.disabled}
             onClick={() => onSelect(item)}
             className="rounded-control aria-checked:outline-fg size-[2.375rem] min-h-0 min-w-0 outline-offset-1 focus-visible:outline-offset-3 disabled:opacity-60 aria-checked:outline-2 max-md:size-12 pointer-coarse:size-12"

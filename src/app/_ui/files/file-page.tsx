@@ -70,7 +70,7 @@ export async function FilePage({
                 <a
                   href={fileContentPath(id)}
                   download
-                  title="Herunterladen"
+                  data-tip="Herunterladen"
                   className={buttonClass("secondary", "compact")}
                 >
                   <Icon name="download" />
@@ -79,7 +79,7 @@ export async function FilePage({
               )}
               <Link
                 href={fileFolderPath(workspaceId, place, file.folderId)}
-                title="Schließen"
+                data-tip="Schließen"
                 className={buttonClass("quiet", "compact")}
               >
                 <Icon name="close" />

@@ -187,3 +187,16 @@ describe("a short id in the text", () => {
     }
   });
 });
+
+describe("HTML that the interface shows", () => {
+  it("explains a link by data-tip, and what is handed out keeps title", () => {
+    const content = [chip({ href, title: "Bank" })];
+    const link = (options: HtmlOptions) =>
+      render(content, options).querySelector("a")!;
+    expect(link({}).title).toBe("example.org");
+    const shown = link({ inInterface: true });
+    expect(shown.hasAttribute("title")).toBe(false);
+    expect(shown.getAttribute("data-tip")).toBe("example.org");
+    expect(shown.getAttribute("aria-description")).toBe("example.org");
+  });
+});

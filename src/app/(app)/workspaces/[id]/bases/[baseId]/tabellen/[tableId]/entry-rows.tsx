@@ -503,7 +503,7 @@ export function GroupLine({
       </button>
       {line && (
         <span
-          title={line}
+          data-tip={line}
           // The name keeps its room, this takes what is left.
           className={`text-muted min-w-0 shrink-9999 truncate text-xs font-normal ${isList ? "ml-auto" : "md:hidden"}`}
         >

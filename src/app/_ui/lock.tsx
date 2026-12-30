@@ -119,7 +119,7 @@ export function LockMark({
   if (!lock) return null;
   return (
     <span
-      title={NAMES[lock]}
+      data-tip={NAMES[lock]}
       data-locked
       className={`${LOOK} min-h-target gap-[0.4375rem] px-3 font-[550] max-md:px-2`}
     >
@@ -161,7 +161,10 @@ function LockButton({
               : "Offen, sperren"
             : `${lock ? NAMES[lock] : "Offen"}, zeigen, wer bearbeiten darf`
         }
-        title={lock ? NAMES[lock] : "Offen für alle mit Bearbeitungsrecht"}
+        data-tip={lock ? NAMES[lock] : "Offen für alle mit Bearbeitungsrecht"}
+        aria-description={
+          lock ? NAMES[lock] : "Offen für alle mit Bearbeitungsrecht"
+        }
         aria-haspopup={isToggle ? undefined : "dialog"}
         aria-busy={isBusy}
         data-lock-button
@@ -176,7 +179,8 @@ function LockButton({
           look="quiet"
           icon="chevron"
           label="Festlegen, wer bearbeiten darf"
-          title="Wer darf bearbeiten?"
+          data-tip="Wer darf bearbeiten?"
+          aria-description="Wer darf bearbeiten?"
           aria-haspopup="dialog"
           className={`${QUIET} w-[24px]! max-md:hidden pointer-coarse:w-[44px]! [&>svg]:size-3`}
           onClick={open}

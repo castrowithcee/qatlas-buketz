@@ -119,7 +119,7 @@ export function FieldScreen({
             key: "used",
             title: "Verwendet in",
             render: (row) => (
-              <span className="block truncate" title={projects(row.usedIn)}>
+              <span className="block truncate" data-tip={projects(row.usedIn)}>
                 {projects(row.usedIn) || "–"}
               </span>
             ),

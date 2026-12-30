@@ -626,8 +626,8 @@ DELETE FROM app.base_field WHERE id = '${state}';`);
     expect(seen).toContain("Teile der Zusammenfassung");
     // The link of the view asks for the rest of it.
     const [, href] =
-      /href="([^"]*ansicht=[^"]*)"[^>]*title="Mit Lücke"/.exec(seen) ??
-      /title="Mit Lücke"[^>]*href="([^"]*ansicht=[^"]*)"/.exec(seen) ??
+      /href="([^"]*ansicht=[^"]*)"[^>]*data-tip="Mit Lücke"/.exec(seen) ??
+      /data-tip="Mit Lücke"[^>]*href="([^"]*ansicht=[^"]*)"/.exec(seen) ??
       [];
     const opened = await get(href!.replaceAll("&amp;", "&"), "editor");
     const text = await opened.text();

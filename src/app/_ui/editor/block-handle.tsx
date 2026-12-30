@@ -243,7 +243,7 @@ export function BlockHandle({
     };
   }, [area, view]);
 
-  /** Several selected blocks stay selected when the handle is beside one of them. */
+  /** Several selected blocks stay selected when the handle is beside one of them, but not a block that is only around it. */
   function press(event: PointerEvent) {
     const at = hovered.current;
     const selection = at && selectionAt(view, at.x, at.y);
@@ -251,9 +251,15 @@ export function BlockHandle({
     const { state } = view;
     const blocks = selectedBlocks({ doc: state.doc, selection });
     const own = selectedBlocks(state);
-    const isInside =
-      blocks && own && blocks.start >= own.start && blocks.end <= own.end;
-    if (!isInside) view.dispatch(state.tr.setSelection(selection));
+    const { from, to } = state.selection;
+    const isSelected =
+      blocks &&
+      own &&
+      blocks.start >= own.start &&
+      blocks.end <= own.end &&
+      from < blocks.end &&
+      to > blocks.start;
+    if (!isSelected) view.dispatch(state.tr.setSelection(selection));
     start(event, (x, y) => locateDrop(view, x, y));
   }
 
@@ -267,7 +273,8 @@ export function BlockHandle({
           // The keyboard has its own way to the menu.
           tabIndex={-1}
           aria-label="Baustein verschieben oder ändern"
-          title="Ziehen zum Verschieben, Klicken für das Menü"
+          data-tip="Ziehen zum Verschieben, Klicken für das Menü"
+          aria-description="Ziehen zum Verschieben, Klicken für das Menü"
           onPointerDown={press}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setTool(view, "block")}

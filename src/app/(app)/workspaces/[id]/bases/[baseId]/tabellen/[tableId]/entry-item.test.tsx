@@ -35,6 +35,9 @@ import {
 } from "./test-table";
 import { saveMark } from "@/app/_ui/test-save-mark";
 
+const tipped = (text: string, root: ParentNode = document) =>
+  root.querySelector<HTMLElement>(`[data-tip="${text}"]`);
+
 const server = vi.hoisted(() => ({
   save: vi.fn(),
   describe: vi.fn(),
@@ -185,7 +188,7 @@ describe("an entry", () => {
     });
     expect(box()).toBeNull();
     expect(document.activeElement).toBe(cell("e0:name"));
-    fireEvent.click(screen.getByTitle("Name ändern"));
+    fireEvent.click(tipped("Name ändern")!);
     expect(box()).toBeTruthy();
     expect(window.location.search).toBe("?filter=x");
   });
@@ -553,7 +556,7 @@ describe("an entry that goes while it is open", () => {
     expect(
       within(sheet).getByText("Dieser Eintrag wurde gelöscht."),
     ).toBeTruthy();
-    expect(within(sheet).queryByTitle("F-number ändern")).toBeNull();
+    expect(tipped("F-number ändern", sheet)).toBeNull();
     const input = sheet.querySelector<HTMLTextAreaElement>(
       "textarea[name=description]",
     )!;
@@ -580,7 +583,7 @@ describe("an entry that goes while it is open", () => {
       tableId: "t",
       entries: [{ id: "e0", version: 2 }],
     });
-    expect(within(sheet).getByTitle("F-number ändern")).toBeTruthy();
+    expect(tipped("F-number ändern", sheet)).toBeTruthy();
     await waitFor(() =>
       expect(server.describe.mock.lastCall![1]).toMatchObject({ text: "Mein" }),
     );

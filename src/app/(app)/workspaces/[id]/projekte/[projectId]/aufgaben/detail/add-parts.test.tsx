@@ -172,7 +172,7 @@ describe("the sections of a task", () => {
     expect(entries()).toEqual([]);
     expect(
       container.querySelector(
-        "form, input, button:not([title='Nummer kopieren'])",
+        "form, input, button:not([data-tip='Nummer kopieren'])",
       ),
     ).toBeNull();
   });

@@ -17,7 +17,7 @@ const project = randomUUID();
 const task = { marked: randomUUID(), plain: randomUUID() };
 const path = `/workspaces/${ws}/projekte/${project}`;
 const sheet = `${path}/aufgaben/${task.plain}`;
-const MARK = 'title="Meilenstein"';
+const MARK = 'data-tip="Meilenstein"';
 
 beforeAll(() => {
   const secret = compose([

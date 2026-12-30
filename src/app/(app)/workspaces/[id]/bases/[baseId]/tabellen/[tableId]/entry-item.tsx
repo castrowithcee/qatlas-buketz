@@ -151,7 +151,7 @@ function StepButtons({ step, canStep }: EntrySteps) {
           look="quiet"
           icon={icon}
           label={label}
-          title={`${label} (Alt+${by < 0 ? "↑" : "↓"})`}
+          data-tip={`${label} (Alt+${by < 0 ? "↑" : "↓"})`}
           aria-keyshortcuts={`Alt+Arrow${key}`}
           // Disabled for real it would lose the focus at the end of the way.
           aria-disabled={!canStep[can]}

@@ -170,7 +170,7 @@ export function EntryValue({
     const text = `Fehler: ${problem.message}`;
     return (
       <span
-        title={text}
+        data-tip={text}
         className={`text-negative flex items-start gap-1 ${short ? "text-xs leading-4 whitespace-normal" : ""}`}
       >
         <Icon name="warning" className="size-3.5 shrink-0" />

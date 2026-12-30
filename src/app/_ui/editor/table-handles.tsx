@@ -381,7 +381,8 @@ export function TableHandles({
               // Alt+F10 leads here, and the arrows go on.
               tabIndex={-1}
               aria-label={`${WORDS[part][0]} verschieben oder ändern`}
-              title="Ziehen zum Verschieben, Klicken für das Menü"
+              data-tip="Ziehen zum Verschieben, Klicken für das Menü"
+              aria-description="Ziehen zum Verschieben, Klicken für das Menü"
               aria-haspopup="menu"
               aria-expanded={open === part}
               onPointerDown={(event) => press(event, part, false)}
@@ -420,7 +421,8 @@ export function TableHandles({
               type="button"
               tabIndex={-1}
               aria-label={`${WORDS[part][0]} hinzufügen`}
-              title={`${WORDS[part][0]} hinzufügen, zum Hinzufügen mehrerer ziehen`}
+              data-tip={`${WORDS[part][0]} hinzufügen, zum Hinzufügen mehrerer ziehen`}
+              aria-description={`${WORDS[part][0]} hinzufügen, zum Hinzufügen mehrerer ziehen`}
               onPointerDown={(event) => press(event, part, true)}
               onClick={() => {
                 goToCell();
