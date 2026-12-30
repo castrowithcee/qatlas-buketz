@@ -8,13 +8,14 @@ scripts/create-secrets.sh
 s3_id="$(openssl rand -hex 16)"
 s3_secret="$(openssl rand -hex 32)"
 echo "::add-mask::$s3_secret"
-# Push services are reached with https only, so the receiver of the tests gets a certificate of its
-# own, which the worker trusts. Also new in every job.
+# Push services and calendars are reached with https only, so the servers of the tests get a certificate
+# of their own, which worker and fetcher trust. Also new in every job.
 tls="$(mktemp -d)"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 \
-  -subj /CN=webhook-receiver -addext subjectAltName=DNS:webhook-receiver \
+  -subj /CN=webhook-receiver -addext subjectAltName=DNS:webhook-receiver,DNS:linkvorschau-site \
   -keyout "$tls/key.pem" -out "$tls/cert.pem" 2> /dev/null
-chmod 644 "$tls/cert.pem"
+# The site does not run as root.
+chmod 644 "$tls/cert.pem" "$tls/key.pem"
 # Shell variables win over .env in compose, so PUBLIC_URL matches the published test port
 # (the origin check compares against it) without editing the template.
 {

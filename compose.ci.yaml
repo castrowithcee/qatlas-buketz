@@ -158,15 +158,21 @@ services:
   fetcher:
     environment:
       # Lets the fetcher reach exactly this private target. Never set outside CI.
-      FETCHER_TEST_ALLOW: linkvorschau-site:80
+      FETCHER_TEST_ALLOW: linkvorschau-site:80,linkvorschau-site:443
+      NODE_EXTRA_CA_CERTS: /site-cert.pem
+    volumes:
+      - ${CI_TLS_PATH:?CI_TLS_PATH missing}/cert.pem:/site-cert.pem:ro
 
-  # The foreign web server of the link preview tests. It records what it is asked (GET /_log).
+  # The foreign web server of the link preview tests, with https also of the calendars that the tests give it (POST /_put).
+  # It records what it is asked (GET /_log).
   linkvorschau-site:
     image: node:22.24.0-alpine
     command: ["node", "/srv/server.mjs"]
     user: node
     volumes:
       - ./tests/integration/linkvorschau-server.mjs:/srv/server.mjs:ro
+      - ${CI_TLS_PATH:?CI_TLS_PATH missing}/cert.pem:/tls/cert.pem:ro
+      - ${CI_TLS_PATH:?CI_TLS_PATH missing}/key.pem:/tls/key.pem:ro
     networks:
       - fetch-egress
     ports:

@@ -47,6 +47,7 @@ const OTHERS =
   );
 /** Those of other names that mean something else than a task, by the endpoint. */
 const NO_TASK = [
+  /^calendarId .*\/me\/calendars\//,
   /^after (?!.*\/tasks\/)/,
   // A task is never named by it: entries of bases, files, groups, pages, places.
   /^id .*\/(entries|files|pages|bases|teamspaces|base-handovers|project-handovers|handovers)\b/,

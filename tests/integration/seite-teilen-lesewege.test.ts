@@ -389,6 +389,7 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/workspaces/{workspaceId}/changes/stream": () => [
     `after=${changeCursorAt(ws.own, 0)}`,
   ],
+  "/api/v1/me/calendar-dates": () => ["from=2026-12-01&to=2026-12-31"],
   "/api/v1/search": () => [
     `fields=${HIT_FIELDS}`,
     `fields=${HIT_FIELDS}&state=deleted`,

@@ -18,6 +18,7 @@ import type { Color } from "@/lib/catalogs/rules";
 import { useAddTask } from "./add-task";
 import { dayTasksAction } from "./day-actions";
 import { longDay } from "./address";
+import { useOtherCount } from "./other-dates";
 
 /** A task as the menu of a day names it. */
 export type NamedTask = {
@@ -295,11 +296,14 @@ export function DayButton({
   children: ReactNode;
 }) {
   const { current, setCurrent, open } = useDay();
+  const others = useOtherCount(day);
   const shared = {
     "data-day-button": day,
     tabIndex: day === current ? 0 : -1,
     onFocus: () => setCurrent(day),
-    "aria-label": label,
+    "aria-label": others
+      ? `${label}, ${others === 1 ? "1 Termin" : `${others} Termine`} aus anderen Kalendern`
+      : label,
   };
   const number = Number(day.slice(-2));
   const tone = isToday
