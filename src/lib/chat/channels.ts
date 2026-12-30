@@ -14,6 +14,7 @@ import {
   ARCHIVED,
   CHANNEL_COLUMNS,
   CHANNEL_TABLES,
+  lostAccess,
   pageOf,
   recordChannel,
   seesChat,
@@ -133,6 +134,9 @@ export async function createChatChannel(
     const channel = (await selectChannel(client, workspaceId, id))!;
     await recordChannel(client, channel);
     return { status: "created", channel };
+  }).catch((error: unknown) => {
+    if (lostAccess(error)) return { status: "forbidden" };
+    throw error;
   });
 }
 

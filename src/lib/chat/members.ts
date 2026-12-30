@@ -7,6 +7,7 @@ import { EXTERNAL_SQL } from "@/lib/places";
 import {
   areIds,
   fixedMembers,
+  lostAccess,
   pageOf,
   selectChannel,
   UUID,
@@ -124,7 +125,11 @@ export function joinChatChannel(
       );
       return { status: "joined" };
     },
-  );
+  ).catch((error: unknown) => {
+    // As it does not see the channel any more.
+    if (lostAccess(error)) return { status: "not_found" };
+    throw error;
+  });
 }
 
 export type EndChatMembershipResult =
@@ -243,7 +248,12 @@ export function inviteToChatChannel(
       );
       return { status: "invited" };
     },
-  );
+  ).catch((error: unknown) => {
+    if (!lostAccess(error)) throw error;
+    // A policy asks for the rights of the actor, a constraint for the membership of the other account.
+    const { constraint } = error as { constraint?: string };
+    return { status: constraint ? "not_workspace_member" : "forbidden" };
+  });
 }
 
 export type ChatChannelCandidate = {

@@ -11,6 +11,7 @@ import {
 import { isConversationKind, type ChatChannelKind } from "./rules";
 import {
   lockChannel,
+  lostAccess,
   personActor,
   recordChannel,
   selectChannel,
@@ -181,5 +182,8 @@ export function restoreChatChannel(
     const channel = (await selectChannel(client, workspaceId, channelId))!;
     await recordChannel(client, channel);
     return { status: "restored", channel };
+  }).catch((error: unknown) => {
+    if (lostAccess(error)) return { status: "not_found" };
+    throw error;
   });
 }
