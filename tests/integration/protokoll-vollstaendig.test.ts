@@ -205,6 +205,7 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "template",
     "kind source_id with_subpages leaves_out with_entries created_by created_by_token",
   ),
+  ...columns("follows from the content", "template", "file_kinds"),
 };
 
 /** Every column as table.column, and whether a source tells of its changes. */

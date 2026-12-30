@@ -610,6 +610,115 @@ describe("the rights", () => {
   });
 });
 
+describe("files of other places", () => {
+  type Case = {
+    origin: "project" | "teamspace";
+    elsewhere: "project" | "teamspace" | "base" | "personal-area";
+    /** Of a token that sees the original, and what it lacks for the place of the file. */
+    narrow: Record<string, string>;
+    whole: Record<string, string>;
+  };
+  const all = { ...levels("manage", "manage"), bases_level: "'read'" };
+  const cases: Case[] = [
+    {
+      ...{ origin: "project", elsewhere: "teamspace" },
+      ...{ narrow: levels("manage", "none"), whole: levels("manage", "read") },
+    },
+    {
+      ...{ origin: "teamspace", elsewhere: "project" },
+      ...{ narrow: levels("none", "manage"), whole: levels("read", "manage") },
+    },
+    {
+      ...{ origin: "project", elsewhere: "base" },
+      ...{ narrow: levels("manage", "manage"), whole: all },
+    },
+    {
+      ...{ origin: "project", elsewhere: "personal-area" },
+      ...{ narrow: { ...all, excludes_personal: "true" }, whole: all },
+    },
+  ];
+  /** A new place with a page that shows the file. */
+  const withPage = async (kind: Case["origin"], file: string) => {
+    const place = await post(`/workspaces/${ws.own}/${kind}s`, {
+      name: "Bilderbuch",
+    });
+    await post(`/${kind}s/${place}/pages`, {
+      ...{ title: "Bild", content: `::image[Bild]{file="${file}"}` },
+    });
+    return place;
+  };
+  const filesOf = (template: string) =>
+    sql(`SELECT id FROM app.file WHERE template_id = '${template}'`);
+  const read = (template: string, who: Who) =>
+    call(who, "GET", `/templates/${template}`);
+  const load = (file: string, who: Who) =>
+    call(who, "GET", `/files/${file}/content`);
+
+  it.each(cases)(
+    "come from a $elsewhere into a $origin and to whoever reaches both",
+    async ({ origin, elsewhere, narrow, whole }) => {
+      const at =
+        elsewhere === "personal-area"
+          ? (
+              await ok(
+                call("member", "PUT", `/workspaces/${ws.own}/personal-area`),
+              )
+            ).id
+          : team[elsewhere];
+      const image = await post(
+        `/${elsewhere}s/${at}/files?name=Bild.png`,
+        "Inhalt des Bilds",
+      );
+      await filesScanned(ws.own);
+      const body = { [`${origin}Id`]: await withPage(origin, image) };
+      const template = await saved(body);
+      expect(template).toMatchObject({ kind: origin, files: 1 });
+      const copy = filesOf(template.id);
+
+      const less = tokenWith(narrow);
+      await refused(read(template.id, less), 404);
+      await refused(load(copy, less), 404);
+      await refused(apply(template.id, { name: "X" }, less), 404);
+      const replace = (of: Saved, who: Who) =>
+        call(who, "POST", `/templates/${of.id}/replace`, {
+          version: of.version,
+        });
+      await refused(replace(template, less), 404);
+      const list = `${TEMPLATES}?limit=100`;
+      expect(await ok(call(less, "GET", list))).toMatchObject({ data: [] });
+      for (const who of ["friend", tokenWith(whole)] as const) {
+        expect((await ok(read(template.id, who))).files).toBe(1);
+        expect(await (await load(copy, who)).text()).toBe("Inhalt des Bilds");
+      }
+
+      // What it saves itself goes without the file, and it can go on with that.
+      const own = await saved(body, less);
+      expect(own.files).toBe(0);
+      const content = sql(
+        `SELECT content FROM app.template_part WHERE template_id = '${own.id}' AND kind = 'page'`,
+      );
+      expect(content).not.toContain(image);
+      const anew = await ok<Saved>(replace(own, less));
+      expect(anew).toMatchObject({ files: 0, version: 2 });
+      expect(await made(own.id, "Ohne Bild", less)).toMatchObject({ files: 0 });
+      expect(await ok(replace(anew, "member"))).toMatchObject({ files: 1 });
+      await refused(read(own.id, less), 404);
+    },
+    120_000,
+  );
+
+  it("leave a template alone that has only its own", async () => {
+    const template = await saved({ projectId: project });
+    const token = tokenWith(levels("manage", "none"));
+    expect((await ok(read(template.id, token))).files).toBe(1);
+    const content = await load(filesOf(template.id), token);
+    expect(await content.text()).toBe("Inhalt des Plans");
+    expect(await saved({ projectId: project }, token)).toMatchObject({
+      files: 1,
+    });
+  });
+});
+
 describe("a large template", () => {
   const large = randomUUID();
   const TASKS = 2_000;

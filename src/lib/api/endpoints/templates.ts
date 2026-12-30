@@ -385,7 +385,7 @@ export const templateUseStateSchema = z.object({
 });
 
 const READERS =
-  "For every member of the workspace who is no guest, for others there is no template. A token needs access to all projects and teamspaces of the workspace, for a template of a project only to all projects, for one of a teamspace only to all teamspaces, for one of a base only to all bases.";
+  "For every member of the workspace who is no guest, for others there is no template. A token needs access to all projects and teamspaces of the workspace, for a template of a project only to all projects, for one of a teamspace only to all teamspaces, for one of a base only to all bases. When the template has a file from another place, a token also needs access to all places of that kind.";
 const CHANGERS =
   "For whoever saved it, and for who may administer the settings of the workspace with two-factor authentication. A token needs the level manage for projects and for knowledge, for a template of a project or teamspace only the one of the two, for one of a base only the one for bases.";
 const SAVERS =
