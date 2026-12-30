@@ -1,6 +1,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { SEARCH_PATH } from "@/lib/auth/routes";
+import { isConversationKind } from "@/lib/chat/rules";
 import { Avatar } from "../actor";
 import { Icon } from "../icons";
 import { CHANNEL, MESSAGES_TAB, searchQuery } from "../search/address";
@@ -32,10 +33,9 @@ export function ChannelSearch({
   const today = useToday();
   const [isOpen, setOpen] = useState(false);
   const button = useRef<HTMLSpanElement>(null);
-  const label =
-    channel.kind === "direct"
-      ? "In dieser Unterhaltung suchen"
-      : "In diesem Channel suchen";
+  const label = isConversationKind(channel.kind)
+    ? "In dieser Unterhaltung suchen"
+    : "In diesem Channel suchen";
   /** The whole search, which has filters and every hit. */
   const wholePath = (text: string) =>
     SEARCH_PATH +
