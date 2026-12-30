@@ -69,7 +69,7 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
           "seed": 1354279790,
@@ -88,6 +88,37 @@
           "id": "ef64728c92e8d553"
         },
         {
+          "x": 620,
+          "y": 18,
+          "width": 616,
+          "height": 20,
+          "angle": 0,
+          "strokeColor": "#495057",
+          "backgroundColor": "transparent",
+          "fillStyle": "solid",
+          "strokeWidth": 2,
+          "strokeStyle": "solid",
+          "roughness": 1,
+          "opacity": 100,
+          "groupIds": [],
+          "frameId": null,
+          "roundness": null,
+          "seed": 1942322559,
+          "link": null,
+          "locked": false,
+          "text": "Eine Form im Ablauf anklicken und löschen entfernt das ganze Beispiel.",
+          "fontSize": 16,
+          "fontFamily": 5,
+          "textAlign": "left",
+          "verticalAlign": "top",
+          "containerId": null,
+          "autoResize": true,
+          "lineHeight": 1.25,
+          "type": "text",
+          "originalText": "Eine Form im Ablauf anklicken und löschen entfernt das ganze Beispiel.",
+          "id": "ed25114219519b81"
+        },
+        {
           "x": 0,
           "y": 140,
           "width": 210,
@@ -100,14 +131,14 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1942322559,
+          "seed": 1424767745,
           "link": null,
           "locked": false,
           "type": "ellipse",
-          "id": "ed25114219519b81"
+          "id": "e5d946f490e178a7"
         },
         {
           "x": 51,
@@ -122,10 +153,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1424767745,
+          "seed": 1778723480,
           "link": null,
           "locked": false,
           "text": "Reklamation\ngeht ein",
@@ -133,12 +164,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "ed25114219519b81",
+          "containerId": "e5d946f490e178a7",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Reklamation\ngeht ein",
-          "id": "e5d946f490e178a7"
+          "id": "e070de911360768c"
         },
         {
           "x": 290,
@@ -153,16 +184,16 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 3
           },
-          "seed": 1778723480,
+          "seed": 1510360334,
           "link": null,
           "locked": false,
           "type": "rectangle",
-          "id": "e070de911360768c"
+          "id": "e022ca06335847f4"
         },
         {
           "x": 306,
@@ -177,10 +208,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1510360334,
+          "seed": 416972228,
           "link": null,
           "locked": false,
           "text": "Eingang bestätigen",
@@ -188,12 +219,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "e070de911360768c",
+          "containerId": "e022ca06335847f4",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Eingang bestätigen",
-          "id": "e022ca06335847f4"
+          "id": "e4c8fcf8f99393ec"
         },
         {
           "x": 580,
@@ -208,16 +239,16 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 3
           },
-          "seed": 416972228,
+          "seed": 118495251,
           "link": null,
           "locked": false,
           "type": "rectangle",
-          "id": "e4c8fcf8f99393ec"
+          "id": "e59b517c20c15ff8"
         },
         {
           "x": 616,
@@ -232,10 +263,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 118495251,
+          "seed": 1800338974,
           "link": null,
           "locked": false,
           "text": "Bestellung und\nFotos prüfen",
@@ -243,12 +274,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "e4c8fcf8f99393ec",
+          "containerId": "e59b517c20c15ff8",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Bestellung und\nFotos prüfen",
-          "id": "e59b517c20c15ff8"
+          "id": "e244b2ba69900090"
         },
         {
           "x": 880,
@@ -263,16 +294,16 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1800338974,
+          "seed": 1176303938,
           "link": null,
           "locked": false,
           "type": "diamond",
-          "id": "e244b2ba69900090"
+          "id": "efccc61c03710f37"
         },
         {
           "x": 951,
@@ -287,10 +318,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1176303938,
+          "seed": 1111952480,
           "link": null,
           "locked": false,
           "text": "Ist die Ware\nfehlerhaft?",
@@ -298,12 +329,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "e244b2ba69900090",
+          "containerId": "efccc61c03710f37",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Ist die Ware\nfehlerhaft?",
-          "id": "efccc61c03710f37"
+          "id": "e35965b3299fbf1c"
         },
         {
           "x": 1240,
@@ -318,16 +349,16 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 3
           },
-          "seed": 1111952480,
+          "seed": 1707680033,
           "link": null,
           "locked": false,
           "type": "rectangle",
-          "id": "e35965b3299fbf1c"
+          "id": "e9d3073cd661cf20"
         },
         {
           "x": 1281,
@@ -342,10 +373,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1707680033,
+          "seed": 1727598855,
           "link": null,
           "locked": false,
           "text": "Ersatz senden",
@@ -353,12 +384,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "e35965b3299fbf1c",
+          "containerId": "e9d3073cd661cf20",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Ersatz senden",
-          "id": "e9d3073cd661cf20"
+          "id": "e91b4a38362183c5"
         },
         {
           "x": 905,
@@ -373,16 +404,16 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 3
           },
-          "seed": 1727598855,
+          "seed": 1923419790,
           "link": null,
           "locked": false,
           "type": "rectangle",
-          "id": "e91b4a38362183c5"
+          "id": "e03459384e00c1f3"
         },
         {
           "x": 926,
@@ -397,10 +428,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1923419790,
+          "seed": 1191757357,
           "link": null,
           "locked": false,
           "text": "Gründe freundlich\nerklären",
@@ -408,12 +439,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "e91b4a38362183c5",
+          "containerId": "e03459384e00c1f3",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Gründe freundlich\nerklären",
-          "id": "e03459384e00c1f3"
+          "id": "ece30eff188a2686"
         },
         {
           "x": 1240,
@@ -428,14 +459,14 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1191757357,
+          "seed": 1097217679,
           "link": null,
           "locked": false,
           "type": "ellipse",
-          "id": "ece30eff188a2686"
+          "id": "e49ce35ae7a90111"
         },
         {
           "x": 1281,
@@ -450,10 +481,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1097217679,
+          "seed": 1039969024,
           "link": null,
           "locked": false,
           "text": "Abgeschlossen",
@@ -461,12 +492,12 @@
           "fontFamily": 5,
           "textAlign": "center",
           "verticalAlign": "middle",
-          "containerId": "ece30eff188a2686",
+          "containerId": "e49ce35ae7a90111",
           "autoResize": true,
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Abgeschlossen",
-          "id": "e49ce35ae7a90111"
+          "id": "e26256a0ee04a20b"
         },
         {
           "x": 215,
@@ -481,12 +512,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1039969024,
+          "seed": 1621605463,
           "link": null,
           "locked": false,
           "points": [
@@ -494,12 +525,12 @@
             [70, 0]
           ],
           "startBinding": {
-            "elementId": "ed25114219519b81",
+            "elementId": "e5d946f490e178a7",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "e070de911360768c",
+            "elementId": "e022ca06335847f4",
             "focus": 0,
             "gap": 5
           },
@@ -507,7 +538,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "e26256a0ee04a20b"
+          "id": "ec64dc5d691bff42"
         },
         {
           "x": 505,
@@ -522,12 +553,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1621605463,
+          "seed": 1639007157,
           "link": null,
           "locked": false,
           "points": [
@@ -535,12 +566,12 @@
             [70, 0]
           ],
           "startBinding": {
-            "elementId": "e070de911360768c",
+            "elementId": "e022ca06335847f4",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "e4c8fcf8f99393ec",
+            "elementId": "e59b517c20c15ff8",
             "focus": 0,
             "gap": 5
           },
@@ -548,7 +579,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "ec64dc5d691bff42"
+          "id": "e48488ea370142f1"
         },
         {
           "x": 795,
@@ -563,12 +594,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1639007157,
+          "seed": 189221418,
           "link": null,
           "locked": false,
           "points": [
@@ -576,12 +607,12 @@
             [80, 0]
           ],
           "startBinding": {
-            "elementId": "e4c8fcf8f99393ec",
+            "elementId": "e59b517c20c15ff8",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "e244b2ba69900090",
+            "elementId": "efccc61c03710f37",
             "focus": 0,
             "gap": 5
           },
@@ -589,7 +620,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "e48488ea370142f1"
+          "id": "e2dd96ef47b1cd25"
         },
         {
           "x": 1145,
@@ -604,12 +635,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 189221418,
+          "seed": 1460783814,
           "link": null,
           "locked": false,
           "points": [
@@ -617,12 +648,12 @@
             [90, 0]
           ],
           "startBinding": {
-            "elementId": "e244b2ba69900090",
+            "elementId": "efccc61c03710f37",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "e35965b3299fbf1c",
+            "elementId": "e9d3073cd661cf20",
             "focus": 0,
             "gap": 5
           },
@@ -630,7 +661,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "e2dd96ef47b1cd25"
+          "id": "e02ac6b100e1f04e"
         },
         {
           "x": 1010,
@@ -645,12 +676,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1460783814,
+          "seed": 1774556551,
           "link": null,
           "locked": false,
           "points": [
@@ -658,12 +689,12 @@
             [0, 75]
           ],
           "startBinding": {
-            "elementId": "e244b2ba69900090",
+            "elementId": "efccc61c03710f37",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "e91b4a38362183c5",
+            "elementId": "e03459384e00c1f3",
             "focus": 0,
             "gap": 5
           },
@@ -671,7 +702,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "e02ac6b100e1f04e"
+          "id": "ef1f29afe2c13d58"
         },
         {
           "x": 1345,
@@ -686,12 +717,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1774556551,
+          "seed": 1465327198,
           "link": null,
           "locked": false,
           "points": [
@@ -699,12 +730,12 @@
             [0, 120]
           ],
           "startBinding": {
-            "elementId": "e35965b3299fbf1c",
+            "elementId": "e9d3073cd661cf20",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "ece30eff188a2686",
+            "elementId": "e49ce35ae7a90111",
             "focus": 0,
             "gap": 5
           },
@@ -712,7 +743,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "ef1f29afe2c13d58"
+          "id": "ee90dbad5676d071"
         },
         {
           "x": 1120,
@@ -727,12 +758,12 @@
           "strokeStyle": "solid",
           "roughness": 0,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": {
             "type": 2
           },
-          "seed": 1465327198,
+          "seed": 1165151283,
           "link": null,
           "locked": false,
           "points": [
@@ -740,12 +771,12 @@
             [115, 0]
           ],
           "startBinding": {
-            "elementId": "e91b4a38362183c5",
+            "elementId": "e03459384e00c1f3",
             "focus": 0,
             "gap": 5
           },
           "endBinding": {
-            "elementId": "ece30eff188a2686",
+            "elementId": "e49ce35ae7a90111",
             "focus": 0,
             "gap": 5
           },
@@ -753,7 +784,7 @@
           "endArrowhead": "arrow",
           "elbowed": false,
           "type": "arrow",
-          "id": "ee90dbad5676d071"
+          "id": "e81c7008e67dff33"
         },
         {
           "x": 1172,
@@ -768,10 +799,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 1165151283,
+          "seed": 950533862,
           "link": null,
           "locked": false,
           "text": "Ja",
@@ -784,7 +815,7 @@
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Ja",
-          "id": "e81c7008e67dff33"
+          "id": "e426eac3e7bf8668"
         },
         {
           "x": 1022,
@@ -799,10 +830,10 @@
           "strokeStyle": "solid",
           "roughness": 1,
           "opacity": 100,
-          "groupIds": [],
+          "groupIds": ["examples"],
           "frameId": null,
           "roundness": null,
-          "seed": 950533862,
+          "seed": 892791831,
           "link": null,
           "locked": false,
           "text": "Nein",
@@ -815,7 +846,7 @@
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Nein",
-          "id": "e426eac3e7bf8668"
+          "id": "e8a107d4ed14c167"
         },
         {
           "x": 0,
@@ -833,7 +864,7 @@
           "groupIds": [],
           "frameId": null,
           "roundness": null,
-          "seed": 892791831,
+          "seed": 778372005,
           "link": null,
           "locked": false,
           "text": "Bedeutung der Formen",
@@ -846,7 +877,7 @@
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Bedeutung der Formen",
-          "id": "e8a107d4ed14c167"
+          "id": "e065d0dfb9f49a04"
         },
         {
           "x": 0,
@@ -864,11 +895,11 @@
           "groupIds": [],
           "frameId": null,
           "roundness": null,
-          "seed": 778372005,
+          "seed": 736407917,
           "link": null,
           "locked": false,
           "type": "ellipse",
-          "id": "e065d0dfb9f49a04"
+          "id": "eeb656ed28a071ba"
         },
         {
           "x": 80,
@@ -886,7 +917,7 @@
           "groupIds": [],
           "frameId": null,
           "roundness": null,
-          "seed": 736407917,
+          "seed": 358877445,
           "link": null,
           "locked": false,
           "text": "Beginn und Ende",
@@ -899,7 +930,7 @@
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Beginn und Ende",
-          "id": "eeb656ed28a071ba"
+          "id": "e91607aaf8081282"
         },
         {
           "x": 0,
@@ -919,11 +950,11 @@
           "roundness": {
             "type": 3
           },
-          "seed": 358877445,
+          "seed": 774592410,
           "link": null,
           "locked": false,
           "type": "rectangle",
-          "id": "e91607aaf8081282"
+          "id": "ecc230e2dfa781a6"
         },
         {
           "x": 80,
@@ -941,7 +972,7 @@
           "groupIds": [],
           "frameId": null,
           "roundness": null,
-          "seed": 774592410,
+          "seed": 295386987,
           "link": null,
           "locked": false,
           "text": "Etwas wird getan",
@@ -954,7 +985,7 @@
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Etwas wird getan",
-          "id": "ecc230e2dfa781a6"
+          "id": "ef788da55a037db4"
         },
         {
           "x": 0,
@@ -974,11 +1005,11 @@
           "roundness": {
             "type": 2
           },
-          "seed": 295386987,
+          "seed": 782745574,
           "link": null,
           "locked": false,
           "type": "diamond",
-          "id": "ef788da55a037db4"
+          "id": "ec0106e585446c7e"
         },
         {
           "x": 80,
@@ -996,7 +1027,7 @@
           "groupIds": [],
           "frameId": null,
           "roundness": null,
-          "seed": 782745574,
+          "seed": 23890800,
           "link": null,
           "locked": false,
           "text": "Eine Frage, von der der weitere Weg abhängt",
@@ -1009,7 +1040,7 @@
           "lineHeight": 1.25,
           "type": "text",
           "originalText": "Eine Frage, von der der weitere Weg abhängt",
-          "id": "ec0106e585446c7e"
+          "id": "eedad468a67cf19d"
         }
       ]
     }
