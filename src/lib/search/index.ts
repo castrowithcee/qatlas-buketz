@@ -583,8 +583,11 @@ const EXCERPT_COLUMNS = `substr(e.body, x.start, least(${EXCERPT_LENGTH}, s.unti
 const HEADING_TEXT = `split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1)`;
 
 // Read from the page, so that they are right before the index is rebuilt. The trash has only the index.
-const PAGE_LABEL_IDS =
-  "ARRAY(SELECT pl.label_id FROM page_label pl WHERE pl.page_id = e.object_id)";
+// Once for all that is said of them: every read under row level security looks up the places of the actor again.
+const PAGE_LABELS_FROM = `
+   CROSS JOIN LATERAL (
+     SELECT CASE WHEN e.kind = 'page' THEN
+              ARRAY(SELECT pl.label_id FROM page_label pl WHERE pl.page_id = e.object_id) END AS label_ids OFFSET 0) own`;
 
 /** Of the hit e of a page, with the names of now. */
 const pageLabels = (labelIds: string) =>
@@ -620,8 +623,8 @@ const CONTENT_SQL = `
            SELECT coalesce(json_agg(json_build_object('id', a.id, 'title', a.title) ORDER BY a.level DESC), '[]')
              FROM above a WHERE a.page_id = e.object_id)
               WHEN e.kind = 'base_entry' THEN ${tablePath("e.parent_id")} END AS path,
-         ${pageLabels(PAGE_LABEL_IDS)} AS labels,
-         ${pageType(PAGE_LABEL_IDS)} AS "pageType",
+         ${pageLabels("own.label_ids")} AS labels,
+         ${pageType("own.label_ids")} AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
          json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) AS place,
          to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
@@ -654,6 +657,7 @@ const CONTENT_SQL = `
     JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
     LEFT JOIN task_comment c ON e.kind = 'comment' AND c.id = e.object_id
     LEFT JOIN search_entry o ON o.kind = e.parent_kind AND o.object_id = e.parent_id
+    ${PAGE_LABELS_FROM}
     ${EXCERPT_FROM}
    ORDER BY h.n`;
 
