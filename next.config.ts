@@ -4,6 +4,7 @@ import {
   PHASE_DEVELOPMENT_SERVER,
   PHASE_PRODUCTION_BUILD,
 } from "next/constants";
+import { SECURITY_HEADERS } from "./src/lib/security-headers";
 
 /**
  * The fonts of boards as files of the app, taken from the installed package. Without them the package asks a server
@@ -21,6 +22,7 @@ function copyBoardFonts() {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   output: "standalone",
   serverExternalPackages: ["pg"],
   // Keeps libvips out of the image: it is LGPL, and icons render without it.
@@ -40,9 +42,12 @@ const nextConfig: NextConfig = {
   },
   headers: async () => [
     {
-      // For every answer without a policy of its own. Where one names frame-ancestors, browsers go by that alone.
+      // For every answer. Where a policy of its own names frame-ancestors, browsers go by that alone.
       source: "/:path*",
-      headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      headers: Object.entries({
+        "X-Frame-Options": "SAMEORIGIN",
+        ...SECURITY_HEADERS,
+      }).map(([key, value]) => ({ key, value })),
     },
     {
       // Their names stay the same for the same content, all but a few.

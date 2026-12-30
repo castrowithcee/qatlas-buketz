@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { request } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -237,19 +238,55 @@ describe("the rest of /api/v1", () => {
     expect((await api("/api/health")).status).toBe(200);
   });
 
+  // Pages, refusals, public answers, what goes past the proxy, and files.
+  const paths = [
+    "/anmelden",
+    "/",
+    "/s/none",
+    "/a/none",
+    "/api/nothing",
+    "/api/health",
+    "/api/v1/me",
+    `/api/v1/projects/${randomUUID()}/files`,
+    "/_next/static/none.js",
+    "/excalidraw/fonts/none/none.woff2",
+    "/icon/192",
+  ];
+
   it("lets no answer stand in a frame of somebody else", async () => {
-    // Pages, refusals, what goes past the proxy, and files.
-    for (const path of [
-      "/anmelden",
-      "/",
-      "/api/nothing",
-      "/api/v1/me",
-      `/api/v1/projects/${randomUUID()}/files`,
-      "/excalidraw/fonts/none/none.woff2",
-      "/icon/192",
-    ]) {
+    for (const path of paths) {
       const { headers } = await api(path);
       expect(headers.get("x-frame-options"), path).toBe("SAMEORIGIN");
+    }
+  });
+
+  it("protects every answer the same way, and names no framework", async () => {
+    const answers = await Promise.all([
+      ...paths.map((path) => api(path)),
+      api("/konto", { Cookie: cookies.a }),
+      api("/api/v1/me", bearer(values.a.token)),
+    ]);
+    for (const { url, headers } of answers) {
+      expect(headers.get("x-content-type-options"), url).toBe("nosniff");
+      expect(headers.get("referrer-policy"), url).toMatch(
+        /^(no-referrer|same-origin)$/,
+      );
+      expect(headers.get("permissions-policy"), url).toContain("camera=()");
+      expect(headers.has("x-powered-by"), url).toBe(false);
+    }
+  });
+
+  it("refuses TRACE", async () => {
+    for (const path of ["/anmelden", "/api/v1/me", "/_next/static/none.js"]) {
+      const status = await new Promise((resolve, reject) =>
+        request(new URL(path, baseUrl), { method: "TRACE" }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        })
+          .on("error", reject)
+          .end(),
+      );
+      expect(status, path).toBe(405);
     }
   });
 });

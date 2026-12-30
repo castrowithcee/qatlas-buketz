@@ -15,6 +15,7 @@ import {
 } from "@/lib/files/html-preview-url";
 import { errorFields, log } from "@/lib/log";
 import { countHtmlRun } from "@/lib/rate-limit/clients";
+import { SECURITY_HEADERS } from "@/lib/security-headers";
 import { StorageNotFoundError } from "@/lib/storage";
 
 /**
@@ -41,7 +42,7 @@ function empty(
     .writeHead(status, {
       "Content-Length": "0",
       "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
+      ...SECURITY_HEADERS,
       ...headers,
     })
     .end();
