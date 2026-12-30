@@ -115,7 +115,7 @@ test("a field with text and the description of a project look the same", async (
   await isWrittenIn(note);
   await note.fill("Erste Zeile\nZweite Zeile");
   await page.keyboard.press("Control+Enter");
-  const line = page.getByTitle("Notiz ändern");
+  const line = page.locator('[data-tip="Notiz ändern"]');
   await expect(line).toBeVisible();
   // A save that is under way when the test ends would meet the removal of the workspace.
   await expect(saveMark(page.locator("form", { has: line }))).toBeAttached();

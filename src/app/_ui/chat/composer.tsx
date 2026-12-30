@@ -215,7 +215,7 @@ export function Composer({
         look="primary"
         icon="send"
         label="Senden"
-        title={undefined}
+        data-tip={undefined}
         disabled={!written.text.trim() && files.length === 0}
       />
     </form>

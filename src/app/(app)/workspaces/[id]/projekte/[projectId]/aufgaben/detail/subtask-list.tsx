@@ -12,6 +12,7 @@ import {
 } from "@/app/_ui/add-part";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
+import { useFieldError } from "@/app/_ui/field-error";
 import { Notice } from "@/app/_ui/form";
 import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import type { DependentTask } from "@/lib/tasks";
@@ -82,6 +83,8 @@ export function SubtaskList({
   const add = useSend<AddSubtaskAnswer>(addSubtaskAction, lostAdd);
   const move = useSend<ParentAnswer>(changeParentAction, lostParent);
   const search = useSend<SearchAnswer>(searchTasksAction, lostSearch);
+  const titleField = useFieldError(undefined, "basis-full");
+  const wantedField = useFieldError(undefined, "basis-full");
   const [typed, setTyped] = useState<string | null>(null);
   const [seen, setSeen] = useState(add.answer);
   if (add.answer !== seen) {
@@ -210,6 +213,8 @@ export function SubtaskList({
                   !title &&
                   !event.currentTarget.contains(event.relatedTarget)
                 ) {
+                  // Also what was said about it.
+                  event.currentTarget.reset();
                   closeAdding();
                 }
               }}
@@ -224,6 +229,7 @@ export function SubtaskList({
                   autoComplete="off"
                   readOnly={add.busy}
                   className={controlClass}
+                  {...titleField.control}
                   value={title}
                   onChange={({ target: { value } }) => setTyped(value)}
                   onKeyDown={(event) => {
@@ -237,6 +243,7 @@ export function SubtaskList({
                   Anlegen
                 </Button>
               </span>
+              {titleField.error}
             </form>
             <div aria-live="polite">
               {add.answer?.status === "refused" && (
@@ -275,6 +282,7 @@ export function SubtaskList({
                 name="query"
                 required
                 className={controlClass}
+                {...wantedField.control}
                 value={query}
                 onChange={({ target: { value } }) => {
                   setWanted(value);
@@ -285,6 +293,7 @@ export function SubtaskList({
             <Button type="submit" disabled={search.busy}>
               Suchen
             </Button>
+            {wantedField.error}
           </form>
           {search.answer?.status === "refused" && (
             <Notice tone="error">{search.answer.message}</Notice>

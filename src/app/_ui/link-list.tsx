@@ -122,7 +122,7 @@ export function LinkList({
     onKeyDown: onPanelKeyDown,
   } = useAddPanel("link", inScope && addKinds.length > 0);
   const [isAsked, setAsked] = useState(false);
-  const needed = useFieldError();
+  const needed = useFieldError(undefined, "basis-full");
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!quiet) return;
@@ -208,30 +208,28 @@ export function LinkList({
         className="flex flex-wrap items-end gap-2"
       >
         <Hidden fields={{ ...fields, kinds: addKinds.join(",") }} />
-        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-          <label className="flex min-w-0 flex-col gap-1">
-            <span>
-              {addKinds.map((kind) => KIND_NAMES[kind]).join(" oder ")} über den
-              Titel suchen
-            </span>
-            <input
-              type="search"
-              name="query"
-              required
-              className={controlClass}
-              {...needed.control}
-              value={query}
-              onChange={({ target: { value } }) => {
-                setTyped(value);
-                change.reset();
-              }}
-            />
-          </label>
-          {needed.error}
-        </div>
+        <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+          <span>
+            {addKinds.map((kind) => KIND_NAMES[kind]).join(" oder ")} über den
+            Titel suchen
+          </span>
+          <input
+            type="search"
+            name="query"
+            required
+            className={controlClass}
+            {...needed.control}
+            value={query}
+            onChange={({ target: { value } }) => {
+              setTyped(value);
+              change.reset();
+            }}
+          />
+        </label>
         <Button type="submit" disabled={search.busy}>
           Suchen
         </Button>
+        {needed.error}
       </form>
       {search.answer?.status === "refused" && (
         <Notice tone="error">{search.answer.message}</Notice>

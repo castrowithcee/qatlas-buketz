@@ -218,7 +218,7 @@ describe("the page tree", () => {
     expect(links(way)).toEqual([teamspacePath, inTeamspace(pages.top)]);
     expect(shown).toMatch(new RegExp(`<h1[^>]*>Darunter ${run}</h1>`));
     expect(shown).toContain('data-property="Etiketten"');
-    expect(shown).toContain('title="Etiketten ändern"');
+    expect(shown).toContain('data-tip="Etiketten ändern"');
     const read = main(await html(inTeamspace(pages.below), "reader"));
     expect(read).toContain("Seiten mit „Plan“ suchen");
     expect(read).not.toContain("Etiketten ändern");

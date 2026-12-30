@@ -79,7 +79,8 @@ const shown = (custom: Partial<FieldsOfPage>, more = {}): ReactNode => (
 const add = () => screen.getByRole("button", { name: "Eigenschaft" });
 const line = (name: string) =>
   document.querySelector<HTMLElement>(`[data-property="${name}"]`);
-const value = (name: string) => screen.queryByTitle(`${name} ändern`);
+const value = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-tip="${name} ändern"]`);
 const settle = () => act(async () => {});
 const askForField = async () => {
   await act(async () =>

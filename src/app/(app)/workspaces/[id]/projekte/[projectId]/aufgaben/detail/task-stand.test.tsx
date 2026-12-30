@@ -257,7 +257,7 @@ describe("TaskStand", () => {
     expect(notices()).toEqual([]);
     rerender(allowed(true, true));
     write("Halb fertig");
-    fireEvent.click(screen.getByTitle("Titel ändern"));
+    fireEvent.click(document.querySelector('[data-tip="Titel ändern"]')!);
     fireEvent.change(screen.getByLabelText("Titel"), {
       target: { value: "Neu" },
     });

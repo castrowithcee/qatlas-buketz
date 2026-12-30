@@ -41,7 +41,8 @@ export function TitleEditor({
           <button
             type="button"
             ref={trigger}
-            title="Titel ändern"
+            data-tip="Titel ändern"
+            aria-description="Titel ändern"
             onClick={open}
             className={`hover:bg-raise rounded-control min-h-target -ml-2 w-[calc(100%+0.5rem)] cursor-text px-2 text-left wrap-anywhere ${itemTitleLine}`}
           >

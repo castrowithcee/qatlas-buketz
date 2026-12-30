@@ -67,7 +67,8 @@ export function PropertyLine({
           {input || (
             <button
               type="button"
-              title={`${name} ändern`}
+              data-tip={`${name} ändern`}
+              aria-description={`${name} ändern`}
               className="hover:bg-hover aria-expanded:bg-hover rounded-control min-h-target -ml-1.5 flex min-w-0 flex-wrap items-center gap-1 px-1.5 py-1 text-left max-md:min-h-[44px]"
               {...button}
             >
