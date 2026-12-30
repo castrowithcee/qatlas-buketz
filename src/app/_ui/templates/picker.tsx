@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type { TemplateCursor } from "@/lib/templates";
 import { isPlaceTemplate, type TemplateKind } from "@/lib/templates/rules";
@@ -19,6 +19,7 @@ import {
   type TemplateCard,
   type TemplatePreview,
 } from "./actions";
+import { BaseContents } from "./base-contents";
 import { TEMPLATE_WORDS } from "./words";
 
 const SEARCH_DELAY_MS = 200;
@@ -152,6 +153,7 @@ export function TemplatePicker({
   title = TEMPLATE_WORDS[kind].make,
   confirm = "Anlegen",
   places,
+  options,
   onUse,
   onClose,
 }: {
@@ -161,6 +163,8 @@ export function TemplatePicker({
   confirm?: string;
   /** To choose where the new one goes. */
   places?: Places;
+  /** More to choose about the new one, beside its preview. */
+  options?: ReactNode;
   onUse: (
     templateId: string,
     placeId: string,
@@ -332,6 +336,7 @@ export function TemplatePicker({
               }}
             />
           )}
+          {options}
           {!preview ? (
             !error && <p role="status">Wird geladen…</p>
           ) : (
@@ -339,7 +344,9 @@ export function TemplatePicker({
               aria-label="Vorschau"
               className="border-line rounded-box flex flex-col gap-3 border p-3"
             >
-              {isPlaceTemplate(kind) ? (
+              {preview.base ? (
+                <BaseContents base={preview.base} />
+              ) : isPlaceTemplate(kind) ? (
                 <PlaceContents
                   templateId={chosen.id}
                   preview={preview}
