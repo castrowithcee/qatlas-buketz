@@ -35,6 +35,7 @@ for (const width of [375, 1280]) {
       "/konto",
       "/konto/sicherheit",
       "/konto/darstellung",
+      "/konto/kalender",
       "/konto/zwei-faktor",
     ]) {
       await page.goto(path);
@@ -312,4 +313,30 @@ test("chooses colours and how items open under Darstellung", async ({
 
   await page.getByText("Dunkel", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("creates, renews and switches off the address of the calendar", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await page.goto("/konto/kalender");
+  const create = button(page, "Adresse erstellen");
+  await hydrated(create);
+  await create.click();
+  const address = page.getByTestId("calendar-address");
+  await expect(address).toContainText("/kalender/");
+  const first = (await address.textContent())!;
+  expect((await page.request.get(first)).status()).toBe(200);
+
+  await button(page, "Erneuern").click();
+  const asked = page.getByRole("dialog", { name: "Adresse erneuern?" });
+  await asked.getByRole("button", { name: "Erneuern", exact: true }).click();
+  await expect(address).not.toHaveText(first);
+  expect((await page.request.get(first)).status()).toBe(404);
+
+  await button(page, "Ausschalten").click();
+  const off = page.getByRole("dialog", { name: "Adresse ausschalten?" });
+  await off.getByRole("button", { name: "Ausschalten", exact: true }).click();
+  await expect(create).toBeVisible();
 });

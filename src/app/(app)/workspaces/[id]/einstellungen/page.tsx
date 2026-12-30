@@ -5,6 +5,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getChatRetention } from "@/lib/chat";
+import { getCalendarTitles } from "@/lib/workspaces/calendar-titles";
 import { getWorkspaceHistory } from "@/lib/workspaces/history-days";
 import { getWorkspaceName } from "@/lib/workspaces/rename";
 import { getWorkspaceTrash } from "@/lib/workspaces/trash";
@@ -19,6 +20,7 @@ import {
   changeWorkspaceTrashAction,
   renameWorkspaceAction,
 } from "./actions";
+import { CalendarTitlesSetting } from "./calendar-titles";
 import { ChatRetentionSetting } from "./chat-retention";
 import { DeleteWorkspaceSetting } from "./delete-workspace";
 import { RenameForm } from "./rename-form";
@@ -45,6 +47,7 @@ export default async function WorkspaceSettingsPage({
   const identity = await getWorkspaceName(actor, id);
   const { days, effectiveDays, maxDays, version } = trash;
   const history = await getWorkspaceHistory(actor, id);
+  const calendar = await getCalendarTitles(actor, id);
   const messages =
     identity.status === "ok" ? await getChatRetention(actor, id) : null;
   const max = maxDays === "unlimited" ? MAX_TRASH_DAYS : maxDays;
@@ -131,6 +134,18 @@ export default async function WorkspaceSettingsPage({
           )}
         </SettingsList>
       </section>
+      {calendar.status === "ok" && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Kalender</h2>
+          <SettingsList label="Kalender">
+            <CalendarTitlesSetting
+              workspaceId={id}
+              shown={calendar.shown}
+              version={calendar.version}
+            />
+          </SettingsList>
+        </section>
+      )}
       {identity.status === "ok" && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">Workspace löschen</h2>

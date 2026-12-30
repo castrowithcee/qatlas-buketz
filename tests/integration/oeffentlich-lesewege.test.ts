@@ -925,6 +925,8 @@ const ANSWERED: Record<string, number[]> = {
   "/app-oeffentlich/[adresse]/[pageId]": [404],
   // What the pages of a public app load, see apps-oeffentlich-wege.test.ts.
   "/app-daten/[appId]/[...teile]": [200, 404],
+  // Without the address of a subscription there is no calendar, see kalender-abo.test.ts.
+  "/kalender/[file]": [404],
 };
 /** What the session of a guest opens beyond that. */
 const FOR_GUESTS: Record<string, number[]> = {
@@ -1002,6 +1004,8 @@ describe("without an account", () => {
         return route.startsWith("/a/")
           ? [shownApp.list, shownApp.hidden, page.shared]
           : [page.shared];
+      case "file":
+        return [`${"u".repeat(43)}.ics`];
       case "fileId":
         return [file.plan];
       case "channelId":

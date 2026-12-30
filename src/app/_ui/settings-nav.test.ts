@@ -212,6 +212,7 @@ describe("settingsFrame", () => {
       "Profil",
       "Sicherheit",
       "Agents und Tokens",
+      "Kalender",
       "Darstellung",
     ]);
     // The setup of the second factor keeps its address and belongs to the security area.

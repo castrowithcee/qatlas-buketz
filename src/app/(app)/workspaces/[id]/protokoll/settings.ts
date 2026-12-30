@@ -189,6 +189,7 @@ const WORDS: Record<string, [string, Format]> = {
   publicShares: ["Öffentliche Freigaben", onOff],
   publicApps: ["Öffentliche Apps", onOff],
   boardGuests: ["Gäste auf Boards", onOff],
+  calendarTitles: ["Titel im Kalender-Abo", onOff],
   blockedAssistants: [
     "Abgeschaltete Assistenten",
     listOf(

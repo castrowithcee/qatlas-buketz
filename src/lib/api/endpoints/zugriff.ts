@@ -182,6 +182,21 @@ export const workspaceChangeSchema = z.strictObject({
   version: versionField,
 });
 
+const calendarShown = z.boolean().meta({
+  description:
+    "Whether calendar subscriptions show the titles and projects of the tasks of the workspace. Otherwise each entry only says that a task is due, with its link.",
+});
+export const calendarTitlesSchema = z.object({
+  shown: calendarShown,
+  version: z
+    .int()
+    .meta({ description: "Of all settings of the workspace together." }),
+});
+export const calendarTitlesChangeSchema = z.strictObject({
+  shown: calendarShown,
+  version: versionField,
+});
+
 export const renamedWorkspaceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -944,6 +959,26 @@ export const zugriffEndpoints: Endpoint[] = [
     params: workspaceParamsSchema,
     body: workspaceChangeSchema,
     responses: { 200: renamedWorkspaceSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/calendar-titles",
+    summary: "Whether calendar subscriptions of a workspace show titles",
+    description:
+      "Needs the permission to change the settings of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed.",
+    params: workspaceParamsSchema,
+    responses: { 200: calendarTitlesSchema },
+  },
+  {
+    method: "PATCH",
+    path: "/api/v1/workspaces/{workspaceId}/calendar-titles",
+    summary: "Change whether calendar subscriptions show titles",
+    description:
+      "Needs the permission to change the settings of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed. It counts from the next time a calendar fetches its subscription. The change is in the audit log.",
+    params: workspaceParamsSchema,
+    body: calendarTitlesChangeSchema,
+    responses: { 200: calendarTitlesSchema },
     versioned: true,
   },
   {
