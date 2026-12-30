@@ -1,9 +1,10 @@
 import { FieldDescription } from "@/app/_ui/field-description";
 import { propertyName, propertyRow } from "@/app/_ui/property";
 import { timeZones } from "../time-zones";
-import { deadlineText, displayValue, labelOf } from "../values";
+import { deadlineText, displayValue, isEmpty, labelOf } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
+import { fieldTargets } from "./field-targets";
 import { ValueList } from "./value-list";
 import { ValueText } from "./value-text";
 
@@ -21,13 +22,21 @@ const ORDER = [
 const rank = (name: string) => ORDER.indexOf(name) + 1 || Infinity;
 
 /** The values of a task besides its title and description; archived fields are only read. */
-export function DetailsSection(context: TaskContext) {
+export async function DetailsSection(context: TaskContext) {
   const { canEdit, controls, values, statuses } = context;
   const own = controls
     .filter(({ name }) => name !== "title" && name !== "description")
     .sort((a, b) => rank(a.name) - rank(b.name) || 0);
   const editable = own.filter(({ archived }) => canEdit && !archived);
-  const listed = own.filter((control) => !editable.includes(control));
+  // An empty field of one's own only shows while the task needs it or a manager wants it to.
+  const listed = own.filter(
+    (control) =>
+      !editable.includes(control) &&
+      (!control.field ||
+        control.missing ||
+        control.alwaysShown ||
+        !isEmpty(control, values)),
+  );
   if (own.length === 0) return null;
   const { task } = context;
   const deadline = own.find(({ name }) => name === "deadline");
@@ -50,6 +59,7 @@ export function DetailsSection(context: TaskContext) {
           statuses={statuses}
           timeZones={timeZones()}
           late={late}
+          adding={await fieldTargets(context)}
         />
       )}
       {listed.length > 0 && (

@@ -275,6 +275,9 @@ export function ProjectFieldScreen({
               version={open.bindingVersion}
               name={open.name}
               required={open.required}
+              alwaysShown={
+                open.target === "task" ? open.alwaysShown : undefined
+              }
               defaultValue={open.defaultValue}
               type={open.type}
               options={open.options}

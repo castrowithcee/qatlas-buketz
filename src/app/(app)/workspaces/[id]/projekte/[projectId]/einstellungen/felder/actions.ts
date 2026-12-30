@@ -167,7 +167,7 @@ export type ValueFormState = {
   /** Counts the answers, so that the inputs are filled anew after each. */
   attempt: number;
   /** What was changed and not accepted. */
-  entered?: { value?: string[]; required?: boolean };
+  entered?: { value?: string[]; required?: boolean; alwaysShown?: boolean };
 } | null;
 
 const valueAnswer = (
@@ -186,7 +186,7 @@ const valueAnswer = (
 const comparable = (value: unknown) =>
   JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
 
-/** Saves required and default value of a field. */
+/** Saves required, shown while empty and default value of a field. */
 export async function changeBindingAction(
   previous: ValueFormState,
   form: FormData,
@@ -194,6 +194,10 @@ export async function changeBindingAction(
   const type = choice(form, "type", FIELD_TYPES);
   const sent = texts(form, "value");
   const required = form.has("required");
+  // Only a field of the tasks has that choice.
+  const alwaysShown = form.has("baseAlwaysShown")
+    ? form.has("alwaysShown")
+    : undefined;
   const value = readFieldValue(type, sent);
   // An untouched default is not sent: its option may be inactive by now, and it may stay.
   const untouched =
@@ -206,6 +210,7 @@ export async function changeBindingAction(
     {
       version: Number(field(form, "version")),
       required,
+      alwaysShown,
       defaultValue: untouched ? undefined : value,
     },
   );
@@ -224,6 +229,10 @@ export async function changeBindingAction(
       value: untouched ? undefined : sent,
       required:
         String(required) === field(form, "baseRequired") ? undefined : required,
+      alwaysShown:
+        String(alwaysShown) === field(form, "baseAlwaysShown")
+          ? undefined
+          : alwaysShown,
     },
   );
 }

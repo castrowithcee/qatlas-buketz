@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
-import { listOf } from "./choose-option";
-import { expect, hydrated, reload, test } from "./fixtures";
+import { listOf, typeOption } from "./choose-option";
+import { expect, hydrated, reload, sql, test } from "./fixtures";
 import { saveMark } from "./save-mark";
 
 /** Opens a task of the list as a sheet and returns it. */
@@ -350,3 +350,54 @@ test("adds a subtask and a file through the one button, by keyboard", async ({
     sheet.getByRole("button", { name: "Datei hochladen" }),
   ).toBeFocused();
 });
+
+for (const width of [375, 1280]) {
+  test(`picks and creates an own field and fills both by keyboard at ${width} pixels`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const title = `Felder ${member.workspace.name}`;
+    member.addTask(title);
+    member.addField("Notiz");
+    sql(
+      `UPDATE app.project_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager') WHERE project_id = '${member.project.id}' AND user_id = '${member.userId}';`,
+    );
+    await member.signIn();
+    const sheet = await openSheet(page, member.project.path, title);
+    const add = sheet.getByRole("button", { name: "Feld", exact: true });
+    const option = (name: string) =>
+      sheet.getByRole("option", { name, exact: true });
+    const focused = page.locator(":focus");
+    await hydrated(add);
+
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await expect(option("Notiz")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(focused).toHaveAccessibleName("Notiz");
+    await page.keyboard.type("Keller");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(saved(sheet)).toBeAttached();
+
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await expect(option("Neues Feld")).toBeFocused();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Neues Feld" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Aufwand");
+    await typeOption(dialog.getByRole("combobox", { name: "Art" }), "Zahl");
+    await dialog.getByRole("button", { name: "Anlegen" }).press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(focused).toHaveAccessibleName("Aufwand");
+    await page.keyboard.type("5");
+    await page.keyboard.press("Enter");
+    await expect(sheet.getByTitle("Aufwand ändern")).toContainText("5");
+    await expect(saved(sheet).first()).toBeAttached();
+
+    await reload(page);
+    const main = page.getByRole("main");
+    await expect(main.getByTitle("Notiz ändern")).toContainText("Keller");
+    await expect(main.getByTitle("Aufwand ändern")).toContainText("5");
+  });
+}
