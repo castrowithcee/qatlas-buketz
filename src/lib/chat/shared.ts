@@ -89,8 +89,9 @@ export type ChatChannel = {
 
 // From the numbers of the head, so that only what does not count is looked at, not every message. Up to
 // expired_through the numbers say nothing any more, but few messages are left there.
+// Without a position, as for a token, there is no number: GREATEST passes over null.
 const READ_THROUGH = "GREATEST(o.read_position, h.expired_through)";
-export const UNREAD_MESSAGES = `CASE WHEN o.user_id IS NOT NULL THEN
+export const UNREAD_MESSAGES = `CASE WHEN o.read_position IS NOT NULL THEN
          (h.last_position - ${READ_THROUGH}
            - (SELECT count(*) FROM chat_message x
                WHERE x.channel_id = c.id AND x.position > ${READ_THROUGH} AND x.deleted_at IS NOT NULL)

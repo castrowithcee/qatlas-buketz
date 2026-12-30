@@ -598,6 +598,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
 INSERT INTO app.agent (id, user_id, name) VALUES ('${agent}', '${ids.u}', 'Bote ${run}');
 INSERT INTO app.api_token (user_id, agent_id, name, token_hash, prefix, chat_level)
   VALUES ('${ids.u}', '${agent}', 'Bote ${run}', '${inChat.hash}', '${inChat.displayPrefix}', 'read');
+INSERT INTO app.chat_mentioned_agent (message_id, agent_id, channel_id) VALUES ('${message}', '${agent}', '${channel}');
 INSERT INTO app.chat_inbox (agent_id, workspace_id, last_seq) VALUES ('${agent}', '${data[0]!.id}', 1);
 INSERT INTO app.chat_inbox_entry (message_id, agent_id, workspace_id, channel_id, seq)
   VALUES ('${message}', '${agent}', '${data[0]!.id}', '${channel}', 1);`,

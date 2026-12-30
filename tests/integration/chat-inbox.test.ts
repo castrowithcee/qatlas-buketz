@@ -188,7 +188,7 @@ describe("the inbox of an agent", () => {
 
     const order = await written(me, talk, "Prüf bitte die Texte");
     await written(me, channel, "Geht nur Menschen an");
-    const long = `${mention(agent)} ${"ä".repeat(2000)}`;
+    const long = `${mention(agent)} ${"ä, ".repeat(666)}Ende`;
     const asked = await written(me, channel, long);
     // Neither what it wrote itself, nor what another agent did without a mention, nor a reaction.
     await replied(agent.actor, channel, asked, "Ja?");
