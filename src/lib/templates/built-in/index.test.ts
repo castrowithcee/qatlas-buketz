@@ -27,7 +27,7 @@ import {
   PRESENTATIONS,
   viewOptionsSchema,
 } from "@/lib/views/rules";
-import type { Part, PlacePart } from "../parts";
+import { entriesOf, parentKindOf, type Part, type PlacePart } from "../parts";
 import { targetsOf } from "../relink";
 import {
   isPlaceTemplate,
@@ -71,8 +71,39 @@ function checkContent(part: Part) {
         ...{ labels: [], type: null, fields: [], files: [], symbol: null },
       });
       return;
-    default:
+    case "project":
+    case "teamspace":
       return checkPlace(part);
+    // For all others see bases.test.ts.
+  }
+}
+
+/** What the content of a part of a base gives an id of the template. */
+function idsMadeBy(part: Part): string[] {
+  switch (part.kind) {
+    case "base": {
+      const { tables, rules } = part.base;
+      return [
+        ...tables.flatMap(({ id, fields, views }) => [
+          id,
+          ...fields.flatMap((field) => [
+            field.id,
+            ...(field.options ?? []).map((option) => option.id),
+          ]),
+          ...views.map((view) => view.id),
+        ]),
+        ...rules.map(({ id }) => id),
+      ];
+    }
+    case "base_entries":
+      return entriesOf(part).map(({ id }) => id);
+    case "base_app":
+      return part.app.pages.flatMap(({ id, blocks }) => [
+        id,
+        ...blocks.map((block) => block.id),
+      ]);
+    default:
+      return [];
   }
 }
 
@@ -137,7 +168,9 @@ describe("the built-in templates", () => {
       for (const part of parts) {
         // Each behind the one above it.
         if (part.parentId !== null) {
-          expect(seen.get(part.parentId), part.title).toBe(part.kind);
+          expect(seen.get(part.parentId), part.title).toBe(
+            parentKindOf(part.kind),
+          );
         }
         // Each behind those that it waits for, so that no two wait for each other.
         if (part.kind === "task") {
@@ -171,7 +204,10 @@ describe("the built-in templates", () => {
       }
 
       const inner = new Set(seen.keys());
-      const place = places[0] as PlacePart | undefined;
+      const place = parts.find(
+        (part): part is PlacePart =>
+          part.kind === "project" || part.kind === "teamspace",
+      );
       const sections = place?.place.project?.sections.map(({ id }) => id) ?? [];
       const folders = place?.place.folders.map(({ id }) => id) ?? [];
       for (const part of parts) {
@@ -186,12 +222,11 @@ describe("the built-in templates", () => {
         }
       }
       // No id of anything else, also not in an address, and nobody is mentioned.
-      const known = new Set([...inner, ...sections, ...folders]);
+      const made = [...sections, ...folders, ...parts.flatMap(idsMadeBy)];
+      const known = new Set([...inner, ...made]);
+      expect(known.size).toBe(inner.size + made.length);
       expect([...idsIn(parts)].filter((id) => !known.has(id))).toEqual([]);
       expect(JSON.stringify(parts)).not.toMatch(/"mention"|:mention\[/);
-      expect(new Set([...sections, ...folders, ...inner]).size).toBe(
-        sections.length + folders.length + inner.size,
-      );
     },
   );
 });

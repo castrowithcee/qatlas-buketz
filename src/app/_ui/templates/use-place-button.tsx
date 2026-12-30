@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { projectPath, teamspacePath } from "@/lib/auth/routes";
+import { basePath, projectPath, teamspacePath } from "@/lib/auth/routes";
 import type { PlaceTemplateKind } from "@/lib/templates/rules";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
@@ -12,6 +12,12 @@ import { createPlaceAction, templateUseAction } from "./actions";
 import { newPlaces } from "./new-places";
 import { TemplatePicker, type TemplateRun } from "./picker";
 import { omittedText, TEMPLATE_WORDS } from "./words";
+
+const PATHS = {
+  project: projectPath,
+  teamspace: teamspacePath,
+  base: basePath,
+};
 
 const lost = () => ({ status: "refused" as const, message: NO_ANSWER });
 
@@ -54,8 +60,7 @@ export function PlaceTemplates({
     if (answer.status !== "created") return null;
     newPlaces.set(answer.id, omittedText(answer.omitted));
     setOpen(false);
-    const path = kind === "project" ? projectPath : teamspacePath;
-    router.push(path(workspaceId, answer.id));
+    router.push(PATHS[kind](workspaceId, answer.id));
     return null;
   }
 

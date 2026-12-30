@@ -16,6 +16,7 @@ import { boardsHandlers } from "./boards";
 import { chatHandlers } from "./chat";
 import { automatisierungHandlers } from "./automatisierung";
 import { zusammenarbeitHandlers } from "./zusammenarbeit";
+import { kalenderHandlers } from "./kalender";
 
 /** Every area is registered already: a new job type only changes the file of its area. */
 export const handlers = collectHandlers([
@@ -36,4 +37,5 @@ export const handlers = collectHandlers([
   automatisierungHandlers,
   zusammenarbeitHandlers,
   basesHandlers,
+  kalenderHandlers,
 ]);

@@ -213,11 +213,20 @@ export async function fetchResource(
     wants?: (contentType: string) => boolean;
     /** False sends no Accept-Encoding. */
     compressed?: boolean;
+    /** Only https, also after every redirect. */
+    secure?: boolean;
   },
   network: Network,
 ): Promise<Resource> {
   const { signal } = options;
-  let target = parseTarget(address, network.exceptions);
+  const targetOf = (input: string, base?: URL) => {
+    const parsed = parseTarget(input, network.exceptions, base);
+    if (options.secure && parsed.url.protocol !== "https:" && !parsed.exempt) {
+      throw new FetchError("tls-failed", parsed.host);
+    }
+    return parsed;
+  };
+  let target = targetOf(address);
   for (let redirects = 0; ; redirects++) {
     const headerSignal = AbortSignal.any([
       signal,
@@ -241,7 +250,7 @@ export async function fetchResource(
         if (redirects >= network.maxRedirects) {
           throw new FetchError("too-many-redirects", target.host);
         }
-        target = parseTarget(location, network.exceptions, target.url);
+        target = targetOf(location, target.url);
         continue;
       }
       if (status !== 200) throw new FetchError("http-error", target.host);

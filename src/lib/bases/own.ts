@@ -34,13 +34,14 @@ export async function createOwnBase(
   actor: Actor,
   workspaceId: string,
   input: { name: string; description?: string },
+  /** As for createBase. */
+  id: string = randomUUID(),
 ): Promise<CreateOwnBaseResult> {
   const name = normalizeBaseName(input.name);
   if (name === null) return { status: "invalid_name" };
   const description = normalizeBaseDescription(input.description ?? "");
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(workspaceId)) return { status: "not_found" };
-  const id = randomUUID();
   return withActingAccount<CreateOwnBaseResult>(actor, async (client) => {
     if (!(await isMember(client, workspaceId))) return { status: "not_found" };
     const { rows } = await client.query<{ done: boolean }>(

@@ -1,4 +1,8 @@
 import { PASSWORD_MAIL_JOB } from "@/lib/accounts/password-mail";
+import {
+  CALENDAR_MONTHS_JOB,
+  CALENDAR_SYNC_JOB,
+} from "@/lib/calendars/other-jobs";
 import { query } from "@/lib/db";
 import { WORKER_MAX_AGE_SECONDS } from "@/lib/health";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
@@ -10,7 +14,13 @@ import type { Facts } from "./judge";
 
 const MAIL_JOBS = [INSPECTION_MAIL_JOB, PASSWORD_MAIL_JOB, DOMAIN_MAIL_JOB];
 /** Jobs that fail when another service is away, which has a state of its own. */
-const OTHER_JOBS = [...MAIL_JOBS, PUSH_JOB, FETCH_JOB];
+const OTHER_JOBS = [
+  ...MAIL_JOBS,
+  PUSH_JOB,
+  FETCH_JOB,
+  CALENDAR_SYNC_JOB,
+  CALENDAR_MONTHS_JOB,
+];
 /** Four rounds of the worker. */
 const REPORT_MAX_AGE_SECONDS = 60;
 

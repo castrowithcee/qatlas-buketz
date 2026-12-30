@@ -1,5 +1,7 @@
 /** Client of the reader service (src/reader). The service handles hostile files, so its answer is not trusted. */
+import { z } from "zod";
 import { pingService } from "@/lib/health/ping";
+import { readCalendarSchema, type ReadCalendar } from "./calendar";
 import {
   cleanText,
   DEFAULT_READER_URL,
@@ -139,3 +141,19 @@ export function readArchiveEntries(
     return { status: "contents", contents };
   });
 }
+
+const calendarOutcomeSchema = z.union([readCalendarSchema, unreadableSchema]);
+
+/** The dates of a calendar in these months (YYYY-MM), at most MAX_MONTHS_PER_REQUEST. */
+export const readCalendar = (
+  content: Content,
+  months: readonly string[],
+  options: Options = {},
+): Promise<ReadCalendar | Extract<TextOutcome, { status: "unreadable" }>> =>
+  ask(
+    `/calendar?months=${months.join(",")}`,
+    content,
+    MAX_LIST_BYTES,
+    { timeoutMs: 30_000, ...options },
+    (answer) => calendarOutcomeSchema.parse(parseJson(answer)),
+  );

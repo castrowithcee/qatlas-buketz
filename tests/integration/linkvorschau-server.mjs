@@ -1,6 +1,9 @@
 // The foreign web server of the link preview tests, started by compose.ci.yaml. GET /_log lists the
-// requests it got with their headers, GET /_reset empties that list.
+// requests it got with their headers, GET /_reset empties that list. POST /_put?path=/<path> makes the body
+// what it answers there from then on, whatever it is, and with ?status=<status> its status. Https on port 443.
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -35,6 +38,8 @@ const routes = {
   "/redirect-private": () => redirect("http://127.0.0.1/"),
   // A name the fetcher can resolve, on the network it shares with the worker.
   "/redirect-internal": () => redirect("http://worker/"),
+  "/redirect-private-tls": () => redirect("https://127.0.0.1/"),
+  "/redirect-internal-tls": () => redirect("https://worker/"),
   "/set-cookie": () => redirect("/page", { "Set-Cookie": "session=1; Path=/" }),
   "/svg-page": () => html(page("/image.svg")),
   "/image.svg": () => [200, { "Content-Type": "image/svg+xml" }, SVG],
@@ -52,9 +57,21 @@ const routes = {
 };
 
 let requests = [];
+const put = new Map();
 
-createServer((request, response) => {
-  const path = new URL(request.url, "http://site").pathname;
+async function answer(request, response) {
+  const url = new URL(request.url, "http://site");
+  const path = url.pathname;
+  if (path === "/_put") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    put.set(url.searchParams.get("path"), [
+      Number(url.searchParams.get("status") ?? 200),
+      Buffer.concat(chunks),
+    ]);
+    response.end();
+    return;
+  }
   if (path === "/_log" || path === "/_reset") {
     response.writeHead(200, { "Content-Type": "application/json" });
     response.end(JSON.stringify(requests));
@@ -80,7 +97,19 @@ createServer((request, response) => {
     return;
   }
 
+  if (put.has(path)) {
+    const [status, body] = put.get(path);
+    response.writeHead(status, { "Content-Type": "text/calendar" });
+    response.end(body);
+    return;
+  }
   const [status, headers, body] = routes[path]?.() ?? [404, {}];
   response.writeHead(status, headers);
   response.end(body);
-}).listen(80);
+}
+
+createServer(answer).listen(80);
+createTlsServer(
+  { key: readFileSync("/tls/key.pem"), cert: readFileSync("/tls/cert.pem") },
+  answer,
+).listen(443);

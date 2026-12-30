@@ -96,12 +96,14 @@ export async function makeEntries(
           expectStatus("created", await createPlace(actor, places.get(id)!));
           continue;
         }
-        const { kind, place } = places.get(into)!;
+        const target = places.get(into)!;
+        // See sets.test.ts.
+        if (target.kind === "base") throw new Error("A base takes no contents");
         // Not in front of the transaction like the places: it goes into one that is only there now.
         const prepared = expectStatus(
           "prepared",
           await prepareFromTemplate(actor, templateId(id), {
-            place: { kind, id: place.id },
+            place: { kind: target.kind, id: target.place.id },
             parentId: null,
           }),
         );

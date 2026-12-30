@@ -9,6 +9,7 @@ import {
   type TokenLevels,
   type TokenRightsHeld,
 } from "@/lib/tokens/levels";
+import { enteredChat } from "../(app)/konto/tokens/form-values";
 import { REFUSALS } from "./words";
 
 /** `url`: where the browser has to go now, at the assistant. */
@@ -28,6 +29,7 @@ export async function approveAction(
     levels: Object.fromEntries(
       TOKEN_AREAS.map((area) => [area, String(form.get(`level.${area}`))]),
     ) as TokenLevels,
+    chat: enteredChat(form),
     rights: Object.fromEntries(
       COMMON_RIGHTS.map((right) => [right, form.has(`right.${right}`)]),
     ) as Omit<TokenRightsHeld, "automate">,

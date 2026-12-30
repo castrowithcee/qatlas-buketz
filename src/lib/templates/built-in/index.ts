@@ -1,16 +1,22 @@
 import type { TemplateKind } from "../rules";
 import { readParts, type Part, type PartRow } from "../parts";
+import brainstorm from "./brainstorm.json";
 import campaign from "./campaign.json";
 import clientProject from "./client-project.json";
 import companyHandbook from "./company-handbook.json";
+import contacts from "./contacts.json";
 import decision from "./decision.json";
 import engineering from "./engineering.json";
+import flowchart from "./flowchart.json";
 import household from "./household.json";
+import householdBudget from "./household-budget.json";
 import howTo from "./how-to.json";
+import inventory from "./inventory.json";
 import meeting from "./meeting.json";
 import onboarding from "./onboarding.json";
 import people from "./people.json";
 import personalPlan from "./personal-plan.json";
+import retrospective from "./retrospective.json";
 import softwareProject from "./software-project.json";
 
 /**
@@ -49,6 +55,12 @@ const FILES = [
   people,
   engineering,
   household,
+  contacts,
+  inventory,
+  householdBudget,
+  brainstorm,
+  flowchart,
+  retrospective,
 ] as unknown as File[];
 
 export const BUILT_INS: BuiltIn[] = FILES.map(({ format, parts, ...about }) => {
@@ -64,8 +76,23 @@ export const BUILT_INS: BuiltIn[] = FILES.map(({ format, parts, ...about }) => {
   return { ...about, parts: read };
 });
 
-/** How many pages and boards and how many tasks it is made of. */
-export const countParts = ({ parts }: BuiltIn) => ({
-  parts: parts.filter(({ kind }) => kind === "page" || kind === "board").length,
-  tasks: parts.filter(({ kind }) => kind === "task").length,
-});
+/** How much of everything it is made of. */
+export function countParts({ parts }: BuiltIn) {
+  const ofKind = <K extends Part["kind"]>(kind: K) =>
+    parts.filter(
+      (part): part is Extract<Part, { kind: K }> => part.kind === kind,
+    );
+  const tables = ofKind("base").flatMap(({ base }) => base.tables);
+  return {
+    parts: ofKind("page").length + ofKind("board").length,
+    tasks: ofKind("task").length,
+    tables: tables.length,
+    /** Fields and views of its tables. */
+    fields: tables.reduce(
+      (sum, { fields, views }) => sum + fields.length + views.length,
+      0,
+    ),
+    apps: ofKind("base_app").length,
+    entries: ofKind("base_entries").reduce((sum, { count }) => sum + count, 0),
+  };
+}

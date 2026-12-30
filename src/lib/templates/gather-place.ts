@@ -28,7 +28,6 @@ import {
   TEMPLATE_MAX_BOARDS,
   TEMPLATE_MAX_TASKS,
   type Omitted,
-  type PlaceTemplateKind,
   type TemplatePart,
 } from "./rules";
 import { idsIn } from "./shared";
@@ -214,7 +213,7 @@ async function selectCatalogs(
 
 export async function gatherPlace(
   actor: Actor,
-  { kind, id }: { kind: PlaceTemplateKind; id: string },
+  { kind, id }: { kind: PlacePart["kind"]; id: string },
   leavesOut: readonly TemplatePart[],
 ): Promise<GatheredPlace | GatherRefusal> {
   const takes = (part: TemplatePart) => !leavesOut.includes(part);

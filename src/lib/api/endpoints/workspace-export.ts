@@ -6,7 +6,11 @@ import {
   type ExportedCatalog,
 } from "@/lib/export/workspace-format";
 import { COLORS, STATUS_CATEGORIES } from "@/lib/catalogs/rules";
-import { FIELD_TYPES } from "@/lib/fields/value";
+import {
+  BASE_VIEW_PRESENTATIONS,
+  LOOKUP_AGGREGATIONS,
+} from "@/lib/bases/rules";
+import { BASE_FIELD_TYPES, FIELD_TYPES } from "@/lib/fields/value";
 import { baseExportSchema } from "@/lib/import/bases/format";
 import { HIDDEN_TARGET } from "@/lib/pages/format/types";
 import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
@@ -471,6 +475,105 @@ const exportedTemplatePlaceSchema = z.object({
     .nullable()
     .meta({ description: "null for a teamspace." }),
 });
+const exportedTemplateBaseSchema = z.object({
+  title: z.string(),
+  symbol: symbolField,
+  description: z.string(),
+  timeZone: z
+    .string()
+    .nullable()
+    .meta({ description: "null for the one that every new base has." }),
+  tables: z
+    .array(
+      z.object({
+        ...named,
+        description: z.string(),
+        fields: z.array(
+          z.object({
+            ...named,
+            description: z.string(),
+            type: z.enum(BASE_FIELD_TYPES),
+            required: z.boolean(),
+            defaultValue: valueField,
+            format: z
+              .object({
+                kind: z.enum(["plain", "percent", "currency"]),
+                currency: z.string().optional(),
+              })
+              .optional(),
+            options: z
+              .array(
+                z.object({
+                  ...named,
+                  color: z.enum(COLORS),
+                  active: z.boolean(),
+                }),
+              )
+              .optional(),
+            link: z
+              .object({
+                kind: z.enum(["entry", "task", "project", "page"]),
+                multiple: z.boolean(),
+                tableId: z.uuid().nullable().meta({
+                  description:
+                    "A table of the template, or of another base. null unless it links to entries.",
+                }),
+                otherId: z.uuid().nullable().meta({
+                  description:
+                    "The field of the other side in the template, null without one.",
+                }),
+              })
+              .optional(),
+            lookup: z
+              .object({
+                linkId: z.uuid(),
+                aggregation: z.enum(LOOKUP_AGGREGATIONS),
+                fieldId: z.uuid().nullable(),
+              })
+              .optional(),
+            formula: z.string().optional().meta({
+              description: "With {#id} in the place of each field.",
+            }),
+            label: z.string().optional().meta({ description: "Of a button." }),
+          }),
+        ),
+        views: z.array(
+          z.object({
+            ...named,
+            presentation: z.enum(BASE_VIEW_PRESENTATIONS),
+            options: z.record(z.string(), z.unknown()),
+          }),
+        ),
+      }),
+    )
+    .meta({
+      description:
+        "In their order. An id that is none of the template is one of the workspace.",
+    }),
+  diagram: z
+    .array(z.object({ node: z.string(), x: z.int(), y: z.int() }))
+    .meta({
+      description:
+        "Where the cards of the relations stand. node is the id of a table, or task, project or page.",
+    }),
+  rules: z.array(
+    z.object({
+      id: z.uuid().meta({ description: "Buttons of the apps name it." }),
+      trigger: z.record(z.string(), z.unknown()),
+      action: z.record(z.string(), z.unknown()),
+    }),
+  ),
+});
+const exportedTemplateAppSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  symbol: symbolField,
+  description: z.string(),
+  document: z.record(z.string(), z.unknown()).meta({
+    description:
+      "Its pages and blocks in the format of the apps, with the ids of base and entries.",
+  }),
+});
 const exportedTemplateTaskSchema = z.object({
   id: z.uuid(),
   parentId: z.uuid().nullable(),
@@ -491,6 +594,24 @@ const exportedTemplateTaskSchema = z.object({
     description: "Orders the tasks by when the originals were made.",
   }),
 });
+const exportedTemplateEntrySchema = z.object({
+  id: z.uuid(),
+  tableId: z.uuid().meta({ description: "One of the tables of base." }),
+  values: z.record(z.uuid(), valueField).meta({
+    description: "By field id, never of people and dates.",
+  }),
+  links: z.record(z.uuid(), z.array(z.uuid())).meta({
+    description:
+      "By field id. Of a link with another side in the template only one of both has them. An id that is none of the template is one of the workspace.",
+  }),
+  files: z.record(z.uuid(), z.array(z.uuid())).meta({
+    description: "By field id.",
+  }),
+  attached: z.array(z.uuid()).meta({
+    description: "The files of the entry itself.",
+  }),
+  description: z.string().meta({ description: "Markdown." }),
+});
 const exportedTemplateSchema = templateSchema
   .pick({
     id: true,
@@ -499,6 +620,7 @@ const exportedTemplateSchema = templateSchema
     description: true,
     createdByAgent: true,
     leavesOut: true,
+    withEntries: true,
   })
   .extend({
     // None that comes with the app is in an export.
@@ -512,11 +634,22 @@ const exportedTemplateSchema = templateSchema
     }),
     partsUnreadable: z.boolean().meta({
       description:
-        "true when a newer version of the app saved it, and then parts and tasks are empty and place is null.",
+        "true when a newer version of the app saved it, and then parts, apps and tasks are empty and place and base are null.",
     }),
     place: exportedTemplatePlaceSchema.nullable().meta({
       description:
-        "What belongs to a project or teamspace itself. null for a page or a board.",
+        "What belongs to a project or teamspace itself. null for every other template.",
+    }),
+    base: exportedTemplateBaseSchema.nullable().meta({
+      description: "The structure of a base. null for every other template.",
+    }),
+    apps: z.array(exportedTemplateAppSchema).meta({
+      description:
+        "The apps of a base in their order. Empty for every other template and for a token without the level manage for bases.",
+    }),
+    entries: z.array(exportedTemplateEntrySchema).meta({
+      description:
+        "The entries of a base, table by table in their order. Empty unless withEntries.",
     }),
     tasks: z.array(exportedTemplateTaskSchema).meta({
       description:

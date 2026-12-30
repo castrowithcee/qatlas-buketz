@@ -17,6 +17,8 @@ export {
   type PartOutline,
   type PartRefusal,
   type Template,
+  type TemplateApp,
+  type TemplateTable,
   type TemplateCursor,
   type TemplateTask,
 } from "./read";
@@ -29,6 +31,7 @@ export {
   createPlace,
   preparePlace,
   type CreatedPlace,
+  type PlaceChoice,
   type PlaceUseRefusal,
   type PreparedPlace,
 } from "./use-place";

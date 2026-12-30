@@ -52,6 +52,8 @@ type Made = {
   id: string;
   pages: number;
   tasks?: number;
+  /** Of a base. */
+  entries?: number;
   files: number;
   omitted?: object[];
 };
@@ -93,22 +95,34 @@ const rowsOf = (statement: string) =>
     sql(`SELECT COALESCE(json_agg(r.it), '[]') FROM (${statement}) r (it)`),
   ) as unknown[];
 
-/** Compares what the account has made with the parts of the template. */
+type Drawn = { type: string; text?: unknown };
+const textsOn = (elements: Drawn[]) =>
+  byText(elements.map(({ type, text = "" }) => [type, text]));
+const entryCount = (parts: BuiltIn["parts"]) =>
+  parts.reduce(
+    (sum, part) => sum + (part.kind === "base_entries" ? part.count : 0),
+    0,
+  );
+
+/** Compares what the account has made with the parts of the template. For what is in a base see built-in-bases.test.ts. */
 async function expectWhole({ kind, parts }: BuiltIn, made: Made, who: Name) {
   const titles = new Map(parts.map(({ id, title }) => [id, title]));
   const above = (id: string | null) => (id === null ? null : titles.get(id));
   const pages = parts.filter((part) => part.kind === "page");
   const tasks = parts.filter((part) => part.kind === "task");
   const boards = parts.filter((part) => part.kind === "board");
-  const place = parts.find((part): part is PlacePart =>
-    isPlaceTemplate(part.kind),
+  const place = parts.find(
+    (part): part is PlacePart =>
+      part.kind === "project" || part.kind === "teamspace",
   )?.place;
   const sections = new Map(
     place?.project?.sections.map(({ id, name }) => [id, name]),
   );
   expect(made).toMatchObject({ kind, pages: pages.length, files: 0 });
   if (isPlaceTemplate(kind)) {
-    expect(made).toMatchObject({ tasks: tasks.length, omitted: [] });
+    expect(made).toMatchObject({
+      ...{ tasks: tasks.length, entries: entryCount(parts), omitted: [] },
+    });
   }
 
   const its = isPlaceTemplate(kind)
@@ -130,6 +144,11 @@ async function expectWhole({ kind, parts }: BuiltIn, made: Made, who: Name) {
       ),
     ),
   ).toEqual(byText(boards.map(({ title }) => title)));
+  if (kind === "board") {
+    const content = await call(who, "GET", `/boards/${made.id}/content`);
+    const { elements } = (await content.json()) as { elements: Drawn[] };
+    expect(textsOn(elements)).toEqual(textsOn(boards[0]!.elements));
+  }
   expect(
     byText(
       rowsOf(`SELECT json_build_object(
@@ -223,6 +242,17 @@ describe("each built-in template", () => {
     },
   );
 
+  it.each(each.filter(([, { kind }]) => kind === "board"))(
+    "%s is made whole in a project",
+    async (_, template) => {
+      const made = await ok<Made>(
+        apply(idOf(template), { projectId: team.project }),
+        201,
+      );
+      await expectWhole(template, made, "member");
+    },
+  );
+
   it.each(each.filter(([, { kind }]) => isPlaceTemplate(kind)))(
     "%s is made whole in a workspace that nobody has set up",
     async (_, template) => {
@@ -247,12 +277,26 @@ describe("each built-in template", () => {
       (it) => it.kind === "page" || it.kind === "board",
     );
     const tasks = parts.filter((it) => it.kind === "task");
+    const tables = parts.flatMap((it) =>
+      it.kind === "base" ? it.base.tables : [],
+    );
+    const apps = parts.filter((it) => it.kind === "base_app");
+    const entries = entryCount(parts);
     expect(await ok(call("friend", "GET", `/templates/${id}`))).toEqual({
       ...{ id, workspaceId: ws.own, kind, name, description, version },
       ...{ builtIn: true, parts: shown.length, tasks: tasks.length, files: 0 },
       ...{ withSubpages: true, leavesOut: [], createdBy: null },
       ...{ createdByAgent: false, createdAt: null, savedAt: null },
       ...{ mayChange: false, mayReplace: false },
+      ...{ tables: tables.length, apps: apps.length, entries },
+      withEntries: entries > 0,
+      structure: tables.map(({ id, name, description, fields }) => ({
+        ...{ id, name, description },
+        fields: fields.map(({ id, name, type }) => ({ id, name, type })),
+      })),
+      appOutline: apps.map(({ id, title: name, description }) => ({
+        ...{ id, name, description },
+      })),
       outline: shown.map(({ id, kind, parentId, title }) => ({
         ...{ id, kind, parentId, title },
       })),
@@ -475,7 +519,9 @@ COMMIT;`);
     expect(await kinds(tokenWith("manage", "none"))).toEqual(["project"]);
     expect(await kinds(tokenWith("none", "read"))).toEqual(["teamspace"]);
     const editing = tokenWith("edit", "edit");
-    expect(await list(editing)).toHaveLength(BUILT_INS.length);
+    expect(await kinds(editing)).toEqual([
+      ...["board", "page", "project", "teamspace"],
+    ]);
     const project = idOf(named("project"));
     expect(await status(apply(project, { name: "X" }, editing))).toBe(403);
     await ok(

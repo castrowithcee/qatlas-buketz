@@ -387,6 +387,513 @@
       "content": "",
       "symbolImage": null,
       "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "kind": "base",
+      "parentId": null,
+      "title": "Vertrieb",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "book",
+          "color": "blue",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Kunden und ihre Aufträge",
+        "timeZone": "Europe/Berlin",
+        "tables": [
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+            "name": "Kunden",
+            "description": "",
+            "fields": [
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000211",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000212",
+                "name": "Aufträge",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": true,
+                  "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+                  "otherId": "2f0c9a52-6f0e-4f0a-8f5b-000000000222"
+                }
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000213",
+                "name": "Umsatz",
+                "description": "",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "2f0c9a52-6f0e-4f0a-8f5b-000000000212",
+                  "aggregation": "sum",
+                  "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000223"
+                }
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000214",
+                "name": "Anzahl",
+                "description": "",
+                "type": "lookup",
+                "required": false,
+                "defaultValue": null,
+                "lookup": {
+                  "linkId": "2f0c9a52-6f0e-4f0a-8f5b-000000000212",
+                  "aggregation": "count",
+                  "fieldId": null
+                }
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000215",
+                "name": "Mit Steuer",
+                "description": "",
+                "type": "formula",
+                "required": false,
+                "defaultValue": null,
+                "format": {
+                  "kind": "currency",
+                  "currency": "EUR"
+                },
+                "formula": "{#2f0c9a52-6f0e-4f0a-8f5b-000000000213} * 1.19"
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000216",
+                "name": "Erinnern",
+                "description": "",
+                "type": "button",
+                "required": false,
+                "defaultValue": null,
+                "label": "Erinnern"
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000217",
+                "name": "Lieferant",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": false,
+                  "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000290",
+                  "otherId": null
+                }
+              }
+            ],
+            "views": []
+          },
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+            "name": "Aufträge",
+            "description": "Ein Auftrag je Zeile",
+            "fields": [
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000221",
+                "name": "Titel",
+                "description": "",
+                "type": "text",
+                "required": true,
+                "defaultValue": null
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000222",
+                "name": "Kunde",
+                "description": "Wer bestellt hat",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "entry",
+                  "multiple": false,
+                  "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+                  "otherId": "2f0c9a52-6f0e-4f0a-8f5b-000000000212"
+                }
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000223",
+                "name": "Betrag",
+                "description": "",
+                "type": "number",
+                "required": false,
+                "defaultValue": 10,
+                "format": {
+                  "kind": "currency",
+                  "currency": "EUR"
+                }
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+                "name": "Status",
+                "description": "",
+                "type": "single_select",
+                "required": false,
+                "defaultValue": "2f0c9a52-6f0e-4f0a-8f5b-000000000230",
+                "options": [
+                  {
+                    "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000230",
+                    "name": "Offen",
+                    "color": "blue",
+                    "active": true
+                  },
+                  {
+                    "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000231",
+                    "name": "Alt",
+                    "color": "gray",
+                    "active": false
+                  }
+                ]
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000225",
+                "name": "Fällig",
+                "description": "",
+                "type": "date",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000226",
+                "name": "Zuständig",
+                "description": "",
+                "type": "person",
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000227",
+                "name": "Aufgaben",
+                "description": "",
+                "type": "link",
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "task",
+                  "multiple": true,
+                  "tableId": null,
+                  "otherId": null
+                }
+              }
+            ],
+            "views": [
+              {
+                "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000240",
+                "name": "Offene",
+                "presentation": "board",
+                "options": {
+                  "filter": {
+                    "match": "all",
+                    "conditions": [
+                      {
+                        "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+                        "comparison": "eq",
+                        "values": ["2f0c9a52-6f0e-4f0a-8f5b-000000000230"]
+                      },
+                      {
+                        "match": "any",
+                        "conditions": [
+                          {
+                            "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000226",
+                            "comparison": "eq",
+                            "values": ["ich"]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "sort": [
+                    {
+                      "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000225",
+                      "descending": true
+                    }
+                  ],
+                  "group": {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224"
+                  },
+                  "fields": ["2f0c9a52-6f0e-4f0a-8f5b-000000000223"],
+                  "widths": {
+                    "2f0c9a52-6f0e-4f0a-8f5b-000000000223": 160
+                  },
+                  "summaries": {
+                    "2f0c9a52-6f0e-4f0a-8f5b-000000000223": "sum"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "diagram": [
+          {
+            "node": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+            "x": 20,
+            "y": 40
+          },
+          {
+            "node": "task",
+            "x": 400,
+            "y": 40
+          }
+        ],
+        "rules": [
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000270",
+            "trigger": {
+              "type": "entry.button_pressed",
+              "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+              "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000216"
+            },
+            "action": {
+              "type": "create_task",
+              "projectId": "2f0c9a52-6f0e-4f0a-8f5b-000000000150",
+              "title": "Anrufen: {Name}"
+            }
+          },
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000271",
+            "trigger": {
+              "type": "entry.choice_changed",
+              "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+              "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+              "value": "2f0c9a52-6f0e-4f0a-8f5b-000000000230"
+            },
+            "action": {
+              "type": "notify",
+              "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000226"
+            }
+          }
+        ]
+      },
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000245",
+      "kind": "base_app",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "title": "Büro",
+      "format": 1,
+      "details": {
+        "description": "Für den Innendienst",
+        "symbol": {
+          "icon": "store",
+          "color": "#1a7f64",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "version": 1,
+        "pages": [
+          {
+            "id": "seite0000001",
+            "name": "Heute",
+            "symbol": "layout-dashboard",
+            "kind": "free",
+            "blocks": [
+              {
+                "id": "block0000001",
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 6,
+                "type": "view",
+                "viewId": "2f0c9a52-6f0e-4f0a-8f5b-000000000240",
+                "editable": ["2f0c9a52-6f0e-4f0a-8f5b-000000000223"],
+                "filter": {
+                  "match": "all",
+                  "conditions": [
+                    {
+                      "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+                      "comparison": "ne",
+                      "values": ["2f0c9a52-6f0e-4f0a-8f5b-000000000231"]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "block0000002",
+                "x": 8,
+                "y": 0,
+                "w": 4,
+                "h": 6,
+                "type": "form",
+                "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+                "title": "Auftrag erfassen",
+                "fields": [
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000221",
+                    "required": true
+                  },
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000222",
+                    "label": "Für wen"
+                  }
+                ],
+                "presets": [
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000225",
+                    "computed": "today"
+                  },
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+                    "value": "2f0c9a52-6f0e-4f0a-8f5b-000000000230"
+                  }
+                ],
+                "thanks": "Danke"
+              },
+              {
+                "id": "block0000003",
+                "x": 0,
+                "y": 6,
+                "w": 3,
+                "h": 1,
+                "type": "button",
+                "ruleId": "2f0c9a52-6f0e-4f0a-8f5b-000000000270",
+                "entryId": "2f0c9a52-6f0e-4f0a-8f5b-000000000251",
+                "label": "Adler anrufen",
+                "color": "green"
+              },
+              {
+                "id": "block0000004",
+                "x": 0,
+                "y": 8,
+                "w": 12,
+                "h": 1,
+                "type": "text",
+                "text": "Intern",
+                "visibleTo": []
+              }
+            ]
+          },
+          {
+            "id": "seite0000002",
+            "name": "Kunden",
+            "kind": "list",
+            "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+            "subtitleFieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000213",
+            "blocks": [
+              {
+                "id": "block0000005",
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 2,
+                "type": "field",
+                "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000211",
+                "large": true,
+                "editable": true
+              },
+              {
+                "id": "block0000006",
+                "x": 0,
+                "y": 2,
+                "w": 12,
+                "h": 4,
+                "type": "linked",
+                "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000212",
+                "background": true
+              }
+            ]
+          },
+          {
+            "id": "seite0000003",
+            "name": "Meine",
+            "kind": "list",
+            "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+            "own": ["2f0c9a52-6f0e-4f0a-8f5b-000000000226"],
+            "visibleTo": [],
+            "blocks": []
+          }
+        ],
+        "signIn": {
+          "layout": "left",
+          "background": {
+            "kind": "file",
+            "fileId": "2f0c9a52-6f0e-4f0a-8f5b-000000000120"
+          },
+          "showsSymbol": true,
+          "heading": "Willkommen"
+        }
+      },
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000250",
+      "kind": "base_entries",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+        "count": 2,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000251",
+          "values": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000211": "Adler"
+          },
+          "links": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000212": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000253"
+            ],
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000217": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000291"
+            ]
+          },
+          "attached": ["2f0c9a52-6f0e-4f0a-8f5b-000000000120"],
+          "description": "Siehe :ref[Aufgabe]{task=\"2f0c9a52-6f0e-4f0a-8f5b-000000000190\"}."
+        },
+        {
+          "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000252"
+        }
+      ],
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000260",
+      "kind": "base_entries",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "title": "",
+      "format": 1,
+      "details": {
+        "table": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+        "count": 1,
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000253",
+          "values": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000221": "Dach",
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000223": 99.5,
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000224": "2f0c9a52-6f0e-4f0a-8f5b-000000000231"
+          },
+          "links": {
+            "2f0c9a52-6f0e-4f0a-8f5b-000000000227": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000190"
+            ]
+          }
+        }
+      ],
+      "symbolImage": null,
+      "symbolImageType": null
     }
   ]
 }
