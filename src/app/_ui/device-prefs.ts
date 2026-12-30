@@ -23,6 +23,9 @@ export const OUTLINE_PINNED_COOKIE = "buketz-outline-pinned";
 /** How much time a Gantt chart shows at once, see scaleOf. */
 export const GANTT_SCALE_COOKIE = "buketz-gantt-scale";
 
+/** Whether the calendar of the tasks leaves out the calendars of others. */
+export const OTHER_CALENDARS_HIDDEN_COOKIE = "buketz-other-calendars-hidden";
+
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
 
