@@ -100,7 +100,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
 // The tables whose columns are settings. A source names the columns it tells of, in UPDATE OF or, where it reads
 // transition tables, in its arguments. Whoever adds a column adds it there, or names here why it is no setting.
 const SETTING_TABLES =
-  `workspace workspace_setting workspace_bot_protection symbol project teamspace base
+  `workspace workspace_setting audit_alert_mute workspace_bot_protection symbol project teamspace base
   base_app_bot_protection instructions webhook automation task_status task_type label page_type project_status
   search_synonym field_definition field_option project_field`.split(/\s+/);
 
@@ -117,6 +117,11 @@ const KEPT = "identity and bookkeeping";
 const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns(KEPT, "workspace", "id created_at version"),
   ...columns(KEPT, "workspace_setting", "workspace_id version"),
+  ...columns(
+    "rows are only added and removed, which is told",
+    "audit_alert_mute",
+    "workspace_id token_id action",
+  ),
   ...columns(KEPT, "workspace_bot_protection", "workspace_id version"),
   ...columns("follows from the keys", "workspace_bot_protection", "is_test"),
   ...columns(

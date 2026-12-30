@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button, type ButtonLook } from "@/app/_ui/button";
 import { notificationsRead } from "@/app/_ui/unread";
 import type { AuditCheck } from "@/lib/audit";
-import { checkAlertAction } from "./alert-actions";
-import { moreCameText } from "./alert-text";
+import { checkAlertAction, muteAlertAction } from "./alert-actions";
+import { moreCameText, MUTE_LABEL, MUTED } from "./alert-text";
 
 const FAILED = "Das hat nicht geklappt. Versuche es noch einmal.";
 const DONE = "Als geprüft vermerkt. Der Vorgang bleibt im Protokoll.";
@@ -96,6 +96,42 @@ export function LineCheck({
       {alert.checkedAt === null && (
         <div className="flex flex-wrap">
           <CheckButton busy={busy} onClick={() => void check(alert)} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Of an open line by a token that still tells of this kind of action. */
+export function LineMute({
+  workspaceId,
+  alertId,
+}: {
+  workspaceId: string;
+  alertId: string;
+}) {
+  const [state, setState] = useState<"open" | "busy" | "done">("open");
+  const [message, setMessage] = useState("");
+  async function mute() {
+    if (state !== "open") return;
+    setState("busy");
+    setMessage("");
+    const done = await muteAlertAction(workspaceId, alertId).catch(() => false);
+    setState(done ? "done" : "open");
+    setMessage(done ? MUTED : FAILED);
+  }
+  return (
+    <>
+      <CheckMessage text={message} />
+      {state !== "done" && (
+        <div className="flex flex-wrap">
+          <Button
+            icon="bellOff"
+            aria-disabled={state === "busy"}
+            onClick={() => void mute()}
+          >
+            {MUTE_LABEL}
+          </Button>
         </div>
       )}
     </>

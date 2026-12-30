@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import {
   afterAll,
   beforeAll,
@@ -13,7 +14,11 @@ import {
   changeAuditAlertThreshold,
   checkAuditAlert,
   getAuditAlertThreshold,
+  listAuditMutes,
+  listMutableAuditAlerts,
   listOpenAuditAlerts,
+  muteAuditAlert,
+  unmuteAuditAlert,
 } from "@/lib/audit/alerts";
 import { countAuditEntry } from "@/lib/audit/count";
 import {
@@ -160,7 +165,8 @@ async function setThreshold(contents: number | null) {
 }
 
 const clean = () =>
-  admin(`UPDATE app.workspace_setting SET audit_alert_from = 20 WHERE workspace_id = '${ws.own}';
+  admin(`DELETE FROM app.audit_alert_mute WHERE workspace_id = '${ws.own}';
+UPDATE app.workspace_setting SET audit_alert_from = 20 WHERE workspace_id = '${ws.own}';
 DELETE FROM app.notification WHERE workspace_id = '${ws.own}';
 DELETE FROM app.audit_alert WHERE workspace_id = '${ws.own}';
 DELETE FROM app.audit_entry WHERE workspace_id = '${ws.own}';`);
@@ -684,6 +690,9 @@ describe("nobody but an owner in person", () => {
         `app.read_open_audit_alerts('${ws.own}', 10)`,
         `app.check_audit_alert('${ws.own}', '${id}', ${contents})`,
         `app.change_audit_alert('${ws.own}', 50, 1)`,
+        `app.mute_audit_alert('${ws.own}', '${id}')`,
+        `app.unmute_audit_alert('${ws.own}', '${agents.one}', 'deleted')`,
+        `app.read_audit_mutes('${ws.own}')`,
       ]) {
         expect(acting(who, `SELECT ${call};`), who).toContain(
           "only for an owner",
@@ -800,5 +809,152 @@ SELECT 'sees ' || count(*) FROM app.notification WHERE event = 'mass_action';`,
     } finally {
       secondFactor(true);
     }
+  });
+});
+
+describe("the preset", () => {
+  const setting = (workspace: string) =>
+    sql(
+      `SELECT audit_alert_from FROM app.workspace_setting WHERE workspace_id = '${workspace}'`,
+    );
+
+  it("tells from 100 contents on", async () => {
+    const id = randomUUID();
+    admin(`INSERT INTO app.workspace (id, name) VALUES ('${id}', 'Neu');`);
+    expect(setting(id)).toBe("100");
+    admin(`DELETE FROM app.workspace WHERE id = '${id}';
+UPDATE app.workspace_setting SET audit_alert_from = DEFAULT WHERE workspace_id = '${ws.own}';`);
+    entry({ objects: 99 });
+    await counted();
+    expect(alerts()).toEqual([]);
+    entry({ objects: 1 });
+    await counted();
+    expect(alerts()).toEqual(["100 deleted"]);
+  });
+
+  it("is taken over where nobody ever chose a number", async () => {
+    const folder = new URL("../../db/migrations/", import.meta.url);
+    const file = readdirSync(folder).find((name) =>
+      name.endsWith("__audit_alert_mute.sql"),
+    )!;
+    const update = /^UPDATE app\.workspace_setting[\s\S]*?;$/m.exec(
+      readFileSync(new URL(file, folder), "utf8"),
+    )![0];
+    await setThreshold(50);
+    await setThreshold(20);
+    const after = admin(`BEGIN;
+UPDATE app.workspace_setting SET audit_alert_from = 20 WHERE workspace_id = '${ws.other}';
+DELETE FROM app.audit_entry WHERE workspace_id = '${ws.other}' AND object_kind = 'audit_alert';
+${update}
+SELECT 'is ' || (workspace_id = '${ws.own}') || ' ' || audit_alert_from FROM app.workspace_setting
+ WHERE workspace_id IN ('${ws.own}', '${ws.other}') ORDER BY 1;
+ROLLBACK;`);
+    expect(after).toContain("is false 100");
+    expect(after).toContain("is true 20");
+  });
+});
+
+describe("a muted token", () => {
+  const owner = () => actor("owner");
+  async function alertOf(action: string, token = agents.one) {
+    entry({ objects: 20, token, action });
+    await counted();
+    return (await open()).alerts.find((alert) => alert.action === action)!;
+  }
+
+  it("is silent for that kind of action alone, and its alerts stay", async () => {
+    const first = await alertOf("exported");
+    expect(await check("owner", first)).toMatchObject({ status: "checked" });
+    expect(await listMutableAuditAlerts(owner(), ws.own, [first.id])).toEqual(
+      new Set([first.id]),
+    );
+    expect(await muteAuditAlert(owner(), ws.own, first.id)).toEqual({
+      status: "muted",
+    });
+    expect(await listMutableAuditAlerts(owner(), ws.own, [first.id])).toEqual(
+      new Set(),
+    );
+    expect(await listAuditMutes(owner(), ws.own)).toMatchObject({
+      mutes: [{ tokenId: agents.one, action: "exported", name: "Nachtlauf" }],
+    });
+
+    const line = entry({ objects: 20, token: agents.one, action: "exported" });
+    await counted();
+    expect(alerts()).toEqual(["20 exported checked", "20 exported"]);
+    expect(await notices("owner")).toEqual([]);
+    expect((await lineOf("owner", line)).alert).toMatchObject({
+      contents: 20,
+      checkedAt: null,
+    });
+    await alertOf("deleted");
+    expect((await notice("owner")).alert).toMatchObject({ action: "deleted" });
+  });
+
+  it("gets no further notification of what was told already", async () => {
+    const first = await alertOf("exported");
+    const before = await notice("owner");
+    await markNotificationRead(owner(), before.id);
+    await muteAuditAlert(owner(), ws.own, first.id);
+    entry({ objects: 40, token: agents.one, action: "exported" });
+    await counted();
+    expect(alerts()).toEqual(["60 exported"]);
+    expect(await notice("owner")).toMatchObject({ count: before.count });
+    expect((await notice("owner")).readAt).not.toBeNull();
+  });
+
+  it("is told again once it is turned on, and both are in the log", async () => {
+    const first = await alertOf("exported");
+    await muteAuditAlert(owner(), ws.own, first.id);
+    await check("owner", first);
+    expect(
+      await unmuteAuditAlert(owner(), ws.own, agents.one, "exported"),
+    ).toEqual({ status: "unmuted" });
+    await alertOf("exported");
+    expect(await notices("owner")).toHaveLength(1);
+    expect(
+      sql(
+        `SELECT string_agg(i.title || ' ' || i.after::text, '; ' ORDER BY i.id) FROM app.audit_item i
+           JOIN app.audit_entry e ON e.id = i.entry_id
+          WHERE e.workspace_id = '${ws.own}' AND e.object_kind = 'audit_alert'`,
+      ),
+    ).toBe('Nachtlauf {"exported": false}; Nachtlauf {"exported": true}');
+  });
+
+  it("is chosen only by an owner in person, in the own workspace", async () => {
+    const { id } = await alertOf("deleted");
+    for (const [who, status] of [
+      [actor("member"), "forbidden"],
+      [actor("owner", agents.owner), "forbidden"],
+    ] as const) {
+      expect(await muteAuditAlert(who, ws.own, id)).toEqual({ status });
+      expect(
+        await unmuteAuditAlert(who, ws.own, agents.one, "deleted"),
+      ).toEqual({ status });
+      expect(await listAuditMutes(who, ws.own)).toEqual({ status });
+      expect(await listMutableAuditAlerts(who, ws.own, [id])).toEqual(
+        new Set(),
+      );
+    }
+    expect(await muteAuditAlert(actor("outsider"), ws.other, id)).toEqual({
+      status: "not_found",
+    });
+    // What a person did has no token.
+    entry({ objects: 20, action: "moved" });
+    await counted();
+    const person = (await open()).alerts.find((a) => a.action === "moved")!;
+    expect(await muteAuditAlert(owner(), ws.own, person.id)).toEqual({
+      status: "not_found",
+    });
+    expect(await listAuditMutes(owner(), ws.own)).toMatchObject({ mutes: [] });
+  });
+
+  it("leaves the list once it is revoked", async () => {
+    const token = randomUUID();
+    admin(`INSERT INTO app.api_token (id, user_id, name, token_hash, prefix)
+      VALUES ('${token}', '${ids.manager}', 'Kurzlauf', '${randomUUID()}', 'x');`);
+    const { id } = await alertOf("deleted", token);
+    await muteAuditAlert(owner(), ws.own, id);
+    admin(`UPDATE app.api_token SET revoked_at = now() WHERE id = '${token}';`);
+    expect(await listAuditMutes(owner(), ws.own)).toMatchObject({ mutes: [] });
   });
 });

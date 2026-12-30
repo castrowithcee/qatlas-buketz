@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Sheet } from "@/app/_ui/sheet";
 import { TrashDaysForm } from "@/app/_ui/trash-days-form";
+import type { AuditMute } from "@/lib/audit/alerts";
 import { changeThresholdAction } from "./alert-actions";
+import { MutedTokens } from "./muted-tokens";
 import { thresholdLabel } from "./alert-text";
 import { changeRetentionAction } from "./retention-actions";
 import { monthsLabel } from "./retention-text";
@@ -21,6 +23,7 @@ export function LogSettings({
   version,
   max,
   threshold,
+  mutes,
 }: {
   workspaceId: string;
   months: number;
@@ -32,6 +35,7 @@ export function LogSettings({
     version: number;
     max: number;
   } | null;
+  mutes: AuditMute[];
 }) {
   const [isOpen, setOpen] = useState(false);
   return (
@@ -74,6 +78,7 @@ export function LogSettings({
                 Owner bekommen einen Hinweis, wenn jemand so viel löscht,
                 verschiebt oder exportiert.
               </p>
+              <MutedTokens workspaceId={workspaceId} mutes={mutes} />
             </div>
           )}
         </Sheet>
