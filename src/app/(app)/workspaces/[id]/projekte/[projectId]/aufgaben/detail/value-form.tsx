@@ -18,6 +18,13 @@ import type { EditedTask } from "./edited-task";
 import { isChoice, useInPlace } from "./use-in-place";
 import { ChoiceText, ValueText, type StatusEntry } from "./value-text";
 
+/** Its frame lies around the text, which stands where the value was. */
+const TEXT_LOOK = {
+  className:
+    "quiet-text text-fg -my-1 -ml-2 min-h-0 w-[calc(100%+0.5rem)] min-w-0 px-[0.4375rem] py-[0.1875rem] text-sm leading-[1.375rem]",
+  placeholder: "Tippe, um Text zu ergänzen.",
+};
+
 /**
  * One value of a task as a line that opens: a list for a choice, an input for everything else. The
  * native inputs are always there, because without JavaScript nothing could open them.
@@ -45,6 +52,7 @@ export function ValueForm({
   /** A press on the line of an open list closes it before the click comes, which must not open it again. */
   const wasOpen = useRef(false);
   const choice = isChoice(control);
+  const isText = control.kind === "text";
   const name = labelOf(control);
 
   function openInput() {
@@ -99,7 +107,9 @@ export function ValueForm({
           >
             {/* The space keeps the two apart in the name of the button. */}
             <span className={propertyName}>{name} </span>
-            <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
+            <span
+              className={`min-w-0 wrap-anywhere whitespace-pre-wrap ${isText ? "pointer-coarse:text-base pointer-coarse:leading-[1.375rem]" : ""}`}
+            >
               <ValueText
                 control={control}
                 values={place.value}
@@ -114,7 +124,7 @@ export function ValueForm({
           >
             <span
               aria-hidden="true"
-              className={`${propertyName} pt-2 pointer-coarse:pt-3`}
+              className={`${propertyName} ${isText ? "" : "pt-2 pointer-coarse:pt-3"}`}
             >
               {name}
             </span>
@@ -122,6 +132,7 @@ export function ValueForm({
               control={control}
               values={place.value}
               hideLabel
+              textLook={TEXT_LOOK}
               onChange={place.enter}
             />
           </div>
