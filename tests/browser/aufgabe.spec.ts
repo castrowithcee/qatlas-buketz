@@ -41,7 +41,7 @@ test("creates a task and changes its title", async ({ page, member }) => {
   await hydrated(link);
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
-  const edit = sheet.getByTitle("Titel ändern");
+  const edit = sheet.locator('[data-tip="Titel ändern"]');
   await hydrated(edit);
   await edit.click();
   await sheet.getByRole("textbox", { name: "Titel" }).fill(changed);
@@ -105,7 +105,7 @@ test("saves nothing while going through a choice with the keyboard", async ({
   member.addTask(title);
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const trigger = sheet.getByTitle("Status ändern");
+  const trigger = sheet.locator('[data-tip="Status ändern"]');
   const entry = (name: string) =>
     page.getByRole("listbox", { name: "Status" }).getByRole("option", {
       name,
@@ -133,7 +133,7 @@ test("saves nothing while going through a choice with the keyboard", async ({
 
   await reload(page);
   await expect(
-    page.getByRole("main").getByTitle("Status ändern"),
+    page.getByRole("main").locator('[data-tip="Status ändern"]'),
   ).toContainText("In Arbeit");
 });
 
@@ -146,7 +146,7 @@ test("saves a title on leaving it and takes it back with Escape", async ({
   member.addTask(title);
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const edit = sheet.getByTitle("Titel ändern");
+  const edit = sheet.locator('[data-tip="Titel ändern"]');
   const input = sheet.getByRole("textbox", { name: "Titel" });
   await hydrated(edit);
   await edit.click();
@@ -176,7 +176,7 @@ test("offers both titles when somebody else changed it meanwhile", async ({
   member.addTask(title);
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const edit = sheet.getByTitle("Titel ändern");
+  const edit = sheet.locator('[data-tip="Titel ändern"]');
   await hydrated(edit);
   await edit.click();
   const input = sheet.getByRole("textbox", { name: "Titel" });
@@ -208,7 +208,7 @@ test("keeps a title without a connection and sends it after a reload", async ({
   member.addTask(title);
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const edit = sheet.getByTitle("Titel ändern");
+  const edit = sheet.locator('[data-tip="Titel ändern"]');
   await hydrated(edit);
   await edit.click();
   await page.route("**/*", (route) =>
@@ -225,7 +225,7 @@ test("keeps a title without a connection and sends it after a reload", async ({
   await page.unroute("**/*");
   await reload(page);
   const main = page.getByRole("main");
-  await expect(main.getByTitle("Titel ändern")).toHaveText(changed);
+  await expect(main.locator('[data-tip="Titel ändern"]')).toHaveText(changed);
   const again = main.getByRole("button", { name: "Erneut senden" });
   await hydrated(again);
   await again.click();
@@ -254,7 +254,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
   await add.click();
   await page.getByRole("menuitem", { name: "Etiketten" }).click();
 
-  const menu = await listOf(sheet.getByTitle("Etiketten ändern"));
+  const menu = await listOf(sheet.locator('[data-tip="Etiketten ändern"]'));
   await expect(menu).toBeVisible();
   await expect
     .poll(async () => {
@@ -269,7 +269,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
   await expect(saved(sheet)).toBeAttached();
 
   await reload(page);
-  const line = page.getByRole("main").getByTitle("Etiketten ändern");
+  const line = page.getByRole("main").locator('[data-tip="Etiketten ändern"]');
   await expect(line).toContainText("Keller");
   await expect(line).toContainText("Dach");
   await expect(page.getByText(/noch nicht gespeichert/)).toHaveCount(0);

@@ -137,7 +137,7 @@ for (const width of [375, 1280]) {
     member.mayEdit(true);
     await expect(commentField(sheet)).toHaveText(DRAFT);
     await isWritable(commentField(sheet));
-    const note = sheet.getByTitle("Notiz ändern");
+    const note = sheet.locator('[data-tip="Notiz ändern"]');
     await expect(note).toContainText(DRAFT);
     await expect(
       sheet.getByText("Deine Eingabe ist noch nicht gespeichert."),
@@ -178,7 +178,7 @@ for (const width of [375, 1280]) {
       sheet.getByRole("listitem").filter({ hasText: "Später 1" }),
     ).toBeVisible();
     await draftComment(sheet);
-    await sheet.getByTitle("Titel ändern").click();
+    await sheet.locator('[data-tip="Titel ändern"]').click();
     await keptText(sheet, "Titel").fill(`${title} ergänzt`);
 
     member.loseProject();

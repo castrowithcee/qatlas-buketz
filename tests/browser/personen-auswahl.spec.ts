@@ -20,7 +20,7 @@ for (const { screen, size } of SCREENS) {
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Zuständig" }).focus();
     await page.keyboard.press("Enter");
-    const person = main.getByTitle("Zuständig ändern");
+    const person = main.locator('[data-tip="Zuständig ändern"]');
     const list = await listOf(person);
     await expect(list.getByRole("searchbox")).toBeFocused();
     await expect(list.getByRole("option").first()).toHaveText("Leer");
@@ -200,7 +200,7 @@ UPDATE app.auth_user SET locked_at = now() WHERE id = '${colleague.userId}';`);
   await main.getByRole("link", { name: title }).click();
   const person = page
     .getByRole("dialog", { name: "Aufgabe", exact: true })
-    .getByTitle("Zuständig ändern");
+    .locator('[data-tip="Zuständig ändern"]');
   await expect(person).toContainText(colleague.name);
   await hydrated(person);
   await person.click();

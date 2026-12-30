@@ -12,6 +12,7 @@ import {
 } from "@/app/_ui/add-part";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
+import { useFieldError } from "@/app/_ui/field-error";
 import { Notice } from "@/app/_ui/form";
 import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import type { DependentTask } from "@/lib/tasks";
@@ -82,6 +83,8 @@ export function SubtaskList({
   const add = useSend<AddSubtaskAnswer>(addSubtaskAction, lostAdd);
   const move = useSend<ParentAnswer>(changeParentAction, lostParent);
   const search = useSend<SearchAnswer>(searchTasksAction, lostSearch);
+  const titleField = useFieldError();
+  const wantedField = useFieldError();
   const [typed, setTyped] = useState<string | null>(null);
   const [seen, setSeen] = useState(add.answer);
   if (add.answer !== seen) {
@@ -215,22 +218,26 @@ export function SubtaskList({
               }}
             >
               <Hidden fields={target} />
-              <label className="flex min-w-0 flex-1 basis-40 flex-col">
-                <span className="sr-only">Neue Unteraufgabe</span>
-                <input
-                  name="title"
-                  placeholder="Unteraufgabe hinzufügen"
-                  required
-                  autoComplete="off"
-                  readOnly={add.busy}
-                  className={controlClass}
-                  value={title}
-                  onChange={({ target: { value } }) => setTyped(value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") setTyped("");
-                  }}
-                />
-              </label>
+              <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+                <label className="flex min-w-0 flex-col">
+                  <span className="sr-only">Neue Unteraufgabe</span>
+                  <input
+                    name="title"
+                    placeholder="Unteraufgabe hinzufügen"
+                    required
+                    autoComplete="off"
+                    readOnly={add.busy}
+                    className={controlClass}
+                    {...titleField.control}
+                    value={title}
+                    onChange={({ target: { value } }) => setTyped(value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setTyped("");
+                    }}
+                  />
+                </label>
+                {titleField.error}
+              </div>
               {/* Enter sends; the button joins once there is something to send. */}
               <span className={title ? "" : "hidden noscript:inline"}>
                 <Button type="submit" disabled={add.busy}>
@@ -268,20 +275,24 @@ export function SubtaskList({
             className="flex flex-wrap items-end gap-2"
           >
             <Hidden fields={target} />
-            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-              <span>Hauptaufgabe über den Titel suchen</span>
-              <input
-                type="search"
-                name="query"
-                required
-                className={controlClass}
-                value={query}
-                onChange={({ target: { value } }) => {
-                  setWanted(value);
-                  move.reset();
-                }}
-              />
-            </label>
+            <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+              <label className="flex min-w-0 flex-col gap-1">
+                <span>Hauptaufgabe über den Titel suchen</span>
+                <input
+                  type="search"
+                  name="query"
+                  required
+                  className={controlClass}
+                  {...wantedField.control}
+                  value={query}
+                  onChange={({ target: { value } }) => {
+                    setWanted(value);
+                    move.reset();
+                  }}
+                />
+              </label>
+              {wantedField.error}
+            </div>
             <Button type="submit" disabled={search.busy}>
               Suchen
             </Button>

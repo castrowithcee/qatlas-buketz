@@ -10,6 +10,7 @@ import {
 } from "@/app/_ui/add-part";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
+import { useFieldError } from "@/app/_ui/field-error";
 import { Notice } from "@/app/_ui/form";
 import { RemoveAction } from "@/app/_ui/row-actions";
 import { sectionClass } from "@/app/_ui/section";
@@ -60,6 +61,7 @@ export function DependencyList({
   const search = useSend<SearchAnswer>(searchTasksAction, lost);
   const change = useSend<ChangeAnswer>(changeDependencyAction, lost);
   const refusal = change.answer?.status === "refused" ? change.answer : null;
+  const needed = useFieldError();
   const [typed, setTyped] = useState<string | null>(null);
   // Without JavaScript the page is new after each form, so the text comes back with the answer.
   const query = typed ?? search.answer?.query ?? refusal?.query ?? "";
@@ -207,20 +209,24 @@ export function DependencyList({
             className="flex flex-wrap items-end gap-2"
           >
             <Hidden fields={target} />
-            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-              <span>Aufgabe über den Titel suchen</span>
-              <input
-                type="search"
-                name="query"
-                required
-                className={controlClass}
-                value={query}
-                onChange={({ target: { value } }) => {
-                  setTyped(value);
-                  change.reset();
-                }}
-              />
-            </label>
+            <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+              <label className="flex min-w-0 flex-col gap-1">
+                <span>Aufgabe über den Titel suchen</span>
+                <input
+                  type="search"
+                  name="query"
+                  required
+                  className={controlClass}
+                  {...needed.control}
+                  value={query}
+                  onChange={({ target: { value } }) => {
+                    setTyped(value);
+                    change.reset();
+                  }}
+                />
+              </label>
+              {needed.error}
+            </div>
             <Button type="submit" disabled={search.busy}>
               Suchen
             </Button>

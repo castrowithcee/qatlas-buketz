@@ -97,7 +97,7 @@ function Picture({
           {text}
           {why && <span className="block">{why}</span>}
         </span>
-        <span title={name} className="max-w-full truncate">
+        <span data-tip={name} className="max-w-full truncate">
           {name}
         </span>
       </div>
@@ -111,7 +111,7 @@ function Picture({
         type="button"
         data-hold
         aria-label={`Bild öffnen: „${name}“`}
-        title={name}
+        data-tip={name}
         onClick={() => onFile("view", file)}
         className={`${box} hover:border-control`}
       >
@@ -148,7 +148,7 @@ function Card({
   const { name, size, contentType, scanStatus } = file;
   const content = (detail: ReactNode) => (
     <>
-      <span title={name} className="block truncate">
+      <span data-tip={name} className="block truncate">
         {name}
       </span>
       <span className="text-muted block truncate text-xs">{detail}</span>

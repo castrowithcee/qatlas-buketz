@@ -63,7 +63,7 @@ export function PendingFileList({
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <p title={name} className="truncate leading-5">
+              <p data-tip={name} className="truncate leading-5">
                 {name}
               </p>
               <div className="text-xs leading-4">
