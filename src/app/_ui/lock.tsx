@@ -69,7 +69,7 @@ export function LockScope({
 }
 
 /** Where the focus goes when what had it is gone. */
-function focusLock() {
+export function focusLock() {
   setTimeout(() => {
     if (document.activeElement !== document.body) return;
     document
@@ -190,7 +190,8 @@ function LockButton({
   );
 }
 
-const NOTICE =
+/** The look of what stands between the head and the content. */
+export const NOTICE =
   "bg-raise text-muted rounded-control flex flex-wrap gap-2.5 py-2 pr-2 pl-3 text-sm";
 
 /** Says that something is locked, with the way to unlock it for who may do that. */

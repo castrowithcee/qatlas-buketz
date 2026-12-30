@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { changeAutomation, createAutomation } from "@/lib/automations";
+import { markBaseExamples } from "@/lib/bases";
 import { normalizeBaseName } from "@/lib/bases/rules";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { bindField } from "@/lib/fields";
@@ -274,7 +275,11 @@ export function createPlace(
     if (prepared.kind === "base") {
       const created = await createBaseOf(client, actor, prepared);
       const copied = copiesOf(prepared).map((copy) => copy.id);
-      if (created.status === "created") await recordCopies(client, copied);
+      if (created.status !== "created") return created;
+      await recordCopies(client, copied);
+      if (created.entries > 0 && (await findBuiltIn(client, template.id))) {
+        await markBaseExamples(client, created.id);
+      }
       return created;
     }
     const { kind, id, symbol, place } = prepared.place;

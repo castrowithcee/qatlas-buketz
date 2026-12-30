@@ -155,6 +155,7 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("content, not a setting", "teamspace", "description"),
   ...columns(KEPT, "base", "id workspace_id created_at updated_at version"),
   ...columns("content, not a setting", "base", "description"),
+  ...columns("which entries are examples", "base", "example_entries"),
   ...columns(KEPT, "base_app_bot_protection", "app_id workspace_id base_id"),
   ...columns(
     KEPT,

@@ -1,16 +1,22 @@
 import type { TemplateKind } from "../rules";
 import { readParts, type Part, type PartRow } from "../parts";
+import brainstorm from "./brainstorm.json";
 import campaign from "./campaign.json";
 import clientProject from "./client-project.json";
 import companyHandbook from "./company-handbook.json";
+import contacts from "./contacts.json";
 import decision from "./decision.json";
 import engineering from "./engineering.json";
+import flowchart from "./flowchart.json";
 import household from "./household.json";
+import householdBudget from "./household-budget.json";
 import howTo from "./how-to.json";
+import inventory from "./inventory.json";
 import meeting from "./meeting.json";
 import onboarding from "./onboarding.json";
 import people from "./people.json";
 import personalPlan from "./personal-plan.json";
+import retrospective from "./retrospective.json";
 import softwareProject from "./software-project.json";
 
 /**
@@ -49,6 +55,12 @@ const FILES = [
   people,
   engineering,
   household,
+  contacts,
+  inventory,
+  householdBudget,
+  brainstorm,
+  flowchart,
+  retrospective,
 ] as unknown as File[];
 
 export const BUILT_INS: BuiltIn[] = FILES.map(({ format, parts, ...about }) => {
