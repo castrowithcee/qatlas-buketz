@@ -10,6 +10,7 @@ import {
   type ChatMember,
   type ChatLinkTarget,
   type ChatMessage,
+  type ChatRetention,
   type ChatThread,
 } from "./api";
 
@@ -130,9 +131,15 @@ export function fakeChat(filled = 0) {
   /** Null: the messages of the channel. */
   const inPlace = (threadId: string | null) =>
     stored.filter((message) => message.threadId === threadId);
+  /** Also when that one is gone. */
+  let lastPosition = 0;
+  const lastIn = (threadId: string | null) =>
+    threadId === null ? lastPosition : inPlace(threadId).length;
+  let expiredBefore: string | null = null;
+  let retention: ChatRetention = { days: null, next: null, version: 1 };
   const stateOf = (threadId: string | null, readPosition: number) => ({
     readPosition,
-    lastPosition: inPlace(threadId).length,
+    lastPosition: lastIn(threadId),
     unread: inPlace(threadId).filter(
       ({ position, author, deletedAt }) =>
         position > readPosition && author.account!.id !== ME && !deletedAt,
@@ -230,12 +237,12 @@ export function fakeChat(filled = 0) {
   function write(
     who: string,
     body: string,
-    id = `m${inPlace(null).length + 1}`,
+    id = `m${lastPosition + 1}`,
     threadId: string | null = null,
   ) {
     const message: Stored = {
       id,
-      position: inPlace(threadId).length + 1,
+      position: lastIn(threadId) + 1,
       seq: ++seq,
       author: {
         type: "account",
@@ -243,9 +250,10 @@ export function fakeChat(filled = 0) {
         account: { id: who, name: who },
       } as Stored["author"],
       body,
-      createdAt: threadId
-        ? new Date(Date.UTC(2026, 0, 1) + seq * 1_000).toISOString()
-        : "2026-01-01T00:00:00Z",
+      // Each later than the one before.
+      createdAt: new Date(
+        Date.UTC(2026, 0, 1) + (threadId ? seq * 1_000 : lastPosition + 1),
+      ).toISOString(),
       editedAt: null,
       deletedAt: null,
       version: 1,
@@ -253,6 +261,7 @@ export function fakeChat(filled = 0) {
       ...{ links: linksIn(body), mentions: [], files: [] },
     };
     stored.push(message);
+    if (threadId === null) lastPosition += 1;
     return shown(message);
   }
   function amend(id: string, body: string | null) {
@@ -360,16 +369,30 @@ export function fakeChat(filled = 0) {
     messages: vi.fn(
       (
         _id: string,
-        { limit, before = Infinity }: { limit: number; before?: number },
+        {
+          limit,
+          before = Infinity,
+          after,
+        }: { limit: number; before?: number; after?: number },
         threadId: string | null = null,
       ) =>
-        answer(threadId ? "thread" : "messages", () => ({
-          messages: inPlace(threadId)
-            .filter(({ position }) => position < before)
-            .slice(-limit)
-            .map(shown),
-          changesCursor: `${epoch}:${seq}`,
-        })),
+        answer(threadId ? "thread" : "messages", () => {
+          const all = inPlace(threadId);
+          const split = all.findIndex(({ position }) =>
+            after === undefined ? position >= before : position > after,
+          );
+          const at = split < 0 ? all.length : split;
+          const [from, to] =
+            after === undefined
+              ? [Math.max(0, at - limit), at]
+              : [at, Math.min(at + limit, all.length)];
+          return {
+            messages: all.slice(from, to).map(shown),
+            changesCursor: `${epoch}:${seq}`,
+            hasOlder: from > 0,
+            hasNewer: to < all.length,
+          };
+        }),
     ),
     changes: vi.fn(
       (_id: string, after: string, threadId: string | null = null) =>
@@ -385,9 +408,11 @@ export function fakeChat(filled = 0) {
             messages: items.map(shown),
             cursor: `${epoch}:${hasMore ? items.at(-1)!.seq : seq}`,
             hasMore,
+            expiredBefore: threadId === null ? expiredBefore : null,
           };
         }),
     ),
+    retention: vi.fn(() => answer("retention", () => retention)),
     hide: vi.fn<ChatApi["hide"]>((_id, hidden) =>
       answer("hide", () => {
         Object.assign(about, { hidden });
@@ -437,6 +462,32 @@ export function fakeChat(filled = 0) {
             : [],
         ),
       ),
+    ),
+    /** Those that hold the text, the last one first. */
+    find: vi.fn<ChatApi["find"]>((channelId, text) =>
+      answer("find", () => ({
+        hits: stored
+          .filter(({ body }) => body?.includes(text))
+          .reverse()
+          .map(
+            ({ id, body, author, threadId, createdAt }) =>
+              ({
+                ...{ kind: "message", id, title: "Runde", deletion: null },
+                ...{ workspace: { id: "w", name: "Weingut" }, place: null },
+                excerpt: { text: body, matches: [] },
+                person: author,
+                message: {
+                  channel: {
+                    ...{ id: channelId, name: "Runde" },
+                    ...{ kind: "open", archived: false },
+                  },
+                  threadId,
+                  sentAt: createdAt,
+                },
+              }) as unknown as ShownHit,
+          ),
+        hasMore: false,
+      })),
     ),
     linkTargets: vi.fn<ChatApi["linkTargets"]>((targets) =>
       answer("linkTargets", () =>
@@ -616,6 +667,25 @@ export function fakeChat(filled = 0) {
     restore() {
       epoch += 1;
     },
+    /** What is over before the moment is gone, with its thread, and the workspace keeps messages so long now. */
+    expire(before: string) {
+      expiredBefore = before;
+      seq += 1;
+      for (const root of inPlace(null)) {
+        if ((root.thread?.lastReplyAt ?? root.createdAt) >= before) continue;
+        for (const one of [root, ...inPlace(root.id)]) {
+          stored.splice(stored.indexOf(one), 1);
+        }
+        parts.delete(root.id);
+      }
+      return {
+        channelId: CHANNEL,
+        changesCursor: `${epoch}:${seq}`,
+        message: null,
+      };
+    },
+    keep: (now: Omit<ChatRetention, "version">) =>
+      void (retention = { ...now, version: retention.version + 1 }),
     /** Holds back answers of this kind until the returned function is called. */
     hold(name: keyof ChatApi): () => void {
       let release = () => {};

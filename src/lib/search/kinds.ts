@@ -2,7 +2,7 @@
  * The kinds of objects that can be found. Each one registers in the database (app.search_kind and
  * app.search_source_<kind>, see the migration of the search), the names here have to be the same. A
  * kind with a trash registers that there as well (app.search_kind.has_trash and
- * app.search_trash_source_<kind>).
+ * app.search_trash_source_<kind>). Only messages of the chat have an index of their own, see messages.ts.
  */
 export const SEARCH_KINDS = [
   "task",
@@ -18,6 +18,7 @@ export const SEARCH_KINDS = [
   "base_field",
   "base_entry",
   "base_app",
+  "message",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 

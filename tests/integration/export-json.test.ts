@@ -173,6 +173,8 @@ const send = (workspace: string, who: TokenName, method = "GET") =>
   });
 
 type Exported = z.infer<typeof workspaceExportSchema>;
+/** For a token there is none, see export-chat.test.ts. */
+const WITHOUT_CHAT = { chatChannels: null, directMessages: true };
 async function exported(who: TokenName) {
   const response = await send(ws.own, who);
   const text = await response.text();
@@ -344,6 +346,7 @@ describe("the content", () => {
       projects: 2,
       teamspaces: 1,
       bases: 1,
+      ...WITHOUT_CHAT,
     });
     expect(document.bases.map(({ id }) => id)).toEqual([base.open]);
     expect(document.projects).toHaveLength(1);
@@ -368,6 +371,7 @@ describe("the content", () => {
         projects: 3,
         teamspaces: 2,
         bases: 2,
+        ...WITHOUT_CHAT,
       });
       expect(document.fields.map(({ id }) => id).sort()).toEqual(
         [field.who, field.old].sort(),
@@ -387,6 +391,7 @@ describe("the content", () => {
       projects: 2,
       teamspaces: 2,
       bases: 2,
+      ...WITHOUT_CHAT,
     });
     hiddenFrom(text, [
       project.archived,

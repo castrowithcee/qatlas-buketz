@@ -26,6 +26,7 @@ export function ThreadView({
   threadId,
   root,
   replyId,
+  jumps,
   connection,
   takesFocus,
   onClose,
@@ -39,6 +40,8 @@ export function ThreadView({
   root: ChatMessage | null;
   /** The reply to begin with. */
   replyId: string | null;
+  /** See ConversationView. */
+  jumps: number;
   connection: Connection;
   /** It was opened by somebody who is here, not by its address. */
   takesFocus: boolean;
@@ -97,6 +100,7 @@ export function ThreadView({
             conversation={conversation}
             state={state}
             messageId={replyId}
+            jumps={jumps}
             unread={byId.get(threadId) ?? 0}
             connection={connection}
             takesFocus={takesFocus}

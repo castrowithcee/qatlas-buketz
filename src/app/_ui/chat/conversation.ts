@@ -6,6 +6,7 @@ import {
   type ChatMessage,
   type ChatSaid,
   type ChatThread,
+  type MessagePage,
   type WrittenMessage,
 } from "./api";
 import { createLoop } from "./loop";
@@ -13,6 +14,7 @@ import {
   extend,
   firstNew,
   indexAt,
+  isOver,
   put,
   trim,
   type MessageWindow,
@@ -25,6 +27,8 @@ export const PAGE = 50;
 const CHANGE_PAGES = 5;
 /** Hints close together make one request. */
 const HINT_MS = 300;
+
+const NONE: MessageWindow = { messages: [], atStart: false, atEnd: false };
 
 type Loading = "idle" | "loading" | "failed";
 export type ConversationState = {
@@ -136,7 +140,7 @@ export function createConversation({
   let root = thread?.root ?? null;
   /** Of a thread, whether it is known how far it was read when it was opened. */
   let isAsked = thread === null;
-  let held: MessageWindow = { messages: [], atEnd: false };
+  let held: MessageWindow = NONE;
   let status: ConversationState["status"] = "loading";
   let last = lastPosition;
   let older: Loading = "idle";
@@ -155,12 +159,12 @@ export function createConversation({
     root,
     messages: held.messages,
     outgoing: outbox.snapshot(),
-    hasOlder: (held.messages[0]?.position ?? 1) > 1,
+    hasOlder: held.messages.length > 0 && !held.atStart,
     atEnd: held.atEnd,
     older,
     newer,
     lastPosition: last,
-    newFrom: firstNew(held.messages, readPosition, accountId),
+    newFrom: firstNew(held, readPosition, accountId),
   });
   const store = createStore(now());
   const publish = () => {
@@ -188,18 +192,23 @@ export function createConversation({
 
   /** hold puts the page into the held part. */
   async function readPage(
-    before: number | undefined,
-    hold: (messages: ChatMessage[], changesCursor: string) => void,
+    part: { before?: number } | { after: number },
+    hold: (page: MessagePage) => void,
   ) {
     pages += 1;
     try {
-      const page = await api.messages(
+      let page = await api.messages(
         channelId,
-        { limit: PAGE, before },
+        { limit: PAGE, ...part },
         threadId,
       );
+      // All that was there is gone.
+      if ("before" in part && page.messages.length === 0 && page.hasNewer) {
+        const after = Math.max(0, part.before! - 1);
+        page = await api.messages(channelId, { limit: PAGE, after }, threadId);
+      }
       if (closed) return;
-      hold(page.messages, page.changesCursor);
+      hold(page);
       take([...page.messages, ...meanwhile.values()]);
     } finally {
       pages -= 1;
@@ -212,10 +221,10 @@ export function createConversation({
     const own = ++turn;
     older = newer = "idle";
     const before = around === null ? undefined : around + PAGE / 2 + 1;
-    await readPage(before, (messages, changesCursor) => {
+    await readPage({ before }, (page) => {
       if (own !== turn) return;
-      const end = messages.at(-1)?.position ?? 0;
-      held = { messages, atEnd: before === undefined || end < before - 1 };
+      const { messages, changesCursor, hasOlder, hasNewer } = page;
+      held = { messages, atStart: !hasOlder, atEnd: !hasNewer };
       // Kept when there is one: it is older than the page, so nothing is missed after it.
       cursor ??= changesCursor;
       look = around;
@@ -269,6 +278,19 @@ export function createConversation({
     if (own === turn && !closed) await exchange(around);
   }
 
+  /** What the workspace no longer keeps, now that everything else that happened is known. */
+  function letGo(before: string) {
+    const messages = held.messages.filter(
+      (message) => !isOver(message, before),
+    );
+    if (messages.length === held.messages.length) return;
+    held = { ...held, messages };
+    publish();
+    // What comes after them is not held.
+    if (messages.length === 0 && !held.atEnd)
+      void exchange(null).catch(() => {});
+  }
+
   async function catchUp() {
     // The changes of the replies do not tell of it.
     if (threadId) take([await api.message(channelId, threadId)]);
@@ -278,7 +300,9 @@ export function createConversation({
       take(changes.messages);
       cursor = changes.cursor;
       publish();
-      if (!changes.hasMore) return;
+      if (changes.hasMore) continue;
+      if (changes.expiredBefore !== null) letGo(changes.expiredBefore);
+      return;
     }
     cursor = null;
     await begin();
@@ -296,7 +320,7 @@ export function createConversation({
     } catch (error) {
       if (isStatus(error, 404)) {
         turn += 1;
-        held = { messages: [], atEnd: false };
+        held = NONE;
         root = null;
         isAsked = thread === null;
         cursor = null;
@@ -360,13 +384,14 @@ export function createConversation({
     snapshot: store.snapshot,
     loadOlder() {
       const first = held.messages[0];
-      if (older === "loading" || !first || first.position === 1) return;
+      if (older === "loading" || !first || held.atStart) return;
       const own = turn;
       older = "loading";
       look = first.position;
       publish();
-      void readPage(first.position, (messages) => {
-        if (own === turn) held = extend(held, messages);
+      const from = { before: first.position };
+      void readPage(from, (page) => {
+        if (own === turn) held = extend(held, page, from);
       })
         .then(
           () => "idle" as const,
@@ -382,16 +407,12 @@ export function createConversation({
       const end = held.messages.at(-1);
       if (newer === "loading" || held.atEnd || !end) return;
       const own = turn;
-      const before = end.position + PAGE + 1;
+      const from = { after: end.position };
       newer = "loading";
       look = end.position;
       publish();
-      void readPage(before, (messages) => {
-        if (own !== turn) return;
-        const reaches = (messages.at(-1)?.position ?? 0) < before - 1;
-        const longer = extend(held, messages);
-        // The same when the end was let go meanwhile, so that the page does not follow any more.
-        if (longer !== held) held = { ...longer, atEnd: reaches };
+      void readPage(from, (page) => {
+        if (own === turn) held = extend(held, page, from);
       })
         .then(
           () => "idle" as const,

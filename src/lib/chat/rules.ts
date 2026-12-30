@@ -50,3 +50,7 @@ export const CHAT_LINKS_MAX = 20;
 export const CHAT_FILES_MAX = 10;
 /** So many targets one call looks up. */
 export const CHAT_LINK_TARGETS_MAX = 100;
+
+/** How long a workspace may keep its messages, unless it keeps them without an end. The longest are ten years. */
+export const CHAT_RETENTION_MIN_DAYS = 30;
+export const CHAT_RETENTION_MAX_DAYS = 3653;

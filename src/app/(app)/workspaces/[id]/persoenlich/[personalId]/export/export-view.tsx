@@ -36,10 +36,11 @@ export function ExportView({
       <h2 className="text-[0.9375rem] font-semibold">Export</h2>
       <p className="text-muted text-sm">
         Enthalten sind deine Seiten, Boards, eigenen Projekte und Bases,
-        Aufgaben, Dateien und der Verlauf, auch die Beiträge Eingeladener.
-        Aufgaben des Teams erscheinen nur als Verweis. Nicht enthalten sind der
-        Papierkorb, der Verlauf von Bases, gespeicherte Ansichten von Aufgaben
-        und ältere Dateiversionen.
+        Aufgaben, Dateien und der Verlauf, auch die Beiträge Eingeladener, dazu
+        deine Direktnachrichten in diesem Workspace. Aufgaben des Teams
+        erscheinen nur als Verweis. Nicht enthalten sind der Papierkorb, der
+        Verlauf von Bases, gespeicherte Ansichten von Aufgaben und ältere
+        Dateiversionen.
       </p>
       <p className="text-muted text-sm">
         Ein fertiger Export ist 24 Stunden abrufbar.
