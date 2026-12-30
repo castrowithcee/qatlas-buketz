@@ -156,6 +156,9 @@ const upload = async (channel: string, name: string) =>
   ).id;
 
 beforeAll(async () => {
+  // A task that is made from a message has its links read.
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   const key = compose([
     ...["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"],
   ]).trim();

@@ -165,6 +165,9 @@ const left = (...messages: string[]) =>
 const daysUntil = (at: string) => (Date.parse(at) - Date.now()) / 86_400_000;
 
 beforeAll(() => {
+  // A task that is made from a message has its links read.
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   const secret = compose([
     ...["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"],
   ]).trim();
@@ -276,14 +279,14 @@ describe("the choice", () => {
       expect(acting(actor, direct)).toContain("only an owner");
     }
     admin(
-      `UPDATE app.auth_user SET two_factor_enabled = false WHERE id = '${ids.owner}';`,
+      `UPDATE app.auth_two_factor SET verified = false WHERE user_id = '${ids.owner}';`,
     );
     try {
       expect(await change(as("owner"))).toEqual({ status: "totp_required" });
       expect(acting(as("owner"), direct)).toContain("only an owner");
     } finally {
       admin(
-        `UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';`,
+        `UPDATE app.auth_two_factor SET verified = true WHERE user_id = '${ids.owner}';`,
       );
     }
     for (const days of [29, 3654, 45.5, "30", undefined]) {
