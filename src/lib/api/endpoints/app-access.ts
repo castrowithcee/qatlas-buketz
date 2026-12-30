@@ -142,6 +142,10 @@ const frame = {
   h: z.int(),
   background: z.boolean().optional(),
 };
+const color = z.string().optional().meta({
+  description: "A name of the palette or #rrggbb.",
+});
+const colors = { fill: color, textColor: color };
 const { sort, group, widths, summaries, imageField, cardSize, chart } =
   baseViewOptionsSchema.shape;
 /** A field that a form asks for. */
@@ -168,18 +172,25 @@ export const formFieldSchema = z.object({
 const blockSchema = z.discriminatedUnion("type", [
   z.object({
     ...frame,
+    ...colors,
     type: z.literal("text"),
     text: z.string(),
     heading: z.boolean().optional(),
   }),
   z.object({
     ...frame,
+    ...colors,
     type: z.literal("field"),
     fieldId: z.uuid(),
     large: z.boolean().optional(),
     editable: z.boolean().optional(),
   }),
-  z.object({ ...frame, type: z.literal("linked"), fieldId: z.uuid() }),
+  z.object({
+    ...frame,
+    ...colors,
+    type: z.literal("linked"),
+    fieldId: z.uuid(),
+  }),
   z.object({
     ...frame,
     type: z.literal("view"),
@@ -205,6 +216,7 @@ const blockSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     ...frame,
+    ...colors,
     type: z.literal("form"),
     title: z.string().optional(),
     thanks: z.string().optional(),
@@ -214,7 +226,13 @@ const blockSchema = z.discriminatedUnion("type", [
         "true: nobody can send it right now, because of how its table is set up. Whoever manages the base sees why.",
     }),
   }),
-  z.object({ ...frame, type: z.literal("button"), label: z.string() }),
+  z.object({
+    ...frame,
+    ...colors,
+    type: z.literal("button"),
+    color,
+    label: z.string(),
+  }),
 ]);
 const openAppSchema = z.object({
   ...lookShape,

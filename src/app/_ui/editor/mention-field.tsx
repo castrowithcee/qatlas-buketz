@@ -16,6 +16,7 @@ import { mentionDirective, mentionMarkdown } from "@/lib/notifications/rules";
 import { PeopleContext } from "../people-search";
 import { recentPeople, rememberPerson } from "../picked-people";
 import type { MentionStyle } from "./mention-menu";
+import { useFieldError } from "../field-error";
 
 export type Person = {
   id: string;
@@ -210,6 +211,8 @@ export function MentionTextarea({
   const own = useRef<HTMLTextAreaElement>(null);
   const field = ref ?? own;
   const [query, setQuery] = useState<MentionQuery | null>(null);
+  // A growing one stands in a column that is reversed.
+  const refused = useFieldError(textarea, isGrowing ? "order-first" : "");
   useLayoutEffect(() => {
     const element = field.current!;
     if (!isGrowing || window.CSS?.supports?.("field-sizing", "content")) return;
@@ -248,6 +251,7 @@ export function MentionTextarea({
       <textarea
         {...textarea}
         {...(search && people.aria)}
+        {...refused.control}
         ref={field}
         value={value}
         onChange={(event) => {
@@ -261,6 +265,7 @@ export function MentionTextarea({
           if (!event.defaultPrevented) onKeyDown?.(event);
         }}
       />
+      {refused.error}
       {people.list}
     </>
   );

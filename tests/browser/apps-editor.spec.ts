@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { addStore, frame, free, partId, type Store } from "./apps";
-import { expect, goTo, hydrated, reload, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { chooseOption, typeOption } from "./choose-option";
 import { saveMark } from "./save-mark";
 
@@ -275,6 +275,63 @@ for (const [hand, using] of Object.entries(HANDS)) {
     await expect(large).toBeChecked();
   });
 }
+
+test("shows a button in the chosen color the same in the editor and in the app", async ({
+  page,
+  member,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await member.signIn();
+  const store = await addStore(page, member);
+  const [button, rule] = [randomUUID(), randomUUID()];
+  const place = `'${member.workspace.id}', '${store.base}', '${store.table.wines}'`;
+  sql(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${button}', ${place}, 'Nachbestellung', 'button', 7);
+INSERT INTO app.base_button (field_id, workspace_id, base_id, table_id, label) VALUES ('${button}', ${place}, 'Nachbestellen');
+INSERT INTO app.automation (id, workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
+  VALUES ('${rule}', ${place}, '${member.userId}', 'entry.button_pressed', '${button}',
+  '${JSON.stringify({ type: "create_task", projectId: member.project.id, title: "Nachbestellen" })}');`);
+  const { id: entryId } = await store.readEntry(
+    "wines",
+    "Riesling vom Kalkstein",
+  );
+  const app = await store.addApp("Lager", [
+    free("Heute", "layout-dashboard", [
+      {
+        ...{ ...frame(0, 0, 4, 2), type: "button" },
+        ...{ ruleId: rule, entryId, label: "Nachbestellen" },
+      },
+    ]),
+  ]);
+  await page.goto(`${app.inWorkspace}/bearbeiten`);
+  const placed = block(page, /^Knopf/);
+  await hydrated(placed);
+  await placed.click();
+  const settings = page.getByRole("complementary", { name: "Einstellungen" });
+  await settings
+    .getByRole("button", { name: "Farbe des Knopfs wählen" })
+    .click();
+  const colors = page.getByRole("dialog", { name: "Farbe des Knopfs" });
+  const value = colors.getByRole("textbox", { name: "Farbwert" });
+  await value.fill("#102a6b");
+  await value.press("Enter");
+  await page.keyboard.press("Escape");
+  await saved(page);
+  const inEditor = placed.locator("button", { hasText: "Nachbestellen" });
+  const chosen = "rgb(16, 42, 107)";
+  await expect(inEditor).toHaveCSS("background-color", chosen);
+
+  const publish = added(page, "Veröffentlichen");
+  await publish.click();
+  const preview = page.getByRole("dialog", { name: "Veröffentlichen" });
+  await preview.getByRole("button", { name: "Veröffentlichen" }).click();
+  await expect(preview).toBeHidden();
+  await goTo(page, app.path);
+  const inApp = page.getByRole("button", { name: "Nachbestellen" });
+  await expect(inApp).toHaveCSS("background-color", chosen);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await expect(inApp).toHaveCSS("background-color", chosen);
+});
 
 test("is not there for a member who does not manage the base", async ({
   browser,

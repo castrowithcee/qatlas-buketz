@@ -9,7 +9,7 @@ import { readPublic } from "@/lib/shares/public-access";
 import { knownSymbol } from "@/lib/symbols/library";
 import { readAppAddress } from "./address-rules";
 import type { AppOption } from "./entries";
-import type { AppBlock, AppPage } from "./format";
+import type { AppBlock, AppPage, BlockColors } from "./format";
 
 /**
  * Apps for whoever uses them, without a word about their base. The database judges the access anew on every call and
@@ -88,7 +88,8 @@ export type FormField = {
   /** Of a select those that can be chosen. */
   options?: AppOption[];
 };
-type Frame = Pick<AppBlock, "id" | "x" | "y" | "w" | "h" | "background">;
+type Frame = Pick<AppBlock, "id" | "x" | "y" | "w" | "h" | "background"> &
+  BlockColors;
 /** As in the document of the app, without all that only the server applies or knows. */
 export type OpenAppBlock = Frame &
   (
@@ -101,7 +102,7 @@ export type OpenAppBlock = Frame &
         /** Nobody can send it right now, because its table demands something that the form does not ask for. */
         closed?: boolean;
       })
-    | Pick<Block<"button">, "type" | "label">
+    | Pick<Block<"button">, "type" | "label" | "color">
     | (Pick<Block<"view">, "type" | "editable"> & {
         name: string;
         presentation: BaseViewPresentation;

@@ -1,11 +1,8 @@
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  TextareaHTMLAttributes,
-} from "react";
+import type { ReactNode } from "react";
 import { Button } from "./button";
-import { controlClass } from "./choice";
 import { Icon } from "./icons";
+
+export { Field, TextArea } from "./field";
 
 export function Shell({
   title,
@@ -19,35 +16,6 @@ export function Shell({
       <h1 className="text-2xl font-semibold break-words">{title}</h1>
       {children}
     </main>
-  );
-}
-
-export function Field({
-  label,
-  hideLabel,
-  ...input
-}: {
-  label: string;
-  /** For an input whose name already stands beside it. */
-  hideLabel?: boolean;
-} & InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
-      <input className={controlClass} {...input} />
-    </label>
-  );
-}
-
-export function TextArea({
-  label,
-  ...textarea
-}: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className="break-words">{label}</span>
-      <textarea className={controlClass} rows={4} {...textarea} />
-    </label>
   );
 }
 
