@@ -56,14 +56,26 @@ export const useShownFocus = (
   );
 
 /** For `onInvalid`, in place of the message of the browser. */
-export function leadToFirst(event: FormEvent<Carrier>) {
+export function leadToFirst(event: FormEvent) {
   event.preventDefault();
-  const field = event.currentTarget;
-  const first = [...(field.form?.elements ?? [])].find(
-    (one) => (one as HTMLInputElement).validity?.valid === false,
-  );
+  const field = event.target as Carrier | HTMLTextAreaElement;
+  const { form } = field;
+  const first = [...(form?.elements ?? [])].find((one) => {
+    const { willValidate, validity } = one as HTMLInputElement;
+    return willValidate && !validity.valid;
+  });
+  if (first !== field) return;
   // The browser goes to the first one that it reports itself, after this event.
-  if (first === field) setTimeout(() => field.focus());
+  setTimeout(() => {
+    const active = document.activeElement;
+    // A form that is only checked when it is left must not call the focus back.
+    const isElsewhere =
+      active &&
+      !active.contains(form) &&
+      !form!.contains(active) &&
+      (active as HTMLButtonElement).form !== form;
+    if (!isElsewhere) field.focus();
+  });
 }
 
 /**

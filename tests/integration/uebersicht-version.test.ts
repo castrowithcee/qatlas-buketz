@@ -91,6 +91,16 @@ describe("the daily check for a new version", () => {
   });
 
   it("waits for the time of day of the instance", async () => {
+    // In the last minute of the day in UTC none is left to wait for.
+    const left = Number(
+      psql(
+        "postgres",
+        "SELECT ceil(86400 - extract(epoch FROM (now() AT TIME ZONE 'UTC')::time))",
+      ),
+    );
+    if (left <= 90) {
+      await new Promise((resolve) => setTimeout(resolve, left * 1000));
+    }
     psql(
       "postgres",
       `UPDATE app.release_check SET due_minute = LEAST(1439,

@@ -9,6 +9,7 @@ import { IMPORT_MAX_BYTES } from "@/lib/import/format";
 import { PRIORITIES, type Priority } from "@/lib/tasks/rules";
 import { uploadAction, type Analysis } from "./actions";
 import { ATTRIBUTE_LABELS, DATE_LABELS } from "./messages";
+import { useFieldError } from "@/app/_ui/field-error";
 
 const DELIMITERS = [
   { id: ",", name: "Komma" },
@@ -44,6 +45,7 @@ export function UploadForm({
   // A changed file or delimiter makes the analysis on screen wrong.
   const [stale, setStale] = useState(false);
   const [tooLarge, setTooLarge] = useState(false);
+  const needed = useFieldError();
   const analysis = stale ? undefined : state?.analysis;
 
   return (
@@ -65,20 +67,24 @@ export function UploadForm({
     >
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="projectId" value={projectId} />
-      <label className="flex min-w-0 flex-col gap-1 text-sm">
-        <span>Datei (CSV oder offenes Format als JSON)</span>
-        <input
-          type="file"
-          name="file"
-          accept=".csv,.json,.txt,text/csv,application/json"
-          required
-          className={controlClass}
-          onChange={() => {
-            setStale(true);
-            setTooLarge(false);
-          }}
-        />
-      </label>
+      <div className="flex min-w-0 flex-col gap-1 text-sm">
+        <label className="flex min-w-0 flex-col gap-1">
+          <span>Datei (CSV oder offenes Format als JSON)</span>
+          <input
+            type="file"
+            name="file"
+            accept=".csv,.json,.txt,text/csv,application/json"
+            required
+            className={controlClass}
+            onChange={() => {
+              setStale(true);
+              setTooLarge(false);
+            }}
+            {...needed.control}
+          />
+        </label>
+        {needed.error}
+      </div>
       <Select
         label="Trennzeichen bei CSV"
         name="delimiter"

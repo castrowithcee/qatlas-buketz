@@ -127,6 +127,10 @@
   --mark-magenta: light-dark(#f9e3f6, #3b2138);
   --mark-rose: light-dark(#ffe2e6, #411f25);
 
+  /* What a block with colors of its own gives back to its inputs. */
+  --theme-fg: var(--fg);
+  --theme-muted: var(--muted);
+
   --panel-width: 27rem;
 
   /* A url() cannot use light-dark(), so the tick of a checkbox is switched with the theme below. */
@@ -144,6 +148,7 @@
   --control: var(--instance-control);
   --muted: var(--instance-muted);
   --faint: var(--instance-faint);
+  --theme-muted: var(--instance-muted);
 }
 
 @media (pointer: coarse) {
@@ -358,6 +363,23 @@ body {
     @media (forced-colors: active) {
       appearance: auto;
     }
+  }
+}
+
+/*
+ * A block of an app with colors of its own: its text takes one color, and what brings its own surface, such as an
+ * input, keeps that of the theme.
+ */
+@layer components {
+  .block-colored {
+    --fg: var(--block-text);
+    --muted: var(--block-text);
+    color: var(--block-text);
+  }
+  .block-colored :is(.bg-bg, .bg-surface, .bg-raise, [aria-haspopup]) {
+    --fg: var(--theme-fg);
+    --muted: var(--theme-muted);
+    color: var(--fg);
   }
 }
 

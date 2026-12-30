@@ -216,7 +216,10 @@ function tasting(more: object[] = []): AppDocument {
       {
         ...{ id: page.views, name: "Übersicht", kind: "free" },
         blocks: [
-          { ...frame(0, block.text), type: "text", text: "Willkommen" },
+          {
+            ...{ ...frame(0, block.text), type: "text", text: "Willkommen" },
+            ...{ fill: "sky", textColor: "#102030" },
+          },
           shown(block.all, 1, view.all, { editable: [field.amount] }),
           shown(block.chart, 2, view.chart),
           shown(block.own, 3, view.note, { own: [field.who] }),
@@ -666,6 +669,10 @@ describe("without an account", () => {
     const { opened, said } = await everything();
     expect(opened.pages.map(({ id }) => id)).toEqual([page.list, page.views]);
     expect(opened.pages[1]!.blocks.map(({ id }) => id)).toEqual(PUBLIC_BLOCKS);
+    expect(opened.pages[1]!.blocks[0]).toMatchObject({
+      fill: "sky",
+      textColor: "#102030",
+    });
     expect(opened.pages[0]).not.toHaveProperty("subtitleFieldId");
     expect(Object.keys(opened.fields).sort()).toEqual(
       [wines.name, ...SHOWN.map((name) => field[name])].sort(),
