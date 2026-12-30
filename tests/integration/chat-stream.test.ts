@@ -189,6 +189,8 @@ async function write(n: Name, channel: string, body: string) {
 }
 
 beforeAll(() => {
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   secret = compose([
     "exec",
     "-T",
@@ -221,6 +223,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  vi.unstubAllEnvs();
   const accounts = list(Object.values(ids));
   admin(`DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${accounts}) UNION SELECT unnest(ARRAY[${accounts}]));
