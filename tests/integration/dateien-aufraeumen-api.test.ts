@@ -281,7 +281,18 @@ describe("opening a file", () => {
     );
     // The process writes once a minute, which may fall between two of them.
     expect(["1", "2"]).toContain(counted);
-    expect(await entry(id)).toMatchObject({ opens: 0, lastOpenedOn: null });
+    // As opened today, also when the day in UTC has changed since, and once more when it does so just now.
+    const today = () => sql("SELECT (now() AT TIME ZONE 'UTC')::date");
+    let started: string;
+    let told: Listed | undefined;
+    do {
+      started = today();
+      sql(
+        `UPDATE app.file_open SET day = '${started}', opens = 0, last_day = NULL WHERE file_id = '${id}'`,
+      );
+      told = await entry(id);
+    } while (today() !== started);
+    expect(told).toMatchObject({ opens: 0, lastOpenedOn: null });
     const day = sql(
       `UPDATE app.file_open SET day = day - 1, day_opens = 2 WHERE file_id = '${id}' RETURNING day`,
     ).split("\n")[0];
