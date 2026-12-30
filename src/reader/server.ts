@@ -9,12 +9,20 @@ import {
 } from "node:http";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
+import { z } from "zod";
+import {
+  MAX_KEPT_BYTES,
+  MAX_MONTHS_PER_REQUEST,
+  MONTH,
+  readCalendarSchema,
+} from "@/lib/reader/calendar";
 import {
   HINTS,
   listOutcomeSchema,
   MAX_ENTRIES_PER_REQUEST,
   MAX_LIST_BYTES,
   textOutcomeSchema,
+  unreadableSchema,
   type Hint,
   type UnreadableReason,
 } from "@/lib/reader/protocol";
@@ -31,6 +39,9 @@ export type ReaderOptions = {
   /** Buffers live outside the V8 heap, so the resident size of the child is watched too. */
   maxResidentBytes?: number;
 };
+
+/** Twice what the child takes when it ends by itself, see calendar.ts. */
+const CALENDAR_TIMEOUT_MS = 20_000;
 
 type Result = { head: string; body?: Buffer };
 
@@ -58,8 +69,11 @@ function checked(task: Task, output: Buffer): Result {
         ? { head: "", body: output.subarray(end + 1) }
         : { head: JSON.stringify(textOutcomeSchema.parse(head)) };
     }
-    const schema =
-      task.operation === "list" ? listOutcomeSchema : textOutcomeSchema;
+    const schema = {
+      text: textOutcomeSchema,
+      list: listOutcomeSchema,
+      calendar: z.union([readCalendarSchema, unreadableSchema]),
+    }[task.operation];
     return { head: JSON.stringify(schema.parse(head)) };
   } catch {
     return unreadable("crashed");
@@ -100,7 +114,12 @@ function runTask(
       stopped ??= reason;
       child.kill("SIGKILL");
     };
-    const timer = setTimeout(() => stop("timeout"), options.timeoutMs);
+    const timer = setTimeout(
+      () => stop("timeout"),
+      task.operation === "calendar"
+        ? Math.min(CALENDAR_TIMEOUT_MS, options.timeoutMs)
+        : options.timeoutMs,
+    );
     const watch = setInterval(() => {
       if (residentBytes(child.pid ?? 0) > options.maxResidentBytes) {
         stop("too-large");
@@ -178,6 +197,17 @@ function taskOf(url: URL, limits: Limits): Task | undefined {
     };
   }
   if (url.pathname === "/list") return { operation: "list", limits };
+  if (url.pathname === "/calendar") {
+    const months = (url.searchParams.get("months") ?? "").split(",");
+    return months.every((month) => MONTH.test(month)) &&
+      months.length <= MAX_MONTHS_PER_REQUEST
+      ? {
+          operation: "calendar",
+          months,
+          limits: { ...limits, inputBytes: MAX_KEPT_BYTES },
+        }
+      : undefined;
+  }
   // Several at once, because each request sends the whole archive and starts a process.
   const index = url.searchParams.get("index");
   if (

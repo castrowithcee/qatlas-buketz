@@ -56,6 +56,21 @@ export async function enqueueUnlessPending(type: string): Promise<void> {
   );
 }
 
+/** Adds the job as soon as possible unless one of its type and key is waiting already. */
+export async function enqueueOnce(
+  client: Pick<PoolClient, "query">,
+  type: string,
+  key: string,
+  payload: unknown,
+  maxAttempts: number,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO job (type, key, payload, max_attempts) VALUES ($1, $2, $3::jsonb, $4)
+     ON CONFLICT (type, key) WHERE status = 'queued' AND key IS NOT NULL DO NOTHING`,
+    [type, key, JSON.stringify(payload), maxAttempts],
+  );
+}
+
 /**
  * For work that follows many changes: the job of a key runs some time after the last call, but not
  * later than latest after the first, with the payload of the last. It is tried until it succeeds.

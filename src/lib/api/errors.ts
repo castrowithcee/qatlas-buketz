@@ -78,7 +78,8 @@ export type LimitName =
   | "exports"
   | "concurrent"
   | "concurrent_exports"
-  | "link_previews";
+  | "link_previews"
+  | "calendar_syncs";
 
 export type ApiErrorInit = {
   status: ApiErrorStatus;

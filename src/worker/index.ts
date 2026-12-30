@@ -9,6 +9,11 @@ import {
   makeNextPublicBase,
 } from "@/lib/bases/public-job";
 import { BASE_PURGE_JOB } from "@/lib/bases/purge";
+import {
+  CALENDAR_MONTHS_JOB,
+  CALENDAR_SYNC_JOB,
+} from "@/lib/calendars/other-jobs";
+import { queueDueCalendars } from "@/lib/calendars/other-sync";
 import { CHAT_RETENTION_JOB } from "@/lib/chat";
 import { closePool } from "@/lib/db";
 import { DOMAIN_MAIL_JOB, tendPublicDomains } from "@/lib/shares/domain-job";
@@ -65,8 +70,9 @@ const CLEANUP_INTERVAL_MS = 3_600_000;
 const MAX_DELIVERIES = 4;
 /** Messages to phones at the same time. Each holds its place for ten seconds at most. */
 const MAX_PUSHES = 8;
-/** Below what the fetcher serves at the same time. */
+/** Together no more than the fetcher serves at the same time. */
 const MAX_FETCHES = 2;
+const MAX_CALENDARS = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
 const DATE_ROUND_INTERVAL_MS = 60_000;
@@ -304,6 +310,8 @@ async function main(): Promise<void> {
           PUSH_JOB,
           READ_JOB,
           FETCH_JOB,
+          CALENDAR_SYNC_JOB,
+          CALENDAR_MONTHS_JOB,
           PAGE_IMPORT_JOB,
           BASE_IMPORT_JOB,
           CHAT_RETENTION_JOB,
@@ -329,6 +337,10 @@ async function main(): Promise<void> {
     runJobs({ only: PUSH_JOB }, MAX_PUSHES),
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
+    runJobs({ only: CALENDAR_SYNC_JOB }, MAX_CALENDARS),
+    // Somebody looks at an empty month meanwhile.
+    runJobs({ only: CALENDAR_MONTHS_JOB }, 1),
+    watchDates("calendars of others", queueDueCalendars),
     maintainSearchIndex(),
     watchDates("deadline reminders", tellDeadlines),
     watchDates("reminders of tokens that end", tellTokenExpiry),

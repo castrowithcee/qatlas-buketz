@@ -48,3 +48,23 @@ export type WireRelease =
   | { status: "unavailable"; reason: UnavailableReason };
 
 export const RELEASE_LIMITS = { tag: 100, body: 64 * 1024 };
+
+/** Why a calendar is not available. Whether a name is unknown or leads into a private network is not told. */
+export const CALENDAR_FETCH_REASONS = [
+  "unreachable",
+  "insecure",
+  "timeout",
+  "too-many-redirects",
+  "http-error",
+  "too-large",
+  "bad-response",
+] as const;
+export type CalendarFetchReason = (typeof CALENDAR_FETCH_REASONS)[number];
+
+/** A 200 answer to POST /calendar is this, or the calendar itself with CALENDAR_TYPE. */
+export type WireCalendarRefusal = {
+  status: "unavailable";
+  reason: CalendarFetchReason;
+};
+export const CALENDAR_TYPE = "text/calendar";
+export const MAX_CALENDAR_BYTES = 5 * 1024 * 1024;
