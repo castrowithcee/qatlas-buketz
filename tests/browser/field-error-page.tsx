@@ -18,6 +18,7 @@ function Page() {
         onSubmit={(event) => {
           event.preventDefault();
           setSent(true);
+          event.currentTarget.reset();
         }}
       >
         <Field label="E-Mail" type="email" required />

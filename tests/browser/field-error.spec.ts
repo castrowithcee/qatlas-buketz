@@ -48,6 +48,9 @@ test("says at each field what is missing, by keyboard and in forced colors", asy
   await page.getByRole("textbox", { name: "Grund" }).press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.locator("output")).toHaveText("gesendet");
+  // Emptied after sending, which nobody has to be told.
+  await expect(email).toHaveValue("");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("takes what is typed after a refusal, and says nothing about the field that is empty again", async ({
