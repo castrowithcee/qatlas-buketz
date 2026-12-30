@@ -87,7 +87,7 @@ async function make(
     call(
       ...([who, "POST"] as const),
       `/templates/${builtInTemplateId(ws.own, template)}/use`,
-      { name, personal },
+      { name, ...(personal && { personal }) },
     ),
     201,
   );
