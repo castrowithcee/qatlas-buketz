@@ -762,8 +762,14 @@ describe("the end while somebody draws", () => {
     ],
   ];
 
-  /** Draws until the connection ends, and nothing of it passes after that. */
-  async function endsBy(end: (board: Doc, link: Open) => Promise<unknown>) {
+  /**
+   * Draws until the connection ends, and nothing of it passes after that. running: how many changes may still be stored
+   * then, because they were let in before the end.
+   */
+  async function endsBy(
+    end: (board: Doc, link: Open) => Promise<unknown>,
+    running = 0,
+  ) {
     const { board, link, cookie } = await visited();
     const [member, guest] = [
       await asMember(board),
@@ -789,7 +795,10 @@ describe("the end while somebody draws", () => {
         guest.closed.filter(({ code }) => code !== COLLAB_CLOSE.later.code);
       await until("the guest is out", () => ends().length > 0, 5);
       expect(ends()).toEqual([COLLAB_CLOSE.guestEnded]);
+      const atEnd = revisionOf(board);
+      if (running > 0) await pause(1_000);
       const last = revisionOf(board);
+      expect(last - atEnd).toBeLessThanOrEqual(running);
       await pause(300);
       expect(revisionOf(board)).toBe(last);
     } finally {
@@ -820,7 +829,8 @@ describe("the end while somebody draws", () => {
   }
 
   it.each(ways)("comes at once when %s", async (what, end) => {
-    const left = await endsBy(end);
+    // Nothing waits for a change that is being stored when the time is over, and a board stores one after the other.
+    const left = await endsBy(end, what.includes("expires") ? 1 : 0);
     if (!what.includes("trash")) await goesOn(left);
   });
 
