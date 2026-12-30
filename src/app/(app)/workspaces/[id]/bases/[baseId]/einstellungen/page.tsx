@@ -65,6 +65,7 @@ export default async function BaseSettingsPage({
           lines={4}
           value={description}
           maxLength={BASE_DESCRIPTION_MAX_LENGTH}
+          placeholder="Tippe, um eine Beschreibung zu ergänzen."
         />
         <SelectSetting
           {...place}
