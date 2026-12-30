@@ -466,8 +466,11 @@ COMMIT;`);
   it("follows the levels of a token like a saved one", async () => {
     const tokenWith = (projects: string, knowledge: string) => {
       const value = createApiTokenValue();
-      admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, projects_level, knowledge_level, bases_level)
-  VALUES ('${ids.member}', 'Vorlagen', '${value.hash}', '${value.displayPrefix}', '${projects}', '${knowledge}', 'none');`);
+      const isReading = [projects, knowledge].every(
+        (level) => level === "none" || level === "read",
+      );
+      admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, projects_level, knowledge_level, bases_level)
+  VALUES ('${ids.member}', 'Vorlagen', '${value.hash}', '${value.displayPrefix}', ${isReading}, '${projects}', '${knowledge}', 'none');`);
       return { token: value.token };
     };
     const kinds = async (who: Who) =>
