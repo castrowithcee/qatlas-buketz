@@ -290,16 +290,12 @@
                 }
               },
               {
-                "id": "fe98253b-bfb6-4040-81c2-75120b832435",
-                "name": "Ziel im Monat",
-                "description": "Wie viel du höchstens ausgeben möchtest.",
-                "type": "number",
+                "id": "24033e3a-0856-49af-815a-18f8cd8dd248",
+                "name": "Gehört dazu",
+                "description": "Was du in dieser Kategorie einträgst.",
+                "type": "text",
                 "required": false,
-                "defaultValue": null,
-                "format": {
-                  "kind": "currency",
-                  "currency": "EUR"
-                }
+                "defaultValue": null
               }
             ],
             "views": [
@@ -322,7 +318,7 @@
                   "fields": [
                     "bb942727-a7b9-4bbd-8aa9-88d2eded6160",
                     "a07d9f6c-948c-4d06-8a4e-a21f638dee7b",
-                    "fe98253b-bfb6-4040-81c2-75120b832435"
+                    "24033e3a-0856-49af-815a-18f8cd8dd248"
                   ],
                   "widths": {},
                   "summaries": {
@@ -501,35 +497,36 @@
         {
           "id": "3e0d489c-9c02-46d2-8bd6-34a1caff6710",
           "values": {
-            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Einkommen"
+            "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Einkommen",
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Gehalt, Kindergeld, Verkäufe"
           }
         },
         {
           "id": "f3f14364-bbfb-420e-81de-b7350f85632c",
           "values": {
             "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Wohnen",
-            "fe98253b-bfb6-4040-81c2-75120b832435": 950
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Miete, Strom, Versicherungen"
           }
         },
         {
           "id": "5f77bf18-01b2-44f8-88b9-81875f567baf",
           "values": {
             "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Lebensmittel",
-            "fe98253b-bfb6-4040-81c2-75120b832435": 350
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Einkäufe und Getränke"
           }
         },
         {
           "id": "4a5528e3-fcbd-4bec-849d-19382ddce763",
           "values": {
             "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Unterwegs",
-            "fe98253b-bfb6-4040-81c2-75120b832435": 80
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Fahrkarten, Tanken, Reparaturen"
           }
         },
         {
           "id": "4c3bf454-504e-4461-86cd-38bab691439b",
           "values": {
             "85d2cb91-a783-4f5f-870f-b9d72a5139f1": "Freizeit",
-            "fe98253b-bfb6-4040-81c2-75120b832435": 100
+            "24033e3a-0856-49af-815a-18f8cd8dd248": "Kino, Sport, Ausflüge"
           }
         }
       ]
