@@ -767,14 +767,14 @@ INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, 
     // With a second one, because the last owner stays.
     sql(role("owner", "anna", "ben"));
     try {
-      discard(6, 10);
-      discard(3, 12);
+      discard(6, 50);
+      discard(3, 62);
       const [message] = await count(1);
       expect(message).toEqual({
         id: expect.any(String),
         title: "Konto anna",
         body: expect.stringMatching(
-          /^hat innerhalb von \d Minuten 22 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
+          /^hat innerhalb von \d Minuten 112 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
         ),
         url: expect.stringMatching(/^\/hinweise\//),
       });
