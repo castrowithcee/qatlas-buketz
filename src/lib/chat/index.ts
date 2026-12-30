@@ -16,6 +16,7 @@ export * from "./link-targets";
 export * from "./members";
 export * from "./message-task";
 export * from "./messages";
+export * from "./notify";
 export * from "./places";
 export * from "./purge";
 export * from "./reactions";

@@ -6,8 +6,9 @@ import { isComment } from "@/lib/tasks/rules";
 import { instant } from "@/lib/tasks/sql";
 import { attachChatFiles, holdPlaceOfChat, mayAttachChatFiles } from "./files";
 import { readChatText, storeChatLinks } from "./links";
-import { CHAT_FILES_MAX } from "./rules";
+import { CHAT_FILES_MAX, type ChatNotifyLevel } from "./rules";
 import {
+  CHANNEL_COUNTS,
   CHANNEL_TABLES,
   holdChannel,
   mayExist,
@@ -268,7 +269,7 @@ export function listChatHeads(
   });
 }
 
-/** How far the actor has read in a channel, all of one moment. */
+/** How far the actor has read in a channel and what it is told of it, all of one moment. */
 export type ChatReadState = {
   channelId: string;
   readPosition: number;
@@ -277,6 +278,8 @@ export type ChatReadState = {
   unread: number;
   /** See ChatChannel. */
   hidden: boolean;
+  notify: ChatNotifyLevel;
+  counts: boolean;
 };
 
 /** Of these channels, those that the actor is in and may read. */
@@ -288,7 +291,8 @@ export function listChatReadStates(
   if (!mayExist(actor, workspaceId, ...channelIds)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<ChatReadState>(
-      `SELECT c.id AS "channelId", ${READ_COLUMNS}, o.hidden FROM ${CHANNEL_TABLES}
+      `SELECT c.id AS "channelId", ${READ_COLUMNS}, o.hidden, o.notify_level AS notify, ${CHANNEL_COUNTS} AS counts
+         FROM ${CHANNEL_TABLES}
         WHERE c.workspace_id = $1 AND c.id = ANY ($2) AND c.deleted_at IS NULL AND o.user_id IS NOT NULL`,
       [workspaceId, channelIds],
     );

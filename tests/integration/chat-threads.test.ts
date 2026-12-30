@@ -544,6 +544,7 @@ describe("what is unread in a thread", () => {
         readPosition: 3,
         lastPosition: 4,
         unread: 1,
+        counts: true,
       },
     ]);
     expect(await listChatThreadsRead(as("ben"), ws.own, 600)).toContainEqual({

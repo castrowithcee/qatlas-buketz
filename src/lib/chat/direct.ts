@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import { instant, micros } from "@/lib/tasks/sql";
 import {
   CHANNEL_COLUMNS,
+  CHANNEL_COUNTS,
   CHANNEL_TABLES,
   mayExist,
   READ_COLUMNS,
@@ -41,7 +42,7 @@ export type ChatConversationPage = {
   items: ChatConversation[];
   /** Where the next page starts; null on the last page. */
   next: ChatConversationCursor | null;
-  /** In all of them, not only on this page, hidden ones left out. */
+  /** In all of them that count, see ChatChannel, not only on this page. Hidden ones are left out. */
   unread: number;
 };
 
@@ -63,7 +64,7 @@ export function listChatConversations(
       `SELECT app.is_workspace_member($1) AS allowed,
               (SELECT COALESCE(sum(s.unread), 0)::float8
                  FROM (SELECT ${READ_COLUMNS} FROM ${CHANNEL_TABLES}
-                        WHERE c.workspace_id = $1 AND c.kind = 'direct' AND NOT o.hidden
+                        WHERE c.workspace_id = $1 AND c.kind = 'direct' AND NOT o.hidden AND ${CHANNEL_COUNTS}
                           AND h.last_position > o.read_position) s) AS unread`,
       [workspaceId],
     );

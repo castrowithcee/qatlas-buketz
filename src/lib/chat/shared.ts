@@ -11,6 +11,7 @@ import {
   CHAT_THREAD_PEOPLE_SHOWN,
   type ChatChannelKind,
   type ChatLinkKind,
+  type ChatNotifyLevel,
 } from "./rules";
 
 /** What the files of this module share. */
@@ -61,13 +62,17 @@ export type ChatChannel = {
   readPosition: number | null;
   /** Messages of others after it that are not deleted, null when the actor is not in the channel. */
   unread: number | null;
+  /** What of it the actor is told, null when it is not in the channel. In a direct conversation never mentions. */
+  notify: ChatNotifyLevel | null;
+  /** Whether what is unread belongs in the number at the chat, unless the channel is hidden or archived. */
+  counts: boolean;
   version: number;
 };
 
 // From the numbers of the head, so that only what does not count is looked at, not every message. Up to
 // expired_through the numbers say nothing any more, but few messages are left there.
 const READ_THROUGH = "GREATEST(o.read_position, h.expired_through)";
-const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
+export const UNREAD_MESSAGES = `CASE WHEN o.user_id IS NOT NULL THEN
          (h.last_position - ${READ_THROUGH}
            - (SELECT count(*) FROM chat_message x
                WHERE x.channel_id = c.id AND x.position > ${READ_THROUGH} AND x.deleted_at IS NOT NULL)
@@ -80,7 +85,13 @@ const UNREAD = `CASE WHEN o.user_id IS NOT NULL THEN
                  AND x.deleted_at IS NULL AND x.created_by IS DISTINCT FROM o.user_id) END)::float8 END`;
 /** How far the account of the membership o has read, as part of a query of CHANNEL_TABLES. */
 export const READ_COLUMNS = `h.last_position::float8 AS "lastPosition",
-       o.read_position::float8 AS "readPosition", ${UNREAD} AS unread`;
+       o.read_position::float8 AS "readPosition", ${UNREAD_MESSAGES} AS unread`;
+/** Whether the actor wants to see this event in the app. Asked once for all rows of a query. */
+export const eventCounts = (event: "chat_direct" | "chat_reply") =>
+  `(SELECT s.in_app FROM app.notification_channels(app.acting_account(), '${event}') s)`;
+/** See ChatChannel.counts, for the channel c with the own membership o. */
+export const CHANNEL_COUNTS = `(COALESCE(o.notify_level, 'muted') <> 'muted'
+         AND (c.kind <> 'direct' OR ${eventCounts("chat_direct")}))`;
 
 const PARTNER_SQL = `FROM chat_direct_member cd JOIN auth_user cu ON cu.id = cd.other_id
         WHERE cd.channel_id = c.id AND cd.user_id = app.acting_account()`;
@@ -109,7 +120,7 @@ export const CHANNEL_COLUMNS = `c.id, c.workspace_id AS "workspaceId", c.kind, c
        COALESCE(o.hidden, false) AS hidden,
        CASE WHEN c.kind IN ('open', 'private') THEN
          (SELECT count(*)::integer FROM chat_channel_member m WHERE m.channel_id = c.id) END AS "memberCount",
-       ${READ_COLUMNS}, c.version`;
+       ${READ_COLUMNS}, o.notify_level AS notify, ${CHANNEL_COUNTS} AS counts, c.version`;
 export const CHANNEL_TABLES = `chat_channel c
        JOIN chat_head h ON h.channel_id = c.id
        LEFT JOIN own_chat_channel o ON o.channel_id = c.id

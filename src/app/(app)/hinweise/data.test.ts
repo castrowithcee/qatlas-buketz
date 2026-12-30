@@ -39,6 +39,7 @@ const deadlines = (titles: string[]): Notification => ({
   apiToken: null,
   review: null,
   alert: null,
+  chat: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,

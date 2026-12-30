@@ -3,6 +3,9 @@ import {
   baseAppsPath,
   baseCommentPath,
   baseEntryPath,
+  chatChannelPath,
+  chatMessagePath,
+  chatThreadPath,
   commentPath,
   HOME_PATH,
   inspectionPath,
@@ -20,9 +23,18 @@ import {
   workspaceLogPath,
 } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
-import type { NotifiedAlert, NotifiedInspection, Notification } from "./index";
+import type {
+  NotifiedAlert,
+  NotifiedChat,
+  NotifiedInspection,
+  Notification,
+} from "./index";
 import type { InspectionRule } from "@/lib/inspection/rules";
-import type { NotificationEvent, ReviewKind } from "./rules";
+import {
+  MAX_UNREAD_COUNT,
+  type NotificationEvent,
+  type ReviewKind,
+} from "./rules";
 
 /** What a notification says and where it leads, the same in the app and on a phone. */
 
@@ -34,6 +46,9 @@ export const EVENT_LABELS: Record<
     | "deadline_overdue"
     | "token_expiry"
     | "page_review"
+    | "chat_direct"
+    | "chat_mention"
+    | "chat_reply"
   >,
   string
 > = {
@@ -211,6 +226,48 @@ function alertText(
   return `${named ? "hat" : "Jemand ohne Konto hat"} ${what}.${more} Ab wann Buketz das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein`;
 }
 
+/** Follows the name of who wrote last. Never what was written. */
+function chatText(
+  { event, count }: Notification,
+  { kind, channelName, threadId }: NotifiedChat,
+): string {
+  const often = (what: string) =>
+    count < 2
+      ? ""
+      : count < MAX_UNREAD_COUNT
+        ? ` (${count} ${what})`
+        : ` (mehr als ${MAX_UNREAD_COUNT - 1} ${what})`;
+  const where = `${threadId ? "in einem Thread " : ""}in „${channelName}“`;
+  if (event === "chat_mention") {
+    return `hat dich ${kind === "direct" ? "in einer Direktnachricht" : where} erwähnt${often("Erwähnungen")}`;
+  }
+  if (event === "chat_direct")
+    return `hat dir geschrieben${often("Nachrichten")}`;
+  return event === "chat_reply"
+    ? `hat ${where} geantwortet${often("Antworten")}`
+    : `hat ${where} geschrieben${often("Nachrichten")}`;
+}
+
+/** To the message, or to where several are unread, which begins with the first of them. */
+function chatTarget(
+  workspaceId: string,
+  { event, count }: Notification,
+  { channelId, threadId, messageId }: NotifiedChat,
+): string {
+  const names = count === 1 || event === "chat_mention";
+  if (threadId) {
+    return chatThreadPath(
+      workspaceId,
+      channelId,
+      threadId,
+      names ? messageId : undefined,
+    );
+  }
+  return names
+    ? chatMessagePath(workspaceId, channelId, messageId)
+    : chatChannelPath(workspaceId, channelId);
+}
+
 /** What it is about, in quotation marks. Null when that is a project, which stands for its tasks. */
 function titleOf(item: Notification): string | null {
   if (item.baseEntryId) {
@@ -249,6 +306,7 @@ export function notificationText(
     return inspectionText(item.inspection, item.actor !== null, timeZone);
   }
   if (item.workspace) return workspaceText(item, item.workspace, timeZone);
+  if (item.chat) return chatText(item, item.chat);
   const title = titleOf(item);
   if (item.event === "mention") {
     return item.actor
@@ -322,6 +380,7 @@ export function notificationTarget(item: Notification): string {
   const { projectId, teamspaceId, personalId, taskId, pageId } = item;
   // Only the end of a token has none.
   const workspaceId = item.workspaceId!;
+  if (item.chat) return chatTarget(workspaceId, item, item.chat);
   if (item.alert) {
     return `${workspaceLogPath(workspaceId)}?vorgang=${item.alert.lineId}`;
   }

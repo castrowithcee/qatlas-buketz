@@ -22,6 +22,7 @@ import { recordVersion } from "@/lib/health/version-log";
 import { reportServices } from "@/lib/instance-overview/report";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
+import { CHAT_NOTIFY_JOB } from "@/lib/notifications/chat";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
 import { tellPageReviews } from "@/lib/notifications/page-reviews";
 import { announcePushKey } from "@/lib/notifications/push/deliver";
@@ -299,6 +300,7 @@ async function main(): Promise<void> {
       {
         except: [
           DELIVERY_JOB,
+          CHAT_NOTIFY_JOB,
           PUSH_JOB,
           READ_JOB,
           FETCH_JOB,
@@ -322,6 +324,8 @@ async function main(): Promise<void> {
       scan,
     ),
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
+    // One conversation after the other, and none behind a long job: somebody waits for an answer.
+    runJobs({ only: CHAT_NOTIFY_JOB }, 1),
     runJobs({ only: PUSH_JOB }, MAX_PUSHES),
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),

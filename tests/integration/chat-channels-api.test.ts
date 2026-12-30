@@ -140,6 +140,8 @@ describe("channels over the API", () => {
       lastPosition: 0,
       readPosition: 0,
       unread: 0,
+      notify: "mentions",
+      counts: true,
       version: 1,
     });
     const channel = `${CHANNELS}/${first.body.id}`;
