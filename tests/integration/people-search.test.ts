@@ -813,6 +813,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
     });
   }, 120_000);
 
+  // Without ANALYZE on purpose: small tables have no statistics on a real instance either.
   it("answers a choice and the search in less than 200 ms", async () => {
     for (const n of ["owner", "guest"] as const) {
       const who = actor(n);
