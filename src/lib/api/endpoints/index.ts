@@ -8,6 +8,7 @@ import { aufgabenEndpoints } from "./aufgaben";
 import { zeitplanEndpoints } from "./zeitplan";
 import { felderEndpoints } from "./felder";
 import { projektwissenEndpoints } from "./projektwissen";
+import { kalenderEndpoints } from "./kalender";
 import { geteilteSeitenEndpoints } from "./geteilte-seiten";
 import { sucheEndpoints } from "./suche";
 import { agentenarbeitEndpoints } from "./agentenarbeit";
@@ -34,7 +35,6 @@ import { symboleEndpoints } from "./symbole";
 import { uebergabeEndpoints } from "./uebergabe";
 import { protokollEndpoints } from "./protokoll";
 import { peopleEndpoints } from "./people";
-import { kalenderEndpoints } from "./kalender";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
 export const endpoints = collectEndpoints([
@@ -47,6 +47,7 @@ export const endpoints = collectEndpoints([
   zeitplanEndpoints,
   felderEndpoints,
   projektwissenEndpoints,
+  kalenderEndpoints,
   geteilteSeitenEndpoints,
   sucheEndpoints,
   agentenarbeitEndpoints,
@@ -73,5 +74,4 @@ export const endpoints = collectEndpoints([
   uebergabeEndpoints,
   protokollEndpoints,
   peopleEndpoints,
-  kalenderEndpoints,
 ]);
