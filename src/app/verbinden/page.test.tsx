@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { approveConnection, readConnectionRequest } from "@/lib/assistants";
+import { approveAction } from "./actions";
 import ConnectPage from "./page";
 import { targetOf } from "./words";
 
@@ -89,12 +90,31 @@ it("asks with the last workspace and nothing further ticked, and goes to the ass
     query.text,
     expect.objectContaining({
       levels: { projects: "edit", knowledge: "edit", bases: "edit" },
+      chat: "none",
       rights: { delete: false, export: false, import: false },
       workspaceIds: ["w2"],
       excludesPersonal: true,
     }),
   );
   expect(assign).toHaveBeenCalledWith("http://localhost:4000/callback?code=1");
+});
+
+it("lets the assistant into the chat only when somebody chooses that", async () => {
+  vi.mocked(approveConnection).mockResolvedValue({ status: "empty_scope" });
+  await show();
+  expect(document.body.textContent).toContain("nie deine Direktnachrichten");
+  const chat = document.querySelector<HTMLSelectElement>(
+    "select[name='level.chat'], input[name='level.chat']",
+  )!;
+  expect(chat.value).toBe("none");
+  const form = new FormData();
+  form.set("level.chat", "write");
+  await approveAction(query.text, form);
+  expect(approveConnection).toHaveBeenLastCalledWith(
+    expect.anything(),
+    query.text,
+    expect.objectContaining({ chat: "write" }),
+  );
 });
 
 it("neither offers nor ticks a workspace that keeps the assistant out", async () => {

@@ -231,6 +231,45 @@ describe("each version of the protocol", () => {
   });
 });
 
+describe("the tools for the chat", () => {
+  const READING = ["get_chat_news", "list_chat_channels", "read_chat"];
+  const WRITING = ["write_chat_message", "react_in_chat"];
+  const listedFor = async (chat: string) => {
+    authenticateRequest.mockResolvedValue({ ...token, chat });
+    const response = await post(LIST);
+    const text = await response.clone().text();
+    const [{ result }] = await messagesOf(response);
+    const names = result.tools.map(({ name }: { name: string }) => name);
+    return { text, names, all: names.length };
+  };
+
+  it("are named only as far as the level goes", async () => {
+    const none = await listedFor("none");
+    for (const name of [...READING, ...WRITING]) {
+      expect(none.text).not.toContain(name);
+    }
+    const read = await listedFor("read");
+    expect(read.names).toEqual(expect.arrayContaining(READING));
+    expect(read.all).toBe(none.all + READING.length);
+    const write = await listedFor("write");
+    expect(write.names).toEqual(
+      expect.arrayContaining([...READING, ...WRITING]),
+    );
+    expect(write.all).toBe(read.all + WRITING.length);
+  });
+
+  it("cannot be called without the level, also by an assistant", async () => {
+    for (const isAssistant of [false, true]) {
+      const caller = { ...token, chat: "none" };
+      authenticateRequest.mockResolvedValue(isAssistant ? null : caller);
+      authenticateAssistant.mockResolvedValue(isAssistant ? caller : null);
+      const text = await (await post(callTool("read_chat"))).text();
+      expect(text).toContain("read_chat");
+      expect(text).toMatch(/not found|unknown/i);
+    }
+  });
+});
+
 describe("who may call", () => {
   it("is a token or an assistant, never a session, and nobody is led elsewhere", async () => {
     authenticateRequest.mockResolvedValue(null);
