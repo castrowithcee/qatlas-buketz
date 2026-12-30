@@ -100,3 +100,24 @@ it("is locked with a reason without the right", () => {
   fireEvent.click(button);
   expect(told()).toBe("Nur gelesen.");
 });
+
+it("shows a color of its own also while it cannot be pressed", () => {
+  const scene: AppScene = {
+    ...{ data: dataOf({}), fields: {}, timeZone: "Europe/Berlin", round: 0 },
+    known: new KnownEntries(),
+  };
+  render(
+    <AppSceneProvider value={scene}>
+      <ButtonBlock
+        block={{
+          ...{ id: "b", x: 0, y: 0, w: 3, h: 1 },
+          type: "button",
+          label: "Los",
+          color: "#ffee00",
+        }}
+      />
+    </AppSceneProvider>,
+  );
+  const { style } = screen.getByRole("button", { name: "Los" });
+  expect([style.background, style.color]).toEqual(["#ffee00", "#000000"]);
+});

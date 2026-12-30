@@ -9,6 +9,7 @@ import {
 } from "@/lib/apps/format";
 import { Button } from "../button";
 import { Check } from "../choice";
+import { BlockColorSettings } from "./block-colors";
 import { NumberInput, Problems } from "./inputs";
 import { blockName, kindOf, type BlockSettingsProps } from "./kinds";
 import { withValue } from "./pages";
@@ -20,6 +21,7 @@ export function BlockSettings({
   page,
   options,
   ownFields,
+  recent,
   problems,
   isReadOnly,
   onChange,
@@ -30,6 +32,8 @@ export function BlockSettings({
   page: AppPage;
   options: AppEditorOptions;
   ownFields: BlockSettingsProps["ownFields"];
+  /** The free colors that the app has used lately. */
+  recent: string[];
   /** Why the server does not take what is set of it. */
   problems: string[];
   isReadOnly: boolean;
@@ -74,6 +78,12 @@ export function BlockSettings({
           >
             Mit Hintergrund
           </Check>
+          {block.type !== "view" && (
+            <BlockColorSettings
+              key={`colors ${id}`}
+              {...{ block, recent, onChange }}
+            />
+          )}
           <VisibleTo
             key={`visible ${id}`}
             value={block.visibleTo}

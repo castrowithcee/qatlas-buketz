@@ -306,8 +306,8 @@ describe("the list", () => {
       task("c"),
     ];
     const named = () =>
-      [...document.querySelectorAll('[title^="Status: "]')].map((node) =>
-        node.getAttribute("title"),
+      [...document.querySelectorAll('[data-tip^="Status: "]')].map((node) =>
+        node.getAttribute("data-tip"),
       );
     show([group("alle", "Aufgaben", null, tasks)], { group: "keine" });
     expect(named()).toEqual(["Status: In Arbeit"]);
@@ -335,7 +335,7 @@ describe("the list", () => {
     screen
       .getByRole("link", { name: "Titel a" })
       .addEventListener("click", clicked);
-    fireEvent.click(screen.getByTitle("Priorität: Hoch"));
+    fireEvent.click(document.querySelector('[data-tip="Priorität: Hoch"]')!);
     expect(clicked).toHaveBeenCalledOnce();
   });
 });

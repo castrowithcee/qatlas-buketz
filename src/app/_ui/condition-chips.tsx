@@ -68,7 +68,8 @@ export function ConditionChips({
             <Button
               look="quiet"
               className="shrink-0 px-1.5! text-sm"
-              title={`Alle Bedingungen mit „${MATCH_WORDS[other]}“ verbinden`}
+              data-tip={`Alle Bedingungen mit „${MATCH_WORDS[other]}“ verbinden`}
+              aria-description={`Alle Bedingungen mit „${MATCH_WORDS[other]}“ verbinden`}
               onClick={() => onFilter({ ...filter, match: other })}
             >
               {MATCH_WORDS[filter.match]}

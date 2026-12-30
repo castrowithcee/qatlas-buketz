@@ -71,7 +71,7 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const lockIn = (page: Page) => button(page, "Offen, sperren");
 const unlockIn = (page: Page) => button(page, "Gesperrt, entsperren");
-const add = (page: Page) => page.getByTitle("Eintrag anlegen");
+const add = (page: Page) => page.locator('[data-tip="Eintrag anlegen"]');
 
 test("locks a base in every open window at once, and keeps what is being entered", async ({
   page,

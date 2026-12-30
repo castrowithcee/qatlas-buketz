@@ -42,7 +42,7 @@ describe("a short id in the editor", () => {
     expect(linksOf(editor)).toEqual(["WEB-12"]);
     const link = editor.view.dom.querySelector("a")!;
     expect(link.getAttribute("href")).toBe(href);
-    expect(link.title).toBe("Bauen");
+    expect(link.dataset.tip).toBe("Bauen");
     expect(link.getAttribute("data-status")).toBe("blue");
     expect(JSON.stringify(editor.page())).toBe(before);
     // Both at once, and nobody is told which of them does not exist.

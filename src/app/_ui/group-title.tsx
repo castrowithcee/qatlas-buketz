@@ -21,7 +21,7 @@ export function GroupTitle({
     return (
       <>
         {sign}
-        <span title={name} className="min-w-0 truncate">
+        <span data-tip={name} className="min-w-0 truncate">
           {name}
         </span>
         <span className="text-faint font-normal tabular-nums">{count}</span>

@@ -83,7 +83,12 @@ test("finds an icon by a German word and shows it wherever the project is named"
   await search.fill("wein");
   await sheet.locator('input[type="radio"][value="wine"]').check();
   await sheet.getByRole("tab", { name: "Farbe" }).click();
-  await sheet.getByLabel("Eigene Farbe").fill("#102a6b");
+  await sheet.getByRole("button", { name: "Eigene Farbe wählen" }).click();
+  const value = sheet.getByRole("textbox", { name: "Farbwert" });
+  await value.fill("#102a6b");
+  await value.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(value).toBeHidden();
   const beside = await openBeside(page, `/workspaces/${workspace.id}/projekte`);
   const row = beside.getByRole("row").filter({ hasText: project.name });
   await expect(row).toBeVisible();

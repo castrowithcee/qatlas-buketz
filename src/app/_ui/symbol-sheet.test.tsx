@@ -7,7 +7,15 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { SymbolState } from "@/lib/symbols/rules";
 import type { SymbolAnswer } from "./symbol-actions";
 import { SymbolSheet } from "./symbol-sheet";
@@ -39,7 +47,12 @@ const save = vi.fn();
 const onSaved = vi.fn();
 const onClose = vi.fn();
 
+// Loaded ahead, so that waiting for the picker does not time out on a busy machine.
+beforeAll(async () => {
+  await import("./color-picker-parts");
+});
 beforeEach(() => {
+  HTMLElement.prototype.showPopover ??= () => {};
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   save.mockImplementation(async (): Promise<SymbolAnswer> => ({
@@ -147,9 +160,10 @@ describe("the window for a symbol", () => {
     await open(NOTHING);
     tab("Farbe");
     expect(screen.getAllByRole("radio")).toHaveLength(20);
-    fireEvent.change(document.querySelector("input[type=color]")!, {
-      target: { value: "#102a6b" },
-    });
+    await press("Eigene Farbe wählen");
+    const field = await screen.findByRole("textbox", { name: "Farbwert" });
+    fireEvent.change(field, { target: { value: "#102a6b" } });
+    fireEvent.blur(field);
     expect(
       screen.getByText("(#102a6b, gewählt)", { exact: false }),
     ).toBeTruthy();

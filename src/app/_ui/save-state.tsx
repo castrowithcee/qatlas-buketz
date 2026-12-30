@@ -122,7 +122,7 @@ export function SaveLook({
   return (
     <span
       data-save={state}
-      title={always ? look.text : undefined}
+      data-tip={always ? look.text : undefined}
       className={`inline-flex items-center gap-1 text-sm ${look.tone}`}
     >
       <Icon name={look.icon} />

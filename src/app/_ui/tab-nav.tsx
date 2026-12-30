@@ -56,7 +56,7 @@ export function TabNav({
         item === active ? (pathname === item.href ? "page" : "true") : undefined
       }
       aria-label={item.icon && item.title}
-      title={item.icon && item.title}
+      data-tip={item.icon && item.title}
       className={`text-muted hover:text-fg aria-[current]:border-fg aria-[current]:text-fg min-h-target min-w-target flex items-center justify-center border-b-2 border-transparent py-2 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 ${isBelow ? "text-[0.8125rem]" : "max-md:text-sm"}`}
     >
       {item.icon ? <Icon name={item.icon} /> : item.title}

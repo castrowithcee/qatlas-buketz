@@ -158,7 +158,7 @@ export function Row({
           )}
           <Link
             href={href}
-            title={bar ? task.title : `${task.title}\n${facts}`}
+            data-tip={bar ? task.title : `${task.title}\n${facts}`}
             className={`${NAME_LINK} ${isClosed ? "text-faint line-through" : ""}`}
           >
             {task.title}
@@ -166,7 +166,7 @@ export function Row({
           </Link>
           {elsewhere > 0 && (
             <span
-              title={others}
+              data-tip={others}
               className={`${SPARE} text-muted relative z-1 inline-flex items-center gap-0.5 text-xs tabular-nums`}
             >
               <Icon name="link" className="size-3" />

@@ -403,7 +403,7 @@ export function GuestLinksMark({
     <button
       type="button"
       aria-label={`${text}, Teilen öffnen`}
-      title={text}
+      data-tip={text}
       aria-haspopup="dialog"
       onClick={onOpen}
       className="rounded-control text-muted hover:bg-hover hover:text-fg inline-flex size-[26px] shrink-0 items-center justify-center pointer-coarse:size-[44px]"

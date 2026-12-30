@@ -8,6 +8,7 @@ import {
   type PaletteColor,
 } from "@/lib/pages/format/types";
 import type { IconName } from "../icons";
+import { PALETTE_LABELS } from "../palette-labels";
 import { CALLOUT_ICONS } from "./callout-icons";
 import {
   addParagraph,
@@ -81,29 +82,6 @@ export type MenuEntry = {
   shortcut?: string;
 };
 
-export const COLOR_LABELS: Record<PaletteColor, string> = {
-  gray: "Grau",
-  brown: "Braun",
-  red: "Rot",
-  coral: "Koralle",
-  orange: "Orange",
-  amber: "Bernstein",
-  yellow: "Gelb",
-  lime: "Limette",
-  green: "Grün",
-  mint: "Minze",
-  teal: "Türkis",
-  cyan: "Cyan",
-  sky: "Himmelblau",
-  blue: "Blau",
-  indigo: "Indigo",
-  violet: "Violett",
-  purple: "Lila",
-  magenta: "Magenta",
-  pink: "Pink",
-  rose: "Rosé",
-};
-
 const ICONS = [
   ["💡", "Glühbirne"],
   ["ℹ️", "Information"],
@@ -152,7 +130,7 @@ export const colorEntries = (
   },
   ...PALETTE.map((value) => ({
     id: `${part}-${value}`,
-    label: COLOR_LABELS[value],
+    label: PALETTE_LABELS[value],
     color: { part, value },
     checked: value === current,
     change: change(value),
@@ -185,7 +163,7 @@ export const calloutColorEntries = (
   },
   ...PALETTE.map((value) => ({
     id: `callout-color-${value}`,
-    label: COLOR_LABELS[value],
+    label: PALETTE_LABELS[value],
     color: { part: "callout" as const, value },
     checked: value === current,
     change: setCallout({ color: value }, find),

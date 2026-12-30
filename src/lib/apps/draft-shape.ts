@@ -13,6 +13,7 @@ import {
   isChangeable,
   notAsked,
   type AppBlock,
+  type BlockColors,
   type AppDocument,
   type AppSource,
   type AppView,
@@ -180,7 +181,11 @@ export function drawnBlock(
   { view, field, lookOf, source, fixed }: Draws,
 ): { block: OpenAppBlock; named: string[]; changed: string[] } | null {
   const { id, x, y, w, h, background, type } = block;
-  const frame = without({ id, type, x, y, w, h, background });
+  const { fill, textColor }: BlockColors = block.type === "view" ? {} : block;
+  const frame = without({
+    ...{ id, type, x, y, w, h },
+    ...{ background, fill, textColor },
+  });
   const changeable = (of: string | undefined, key: string) => {
     const found = field(of, key);
     return !!found && isChangeable(found) && !fixed.has(key);
@@ -209,7 +214,7 @@ export function drawnBlock(
     case "linked":
       return done({ fieldId: block.fieldId }, [block.fieldId]);
     case "button":
-      return done({ label: block.label });
+      return done({ label: block.label, color: block.color });
     case "form":
       return done({
         title: block.title,

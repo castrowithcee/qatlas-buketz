@@ -67,7 +67,7 @@ export function CalendarEntry({
       className={`group/entry pointer-coarse:min-h-target relative flex h-[1.625rem] max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-[0.375rem] pr-1 pl-1.5 text-[0.8125rem] ${overdue ? "bg-negative-soft text-negative" : `hover:bg-hover ${isClosed ? "text-faint" : ""} ${isOutside ? "bg-bg" : "bg-raise"}`}`}
     >
       {task.milestone ? (
-        <span title="Meilenstein" className="text-accent flex shrink-0">
+        <span data-tip="Meilenstein" className="text-accent flex shrink-0">
           <Icon name="milestone" className={sign} />
           <span className="sr-only">Meilenstein: </span>
         </span>
@@ -78,7 +78,7 @@ export function CalendarEntry({
       )}
       <Link
         href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}
-        title={`${task.title}\n${facts}`}
+        data-tip={`${task.title}\n${facts}`}
         className={`after:outline-accent min-h-0 min-w-0 flex-1 truncate outline-none after:absolute after:inset-0 after:rounded-[0.375rem] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 ${isClosed ? "line-through" : ""}`}
       >
         {task.title}

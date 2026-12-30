@@ -4,6 +4,9 @@ import { Icon } from "../icons";
 
 let visits = 0;
 
+/** The same for everything that is one step back together. */
+export const nextVisit = () => ++visits;
+
 /**
  * An input that keeps what is in it until it is left, whatever the document says meanwhile. visit is the same for
  * everything that is entered until then, so that it is one step back.
@@ -16,7 +19,7 @@ function useTyped() {
     setText,
     visit,
     onFocus: () => {
-      visit.current = ++visits;
+      visit.current = nextVisit();
     },
     onBlur: () => setText(null),
   };
