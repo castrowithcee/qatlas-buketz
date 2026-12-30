@@ -87,6 +87,8 @@ test("filters by a person who is searched for", async ({
     .getByRole("group", { name: "Filter" })
     .getByRole("button", { name: "Person", exact: true });
   await hydrated(filter);
+  // The page puts the focus there once, which would take the key from the filter.
+  await expect(field(page)).toBeFocused();
   await filter.press("Enter");
   await expect(
     page.getByRole("searchbox", { name: "Person durchsuchen" }),
