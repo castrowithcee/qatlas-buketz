@@ -23,6 +23,7 @@ import type { PublicChange } from "@/lib/shares/public-moving";
 import { Button } from "../button";
 import { EndingSharesNote } from "../ending-shares";
 import { Notice } from "../form";
+import { KeptFields } from "../kept-fields";
 import { Menu, type MenuItem } from "../menu";
 import type { ShownFiles } from "../moving-files";
 import { MovingFiles } from "../moving-files-note";
@@ -68,6 +69,8 @@ export type RestorePreview = {
   newHistoryReaders?: Parameters<typeof HistoryReaders>[0]["readers"];
   endingShares?: EndingShares;
   publicChange?: PublicChange;
+  /** Only of pages, see KeptFields. */
+  unselectableFields?: { id: string; name: string }[];
   /** Whether somebody who saw it before does not see the target. Only of files. */
   losesAccess?: boolean;
   /** Why it has to be confirmed again. */
@@ -294,6 +297,9 @@ function RestoreSheet({
             )}
             {shown.endingShares && <EndingSharesNote {...shown.endingShares} />}
             {shown.publicChange && <PublicChangeNote {...shown.publicChange} />}
+            {shown.unselectableFields && (
+              <KeptFields fields={shown.unselectableFields} />
+            )}
             {shown.losesAccess && (
               <p>
                 Wer den bisherigen Ort sieht, aber den neuen nicht, sieht sie

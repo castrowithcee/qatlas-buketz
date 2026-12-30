@@ -317,7 +317,9 @@ describe("the entries of a table", () => {
       for (const text of [`Bohrer ${run}`, "12,50\u00a0€", "Altes"]) {
         expect(seen, who).toContain(text);
       }
-      expect(seen.includes('title="Preis ändern"'), who).toBe(who === "editor");
+      expect(seen.includes('data-tip="Preis ändern"'), who).toBe(
+        who === "editor",
+      );
     }
   });
 
@@ -730,7 +732,7 @@ describe("access to entries", () => {
     admin(`UPDATE app.base SET archived_at = now() WHERE id = '${base.main}';`);
     const seen = await html(page());
     expect(seen).toContain(`Bohrer ${run}`);
-    expect(seen).not.toContain('title="Preis ändern"');
+    expect(seen).not.toContain('data-tip="Preis ändern"');
     const before = everything();
     expect(await save(field.price, ["1"], ["7"])).toContain(
       "Die Base ist archiviert",

@@ -41,7 +41,7 @@ export function RowFoldButton({
     <button
       type="button"
       aria-label={label}
-      title={label}
+      data-tip={label}
       aria-expanded={isOpen}
       aria-controls={id}
       onClick={toggle}

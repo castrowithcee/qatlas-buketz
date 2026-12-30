@@ -132,7 +132,7 @@ export function NotificationList({
           <Link
             href={NOTIFICATION_SETTINGS_PATH}
             aria-label="Hinweise einstellen"
-            title="Hinweise einstellen"
+            data-tip="Hinweise einstellen"
             className={buttonClass("quiet", "square")}
           >
             <Icon name="settings" />

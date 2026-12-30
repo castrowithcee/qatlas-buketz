@@ -160,7 +160,7 @@ describe("a row of the list", () => {
       expect(html).toContain(text);
     }
     // The filter menu names the field too; only the mark of a row counts.
-    expect(html).not.toContain('title="Blockiert');
+    expect(html).not.toContain('data-tip="Blockiert');
     expect(html).not.toContain("Übernommen von");
   });
 });

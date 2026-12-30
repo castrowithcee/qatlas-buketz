@@ -79,7 +79,7 @@ export function ChartControls() {
           options={KINDS.map(({ id, name, icon }) => ({
             id,
             label: (
-              <span title={name} className="flex items-center gap-1.5">
+              <span data-tip={name} className="flex items-center gap-1.5">
                 <Icon name={icon} />
                 <span className="max-md:sr-only">{name}</span>
               </span>

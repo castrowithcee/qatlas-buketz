@@ -2,14 +2,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PageComparison } from "@/lib/pages/collab";
 import { PageComparisonView } from "./page-comparison";
+import type { FieldChanges } from "./page-field-data";
 
 const side = (number: number) => ({
   number,
   title: "T",
   labels: [],
   type: "t",
+  customFields: {},
 });
-const show = (part: Partial<PageComparison>) =>
+const show = (
+  part: Partial<PageComparison>,
+  fields: FieldChanges = { shown: [], hidden: false },
+) =>
   renderToStaticMarkup(
     <PageComparisonView
       comparison={{
@@ -21,6 +26,7 @@ const show = (part: Partial<PageComparison>) =>
         ...part,
       }}
       labelName={(id) => id.toUpperCase()}
+      fields={fields}
     />,
   );
 
@@ -93,6 +99,22 @@ describe("PageComparisonView", () => {
     expect(shown).not.toContain("nichts geändert");
     expect(show({})).not.toContain("Etiketten geändert");
     expect(show({})).toContain("nichts geändert");
+  });
+
+  it("names the values that changed, and tells of those the reader does not see", () => {
+    const change = { name: "Stand", before: "Offen", after: "Fertig" };
+    const shown = show({}, { shown: [change], hidden: false });
+    expect(shown).toContain("Eigenschaften geändert");
+    expect(shown).toContain("<del>Offen</del><ins>Fertig</ins>");
+    expect(shown).not.toContain("nicht siehst");
+    expect(shown).not.toContain("nichts geändert");
+    const added = { name: "Etat", before: null, after: "12,5" };
+    expect(show({}, { shown: [added], hidden: true })).toMatch(
+      /Etat<\/dt><dd[^>]*><ins>12,5<\/ins><\/dd>.*Auch Felder, die du nicht siehst/,
+    );
+    const hidden = show({}, { shown: [], hidden: true });
+    expect(hidden).toContain("Felder, die du nicht siehst");
+    expect(hidden).not.toContain("nichts geändert");
   });
 
   it("shows a changed title and what was left out", () => {

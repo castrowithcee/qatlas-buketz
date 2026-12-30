@@ -120,7 +120,7 @@ export function Cell({ column, ...shown }: Shown & { column: string }) {
   if (column === "deadline" && isOverdue(task)) {
     return (
       <span
-        title={`${text}, überfällig`}
+        data-tip={`${text}, überfällig`}
         className="text-negative inline-flex items-center gap-1"
       >
         <Icon name="clock" className="size-3.5 shrink-0" />

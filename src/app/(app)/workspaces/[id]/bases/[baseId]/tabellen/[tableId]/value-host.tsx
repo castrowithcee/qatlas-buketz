@@ -387,7 +387,8 @@ function FileCell({ entry, field, labelled = false, within }: Shown) {
   const button = {
     type: "button",
     "data-cell": at,
-    title: `${field.name} ${canEdit ? "ändern" : "ansehen"}`,
+    "data-tip": `${field.name} ${canEdit ? "ändern" : "ansehen"}`,
+    "aria-description": `${field.name} ${canEdit ? "ändern" : "ansehen"}`,
     "aria-haspopup": "dialog",
     onClick: () => open({ entry, fieldId: field.id, at }),
   } as const;
@@ -437,7 +438,8 @@ export function useEdited({ entry, field, labelled = false, within }: Shown) {
     mark: saved.state && <SaveLook state={saved.state} compact="always" />,
     button: {
       type: "button",
-      title: `${field.name} ändern`,
+      "data-tip": `${field.name} ändern`,
+      "aria-description": `${field.name} ändern`,
       "aria-haspopup": "dialog",
       onClick: () =>
         open({
@@ -481,7 +483,8 @@ function EditedValue(shown: Shown) {
           {mark}
           <button
             {...button}
-            aria-label={button.title}
+            aria-label={button["data-tip"]}
+            aria-description={undefined}
             className="hover:bg-hover rounded-control min-h-target min-w-target inline-flex shrink-0 items-center justify-center"
           >
             <Icon name="edit" />

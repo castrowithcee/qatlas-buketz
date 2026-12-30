@@ -249,7 +249,7 @@ export function WorkspaceSwitcher({
           size="mark"
         />
       )}
-      <span className="min-w-0 truncate" title={selected?.name}>
+      <span className="min-w-0 truncate" data-tip={selected?.name}>
         {selected?.name ?? "Kein Workspace"}
       </span>
       <Icon name="chevronsUpDown" className="text-muted size-3.5" />

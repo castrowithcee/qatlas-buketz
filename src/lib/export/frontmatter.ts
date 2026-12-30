@@ -1,3 +1,5 @@
+import type { NamedFieldValue } from "@/lib/fields";
+
 // JSON strings are YAML scalars, but YAML does not take these characters unescaped.
 const UNPRINTABLE = /[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g;
 
@@ -7,7 +9,22 @@ const scalar = (value: string) =>
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 
-/** The Markdown file of a page: its title, type, labels and id, then its content. */
+/** Only for a page that has some. */
+const fieldLines = (fields: readonly NamedFieldValue[]) =>
+  fields.length === 0
+    ? ""
+    : `fields:${fields
+        .map(({ name, type, value }) => {
+          const shown = Array.isArray(value)
+            ? `[${value.map(scalar).join(", ")}]`
+            : typeof value === "string"
+              ? scalar(value)
+              : String(value);
+          return `\n  - name: ${scalar(name)}\n    type: ${scalar(type)}\n    value: ${shown}`;
+        })
+        .join("")}\n`;
+
+/** The Markdown file of a page: its title, type, labels, id and values of fields, then its content. */
 export function pageFile(
   page: {
     id: string;
@@ -16,10 +33,11 @@ export function pageFile(
     type: string;
     /** Their names. */
     labels: readonly string[];
+    fields: readonly NamedFieldValue[];
   },
   content: Uint8Array,
 ): Buffer {
-  const head = `---\ntitle: ${scalar(page.title)}\ntype: ${scalar(page.type)}\nlabels: [${page.labels.map(scalar).join(", ")}]\nid: ${scalar(page.id)}\n---\n\n`;
+  const head = `---\ntitle: ${scalar(page.title)}\ntype: ${scalar(page.type)}\nlabels: [${page.labels.map(scalar).join(", ")}]\nid: ${scalar(page.id)}\n${fieldLines(page.fields)}---\n\n`;
   return Buffer.concat([Buffer.from(head), content]);
 }
 

@@ -228,7 +228,7 @@ async function previewOf(
   const target = await targetOf(actor, input);
   if (!target) return refused(NO_TARGET);
   let below, newReaders, losingReaders, releasesAssignee, files, losesAccess;
-  let endingShares, newHistoryReaders, publicChange;
+  let endingShares, newHistoryReaders, publicChange, unselectableFields;
   if (input.kind === "task") {
     const result = await previewTaskRestoration(actor, input.id, target.id);
     if (result.status !== "ok") return refusalOf(result);
@@ -262,7 +262,8 @@ async function previewOf(
     losingReaders = result.losingReaders;
     releasesAssignee = false;
     files = shownFiles(result.files);
-    ({ endingShares, newHistoryReaders, publicChange } = result);
+    ({ endingShares, newHistoryReaders, publicChange, unselectableFields } =
+      result);
   }
   const readers = newReaders.map(({ id }) => id).sort();
   const shown = JSON.stringify([
@@ -276,6 +277,7 @@ async function previewOf(
     endingShares && seenShares(endingShares),
     publicChange && seenPublic(publicChange),
     losesAccess,
+    unselectableFields?.map(({ id }) => id),
   ]);
   return {
     status: "preview",
@@ -289,6 +291,7 @@ async function previewOf(
     endingShares,
     publicChange,
     newHistoryReaders,
+    unselectableFields,
     losesAccess,
   };
 }

@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { selectUnselectableFields } from "@/lib/fields/page-values";
 import { lockFolderTree, recordCopies, recordMovedFiles } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import {
@@ -55,7 +56,7 @@ import { lockTreeOf, mayAddBelow, recordPage, refuseLeaving } from "./write";
 
 /**
  * Moving a page, inside its place or with everything below it to another place of the workspace.
- * Neither adds a version: title, labels and content stay. Both name the version they are based on and
+ * Neither adds a version: title, labels, values of fields and content stay. Both name the version they are based on and
  * say where the page shall be, so an outdated picture of the tree ends there or in a refusal.
  */
 
@@ -403,6 +404,8 @@ export type PageMovePreview =
       /** They do not come back with the pages. */
       endingShares: EndingShares;
       publicChange: PublicChange;
+      /** Fields of the project they leave whose values they keep, although nobody can choose one there. */
+      unselectableFields: { id: string; name: string }[];
     }
   | PlaceMoveRefusal;
 
@@ -442,6 +445,7 @@ export async function previewPageMove(
           files: NO_FILES_PREVIEW,
           endingShares: NO_ENDING_SHARES,
           publicChange: NO_PUBLIC_CHANGE,
+          unselectableFields: [],
         };
       }
       const files = await previewPageFiles(client, ids, source.placeId, read);
@@ -465,6 +469,11 @@ export async function previewPageMove(
           placeId: target.id,
           parentId,
         }),
+        unselectableFields: await selectUnselectableFields(
+          client,
+          ids,
+          target.id,
+        ),
       };
     });
   return (await withPages(

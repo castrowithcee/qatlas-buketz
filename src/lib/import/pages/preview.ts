@@ -3,12 +3,14 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { typeSql } from "@/lib/pages/page-types";
 import type { VersionConflict } from "@/lib/db/version";
+import type { FieldValues } from "@/lib/fields/values";
 import { UUID } from "@/lib/pages/read";
 import { EXECUTION_SHOWN_SQL } from "../job";
 import type { PreviewOutcome } from "../rules";
 import type { ContentError, PageNotes } from "./analyze";
 import type { Difference, UnresolvedLink } from "./compare";
 import { startPageComparison, type ComparedItem } from "./comparison";
+import type { DroppedField } from "./fields";
 import {
   lockPageImport,
   selectPageImportState,
@@ -99,6 +101,8 @@ export type PageImportSummary = {
   errors: number;
   /** Pages with a label without a counterpart. */
   unmappedTypes: number;
+  /** Pages with a value of a field without a counterpart. Missing in a preview from before pages had any. */
+  unmappedFields?: number;
 };
 
 /** What the preview says about one page or file. */
@@ -106,6 +110,12 @@ type Result = {
   objectId: string | null;
   /** The labels it gets, null for a file and when the source says nothing about them. */
   labels: string[] | null;
+  /**
+   * The values that it gets, or that are to change, by field id, null for one to empty. Null for a file and when the
+   * source says nothing about any.
+   */
+  customFields: FieldValues | null;
+  droppedFields: DroppedField[];
   changes: Difference[];
   /** An empty page of an interrupted import, which gets its content without being overwritten. */
   isUnfilled: boolean;
@@ -168,6 +178,8 @@ function resultOf(item: ComparedItem): StoredResult {
   return {
     objectId,
     labels,
+    customFields: item.customFields,
+    droppedFields: item.droppedFields,
     changes,
     isUnfilled: item.isUnfilled,
     openLinks,
@@ -195,6 +207,7 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
     errors: 0,
     unmappedTypes: 0,
   };
+  let unmappedFields = 0;
   for (let done = 0; ;) {
     const items = await whileCurrent(job, async (client, place) => {
       const compared = await compareNext(client, place, done);
@@ -242,12 +255,13 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
       summary.notes += item.noteCount;
       if (item.hasError) summary.errors++;
       if (item.isUnmapped) summary.unmappedTypes++;
+      if (item.droppedFields.length > 0) unmappedFields++;
     }
   }
   await whileCurrent(job, (client) =>
     client.query(
       "UPDATE page_import SET status = 'previewed', summary = $2 WHERE id = $1",
-      [job.importId, JSON.stringify(summary)],
+      [job.importId, JSON.stringify({ ...summary, unmappedFields })],
     ),
   );
 }

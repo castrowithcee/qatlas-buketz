@@ -45,7 +45,7 @@ export function FilterChip({
       <Button
         look="quiet"
         aria-label={removeLabel}
-        title={removeLabel}
+        data-tip={removeLabel}
         className="px-1.5!"
         onClick={onRemove}
       >

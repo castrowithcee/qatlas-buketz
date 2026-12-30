@@ -58,7 +58,7 @@ export function OutlineList({
         <li key={id}>
           <a
             href={`#${id}`}
-            title={text}
+            data-tip={text}
             tabIndex={id === stop ? 0 : -1}
             data-autofocus={id === stop ? "" : undefined}
             aria-current={id === current ? "location" : undefined}

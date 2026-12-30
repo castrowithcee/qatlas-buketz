@@ -166,6 +166,9 @@ async function* entries(
   for (const { page, parent } of pages) {
     await check();
     const id = pageIds.get(page.id)!;
+    const fields = page.fields.map((field) =>
+      field.type === "person" ? { ...field, value: null } : field,
+    );
     const listed: PageArchiveManifest["pages"][number] = {
       id,
       origin: page.id,
@@ -173,6 +176,7 @@ async function* entries(
       title: page.title,
       type: page.type,
       labels: page.labels,
+      fields,
       content: null,
       markdown: null,
       html: null,
@@ -305,7 +309,10 @@ async function* entries(
       yield {
         name: listed.markdown,
         data: pageFile(
-          { id, title: page.title, type: listed.type, labels: page.labels },
+          {
+            ...{ id, title: page.title, type: listed.type },
+            ...{ labels: page.labels, fields },
+          },
           markdown.text,
         ),
       };

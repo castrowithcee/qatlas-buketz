@@ -67,7 +67,7 @@ function Sign({
 }) {
   return (
     <span
-      title={full}
+      data-tip={full}
       className={`inline-flex max-w-full min-w-0 items-center gap-1 ${className}`}
     >
       {icon && <Icon name={icon} className="size-3.5" />}
@@ -153,7 +153,7 @@ export function TaskFacts({
   const enteredText = entered && `Agent: ${agentLabel(entered)}`;
   const enteredFact = entered && (
     <span
-      title={enteredText as string}
+      data-tip={enteredText as string}
       className={
         card
           ? "bg-accent-soft text-accent order-first inline-flex max-w-full basis-full items-center gap-1.5 rounded-[0.375rem] px-2 py-1 text-xs"
@@ -177,7 +177,7 @@ export function TaskFacts({
   const works = agent && `${actorLabel(agent)} arbeitet daran`;
   const agentFact = agent && (
     <span
-      title={works as string}
+      data-tip={works as string}
       className={
         card
           ? "bg-accent-soft text-accent order-first inline-flex max-w-full basis-full items-center gap-1.5 rounded-[0.375rem] px-2 py-1 text-xs"
@@ -237,7 +237,7 @@ export function TaskFacts({
       ? [
           <span
             key={id}
-            title={`Etikett: ${label.name}`}
+            data-tip={`Etikett: ${label.name}`}
             className={`max-w-full break-words ${wide}`}
           >
             <span className="sr-only">Etikett: </span>
@@ -260,7 +260,7 @@ export function TaskFacts({
   );
   const assigneeFact = assignee && (
     <span
-      title={`Zuständig: ${assignee}`}
+      data-tip={`Zuständig: ${assignee}`}
       className="ml-auto inline-flex shrink-0"
     >
       <Avatar name={assignee} id={task.assignee!} />

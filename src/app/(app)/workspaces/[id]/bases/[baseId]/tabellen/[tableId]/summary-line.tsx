@@ -53,7 +53,7 @@ function Summary({
     >
       <span
         className="min-w-0 truncate"
-        title={chosen && `${SUMMARY_NAMES[chosen]} von ${field.name}`}
+        data-tip={chosen && `${SUMMARY_NAMES[chosen]} von ${field.name}`}
       >
         <span className={hasColumn ? "md:sr-only" : ""}>{field.name}: </span>
         {chosen ? summaryText(field, chosen, found) : "Berechnen"}

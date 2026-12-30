@@ -49,7 +49,10 @@ export function InstanceSidebar({
             <span className="block truncate text-sm font-semibold">
               {TITLE}
             </span>
-            <span className="text-faint block truncate text-xs" title={address}>
+            <span
+              className="text-faint block truncate text-xs"
+              data-tip={address}
+            >
               {address}
             </span>
           </span>

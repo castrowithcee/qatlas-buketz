@@ -84,7 +84,7 @@ export function AddSign({ day, label }: { day: string; label: string }) {
         type="button"
         tabIndex={-1}
         aria-label={label}
-        title={label}
+        data-tip={label}
         onClick={() => add(day)}
         className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center opacity-0 group-hover/day:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden"
       >
@@ -123,7 +123,7 @@ export function NewInMonth({ list }: { list: string }) {
         <Link
           key={id}
           href={taskPath(workspaceId, projectId, id)}
-          title={title}
+          data-tip={title}
           className="bg-raise hover:bg-hover pointer-coarse:min-h-target flex h-[1.625rem] max-w-full items-center rounded-[0.375rem] px-1.5 text-[0.8125rem]"
         >
           <span className="truncate">{title}</span>
