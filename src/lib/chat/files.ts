@@ -203,7 +203,7 @@ export async function prepareChatFileCopy(
   if (checked.status !== "ok") return checked;
   try {
     const copies = await copyContents(actor, target.id, [fileId], {
-      inChat: true,
+      of: "chat",
     });
     return { status: "prepared", request, copies };
   } catch (error) {

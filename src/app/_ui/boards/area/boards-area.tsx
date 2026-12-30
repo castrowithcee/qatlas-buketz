@@ -20,6 +20,7 @@ import {
 import { BoardTable, type ListedBoard } from "./board-table";
 import { SortMenu, ViewSwitch } from "./controls";
 import { LiveBoards } from "./live-boards";
+import { TemplateBoardButton } from "../../templates/use-board";
 import { NewAreaBoard } from "./new-board";
 
 /** The boards of all places of a workspace. */
@@ -75,7 +76,14 @@ export async function BoardsArea({
         action={
           hasAny &&
           open.length > 0 && (
-            <NewAreaBoard workspaceId={workspaceId} places={open} compact />
+            <div className="flex items-start gap-2">
+              <TemplateBoardButton
+                workspaceId={workspaceId}
+                places={open}
+                compact
+              />
+              <NewAreaBoard workspaceId={workspaceId} places={open} compact />
+            </div>
           )
         }
       >
@@ -86,11 +94,17 @@ export async function BoardsArea({
               title="Noch kein Board"
               action={
                 open.length > 0 && (
-                  <NewAreaBoard
-                    workspaceId={workspaceId}
-                    places={open}
-                    label="Erstes Board anlegen"
-                  />
+                  <div className="flex flex-wrap items-start justify-center gap-2">
+                    <NewAreaBoard
+                      workspaceId={workspaceId}
+                      places={open}
+                      label="Erstes Board anlegen"
+                    />
+                    <TemplateBoardButton
+                      workspaceId={workspaceId}
+                      places={open}
+                    />
+                  </div>
                 )
               }
             >

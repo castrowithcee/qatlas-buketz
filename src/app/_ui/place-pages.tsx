@@ -489,6 +489,13 @@ export async function PlacePage({
               }}
               pageId={page.id}
               canCreateBase={canCreateBase}
+              startWith={
+                writesTitle && {
+                  workspaceId,
+                  placeId: place.id,
+                  pageId: page.id,
+                }
+              }
             >
               <div className="min-w-0">
                 <PageBodyView body={body} hasOutline />

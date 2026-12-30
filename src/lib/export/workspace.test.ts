@@ -575,6 +575,39 @@ vi.mock("@/lib/teamspaces", () => ({
       : page(),
 }));
 
+const templatePart = {
+  ...{ parentId: null, symbol: null, contentUnreadable: false },
+};
+vi.mock("@/lib/templates/export", () => ({
+  listTemplatesForExport: async () => ({
+    items: [
+      {
+        ...{ id: id(90), kind: "page", name: "Protokoll", description: "" },
+        ...{ createdBy: person, createdByAgent: false },
+        ...{ createdAt: at, savedAt: at, partsUnreadable: false },
+        parts: [
+          {
+            ...{ ...templatePart, id: id(91), kind: "page", title: "Seite" },
+            ...{ labels: [id(9)], customFields: { [id(6)]: "a" } },
+            ...blocksOf("Vorlage"),
+          },
+          {
+            ...{ ...templatePart, id: id(92), kind: "board", title: "Board" },
+            ...{ labels: null, customFields: null, content: boardText },
+          },
+        ],
+        files: [
+          {
+            ...{ id: id(93), name: "Bild.png", contentType: "image/png" },
+            ...{ size: 3, version: 2 },
+          },
+        ],
+      },
+    ],
+    next: null,
+  }),
+}));
+
 const { exportWorkspace } = await import("./workspace");
 const authenticated = vi.fn(async () => true);
 const start = () => exportWorkspace(ACTOR, WORKSPACE, { authenticated });
@@ -655,6 +688,16 @@ describe("the export of a workspace", () => {
       null,
     ]);
     expect(document.teamspaces[0]!.symbol).toBeNull();
+    expect(document.templates).toMatchObject([
+      {
+        id: id(90),
+        parts: [
+          { id: id(91), content: { content: [{ text: "Vorlage" }] } },
+          { id: id(92), content: { type: "excalidraw" } },
+        ],
+        files: [{ id: id(93), version: 2 }],
+      },
+    ]);
     expect(document.pages.map(({ symbol }) => symbol)).toEqual([null, null]);
     // Except for boards, where it names the format, and for files, where it names the content.
     expect(text.slice(0, text.indexOf('"boards":[{'))).not.toContain(
@@ -911,6 +954,8 @@ describe("the archive of a workspace", () => {
       ...[baseFile(id(70)), baseFile(id(71))],
       `files/${id(50)}/${name}`,
       `files/${id(52)}/${name}`,
+      // Of the template and of the chat.
+      `files/${id(93)}/${name}`,
       `files/${id(88)}/${name}`,
       "missing.json",
     ]);
@@ -938,6 +983,7 @@ describe("the archive of a workspace", () => {
     // The version that the document names, whatever is the current one by now.
     expect(openFileVersion.mock.calls).toEqual([
       ...[53, 51, 50, 52].map((n) => [ACTOR, id(n), 2]),
+      [ACTOR, id(93), 2],
       [ACTOR, id(88), 1],
     ]);
     expect(close).toHaveBeenCalledTimes(2);
@@ -960,6 +1006,7 @@ describe("the archive of a workspace", () => {
       expect.stringMatching(/^boards\//),
       "chat/Bau-Plan.md",
       `files/${id(52)}/a.txt`,
+      expect.stringMatching(id(93)),
       expect.stringMatching(id(88)),
       "missing.json",
     ]);
@@ -982,7 +1029,7 @@ describe("the archive of a workspace", () => {
     });
     const { chunks } = await chunksOf();
     await Array.fromAsync(chunks);
-    expect(openFileVersion).toHaveBeenCalledTimes(4);
+    expect(openFileVersion).toHaveBeenCalledTimes(5);
     expect(close).toHaveBeenCalledOnce();
     const limits = () =>
       openSnapshot.mock.lastCall![1].map(({ key }: { key: string }) => key);

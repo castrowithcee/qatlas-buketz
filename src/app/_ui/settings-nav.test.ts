@@ -52,6 +52,21 @@ const PEOPLE = "Personen und Zugriff";
 const SETTINGS = "Einstellungen";
 
 describe("workspaceGroups", () => {
+  it("lists the templates for who sees them, to change its own without the right to more", () => {
+    const templates = (rights: Partial<NavWorkspace>) =>
+      entriesOf(
+        workspaceGroups(workspace({ seesTemplates: true, ...rights })),
+      ).find(({ title }) => title === "Vorlagen");
+    expect(templates({})).toMatchObject({ isReadOnly: true, hasOwn: true });
+    expect(templates(EVERY)).not.toHaveProperty("isReadOnly");
+    expect(templates({ seesTemplates: false })).toBeUndefined();
+    expect(
+      settingsFrame("/workspaces/w/einstellungen/vorlagen", [
+        workspace({ seesTemplates: true }),
+      ])?.isReadOnly,
+    ).toBe(false);
+  });
+
   it("lists every area for an owner", () => {
     expect(listed({ ...EVERY, canRename: true, canInspect: true })).toEqual([
       [undefined, "Übersicht", "Protokoll"],

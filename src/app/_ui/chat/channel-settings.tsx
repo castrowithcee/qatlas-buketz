@@ -4,6 +4,7 @@ import {
   CHAT_CHANNEL_NAME_MAX_LENGTH,
 } from "@/lib/chat/rules";
 import { controlClass } from "../control-class";
+import { useFieldError } from "../field-error";
 import { FormSheet } from "../form-sheet";
 import type { ChatChannel } from "./api";
 import { asChatError, channelProblem } from "./chat-text";
@@ -23,6 +24,7 @@ export function ChannelSettings({
   const [version, setVersion] = useState(channel.version);
   const [name, setName] = useState(channel.name);
   const [description, setDescription] = useState(channel.description);
+  const needed = useFieldError();
   const [error, setError] = useState<string>();
 
   async function save() {
@@ -61,17 +63,21 @@ export function ChannelSettings({
       onSend={save}
       onClose={onClose}
     >
-      <label className="flex flex-col gap-1">
-        Name
-        <input
-          required
-          autoComplete="off"
-          maxLength={CHAT_CHANNEL_NAME_MAX_LENGTH}
-          value={name}
-          className={controlClass}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          Name
+          <input
+            required
+            autoComplete="off"
+            maxLength={CHAT_CHANNEL_NAME_MAX_LENGTH}
+            {...needed.control}
+            value={name}
+            className={controlClass}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        {needed.error}
+      </div>
       <label className="flex flex-col gap-1">
         Beschreibung
         <textarea

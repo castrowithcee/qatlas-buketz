@@ -1469,6 +1469,11 @@ body {
 
 /* What an editor needs to show and to change text as it is. */
 @layer components {
+  /* An empty page has the offer of a template right below its text. */
+  :has(> .start-with-template) .ProseMirror {
+    min-height: 2.75rem;
+  }
+
   .ProseMirror {
     position: relative;
     min-height: 40dvh;

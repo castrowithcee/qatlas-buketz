@@ -98,6 +98,8 @@ export function Select({
     entryOf(drawn ?? defaultValue) ||
     (drawn === undefined && entries.find(({ disabled }) => !disabled)) ||
     undefined;
+  // Once it was right the refusal is over: a form that empties it after sending is not to blame.
+  if (isRefused && chosen?.id) setRefused(false);
   const isMissing = isRefused && !chosen?.id;
 
   useImperativeHandle(ref, () => carrier.current!, []);

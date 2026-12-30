@@ -10,6 +10,7 @@ import {
 } from "@/app/_ui/add-part";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
+import { useFieldError } from "@/app/_ui/field-error";
 import { Notice } from "@/app/_ui/form";
 import { RemoveAction } from "@/app/_ui/row-actions";
 import { sectionClass } from "@/app/_ui/section";
@@ -60,6 +61,7 @@ export function DependencyList({
   const search = useSend<SearchAnswer>(searchTasksAction, lost);
   const change = useSend<ChangeAnswer>(changeDependencyAction, lost);
   const refusal = change.answer?.status === "refused" ? change.answer : null;
+  const needed = useFieldError(undefined, "basis-full");
   const [typed, setTyped] = useState<string | null>(null);
   // Without JavaScript the page is new after each form, so the text comes back with the answer.
   const query = typed ?? search.answer?.query ?? refusal?.query ?? "";
@@ -214,6 +216,7 @@ export function DependencyList({
                 name="query"
                 required
                 className={controlClass}
+                {...needed.control}
                 value={query}
                 onChange={({ target: { value } }) => {
                   setTyped(value);
@@ -224,6 +227,7 @@ export function DependencyList({
             <Button type="submit" disabled={search.busy}>
               Suchen
             </Button>
+            {needed.error}
           </form>
           {search.answer?.status === "refused" && (
             <Notice tone="error">{search.answer.message}</Notice>

@@ -111,7 +111,7 @@ export function EmojiList({
                   type="button"
                   data-emoji={id}
                   aria-label={name}
-                  title={name}
+                  data-tip={name}
                   aria-pressed={chosen.has(id)}
                   tabIndex={id === start ? 0 : -1}
                   onFocus={() => setActive(id)}

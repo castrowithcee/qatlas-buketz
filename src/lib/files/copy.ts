@@ -6,6 +6,7 @@ import { errorFields, log } from "@/lib/log";
 import { getStorage } from "@/lib/storage";
 import { recordFileChange } from "@/lib/sync";
 import { withChatFiles } from "./in-chat";
+import { withTemplateFiles } from "./in-template";
 import {
   discardContents,
   registerContents,
@@ -57,14 +58,14 @@ export async function selectCopyable(
 
 /**
  * Copies the contents of the current versions for files in the place. Whoever calls it passes the
- * copies on to releaseCopies or discardCopies. Throws a CopyError when the storage fails. inChat: they are files of the
- * chat.
+ * copies on to releaseCopies or discardCopies. Throws a CopyError when the storage fails. of: they are files of the
+ * chat or of a template.
  */
 export async function copyContents(
   actor: Actor,
   placeId: string,
   fileIds: string[],
-  { inChat = false } = {},
+  { of }: { of?: "chat" | "template" } = {},
 ): Promise<FileCopy[]> {
   if (fileIds.length === 0) return [];
   const begun = await withActingAccount(actor, async (client) => {
@@ -76,9 +77,12 @@ export async function copyContents(
                 v.size::double precision AS size FROM ${RELEASED}`,
         [fileIds],
       );
-    const { rows } = inChat
-      ? await withChatFiles(client, select)
-      : await select();
+    const { rows } =
+      of === "chat"
+        ? await withChatFiles(client, select)
+        : of === "template"
+          ? await withTemplateFiles(client, select)
+          : await select();
     const keys = await registerContents(
       client,
       actor,

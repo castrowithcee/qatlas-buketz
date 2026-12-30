@@ -11,6 +11,7 @@ import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import type { FileFolder } from "./folders";
 import { withChatFiles } from "./in-chat";
+import { withTemplateFiles } from "./in-template";
 import {
   FILE_GUEST,
   FILE_WITH_VERSION,
@@ -282,7 +283,11 @@ export async function openFileVersion(
       );
       return rows[0];
     };
-    return (await select()) ?? withChatFiles(client, select);
+    return (
+      (await select()) ??
+      (await withChatFiles(client, select)) ??
+      withTemplateFiles(client, select)
+    );
   });
   if (!found) return { status: "unavailable" };
   const { current, name, size, scanStatus, storageKey } = found;

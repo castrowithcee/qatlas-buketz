@@ -224,6 +224,7 @@ const WORDS: Record<string, [string, Format]> = {
   ],
   symbolImage: ["Bild des Symbols", word],
   instructions: ["Anweisungen für Agents", word],
+  content: ["Inhalt", word],
   archived: ["Archiviert", yesNo],
   code: ["Kürzel", text],
   hidesShortIds: [

@@ -4,6 +4,7 @@ import { chatChannelPath } from "@/lib/auth/routes";
 import { CHAT_CHANNEL_NAME_MAX_LENGTH } from "@/lib/chat/rules";
 import { RadioRow } from "../choice";
 import { controlClass } from "../control-class";
+import { useFieldError } from "../field-error";
 import { FormSheet } from "../form-sheet";
 import { channelProblem } from "./chat-text";
 import type { WorkspaceChat } from "./workspace-chat";
@@ -19,6 +20,7 @@ export function NewChannel({
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
+  const needed = useFieldError();
   const [error, setError] = useState<string>();
 
   async function create(form: FormData) {
@@ -45,20 +47,24 @@ export function NewChannel({
       onSend={create}
       onClose={onClose}
     >
-      <label className="flex flex-col gap-1">
-        Name
-        <input
-          name="name"
-          required
-          data-autofocus=""
-          autoComplete="off"
-          placeholder="zum Beispiel einkauf"
-          maxLength={CHAT_CHANNEL_NAME_MAX_LENGTH}
-          value={name}
-          className={controlClass}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          Name
+          <input
+            name="name"
+            required
+            data-autofocus=""
+            autoComplete="off"
+            placeholder="zum Beispiel einkauf"
+            maxLength={CHAT_CHANNEL_NAME_MAX_LENGTH}
+            {...needed.control}
+            value={name}
+            className={controlClass}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        {needed.error}
+      </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1">Art</legend>
         <RadioRow

@@ -28,7 +28,7 @@ const restrictedSyntax = [
 
 const nativeTitle = {
   selector:
-    "JSXOpeningElement[name.name=/^[a-z]/][name.name!='iframe'] > JSXAttribute[name.name='title']",
+    "JSXOpeningElement[name.name=/^([a-z]|Link$|Button$)/][name.name!='iframe'] > JSXAttribute[name.name='title']",
   message:
     "The explanation of the browser looks different in every one. Use data-tip, which src/app/_ui/tooltips.tsx shows.",
 };
@@ -62,16 +62,6 @@ export default defineConfig([
       ],
       "no-restricted-syntax": ["error", ...restrictedSyntax, nativeTitle],
     },
-  },
-  {
-    // Temporary: these still use title until the work going on in them has landed.
-    // The brackets of a route folder would be a character class of the glob.
-    files: [
-      "src/app/_ui/chat/**",
-      "src/app/_ui/page-propert*.tsx",
-      "src/app/**/aufgaben/detail/**",
-    ],
-    rules: { "no-restricted-syntax": ["error", ...restrictedSyntax] },
   },
   globalIgnores([
     ".next/**",

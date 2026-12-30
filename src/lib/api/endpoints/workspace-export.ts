@@ -28,6 +28,7 @@ import {
   teamspaceSchema,
 } from "./projektwissen";
 import { symbolSchema } from "./symbol-schema";
+import { templateSchema } from "./templates";
 import { linkSchema } from "./verweise";
 import { projectSchema, workspaceParamsSchema } from "./zugriff";
 
@@ -388,6 +389,71 @@ const exportedBoardSchema = boardSchema
     hiddenVersions: exportedPageSchema.shape.hiddenVersions,
   });
 
+const exportedTemplateSchema = templateSchema
+  .pick({
+    id: true,
+    kind: true,
+    name: true,
+    description: true,
+    createdBy: true,
+    createdByAgent: true,
+    createdAt: true,
+    savedAt: true,
+  })
+  .extend({
+    partsUnreadable: z.boolean().meta({
+      description:
+        "true when a newer version of the app saved it, and then parts is empty.",
+    }),
+    parts: z
+      .array(
+        z.object({
+          id: z.uuid().meta({
+            description:
+              "Only of this template. The contents name each other by it.",
+          }),
+          kind: templateSchema.shape.kind.meta({
+            description: "Of the part: one page or one board.",
+          }),
+          parentId: z.uuid().nullable().meta({
+            description: "The page above it, null for the topmost one.",
+          }),
+          title: z.string(),
+          symbol: symbolField,
+          labels: z.array(z.uuid()).nullable().meta({
+            description: "Ids from the catalog labels. null for a board.",
+          }),
+          customFields: z.record(z.uuid(), valueField).nullable().meta({
+            description:
+              "Values by field id, never of people and dates. null for a board.",
+          }),
+          content: z
+            .union([contentShape.content.unwrap(), boardFileSchema])
+            .nullable()
+            .meta({
+              description:
+                "The blocks of a page as those of the pages, a board as an .excalidraw file like those of the boards. null only with contentUnreadable.",
+            }),
+          contentUnreadable: contentShape.contentUnreadable,
+        }),
+      )
+      .meta({ description: "Each page behind the one above it." }),
+    files: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: z.string(),
+          contentType: z.string(),
+          size: z.int().meta({ description: "In bytes." }),
+          version: z.int(),
+        }),
+      )
+      .meta({
+        description:
+          "Its own files, which the list of files does not have. The archive holds their contents.",
+      }),
+  });
+
 const exportedFileSchema = fileSchema
   .pick({
     id: true,
@@ -646,6 +712,10 @@ export const workspaceExportSchema = z.object({
     description:
       "Every board of the projects and teamspaces with its current content, by id. Without those in the trash and without the saved versions.",
   }),
+  templates: z.array(exportedTemplateSchema).meta({
+    description:
+      "Every template of the workspace, by id. Empty for a guest, for a token that does not reach the whole workspace, and in the export of a personal area.",
+  }),
   fileFolders: z
     .array(
       fileFolderSchema.omit({
@@ -684,7 +754,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     path: EXPORT,
     right: "export",
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. It also holds the channels of the chat that the account reads, with their messages, threads and reactions, unless a token asks, whatever its level for the chat: with one it reads them over the API. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces, bases and channels are missing. Direct messages are never part of it, not even the own ones, and nothing tells whether there are any. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. It holds the templates of the workspace too, for whoever sees them. It also holds the channels of the chat that the account reads, with their messages, threads and reactions, unless a token asks, whatever its level for the chat: with one it reads them over the API. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces, bases and channels are missing. Direct messages are never part of it, not even the own ones, and nothing tells whether there are any. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,
@@ -696,7 +766,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     path: `${EXPORT}/archive`,
     right: "export",
     summary: "Download a workspace with its files as a ZIP",
-    description: `The same document as export.json, with the bases before it and followed by its boards, its channels as Markdown and the contents of its files. bases/ has a JSON per base in the open format for one, which the document names with its path instead of holding it, and beside it a folder with a CSV per table, as in the export of a base alone. The files that entries name are among the files of the archive. Each board is the only entry in the folder boards/{id}/, as an .excalidraw file with the content that the document has too. chat/ has each channel as a Markdown file with all that was written in it, at the path that the document names. The content of a file is the only entry in the folder files/{id}/, with the id from the list of files, and is the version named there, or with the id that a message names. Its name comes from the file but may differ from it. Contents of files follow, under the conditions of a normal download at that moment. missing.json comes last and names every file without its content and every board as { files: [{ id, version, reason }], boards: [{ id, reason }] }: blocked by the virus scan, replaced by a newer version when the account may not read earlier ones, unavailable when it was deleted or withdrawn meanwhile, or incomplete when the archive has fewer or more bytes of it than it should. A board is only missing as unreadable, when its stored content is broken. Two empty lists mean that all are there. The archive may need ZIP64. The download is only complete when the archive ends with its directory: ${ENDING}, when the bases, the document, the boards and the channels take an hour and when the files take 12 hours. ${PLACES} Until its bases, document, boards and channels are written an archive also counts as an export as JSON, after that only as an archive, of which a few run at a time.`,
+    description: `The same document as export.json, with the bases before it and followed by its boards, its channels as Markdown and the contents of its files. bases/ has a JSON per base in the open format for one, which the document names with its path instead of holding it, and beside it a folder with a CSV per table, as in the export of a base alone. The files that entries name are among the files of the archive. Each board is the only entry in the folder boards/{id}/, as an .excalidraw file with the content that the document has too. chat/ has each channel as a Markdown file with all that was written in it, at the path that the document names. The content of a file is the only entry in the folder files/{id}/, with the id from the list of files, and is the version named there, or with the id that a message or a template names. Its name comes from the file but may differ from it. Contents of files follow, under the conditions of a normal download at that moment. missing.json comes last and names every file without its content and every board as { files: [{ id, version, reason }], boards: [{ id, reason }] }: blocked by the virus scan, replaced by a newer version when the account may not read earlier ones, unavailable when it was deleted or withdrawn meanwhile, or incomplete when the archive has fewer or more bytes of it than it should. A board is only missing as unreadable, when its stored content is broken. Two empty lists mean that all are there. The archive may need ZIP64. The download is only complete when the archive ends with its directory: ${ENDING}, when the bases, the document, the boards and the channels take an hour and when the files take 12 hours. ${PLACES} Until its bases, document, boards and channels are written an archive also counts as an export as JSON, after that only as an archive, of which a few run at a time.`,
     params: workspaceParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },

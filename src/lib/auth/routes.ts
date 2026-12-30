@@ -122,6 +122,9 @@ export function workspaceAgentsPath(workspaceId: string): string {
 export function workspaceInstructionsPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/anweisungen`;
 }
+export function workspaceTemplatesPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/vorlagen`;
+}
 export function workspaceExportPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/export`;
 }

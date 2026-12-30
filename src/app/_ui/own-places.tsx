@@ -8,11 +8,14 @@ type OwnPlaces = {
   own: ReadonlySet<string>;
   /** Projects and bases in personal areas, also of others. */
   personal: ReadonlySet<string>;
+  /** The workspaces whose templates the account sees. */
+  templates: ReadonlySet<string>;
 };
 
 const Context = createContext<OwnPlaces>({
   own: new Set(),
   personal: new Set(),
+  templates: new Set(),
 });
 
 export function OwnPlacesProvider({
@@ -27,6 +30,11 @@ export function OwnPlacesProvider({
       own: new Set(workspaces.flatMap(({ ownPlaces }) => ownPlaces ?? [])),
       personal: new Set(
         workspaces.flatMap(({ personalPlaces }) => personalPlaces ?? []),
+      ),
+      templates: new Set(
+        workspaces.flatMap(({ id, seesTemplates }) =>
+          seesTemplates ? [id] : [],
+        ),
       ),
     }),
     [workspaces],

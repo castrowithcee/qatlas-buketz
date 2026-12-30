@@ -32,6 +32,12 @@ import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import { pageToMarkdown } from "@/lib/pages/format/write";
 import {
+  readParts,
+  TEMPLATE_FORMAT_VERSION,
+  toRow,
+  type PartRow,
+} from "@/lib/templates/parts";
+import {
   AUTOMATION_EVENT,
   BASE_WEBHOOK_EVENTS,
   TEST_EVENT,
@@ -137,6 +143,35 @@ const FORMATS: Record<string, Format> = {
       });
       const ajv = new Ajv2020({ strict: false, validateFormats: false });
       expect(ajv.validate(schema, file), ajv.errorsText()).toBe(true);
+    },
+  },
+  // The parts of a template, as the database keeps them. Their pages are blocks, also of an older version.
+  templates: {
+    constant: "TEMPLATE_FORMAT_VERSION",
+    version: TEMPLATE_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const { format, parts: stored } = JSON.parse(sample.toString());
+      expect(format).toBe(version);
+      const rows = stored.map(
+        (row: { content: unknown; symbolImage: string | null }): PartRow => ({
+          ...(row as unknown as PartRow),
+          content: JSON.stringify(row.content),
+          symbolImage: row.symbolImage
+            ? Buffer.from(row.symbolImage, "base64")
+            : null,
+        }),
+      );
+      const parts = readParts(format, rows)!;
+      expect(parts.map(({ kind }) => kind)).toEqual(["page", "page", "board"]);
+      for (const part of parts) {
+        if (part.kind === "page") {
+          expect(checkPage(part.page)).toMatchObject({ ok: true });
+        }
+        const stored = rows.find(({ id }: PartRow) => id === part.id);
+        // Saved anew, the content has the version of today.
+        expect(toRow(part)).toEqual({ ...stored, format: expect.any(Number) });
+      }
     },
   },
   // The manifest. The contents beside it are blocks.

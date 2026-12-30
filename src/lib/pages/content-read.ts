@@ -23,6 +23,13 @@ type Opened = {
   shortIds: Target[];
 };
 
+/** Titles and scan states that come besides those of what the actor sees. */
+export type OwnTitles = {
+  titles: RenderInput["titles"];
+  scans: NonNullable<RenderInput["scans"]>;
+};
+const NOTHING_OWN: OwnTitles = { titles: [], scans: [] };
+
 export const CONTENT_FORMATS = ["markdown", "html", "json"] as const;
 export type ContentFormat = (typeof CONTENT_FORMATS)[number];
 
@@ -58,11 +65,13 @@ export async function convertContent(
   placeId: string,
   source: Source | StoredPage,
   format: ContentFormat,
-  embedded = false,
+  how: Pick<RenderInput, "embedded" | "live"> = {},
+  /** What the place does not show, such as other pages of a template. */
+  own: OwnTitles = NOTHING_OWN,
 ): Promise<{ body: Uint8Array<ArrayBuffer>; headings?: Heading[] }> {
   const opened = await openPage(source);
   if (!opened.ok) throw new Error("The stored page cannot be read");
-  return render(actor, { ...opened, placeId }, format, { embedded });
+  return render(actor, { ...opened, placeId }, format, how, own);
 }
 
 async function render(
@@ -70,6 +79,7 @@ async function render(
   opened: Opened,
   format: ContentFormat,
   how: Pick<RenderInput, "embedded" | "live">,
+  own = NOTHING_OWN,
 ) {
   const { page } = opened;
   if (format === "json") return { body: page };
@@ -84,8 +94,8 @@ async function render(
   const rendered = await renderPage({
     page,
     as: format,
-    titles,
-    scans,
+    titles: [...titles, ...own.titles],
+    scans: [...scans, ...own.scans],
     previews,
     ...how,
   });

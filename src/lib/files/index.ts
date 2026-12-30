@@ -5,6 +5,7 @@ import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { getStorage, type ByteRange } from "@/lib/storage";
 import { withChatFiles } from "./in-chat";
+import { withTemplateFiles } from "./in-template";
 import {
   FILE_GUEST,
   FILE_WITH_VERSION,
@@ -242,7 +243,7 @@ export type DownloadResult =
   /** Only told to whoever uploaded it, for everybody else the file does not exist. */
   | { status: "blocked"; threat: string };
 
-/** The version of a file that the actor sees, for its download. Also of a file of the chat, for whoever reads its message. */
+/** The version of a file that the actor sees, for its download. Also of a file of the chat, for whoever reads its message, and of a template, for whoever sees that. */
 export async function getDownload(
   actor: Actor,
   fileId: string,
@@ -263,7 +264,11 @@ export async function getDownload(
       );
       return result.rows[0];
     };
-    return (await select()) ?? withChatFiles(client, select);
+    return (
+      (await select()) ??
+      (await withChatFiles(client, select)) ??
+      withTemplateFiles(client, select)
+    );
   });
   if (!file) return { status: "not_found" };
   const { storageKey, threat, ...info } = file;

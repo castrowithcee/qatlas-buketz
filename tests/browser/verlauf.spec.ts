@@ -91,7 +91,9 @@ for (const width of [375, 1280]) {
     await page
       .getByRole("link", { name: `Zurück zu ${second}`, exact: true })
       .click();
-    await expect(sheet.getByTitle("Titel ändern")).toContainText(second);
+    await expect(sheet.locator('[data-tip="Titel ändern"]')).toContainText(
+      second,
+    );
     await sheet.getByRole("button", { name: "Schließen", exact: true }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page).toHaveURL(/[?&]prioritaet=high/);

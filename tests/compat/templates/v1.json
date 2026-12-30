@@ -1,0 +1,192 @@
+{
+  "format": 1,
+  "parts": [
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000001",
+      "kind": "page",
+      "parentId": null,
+      "title": "Projektprotokoll",
+      "format": 6,
+      "details": {
+        "labels": ["2f0c9a52-6f0e-4f0a-8f5b-000000000020"],
+        "fields": [
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000030",
+            "type": "text",
+            "value": "Büro"
+          },
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000031",
+            "type": "number",
+            "value": 2.5
+          },
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000032",
+            "type": "checkbox",
+            "value": true
+          },
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000033",
+            "type": "single_select",
+            "value": "2f0c9a52-6f0e-4f0a-8f5b-000000000034"
+          },
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000035",
+            "type": "multi_select",
+            "value": [
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000036",
+              "2f0c9a52-6f0e-4f0a-8f5b-000000000037"
+            ]
+          }
+        ],
+        "symbol": {
+          "icon": "book",
+          "color": "blue",
+          "showsImage": true
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "id": "block0000001",
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Ablauf"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "block0000002"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Siehe "
+              },
+              {
+                "type": "reference",
+                "attrs": {
+                  "kind": "page",
+                  "target": "2f0c9a52-6f0e-4f0a-8f5b-000000000002"
+                }
+              },
+              {
+                "type": "text",
+                "text": " und "
+              },
+              {
+                "type": "reference",
+                "attrs": {
+                  "kind": "task",
+                  "target": "2f0c9a52-6f0e-4f0a-8f5b-000000000040"
+                }
+              },
+              {
+                "type": "text",
+                "text": " oder "
+              },
+              {
+                "type": "text",
+                "text": "hier",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "/workspaces/2f0c9a52-6f0e-4f0a-8f5b-000000000050/wissen/2f0c9a52-6f0e-4f0a-8f5b-000000000002/seiten/2f0c9a52-6f0e-4f0a-8f5b-000000000002#block0000009"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "image",
+            "attrs": {
+              "id": "block0000003",
+              "file": "2f0c9a52-6f0e-4f0a-8f5b-000000000060",
+              "alt": "Plan"
+            }
+          }
+        ]
+      },
+      "symbolImage": "cG5n",
+      "symbolImageType": "image/png"
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000002",
+      "kind": "page",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000001",
+      "title": "Anhang",
+      "format": 5,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": null
+      },
+      "content": {
+        "formatVersion": 5,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "block0000009"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Zurück zu "
+              },
+              {
+                "type": "reference",
+                "attrs": {
+                  "kind": "page",
+                  "target": "2f0c9a52-6f0e-4f0a-8f5b-000000000001"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000003",
+      "kind": "board",
+      "parentId": null,
+      "title": "Skizze",
+      "format": 1,
+      "details": {
+        "look": {
+          "background": "#ffffff",
+          "gridSize": 20,
+          "gridEnabled": true
+        },
+        "symbol": null
+      },
+      "content": [
+        {
+          "id": "e1",
+          "type": "rectangle",
+          "x": 0,
+          "y": 0,
+          "width": 10,
+          "height": 10,
+          "link": null
+        }
+      ],
+      "symbolImage": null,
+      "symbolImageType": null
+    }
+  ]
+}
