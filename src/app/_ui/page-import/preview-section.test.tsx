@@ -36,6 +36,13 @@ const item = (number: number, parent: number | null): PagePreviewItem =>
     title: `Seite ${number}`,
     sourceLabels: [],
     labels: null,
+    droppedFields:
+      number === 1
+        ? [
+            { name: "Von", reason: "person", options: [] },
+            { name: "Status", reason: "no_option", options: ["Alt", "Neu"] },
+          ]
+        : [],
     outcome: "new",
     changes: [],
     changedInBuketz: null,
@@ -92,6 +99,14 @@ describe("the preview of an archive of pages", () => {
     ).toEqual(["0", "1", "2"]);
     expect(screen.getByText(/^Baustein 3, Seite: /)).toBeTruthy();
     expect(screen.getByText("Davon beim Export verborgen")).toBeTruthy();
+    expect(
+      screen.getByText("Feld „Von“: Personen stehen nicht im Archiv."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Feld „Status“: Diese Optionen gibt es hier nicht: Alt, Neu.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText("Davon zu Aufgaben")).toBeNull();
   });
 });

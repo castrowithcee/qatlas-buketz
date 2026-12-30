@@ -120,7 +120,7 @@ function Upright({
             {parts.map(({ key, label, short = label }) => (
               <span
                 key={key}
-                title={label}
+                data-tip={label}
                 className="line-clamp-3 px-0.5 wrap-anywhere hyphens-auto"
               >
                 {short}
@@ -243,7 +243,7 @@ export function Bars() {
     "grid w-full items-stretch gap-x-3 text-left @min-[18rem]:grid-cols-[6.5rem_minmax(0,1fr)] md:@min-[18rem]:grid-cols-[9.5rem_minmax(0,1fr)]";
   const name = ({ label }: ChartPart) => (
     <span
-      title={label}
+      data-tip={label}
       className="text-muted line-clamp-2 self-center wrap-anywhere"
     >
       {label}

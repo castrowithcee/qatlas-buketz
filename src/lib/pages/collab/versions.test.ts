@@ -67,8 +67,20 @@ function compare(
     return { page: opened.page, isMarkdown: "markdown" in source };
   };
   const bytes = comparePages({
-    from: { number: 1, title: "Titel", labels: [], type: "t-1" },
-    to: { number: 2, title: "Titel", labels: [], type: "t-1" },
+    from: {
+      number: 1,
+      title: "Titel",
+      labels: [],
+      type: "t-1",
+      customFields: {},
+    },
+    to: {
+      number: 2,
+      title: "Titel",
+      labels: [],
+      type: "t-1",
+      customFields: {},
+    },
     before: open(from),
     after: open(to),
     titles: [],
@@ -263,7 +275,13 @@ describe("comparing two versions", () => {
       versionOf([reference("t-1")]),
       versionOf([reference("t-2")]),
       {
-        from: { number: 1, title: "Alter Plan", labels: [], type: "t-1" },
+        from: {
+          number: 1,
+          title: "Alter Plan",
+          labels: [],
+          type: "t-1",
+          customFields: {},
+        },
         titles: [{ kind: "task", id: "t-1", title: "Angebot" }],
       },
     );

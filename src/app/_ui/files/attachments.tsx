@@ -454,7 +454,7 @@ function Attachment({
                 href={fileContentPath(item.file)}
                 download
                 aria-label={`Herunterladen: „${item.name}“`}
-                title="Herunterladen"
+                data-tip="Herunterladen"
                 className={buttonClass("quiet", "square")}
               >
                 <Icon name="download" />

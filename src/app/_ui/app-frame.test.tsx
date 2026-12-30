@@ -704,7 +704,7 @@ describe("AppFrame", () => {
     ).getAllByRole("listitem");
     expect(
       rows.map((row) => [
-        row.querySelector("[title^=Persönlich]")?.textContent,
+        row.querySelector("[data-tip^=Persönlich]")?.textContent,
         within(row).queryByRole("menuitem", {
           name: "Ans Team übergeben",
           hidden: true,

@@ -74,7 +74,13 @@ function draw(doc: Node, titles: PageTitles): DecorationSet {
     if (!link) return;
     // Grows with what is composed at its edge, so that the element stays until that ends.
     const spec = { inclusiveStart: true, inclusiveEnd: true, href: link.href };
-    links.push(Decoration.inline(from, to, { nodeName: "a", ...link }, spec));
+    const { title, ...rest } = link;
+    const shown = {
+      nodeName: "a",
+      ...rest,
+      ...(title && { "data-tip": title, "aria-description": title }),
+    };
+    links.push(Decoration.inline(from, to, shown, spec));
   });
   return DecorationSet.create(doc, links);
 }

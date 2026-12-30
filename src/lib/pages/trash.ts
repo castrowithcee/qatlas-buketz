@@ -3,6 +3,8 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, runAtEnd, withActingAccount, withTransaction } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { selectUnselectableFields } from "@/lib/fields/page-values";
+import type { FieldValues } from "@/lib/fields/values";
 import { recordCopies, recordMovedFiles } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import {
@@ -52,6 +54,7 @@ import {
 } from "./move-files";
 import { typeSql } from "./page-types";
 import {
+  PAGE_FIELD_VALUES,
   PAGE_FIELDS,
   PAGE_LABEL_IDS,
   UUID,
@@ -92,6 +95,7 @@ export type TrashedPage = {
   labels: string[];
   /** Deprecated, see page-types.ts. */
   type: string;
+  customFields: FieldValues;
   /** Null without project.history, like deletedBy. */
   deletedAt: string | null;
   /** Calendar date in UTC. */
@@ -108,6 +112,7 @@ const SEES =
 const forHistory = (value: string) => `CASE WHEN ${SEES} THEN ${value} END`;
 const COLUMNS = `p.id, p.title, ${labelsSql(PAGE_LABEL_IDS)} AS labels,
   ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
+  ${PAGE_FIELD_VALUES} AS "customFields",
   ${forHistory(instant("p.deleted_at"))} AS "deletedAt",
   ${utcDate("p.deleted_at")} AS "deletedOn",
   ${forHistory(entryActor("p", "deleted_by", "deleted_token_name"))} AS "deletedBy",
@@ -721,6 +726,11 @@ export async function previewPageRestoration(
             ? await selectEndingShares(client, [id], ids)
             : NO_ENDING_SHARES,
           publicChange: await selectPublicReturn(client, id, target.id),
+          unselectableFields: await selectUnselectableFields(
+            client,
+            ids,
+            target.id,
+          ),
         };
       }),
     );

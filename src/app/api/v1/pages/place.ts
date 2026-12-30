@@ -132,4 +132,5 @@ export const placePreviewAnswer = (
   files: filesPreviewAnswer(preview.files),
   endingShares: endingSharesAnswer(preview.endingShares),
   publicChange: preview.publicChange,
+  unselectableFields: preview.unselectableFields,
 });

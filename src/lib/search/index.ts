@@ -633,6 +633,8 @@ const CONTENT_SQL = `
               THEN ${entryActor("e", "person_id")} END AS person,
          CASE WHEN e.kind = 'base_entry' AND s.heading <> 'description' THEN (
                 SELECT json_build_object('id', bf.id, 'text', bf.name) FROM base_field bf WHERE bf.id = s.heading::uuid)
+              WHEN e.kind = 'page' AND s.heading = ':values'
+              THEN json_build_object('id', 'customFields', 'text', 'Eigenschaften')
               WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
            CASE WHEN e.kind = 'base_entry' THEN 'Beschreibung'
                 WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
@@ -655,16 +657,20 @@ const CONTENT_SQL = `
     ${EXCERPT_FROM}
    ORDER BY h.n`;
 
-// Inside withSharedPages. Says nothing of the place, the pages above, labels, type and who worked when.
+// Inside withSharedPages. Says nothing of the place, the pages above, labels, type, values of fields and who worked
+// when. A page with values has a shared_page as well, which comes first.
 const SHARED_SQL = `
-  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
+  SELECT 'page' AS kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
          NULL AS labels, NULL AS "pageType", json_build_object('id', w.id, 'name', w.name) AS workspace, NULL AS place,
          ${utcDate("e.changed_at")} AS "updatedOn", NULL AS "updatedAt", NULL AS person,
          CASE WHEN s.heading IS NOT NULL
               THEN json_build_object('id', s.heading, 'text', ${HEADING_TEXT}) END AS section,
          NULL AS "contentState", ${EXCERPT_COLUMNS}
     FROM jsonb_array_elements($1::jsonb) AS a (hit)
-    JOIN search_entry e ON e.kind = 'page' AND e.object_id = (a.hit ->> 'id')::uuid
+    JOIN LATERAL (
+      SELECT x.kind, x.object_id, x.workspace_id, x.title, x.body, x.changed_at FROM search_entry x
+       WHERE x.kind IN ('shared_page', 'page') AND x.object_id = (a.hit ->> 'id')::uuid
+       ORDER BY x.kind DESC LIMIT 1) e ON true
     JOIN workspace w ON w.id = e.workspace_id
     ${EXCERPT_FROM}`;
 

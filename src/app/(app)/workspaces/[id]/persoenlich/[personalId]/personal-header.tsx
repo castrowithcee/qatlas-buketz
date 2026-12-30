@@ -116,7 +116,7 @@ export function PersonalHeader({
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Link
                   href={placeSettingsPath(workspaceId, place, "/personen")}
-                  title={personal.canManage ? "Einladen" : "Wer Zugriff hat"}
+                  data-tip={personal.canManage ? "Einladen" : "Wer Zugriff hat"}
                   className={buttonClass("quiet", "compact")}
                 >
                   <Icon name="users" />

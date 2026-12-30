@@ -137,6 +137,8 @@ export function ConvertFieldForm({
   );
 }
 
+const TARGETS = { task: "Aufgabe", project: "Projekt", page: "Seite" };
+
 function Preview({
   shown: { preview, items, next, later },
   pending,
@@ -181,7 +183,7 @@ function Preview({
             {items.map((item) => (
               <li key={`${item.target} ${item.id}`} className="p-2">
                 <p className="font-medium">
-                  {item.target === "task" ? "Aufgabe" : "Projekt"}: {item.name}
+                  {TARGETS[item.target]}: {item.name}
                 </p>
                 <p className="whitespace-pre-wrap">Alter Wert: {item.text}</p>
               </li>

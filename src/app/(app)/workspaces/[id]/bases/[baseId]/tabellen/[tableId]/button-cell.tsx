@@ -76,7 +76,7 @@ export function ButtonCell({
       aria-disabled={blocked !== null || busy || undefined}
       aria-busy={busy}
       aria-describedby={blocked ? reasonId : undefined}
-      title={blocked ?? undefined}
+      data-tip={blocked ?? undefined}
       onClick={() => void press()}
       className={`${buttonClass("secondary")} aria-disabled:text-muted shrink-0 focus-visible:-outline-offset-2 aria-disabled:border-dashed`}
     >

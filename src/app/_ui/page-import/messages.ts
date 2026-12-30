@@ -1,4 +1,5 @@
 import type { PageImport, PageProblem } from "@/lib/import/pages";
+import type { DroppedField } from "@/lib/import/pages/fields";
 import type {
   PageExecutionResult,
   PageImportChange,
@@ -47,6 +48,7 @@ export const CHANGE_LABELS: Record<PageImportChange, string> = {
   type: "Etiketten",
   parent: "Oberseite",
   content: "Inhalt",
+  customFields: "Felder",
 };
 
 export const ERROR_TEXTS: Record<PageImportError, string> = {
@@ -91,6 +93,7 @@ const PROBLEM_TEXTS: Record<PageProblemCode, string> = {
   parent_missing: "Die Seite darüber kommt nicht mit.",
   cycle: "Die Seite läge unter sich selbst.",
   invalid_type: "Ein Etikett ist nicht mehr aktiv.",
+  invalid_value: "Ein Wert ist nicht mehr wählbar.",
   invalid_title: "Der Titel oder Name ist nicht erlaubt.",
   trashed: "Sie ist inzwischen im Papierkorb.",
   conflict: "Jemand hat sie inzwischen geändert. Das bleibt so.",
@@ -106,6 +109,17 @@ export const problemText = ({ code, field }: PageProblem) =>
   field
     ? `${CHANGE_LABELS[field]}: ${PROBLEM_TEXTS[code]}`
     : PROBLEM_TEXTS[code];
+
+/** What of the values of fields does not come along. */
+export const droppedFieldText = ({ name, reason, options }: DroppedField) =>
+  `Feld „${name}“: ${
+    {
+      person: "Personen stehen nicht im Archiv.",
+      no_field: "Hier gibt es kein Feld mit diesem Namen und Typ.",
+      no_option: `Diese Optionen gibt es hier nicht: ${options.join(", ")}.`,
+      invalid: "Der Wert ist nicht lesbar.",
+    }[reason]
+  }`;
 
 const NOTE_TEXTS: Record<string, string> = {
   html_as_text: "HTML bleibt als Text stehen",

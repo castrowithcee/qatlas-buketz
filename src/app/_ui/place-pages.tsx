@@ -55,6 +55,7 @@ import {
   setPageLockAction,
 } from "./page-lock-actions";
 import { EDITORS_UNLOCK, LOCK_NOTE, lockOf, WHO_UNLOCKS } from "./page-locked";
+import { fieldsOfPage } from "./page-field-data";
 import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
@@ -338,7 +339,9 @@ export async function PlacePage({
   const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
   const setLock = canEdit ? setPageLockAction.bind(null, page.id) : undefined;
-  const [body, state, steps, jar, canCreateBase] = await Promise.all([
+  const isIn = canEdit && page.mayChange;
+  const writesTitle = isIn && page.protection !== "locked";
+  const [body, state, steps, jar, canCreateBase, custom] = await Promise.all([
     getPageBody(actor, page.id),
     getPageProtection(actor, page.id),
     canEdit
@@ -346,6 +349,12 @@ export async function PlacePage({
       : null,
     cookies(),
     canEdit && canCreatePageBase(actor, page.id),
+    fieldsOfPage(
+      actor,
+      workspaceId,
+      page,
+      writesTitle && { managesProject: canShare && place.kind === "project" },
+    ),
   ]);
   if (!body || !state) notFound();
   const { restriction } = state;
@@ -363,8 +372,6 @@ export async function PlacePage({
         }
       : null,
   };
-  const isIn = canEdit && page.mayChange;
-  const writesTitle = isIn && page.protection !== "locked";
   const shown = {
     accountId: actor.accountId,
     pageId: page.id,
@@ -460,6 +467,7 @@ export async function PlacePage({
             )}
             <PageProperties
               canChange={writesTitle}
+              custom={custom}
               accountId={actor.accountId}
               place={{ kind: place.kind, id: place.id }}
               pageId={page.id}

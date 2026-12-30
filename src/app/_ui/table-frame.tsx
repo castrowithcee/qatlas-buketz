@@ -216,7 +216,7 @@ export function TableFrame({
 }
 
 const Busy = ({ children }: { children: string }) => (
-  <span title={children} className="flex shrink-0">
+  <span data-tip={children} className="flex shrink-0">
     <Icon name="clock" className="size-3.5" />
     <span className="sr-only">, {children}</span>
   </span>
@@ -245,7 +245,7 @@ function Heading({
         />
       )}
       {isFiltered(options, id) && (
-        <span title="Gefiltert" className="flex shrink-0">
+        <span data-tip="Gefiltert" className="flex shrink-0">
           <Icon name="filter" className="size-3.5" />
           <span className="sr-only">, gefiltert</span>
         </span>

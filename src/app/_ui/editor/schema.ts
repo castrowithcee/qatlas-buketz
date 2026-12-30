@@ -5,6 +5,7 @@
  */
 
 import { Mark, Node, type Extensions } from "@tiptap/core";
+import { DOMSerializer } from "@tiptap/pm/model";
 import type {
   DOMOutputSpec,
   Mark as PmMark,
@@ -184,7 +185,7 @@ function element(node: PmNode): DOMOutputSpec {
             contenteditable: "false",
             "data-part": "icon",
             "aria-label": `${name}: Art und Farbe ändern`,
-            title: "Art und Farbe ändern",
+            "data-tip": "Art und Farbe ändern",
           },
         ],
         ["div", { [HOLE]: "" }, 0],
@@ -343,6 +344,18 @@ function markElement({ type: { name }, attrs }: PmMark): DOMOutputSpec {
   return ["span", { ...data(name, attrs), "data-mark": name }, 0];
 }
 
+/** As the editor shows a link. What is copied comes from `markElement` and keeps its title. */
+function linkView({ mark }: { mark: PmMark }) {
+  const view = DOMSerializer.renderSpec(document, markElement(mark));
+  const dom = view.dom as HTMLElement;
+  if (dom.title) {
+    dom.dataset.tip = dom.title;
+    dom.setAttribute("aria-description", dom.title);
+    dom.removeAttribute("title");
+  }
+  return { dom, contentDOM: view.contentDOM as HTMLElement };
+}
+
 function knownMark(name: string) {
   const { attrs: checks = {} } = MARKS.get(name)!;
   const read = (it: HTMLElement, from: Record<string, string | null>) => {
@@ -367,7 +380,12 @@ function knownMark(name: string) {
                 const href = it.getAttribute("href");
                 return (
                   checks.href!(href) &&
-                  read(it, { href, title: it.getAttribute("title") })
+                  read(it, {
+                    href,
+                    // The editor itself shows it as data-tip.
+                    title:
+                      it.getAttribute("title") ?? it.getAttribute("data-tip"),
+                  })
                 );
               },
             },
@@ -385,6 +403,7 @@ function knownMark(name: string) {
             ]
           : MARK_TAGS[name]!.map((tag) => ({ tag })),
     renderHTML: ({ mark }) => markElement(mark),
+    ...(name === "link" && { addMarkView: () => linkView }),
   });
 }
 

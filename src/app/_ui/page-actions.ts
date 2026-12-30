@@ -192,6 +192,10 @@ export type PageAnswer = { message: string } & (
       files: ShownFiles;
       endingShares: EndingShares;
       publicChange: PublicChange;
+      unselectableFields: Extract<
+        PageMovePreview,
+        { status: "ok" }
+      >["unselectableFields"];
     }
 );
 
@@ -460,8 +464,8 @@ const offerCopy = ({ newReaders }: CopyOnly): PageAnswer => ({
 
 /**
  * Shows what moving to another place does, and does it once exactly that is confirmed. A drop is
- * done at once when the same people see the page afterwards, no share of it ends and none of its
- * files stay behind.
+ * done at once when the same people see the page afterwards, no share of it ends, none of its
+ * files stay behind and all of its fields can still be set.
  */
 async function relocate(asked: Asked): Promise<PageAnswer> {
   const { actor, page, version, form } = asked;
@@ -478,7 +482,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   if (preview.status !== "ok") return placeRefusal(preview.status);
   const { pages, newReaders, losingReaders, losesAccess, endingShares } =
     preview;
-  const { newHistoryReaders, publicChange } = preview;
+  const { newHistoryReaders, publicChange, unselectableFields } = preview;
   const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
   const losers = losingReaders.map(({ id }) => id).sort();
@@ -496,6 +500,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
       seenFiles(files),
       seenShares(endingShares),
       seenPublic(publicChange),
+      unselectableFields.map(({ id }) => id),
     ]),
     pages,
     newReaders,
@@ -504,6 +509,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     files,
     endingShares,
     publicChange,
+    unselectableFields,
   };
   const intent = field(form, "intent");
   const isPlain =
@@ -511,6 +517,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     history.length === 0 &&
     !losesAccess &&
     !changesPublic(publicChange) &&
+    unselectableFields.length === 0 &&
     files.left.length + files.leftHidden === 0;
   if (intent === "preview" || (intent === "drop" && !isPlain)) {
     return shown;

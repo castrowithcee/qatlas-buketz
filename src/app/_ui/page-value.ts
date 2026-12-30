@@ -57,12 +57,19 @@ export async function savePageValue<T>(
     invalid,
   }: {
     valueOf: (page: PageView | Page) => T;
-    changeOf: (value: T) => { title?: string; labels?: string[] };
+    changeOf: (
+      value: T,
+    ) => Pick<
+      Parameters<typeof changePage>[2],
+      "title" | "labels" | "customFields"
+    >;
     /** Says what somebody else made of it. */
     changed: (current: T) => string;
     /** Says why the value is not taken. */
     invalid: string;
   },
+  /** How often it looks again when others changed the page just then, which is mostly another value. */
+  tries = 3,
 ): Promise<SaveAnswer<T>> {
   const actor = await getSessionActor(await headers());
   if (!actor) return refused(SIGNED_OUT);
@@ -87,6 +94,13 @@ export async function savePageValue<T>(
     case "invalid":
       return refused(invalid);
     case "version_conflict": {
+      if (tries > 1) {
+        return savePageValue(
+          { place, pageId, value, base },
+          { valueOf, changeOf, changed, invalid },
+          tries - 1,
+        );
+      }
       const then = await getPageView(actor, place, pageId);
       if (!then) return refused(GONE);
       return same(valueOf(then), base)

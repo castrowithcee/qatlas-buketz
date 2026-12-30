@@ -8,6 +8,15 @@ import {
   type EntryPage,
 } from "@/lib/db/entries";
 import {
+  exportedFieldValuesSql,
+  hasOptions,
+  selectNamedValues,
+  withPageFields,
+  type ExportedFieldValues,
+  type FieldType,
+  type NamedFieldValue,
+} from "@/lib/fields";
+import {
   exportedHiddenLinksSql,
   exportedLinksSql,
   type Link,
@@ -58,6 +67,14 @@ import type { PageVersion } from "./versions";
 
 type Person = { id: string; name: string };
 
+type FormerField = {
+  id: string;
+  name: string;
+  type: FieldType;
+  /** Null for a type without options. */
+  options: { id: string; name: string }[] | null;
+};
+
 export type ExportedPage = {
   id: string;
   /** Of the two only the one of the kind of place the page lies in is set. */
@@ -72,6 +89,9 @@ export type ExportedPage = {
   labels: string[];
   /** Deprecated, see page-types.ts. */
   type: string;
+  customFields: ExportedFieldValues;
+  /** The fields of these that belong to a project the page has left, whether the actor sees that or not. */
+  formerFields: FormerField[];
   protection: PageProtection;
   /** As in a page archive, left out while nobody is to check the page. */
   review?: ArchivedReview;
@@ -120,19 +140,28 @@ export function listPagesForExport(
     const ids = listed.rows.slice(0, input.limit).map(({ id }) => id);
     if (ids.length === 0) return { items: [], next: null };
 
-    const { rows } = await client.query<
-      Omit<ExportedPage, `updated${string}` | "review"> & {
-        review: ArchivedReview | null;
-        lastChange: LastChange;
-        seesHistory: boolean;
-      }
-    >(
-      `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
+    const { rows } = await withPageFields(client, ids, () =>
+      client.query<
+        Omit<ExportedPage, `updated${string}` | "review"> & {
+          review: ArchivedReview | null;
+          lastChange: LastChange;
+          seesHistory: boolean;
+        }
+      >(
+        `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
               p.parent_id AS "parentId", p.position::text AS position, p.title,
               ${labelsSql(PAGE_LABEL_IDS)} AS labels,
               ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
+              ${exportedFieldValuesSql("page_id", "p.id")} AS "customFields",
+              (SELECT COALESCE(json_agg(json_build_object('id', f.id, 'name', f.name, 'type', f.type, 'options', (
+                        SELECT COALESCE(json_agg(json_build_object('id', o.id, 'name', o.name)
+                                                 ORDER BY o.position, o.id), '[]'::json)
+                          FROM field_option o WHERE o.definition_id = f.id))
+                        ORDER BY lower(f.name), f.id), '[]'::json)
+                 FROM field_value v JOIN field_definition f ON f.id = v.definition_id
+                WHERE v.page_id = p.id AND f.project_id <> p.place_id) AS "formerFields",
               ${PROTECTION} AS protection,
               ${archivedReviewSql} AS review,
               (SELECT COALESCE(json_agg(json_build_object(
@@ -153,7 +182,8 @@ export function listPagesForExport(
                  ${seesPastSql("p.created_at")} AS creation) x
         WHERE p.id = ANY ($1::uuid[])
         ORDER BY p.id`,
-      [ids],
+        [ids],
+      ),
     );
     // Never leaves one out without a word.
     if (rows.length !== ids.length) {
@@ -163,6 +193,9 @@ export function listPagesForExport(
       items: rows.map(({ lastChange, seesHistory, review, ...page }) => ({
         page: {
           ...page,
+          formerFields: page.formerFields.map((field) =>
+            hasOptions(field.type) ? field : { ...field, options: null },
+          ),
           ...(review && { review }),
           updatedOn: lastChange.on,
           updatedAt: lastChange.at,
@@ -290,6 +323,7 @@ export type PlacePage = {
   labels: string[];
   /** Deprecated: name of the page type, see page-types.ts. */
   type: string;
+  fields: NamedFieldValue[];
   review: ArchivedReview | null;
 };
 
@@ -326,7 +360,7 @@ export function listPlacePagesForExport(
   placeId: string,
 ): Promise<PlacePage[]> {
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<PlacePage>(
+    const { rows } = await client.query<Omit<PlacePage, "fields">>(
       `SELECT p.id, p.parent_id AS "parentId", p.title,
               ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type,
               (SELECT COALESCE(json_agg(l.name ORDER BY l.position, l.id), '[]'::json)
@@ -337,7 +371,11 @@ export function listPlacePagesForExport(
         ORDER BY p.position, p.id`,
       [placeId],
     );
-    return rows;
+    const values = await selectNamedValues(
+      client,
+      rows.map(({ id }) => id),
+    );
+    return rows.map((page) => ({ ...page, fields: values.get(page.id) ?? [] }));
   });
 }
 
@@ -386,6 +424,17 @@ async function convert<T>(
 const EMPTY_PAGE = { json: '{"formatVersion":1,"type":"doc"}' };
 
 /**
+ * The values of a version, an account with its name. Only the definition tells which value is one, so that of a field
+ * the actor does not see stays an id.
+ */
+const EXPORTED_VALUES = `(
+  SELECT COALESCE(json_object_agg(x.key, CASE WHEN u.id IS NULL THEN x.value
+                    ELSE jsonb_build_object('id', u.id, 'name', u.name) END ORDER BY x.key), '{}'::json)
+    FROM jsonb_each(v.field_values) x
+    LEFT JOIN field_definition f ON f.id = x.key::uuid AND f.type = 'person'
+    LEFT JOIN auth_user u ON f.id IS NOT NULL AND u.id::text = x.value #>> '{}')`;
+
+/**
  * The versions of these pages without their contents, oldest first. Those whose history the actor
  * may not read must not be among them.
  */
@@ -393,19 +442,20 @@ export function listPageVersionsForExport(
   actor: Actor,
   pageIds: string[],
   input: EntryInput,
-): Promise<EntryPage<PageVersion>> {
+): Promise<
+  EntryPage<
+    Omit<PageVersion, "customFields"> & { customFields: ExportedFieldValues }
+  >
+> {
   return withActingAccount(actor, async (client) => {
-    const { rows, next } = await selectEntries<PageVersion>(
-      client,
-      pageIds,
-      input,
-      {
-        columns: VERSION_COLUMNS,
-        from: `(SELECT * FROM page_version v WHERE ${VERSION_HAS_CONTENT} AND ${versionIsSeen("v")}) v`,
-        ownerId: "v.page_id",
-        key: [["v.number", "integer"]],
-      },
-    );
+    const { rows, next } = await selectEntries<
+      PageVersion & { exportedFields: ExportedFieldValues }
+    >(client, pageIds, input, {
+      columns: `${VERSION_COLUMNS}, ${EXPORTED_VALUES} AS "exportedFields"`,
+      from: `(SELECT * FROM page_version v WHERE ${VERSION_HAS_CONTENT} AND ${versionIsSeen("v")}) v`,
+      ownerId: "v.page_id",
+      key: [["v.number", "integer"]],
+    });
     const items = rows.map((row) => {
       const { owner, number, title, labels, type, reason, name } = row;
       const { format, revision, actors, createdAt } = row;
@@ -413,7 +463,7 @@ export function listPageVersionsForExport(
         owner,
         entry: {
           ...{ number, title, labels, type, reason, name, format, revision },
-          ...{ actors, createdAt },
+          ...{ actors, createdAt, customFields: row.exportedFields },
         },
       };
     });

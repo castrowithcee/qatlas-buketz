@@ -72,7 +72,8 @@ export function CopyButton({
       <Button
         icon="copy"
         compact
-        title={TITLE}
+        data-tip={TITLE}
+        aria-description={TITLE}
         aria-label={`${name} ins Team kopieren`}
         onClick={() => setOpen(true)}
       >

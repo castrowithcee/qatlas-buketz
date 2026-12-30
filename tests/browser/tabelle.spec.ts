@@ -4,7 +4,7 @@ import { saveMark } from "./save-mark";
 
 const FIELD = "Notiz";
 
-const cells = (page: Page) => page.getByTitle(`${FIELD} ändern`);
+const cells = (page: Page) => page.locator(`[data-tip="${FIELD} ändern"]`);
 const names = (page: Page) => page.locator('[data-cell$=":titel"]');
 const heading = (page: Page, name: string) =>
   page.getByRole("columnheader", { name, exact: true });
@@ -115,7 +115,7 @@ test("shows each task with a subline on a phone, and a tap opens it", async ({
   await page.goto(`${member.project.path}?darstellung=tabelle`);
   const link = names(page).first();
   await expect(link).toContainText("Offen");
-  await expect(page.getByTitle("Status ändern")).toBeHidden();
+  await expect(page.locator('[data-tip="Status ändern"]')).toBeHidden();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await hydrated(link);
   await link.getByText("Offen").click();

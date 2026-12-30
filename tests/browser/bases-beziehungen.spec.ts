@@ -152,7 +152,7 @@ test("a link with several on both sides is added and changed by keyboard alone",
     JOIN (VALUES ('Weine', 'Riesling', 1), ('Lieferanten', 'Kellerei Ahr', 1)) v(of, name, n) ON v.of = t.name
    WHERE f.workspace_id = '${member.workspace.id}' AND f.name = 'Name';`);
   await goTo(page, `${tables}/${wines}`);
-  const cell = page.getByTitle("Händler ändern");
+  const cell = page.locator('[data-tip="Händler ändern"]');
   await hydrated(cell);
   await cell.focus();
   await page.keyboard.press("Enter");

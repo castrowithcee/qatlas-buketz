@@ -71,6 +71,10 @@ export const OPERATIONS = {
     () => import("@/app/api/v1/next-task/route"),
   ),
   readPage: get(PAGE, () => import("@/app/api/v1/pages/[pageId]/route")),
+  listPageFields: get(
+    `${PAGE}/fields`,
+    () => import("@/app/api/v1/pages/[pageId]/fields/route"),
+  ),
   readPageContent: get(
     `${PAGE}/content`,
     () => import("@/app/api/v1/pages/[pageId]/content/route"),

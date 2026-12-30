@@ -3,7 +3,7 @@ import { PAGE_VERSION_JOB } from "./content-sql";
 import type { SaveReason } from "./rules";
 
 /**
- * Saving a version of a page: its blocks with title, labels and everybody who contributed since the
+ * Saving a version of a page: its blocks with title, labels, values of fields and everybody who contributed since the
  * version before. The log of the changes may be deleted up to the revision that a version holds.
  */
 
