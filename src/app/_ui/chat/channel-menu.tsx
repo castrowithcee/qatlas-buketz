@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CHAT_NOTIFY_LEVELS, type ChatNotifyLevel } from "@/lib/chat/rules";
 import { ConfirmSheet } from "../confirm-sheet";
 import { Menu, type MenuItem } from "../menu";
 import type { ChatChannel } from "./api";
@@ -6,6 +7,38 @@ import { ChannelMembers } from "./channel-members";
 import { ChannelSettings } from "./channel-settings";
 import { asChatError, channelProblem } from "./chat-text";
 import type { WorkspaceChat } from "./workspace-chat";
+
+const LEVEL_LABELS: Record<ChatNotifyLevel, string> = {
+  all: "Alles",
+  mentions: "Nur Erwähnungen",
+  muted: "Stumm",
+};
+const LEVEL = "notify:";
+
+/** The choice of what is told, for whoever is in the channel. */
+function levelItems({ notify, kind }: ChatChannel): MenuItem[] {
+  if (!notify) return [];
+  const isDirect = kind === "direct";
+  const group = "Benachrichtigungen";
+  return [
+    ...CHAT_NOTIFY_LEVELS.filter(
+      (level) => !isDirect || level !== "mentions",
+    ).map((level) => ({
+      id: `${LEVEL}${level}`,
+      label: LEVEL_LABELS[level],
+      checked: level === notify,
+      group,
+    })),
+    {
+      id: `${LEVEL}note`,
+      info: true,
+      group,
+      label: isDirect
+        ? "Alles meldet jede Nachricht auf dem Handy. Stumm meldet nichts."
+        : "Alles meldet jede Nachricht auf dem Handy. Stumm meldet nichts, auch keine Erwähnungen.",
+    },
+  ];
+}
 
 type Open = "settings" | "members" | "delete" | "leave" | null;
 
@@ -91,6 +124,17 @@ export function ChannelMenu({
   }
 
   async function select(picked: string) {
+    if (picked.startsWith(LEVEL)) {
+      const level = picked.slice(LEVEL.length) as ChatNotifyLevel;
+      if (level === channel.notify) return;
+      onProblem(null);
+      try {
+        await chat.setNotify(channel, level);
+      } catch (error) {
+        onProblem(channelProblem(error));
+      }
+      return;
+    }
     if (picked === "hide") {
       await change(async () => {
         await chat.api.hide(id, !hidden);
@@ -129,7 +173,12 @@ export function ChannelMenu({
       <Menu
         label={kind === "direct" ? "Menü der Unterhaltung" : "Channel-Menü"}
         look="quiet"
-        items={items}
+        items={[
+          ...levelItems(channel),
+          ...items.map((item, at) =>
+            at === 0 ? { ...item, separated: true } : item,
+          ),
+        ]}
         onSelect={(picked) => void select(picked)}
       />
       {open === "settings" && (
