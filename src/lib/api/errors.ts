@@ -77,6 +77,7 @@ export type LimitName =
   | "exports"
   | "concurrent"
   | "concurrent_exports"
+  | "concurrent_waits"
   | "link_previews";
 
 export type ApiErrorInit = {
@@ -270,6 +271,21 @@ export const errors = {
       message,
       field,
       next: next ?? "Reload the resource and retry with its current state.",
+    }),
+  threadNeedsPerson: () =>
+    new ApiError({
+      status: 409,
+      code: "thread_needs_person",
+      message:
+        "The last ten messages in this thread are from agents. It takes no more of them until a person writes there.",
+      next: "Stop writing in this thread. Once a person replies there, the chat-inbox of the workspace tells of it. If something is urgent, write to the responsible person in the conversation with it.",
+    }),
+  tokenOnly: () =>
+    new ApiError({
+      status: 403,
+      code: "token_required",
+      message: "This operation is for agents and needs an API token.",
+      next: "Send the token of an agent as 'Authorization: Bearer <token>'.",
     }),
   /** taskId: null when the account does not see it. */
   taskExists: (taskId: string | null) =>

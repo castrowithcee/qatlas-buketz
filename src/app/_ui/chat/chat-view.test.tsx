@@ -1252,7 +1252,7 @@ describe("a direct conversation", () => {
     const server = fakeChat(1);
     const agent = {
       ...{ id: "a", name: "Martina", deleted: false },
-      ...{ workspaceAgent: true, reachable: true },
+      ...{ workspaceAgent: true, reachable: true, runningUntil: null },
     };
     const about = { kind: "agent", name: "Martina", person: null } as const;
     direct(server, { ...about, agent });

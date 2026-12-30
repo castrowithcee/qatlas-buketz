@@ -1,6 +1,6 @@
 // Fills a throwaway, migrated database with a chat of 500 members, 1,000 channels and a million
-// messages and measures what it costs to read, list, write and deliver to open streams. All data is
-// made up.
+// messages and measures what it costs to read, list, write and deliver to open streams and to agents
+// that wait. All data is made up.
 //
 //   npx esbuild tests/load/chat.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
@@ -8,15 +8,17 @@
 //
 // fill refuses a database that holds accounts, measure one that fill did not fill. The admin URL must
 // be a superuser. Sizes come from MEASURE_MEMBERS, MEASURE_CHANNELS, MEASURE_MESSAGES,
-// MEASURE_STREAMS, MEASURE_RUNS, MEASURE_BURST and MEASURE_RATE (messages a second of the burst).
+// MEASURE_STREAMS, MEASURE_AGENTS, MEASURE_RUNS, MEASURE_BURST and MEASURE_RATE (messages a second of the burst).
 // Writes are committed. Exits with 1 when the median of the last messages of the largest channel or
 // of the first page of the channel list with unread counts takes 200 ms or more, or that of a single
-// message until all streams have it 1,000 ms or more. All other numbers are only printed.
+// message until all streams have it 1,000 ms or more, that of a mention until the waiting agent has it 2,000 ms or more,
+// and when the waiting agents hold connections to the database. All other numbers are only printed.
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import * as chat from "@/lib/chat";
 import { closePool, query } from "@/lib/db";
+import { waitForChatInbox } from "@/lib/sync/chat-inbox";
 import { openChangeStream } from "@/lib/sync/stream";
 
 const env = (name: string, fallback: number) =>
@@ -26,6 +28,8 @@ const MEMBERS = env("MEASURE_MEMBERS", 500);
 const CHANNELS = env("MEASURE_CHANNELS", 1000);
 const MESSAGES = env("MEASURE_MESSAGES", 1_000_000);
 const STREAMS = env("MEASURE_STREAMS", 50);
+/** All of one account, each with a token. */
+const AGENTS = env("MEASURE_AGENTS", 200);
 const RUNS = env("MEASURE_RUNS", 21);
 const BURST = env("MEASURE_BURST", 100);
 const RATE = env("MEASURE_RATE", 10);
@@ -38,6 +42,7 @@ const LONG_THREAD = 1000;
 const BIG_SHARE = 0.32;
 const READ_LIMIT_MS = 200;
 const STREAM_LIMIT_MS = 1000;
+const MENTION_LIMIT_MS = 2000;
 const DELIVERY_TIMEOUT_MS = 60_000;
 const MARKER = "Chat measurement";
 
@@ -46,6 +51,10 @@ const uuid = (key: string) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 const account = (n: number): Actor => ({ accountId: uuid(`account ${n}`) });
+const agent = (n: number): Actor => ({
+  ...ALL,
+  tokenId: uuid(`token ${n}`),
+});
 // Account 1 is the owner. Accounts 5 to 8 and the one in all channels make the small channel.
 const ALL = account(2);
 const TYPICAL_ACCOUNT = account(3);
@@ -148,6 +157,11 @@ function data(): string[] {
         CROSS JOIN unnest(ARRAY['👍', '🎉', '👀']) e CROSS JOIN generate_series(1, ${Math.min(10, MEMBERS)}) n
         WHERE m.channel_id = '${BIG}' AND m.position > h.last_position - 100`,
     "SET session_replication_role = origin",
+    `INSERT INTO app.agent (id, user_id, name)
+       SELECT ${id("'agent ' || n")}, '${ALL.accountId}', 'Agent ' || n FROM generate_series(1, ${AGENTS}) n`,
+    `INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, chat_level)
+       SELECT ${id("'token ' || n")}, '${ALL.accountId}', ${id("'agent ' || n")}, 'Agent ' || n, 'agent ' || n, 'x', 'read'
+         FROM generate_series(1, ${AGENTS}) n`,
     "VACUUM ANALYZE",
   ];
 }
@@ -503,6 +517,81 @@ async function streams(only: string, slow: string[]): Promise<void> {
   }
 }
 
+/** Lets all agents wait, watches the connections, and measures until a mentioned one has the message. */
+async function agents(
+  admin: Client,
+  only: string,
+  slow: string[],
+): Promise<void> {
+  const name = `mention to one of ${AGENTS} waiting agents`;
+  if (!name.includes(only)) return;
+  const general = (await generalChannel()).id;
+  const stop = new AbortController();
+  const arrived = new Map<string, number>();
+  let failure: unknown;
+  const open = Array.from({ length: AGENTS }, async (_, i) => {
+    const actor = agent(i + 1);
+    let last = await chat.readChatInbox(actor, WORKSPACE, {
+      after: null,
+      limit: 25,
+    });
+    while (!stop.signal.aborted) {
+      if (last.status !== "ok") throw new Error(last.status);
+      last = found(
+        await waitForChatInbox(actor, WORKSPACE, {
+          ...{ before: last, limit: 25, waitMs: 55_000 },
+          signal: stop.signal,
+          // Stands in for looking up the token after every read.
+          authenticate: async () => {
+            await query("SELECT app.acting_account()");
+          },
+        }),
+      );
+      if (last.status !== "ok") throw new Error(last.status);
+      for (const { id } of last.items) arrived.set(id, performance.now());
+    }
+  });
+  for (const waiting of open) waiting.catch((error) => (failure = error));
+  try {
+    await sleep(5000);
+    let most = 0;
+    for (let i = 0; i < 50; i++) {
+      const { rows } = await admin.query<{ busy: number }>(
+        `SELECT count(*)::integer AS busy FROM pg_stat_activity
+          WHERE usename = 'buketz_app' AND (state <> 'idle' OR xact_start IS NOT NULL)`,
+      );
+      most = Math.max(most, rows[0]!.busy);
+      await sleep(100);
+    }
+    console.log(`${AGENTS} waiting agents: ${most} connections busy at most.`);
+    if (most > 0) slow.push("connections of waiting agents");
+    const times: number[] = [];
+    for (let i = 0; i < RUNS; i++) {
+      const id = randomUUID();
+      const start = performance.now();
+      const mention = `[@Agent](buketz:agent/${uuid(`agent ${(i % AGENTS) + 1}`)})`;
+      ok(
+        await chat.writeChatMessage(ALL, WORKSPACE, general, {
+          ...{ id, body: mention },
+        }),
+        "created",
+      );
+      while (!arrived.has(id)) {
+        if (failure) throw failure;
+        if (performance.now() - start > DELIVERY_TIMEOUT_MS) {
+          throw new Error("The agent did not get the message in time");
+        }
+        await sleep(2);
+      }
+      times.push(arrived.get(id)! - start);
+    }
+    const median = report(name, times, `${RUNS} messages`);
+    if (median >= MENTION_LIMIT_MS) slow.push(name);
+  } finally {
+    stop.abort();
+  }
+}
+
 async function measure(admin: Client, only: string): Promise<void> {
   const { rows } = await admin.query(
     "SELECT 1 FROM app.workspace WHERE name = $1",
@@ -529,6 +618,7 @@ async function measure(admin: Client, only: string): Promise<void> {
     if (limit !== undefined && median >= limit) slow.push(name);
   }
   await streams(only, slow);
+  await agents(admin, only, slow);
   if (slow.length) {
     console.error(`Over the limit: ${slow.join("; ")}`);
     process.exitCode = 1;
@@ -550,6 +640,7 @@ async function main(): Promise<void> {
   if (
     CHANNELS < 3 ||
     STREAMS < 1 ||
+    AGENTS < 1 ||
     MEMBERS < FIRST_STREAM + STREAMS - 1 ||
     MESSAGES < CHANNELS * 10 ||
     RUNS < 1 ||

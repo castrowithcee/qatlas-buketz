@@ -213,8 +213,17 @@ export type ChatParticipant = ChatPerson & {
 export type ChatAgent = {
   id: string;
   deleted: boolean;
+  /** See ChatAgentChoice, as it was when this was read. */
+  runningUntil: string | null;
   /** Null for an agent of the workspace that nobody looks after. */
   responsible: ChatPerson | null;
+};
+
+/** tokenName: its present name. runningUntil: see ChatAgentChoice, as it was when this was read. */
+export type MentionedChatAgent = {
+  id: string;
+  tokenName: string;
+  runningUntil: string | null;
 };
 
 export type ChatReactionSummary = {
@@ -294,7 +303,7 @@ export type ChatMessage = {
   /** Whom it mentions, as far as they may read it, by name. */
   mentions: ChatPerson[];
   /** The agents that it mentions, by their present name. */
-  mentionedAgents: NonNullable<ChatParticipant["agent"]>[];
+  mentionedAgents: MentionedChatAgent[];
   /** In the order in which they were attached. */
   files: ChatFile[];
 };
@@ -355,9 +364,10 @@ export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
            SELECT 'task', m.task_id, 0, true WHERE m.task_id IS NOT NULL) e) AS links,
   (SELECT COALESCE(json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY lower(u.name), u.id), '[]')
      FROM chat_message_mention x JOIN auth_user u ON u.id = x.user_id WHERE x.message_id = m.id) AS mentions,
-  (SELECT COALESCE(json_agg(json_build_object('id', g.agent_id, 'tokenName', g.name) ORDER BY lower(g.name), g.agent_id), '[]')
-     FROM (SELECT x.agent_id, app.mentioned_agent_name(x.agent_id, x.channel_id) AS name
-             FROM chat_mentioned_agent x WHERE x.message_id = m.id) g) AS "mentionedAgents",
+  (SELECT COALESCE(json_agg(json_build_object('id', x.agent_id, 'tokenName', g.name, 'runningUntil', g.running_until)
+                            ORDER BY lower(g.name), x.agent_id), '[]')
+     FROM chat_mentioned_agent x CROSS JOIN LATERAL app.mentioned_agent(x.agent_id, x.channel_id) g
+    WHERE x.message_id = m.id) AS "mentionedAgents",
   ${FILES} AS files`;
 
 /** The message or reply, when it is one of the channel. */

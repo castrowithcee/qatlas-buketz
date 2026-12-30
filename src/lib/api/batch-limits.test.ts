@@ -66,6 +66,7 @@ const send = async (operations: object[]) => {
     },
     params: {},
     charge,
+    rest: async () => {},
   });
   expect(response.status).toBe(200);
   const { results } = await response.json();

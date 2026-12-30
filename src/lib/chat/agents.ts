@@ -16,6 +16,11 @@ export type ChatAgentChoice = {
   name: string;
   /** It belongs to the workspace and not to the actor. Whoever knows one of its tokens can read what is written to it. */
   workspaceAgent: boolean;
+  /**
+   * It has called a moment ago or waits for messages, and counts as running until then, null when it does not. Calls again
+   * move that on, and the streams of those who see the agent tell of it, see sync/chat.ts.
+   */
+  runningUntil: string | null;
 };
 export type WritableChatAgent = ChatAgentChoice & {
   /** Whether it has a valid token that reads the chat of the workspace. Without one it can be written to as well. */
@@ -43,7 +48,8 @@ export function findWritableChatAgents(
     );
     if (!member.rows[0]!.allowed) return null;
     const { rows } = await client.query<WritableChatAgent>(
-      `SELECT a.agent_id AS id, a.name, a.of_workspace AS "workspaceAgent", a.reachable
+      `SELECT a.agent_id AS id, a.name, a.of_workspace AS "workspaceAgent", a.reachable,
+              a.running_until AS "runningUntil"
        ${FOUND("app.agents_to_write_to($1)", "$2", "$3")}`,
       [workspaceId, searchWords(text), limit],
     );
@@ -60,9 +66,28 @@ export function findMentionableChatAgents(
   if (!mayExist(actor, channelId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<ChatAgentChoice>(
-      `SELECT a.agent_id AS id, a.name, a.of_workspace AS "workspaceAgent"
+      `SELECT a.agent_id AS id, a.name, a.of_workspace AS "workspaceAgent", a.running_until AS "runningUntil"
        ${FOUND("app.mentionable_agents_in_chat($1)", "$2", "$3")}`,
       [channelId, searchWords(text), limit],
+    );
+    return rows;
+  });
+}
+
+export type RunningChatAgent = { agentId: string; runningUntil: string };
+
+/** Of these agents those that run and that the actor can see in the chat of the workspace, for its streams. */
+export function listRunningChatAgents(
+  actor: Actor,
+  workspaceId: string,
+  agentIds: string[],
+): Promise<RunningChatAgent[]> {
+  if (!mayExist(actor, workspaceId, ...agentIds)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<RunningChatAgent>(
+      `SELECT r.agent_id AS "agentId", r.running_until AS "runningUntil"
+         FROM app.running_chat_agents($1, $2) r`,
+      [workspaceId, agentIds],
     );
     return rows;
   });

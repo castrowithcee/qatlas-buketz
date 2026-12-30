@@ -434,6 +434,8 @@ describe("a token with the level write", () => {
       account: { id: ids.member, name: "Konto member" },
       agent: {
         ...{ id: it.agent, deleted: false },
+        // This call was one of its own.
+        runningUntil: expect.any(String),
         responsible: { id: ids.member, name: "Konto member" },
       },
     });
@@ -871,14 +873,14 @@ describe("an agent of the workspace", () => {
     );
     expect(members!.items).toContainEqual({
       ...{ userId: it.account, name: it.name, external: false, manages: false },
-      agent: { id: it.id, deleted: false, responsible },
+      agent: { id: it.id, deleted: false, runningUntil: null, responsible },
     });
 
     const message = await written(it.actor, channel, "Guten Morgen");
     expect(message.author).toEqual({
       ...{ type: "agent", tokenName: it.name },
       account: { id: it.account, name: it.name, workspaceAgent: true },
-      agent: { id: it.id, deleted: false, responsible },
+      agent: { id: it.id, deleted: false, runningUntil: null, responsible },
     });
     expect(await unread("member", channel)).toBe(1);
     expect(

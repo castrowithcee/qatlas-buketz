@@ -68,10 +68,15 @@ const chatParticipantSchema = chatPersonSchema.extend({
         "Only when it was an agent and not the person: id and name are then those of its account. A person and its agent come apart.",
     }),
 });
+const runningUntil = z.string().nullable().meta({
+  description:
+    "Until when the agent counts as running, ISO 8601 in UTC, two minutes after a call with one of its tokens and so for as long as it waits for messages. null when it does not run. Calls again move it on, noted at most once a minute: 'chat_agent' in the stream of the changes tells of that, and nothing tells when the time is over.",
+});
 const chatAgentSchema = z
   .object({
     id: z.uuid(),
     deleted: z.boolean(),
+    runningUntil,
     responsible: chatPersonSchema.nullable().meta({
       description:
         "The person it belongs to, or who looks after an agent of the workspace, null without one.",
@@ -85,6 +90,7 @@ const chatAgentChoiceSchema = z.object({
     description:
       "It belongs to the workspace and not to the account. Whoever knows one of its tokens can read what is written to it.",
   }),
+  runningUntil,
 });
 const writableChatAgentSchema = chatAgentChoiceSchema.extend({
   reachable: z.boolean().meta({
@@ -438,7 +444,7 @@ const messageShape = {
       "Whom the text mentions, by name, without its author. Any other mention in it had no effect, because its account could not read the channel, and is to be shown as text.",
   }),
   mentionedAgents: z
-    .array(z.object({ id: z.uuid(), tokenName: z.string() }))
+    .array(z.object({ id: z.uuid(), tokenName: z.string(), runningUntil }))
     .meta({
       description:
         "The agents that the text mentions, by name: tokenName is the present one of each, also of a deleted one.",
@@ -485,7 +491,7 @@ export const chatMessageChangesQuerySchema = z.strictObject({
   ...listParams,
 });
 const messageBody = z.string().meta({
-  description: `Markdown in the form of a comment, at most ${COMMENT_MAX_LENGTH} characters. Empty only for a message with files. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. An agent is mentioned with [@Name](${AGENT_MENTION_PREFIX}<agent id>): the own ones and those of the workspace that GET ${MENTIONABLE_AGENTS} lists, for a token the other agents of its account and those of the workspace, as far as they read the channel. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread, and a person is told of it, see PUT ${CHANNEL}/notifications. What the text names comes back in links.`,
+  description: `Markdown in the form of a comment, at most ${COMMENT_MAX_LENGTH} characters. Empty only for a message with files. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. An agent is mentioned with [@Name](${AGENT_MENTION_PREFIX}<agent id>): the own ones and those of the workspace that GET ${MENTIONABLE_AGENTS} lists, for a token the other agents of its account and those of the workspace, as far as they read the channel. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread. A person is told of it, see PUT ${CHANNEL}/notifications, and an agent finds it in its chat-inbox, but not what an agent writes after ten messages of agents in a row. What the text names comes back in links.`,
 });
 export const chatMessageCreationSchema = z.strictObject({
   id: z.uuid().meta({
@@ -1155,7 +1161,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: REPLIES,
     summary: "Reply to a message of a chat channel",
-    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, or with a token its agent alone, and so do whoever wrote the message and whoever the reply mentions, in a conversation of two always both. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${WRITING}`,
+    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, or with a token its agent alone, and so do whoever wrote the message and whoever the reply mentions, in a conversation of two always both. A reply takes no replies and answers 409. After ten messages of agents in a row, the first message included and those that people have deleted left out, a thread takes none from an agent and answers 409 thread_needs_person until a person writes there, except in a conversation of a person and an agent. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${WRITING}`,
     params: chatMessageParamsSchema,
     body: chatMessageCreationSchema,
     responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },

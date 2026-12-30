@@ -272,7 +272,7 @@ describe("direct conversations over the API", () => {
         `SELECT agent_id FROM app.api_token WHERE user_id = '${ids[n]}'`,
       );
     const id = agentOf("cara");
-    const choice = { id, name, workspaceAgent: false };
+    const choice = { id, name, workspaceAgent: false, runningUntil: null };
     const agents = `${HERE}/chat-agents`;
     for (const query of ["", "?q=api%20dir", `?q=${run}`]) {
       expect(await ok(call("GET", `${agents}${query}`, as("cara")))).toEqual({
@@ -313,16 +313,17 @@ describe("direct conversations over the API", () => {
     expect(await ok(call("GET", mentionable, as("cara")))).toEqual({
       data: [],
     });
-    admin(
-      `UPDATE app.api_token SET chat_level = 'read' WHERE agent_id = '${id}';`,
-    );
+    const setLevel = (level: string) =>
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.cara}', true);
+UPDATE app.api_token SET chat_level = '${level}' WHERE agent_id = '${id}';
+COMMIT;`);
+    setLevel("read");
     expect(await ok(call("GET", mentionable, as("cara")))).toEqual({
       data: [choice],
     });
     await ok(call("GET", mentionable, as("anna")), 404);
-    admin(
-      `UPDATE app.api_token SET chat_level = 'none' WHERE agent_id = '${id}';`,
-    );
+    setLevel("none");
   });
 
   it("are found in the search by the person, for a session alone", async () => {

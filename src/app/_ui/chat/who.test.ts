@@ -9,7 +9,7 @@ const byPerson = { type: "account", tokenName: null, account: person } as const;
 const byAgent = {
   type: "agent",
   ...{ tokenName: "Bote", account: person },
-  agent: { id: "a", deleted: false, responsible: person },
+  agent: { id: "a", deleted: false, runningUntil: null, responsible: person },
 } as const;
 
 it("takes what the agent of a person did for that of somebody else", () => {

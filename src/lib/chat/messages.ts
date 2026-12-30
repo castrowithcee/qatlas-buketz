@@ -380,8 +380,13 @@ export type WriteChatMessageResult =
   | Closed;
 export type WriteChatReplyResult =
   | WriteChatMessageResult
-  /** What it replies to is a reply itself. */
-  | { status: "is_reply" };
+  | {
+      status:
+        /** What it replies to is a reply itself. */
+        | "is_reply"
+        /** Only agents have written there lately, and the actor is one. */
+        | "needs_person";
+    };
 
 export type NewChatMessage = {
   id: string;
@@ -425,6 +430,13 @@ async function write(
       return { status: "existing", message: before };
     }
     if (state !== "open") return { status: state };
+    if (threadId !== null) {
+      const { rows } = await client.query<{ waits: boolean }>(
+        "SELECT app.chat_thread_waits_for_person($1) AS waits",
+        [threadId],
+      );
+      if (rows[0]!.waits) return { status: "needs_person" };
+    }
     // Nobody else attaches one while the channel is held.
     if (
       files.length > 0 &&
@@ -464,7 +476,8 @@ export const writeChatMessage = (
 
 /**
  * The same as a reply to a message of the channel, also to a deleted one. From then on the actor
- * takes part in its thread, and so does whoever wrote that message.
+ * takes part in its thread, and so does whoever wrote that message. After ten messages of agents in a row a thread
+ * takes no more of them until a person writes there.
  */
 export const writeChatReply = (
   actor: Actor,

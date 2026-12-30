@@ -63,7 +63,11 @@ export const GET = apiRoute(
           },
         };
       }
-      if (event.type === "chat_read" || event.type === "chat_thread") {
+      if (
+        event.type === "chat_read" ||
+        event.type === "chat_thread" ||
+        event.type === "chat_agent"
+      ) {
         const { type, ...data } = event;
         return { event: type, data };
       }

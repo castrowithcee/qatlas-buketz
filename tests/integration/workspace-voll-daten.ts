@@ -311,6 +311,8 @@ INSERT INTO app.project_agent (project_id, agent_id) VALUES ('${id("project")}',
 INSERT INTO app.chat_channel_member (channel_id, workspace_id, user_id, manages, invited) VALUES ('${id("channel")}', '${ws}', '${id("agent account")}', false, true);
 INSERT INTO app.chat_thread_agent (thread_id, agent_id, channel_id) VALUES ('${id("message")}', '${id("agent")}', '${id("channel")}');
 INSERT INTO app.chat_mentioned_agent (message_id, agent_id, channel_id) VALUES ('${id("message")}', '${id("agent")}', '${id("channel")}');
+INSERT INTO app.chat_inbox_entry (message_id, agent_id, workspace_id, channel_id) VALUES ('${id("message")}', '${id("agent")}', '${ws}', '${id("channel")}');
+INSERT INTO app.chat_agent_seen (agent_id, seen_at) VALUES ('${id("agent")}', now());
 INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${id("agent conversation")}', '${ws}', 'agent');
 INSERT INTO app.chat_with_agent (channel_id, workspace_id, user_id, agent_id) VALUES ('${id("agent conversation")}', '${ws}', '${member}', '${id("agent")}');
 INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, workspace_ids, project_ids, excludes_personal, issued_by, follows_agent)

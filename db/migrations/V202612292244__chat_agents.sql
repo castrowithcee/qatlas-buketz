@@ -4,7 +4,7 @@
 -- of an agent of the workspace. Direct conversations stay with the two people: for a token there is none, whatever its level.
 -- A person and an agent have a conversation of their own, which exists for nobody else.
 -- What a person keeps for itself, how far it has read, what it has hidden and what it wants to be told, is neither shown to
--- a token nor changed by one.
+-- a token nor changed by one. An agent has an inbox instead, with what concerns it in all channels.
 
 -- ------------------------------------------------------------------------------------- the level
 
@@ -152,6 +152,80 @@ AS $$
               ELSE app.acting_chat_level(ws) <> 'none'
                 OR (app.acting_chat_level() <> 'none' AND app.is_workspace_member(ws) AND app.token_reaches_workspace(ws)) END
 $$;
+
+-- ------------------------------------------------------------------------------------- whether an agent runs
+
+-- When an agent has last called with any of its tokens, noted at most once a minute. A call that waits for messages waits
+-- for less than two minutes, so this covers it.
+CREATE TABLE app.chat_agent_seen (
+  agent_id uuid        PRIMARY KEY REFERENCES app.agent (id) ON DELETE CASCADE,
+  seen_at  timestamptz NOT NULL
+) WITH (fillfactor = 50);
+ALTER TABLE app.chat_agent_seen ENABLE ROW LEVEL SECURITY;
+-- No policy: only functions read and write it.
+REVOKE INSERT, UPDATE, DELETE ON app.chat_agent_seen FROM buketz_app;
+
+-- Until when the agent counts as running for those in the chat of the workspace, null when it does not run or neither it nor
+-- its person is there. Internal, as it tells of any agent.
+CREATE FUNCTION app.agent_runs_until(of_agent uuid, ws uuid) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT to_char((s.seen_at + interval '2 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    FROM app.chat_agent_seen s
+    JOIN app.agent a ON a.id = s.agent_id AND a.deleted_at IS NULL
+    JOIN app.workspace_member wm ON wm.user_id = a.user_id AND wm.workspace_id = ws
+   WHERE s.agent_id = of_agent AND s.seen_at > now() - interval '2 minutes'
+     AND EXISTS (SELECT 1 FROM app.api_token t
+                  WHERE t.agent_id = a.id AND t.chat_level <> 'none' AND app.token_is_live(t.revoked_at, t.expires_at))
+$$;
+REVOKE EXECUTE ON FUNCTION app.agent_runs_until(uuid, uuid) FROM PUBLIC;
+
+-- Whoever signs in with a token of an agent that reads the chat with one of them. Waits for nobody: what somebody else
+-- notes at this moment is as good. The streams of those who can see the agent hear of it (src/lib/sync/chat.ts). As every
+-- role that may connect can listen, the notification names the account or workspace and the agent and nothing else.
+CREATE FUNCTION app.note_agent_call() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app.api_token t
+                  WHERE t.agent_id = NEW.agent_id AND t.chat_level <> 'none'
+                    AND app.token_is_live(t.revoked_at, t.expires_at)) THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO app.chat_agent_seen (agent_id, seen_at) VALUES (NEW.agent_id, now()) ON CONFLICT DO NOTHING;
+  IF NOT FOUND THEN
+    UPDATE app.chat_agent_seen s SET seen_at = now()
+     WHERE s.agent_id IN (SELECT o.agent_id FROM app.chat_agent_seen o
+                           WHERE o.agent_id = NEW.agent_id AND o.seen_at < now() - interval '1 minute'
+                             FOR UPDATE SKIP LOCKED);
+    IF NOT FOUND THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+  PERFORM pg_notify('buketz_chat_agents', x.told || ' ' || NEW.agent_id)
+     FROM (SELECT COALESCE(a.workspace_id, a.user_id) AS told FROM app.agent a WHERE a.id = NEW.agent_id
+           UNION ALL
+           -- Others see the agent of a person only where it has written or is mentioned.
+           SELECT wm.workspace_id
+             FROM app.agent a JOIN app.workspace_member wm ON wm.user_id = a.user_id
+            WHERE a.id = NEW.agent_id AND a.workspace_id IS NULL AND EXISTS (
+              SELECT 1 FROM app.chat_channel c
+               WHERE c.workspace_id = wm.workspace_id AND c.kind <> 'agent' AND c.deleted_at IS NULL
+                 AND (EXISTS (SELECT 1 FROM app.chat_message m WHERE m.agent_id = a.id AND m.channel_id = c.id)
+                   OR EXISTS (SELECT 1 FROM app.chat_mentioned_agent n WHERE n.agent_id = a.id AND n.channel_id = c.id)))) x;
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.note_agent_call() FROM PUBLIC;
+CREATE TRIGGER api_token_agent_call AFTER UPDATE OF last_used_at ON app.api_token
+  FOR EACH ROW WHEN (NEW.last_used_at IS NOT NULL AND NEW.last_used_at IS DISTINCT FROM OLD.last_used_at)
+  EXECUTE FUNCTION app.note_agent_call();
+
+-- A call that waits with the token ends when the token may no longer read the chat.
+CREATE TRIGGER api_token_chat_notify AFTER UPDATE OF chat_level ON app.api_token
+  FOR EACH ROW WHEN (OLD.chat_level <> NEW.chat_level) EXECUTE FUNCTION app.notify_streams('user_id');
 
 -- ------------------------------------------------------------------------------------- a person and an agent
 
@@ -574,7 +648,8 @@ CREATE POLICY chat_thread_agent_select ON app.chat_thread_agent FOR SELECT
 -- Only the functions below write.
 REVOKE INSERT, UPDATE, DELETE ON app.chat_thread_agent FROM buketz_app;
 
--- As before. An agent takes part for itself: its person neither begins to by that nor has read what the agent wrote.
+-- As before. An agent takes part for itself: its person neither begins to by that nor has read what the agent wrote. What a
+-- person replies concerns the agents that take part, and among themselves they do not go on for ever.
 CREATE OR REPLACE FUNCTION app.write_chat_reply(message uuid, thread uuid, written text) RETURNS boolean
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -587,6 +662,9 @@ BEGIN
   SELECT m.* INTO first_one FROM app.chat_message m WHERE m.id = thread;
   IF written IS NULL OR first_one.thread_id IS NOT NULL OR app.hold_chat_channel(first_one.channel_id) <> 'open' THEN
     RAISE EXCEPTION 'may not write in the thread' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF app.chat_thread_waits_for_person(thread) THEN
+    RAISE EXCEPTION 'a person has to write in the thread first' USING ERRCODE = 'insufficient_privilege';
   END IF;
   INSERT INTO app.chat_thread (id, channel_id) VALUES (thread, first_one.channel_id) ON CONFLICT (id) DO NOTHING;
   INSERT INTO app.chat_message (id, channel_id, thread_id, thread_position, seq, created_by, body)
@@ -618,6 +696,7 @@ BEGIN
     INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id, read_position)
       VALUES (thread, app.acting_account(), first_one.channel_id, place)
       ON CONFLICT DO NOTHING;
+    PERFORM app.put_in_chat_inbox(message, ARRAY(SELECT t.agent_id FROM app.chat_thread_agent t WHERE t.thread_id = thread));
   END IF;
   RETURN true;
 END;
@@ -718,11 +797,11 @@ REVOKE EXECUTE ON FUNCTION app.agent_reads_chat(uuid, uuid, uuid) FROM PUBLIC;
 -- those of the workspace, as far as they read the channel.
 -- shortcut: each agent is asked in turn, 200 with a token take half a second. Look only at those found by name when it is slow.
 CREATE FUNCTION app.mentionable_agents_in_chat(channel uuid, among uuid[] DEFAULT NULL)
-  RETURNS TABLE (agent_id uuid, name text, of_workspace boolean)
+  RETURNS TABLE (agent_id uuid, name text, of_workspace boolean, running_until text)
   LANGUAGE sql STABLE SECURITY DEFINER ROWS 20
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT a.id, a.name, a.workspace_id IS NOT NULL
+  SELECT a.id, a.name, a.workspace_id IS NOT NULL, app.agent_runs_until(a.id, c.workspace_id)
     FROM app.chat_channel c
     JOIN app.agent a ON a.deleted_at IS NULL
          AND (a.workspace_id = c.workspace_id OR (a.workspace_id IS NULL AND a.user_id = app.acting_account()))
@@ -760,17 +839,20 @@ REVOKE EXECUTE ON FUNCTION app.forget_mentioned_agents() FROM PUBLIC;
 CREATE TRIGGER chat_message_mentioned_agents AFTER UPDATE OF body ON app.chat_message
   FOR EACH ROW WHEN (OLD.body IS NOT NULL AND NEW.body IS NULL) EXECUTE FUNCTION app.forget_mentioned_agents();
 
--- The present name of an agent, for a channel where it is mentioned. Whoever reads that learns nothing else of the agent.
-CREATE FUNCTION app.mentioned_agent_name(of_agent uuid, channel uuid) RETURNS text
-  LANGUAGE sql STABLE SECURITY DEFINER
+-- The present name of an agent and whether it runs, for a channel where it is mentioned. Whoever reads that learns nothing
+-- else of the agent.
+CREATE FUNCTION app.mentioned_agent(of_agent uuid, channel uuid) RETURNS TABLE (name text, running_until text)
+  LANGUAGE sql STABLE SECURITY DEFINER ROWS 1
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT a.name FROM app.agent a
+  SELECT a.name, app.agent_runs_until(a.id, (SELECT c.workspace_id FROM app.chat_channel c WHERE c.id = channel))
+    FROM app.agent a
    WHERE a.id = of_agent
      AND EXISTS (SELECT 1 FROM app.chat_mentioned_agent x WHERE x.agent_id = of_agent AND x.channel_id = channel)
 $$;
 
--- As before, for the message of an agent as well, which can mention its own person, and with the agents it mentions.
+-- As before, for the message of an agent as well, which can mention its own person, and with the agents it mentions. It
+-- concerns them from then on, but not when only agents have written there lately.
 DROP FUNCTION app.set_chat_links(uuid, text[], uuid[], boolean[], uuid[]);
 CREATE FUNCTION app.set_chat_links(
   message uuid, kinds text[], targets uuid[], short boolean[], mentioned uuid[], mentioned_agents uuid[] DEFAULT '{}'
@@ -848,6 +930,9 @@ BEGIN
   INSERT INTO app.chat_thread_agent (thread_id, agent_id, channel_id)
     SELECT COALESCE(written.thread_id, message), a.id, channel FROM unnest(added_agents) a (id)
     ON CONFLICT DO NOTHING;
+  IF written.agent_id IS NULL OR NOT app.only_agents_lately(channel, written.thread_id, message) THEN
+    PERFORM app.put_in_chat_inbox(message, added_agents);
+  END IF;
 END;
 $$;
 
@@ -865,6 +950,8 @@ AS $$
            'agent', json_build_object(
              'id', a.id,
              'deleted', a.deleted_at IS NOT NULL,
+             'runningUntil',
+             app.agent_runs_until(a.id, (SELECT c.workspace_id FROM app.chat_channel c WHERE c.id = channel)),
              'responsible', (SELECT json_build_object('id', r.id, 'name', r.name) FROM app.auth_user r
                               WHERE r.id = CASE WHEN a.workspace_id IS NULL THEN a.user_id ELSE a.responsible_id END)))
     FROM app.agent a JOIN app.auth_user u ON u.id = a.user_id
@@ -1048,11 +1135,12 @@ $$;
 
 -- The agents that the acting person can write to in the workspace. reachable: whether any of its tokens reads the chat there
 -- now. Without one it still finds the messages once it has.
-CREATE FUNCTION app.agents_to_write_to(ws uuid) RETURNS TABLE (agent_id uuid, name text, of_workspace boolean, reachable boolean)
+CREATE FUNCTION app.agents_to_write_to(ws uuid)
+  RETURNS TABLE (agent_id uuid, name text, of_workspace boolean, reachable boolean, running_until text)
   LANGUAGE sql STABLE SECURITY DEFINER ROWS 20
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT a.id, a.name, a.workspace_id IS NOT NULL, app.agent_reads_chat(a.id, ws)
+  SELECT a.id, a.name, a.workspace_id IS NOT NULL, app.agent_reads_chat(a.id, ws), app.agent_runs_until(a.id, ws)
     FROM app.agent_chat_pairs(ws, ARRAY[app.acting_account()], NULL) p JOIN app.agent a ON a.id = p.agent_id
    WHERE app.acting_token() IS NULL
 $$;
@@ -1064,7 +1152,7 @@ CREATE FUNCTION app.agent_of_chat(channel uuid) RETURNS json
 AS $$
   SELECT json_build_object(
            'id', a.id, 'name', a.name, 'deleted', a.deleted_at IS NOT NULL, 'workspaceAgent', a.workspace_id IS NOT NULL,
-           'reachable', app.agent_reads_chat(a.id, m.workspace_id))
+           'reachable', app.agent_reads_chat(a.id, m.workspace_id), 'runningUntil', app.agent_runs_until(a.id, m.workspace_id))
     FROM app.chat_with_agent m JOIN app.agent a ON a.id = m.agent_id
    WHERE m.channel_id = channel AND m.user_id = app.acting_account() AND m.shown AND app.acting_token() IS NULL
 $$;
@@ -1617,4 +1705,206 @@ BEGIN
   DELETE FROM app.chat_channel c WHERE c.id = channel;
   RETURN false;
 END;
+$$;
+
+-- ------------------------------------------------------------------------------------- the inbox of an agent
+
+-- What concerns an agent in the chat of a workspace, from all channels in one sequence: what its person writes in their
+-- conversation, where it is mentioned, and what people reply in threads that it takes part in. What another agent writes
+-- concerns it by a mention alone. The rights count when it is read, see src/lib/chat/inbox.ts.
+CREATE TABLE app.chat_inbox (
+  agent_id        uuid   NOT NULL REFERENCES app.agent (id) ON DELETE CASCADE,
+  workspace_id    uuid   NOT NULL REFERENCES app.workspace (id) ON DELETE CASCADE,
+  last_seq        bigint NOT NULL,
+  -- Up to where the agent has confirmed, with whichever of its tokens.
+  read_through    bigint NOT NULL DEFAULT 0,
+  -- Up to where entries may be missing, because the worker has deleted old ones.
+  removed_through bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (agent_id, workspace_id)
+) WITH (fillfactor = 80);
+CREATE INDEX chat_inbox_workspace_idx ON app.chat_inbox (workspace_id);
+CREATE TABLE app.chat_inbox_entry (
+  message_id   uuid        NOT NULL REFERENCES app.chat_message (id) ON DELETE CASCADE,
+  agent_id     uuid        NOT NULL REFERENCES app.agent (id) ON DELETE CASCADE,
+  -- Those of the message, the channel for the policy.
+  workspace_id uuid        NOT NULL,
+  channel_id   uuid        NOT NULL,
+  -- Null until the end of the transaction.
+  seq          bigint,
+  told_at      timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (message_id, agent_id),
+  UNIQUE (agent_id, workspace_id, seq)
+) WITH (fillfactor = 80);
+CREATE INDEX chat_inbox_entry_waiting_idx ON app.chat_inbox_entry (agent_id, workspace_id) WHERE seq IS NULL;
+CREATE INDEX chat_inbox_entry_told_idx ON app.chat_inbox_entry (told_at);
+ALTER TABLE app.chat_inbox ENABLE ROW LEVEL SECURITY;
+CREATE POLICY chat_inbox_select ON app.chat_inbox FOR SELECT USING (agent_id = (SELECT app.acting_agent()));
+ALTER TABLE app.chat_inbox_entry ENABLE ROW LEVEL SECURITY;
+CREATE POLICY chat_inbox_entry_select ON app.chat_inbox_entry FOR SELECT
+  USING (agent_id = (SELECT app.acting_agent()) AND channel_id IN (SELECT app.readable_chat_channels()));
+-- Only the functions below write.
+REVOKE INSERT, UPDATE, DELETE ON app.chat_inbox, app.chat_inbox_entry FROM buketz_app;
+
+-- Gives what this transaction has put into inboxes its numbers. At its very end and in the order of the agents: whoever
+-- writes in one channel holds up nobody in another one for longer than the commit, no number appears before an earlier one,
+-- and no two wait for each other. The first call does it for all. Wakes the calls that wait for the agent, naming it and
+-- the workspace and nothing else.
+CREATE FUNCTION app.number_chat_inbox() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  part record;
+  last bigint;
+BEGIN
+  FOR part IN
+    -- Nobody else sees one without a number.
+    SELECT e.agent_id, e.workspace_id, array_agg(e.message_id ORDER BY e.told_at, e.message_id) AS messages
+      FROM app.chat_inbox_entry e WHERE e.seq IS NULL
+     GROUP BY e.agent_id, e.workspace_id ORDER BY e.agent_id, e.workspace_id
+  LOOP
+    INSERT INTO app.chat_inbox AS b (agent_id, workspace_id, last_seq)
+      VALUES (part.agent_id, part.workspace_id, cardinality(part.messages))
+      ON CONFLICT (agent_id, workspace_id) DO UPDATE SET last_seq = b.last_seq + excluded.last_seq
+      RETURNING b.last_seq INTO last;
+    UPDATE app.chat_inbox_entry e SET seq = last - cardinality(part.messages) + o.n
+      FROM unnest(part.messages) WITH ORDINALITY o (id, n)
+     WHERE e.message_id = o.id AND e.agent_id = part.agent_id;
+    PERFORM pg_notify('buketz_chat', part.agent_id || ' ' || part.workspace_id);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER chat_inbox_entry_number AFTER INSERT OR UPDATE OF seq ON app.chat_inbox_entry
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (NEW.seq IS NULL) EXECUTE FUNCTION app.number_chat_inbox();
+
+-- That the message concerns these agents, its author left out. One that an inbox holds already, as when a mention is added
+-- to it later, comes once more when a person did that. An agent wakes another one with a message only once, whatever it does
+-- to the text. Internal.
+CREATE FUNCTION app.put_in_chat_inbox(message uuid, agents uuid[]) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  INSERT INTO app.chat_inbox_entry AS e (message_id, agent_id, workspace_id, channel_id)
+    SELECT m.id, a.id, h.workspace_id, h.channel_id
+      FROM app.chat_message m
+      JOIN app.chat_head h ON h.channel_id = m.channel_id
+      JOIN app.agent a ON a.id = ANY (agents) AND a.deleted_at IS NULL AND a.id IS DISTINCT FROM m.agent_id
+     WHERE m.id = message
+    ON CONFLICT (message_id, agent_id) DO UPDATE SET seq = NULL, told_at = excluded.told_at
+     WHERE e.seq IS NOT NULL AND app.acting_agent() IS NULL
+$$;
+
+-- What a person writes in its conversation with an agent. The replies there follow in app.write_chat_reply.
+CREATE FUNCTION app.tell_agent_of_message() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM app.put_in_chat_inbox(NEW.id, ARRAY[g.agent_id]) FROM app.chat_with_agent g WHERE g.channel_id = NEW.channel_id;
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER chat_message_inbox AFTER INSERT ON app.chat_message
+  FOR EACH ROW WHEN (NEW.thread_id IS NULL AND NEW.agent_id IS NULL AND NEW.body IS NOT NULL)
+  EXECUTE FUNCTION app.tell_agent_of_message();
+
+-- Whether the last ten messages are from agents, in a thread or, without one, among those of the channel, without the one
+-- besides. The message that a thread hangs on belongs to it. beyond: goes on before that one, so that agents that always
+-- begin a new thread come to an end as well. What a person has deleted counts as not written, what an agent has deleted
+-- counts.
+CREATE FUNCTION app.only_agents_lately(channel uuid, thread uuid, besides uuid, beyond boolean DEFAULT true) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH upto AS MATERIALIZED (
+    SELECT CASE WHEN thread IS NULL THEN 9223372036854775807
+                ELSE (SELECT f.position FROM app.chat_message f WHERE f.id = thread) END AS position
+  ), lately AS (
+    (SELECT m.agent_id, 1 AS part, m.thread_position AS place
+       FROM app.chat_message m
+      WHERE m.thread_id = thread AND m.id IS DISTINCT FROM besides AND (m.agent_id IS NOT NULL OR m.deleted_at IS NULL)
+      ORDER BY m.thread_position DESC LIMIT 10)
+    UNION ALL
+    (SELECT m.agent_id, 2, m.position
+       FROM app.chat_message m
+      WHERE m.channel_id = channel AND m.position <= (SELECT u.position FROM upto u)
+        AND m.position >= CASE WHEN beyond THEN 1 ELSE (SELECT u.position FROM upto u) END
+        AND m.id IS DISTINCT FROM besides AND (m.agent_id IS NOT NULL OR m.deleted_at IS NULL)
+      ORDER BY m.position DESC LIMIT 10)
+    ORDER BY part, place DESC LIMIT 10
+  )
+  SELECT count(*) = 10 AND bool_and(l.agent_id IS NOT NULL) FROM lately l
+$$;
+
+-- Whether the thread takes no more from an agent until a person writes there. Not in the conversation of a person and an
+-- agent, where the two are alone. Ask it while the channel is held.
+CREATE FUNCTION app.chat_thread_waits_for_person(thread uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT app.acting_agent() IS NOT NULL AND EXISTS (
+    SELECT 1 FROM app.chat_message m JOIN app.chat_channel c ON c.id = m.channel_id AND c.kind <> 'agent'
+     WHERE m.id = thread AND c.id IN (SELECT app.readable_chat_channels())
+       AND app.only_agents_lately(c.id, thread, NULL, false))
+$$;
+REVOKE EXECUTE ON FUNCTION app.number_chat_inbox(), app.put_in_chat_inbox(uuid, uuid[]), app.tell_agent_of_message(),
+  app.only_agents_lately(uuid, uuid, uuid, boolean) FROM PUBLIC;
+
+-- The acting agent has dealt with everything up to here. Never goes back.
+CREATE FUNCTION app.confirm_chat_inbox(ws uuid, through bigint) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  UPDATE app.chat_inbox b SET read_through = LEAST(through, b.last_seq)
+   WHERE b.agent_id = app.acting_agent() AND b.workspace_id = ws AND b.read_through < LEAST(through, b.last_seq)
+     AND app.sees_workspace_chat(ws)
+$$;
+
+-- Removes entries older than 30 days. Whoever writes changes an entry before its inbox, so nobody is waited for here before
+-- the inboxes, which are locked in the same order as there.
+CREATE FUNCTION app.delete_old_chat_inbox_entries() RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  part record;
+BEGIN
+  PERFORM app.only_for_worker();
+  FOR part IN
+    WITH gone AS (
+      DELETE FROM app.chat_inbox_entry e WHERE e.ctid IN (
+        SELECT o.ctid FROM app.chat_inbox_entry o WHERE o.told_at < now() - interval '30 days' FOR UPDATE SKIP LOCKED)
+      RETURNING e.agent_id, e.workspace_id, e.seq
+    )
+    SELECT g.agent_id, g.workspace_id, max(g.seq) AS through FROM gone g GROUP BY 1, 2 ORDER BY 1, 2
+  LOOP
+    UPDATE app.chat_inbox b SET removed_through = GREATEST(b.removed_through, part.through)
+     WHERE b.agent_id = part.agent_id AND b.workspace_id = part.workspace_id;
+  END LOOP;
+END;
+$$;
+
+-- ------------------------------------------------------------------------------------- telling who runs
+
+-- Of these agents those that run and that the acting person can see in the chat of the workspace: whom it can write to, and
+-- who has written, is mentioned or is in a channel that it reads. For its streams.
+CREATE FUNCTION app.running_chat_agents(ws uuid, agents uuid[]) RETURNS TABLE (agent_id uuid, running_until text)
+  LANGUAGE sql STABLE SECURITY DEFINER ROWS 5
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH known AS MATERIALIZED (
+    SELECT c.id FROM app.chat_channel c WHERE c.workspace_id = ws AND c.id IN (SELECT app.readable_chat_channels())
+  )
+  SELECT a.id, r.until
+    FROM app.agent a CROSS JOIN LATERAL (SELECT app.agent_runs_until(a.id, ws) AS until) r
+   WHERE a.id = ANY (agents) AND app.acting_token() IS NULL AND r.until IS NOT NULL
+     AND (a.id IN (SELECT p.agent_id FROM app.agent_chat_pairs(ws, ARRAY[app.acting_account()], agents) p)
+       OR EXISTS (
+         SELECT 1 FROM known k
+          WHERE EXISTS (SELECT 1 FROM app.chat_message m WHERE m.agent_id = a.id AND m.channel_id = k.id)
+             OR EXISTS (SELECT 1 FROM app.chat_mentioned_agent n WHERE n.agent_id = a.id AND n.channel_id = k.id)
+             OR (a.workspace_id IS NOT NULL
+               AND EXISTS (SELECT 1 FROM app.chat_channel_member i WHERE i.user_id = a.user_id AND i.channel_id = k.id))))
 $$;

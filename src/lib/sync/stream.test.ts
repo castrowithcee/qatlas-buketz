@@ -8,12 +8,14 @@ const listChatNews = vi.fn();
 const listChatReadStates = vi.fn();
 const listChatThreadStates = vi.fn();
 const listChatThreadsRead = vi.fn();
+const listRunningChatAgents = vi.fn();
 vi.mock("@/lib/chat", () => ({
   listChatHeads,
   listChatNews,
   listChatReadStates,
   listChatThreadStates,
   listChatThreadsRead,
+  listRunningChatAgents,
 }));
 let notified: {
   notify: (payload: string, channel?: string) => void;
@@ -187,6 +189,12 @@ beforeEach(() => {
       threadId,
       readPosition,
     })),
+  );
+  listRunningChatAgents.mockReset();
+  listRunningChatAgents.mockImplementation(async (_actor, _workspace, agents) =>
+    (agents as string[])
+      .filter((agentId) => agentId !== "hidden")
+      .map((agentId) => ({ agentId, runningUntil: "later" })),
   );
   listChatHeads.mockReset();
   listChatHeads.mockImplementation(async () => heads());
@@ -645,6 +653,41 @@ describe("the chat in the stream", () => {
       expect(value).toMatchObject([{ type: "change" }]);
     }
     for (const other of [stream, ...others]) await other.return(undefined);
+  });
+
+  it("tells of agents that run, but asks for them only now and then", async () => {
+    vi.useFakeTimers();
+    try {
+      const { stream } = await open();
+      await stream.next();
+      const call = (id: string, agent: string) =>
+        notified.notify(`${id} ${agent}`, "buketz_chat_agents");
+      const runs = (agentId: string) => ({
+        ...{ type: "chat_agent", agentId, runningUntil: "later" },
+      });
+      let next = stream.next();
+      await vi.advanceTimersByTimeAsync(1);
+      const changes = listChanges.mock.calls.length;
+      call(ACTOR.accountId, "one");
+      call(WORKSPACE, "one");
+      call(WORKSPACE, "hidden");
+      expect((await next).value).toEqual([runs("one")]);
+      next = stream.next();
+      await vi.advanceTimersByTimeAsync(1);
+      const asked = listRunningChatAgents.mock.calls.length;
+      for (const agent of ["two", "three", "hidden"]) {
+        call(WORKSPACE, agent);
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      expect(listRunningChatAgents).toHaveBeenCalledTimes(asked);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await next).value).toEqual([runs("two"), runs("three")]);
+      expect(listRunningChatAgents).toHaveBeenCalledTimes(asked + 1);
+      expect(listChanges).toHaveBeenCalledTimes(changes);
+      await stream.return(undefined);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("finds for itself where the account has read while the listener was away", async () => {

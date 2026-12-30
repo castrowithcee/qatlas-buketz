@@ -45,6 +45,10 @@ export type ApiContext = {
    * see idempotent. For all others this has happened already.
    */
   charge: Charge;
+  /**
+   * For a call that has nothing to do but wait: others of the token may run meanwhile. Call it with no transaction open.
+   */
+  rest: () => Promise<void>;
 };
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -135,7 +139,7 @@ export function apiRoute<Prepared = undefined>(
   const execute = async (
     request: Request,
     auth: ApiAuth,
-    { charge }: CallLimits,
+    { charge, rest }: CallLimits,
     endpoint: Endpoint | undefined,
     context?: { params: Promise<RawParams> },
   ): Promise<Response> => {
@@ -178,7 +182,7 @@ export function apiRoute<Prepared = undefined>(
     if (options.maxBytes !== undefined) {
       request = await readWithin(request, options.maxBytes);
     }
-    const called = { request, auth, params, charge };
+    const called = { request, auth, params, charge, rest };
     let undo: (() => Promise<void>) | undefined;
     const open = () =>
       begin(called, endpoint, (prepared) => {

@@ -54,3 +54,5 @@ export const CHAT_LINKS_MAX = 20;
 export const CHAT_FILES_MAX = 10;
 /** So many targets one call looks up. */
 export const CHAT_LINK_TARGETS_MAX = 100;
+/** So much of a text comes along in the inbox of an agent, in UTF-16 units. The whole one is at the message itself. */
+export const CHAT_INBOX_TEXT_LENGTH = 1000;

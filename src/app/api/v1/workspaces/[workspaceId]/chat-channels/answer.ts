@@ -277,6 +277,8 @@ export function throwChatRefusal(result: Refusal): never {
         undefined,
         "Reply to the message of the channel that its threadId names.",
       );
+    case "needs_person":
+      throw errors.threadNeedsPerson();
     case "invalid_emoji":
       throw errors.invalidRequest(
         "This is not exactly one emoji as Unicode recommends it.",

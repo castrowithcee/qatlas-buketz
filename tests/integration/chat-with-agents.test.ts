@@ -265,7 +265,7 @@ describe("a person and its own agent", () => {
       person: null,
       agent: {
         ...{ id: agent.id, name: agent.name, deleted: false },
-        ...{ workspaceAgent: false, reachable: true },
+        ...{ workspaceAgent: false, reachable: true, runningUntil: null },
       },
       ...{ guests: null, joined: true, canWrite: true, canManage: false },
       ...{ hidden: false, memberCount: null, lastPosition: 0 },
@@ -613,7 +613,7 @@ describe("an agent of the workspace", () => {
     ).toEqual([
       {
         ...{ id: agent.id, name: agent.name },
-        ...{ workspaceAgent: true, reachable: true },
+        ...{ workspaceAgent: true, reachable: true, runningUntil: null },
       },
     ]);
     const mine = await opened(actor("member"), agent.id);
@@ -647,7 +647,11 @@ describe("an agent of the workspace", () => {
   it("is there for a guest only with a place or a channel in common", async () => {
     const agent = await workspaceAgent();
     const guest = actor("guest");
-    expect(await writable("guest")).toEqual([]);
+    // Its own one it always reaches.
+    const own = sql(
+      `SELECT id FROM app.agent WHERE user_id = '${ids.guest}' AND deleted_at IS NULL`,
+    );
+    expect(await writable("guest")).toEqual([own]);
     expect(await openAgentConversation(guest, ws.own, agent.id)).toEqual(
       NOT_FOUND,
     );
@@ -657,9 +661,9 @@ describe("an agent of the workspace", () => {
     const leave = (account: string) =>
       `DELETE FROM app.place_member WHERE place_id = '${team.project}' AND user_id = '${account}';`;
     admin(enter(ids.guest));
-    expect(await writable("guest")).toEqual([]);
+    expect(await writable("guest")).toEqual([own]);
     admin(enter(agent.account));
-    expect(await writable("guest")).toEqual([agent.id]);
+    expect((await writable("guest")).sort()).toEqual([agent.id, own].sort());
     const id = await opened(guest, agent.id);
     await written(guest, id);
     expect(await write(agent.actor, id)).toMatchObject({ status: "created" });
@@ -678,10 +682,7 @@ describe("an agent of the workspace", () => {
 
     await channelOf("member", "private", ids.guest, agent.account);
     expect(await write(guest, id)).toMatchObject({ status: "created" });
-    // Its own agent a guest always reaches.
-    const own = agentOf("guest");
-    expect((await writable("guest")).sort()).toEqual([agent.id, own.id].sort());
-    await written(guest, await opened(guest, own.id));
+    await written(guest, await opened(guest, own));
   });
 
   it("leaves the conversation to read when it is deleted, and the person when it leaves", async () => {
@@ -811,7 +812,9 @@ describe("an agent that is mentioned", () => {
       channel,
       `${mention(agent)} schau \`${mention(agentOf("member"))}\``,
     );
-    expect(mentionedAgents).toEqual([{ id: agent.id, tokenName: agent.name }]);
+    expect(mentionedAgents).toEqual([
+      { id: agent.id, tokenName: agent.name, runningUntil: null },
+    ]);
     const name = `Neu ${agent.id.slice(0, 8)}`;
     await changeAgent(as("member"), agent.id, { name });
     const message = () => getChatMessage(colleague, ws.own, channel, id);
@@ -880,13 +883,16 @@ describe("an agent that is mentioned", () => {
     expect(
       acting(
         one.actor,
-        `SELECT count(*) FROM app.mentionable_agents_in_chat('${channel}');
+        `SELECT count(*) FROM app.mentionable_agents_in_chat('${channel}', '{${one.id},${two.id},${helper.id}}');
 SELECT app.acting_account() = '${one.actor.accountId}', app.acting_token() = '${one.actor.tokenId}';`,
       ),
     ).toBe("2\nt|t");
     for (const internal of [
       `app.agent_reads_chat('${helper.id}', '${ws.own}')`,
       `app.agent_chat_pairs('${ws.own}', NULL, NULL)`,
+      `app.agent_runs_until('${helper.id}', '${ws.own}')`,
+      `app.put_in_chat_inbox('${randomUUID()}', '{}')`,
+      `app.only_agents_lately('${channel}', NULL, NULL)`,
     ]) {
       expect(acting(one.actor, `SELECT ${internal};`)).toContain(
         "permission denied",
