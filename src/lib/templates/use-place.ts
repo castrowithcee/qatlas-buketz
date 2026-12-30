@@ -19,6 +19,7 @@ import { normalizeTeamspaceName } from "@/lib/teamspaces/rules";
 import { insertSharedViews } from "@/lib/views/bulk";
 import { muteWebhooks } from "@/lib/webhooks";
 import type { FilesRefusal } from "./files";
+import { findBuiltIn } from "./built-in/lookup";
 import {
   entriesWithIds,
   fieldsWithIds,
@@ -27,8 +28,13 @@ import {
 } from "./match";
 import { keyOf } from "./outside";
 import type { PlacePart, TaskPart } from "./parts";
-import { selectStored } from "./read";
-import type { Omitted, PlaceTemplateKind } from "./rules";
+import { holdTemplate, selectStored } from "./read";
+import {
+  isPlaceTemplate,
+  type Omitted,
+  type PlaceTemplateKind,
+  type TemplateKind,
+} from "./rules";
 import { idsIn, isMember, selectAnyPlace, UUID } from "./shared";
 import {
   copiesOf,
@@ -104,14 +110,17 @@ export async function checkPlaceUse(
 > {
   if (!UUID.test(templateId)) return { status: "not_found" };
   const { rows } = await client.query<{
-    kind: PlaceTemplateKind;
+    kind: TemplateKind;
     workspaceId: string;
   }>(`SELECT kind, workspace_id AS "workspaceId" FROM template WHERE id = $1`, [
     templateId,
   ]);
-  if (!rows[0]) return { status: "not_found" };
-  const { kind, workspaceId } = rows[0];
-  if (!(kind in PERMISSIONS)) return { status: "wrong_kind" };
+  const builtIn = rows[0] ? null : await findBuiltIn(client, templateId);
+  const found =
+    rows[0] ?? (builtIn && { ...builtIn, kind: builtIn.template.kind });
+  if (!found) return { status: "not_found" };
+  const { kind, workspaceId } = found;
+  if (!isPlaceTemplate(kind)) return { status: "wrong_kind" };
   const may =
     (await isMember(client, workspaceId)) &&
     (await clientHasWorkspacePermission(
@@ -193,11 +202,7 @@ export function createPlace(
     // The rights may have ended meanwhile.
     const may = await checkPlaceUse(client, template.id);
     if (may.status !== "ok") return may;
-    const { rows } = await client.query<{ version: number | null }>(
-      "SELECT app.hold_template($1) AS version",
-      [template.id],
-    );
-    const { version } = rows[0]!;
+    const version = await holdTemplate(client, template.id);
     if (version === null) return { status: "not_found" as const };
     if (version !== template.version) {
       throw new ConversionError("conversion_busy");

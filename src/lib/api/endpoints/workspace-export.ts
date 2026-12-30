@@ -497,13 +497,19 @@ const exportedTemplateSchema = templateSchema
     kind: true,
     name: true,
     description: true,
-    createdBy: true,
     createdByAgent: true,
-    createdAt: true,
-    savedAt: true,
     leavesOut: true,
   })
   .extend({
+    // None that comes with the app is in an export.
+    createdBy: templateSchema.shape.createdBy.meta({
+      description: "null when the account is gone.",
+    }),
+    createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+    savedAt: z.string().meta({
+      description:
+        "When its content was taken from the original, ISO 8601 in UTC.",
+    }),
     partsUnreadable: z.boolean().meta({
       description:
         "true when a newer version of the app saved it, and then parts and tasks are empty and place is null.",

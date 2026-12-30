@@ -1,0 +1,1773 @@
+{
+  "id": "64339b00-ca26-4bf7-8089-47634602e8da",
+  "kind": "teamspace",
+  "name": "Personal",
+  "description": "Einarbeitung, Urlaub, Vorlagen für Gespräche",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "5d09517d-52b0-490d-8657-49a984562816",
+      "kind": "teamspace",
+      "parentId": null,
+      "title": "Personal",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "users",
+          "color": "#d2559b",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Einarbeitung, Urlaub, Krankmeldung und Gespräche mit Mitarbeitenden.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": null
+      }
+    },
+    {
+      "id": "67b8c9d1-1ab3-4f31-8f2d-5bb3f529e9c6",
+      "kind": "page",
+      "parentId": null,
+      "title": "Einarbeitung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "user-plus",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beschreibt, wie neue Mitarbeitende bei uns ankommen und wer was vorbereitet."
+              }
+            ],
+            "attrs": {
+              "id": "b1b27aad30be"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b20b6371df44"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Was passiert wann?"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zeitpunkt"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bac6119ea270"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zwei Wochen vorher"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Arbeitsplatz, Geräte und Zugänge bestellen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Personal und Technik"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b0979d18620e"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eine Woche vorher"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ablauf des ersten Tags mitteilen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Personal"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b1dc49d911e2"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erster Tag"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Begrüßung, Rundgang, erste kleine Aufgabe"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Feste Ansprechperson"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b58450859531"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ende der ersten Woche"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kurzes Gespräch: Was fehlt noch?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Teamleitung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbfa41a0266a"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nach vier Wochen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Gespräch über Aufgaben und Ziele"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Teamleitung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b78b142a7023"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vor Ende der Probezeit"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "d2d94ce4-a068-4433-8746-9e9cd5eae214"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Teamleitung und Personal"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bce382655c61"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b3b8c592e906"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bd84a470c85e"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Aufgaben der festen Ansprechperson"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "In den ersten Wochen jeden Tag kurz nachfragen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b075489b2da2"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b947a9d07b18"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Abläufe zeigen und die ersten Male gemeinsam machen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b1eb14ee292c"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b34225f17cf2"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kolleginnen und Kollegen vorstellen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be5b4a2efe03"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b746437f478c"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bc5787918213"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "tip",
+              "id": "bdbd16e74846"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "In Buketz gibt es für Seiten die Vorlage „Einarbeitung“. Sie enthält eine Liste zum Abhaken für eine einzelne Person."
+                  }
+                ],
+                "attrs": {
+                  "id": "bbb1ee675b6a"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c7544007-7599-41a2-8009-fa413c488888",
+      "kind": "page",
+      "parentId": null,
+      "title": "Urlaub",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "umbrella",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Erklärt, wie Urlaub beantragt und genehmigt wird."
+              }
+            ],
+            "attrs": {
+              "id": "b4c9f27d6461"
+            }
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Mit der Vertretung klären, ob der Zeitraum passt."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b29dfa626210"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b867850e148c"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Urlaub mindestens vier Wochen vorher bei der Teamleitung beantragen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf973b69c564"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b677d76f6128"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Die Teamleitung antwortet innerhalb einer Woche."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b834a2f67b5c"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be9e15e6b4b1"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nach der Zusage den Urlaub in den Teamkalender eintragen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b40f6c441647"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b06e04abe39f"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vor dem Urlaub offene Aufgaben übergeben und eine Abwesenheitsnotiz einrichten."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b340d860a1df"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bdc29d7f3e50"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b92ae7131e5b"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b48951a4fe1e"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Unsere Regelung"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Frage"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Regelung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bebc50876337"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Urlaubstage im Jahr"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Steht im Arbeitsvertrag"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b2257e223312"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wie viele dürfen gleichzeitig fehlen?"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: höchstens zwei aus einem Team"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "be7b3eaab9b9"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Betriebsferien"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: zwischen Weihnachten und Neujahr"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b1cf27479c29"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Resturlaub"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: bis Ende März des nächsten Jahres"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bb2a674c01ae"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bd49f10d264d"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Tragt hier ein, was bei euch gilt. Bei rechtlichen Fragen hilft eure Rechts- oder Steuerberatung."
+              }
+            ],
+            "attrs": {
+              "id": "b11d53f52250"
+            }
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel für eine Abwesenheitsnotiz"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Guten Tag,"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b0f9c102fbb6"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "ich bin bis zum 14. August nicht im Büro und lese meine E-Mails in dieser Zeit nicht. In dringenden Fällen hilft Ihnen das Büro gerne weiter."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b73b4152d602"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Freundliche Grüße"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb27a463f595"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "b1f9e4fc9399"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "3abc87be-0f32-4d97-83a0-3c27960cbe7e",
+      "kind": "page",
+      "parentId": null,
+      "title": "Krankmeldung",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "siren",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sagt, was zu tun ist, wenn du krank bist oder ein Kind betreuen musst."
+              }
+            ],
+            "attrs": {
+              "id": "be47bdc3087b"
+            }
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Am ersten Tag vor Arbeitsbeginn die Teamleitung anrufen oder ihr schreiben."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b2630040c91e"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bebfe5ed053a"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Sagen, wie lange du voraussichtlich fehlst. Den Grund musst du nicht nennen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b98b43af5500"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bf56c36d420e"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wichtige Termine nennen, die jemand übernehmen muss."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb7ba90081ac"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bfbb3dc98dc7"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Die ärztliche Bescheinigung so vorlegen, wie es im Arbeitsvertrag steht."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bacaab0439d0"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bbfb32559cf7"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bc35b5bddb0f"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beispiel für eine Nachricht: „Guten Morgen, ich bin krank und falle voraussichtlich bis Mittwoch aus. Um 14 Uhr habe ich heute einen Termin mit einem Kunden, kann den jemand übernehmen?“"
+              }
+            ],
+            "attrs": {
+              "id": "b430dc1eb829"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "note",
+              "id": "bf44da0cad97"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Angaben zur Gesundheit gehören nicht in Buketz, sondern nur zu den Personen, die sie brauchen."
+                  }
+                ],
+                "attrs": {
+                  "id": "b037b20f4edc"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "193d49f3-eac6-4f95-8599-76b4a45df133",
+      "kind": "page",
+      "parentId": null,
+      "title": "Mitarbeitergespräche",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "message-circle",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sammelt Leitfäden für Gespräche, damit sich beide Seiten vorbereiten können."
+              }
+            ],
+            "attrs": {
+              "id": "b0ef048c8d83"
+            }
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "68d62bb1-9cbc-4038-8bdf-fb31ababa361"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": einmal im Jahr, etwa eine Stunde"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b79e298f3d7d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b02aeda9ef3c"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "d2d94ce4-a068-4433-8746-9e9cd5eae214"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": vor dem Ende der Probezeit, etwa 30 Minuten"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b04ec8732247"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bb8d4819e6b5"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b66f5e0ba25e"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bdd69b75d5a7"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Für jedes Gespräch gilt"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Termin mindestens eine Woche vorher vereinbaren und den Leitfaden mitschicken."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b3a56e2ef211"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "baf14ef00350"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ein ruhiger Raum, kein Telefon, genug Zeit."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf86eae94377"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b551bd8f6bf0"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Am Ende gemeinsam festhalten, was vereinbart wurde."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b5f814599fb4"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b254d667af24"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b66c33669498"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "warning",
+              "id": "b0172f97449a"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Ausgefüllte Gespräche sind vertraulich. Legt sie nicht hier ab, wo sie alle im Teamspace lesen, sondern dort, wo nur die Beteiligten Zugriff haben."
+                  }
+                ],
+                "attrs": {
+                  "id": "be15163f4776"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "68d62bb1-9cbc-4038-8bdf-fb31ababa361",
+      "kind": "page",
+      "parentId": "193d49f3-eac6-4f95-8599-76b4a45df133",
+      "title": "Jahresgespräch",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "calendar-check",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Leitfaden für das Gespräch über das vergangene und das kommende Jahr."
+              }
+            ],
+            "attrs": {
+              "id": "bcfb084dcc4e"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bbac2dade1c1"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Rückblick"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was ist dir im letzten Jahr besonders gut gelungen?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bc0a083e1b9c"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b5a92c414a75"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was war schwierig, und was hätte geholfen?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b7fe20ac5c55"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b1543900cf75"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bf649026680f"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b3edc013ec79"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Zusammenarbeit"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was läuft im Team gut, was sollten wir ändern?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb0f1ae9c262"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0daabba67a3"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was wünschst du dir von mir?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b12c76099750"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b075730366cd"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b685f0d61011"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b5752f6cdca4"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Ausblick"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Welche Aufgaben möchtest du übernehmen oder abgeben?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b8d4eade6cf3"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0a175f2880b"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was möchtest du lernen?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b63fe4767401"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b62e36469f19"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b01b47e9cce7"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b9d225fa2494"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Vereinbart"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bis wann"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbd6dd6abd99"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Beispiel: Kurs für Tabellenkalkulation heraussuchen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Teamleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ende des Monats"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bbbcee5765f0"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b028bac50f01"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "baf4432b91f2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "d2d94ce4-a068-4433-8746-9e9cd5eae214",
+      "kind": "page",
+      "parentId": "193d49f3-eac6-4f95-8599-76b4a45df133",
+      "title": "Probezeitgespräch",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "clipboard-check",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Leitfaden für das Gespräch, in dem beide Seiten entscheiden, ob es weitergeht."
+              }
+            ],
+            "attrs": {
+              "id": "bc9a7498e007"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "beb867da600b"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Fragen an die neue Person"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entspricht die Arbeit dem, was du erwartet hast?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b439602e0b79"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be4a48aaf4a3"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Fühlst du dich gut eingearbeitet? Was fehlt noch?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf88c80d9c0f"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b62900954f4b"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Möchtest du bleiben?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be525409d3a7"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4a176985ec2"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b4a5a70c5038"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b6561311c51f"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Rückmeldung der Teamleitung"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was gelingt schon gut? Mindestens zwei konkrete Situationen nennen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be8227b03a19"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b69e8ba8773f"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Was soll sich entwickeln, und wie unterstützen wir dabei?"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b9802f6896a5"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b1117dfd429e"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b7da737919a8"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b5f2a25ad6e8"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Ergebnis"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Entscheidung ausgesprochen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bc1ecd293dd2"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b89d31160e90"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ziele für die nächsten sechs Monate vereinbart"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b88bc9c2a610"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bb2d0a2a6d0d"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Personal informiert"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb7d4b965920"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bf8f219b1054"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b1dd8a099490"
+            }
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel für eine hilfreiche Rückmeldung"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "„Bei der Messe hast du einen verärgerten Besucher ruhig bis zum Ende begleitet, das war stark. Bei Angeboten fehlt manchmal noch die Lieferzeit. In den nächsten vier Wochen sehen wir uns deshalb jedes Angebot kurz gemeinsam an.“"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bc37b4d3aea5"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "b065652a739d"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

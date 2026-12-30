@@ -6,6 +6,7 @@ import type { TemplateCursor } from "@/lib/templates";
 import { isPlaceTemplate, type TemplateKind } from "@/lib/templates/rules";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
+import { Chip } from "../chip";
 import { Field, Notice } from "../form";
 import { Icon } from "../icons";
 import { PageBodyView } from "../page-content";
@@ -401,7 +402,10 @@ export function TemplatePicker({
                     data-template={item.id}
                     aria-labelledby={`${hintId}-${item.id}`}
                     aria-describedby={
-                      item.description ? `${hintId}-${item.id}-d` : undefined
+                      [
+                        ...(item.description ? [`${hintId}-${item.id}-d`] : []),
+                        ...(item.builtIn ? [] : [`${hintId}-${item.id}-o`]),
+                      ].join(" ") || undefined
                     }
                     onClick={() => void open(item)}
                     className="border-line hover:bg-hover hover:border-control rounded-content flex min-h-[92px] w-full items-start gap-2.5 border px-3.5 py-3 text-start"
@@ -424,6 +428,11 @@ export function TemplatePicker({
                         >
                           {item.description}
                         </small>
+                      )}
+                      {!item.builtIn && (
+                        <span id={`${hintId}-${item.id}-o`}>
+                          <Chip>Eigene</Chip>
+                        </span>
                       )}
                     </span>
                   </button>

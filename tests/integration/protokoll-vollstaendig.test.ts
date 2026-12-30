@@ -102,7 +102,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
 const SETTING_TABLES =
   `workspace workspace_setting audit_alert_mute workspace_bot_protection symbol project teamspace base
   base_app_bot_protection instructions webhook automation task_status task_type label page_type project_status
-  search_synonym field_definition field_option project_field template`.split(
+  search_synonym field_definition field_option project_field template built_in_template_off`.split(
     /\s+/,
   );
 
@@ -123,6 +123,11 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "rows are only added and removed, which is told",
     "audit_alert_mute",
     "workspace_id token_id action",
+  ),
+  ...columns(
+    "rows are only added and removed, which is told",
+    "built_in_template_off",
+    "workspace_id template_id",
   ),
   ...columns(KEPT, "workspace_bot_protection", "workspace_id version"),
   ...columns("follows from the keys", "workspace_bot_protection", "is_test"),

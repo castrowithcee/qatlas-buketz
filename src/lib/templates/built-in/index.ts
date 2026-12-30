@@ -1,0 +1,71 @@
+import type { TemplateKind } from "../rules";
+import { readParts, type Part, type PartRow } from "../parts";
+import campaign from "./campaign.json";
+import clientProject from "./client-project.json";
+import companyHandbook from "./company-handbook.json";
+import decision from "./decision.json";
+import engineering from "./engineering.json";
+import household from "./household.json";
+import howTo from "./how-to.json";
+import meeting from "./meeting.json";
+import onboarding from "./onboarding.json";
+import people from "./people.json";
+import personalPlan from "./personal-plan.json";
+import softwareProject from "./software-project.json";
+
+/**
+ * The templates that come with the app, one file each: what app.template and app.template_part keep of a saved one,
+ * without files and images. A new one is a file and an entry here, which index.test.ts checks. Its id and those of its
+ * parts are its own for good, because workspaces remember by the id of the template that they have switched it off.
+ * Whoever changes the content raises its version. Without database access.
+ */
+
+export type BuiltIn = {
+  id: string;
+  kind: TemplateKind;
+  name: string;
+  description: string;
+  version: number;
+  parts: Part[];
+};
+
+type File = Omit<BuiltIn, "parts"> & {
+  format: number;
+  parts: (Omit<PartRow, "content" | "symbolImage" | "symbolImageType"> & {
+    content: unknown;
+  })[];
+};
+
+const FILES = [
+  meeting,
+  howTo,
+  decision,
+  onboarding,
+  softwareProject,
+  campaign,
+  clientProject,
+  personalPlan,
+  companyHandbook,
+  people,
+  engineering,
+  household,
+] as unknown as File[];
+
+export const BUILT_INS: BuiltIn[] = FILES.map(({ format, parts, ...about }) => {
+  const read = readParts(
+    format,
+    parts.map((part) => ({
+      ...part,
+      content: JSON.stringify(part.content),
+      ...{ symbolImage: null, symbolImageType: null },
+    })),
+  );
+  if (!read) throw new Error(`${about.name} has a format of the future`);
+  return { ...about, parts: read };
+});
+
+/** How many pages and boards and how many tasks it is made of. */
+export const countParts = ({ parts }: BuiltIn) => ({
+  parts: parts.filter(({ kind }) => kind === "page" || kind === "board").length,
+  tasks: parts.filter(({ kind }) => kind === "task").length,
+});

@@ -1,0 +1,959 @@
+{
+  "id": "236f34ec-9aa8-4311-873c-a71b93966a62",
+  "kind": "project",
+  "name": "Privates Vorhaben",
+  "description": "Umzug, Reise, Renovierung",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "1783ff6c-6548-40ad-89ab-b6dec6ac7a86",
+      "kind": "project",
+      "parentId": null,
+      "title": "Privates Vorhaben",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "map",
+          "color": "#1f9a97",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Für alles, was man zu Hause plant: Umzug, Reise, Renovierung oder ein Fest. Auf der Seite :ref[Plan und Kosten]{page=\"3d952af1-bc0d-4bb9-8cb4-ac498098d885\"} steht das Wichtigste, die Aufgaben passt du an.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": {
+          "color": "teal",
+          "webLinks": [],
+          "sharing": "editors",
+          "historyAccess": "editors",
+          "hidesShortIds": false,
+          "instructions": "",
+          "sections": [
+            {
+              "id": "86391f7b-37e0-4563-8eef-f544470435ab",
+              "name": "Planen"
+            },
+            {
+              "id": "104d8762-c8c1-4604-85e9-d7b4b614ff84",
+              "name": "Vorbereiten"
+            },
+            {
+              "id": "2adb60f3-cba1-4444-8ec2-20a72d1fa605",
+              "name": "Durchführen"
+            },
+            {
+              "id": "0e043a7f-0338-4cb5-8d3a-aa2285396dfc",
+              "name": "Danach"
+            }
+          ],
+          "bindings": [],
+          "values": [],
+          "views": [
+            {
+              "name": "Board",
+              "presentation": "board",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Kalender",
+              "presentation": "calendar",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            },
+            {
+              "name": "Zeitplan",
+              "presentation": "gantt",
+              "options": {
+                "group": "abschnitt",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {},
+                "fields": null
+              }
+            }
+          ],
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "6e6c0941-edca-4939-878e-49bc4dfd9e9b",
+      "kind": "task",
+      "parentId": null,
+      "title": "Ziel und Zeitraum festlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "86391f7b-37e0-4563-8eef-f544470435ab",
+        "blockedBy": [],
+        "files": [],
+        "created": 1,
+        "symbol": null
+      },
+      "content": "Was soll am Ende geschafft sein, und bis wann? Schreib es auf die Seite :ref[Plan und Kosten]{page=\"3d952af1-bc0d-4bb9-8cb4-ac498098d885\"}."
+    },
+    {
+      "id": "126fe20d-046e-4ffd-8d98-db5f0d73c03d",
+      "kind": "task",
+      "parentId": null,
+      "title": "Budget festlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "86391f7b-37e0-4563-8eef-f544470435ab",
+        "blockedBy": [],
+        "files": [],
+        "created": 2,
+        "symbol": null
+      },
+      "content": "Plane etwa zehn Prozent für Unerwartetes ein."
+    },
+    {
+      "id": "76028f8a-6c9b-456a-8065-b96e282f475f",
+      "kind": "task",
+      "parentId": null,
+      "title": "Liste machen: Was ist alles zu tun?",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "86391f7b-37e0-4563-8eef-f544470435ab",
+        "blockedBy": ["6e6c0941-edca-4939-878e-49bc4dfd9e9b"],
+        "files": [],
+        "created": 3,
+        "symbol": null
+      },
+      "content": "Schreib erst alles auf und sortiere danach. Aus jedem größeren Punkt wird eine eigene Aufgabe."
+    },
+    {
+      "id": "17fa4389-f205-4841-8068-c6145e7550ee",
+      "kind": "task",
+      "parentId": null,
+      "title": "Angebote einholen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "104d8762-c8c1-4604-85e9-d7b4b614ff84",
+        "blockedBy": ["126fe20d-046e-4ffd-8d98-db5f0d73c03d"],
+        "files": [],
+        "created": 4,
+        "symbol": null
+      },
+      "content": "Zum Beispiel für Umzugswagen, Unterkunft oder Handwerker. Trag die Preise auf der Seite :ref[Plan und Kosten]{page=\"3d952af1-bc0d-4bb9-8cb4-ac498098d885\"} ein."
+    },
+    {
+      "id": "31e5863b-0fbf-431d-8102-7bbc19f6447c",
+      "kind": "task",
+      "parentId": null,
+      "title": "Termine festlegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "high",
+        "milestone": false,
+        "fields": [],
+        "section": "104d8762-c8c1-4604-85e9-d7b4b614ff84",
+        "blockedBy": ["17fa4389-f205-4841-8068-c6145e7550ee"],
+        "files": [],
+        "created": 5,
+        "symbol": null
+      },
+      "content": "Auch Urlaub beantragen und Helfer fragen."
+    },
+    {
+      "id": "02daa426-58c9-4232-8cdb-21817c8a1dce",
+      "kind": "task",
+      "parentId": null,
+      "title": "Buchen oder beauftragen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "104d8762-c8c1-4604-85e9-d7b4b614ff84",
+        "blockedBy": ["31e5863b-0fbf-431d-8102-7bbc19f6447c"],
+        "files": [],
+        "created": 6,
+        "symbol": null
+      },
+      "content": "Bestätigungen im Projekt unter „Dateien“ ablegen, dann findest du sie unterwegs wieder."
+    },
+    {
+      "id": "d4a774af-999f-4ab2-8369-2a355cf2b86d",
+      "kind": "task",
+      "parentId": null,
+      "title": "Material und Ausrüstung besorgen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "104d8762-c8c1-4604-85e9-d7b4b614ff84",
+        "blockedBy": [],
+        "files": [],
+        "created": 7,
+        "symbol": null
+      },
+      "content": "Die Seite :ref[Pack- und Einkaufsliste]{page=\"da034441-bb6a-4501-8c94-7fc979d39053\"} hilft beim Sammeln."
+    },
+    {
+      "id": "e91e66f3-fb06-4371-83fc-5985b6ae8e2d",
+      "kind": "task",
+      "parentId": null,
+      "title": "Der große Tag",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": true,
+        "fields": [],
+        "section": "2adb60f3-cba1-4444-8ec2-20a72d1fa605",
+        "blockedBy": [
+          "02daa426-58c9-4232-8cdb-21817c8a1dce",
+          "d4a774af-999f-4ab2-8369-2a355cf2b86d"
+        ],
+        "files": [],
+        "created": 8,
+        "symbol": null
+      },
+      "content": "Umzug, Abreise oder Baubeginn: Benenne die Aufgabe um, wie es passt."
+    },
+    {
+      "id": "2f622bfa-4762-46b5-820d-c4ba27d28e27",
+      "kind": "task",
+      "parentId": null,
+      "title": "Adresse ändern",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "0e043a7f-0338-4cb5-8d3a-aa2285396dfc",
+        "blockedBy": [],
+        "files": [],
+        "created": 9,
+        "symbol": null
+      },
+      "content": "Nur beim Umzug nötig. Sonst lösche diese Aufgabe."
+    },
+    {
+      "id": "dcef17fd-62d5-4913-8a7d-ca4765bc1ea9",
+      "kind": "task",
+      "parentId": "2f622bfa-4762-46b5-820d-c4ba27d28e27",
+      "title": "Bank und Versicherungen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 10,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "1c43fcf5-b72b-405f-879b-3814d06b0cbf",
+      "kind": "task",
+      "parentId": "2f622bfa-4762-46b5-820d-c4ba27d28e27",
+      "title": "Arbeitgeber",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 11,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "3ac2a660-58d4-4c48-8382-c9aed38cb825",
+      "kind": "task",
+      "parentId": "2f622bfa-4762-46b5-820d-c4ba27d28e27",
+      "title": "Strom, Internet und Telefon",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 12,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "7a8e1d82-5812-476a-84ea-e5a129106cc8",
+      "kind": "task",
+      "parentId": "2f622bfa-4762-46b5-820d-c4ba27d28e27",
+      "title": "Einwohnermeldeamt",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": null,
+        "blockedBy": [],
+        "files": [],
+        "created": 13,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "efba7bc2-a94b-4bb0-8582-4fecd896df15",
+      "kind": "task",
+      "parentId": null,
+      "title": "Rechnungen bezahlen und Belege ablegen",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": false,
+        "fields": [],
+        "section": "0e043a7f-0338-4cb5-8d3a-aa2285396dfc",
+        "blockedBy": ["e91e66f3-fb06-4371-83fc-5985b6ae8e2d"],
+        "files": [],
+        "created": 14,
+        "symbol": null
+      },
+      "content": ""
+    },
+    {
+      "id": "3d952af1-bc0d-4bb9-8cb4-ac498098d885",
+      "kind": "page",
+      "parentId": null,
+      "title": "Plan und Kosten",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "wallet",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Zeigt auf einer Seite, was du vorhast, wann es losgeht und was es kostet."
+              }
+            ],
+            "attrs": {
+              "id": "b8c0559d0627"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b6a8f982413c"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Das Vorhaben"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beispiel: Wir ziehen im Mai in die neue Wohnung. Das Wohnzimmer streichen wir vorher selbst."
+              }
+            ],
+            "attrs": {
+              "id": "bac13151b0e5"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b7f019c77504"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Kosten"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wofür"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Geplant"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bezahlt"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bda0d21ab701"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Umzugswagen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "180 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b135d5e5b0ee"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Farbe und Pinsel"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "90 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b1d42c76b9d0"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kartons"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "40 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bc2c15b835ae"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Unerwartetes"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "30 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "attrs": {
+                      "align": "right"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b5e8d878b15b"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b50097a8e724"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Die Zeilen sind Beispiele. Ersetze sie durch deine eigenen."
+              }
+            ],
+            "attrs": {
+              "id": "b504de18bc7d"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b8d0d23d174d"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wichtige Kontakte"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wofür"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Name"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Telefon"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "ba920065056a"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b23b702cdad1"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bf54ad2bb67f"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "da034441-bb6a-4501-8c94-7fc979d39053",
+      "kind": "page",
+      "parentId": null,
+      "title": "Pack- und Einkaufsliste",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "list-checks",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sammelt, was gekauft oder mitgenommen werden muss, zum Abhaken am Handy."
+              }
+            ],
+            "attrs": {
+              "id": "be8b2de1ed61"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b3e7cf0ecf68"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Kaufen"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Umzugskartons"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b9e143d493ae"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bfc85ed01ad3"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Klebeband und dicker Stift"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b2a404a7be73"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0005b7ec1d4"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Müllsäcke"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bc4e0b24bb7d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0b2893e9ad7"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b8f02605d007"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b499fb2e9db7"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Mitnehmen"
+              }
+            ]
+          },
+          {
+            "type": "taskList",
+            "content": [
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ausweise und wichtige Unterlagen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b59c58054057"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b9afd67be0c8"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ladegeräte"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b0eaf2a29ae3"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b480b68f5cef"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Werkzeugkasten"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb9bdf4e3c78"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b8f879e0f28d"
+                }
+              },
+              {
+                "type": "taskItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Getränke und etwas zu essen für die Helfer"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b8a44aea1de5"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bfe33e1d0bd1"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bd9cf5b0784c"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Die Punkte passen zu einem Umzug. Für eine Reise oder Renovierung ersetzt du sie einfach."
+              }
+            ],
+            "attrs": {
+              "id": "bbef297ca0a1"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

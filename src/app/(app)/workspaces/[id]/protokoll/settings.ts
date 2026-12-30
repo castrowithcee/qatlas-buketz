@@ -3,6 +3,7 @@ import { assistantOf, PROVIDERS } from "@/lib/assistants/catalog";
 import type { BaseProtection } from "@/lib/bases/rules";
 import type { StatusCategory } from "@/lib/catalogs/rules";
 import { SYMBOL_COLORS } from "@/lib/symbols/rules";
+import { BUILT_INS } from "@/lib/templates/built-in";
 import { readable } from "@/app/(app)/admin/protokoll/rows";
 import {
   APP_BOT_PROTECTION_NAMES,
@@ -196,6 +197,13 @@ const WORDS: Record<string, [string, Format]> = {
     listOf(
       (key) =>
         PROVIDERS.find((provider) => provider.key === key)?.name ?? String(key),
+    ),
+  ],
+  builtInTemplatesOff: [
+    "Ausgeschaltete Vorlagen",
+    listOf(
+      (id) =>
+        BUILT_INS.find((template) => template.id === id)?.name ?? "Unbekannt",
     ),
   ],
   botProtection: ["Schutz vor Bots", from(APP_BOT_PROTECTION_NAMES)],

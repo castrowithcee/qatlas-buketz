@@ -48,6 +48,11 @@ export function throwTemplateRefusal(
         "The account may not do this with the template, or does not manage the place of the original.",
         "Ask whoever saved the template, manages the place or administers the workspace.",
       );
+    case "built_in":
+      throw errors.forbidden(
+        "Nobody can change, replace or delete a template that comes with the app.",
+        "Make something of it and save that as a template of its own.",
+      );
     case "totp_required":
       throw errors.totpRequired();
     case "source_gone":

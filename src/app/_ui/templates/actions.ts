@@ -35,6 +35,7 @@ import {
   readTemplatePage,
   replaceTemplate,
   saveTemplate,
+  switchBuiltIn,
   type PartOutline,
   type PlaceUseRefusal,
   type TemplateCursor,
@@ -65,6 +66,8 @@ const MESSAGES = {
   not_found:
     "Die Vorlage oder ihr Ziel gibt es nicht mehr, oder du siehst sie nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
+  built_in:
+    "Eine mitgelieferte Vorlage lässt sich nicht ändern. Lege etwas aus ihr an und speichere es als eigene Vorlage.",
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   source_gone:
     "Das Original gibt es nicht mehr, oder du siehst es nicht. Nichts wurde geändert.",
@@ -172,6 +175,8 @@ export type TemplateCard = {
   name: string;
   description: string;
   version: number;
+  /** Comes with the app. */
+  builtIn: boolean;
 };
 
 /** Twenty at a time. */
@@ -193,11 +198,12 @@ export async function listTemplatesAction(
       status: "ok" as const,
       next: page.next,
       items: page.items.map(
-        ({ id, name, description, version }): TemplateCard => ({
+        ({ id, name, description, version, builtIn }): TemplateCard => ({
           id,
           name,
           description,
           version,
+          builtIn,
         }),
       ),
     };
@@ -395,6 +401,22 @@ export async function deleteTemplateAction(
   return asActor(async (actor) => {
     const result = await deleteTemplate(actor, templateId, version);
     if (result.status !== "deleted") return refused(result.status);
+    refresh();
+    return { status: "done" as const };
+  });
+}
+
+export async function switchBuiltInAction(
+  workspaceId: string,
+  id: string,
+  isOn: boolean,
+) {
+  return asActor(async (actor) => {
+    const { status } = await switchBuiltIn(actor, workspaceId, {
+      id,
+      isOn: isOn === true,
+    });
+    if (status !== "changed") return refused(status);
     refresh();
     return { status: "done" as const };
   });

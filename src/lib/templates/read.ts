@@ -9,6 +9,8 @@ import { selectFileStates } from "@/lib/files/states";
 import { convertContent, type ContentFormat } from "@/lib/pages/content-read";
 import type { Heading } from "@/lib/pages/format/html";
 import { instant, personSql, type ActorAccount } from "@/lib/tasks/sql";
+import { BUILT_INS, countParts, type BuiltIn } from "./built-in";
+import { builtInTemplateId, findBuiltIn } from "./built-in/lookup";
 import { readParts, type Part, type PartRow } from "./parts";
 import type { TemplateKind, TemplatePart } from "./rules";
 import { isMember, selectAnyPlace, UUID } from "./shared";
@@ -24,6 +26,8 @@ export type Template = {
   kind: TemplateKind;
   name: string;
   description: string;
+  /** Comes with the app: nobody changes it, and it was saved from nothing by nobody. */
+  builtIn: boolean;
   /** How many pages and boards it is made of. */
   parts: number;
   tasks: number;
@@ -32,12 +36,13 @@ export type Template = {
   withSubpages: boolean;
   /** What of a project or teamspace was not to be saved. */
   leavesOut: TemplatePart[];
-  /** Null when the account is gone. */
+  /** Null when the account is gone, and of a built-in one. */
   createdBy: ActorAccount | null;
   createdByAgent: boolean;
-  createdAt: string;
-  /** When its content was taken from the original. */
-  savedAt: string;
+  /** Null of a built-in one. */
+  createdAt: string | null;
+  /** When its content was taken from the original. Null of a built-in one. */
+  savedAt: string | null;
   version: number;
   /** Whether the actor may rename and delete it. */
   mayChange: boolean;
@@ -45,7 +50,10 @@ export type Template = {
   mayReplace: boolean;
 };
 
-const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.description,
+/** One that somebody has saved. */
+export type SavedTemplate = Template & { createdAt: string; savedAt: string };
+
+const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.description, false AS "builtIn",
   (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind IN ('page', 'board')) AS parts,
   (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind = 'task') AS tasks,
   (SELECT count(*)::integer FROM file f WHERE f.template_id = t.id) AS files,
@@ -55,6 +63,26 @@ const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.descri
   m.may AND app.may_save_template(t.workspace_id, t.kind, t.source_id) AS "mayReplace"`;
 const FROM = `template t CROSS JOIN LATERAL (
     SELECT app.may_change_template(t.workspace_id, t.kind, t.created_by) AS may OFFSET 0) m`;
+
+const builtInAs = (workspaceId: string, template: BuiltIn): Template => ({
+  id: builtInTemplateId(workspaceId, template),
+  workspaceId: workspaceId.toLowerCase(),
+  kind: template.kind,
+  name: template.name,
+  description: template.description,
+  builtIn: true,
+  ...countParts(template),
+  files: 0,
+  withSubpages: true,
+  leavesOut: [],
+  createdBy: null,
+  createdByAgent: false,
+  createdAt: null,
+  savedAt: null,
+  version: template.version,
+  mayChange: false,
+  mayReplace: false,
+});
 
 /** Whether the actor is a member of the workspace who sees its templates, which a guest never does. */
 export function seesTemplates(
@@ -73,7 +101,10 @@ export function seesTemplates(
 
 export type TemplateCursor = { name: string; id: string };
 
-/** By name. Null when the actor is no member of the workspace, and none at all for a guest. */
+/**
+ * By name, those of the workspace and the built-in ones that it has not switched off. Null when the actor is no member
+ * of the workspace, and none at all for a guest.
+ */
 export function listTemplates(
   actor: Actor,
   workspaceId: string,
@@ -89,14 +120,28 @@ export function listTemplates(
   const { limit, after, search, kind } = input;
   return withActingAccount(actor, async (client) => {
     if (!(await isMember(client, workspaceId))) return null;
+    const builtIn = new Map(
+      BUILT_INS.map((it) => [builtInTemplateId(workspaceId, it), it]),
+    );
+    const known = [...builtIn];
     // One extra row tells whether another page follows.
     const { rows } = await withTemplateFiles(client, () =>
-      client.query<Template & { sortKey: string }>(
-        `SELECT ${COLUMNS}, lower(t.name) AS "sortKey" FROM ${FROM}
-          WHERE t.workspace_id = $1 AND ($2::text IS NULL OR t.kind = $2)
-            AND ($3::text IS NULL OR strpos(lower(t.name || E'\\n' || t.description), lower($3)) > 0)
-            AND ($4::text IS NULL OR (lower(t.name), t.id) > ($4, $5::uuid))
-          ORDER BY lower(t.name), t.id LIMIT $6`,
+      client.query<Template & { listedId: string; sortKey: string }>(
+        `SELECT k.id AS "listedId", k.key AS "sortKey", o.*
+           FROM (SELECT a.id, lower(a.name) AS key
+                   FROM (SELECT t.id, t.kind, t.name, t.description FROM template t WHERE t.workspace_id = $1
+                         UNION ALL
+                         SELECT b.id, b.kind, b.name, b.description
+                           FROM unnest($7::uuid[], $8::uuid[], $9::text[], $10::text[], $11::text[])
+                             AS b (id, built_in, kind, name, description)
+                          WHERE app.sees_template($1, b.kind) AND NOT EXISTS (
+                            SELECT 1 FROM built_in_template_off x WHERE x.workspace_id = $1 AND x.template_id = b.built_in)) a
+                  WHERE ($2::text IS NULL OR a.kind = $2)
+                    AND ($3::text IS NULL OR strpos(lower(a.name || E'\\n' || a.description), lower($3)) > 0)
+                    AND ($4::text IS NULL OR (lower(a.name), a.id) > ($4, $5::uuid))
+                  ORDER BY lower(a.name), a.id LIMIT $6) k
+           LEFT JOIN LATERAL (SELECT ${COLUMNS} FROM ${FROM} WHERE t.id = k.id) o ON true
+          ORDER BY k.key, k.id`,
         [
           workspaceId,
           kind ?? null,
@@ -104,29 +149,36 @@ export function listTemplates(
           after?.name ?? null,
           after?.id ?? null,
           limit + 1,
+          known.map(([id]) => id),
+          known.map(([, it]) => it.id),
+          known.map(([, it]) => it.kind),
+          known.map(([, it]) => it.name),
+          known.map(([, it]) => it.description),
         ],
       ),
     );
-    const last = rows.length > limit ? { ...rows[limit - 1]! } : null;
+    const last = rows.length > limit ? rows[limit - 1]! : null;
     return {
-      items: rows.slice(0, limit).map((row) => {
-        const item: Template & { sortKey?: string } = row;
-        delete item.sortKey;
-        return item;
+      items: rows.slice(0, limit).map(({ listedId, sortKey, ...saved }) => {
+        void sortKey;
+        const template = builtIn.get(listedId);
+        return template ? builtInAs(workspaceId, template) : saved;
       }),
-      next: last && { name: last.sortKey, id: last.id },
+      next: last && { name: last.sortKey, id: last.listedId },
     };
   });
 }
 
+/** One that somebody has saved. */
 export async function selectTemplate(
   client: PoolClient,
   templateId: string,
-): Promise<Template | null> {
+): Promise<SavedTemplate | null> {
   const { rows } = await withTemplateFiles(client, () =>
-    client.query<Template>(`SELECT ${COLUMNS} FROM ${FROM} WHERE t.id = $1`, [
-      templateId,
-    ]),
+    client.query<SavedTemplate>(
+      `SELECT ${COLUMNS} FROM ${FROM} WHERE t.id = $1`,
+      [templateId],
+    ),
   );
   return rows[0] ?? null;
 }
@@ -147,7 +199,20 @@ export function getTemplate(
   if (!UUID.test(templateId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
     const template = await selectTemplate(client, templateId);
-    if (!template) return null;
+    if (!template) {
+      const found = await findBuiltIn(client, templateId);
+      return (
+        found && {
+          ...builtInAs(found.workspaceId, found.template),
+          outline: found.template.parts.flatMap(
+            ({ id, kind, parentId, title }) =>
+              kind === "page" || kind === "board"
+                ? [{ id, kind, parentId, title }]
+                : [],
+          ),
+        }
+      );
+    }
     const { rows } = await client.query<PartOutline>(
       `SELECT id, kind, parent_id AS "parentId", title FROM template_part
         WHERE template_id = $1 AND kind IN ('page', 'board') ORDER BY position`,
@@ -176,7 +241,10 @@ export function listTemplateTasks(
     const found = await client.query("SELECT 1 FROM template WHERE id = $1", [
       templateId,
     ]);
-    if (!found.rows[0]) return null;
+    if (!found.rows[0]) {
+      const builtIn = await findBuiltIn(client, templateId);
+      return builtIn && builtInTasks(builtIn.template, { limit, after });
+    }
     const { rows } = await client.query<TemplateTask & { position: number }>(
       `SELECT id, parent_id AS "parentId", title, position FROM template_part
         WHERE template_id = $1 AND kind = 'task' AND ($2::integer IS NULL OR position > $2)
@@ -190,6 +258,24 @@ export function listTemplateTasks(
       next: rows.length > limit ? rows[limit - 1]!.position : null,
     };
   });
+}
+
+function builtInTasks(
+  { parts }: BuiltIn,
+  { limit, after }: { limit: number; after: number | null },
+) {
+  const tasks = parts
+    .map((part, position) => ({ part, position }))
+    .filter(
+      ({ part, position }) =>
+        part.kind === "task" && (after === null || position > after),
+    );
+  return {
+    items: tasks
+      .slice(0, limit)
+      .map(({ part: { id, parentId, title } }) => ({ id, parentId, title })),
+    next: tasks.length > limit ? tasks[limit - 1]!.position : null,
+  };
 }
 
 export type StoredTemplate = {
@@ -216,7 +302,17 @@ export async function selectStored(
     `SELECT workspace_id AS "workspaceId", kind, version, format FROM template WHERE id = $1`,
     [templateId],
   );
-  if (!found.rows[0]) return null;
+  if (!found.rows[0]) {
+    const builtIn = await findBuiltIn(client, templateId);
+    if (!builtIn) return null;
+    const { kind, version, parts } = builtIn.template;
+    return {
+      ...{ workspaceId: builtIn.workspaceId, kind, version, files: [] },
+      parts: partId
+        ? parts.filter(({ id }) => id === partId.toLowerCase())
+        : parts,
+    };
+  }
   const { format, ...template } = found.rows[0];
   const { rows } = await client.query<PartRow>(
     `SELECT id, kind, parent_id AS "parentId", title, format, details, content::text AS content,
@@ -237,6 +333,23 @@ export async function selectStored(
   return { ...template, parts: readParts(format, rows), files };
 }
 
+/**
+ * Keeps a saved template as it is until the end of the transaction, and tells the version. Null when the actor does not
+ * see the template any more.
+ */
+export async function holdTemplate(
+  client: PoolClient,
+  templateId: string,
+): Promise<number | null> {
+  const { rows } = await client.query<{ version: number | null }>(
+    "SELECT app.hold_template($1) AS version",
+    [templateId],
+  );
+  const builtIn =
+    rows[0]!.version === null && (await findBuiltIn(client, templateId));
+  return builtIn ? builtIn.template.version : rows[0]!.version;
+}
+
 export type PartRefusal = {
   status:
     | "not_found"
@@ -252,13 +365,14 @@ async function openPart(actor: Actor, templateId: string, partId: string) {
     const { workspaceId, parts, files } = stored;
     const placeId = await selectAnyPlace(client, workspaceId);
     // Those that a reference in a page can name.
-    const named = await client.query<{
-      kind: Part["kind"];
-      id: string;
-      title: string;
-    }>("SELECT kind, id, title FROM template_part WHERE template_id = $1", [
-      templateId,
-    ]);
+    const saved = await client.query<Pick<Part, "kind" | "id" | "title">>(
+      "SELECT kind, id, title FROM template_part WHERE template_id = $1",
+      [templateId],
+    );
+    const named =
+      saved.rows.length > 0
+        ? saved.rows
+        : ((await findBuiltIn(client, templateId))?.template.parts ?? []);
     const own = await withTemplateFiles(client, async () => {
       const ids = files.map(({ id }) => id);
       const { rows } = await client.query<{ id: string; title: string }>(
@@ -267,7 +381,7 @@ async function openPart(actor: Actor, templateId: string, partId: string) {
       );
       return {
         titles: [
-          ...named.rows,
+          ...named.map(({ kind, id, title }) => ({ kind, id, title })),
           ...rows.map((file) => ({ kind: "file" as const, ...file })),
         ],
         scans: await selectFileStates(client, ids),

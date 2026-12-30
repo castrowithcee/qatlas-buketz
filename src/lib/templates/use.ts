@@ -54,7 +54,7 @@ import { addSymbol, getSymbolForExport } from "@/lib/symbols";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { keyOf, selectOutside } from "./outside";
 import type { BoardPart, PagePart, Part } from "./parts";
-import { selectStored, type StoredTemplate } from "./read";
+import { holdTemplate, selectStored, type StoredTemplate } from "./read";
 import { relinkAddress, relinkPart, targetsOf } from "./relink";
 import { isPlaceTemplate, type TemplateKind } from "./rules";
 import { UUID } from "./shared";
@@ -442,15 +442,12 @@ export function createFromTemplate(
     const refused = await checkPlace(client, workspaceId, place, above);
     if (refused) return refused;
     await lockPlaces(client, [place.id]);
-    const { rows } = await client.query<{
-      open: boolean;
-      version: number | null;
-    }>(
-      "SELECT app.place_is_open($1) AS open, app.hold_template($2) AS version",
-      [place.id, prepared.template.id],
+    const { rows } = await client.query<{ open: boolean }>(
+      "SELECT app.place_is_open($1) AS open",
+      [place.id],
     );
-    const { open, version } = rows[0]!;
-    if (!open) return { status: "archived" as const };
+    const version = await holdTemplate(client, prepared.template.id);
+    if (!rows[0]!.open) return { status: "archived" as const };
     if (version === null) return { status: "not_found" as const };
     if (version !== prepared.template.version) {
       throw new ConversionError("conversion_busy");

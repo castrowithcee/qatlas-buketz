@@ -1,3 +1,9 @@
+export {
+  builtInTemplateId,
+  listBuiltInSwitches,
+  switchBuiltIn,
+  type BuiltInSwitch,
+} from "./built-in/lookup";
 export * from "./change";
 export * from "./export";
 export { type Part } from "./parts";

@@ -1,0 +1,1389 @@
+{
+  "id": "b84349d8-3a35-4c5c-8613-dc6210e82114",
+  "kind": "teamspace",
+  "name": "Unternehmenshandbuch",
+  "description": "Abläufe, Regeln, Ansprechpersonen",
+  "version": 1,
+  "format": 1,
+  "parts": [
+    {
+      "id": "5114a4cb-1ebd-4623-844d-573e9b47b80d",
+      "kind": "teamspace",
+      "parentId": null,
+      "title": "Unternehmenshandbuch",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "book-open",
+          "color": "#4a7fe0",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Wie wir arbeiten: Abläufe, Regeln und Ansprechpersonen an einem Ort.",
+        "catalogs": {
+          "statuses": [],
+          "labels": [],
+          "taskTypes": [],
+          "fields": []
+        },
+        "folders": [],
+        "files": [],
+        "project": null
+      }
+    },
+    {
+      "id": "4468ff3d-b23c-4140-85c7-2ca893818742",
+      "kind": "page",
+      "parentId": null,
+      "title": "Willkommen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "smile",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Der Einstieg für alle, die neu sind oder etwas nachschlagen möchten."
+              }
+            ],
+            "attrs": {
+              "id": "ba23d0e78df8"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b5d98513526d"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Was findest du hier?"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "c3472626-91cc-4ea6-8a79-e79d2085e540"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": wie wiederkehrende Dinge bei uns erledigt werden"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b1858a94e79c"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "ba596dc871a7"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "35e2a37b-55e1-4307-8bf1-d97d19c952c4"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": worauf wir uns verlassen"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b84ba016347d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "becea56c5e35"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "7a79b8ff-56d6-418e-83be-4f1adac18a81"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ": wer bei welcher Frage hilft"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be39a0a1ccce"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b07abec489cf"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b78081a05375"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b712cf2a0495"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Wer sind wir?"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beispiel: Wir sind ein Betrieb mit zwölf Menschen und richten Büros ein, von der ersten Zeichnung bis zum letzten Stuhl. Unsere Kunden sind vor allem kleine Firmen aus der Umgebung."
+              }
+            ],
+            "attrs": {
+              "id": "be85b17113fe"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ersetzt den Absatz durch ein paar Sätze über euch."
+              }
+            ],
+            "attrs": {
+              "id": "bd472411150a"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bd43eab52142"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "So bleibt das Handbuch aktuell"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer einen Fehler findet, berichtigt ihn gleich selbst."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b109fba78da3"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4b332570f4f"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jede Seite hat eine verantwortliche Person. Sie schaut einmal im halben Jahr, ob noch alles stimmt."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b1d5527554d7"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bf1a4e7c7004"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Kurz ist besser als vollständig. Eine Seite, die niemand liest, hilft niemandem."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bb4a3197adca"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bddb2b5eccd9"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bee76d47e92c"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "c3472626-91cc-4ea6-8a79-e79d2085e540",
+      "kind": "page",
+      "parentId": null,
+      "title": "Abläufe",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "workflow",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sammelt, wie wiederkehrende Dinge erledigt werden, damit das Ergebnis nicht davon abhängt, wer gerade da ist."
+              }
+            ],
+            "attrs": {
+              "id": "b67e9f1cfb46"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Ablauf"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wann"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Verantwortlich"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b87b28535114"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "63faf59a-60cf-4244-8933-44272f142bc9"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bei jeder neuen Anfrage"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vertrieb"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bd5d5cf71bde"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "reference",
+                        "attrs": {
+                          "kind": "page",
+                          "target": "410bb58d-2434-45b0-8407-b1a8ac4dc8ec"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wenn Material oder Geräte fehlen"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Einkauf"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b88992c4bbdd"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b702027cad6c"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Legt für jeden weiteren Ablauf eine Unterseite an. Beginnt mit dem, wonach am häufigsten gefragt wird."
+              }
+            ],
+            "attrs": {
+              "id": "bbec349d4f08"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "63faf59a-60cf-4244-8933-44272f142bc9",
+      "kind": "page",
+      "parentId": "c3472626-91cc-4ea6-8a79-e79d2085e540",
+      "title": "Anfrage eines Kunden beantworten",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "mail",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sorgt dafür, dass jede Anfrage innerhalb eines Arbeitstags eine Antwort bekommt."
+              }
+            ],
+            "attrs": {
+              "id": "bed815779a82"
+            }
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eingang bestätigen, auch wenn die Antwort noch dauert."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf9478574706"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b11c9dcbda57"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Prüfen, ob wir helfen können und ob Angaben fehlen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b9e7e6481693"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b02773feaa52"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Fehlende Angaben in einer einzigen Nachricht erfragen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b216580b95e0"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b0e26231bc09"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Angebot oder Antwort schreiben und bei Preisen von einer zweiten Person lesen lassen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b1938c528a5e"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bd01705cba1c"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nach einer Woche ohne Reaktion einmal freundlich nachfragen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be4c2857f04b"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4155158a0c0"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b6ff3643951b"
+            }
+          },
+          {
+            "type": "details",
+            "content": [
+              {
+                "type": "detailsSummary",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Beispiel für die Bestätigung"
+                  }
+                ]
+              },
+              {
+                "type": "detailsContent",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Guten Tag,"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b62a29bcf3b1"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "vielen Dank für Ihre Anfrage. Wir schauen sie uns an und melden uns bis morgen Nachmittag mit einem Vorschlag."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b56f56aa0c5c"
+                    }
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Freundliche Grüße"
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bf4fba3827d7"
+                    }
+                  }
+                ]
+              }
+            ],
+            "attrs": {
+              "id": "b5f49cd3db46"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "410bb58d-2434-45b0-8407-b1a8ac4dc8ec",
+      "kind": "page",
+      "parentId": "c3472626-91cc-4ea6-8a79-e79d2085e540",
+      "title": "Etwas bestellen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "package",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Regelt, wer was bestellen darf und wo die Rechnung landet."
+              }
+            ],
+            "attrs": {
+              "id": "bce31b98636b"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Betrag"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer darf bestellen?"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b87f8f6e52b6"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bis 50 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alle, ohne Rückfrage"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b76127447822"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bis 500 Euro"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Alle, nach Absprache mit dem Einkauf"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "b40cb3728173"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Darüber"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nur mit Zustimmung der Geschäftsleitung"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bb1bf1662c46"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b4e9fbbac107"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Die Beträge sind Beispiele. Passt sie an eure Regelung an."
+              }
+            ],
+            "attrs": {
+              "id": "b2dc2394d3ef"
+            }
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nachsehen, ob es schon vorhanden ist."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b681da9304ee"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be16f82cbe01"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Bei einem der üblichen Lieferanten bestellen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bd263966ca8d"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bb1fd72c558f"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Lieferung prüfen und den Lieferschein abzeichnen."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "be1cddea0487"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "be7657e4a27f"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Rechnung am selben Tag an die Buchhaltung geben."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b863a1f7fea1"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bc64d724ec99"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bac9a8f095bf"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "35e2a37b-55e1-4307-8bf1-d97d19c952c4",
+      "kind": "page",
+      "parentId": null,
+      "title": "Regeln der Zusammenarbeit",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "handshake",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Beschreibt, worauf wir uns im Alltag verlassen, damit weniger abgesprochen werden muss."
+              }
+            ],
+            "attrs": {
+              "id": "b484bf07ae5c"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b97d937bbfeb"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Erreichbarkeit"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Zwischen 10 und 15 Uhr sind alle erreichbar, die an diesem Tag arbeiten."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4083846f604"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b4448887eca7"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Eine Nachricht im Chat ist keine Aufforderung, sofort zu antworten. Dringendes klären wir am Telefon."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "ba198bf747a7"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b75c15c276ff"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bbe1e4457753"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "bfa9ca7663f9"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Besprechungen"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jede Besprechung hat ein Ziel, das in der Einladung steht."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b64c0bb8bd98"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b14863f57cbd"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer einlädt, sorgt für ein kurzes Protokoll."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bdabcc6afd1f"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bb8bf44313cb"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bbc220d3404c"
+            }
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2,
+              "id": "b09b08db8b65"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Aufgaben"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jede Aufgabe hat genau eine verantwortliche Person."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "bec5df865567"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "bd120e2fdee6"
+                }
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer einen Termin nicht halten kann, sagt es, bevor er verstrichen ist."
+                      }
+                    ],
+                    "attrs": {
+                      "id": "b4b2369470bf"
+                    }
+                  }
+                ],
+                "attrs": {
+                  "id": "b77b6f229959"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "bef6d76699e7"
+            }
+          },
+          {
+            "type": "callout",
+            "attrs": {
+              "kind": "note",
+              "id": "b82c7709b4f4"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Diese Regeln sind ein Vorschlag. Besprecht sie im Team und streicht, was nicht zu euch passt."
+                  }
+                ],
+                "attrs": {
+                  "id": "bc8905b2bdb8"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "7a79b8ff-56d6-418e-83be-4f1adac18a81",
+      "kind": "page",
+      "parentId": null,
+      "title": "Ansprechpersonen",
+      "format": 6,
+      "details": {
+        "labels": [],
+        "fields": [],
+        "symbol": {
+          "icon": "contact",
+          "color": null,
+          "showsImage": false
+        }
+      },
+      "content": {
+        "formatVersion": 6,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Zeigt, wer bei welcher Frage weiterhilft."
+              }
+            ],
+            "attrs": {
+              "id": "bef70756f98b"
+            }
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Frage zu"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Wer hilft"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Vertretung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableHeader",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Erreichbar"
+                      }
+                    ]
+                  }
+                ],
+                "attrs": {
+                  "id": "bfa7e710386c"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Verträge, Urlaub, Krankheit"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Personal"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Geschäftsleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b541c712361b"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Rechnungen und Belege"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Buchhaltung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Büroleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "bb759565ba4f"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Computer, Telefon, Zugänge"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Technik"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Büroleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "ba1110658974"
+                }
+              },
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Büro, Schlüssel, Post"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Büroleitung"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Empfang"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableCell"
+                  }
+                ],
+                "attrs": {
+                  "id": "b8312b1876c3"
+                }
+              }
+            ],
+            "attrs": {
+              "id": "b29596cb9a5a"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Tragt Namen und Durchwahl ein. Mit einem @ könnt ihr eine Person aus dem Workspace direkt erwähnen."
+              }
+            ],
+            "attrs": {
+              "id": "b06bf4bca39a"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

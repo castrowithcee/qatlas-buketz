@@ -41,7 +41,7 @@ async function originals(page: Page, member: Member) {
   await filesScanned(member.workspace.id);
   const pages = `projects/${member.project.id}/pages`;
   const top = await post(page, pages, {
-    title: "Besprechung",
+    title: "Wochenrunde",
     content: `Anfang.\n\n::image[Punkt]{file="${file}"}`,
   });
   await post(page, pages, { title: "Anhang", parentId: top });
@@ -83,11 +83,11 @@ test("saves a page and a board as templates, begins with them and manages them",
   const pages = `${member.project.path}/dokumentation`;
 
   await page.goto(`${pages}/${top}`);
-  await choose(page, "Besprechung", "Als Vorlage speichern");
+  await choose(page, "Wochenrunde", "Als Vorlage speichern");
   await expect(
     windowOf(page).getByRole("checkbox", { name: "Mit Unterseiten" }),
   ).toBeChecked();
-  await save(page, "Besprechung");
+  await save(page, "Wochenrunde");
 
   const empty = await post(page, `projects/${member.project.id}/pages`, {
     title: "Leer",
@@ -96,8 +96,11 @@ test("saves a page and a board as templates, begins with them and manages them",
   const begin = page.getByRole("button", { name: "Mit Vorlage beginnen" });
   await hydrated(begin);
   await begin.click();
+  await expect(
+    windowOf(page).getByRole("button", { name: "Wochenrunde", exact: true }),
+  ).toContainText("Eigene");
   await windowOf(page)
-    .getByRole("button", { name: "Besprechung", exact: true })
+    .getByRole("button", { name: "Wochenrunde", exact: true })
     .click();
   const preview = windowOf(page).getByRole("region", { name: "Vorschau" });
   await expect(preview).toContainText("Anfang.");
