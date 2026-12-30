@@ -1,6 +1,6 @@
 -- Templates of whole bases. They have one part of their own kind, with the tables, their fields and views and what else
--- everybody shares in the base, and below it on demand the entries of each table in parts of some hundred. See
--- V202612300401 for the rest.
+-- everybody shares in the base, and below it the draft of each app and on demand the entries of each table in parts of
+-- some hundred. See V202612300401 for the rest.
 
 ALTER TABLE app.template
   DROP CONSTRAINT template_kind_check,
@@ -10,7 +10,7 @@ ALTER TABLE app.template
   ADD CONSTRAINT template_with_entries_check CHECK (NOT with_entries OR kind = 'base');
 ALTER TABLE app.template_part
   DROP CONSTRAINT template_part_kind_check,
-  ADD CONSTRAINT template_part_kind_check CHECK (kind IN ('page', 'board', 'task', 'project', 'teamspace', 'base', 'base_entries'));
+  ADD CONSTRAINT template_part_kind_check CHECK (kind IN ('page', 'board', 'task', 'project', 'teamspace', 'base', 'base_app', 'base_entries'));
 
 -- As before. One of a base can only come from there, so a token needs access to bases alone.
 CREATE OR REPLACE FUNCTION app.sees_template(ws uuid, of_kind text) RETURNS boolean
@@ -80,6 +80,11 @@ $$;
 -- all projects and teamspaces.
 CREATE POLICY template_with_entries ON app.template AS RESTRICTIVE
   USING (NOT with_entries OR app.token_covers_workspace(workspace_id, ARRAY['project', 'teamspace']));
+
+-- What a draft of an app holds back from others only those who manage its base know. A template tells it to everybody who
+-- sees that, but to a token only with the level that it takes in the base.
+CREATE POLICY template_part_apps ON app.template_part AS RESTRICTIVE FOR SELECT
+  USING (kind <> 'base_app' OR app.token_manages_templates(workspace_id, 'base'));
 
 -- As before, and for a base to come, also one in the personal area.
 ALTER POLICY file_upload_insert ON app.file_upload

@@ -30,8 +30,9 @@ export type GatherRefusal = {
     /** More than TEMPLATE_MAX_TASKS or TEMPLATE_MAX_BOARDS. */
     | "too_many_tasks"
     | "too_many_boards"
-    /** More than TEMPLATE_MAX_FIELDS. */
+    /** More than TEMPLATE_MAX_FIELDS or TEMPLATE_MAX_APPS. */
     | "too_many_fields"
+    | "too_many_apps"
     /** More than TEMPLATE_MAX_ENTRIES in one of the tables, or all of them longer than TEMPLATE_ENTRIES_MAX_BYTES. */
     | "too_many_entries"
     | "entries_too_large"

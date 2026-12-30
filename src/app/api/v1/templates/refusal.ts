@@ -17,6 +17,7 @@ import type {
 } from "@/lib/templates";
 import {
   TEMPLATE_ENTRIES_MAX_BYTES,
+  TEMPLATE_MAX_APPS,
   TEMPLATE_MAX_BOARDS,
   TEMPLATE_MAX_ENTRIES,
   TEMPLATE_MAX_FIELDS,
@@ -85,6 +86,12 @@ export function throwTemplateRefusal(
         `Nothing was saved. A template of a base has at most ${TEMPLATE_MAX_FIELDS} fields.`,
         undefined,
         "Delete tables or fields that are not to be in it first.",
+      );
+    case "too_many_apps":
+      throw errors.conflict(
+        `Nothing was saved. A template of a base has at most ${TEMPLATE_MAX_APPS} apps.`,
+        undefined,
+        "Delete apps that are not to be in it first.",
       );
     case "too_many_entries":
       throw errors.conflict(

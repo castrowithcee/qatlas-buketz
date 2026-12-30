@@ -130,6 +130,20 @@ describe("viewWithoutFixed", () => {
     ]);
   });
 
+  it("gives up a view that would leave out less", () => {
+    const but = (...values: unknown[]) =>
+      viewWithoutFixed(
+        options({
+          filter: {
+            conditions: [{ fieldId: id(1), comparison: "ne", values }],
+          },
+        }),
+        ...([FIELDS, INSIDE, TAKEN] as const),
+      );
+    expect(but("ich", id(50))).toBeNull();
+    expect(but("ich", null)).not.toBeNull();
+  });
+
   it("gives up a view that would show more, also because of a group", () => {
     expect(filtered(id(1), [id(50)])).toBeUndefined();
     expect(filtered(id(6), ["2031-07-19"])).toBeUndefined();

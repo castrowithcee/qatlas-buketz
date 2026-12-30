@@ -45,6 +45,7 @@ import {
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
   TEMPLATE_ENTRIES_MAX_BYTES,
   TEMPLATE_KINDS,
+  TEMPLATE_MAX_APPS,
   TEMPLATE_MAX_BOARDS,
   TEMPLATE_MAX_ENTRIES,
   TEMPLATE_MAX_FIELDS,
@@ -99,6 +100,7 @@ const MESSAGES = {
   too_many_tasks: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_TASKS.toLocaleString("de-DE")} Aufgaben. Speichere ohne Aufgaben.`,
   too_many_boards: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_BOARDS} Boards. Speichere ohne Boards.`,
   too_many_fields: `Eine Vorlage einer Base hat höchstens ${TEMPLATE_MAX_FIELDS.toLocaleString("de-DE")} Felder. Nichts wurde gespeichert.`,
+  too_many_apps: `Eine Vorlage einer Base hat höchstens ${TEMPLATE_MAX_APPS} Apps. Nichts wurde gespeichert.`,
   too_many_entries: `Eine Tabelle hat mehr als ${TEMPLATE_MAX_ENTRIES.toLocaleString("de-DE")} Einträge. Nichts wurde gespeichert. Speichere die Vorlage ohne Einträge.`,
   entries_too_large: `Die Einträge sind zusammen größer als ${TEMPLATE_ENTRIES_MAX_BYTES / 1024 / 1024} MB. Nichts wurde gespeichert. Speichere die Vorlage ohne Einträge.`,
 } as const;

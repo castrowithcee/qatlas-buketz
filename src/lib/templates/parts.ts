@@ -3,6 +3,11 @@ import {
   type BoardElement,
   type BoardLook,
 } from "@/lib/boards/format";
+import {
+  APP_FORMAT_VERSION,
+  readApp,
+  type AppDocument,
+} from "@/lib/apps/format";
 import type { Color, StatusCategory } from "@/lib/catalogs/rules";
 import type {
   BaseAutomationAction,
@@ -44,7 +49,7 @@ export const TEMPLATE_FORMAT_VERSION = 1;
 type Part_<Kind extends string> = {
   kind: Kind;
   id: string;
-  /** The page or the task above it, of entries their base. Always null for a board or a place. */
+  /** The page or the task above it, of entries and apps their base. Always null for a board or a place. */
   parentId: string | null;
   title: string;
   symbol: ExportedSymbol | null;
@@ -136,9 +141,9 @@ export type PlacePart = Part_<Exclude<PlaceTemplateKind, "base">> & {
 };
 
 /**
- * A field of a base. Tables, fields, options and views have ids of the template alone, by which everything in it names
- * them. An id that none of them has is one of the workspace, such as the table of another base. What only some types
- * have is missing for the others.
+ * A field of a base. Tables, fields, options, views and rules have ids of the template alone, by which everything in it
+ * names them. An id that none of them has is one of the workspace, such as the table of another base. What only some
+ * types have is missing for the others.
  */
 export type PartBaseField = Named & {
   description: string;
@@ -175,6 +180,7 @@ export type PartBaseTable = Named & {
   })[];
 };
 export type PartBaseRule = {
+  id: string;
   trigger: BaseAutomationTrigger;
   action: BaseAutomationAction;
 };
@@ -188,6 +194,12 @@ export type BaseContent = {
   rules: PartBaseRule[];
 };
 export type BasePart = Part_<"base"> & { base: BaseContent };
+
+/** The draft of an app over the base. Who sees what in it is not kept. Of symbol an app has icon and color alone. */
+export type AppPart = Part_<"base_app"> & {
+  description: string;
+  app: AppDocument;
+};
 
 /**
  * An entry of a base, without what is empty. Its links in the base stand at one of both ends alone, and those out of it
@@ -216,11 +228,17 @@ export const entriesOf = ({ entries }: EntriesPart) =>
   JSON.parse(entries) as PartEntry[];
 
 export type Part =
-  PagePart | BoardPart | TaskPart | PlacePart | BasePart | EntriesPart;
+  | PagePart
+  | BoardPart
+  | TaskPart
+  | PlacePart
+  | BasePart
+  | AppPart
+  | EntriesPart;
 
 /** The kind of the part that is above one of this kind. */
 export const parentKindOf = (kind: Part["kind"]): Part["kind"] =>
-  kind === "base_entries" ? "base" : kind;
+  kind === "base_entries" || kind === "base_app" ? "base" : kind;
 
 export type PartRow = {
   id: string;
@@ -239,6 +257,7 @@ export type PartRow = {
 type Symbol_ = Omit<ExportedSymbol, "image"> | null;
 type PageDetails = Pick<PagePart, "labels" | "fields"> & { symbol: Symbol_ };
 type BoardDetails = Pick<BoardPart, "look"> & { symbol: Symbol_ };
+type AppDetails = Pick<AppPart, "description"> & { symbol: Symbol_ };
 type EntriesDetails = Pick<EntriesPart, "table" | "count"> & { symbol: null };
 type TaskDetails = Omit<TaskPart, keyof Part_<"task"> | "description"> & {
   symbol: null;
@@ -275,6 +294,15 @@ export function toRow(part: Part): PartRow {
       content: JSON.stringify(description),
     };
   }
+  if (part.kind === "base_app") {
+    const { description, app } = part;
+    return {
+      ...row,
+      format: app.version,
+      details: { description, symbol } satisfies AppDetails,
+      content: JSON.stringify(app),
+    };
+  }
   if (part.kind === "base_entries") {
     const { table, count, entries } = part;
     return {
@@ -309,6 +337,7 @@ const NEWEST: Record<Part["kind"], number> = {
   project: TEMPLATE_FORMAT_VERSION,
   teamspace: TEMPLATE_FORMAT_VERSION,
   base: TEMPLATE_FORMAT_VERSION,
+  base_app: APP_FORMAT_VERSION,
   base_entries: TEMPLATE_FORMAT_VERSION,
 };
 /** Under which name a part has its content. */
@@ -319,6 +348,7 @@ const CONTENT: Record<Part["kind"], string> = {
   project: "place",
   teamspace: "place",
   base: "base",
+  base_app: "app",
   base_entries: "entries",
 };
 
@@ -333,20 +363,25 @@ export function readParts(format: number, rows: PartRow[]): Part[] | null {
       | PageDetails
       | BoardDetails
       | TaskDetails
+      | AppDetails
       | EntriesDetails
       | { symbol: Symbol_ };
     const image =
       row.symbolImage && row.symbolImageType
         ? { content: row.symbolImage, contentType: row.symbolImageType }
         : null;
+    let content: unknown =
+      kind === "base_entries" ? row.content : JSON.parse(row.content);
+    if (kind === "base_app") {
+      const read = readApp(content);
+      if (!read.ok) return null;
+      content = read.app;
+    }
     parts.push({
       ...{ id, kind, parentId, title },
       symbol: shown && { ...shown, image },
       ...details,
-      [CONTENT[kind]]:
-        kind === "base_entries"
-          ? row.content
-          : (JSON.parse(row.content) as unknown),
+      [CONTENT[kind]]: content,
     } as Part);
   }
   return parts;

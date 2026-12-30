@@ -20,6 +20,7 @@ export const TEMPLATE_MAX_TASKS = 2_000;
 export const TEMPLATE_MAX_BOARDS = 200;
 /** Of a base, in all of its tables. */
 export const TEMPLATE_MAX_FIELDS = 1_000;
+export const TEMPLATE_MAX_APPS = 100;
 /** Of a table of a base. */
 export const TEMPLATE_MAX_ENTRIES = 5_000;
 /** Of all entries of a base together, without their files. Nothing of a request or the worker holds more at once. */
@@ -41,7 +42,7 @@ export type TemplateUseFailure = (typeof TEMPLATE_USE_FAILURES)[number];
 /**
  * What did not come along, by its name. A rule has none, so that is its trigger and its action. field_as_text: a field of
  * a base that came as an empty text, because the account may not have what it links to or reads. That and a view of a
- * base are told with their table.
+ * base are told with their table, a page of an app with that one, and a block with both and its type.
  */
 export const OMITTED_KINDS = [
   "status",
@@ -53,6 +54,9 @@ export const OMITTED_KINDS = [
   "rule",
   "instructions",
   "field_as_text",
+  "app",
+  "app_page",
+  "app_block",
 ] as const;
 export type Omitted = { kind: (typeof OMITTED_KINDS)[number]; name: string };
 

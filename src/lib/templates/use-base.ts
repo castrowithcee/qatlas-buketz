@@ -31,6 +31,7 @@ import {
   withReaders,
 } from "./base-structure";
 import type {
+  AppPart,
   BasePart,
   EntriesPart,
   PartBaseField,
@@ -39,7 +40,8 @@ import type {
 } from "./parts";
 import type { Omitted } from "./rules";
 import { UUID } from "./shared";
-import type { UsedCopies } from "./use";
+import { releaseUsed, type UsedCopies } from "./use";
+import { addApps } from "./use-apps";
 import { addEntries } from "./use-entries";
 import type { CreatedPlace, PlaceUseRefusal } from "./use-place";
 import { ruleName } from "./views-and-rules";
@@ -47,7 +49,7 @@ import { ruleName } from "./views-and-rules";
 /**
  * Making a new base of a template, inside the transaction of createPlace. Every table, field and rule is made with the
  * operations that people use, so a template cannot hold anything that these refuse. What depends on another base stays
- * only while the actor may change that one. For its entries see use-entries.ts.
+ * only while the actor may change that one. For its entries see use-entries.ts, for its apps use-apps.ts.
  */
 
 type Placed = { table: PartBaseTable; field: PartBaseField };
@@ -83,6 +85,7 @@ export async function createBaseOf(
     name,
     personal,
     base: { id: baseId, symbol, base: content },
+    apps,
     entries,
     copies,
   }: {
@@ -91,6 +94,7 @@ export async function createBaseOf(
     personal: boolean;
     /** Has the id of the new one. */
     base: BasePart;
+    apps: AppPart[];
     entries: EntriesPart[];
     copies: UsedCopies;
   },
@@ -125,15 +129,18 @@ export async function createBaseOf(
   await addLinks(at);
   await addCalculated(at);
   const count = await addEntries(at, entries, copies);
+  // Else they came with the entries.
+  if (entries.length === 0) await releaseUsed(client, copies, baseId);
   await finishFields(at);
   await addViews(at);
   await arrange(at, content.diagram);
   for (const rule of content.rules) {
     const isLost = namesAny(rule, at.gone);
-    if (isLost || !(await addRule(at, withIds(rule, at.ids)))) {
-      at.omitted.push({ kind: "rule", name: ruleName(rule) });
-    }
+    const id = isLost ? null : await addRule(at, withIds(rule, at.ids));
+    if (id) at.ids.set(rule.id, id);
+    else at.omitted.push({ kind: "rule", name: ruleName(rule) });
   }
+  await addApps(at, apps);
   return {
     status: "created",
     ...{ kind: "base", id: baseId, omitted: at.omitted },
@@ -372,7 +379,9 @@ async function addViews(at: NewBase): Promise<void> {
       }
       const { name, presentation } = view;
       const shown = { name, presentation, options };
-      await insertSharedBaseView(client, actor, { baseId, tableId }, shown);
+      const into = { baseId, tableId };
+      const id = await insertSharedBaseView(client, actor, into, shown);
+      ids.set(view.id, id);
     }
   }
 }
@@ -399,15 +408,16 @@ async function arrange(
   }
 }
 
-/** Switched off, like those of a project. False when the actor cannot have it. */
+/** Switched off, like those of a project. Tells its id, null when the actor cannot have it. */
 async function addRule(
   { actor, baseId }: NewBase,
-  rule: PartBaseRule,
-): Promise<boolean> {
-  const made = await createBaseAutomation(actor, baseId, rule);
-  if (made.status !== "created") return false;
+  { trigger, action }: PartBaseRule,
+): Promise<string | null> {
+  const input = { trigger, action };
+  const made = await createBaseAutomation(actor, baseId, input);
+  if (made.status !== "created") return null;
   const { id, version } = made.automation;
   const off = { active: false, version };
   must(await changeBaseAutomation(actor, baseId, id, off), "changed");
-  return true;
+  return id;
 }

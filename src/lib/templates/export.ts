@@ -1,3 +1,4 @@
+import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
 import { appStateOf, viewOf, writeExcalidraw } from "@/lib/boards/format";
 import { withActingAccount } from "@/lib/db";
@@ -13,6 +14,7 @@ import type { ExportedSymbol } from "@/lib/symbols/export";
 import type { ActorAccount } from "@/lib/tasks/sql";
 import {
   entriesOf,
+  type AppPart,
   type BaseContent,
   type PartEntry,
   type PlaceContent,
@@ -50,6 +52,10 @@ export type ExportedTemplate = {
   place: (PlaceContent & Shown) | null;
   /** Of a base its structure, null of any other. For its entries see listTemplateEntriesForExport. */
   base: (BaseContent & Shown) | null;
+  /** The apps of a base. None for a token that could not read their drafts either. */
+  apps: (Pick<AppPart, "id" | "title" | "symbol" | "description"> & {
+    document: AppDocument;
+  })[];
   /** In the order of the project, whatever is below another one. */
   tasks: Omit<TaskPart, "kind" | "symbol">[];
   files: {
@@ -100,7 +106,7 @@ export async function listTemplatesForExport(
   const { template, stored, placeId, files } = found;
   const own: Target[] = [
     ...(stored.parts ?? []).flatMap(({ kind, id }) =>
-      kind === "base_entries" ? [] : [{ kind, id }],
+      kind === "base_entries" || kind === "base_app" ? [] : [{ kind, id }],
     ),
     ...files.map(({ id }) => ({ kind: "file" as const, id })),
   ];
@@ -108,6 +114,7 @@ export async function listTemplatesForExport(
   const tasks: ExportedTemplate["tasks"] = [];
   let place: ExportedTemplate["place"] = null;
   let base: ExportedTemplate["base"] = null;
+  const apps: ExportedTemplate["apps"] = [];
   for (const part of stored.parts ?? []) {
     if (part.kind === "base_entries") continue;
     const { id, parentId, title, symbol } = part;
@@ -122,6 +129,11 @@ export async function listTemplatesForExport(
     }
     if (part.kind === "base") {
       base = { title, symbol, ...part.base };
+      continue;
+    }
+    if (part.kind === "base_app") {
+      const { description, app } = part;
+      apps.push({ id, title, symbol, description, document: app });
       continue;
     }
     if (part.kind !== "page" && part.kind !== "board") {
@@ -160,7 +172,7 @@ export async function listTemplatesForExport(
       {
         ...{ id, kind, name, description, createdAt, savedAt },
         ...{ createdBy, createdByAgent, parts, files },
-        ...{ leavesOut, withEntries, place, base, tasks },
+        ...{ leavesOut, withEntries, place, base, apps, tasks },
         partsUnreadable: stored.parts === null,
       },
     ],

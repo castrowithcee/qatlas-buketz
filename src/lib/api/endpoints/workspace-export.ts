@@ -558,10 +558,21 @@ const exportedTemplateBaseSchema = z.object({
     }),
   rules: z.array(
     z.object({
+      id: z.uuid().meta({ description: "Buttons of the apps name it." }),
       trigger: z.record(z.string(), z.unknown()),
       action: z.record(z.string(), z.unknown()),
     }),
   ),
+});
+const exportedTemplateAppSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  symbol: symbolField,
+  description: z.string(),
+  document: z.record(z.string(), z.unknown()).meta({
+    description:
+      "Its pages and blocks in the format of the apps, with the ids of base and entries.",
+  }),
 });
 const exportedTemplateTaskSchema = z.object({
   id: z.uuid(),
@@ -617,7 +628,7 @@ const exportedTemplateSchema = templateSchema
   .extend({
     partsUnreadable: z.boolean().meta({
       description:
-        "true when a newer version of the app saved it, and then parts and tasks are empty and place and base are null.",
+        "true when a newer version of the app saved it, and then parts, apps and tasks are empty and place and base are null.",
     }),
     place: exportedTemplatePlaceSchema.nullable().meta({
       description:
@@ -625,6 +636,10 @@ const exportedTemplateSchema = templateSchema
     }),
     base: exportedTemplateBaseSchema.nullable().meta({
       description: "The structure of a base. null for every other template.",
+    }),
+    apps: z.array(exportedTemplateAppSchema).meta({
+      description:
+        "The apps of a base in their order. Empty for every other template and for a token without the level manage for bases.",
     }),
     entries: z.array(exportedTemplateEntrySchema).meta({
       description:

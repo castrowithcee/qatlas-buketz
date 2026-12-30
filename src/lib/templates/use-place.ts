@@ -27,7 +27,13 @@ import {
   valueWithIds,
 } from "./match";
 import { keyOf } from "./outside";
-import type { BasePart, EntriesPart, PlacePart, TaskPart } from "./parts";
+import type {
+  AppPart,
+  BasePart,
+  EntriesPart,
+  PlacePart,
+  TaskPart,
+} from "./parts";
 import { selectStored } from "./read";
 import type { Omitted, PlaceTemplateKind } from "./rules";
 import { idsIn, isMember, selectAnyPlace, UUID } from "./shared";
@@ -83,6 +89,7 @@ type PreparedBase = Prepared &
     kind: "base";
     /** Has the id of the new one. */
     base: BasePart;
+    apps: AppPart[];
     entries: EntriesPart[];
   };
 export type PreparedPlace = PreparedContent | PreparedBase;
@@ -207,6 +214,7 @@ export async function preparePlace(
       ...{ status: "prepared", kind, workspaceId, name, personal, copies },
       template: { id: templateId, version },
       base: all.get("base")![0] as BasePart,
+      apps: (all.get("base_app") ?? []) as AppPart[],
       entries: (all.get("base_entries") ?? []) as EntriesPart[],
     };
   }

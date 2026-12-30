@@ -56,8 +56,8 @@ const COLUMNS = `id, workspace_id AS "workspaceId", template_id AS "templateId",
 
 /**
  * What a request makes itself: each of these shares takes about a second. A task is a row of a few statements for
- * all, a page or board is converted and stored with some twenty statements of its own, as is a field or view of a base,
- * a file is copied, and an entry is written, linked and calculated.
+ * all, a page or board is converted and stored with some twenty statements of its own, as is a field, view or app of a
+ * base, a file is copied, and an entry is written, linked and calculated.
  */
 const SHARE = {
   ...{ tasks: 200, contents: 20, fields: 20, entries: 500, files: 20 },
@@ -72,7 +72,7 @@ async function isLarge(
   const { rows } = await withTemplateFiles(client, () =>
     client.query<Record<keyof typeof SHARE, number>>(
       `SELECT (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind = 'task') AS tasks,
-              (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind IN ('page', 'board')) AS contents,
+              (SELECT count(*)::integer FROM template_part WHERE template_id = $1 AND kind IN ('page', 'board', 'base_app')) AS contents,
               (SELECT COALESCE(sum(json_array_length(t -> 'fields') + json_array_length(t -> 'views')), 0)::integer
                  FROM template_part p CROSS JOIN LATERAL json_array_elements(p.content -> 'tables') t
                 WHERE p.template_id = $1 AND p.kind = 'base' AND p.format <= $2) AS fields,

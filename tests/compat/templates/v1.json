@@ -650,6 +650,7 @@
         ],
         "rules": [
           {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000270",
             "trigger": {
               "type": "entry.button_pressed",
               "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
@@ -662,6 +663,7 @@
             }
           },
           {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000271",
             "trigger": {
               "type": "entry.choice_changed",
               "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
@@ -674,6 +676,157 @@
             }
           }
         ]
+      },
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000245",
+      "kind": "base_app",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000200",
+      "title": "Büro",
+      "format": 1,
+      "details": {
+        "description": "Für den Innendienst",
+        "symbol": {
+          "icon": "store",
+          "color": "#1a7f64",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "version": 1,
+        "pages": [
+          {
+            "id": "seite0000001",
+            "name": "Heute",
+            "symbol": "layout-dashboard",
+            "kind": "free",
+            "blocks": [
+              {
+                "id": "block0000001",
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 6,
+                "type": "view",
+                "viewId": "2f0c9a52-6f0e-4f0a-8f5b-000000000240",
+                "editable": ["2f0c9a52-6f0e-4f0a-8f5b-000000000223"],
+                "filter": {
+                  "match": "all",
+                  "conditions": [
+                    {
+                      "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+                      "comparison": "ne",
+                      "values": ["2f0c9a52-6f0e-4f0a-8f5b-000000000231"]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "block0000002",
+                "x": 8,
+                "y": 0,
+                "w": 4,
+                "h": 6,
+                "type": "form",
+                "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+                "title": "Auftrag erfassen",
+                "fields": [
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000221",
+                    "required": true
+                  },
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000222",
+                    "label": "Für wen"
+                  }
+                ],
+                "presets": [
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000225",
+                    "computed": "today"
+                  },
+                  {
+                    "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000224",
+                    "value": "2f0c9a52-6f0e-4f0a-8f5b-000000000230"
+                  }
+                ],
+                "thanks": "Danke"
+              },
+              {
+                "id": "block0000003",
+                "x": 0,
+                "y": 6,
+                "w": 3,
+                "h": 1,
+                "type": "button",
+                "ruleId": "2f0c9a52-6f0e-4f0a-8f5b-000000000270",
+                "entryId": "2f0c9a52-6f0e-4f0a-8f5b-000000000251",
+                "label": "Adler anrufen",
+                "color": "green"
+              },
+              {
+                "id": "block0000004",
+                "x": 0,
+                "y": 8,
+                "w": 12,
+                "h": 1,
+                "type": "text",
+                "text": "Intern",
+                "visibleTo": []
+              }
+            ]
+          },
+          {
+            "id": "seite0000002",
+            "name": "Kunden",
+            "kind": "list",
+            "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000210",
+            "subtitleFieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000213",
+            "blocks": [
+              {
+                "id": "block0000005",
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 2,
+                "type": "field",
+                "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000211",
+                "large": true,
+                "editable": true
+              },
+              {
+                "id": "block0000006",
+                "x": 0,
+                "y": 2,
+                "w": 12,
+                "h": 4,
+                "type": "linked",
+                "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000212",
+                "background": true
+              }
+            ]
+          },
+          {
+            "id": "seite0000003",
+            "name": "Meine",
+            "kind": "list",
+            "tableId": "2f0c9a52-6f0e-4f0a-8f5b-000000000220",
+            "own": ["2f0c9a52-6f0e-4f0a-8f5b-000000000226"],
+            "visibleTo": [],
+            "blocks": []
+          }
+        ],
+        "signIn": {
+          "layout": "left",
+          "background": {
+            "kind": "file",
+            "fileId": "2f0c9a52-6f0e-4f0a-8f5b-000000000120"
+          },
+          "showsSymbol": true,
+          "heading": "Willkommen"
+        }
       },
       "symbolImage": null,
       "symbolImageType": null

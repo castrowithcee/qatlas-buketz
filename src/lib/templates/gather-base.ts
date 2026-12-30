@@ -27,9 +27,11 @@ import {
   withIds,
   withReaders,
 } from "./base-structure";
+import { gatherApps } from "./gather-apps";
 import { LEFT_OUT, type GatherRefusal } from "./gather";
 import { gatherEntries } from "./gather-entries";
 import type {
+  AppPart,
   BasePart,
   EntriesPart,
   PartBaseField,
@@ -41,10 +43,10 @@ import { UUID } from "./shared";
 import { ruleName } from "./views-and-rules";
 
 /**
- * Reads the structure of a whole base as the actor sees it now, whose tables, fields, options and views get ids of the
- * template, and on demand its entries, see gather-entries.ts. People, rights, protection, history, webhooks, public
- * shares, personal views and what is in the trash stay out. A field that depends on something that the actor does not
- * see, or that is deleted, comes as a text.
+ * Reads the structure of a whole base as the actor sees it now, whose tables, fields, options, views and rules get ids
+ * of the template, its apps, see gather-apps.ts, and on demand its entries, see gather-entries.ts. People, rights,
+ * protection, history, webhooks, public shares, personal views and what is in the trash stay out. A field that depends
+ * on something that the actor does not see, or that is deleted, comes as a text.
  */
 
 type Options = NonNullable<PartBaseField["options"]>;
@@ -165,7 +167,7 @@ export async function gatherBase(
 ): Promise<
   | {
       status: "ok";
-      parts: (BasePart | EntriesPart)[];
+      parts: (BasePart | AppPart | EntriesPart)[];
       omitted: Omitted[];
     }
   | GatherRefusal
@@ -261,14 +263,20 @@ export async function gatherBase(
     const automations = await listBaseAutomations(actor, baseId);
     const rules = (
       automations.status === "ok" ? automations.items : []
-    ).flatMap(({ trigger, action }) => {
-      const rule = { trigger, action } as PartBaseRule;
+    ).flatMap(({ id, trigger, action }) => {
+      const rule = { id, trigger, action } as PartBaseRule;
       if (!isFixedBaseRule(rule, compared) && !namesAny(rule, gone)) {
+        ids.set(id, randomUUID());
         return [rule];
       }
       omitted.push({ kind: "rule", name: ruleName(rule) });
       return [];
     });
+    const apps = await gatherApps(client, baseId, {
+      ...{ ids, gone, fields: compared, inside },
+    });
+    if (apps.status !== "ok") return apps;
+    omitted.push(...apps.omitted);
     const diagram = await getBaseDiagram(actor, baseId);
     const linked = new Set(
       tables.flatMap(({ fields }) =>
@@ -293,7 +301,11 @@ export async function gatherBase(
     };
     return {
       status: "ok" as const,
-      parts: [part, ...entries.parts],
+      parts: [
+        part,
+        ...apps.parts.map((it) => ({ ...it, app: withIds(it.app, ids) })),
+        ...entries.parts,
+      ],
       omitted,
     };
   });

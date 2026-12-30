@@ -106,9 +106,14 @@ export function viewWithoutFixed(
         : kept(part),
     ),
   };
-  return filterConditions(filter).some(({ values }) => values.length === 0)
-    ? null
-    : { ...options, filter };
+  const before = filterConditions(options.filter);
+  // One value less to leave out shows more as well.
+  const showsMore = filterConditions(filter).some(
+    ({ comparison, values }, i) =>
+      values.length === 0 ||
+      (comparison === "ne" && values.length < before[i]!.values.length),
+  );
+  return showsMore ? null : { ...options, filter };
 }
 
 /** What decides which entries a view shows and how they stand. */

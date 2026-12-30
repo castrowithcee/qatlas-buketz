@@ -36,6 +36,8 @@ export type Template = {
   tasks: number;
   /** How many a base has. */
   tables: number;
+  /** How many apps a base has. None for a token that could not read their drafts either. */
+  apps: number;
   /** How many of its entries came along. */
   entries: number;
   /** How many files of its own it has. */
@@ -63,6 +65,7 @@ const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.descri
   (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind = 'task') AS tasks,
   COALESCE((SELECT CASE WHEN p.format <= ${TEMPLATE_FORMAT_VERSION} THEN json_array_length(p.content -> 'tables') END
               FROM template_part p WHERE p.template_id = t.id AND p.kind = 'base'), 0) AS tables,
+  (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind = 'base_app') AS apps,
   (SELECT COALESCE(sum((p.details ->> 'count')::integer), 0)::integer
      FROM template_part p WHERE p.template_id = t.id AND p.kind = 'base_entries') AS entries,
   (SELECT count(*)::integer FROM file f WHERE f.template_id = t.id) AS files,
@@ -166,6 +169,9 @@ export type TemplateTable = {
   fields: Pick<PartBaseField, "id" | "name" | "type">[];
 };
 
+/** An app over the base in a template, as far as a preview shows it. */
+export type TemplateApp = { id: string; name: string; description: string };
+
 /** None for a template that a newer version of the app has saved. */
 async function selectTables(
   client: PoolClient,
@@ -183,14 +189,19 @@ async function selectTables(
 }
 
 /**
- * The template with the outline of its pages and boards, and of a base its tables. Its tasks can be thousands, see
- * listTemplateTasks.
+ * The template with the outline of its pages and boards, and of a base its tables and apps. Its tasks can be thousands,
+ * see listTemplateTasks.
  */
 export function getTemplate(
   actor: Actor,
   templateId: string,
 ): Promise<
-  (Template & { outline: PartOutline[]; structure: TemplateTable[] }) | null
+  | (Template & {
+      outline: PartOutline[];
+      structure: TemplateTable[];
+      appOutline: TemplateApp[];
+    })
+  | null
 > {
   if (!UUID.test(templateId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
@@ -203,7 +214,12 @@ export function getTemplate(
     );
     const structure =
       template.kind === "base" ? await selectTables(client, templateId) : [];
-    return { ...template, outline: rows, structure };
+    const apps = await client.query<TemplateApp>(
+      `SELECT id, title AS name, details ->> 'description' AS description FROM template_part
+        WHERE template_id = $1 AND kind = 'base_app' ORDER BY position`,
+      [templateId],
+    );
+    return { ...template, outline: rows, structure, appOutline: apps.rows };
   });
 }
 
@@ -324,11 +340,11 @@ async function openPart(actor: Actor, templateId: string, partId: string) {
     const placeId = await selectAnyPlace(client, workspaceId);
     // Those that a reference in a page can name.
     const named = await client.query<{
-      kind: Exclude<Part["kind"], "base_entries">;
+      kind: Exclude<Part["kind"], "base_app" | "base_entries">;
       id: string;
       title: string;
     }>(
-      "SELECT kind, id, title FROM template_part WHERE template_id = $1 AND kind <> 'base_entries'",
+      "SELECT kind, id, title FROM template_part WHERE template_id = $1 AND kind NOT IN ('base_app', 'base_entries')",
       [templateId],
     );
     const own = await withTemplateFiles(client, async () => {

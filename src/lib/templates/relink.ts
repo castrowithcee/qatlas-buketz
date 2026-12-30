@@ -1,3 +1,4 @@
+import type { AppDocument } from "@/lib/apps/format";
 import { boardPath, filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import type { AutomationAction } from "@/lib/automations/rules";
 import { fileOf, withFile } from "@/lib/boards/format";
@@ -40,6 +41,10 @@ export function targetsOf(part: Part): Target[] {
     }
     case "base":
       return [];
+    case "base_app": {
+      const picture = pictureOf(part.app);
+      return picture ? filesOf([picture]) : [];
+    }
     default: {
       const { description, files, project } = part.place;
       return [
@@ -50,6 +55,9 @@ export function targetsOf(part: Part): Target[] {
     }
   }
 }
+/** The file behind the sign-in of an app. It is all that an app shows beside its base. */
+const pictureOf = ({ signIn }: AppDocument): string | null =>
+  signIn?.background.kind === "file" ? signIn.background.fileId : null;
 const filesOf = (ids: string[]): Target[] =>
   [...new Set(ids)].map((id) => ({ kind: "file", id }));
 
@@ -91,6 +99,17 @@ export function relinkPart<P extends Part>(part: P, relinking: Relinking): P {
     // What is in it has its ids since it was gathered.
     case "base":
       return part;
+    case "base_app": {
+      const { app } = part;
+      const picture = pictureOf(app);
+      if (picture === null) return part;
+      const fileId = copyOf(picture);
+      const background = fileId
+        ? { kind: "file" as const, fileId }
+        : { kind: "color" as const };
+      const signIn = { ...app.signIn!, background };
+      return { ...part, app: { ...app, signIn } };
+    }
     case "base_entries": {
       const entries = entriesOf(part).map((entry) => {
         const { files, attached, description, ...rest } = entry;

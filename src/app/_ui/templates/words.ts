@@ -3,6 +3,7 @@ import {
   TRIGGER_LABELS,
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/regeln/labels";
 import { TRIGGER_LABELS as BASE_TRIGGER_LABELS } from "@/app/(app)/workspaces/[id]/bases/[baseId]/regeln/labels";
+import type { AppBlock } from "@/lib/apps/format";
 import type { HiddenParts } from "@/lib/templates";
 import type {
   Omitted,
@@ -93,7 +94,25 @@ const OMITTED_WORDS: Record<Omitted["kind"], string> = {
   rule: "Regel",
   instructions: "Anweisungen",
   field_as_text: "Feld",
+  app: "App",
+  app_page: "Seite einer App",
+  app_block: "Baustein einer App",
 };
+
+const BLOCK_WORDS: Record<AppBlock["type"], string> = {
+  text: "Text",
+  field: "Feld",
+  linked: "Verknüpfte Einträge",
+  view: "Ansicht",
+  form: "Formular",
+  button: "Knopf",
+};
+/** The server ends it with the type of the block. */
+const blockWords = (name: string) =>
+  name.replace(
+    /[a-z]+$/,
+    (type) => BLOCK_WORDS[type as AppBlock["type"]] ?? type,
+  );
 
 /** A rule has no name, so the server names its trigger and its action. */
 function ruleWords(name: string) {
@@ -105,13 +124,19 @@ function ruleWords(name: string) {
   return `${known[trigger] ?? trigger}, ${known[action] ?? action}`;
 }
 
+/** Where the name of what is missing is more than a name. */
+const WORDS_OF: Partial<Record<Omitted["kind"], (name: string) => string>> = {
+  rule: ruleWords,
+  app_block: blockWords,
+};
+
 /** Empty when nothing was left out. */
 export function omittedText(omitted: Omitted[]): string {
   const told = (some: Omitted[]) =>
     some
       .map(
         ({ kind, name }) =>
-          `${OMITTED_WORDS[kind]} „${kind === "rule" ? ruleWords(name) : name}“`,
+          `${OMITTED_WORDS[kind]} „${WORDS_OF[kind]?.(name) ?? name}“`,
       )
       .join(", ");
   const [asText, gone] = [true, false].map((isText) =>

@@ -525,7 +525,7 @@ async function* files(context: ExportContext) {
 
 /** One at a time, because each can have some megabytes. */
 async function* templates({ actor, workspaceId, onFile }: ExportContext) {
-  for await (const { parts, place, base, ...template } of allPages(
+  for await (const { parts, place, base, apps, ...template } of allPages(
     (after: string | null) => listTemplatesForExport(actor, workspaceId, after),
   )) {
     for (const { id, version } of template.files) onFile?.({ id, version });
@@ -533,6 +533,7 @@ async function* templates({ actor, workspaceId, onFile }: ExportContext) {
       ...template,
       place: place && { ...place, symbol: symbolJson(place.symbol) },
       base: base && { ...base, symbol: symbolJson(base.symbol) },
+      apps: apps.map((app) => ({ ...app, symbol: symbolJson(app.symbol) })),
       entries: base
         ? new StreamedList(
             allPages((after: number | null) =>

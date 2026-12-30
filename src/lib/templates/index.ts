@@ -11,6 +11,7 @@ export {
   type PartOutline,
   type PartRefusal,
   type Template,
+  type TemplateApp,
   type TemplateTable,
   type TemplateCursor,
   type TemplateTask,

@@ -4,6 +4,7 @@ import type { BoardElement } from "@/lib/boards/format";
 import type { Page } from "@/lib/pages/format/types";
 import {
   entriesOf,
+  type AppPart,
   type BoardPart,
   type EntriesPart,
   type PagePart,
@@ -268,5 +269,33 @@ describe("entries of a base", () => {
     const plain = part({ id: id(41) }, { id: id(42), values: { a: 1 } });
     expect(targetsOf(plain)).toEqual([]);
     expect(relinkPart(plain, relinking(TARGET))).toEqual(plain);
+  });
+});
+
+describe("an app of a base", () => {
+  const part = (background: object): AppPart =>
+    ({
+      ...{ kind: "base_app", id: FIRST, parentId: SECOND, title: "Büro" },
+      ...{ symbol: null, description: "" },
+      app: {
+        ...{ version: 1, pages: [] },
+        signIn: { layout: "left", background, showsSymbol: true },
+      },
+    }) as AppPart;
+  const color = part({ kind: "color" });
+
+  it("has a copy of the picture behind its sign-in, or its color without one", () => {
+    const picture = part({ kind: "file", fileId: FILE });
+    expect(targetsOf(picture)).toEqual([{ kind: "file", id: FILE }]);
+    expect(relinkPart(picture, relinking(TARGET))).toEqual(
+      part({ kind: "file", fileId: COPY }),
+    );
+    for (const fileId of [HIDDEN, OUTER]) {
+      expect(
+        relinkPart(part({ kind: "file", fileId }), relinking(TARGET)),
+      ).toEqual(color);
+    }
+    expect(targetsOf(color)).toEqual([]);
+    expect(relinkPart(color, relinking(TARGET))).toEqual(color);
   });
 });
