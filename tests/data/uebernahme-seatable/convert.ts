@@ -1,7 +1,7 @@
 import type { Color } from "@/lib/catalogs/rules";
 
-// The reference for docs/import-seatable.md: it follows the guide and builds the file from the
-// answers of SeaTable.
+// The reference for docs/import-seatable.md and docs/import-seatable-column-types.md: it follows the
+// guide and builds the file from the answers of SeaTable.
 
 type Json = Record<string, unknown>;
 export type Column = {

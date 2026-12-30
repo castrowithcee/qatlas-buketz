@@ -215,6 +215,8 @@ export async function fetchResource(
     compressed?: boolean;
     /** Only https, also after every redirect. */
     secure?: boolean;
+    /** Refuses every redirect that leaves the scheme, host and port of the address. */
+    sameOrigin?: boolean;
   },
   network: Network,
 ): Promise<Resource> {
@@ -250,7 +252,11 @@ export async function fetchResource(
         if (redirects >= network.maxRedirects) {
           throw new FetchError("too-many-redirects", target.host);
         }
-        target = targetOf(location, target.url);
+        const next = targetOf(location, target.url);
+        if (options.sameOrigin && next.url.origin !== target.url.origin) {
+          throw new FetchError("blocked-address", next.host);
+        }
+        target = next;
         continue;
       }
       if (status !== 200) throw new FetchError("http-error", target.host);
