@@ -147,9 +147,11 @@ const messages = async (
   (await find(who, text, filter)).items
     .filter(({ kind }) => kind === "message")
     .map(({ id }) => id);
-/** A word that is nowhere else. */
+/** A word that is nowhere else, nor like another one: the search corrects words of other things. */
 const newWord = () =>
-  `wort${randomBytes(6).toString("hex").replace(/\d/g, "x")}`;
+  `wort${randomBytes(6)
+    .toString("hex")
+    .replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)]!)}`;
 const NONE = { count: 0, more: false };
 
 beforeAll(() => {
