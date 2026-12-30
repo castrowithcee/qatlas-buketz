@@ -53,6 +53,8 @@ export type NavWorkspace = {
   canRename?: boolean;
   /** Whether the account may look into the personal areas of others. */
   canInspect?: boolean;
+  /** Whether the account sees the templates of the workspace, which a guest does not. */
+  seesTemplates?: boolean;
   /** Whether the account may create a project. */
   canCreate: boolean;
   canCreateTeamspace: boolean;

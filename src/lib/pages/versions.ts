@@ -252,13 +252,9 @@ export async function readPageVersion(
   });
   if (found.status !== "ok") return found;
   const { placeId, source } = found;
-  const converted = await convertContent(
-    actor,
-    placeId,
-    source,
-    format,
+  const converted = await convertContent(actor, placeId, source, format, {
     embedded,
-  );
+  });
   return { status: "ok", ...converted };
 }
 

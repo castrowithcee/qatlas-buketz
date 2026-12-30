@@ -47,25 +47,26 @@ export function claimNewPage(pageId: string): string | null {
 }
 
 /**
- * Creates a page without asking anything and opens it. Returns why that did not happen, and null
- * if it did or another one is on its way.
+ * Makes a new page by `make` and opens it with the title ready. Returns why that did not happen,
+ * and null if it did or another one is on its way.
  */
-export async function createNewPage(
+export async function openNewPage(
   router: ReturnType<typeof useRouter>,
-  workspaceId: string,
-  place: PagePlace,
-  parentId: string | null,
+  placeId: string,
+  make: () => Promise<
+    | { status: "created"; pageId: string; href: string }
+    | { status: "refused"; message: string }
+  >,
 ): Promise<string | null> {
   const from = window.location.pathname;
   if (sending || coming?.from === from) return null;
   sending = true;
   const before = document.activeElement as HTMLElement | null;
   const field = keyboardField();
-  const answer = await createPageAction({
-    workspaceId,
-    place: { kind: place.kind, id: place.id },
-    parentId,
-  }).catch(() => ({ status: "refused" as const, message: NO_ANSWER }));
+  const answer = await make().catch(() => ({
+    status: "refused" as const,
+    message: NO_ANSWER,
+  }));
   sending = false;
   if (answer.status !== "created") {
     field.remove();
@@ -78,9 +79,25 @@ export async function createNewPage(
     field.remove();
     if (coming === arrival) coming = null;
   }, ARRIVAL_MS);
-  reloadPlace(place.id);
+  reloadPlace(placeId);
   startTransition(() => router.push(answer.href));
   return null;
+}
+
+/** Creates a page without asking anything and opens it, see openNewPage. */
+export function createNewPage(
+  router: ReturnType<typeof useRouter>,
+  workspaceId: string,
+  place: PagePlace,
+  parentId: string | null,
+): Promise<string | null> {
+  return openNewPage(router, place.id, () =>
+    createPageAction({
+      workspaceId,
+      place: { kind: place.kind, id: place.id },
+      parentId,
+    }),
+  );
 }
 
 /** Every button that adds a page. */

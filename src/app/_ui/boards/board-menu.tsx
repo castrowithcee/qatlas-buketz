@@ -30,6 +30,9 @@ import { LosingReaders, NewReaders } from "../new-readers";
 import { PlacePicker } from "../place-picker";
 import { SYMBOL, useSymbolWindow } from "../symbol-window";
 import { offerUndo } from "../undo";
+import { useOwnPlaces } from "../own-places";
+import { SaveTemplateSheet } from "../templates/save-sheet";
+import { SAVE_TEMPLATE } from "../templates/words";
 import type { Tell } from "../watch";
 import { downloadBoard, type DownloadFormat } from "./board-file";
 import { GuestLinksSheet } from "./guest-links-sheet";
@@ -97,6 +100,9 @@ export function BoardMenu({
   const [importing, setImporting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [embedding, setEmbedding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const seesTemplates = useOwnPlaces().templates.has(workspaceId);
+  const templateItems = canShare && seesTemplates ? [SAVE_TEMPLATE] : [];
   /** Asked before the board is deleted, because the links do not come back with it. */
   const [ending, setEnding] = useState<number>();
   const busy = useRef(false);
@@ -138,6 +144,7 @@ export function BoardMenu({
 
   async function select(entry: string) {
     if (entry === SHARE.id) return setSharing(true);
+    if (entry === SAVE_TEMPLATE.id) return setSaving(true);
     if (entry === "rename") return onRename();
     if (entry === SYMBOL.id) {
       return openSymbol({ kind: "board", id, name, placeId: place.id });
@@ -182,6 +189,7 @@ export function BoardMenu({
                 COPY,
                 { id: "duplicate", label: "Duplizieren", icon: "copy" },
                 { id: "move", label: "Verschieben", icon: "projects" },
+                ...templateItems,
                 EMBED,
                 ...(hasHistory ? [HISTORY] : []),
                 { id: "import", label: "Datei einlesen", icon: "upload" },
@@ -197,6 +205,7 @@ export function BoardMenu({
             : [
                 ...(canShare ? [SHARE] : []),
                 COPY,
+                ...templateItems,
                 EMBED,
                 ...(hasHistory ? [HISTORY] : []),
                 ...DOWNLOADS,
@@ -204,6 +213,20 @@ export function BoardMenu({
         }
         onSelect={(entry) => void select(entry)}
       />
+      {saving && (
+        <SaveTemplateSheet
+          workspaceId={workspaceId}
+          kind="board"
+          id={id}
+          title={name}
+          isPersonal={place.kind === "personal"}
+          onClose={() => setSaving(false)}
+          onSaved={(text) => {
+            setSaving(false);
+            tell("info", text);
+          }}
+        />
+      )}
       {sharing && (
         <GuestLinksSheet
           board={board}

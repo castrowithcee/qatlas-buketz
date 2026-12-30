@@ -7,6 +7,7 @@ import { listBoardTiles, type BoardPlace } from "@/lib/boards";
 import { buttonClass } from "../button";
 import { EmptyState } from "../empty-state";
 import { pageCreation } from "../place-pages";
+import { TemplateBoardButton } from "../templates/use-board";
 import { BoardTiles } from "./board-tiles";
 import { ImportNewBoard } from "./import-board";
 import { NewBoardButton } from "./new-board";
@@ -44,6 +45,7 @@ export async function PlaceBoards(where: Where) {
                   place={place}
                   label="Erstes Board anlegen"
                 />
+                <TemplateBoardButton workspaceId={workspaceId} place={place} />
                 <ImportNewBoard workspaceId={workspaceId} place={place} />
               </div>
             )
@@ -94,6 +96,11 @@ export async function BoardsSection(where: Where) {
       )}
       {canEdit && (
         <div className="flex flex-wrap items-start gap-2">
+          <TemplateBoardButton
+            workspaceId={workspaceId}
+            place={place}
+            look="quiet"
+          />
           <NewBoardButton
             workspaceId={workspaceId}
             place={place}

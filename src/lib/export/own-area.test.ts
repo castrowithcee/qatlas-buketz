@@ -228,6 +228,8 @@ vi.mock("@/lib/chat", () => ({
   listChatRepliesForExport: async () => ({ items: [], next: null }),
 }));
 
+vi.mock("@/lib/templates/export", () => ({}));
+
 const { exportOwnArea } = await import("./own-area");
 
 async function read(): Promise<Map<string, string>> {

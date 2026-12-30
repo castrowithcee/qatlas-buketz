@@ -25,7 +25,7 @@ import { askToLink } from "./link-ask";
 import { useLockWindow } from "./lock";
 import { Menu } from "./menu";
 import { useOwnPlaces } from "./own-places";
-import { createNewPage, NewPageButton } from "./new-page";
+import { createNewPage, NewPageButton, openNewPage } from "./new-page";
 import { pageAction, type PageAnswer } from "./page-actions";
 import {
   DeleteSheet,
@@ -46,6 +46,10 @@ import { PublicMark, usePublicMarks } from "./public-mark";
 import { ShareSheet } from "./share-sheet";
 import { RowPulled } from "./swipe-row";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
+import { createFromTemplateAction } from "./templates/actions";
+import { TemplatePicker } from "./templates/picker";
+import { SaveTemplateSheet } from "./templates/save-sheet";
+import { SAVE_TEMPLATE } from "./templates/words";
 import { offerUndo } from "./undo";
 import { SaidLine, useWatch, withWatch, type Said, type Tell } from "./watch";
 
@@ -119,6 +123,14 @@ type Commands = {
 const Context = createContext<Commands | null>(null);
 /** Opens the shares of a page; null for who does not manage the place. An archived one can be shared. */
 const ShareContext = createContext<((page: CommandPage) => void) | null>(null);
+
+type Templates = {
+  /** Null for who does not manage the place. */
+  save: ((page: CommandPage & { hasChildren: boolean }) => void) | null;
+  addBelow: (page: CommandPage) => void;
+};
+/** Null for who does not see templates. */
+const TemplateContext = createContext<Templates | null>(null);
 
 /** Says something above the pages; nothing without the right to edit. */
 export function useTell(): Tell | undefined {
@@ -251,6 +263,12 @@ export function PageCommands({
     look: "hidden" | "info" | "error";
   } | null>(null);
   const [shared, setShared] = useState<CommandPage | null>(null);
+  const [saving, setSaving] = useState<
+    (CommandPage & { hasChildren: boolean }) | null
+  >(null);
+  /** The page below which a new one of a template goes. */
+  const [under, setUnder] = useState<CommandPage | null>(null);
+  const seesTemplates = useOwnPlaces().templates.has(workspaceId);
   const root = useRef<HTMLDivElement>(null);
   const awaited = useRef<{ id: string; until: number } | null>(null);
   const trees = usePageTrees();
@@ -477,6 +495,38 @@ export function PageCommands({
     remove,
   };
 
+  const templates: Templates | null = seesTemplates
+    ? {
+        save: sharesFrom === undefined ? null : setSaving,
+        addBelow: (page) => {
+          setMessage(null);
+          setUnder(page);
+        },
+      }
+    : null;
+
+  async function addFromTemplate(templateId: string) {
+    const parentId = under!.id;
+    let refused: string | null = null;
+    const message = await openNewPage(router, place.id, async () => {
+      const answer = await createFromTemplateAction(templateId, {
+        place: { kind: place.kind, id: place.id },
+        parentId,
+      });
+      if (answer.status === "refused") {
+        refused = answer.message;
+        return answer;
+      }
+      setUnder(null);
+      return {
+        status: "created" as const,
+        pageId: answer.id,
+        href: pagePath(workspaceId, place, answer.id),
+      };
+    });
+    return refused ?? message;
+  }
+
   const Open = sheet && SHEETS[sheet.name];
   return (
     <div
@@ -504,7 +554,7 @@ export function PageCommands({
       )}
       <Context value={canEdit ? commands : null}>
         <ShareContext value={sharesFrom === undefined ? null : setShared}>
-          {children}
+          <TemplateContext value={templates}>{children}</TemplateContext>
         </ShareContext>
       </Context>
       {shared && sharesFrom !== undefined && (
@@ -514,6 +564,30 @@ export function PageCommands({
           placeName={sharesFrom}
           page={shared}
           onClose={() => setShared(null)}
+        />
+      )}
+      {saving && (
+        <SaveTemplateSheet
+          workspaceId={workspaceId}
+          kind="page"
+          id={saving.id}
+          title={saving.title}
+          hasSubpages={saving.hasChildren}
+          isPersonal={place.kind === "personal"}
+          onClose={() => setSaving(null)}
+          onSaved={(text) => {
+            setSaving(null);
+            setMessage({ text, look: "info" });
+          }}
+        />
+      )}
+      {under && (
+        <TemplatePicker
+          workspaceId={workspaceId}
+          kind="page"
+          title="Unterseite aus Vorlage"
+          onUse={addFromTemplate}
+          onClose={() => setUnder(null)}
         />
       )}
       {Open && (
@@ -610,6 +684,7 @@ export function PageMenu({
   const router = useRouter();
   const commands = useContext(Context);
   const share = useContext(ShareContext);
+  const templates = useContext(TemplateContext);
   const openLock = useLockWindow();
   // Without the right to edit there is no other place for it.
   const [said, setSaid] = useState<Said | null>(null);
@@ -652,6 +727,16 @@ export function PageMenu({
         icon: "plus" as const,
         run: () => addBelow(page),
       },
+      ...(templates
+        ? [
+            {
+              id: "add-from-template",
+              label: "Unterseite aus Vorlage",
+              icon: "template" as const,
+              run: () => templates.addBelow(page),
+            },
+          ]
+        : []),
       {
         id: "up",
         label: "Nach oben",
@@ -716,6 +801,9 @@ export function PageMenu({
         },
       ]
     : [];
+  const templateItems = templates?.save
+    ? [{ ...SAVE_TEMPLATE, run: () => templates.save!(page) }]
+    : [];
   const lockItems = openLock
     ? [
         {
@@ -733,7 +821,7 @@ export function PageMenu({
     mayLeave = true,
   } = page;
   const isOffered = (id: string) =>
-    id === "add"
+    id === "add" || id === "add-from-template"
       ? mayAddBelow
       : mayChange &&
         !(protection === "locked" && CHANGES.has(id)) &&
@@ -791,6 +879,7 @@ export function PageMenu({
           ...editItems(commands, steps).filter(({ id }) => isOffered(id)),
           ...lockItems,
           ...shareItems,
+          ...templateItems,
           ...exportItems(page, place),
           ...viewItems,
           ...(mayChange
@@ -806,7 +895,12 @@ export function PageMenu({
               ]
             : []),
         ]
-      : [...shareItems, ...exportItems(page, place), ...viewItems];
+      : [
+          ...shareItems,
+          ...templateItems,
+          ...exportItems(page, place),
+          ...viewItems,
+        ];
   const items = [...actions, ...infoItems];
   if (items.length === 0) return null;
   return (

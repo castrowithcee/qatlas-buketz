@@ -235,6 +235,15 @@ export async function readPageForExport(
   );
 }
 
+/** The same for a page of a template, as seen from the place. own: the parts and files of the template. */
+export const readTemplatePageForExport = (
+  actor: Actor,
+  placeId: string,
+  { id, json }: { id: string; json: string },
+  own: Target[],
+): Promise<ExportedContent> =>
+  contentOf(actor, placeId, { json }, { page: id }, "team", own);
+
 /**
  * Content that is broken for good must not keep everybody from exporting the rest: it is left out
  * and says so. Whatever may pass is an error.
@@ -247,6 +256,8 @@ async function contentOf(
   /** For the log. */
   where: { page: string; version?: number },
   scope: ExportScope,
+  /** What the actor sees besides, such as the other pages of a template. */
+  own: Target[] = [],
 ): Promise<ExportedContent> {
   const unreadable = (code: string) => {
     log("error", "content left out of an export", { ...where, code });
@@ -260,9 +271,10 @@ async function contentOf(
   let { page } = opened.result;
   const { targets } = opened.result;
   if (targets.length > 0) {
-    const visible = await withActingAccount(actor, (client) =>
+    const seen = await withActingAccount(actor, (client) =>
       selectVisible(client, placeId, targets, scope),
     );
+    const visible = [...seen, ...own];
     const shown = await convert(() => hideTargets({ page, visible }));
     if ("failure" in shown) return unreadable(shown.failure);
     page = shown.result;

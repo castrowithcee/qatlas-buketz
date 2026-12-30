@@ -51,6 +51,8 @@ export type PageEditorProps = {
   /** Whether the account may make a base for the page, when it is not locked. */
   canCreateBase?: boolean;
   onDisplay: (display: PageDisplay) => void;
+  /** Whether nothing but empty paragraphs is written, as createFromTemplate asks for. */
+  onEmptyChange?: (isEmpty: boolean) => void;
 };
 
 const WORDS: LiveWords = {
@@ -243,7 +245,14 @@ export function PageEditor(props: PageEditorProps) {
         dropsFrom: workspaceId,
       })}
       action={() => <OutlineButtonRoom />}
-      onEdit={outline.read}
+      onEdit={(editor) => {
+        outline.read(editor);
+        props.onEmptyChange?.(
+          editor.state.doc.content.content.every(
+            (node) => node.type.name === "paragraph" && node.childCount === 0,
+          ),
+        );
+      }}
       onDisplay={outline.show}
     />
   );

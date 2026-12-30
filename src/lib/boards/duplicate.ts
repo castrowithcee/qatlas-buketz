@@ -152,6 +152,46 @@ function showingCopies(
   });
 }
 
+/** Adds a board with this content to an open place of the workspace in which the actor may edit. */
+export async function placeBoard(
+  client: PoolClient,
+  actor: Actor,
+  { workspaceId, placeId }: { workspaceId: string; placeId: string },
+  {
+    id: given,
+    name,
+    look,
+    board,
+    symbol,
+  }: Pick<PreparedDuplicate, "name" | "look" | "board" | "symbol"> & {
+    /** As for insertBoard. */
+    id?: string;
+  },
+): Promise<Board> {
+  const at = { workspaceId, placeId };
+  const id = await insertBoard(client, actor, at, name, look, given);
+  if (board.size > 0) {
+    const update = board.state();
+    const change = { update, ids: [...board.ids()], newFiles: [] };
+    await insertChange(
+      client,
+      actor,
+      { id, workspaceId },
+      change,
+      () => update,
+    );
+    if (actor.tokenId !== undefined) {
+      await saveVersion(client, id, elementsOf(1, board), "agent");
+    }
+  }
+  const created = await finish(client, workspaceId, placeId, id);
+  if (symbol) {
+    const image = symbol.image?.content ?? null;
+    await addSymbol(actor, { kind: "board", id }, symbol, image);
+  }
+  return created;
+}
+
 /**
  * Creates the new board. Needs project.edit in its place, of the same workspace. Throws a
  * ConversionError when a file has changed since it was copied.
@@ -174,22 +214,8 @@ export function duplicateBoard(
       throw new ConversionError("conversion_busy");
     }
     await releaseCopies(client, copies, at.placeId);
-    const id = await insertBoard(client, actor, at, name, look);
-    if (board.size > 0) {
-      const update = board.state();
-      const ids = [...board.ids()];
-      const row = { id, workspaceId };
-      const change = { update, ids, newFiles: [] };
-      await insertChange(client, actor, row, change, () => update);
-      if (actor.tokenId !== undefined) {
-        await saveVersion(client, id, elementsOf(1, board), "agent");
-      }
-    }
-    const created = await finish(client, workspaceId, at.placeId, id);
-    if (symbol) {
-      const image = symbol.image?.content ?? null;
-      await addSymbol(actor, { kind: "board", id }, symbol, image);
-    }
+    const content = { name, look, board, symbol };
+    const created = await placeBoard(client, actor, at, content);
     await recordCopies(
       client,
       copies.map((it) => it.id),

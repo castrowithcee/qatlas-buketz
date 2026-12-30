@@ -1,0 +1,286 @@
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import type { OpenBoard } from "@/lib/boards";
+import { viewOf } from "@/lib/boards/format";
+import { withActingAccount } from "@/lib/db";
+import { selectCopyable, type CopySource } from "@/lib/files";
+import { withTemplateFiles } from "@/lib/files/in-template";
+import { selectFileStates } from "@/lib/files/states";
+import { convertContent, type ContentFormat } from "@/lib/pages/content-read";
+import type { Heading } from "@/lib/pages/format/html";
+import { instant, personSql, type ActorAccount } from "@/lib/tasks/sql";
+import { readParts, type Part, type PartRow } from "./parts";
+import type { TemplateKind } from "./rules";
+import { isMember, UUID } from "./shared";
+
+/**
+ * The templates of a workspace, for every member who is no guest. Row level security shows nobody else that there is
+ * one. What a content names outside of its template has a title only as far as the reader sees it now.
+ */
+
+export type Template = {
+  id: string;
+  workspaceId: string;
+  kind: TemplateKind;
+  name: string;
+  description: string;
+  /** How many pages or boards it is made of. */
+  parts: number;
+  /** How many files of its own it has. */
+  files: number;
+  withSubpages: boolean;
+  /** Null when the account is gone. */
+  createdBy: ActorAccount | null;
+  createdByAgent: boolean;
+  createdAt: string;
+  /** When its content was taken from the original. */
+  savedAt: string;
+  version: number;
+  /** Whether the actor may rename and delete it. */
+  mayChange: boolean;
+  /** Whether it may also save it anew from the original, which is still there then. */
+  mayReplace: boolean;
+};
+
+const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.description,
+  (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id) AS parts,
+  (SELECT count(*)::integer FROM file f WHERE f.template_id = t.id) AS files,
+  t.with_subpages AS "withSubpages", ${personSql("t.created_by")} AS "createdBy",
+  t.created_by_token IS NOT NULL AS "createdByAgent", ${instant("t.created_at")} AS "createdAt",
+  ${instant("t.saved_at")} AS "savedAt", t.version, m.may AS "mayChange",
+  m.may AND app.may_save_template(t.workspace_id, t.kind, t.source_id) AS "mayReplace"`;
+const FROM = `template t CROSS JOIN LATERAL (
+    SELECT app.may_change_template(t.workspace_id, t.kind, t.created_by) AS may OFFSET 0) m`;
+
+/** Whether the actor is a member of the workspace who sees its templates, which a guest never does. */
+export function seesTemplates(
+  actor: Actor,
+  workspaceId: string,
+): Promise<boolean> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(false);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ sees: boolean }>(
+      "SELECT app.sees_template($1, 'page') AS sees",
+      [workspaceId],
+    );
+    return rows[0]!.sees;
+  });
+}
+
+export type TemplateCursor = { name: string; id: string };
+
+/** By name. Null when the actor is no member of the workspace, and none at all for a guest. */
+export function listTemplates(
+  actor: Actor,
+  workspaceId: string,
+  input: {
+    limit: number;
+    after: TemplateCursor | null;
+    /** In the name or the description, whatever its case. */
+    search?: string;
+    kind?: TemplateKind;
+  },
+): Promise<{ items: Template[]; next: TemplateCursor | null } | null> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(null);
+  const { limit, after, search, kind } = input;
+  return withActingAccount(actor, async (client) => {
+    if (!(await isMember(client, workspaceId))) return null;
+    // One extra row tells whether another page follows.
+    const { rows } = await withTemplateFiles(client, () =>
+      client.query<Template & { sortKey: string }>(
+        `SELECT ${COLUMNS}, lower(t.name) AS "sortKey" FROM ${FROM}
+          WHERE t.workspace_id = $1 AND ($2::text IS NULL OR t.kind = $2)
+            AND ($3::text IS NULL OR strpos(lower(t.name || E'\\n' || t.description), lower($3)) > 0)
+            AND ($4::text IS NULL OR (lower(t.name), t.id) > ($4, $5::uuid))
+          ORDER BY lower(t.name), t.id LIMIT $6`,
+        [
+          workspaceId,
+          kind ?? null,
+          search?.trim().replace(/\s+/g, " ") || null,
+          after?.name ?? null,
+          after?.id ?? null,
+          limit + 1,
+        ],
+      ),
+    );
+    const last = rows.length > limit ? { ...rows[limit - 1]! } : null;
+    return {
+      items: rows.slice(0, limit).map((row) => {
+        const item: Template & { sortKey?: string } = row;
+        delete item.sortKey;
+        return item;
+      }),
+      next: last && { name: last.sortKey, id: last.id },
+    };
+  });
+}
+
+export async function selectTemplate(
+  client: PoolClient,
+  templateId: string,
+): Promise<Template | null> {
+  const { rows } = await withTemplateFiles(client, () =>
+    client.query<Template>(`SELECT ${COLUMNS} FROM ${FROM} WHERE t.id = $1`, [
+      templateId,
+    ]),
+  );
+  return rows[0] ?? null;
+}
+
+/** What a part is called and where it belongs, each behind its parent. */
+export type PartOutline = {
+  id: string;
+  kind: Part["kind"];
+  parentId: string | null;
+  title: string;
+};
+
+/** The template with the outline of its parts. */
+export function getTemplate(
+  actor: Actor,
+  templateId: string,
+): Promise<(Template & { outline: PartOutline[] }) | null> {
+  if (!UUID.test(templateId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const template = await selectTemplate(client, templateId);
+    if (!template) return null;
+    const { rows } = await client.query<PartOutline>(
+      `SELECT id, kind, parent_id AS "parentId", title FROM template_part
+        WHERE template_id = $1 ORDER BY position`,
+      [templateId],
+    );
+    return { ...template, outline: rows };
+  });
+}
+
+export type StoredTemplate = {
+  workspaceId: string;
+  kind: TemplateKind;
+  version: number;
+  /** Null when a newer version of the app has saved it. */
+  parts: Part[] | null;
+  files: CopySource[];
+};
+
+/** Everything of the template, or one of its parts. Null when the actor sees none. */
+export async function selectStored(
+  client: PoolClient,
+  templateId: string,
+  partId?: string,
+): Promise<StoredTemplate | null> {
+  const found = await client.query<{
+    workspaceId: string;
+    kind: TemplateKind;
+    version: number;
+    format: number;
+  }>(
+    `SELECT workspace_id AS "workspaceId", kind, version, format FROM template WHERE id = $1`,
+    [templateId],
+  );
+  if (!found.rows[0]) return null;
+  const { format, ...template } = found.rows[0];
+  const { rows } = await client.query<PartRow>(
+    `SELECT id, kind, parent_id AS "parentId", title, format, details, content::text AS content,
+            symbol_image AS "symbolImage", symbol_image_type AS "symbolImageType"
+       FROM template_part WHERE template_id = $1 AND ($2::uuid IS NULL OR id = $2) ORDER BY position`,
+    [templateId, partId ?? null],
+  );
+  const files = await withTemplateFiles(client, async () => {
+    const own = await client.query<{ id: string }>(
+      "SELECT id FROM file WHERE template_id = $1",
+      [templateId],
+    );
+    return selectCopyable(
+      client,
+      own.rows.map(({ id }) => id),
+    );
+  });
+  return { ...template, parts: readParts(format, rows), files };
+}
+
+export type PartRefusal = {
+  status:
+    | "not_found"
+    /** A newer version of the app has saved it. */
+    | "newer_format";
+};
+
+async function openPart(actor: Actor, templateId: string, partId: string) {
+  if (!UUID.test(templateId) || !UUID.test(partId)) return null;
+  return withActingAccount(actor, async (client) => {
+    const stored = await selectStored(client, templateId, partId);
+    if (!stored) return null;
+    const { workspaceId, parts, files } = stored;
+    // Whatever the reader sees is looked at from a place it sees.
+    const place = await client.query<{ id: string }>(
+      "SELECT id FROM place WHERE workspace_id = $1 ORDER BY kind = 'base', id LIMIT 1",
+      [workspaceId],
+    );
+    const pages = await client.query<{ id: string; title: string }>(
+      "SELECT id, title FROM template_part WHERE template_id = $1 AND kind = 'page'",
+      [templateId],
+    );
+    const own = await withTemplateFiles(client, async () => {
+      const ids = files.map(({ id }) => id);
+      const { rows } = await client.query<{ id: string; title: string }>(
+        "SELECT id, name AS title FROM file WHERE id = ANY ($1::uuid[])",
+        [ids],
+      );
+      return {
+        titles: [
+          ...pages.rows.map((page) => ({ kind: "page" as const, ...page })),
+          ...rows.map((file) => ({ kind: "file" as const, ...file })),
+        ],
+        scans: await selectFileStates(client, ids),
+      };
+    });
+    return { parts, own, placeId: place.rows[0]?.id ?? workspaceId };
+  });
+}
+
+/**
+ * The content of a page of the template in UTF-8, as the reader may see it. Other pages of the template have their title
+ * and no address. live: HTML names the bases and apps in it, as readPageContent. Throws a ConversionError when there is
+ * no time for the conversion.
+ */
+export async function readTemplatePage(
+  actor: Actor,
+  templateId: string,
+  partId: string,
+  format: ContentFormat,
+  how: { embedded?: boolean; live?: boolean } = {},
+): Promise<
+  | { status: "ok"; body: Uint8Array<ArrayBuffer>; headings?: Heading[] }
+  | PartRefusal
+> {
+  const opened = await openPart(actor, templateId, partId);
+  if (!opened) return { status: "not_found" };
+  if (!opened.parts) return { status: "newer_format" };
+  const [part] = opened.parts;
+  if (part?.kind !== "page") return { status: "not_found" };
+  const json = JSON.stringify(part.page);
+  const { placeId, own } = opened;
+  return {
+    status: "ok",
+    ...(await convertContent(actor, placeId, { json }, format, how, own)),
+  };
+}
+
+/** A board of the template, from back to front. An image without a file is one that the reader does not see. */
+export async function openTemplateBoard(
+  actor: Actor,
+  templateId: string,
+  partId: string,
+): Promise<({ status: "ok" } & OpenBoard) | PartRefusal> {
+  const opened = await openPart(actor, templateId, partId);
+  if (!opened) return { status: "not_found" };
+  if (!opened.parts) return { status: "newer_format" };
+  const [part] = opened.parts;
+  if (part?.kind !== "board") return { status: "not_found" };
+  return {
+    status: "ok",
+    look: part.look,
+    revision: 0,
+    elements: viewOf(part.elements),
+  };
+}

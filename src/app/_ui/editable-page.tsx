@@ -3,6 +3,10 @@
 import { useState, type ReactNode } from "react";
 import type { PageEditorProps } from "./editor/page-editor";
 import { Notice } from "./form";
+import {
+  StartWithTemplate,
+  type StartWith,
+} from "./templates/start-with-template";
 import { useLazyComponent } from "./use-lazy-component";
 
 /** What of a page is shown: the HTML of the server, the editor, or nothing, because the page is gone. */
@@ -17,10 +21,13 @@ const loadEditor = () =>
  */
 export function EditablePage({
   canEdit,
+  startWith,
   children,
   ...page
-}: Omit<PageEditorProps, "onDisplay"> & {
+}: Omit<PageEditorProps, "onDisplay" | "onEmptyChange"> & {
   canEdit: boolean;
+  /** Offers a template below the editor as long as the page has no content. */
+  startWith?: StartWith | false;
   /** The content as HTML, also as long as the editor cannot show it. */
   children: ReactNode;
 }) {
@@ -29,6 +36,7 @@ export function EditablePage({
     loadEditor,
   );
   const [display, setDisplay] = useState<PageDisplay>("html");
+  const [isEmpty, setEmpty] = useState(false);
 
   return (
     <>
@@ -46,7 +54,15 @@ export function EditablePage({
           Du darfst diese Seite nur noch lesen.
         </p>
       )}
-      {canEdit && Editor && <Editor {...page} onDisplay={setDisplay} />}
+      {canEdit && Editor && (
+        <Editor {...page} onDisplay={setDisplay} onEmptyChange={setEmpty} />
+      )}
+      {startWith && (
+        <StartWithTemplate
+          {...startWith}
+          isEmpty={display === "editor" && isEmpty}
+        />
+      )}
       {display === "html" && children}
     </>
   );

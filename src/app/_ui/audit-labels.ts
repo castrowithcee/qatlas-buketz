@@ -74,6 +74,7 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
     "Teamspaces",
   ),
   base: label("Base", "die Base", "eine Base", "Bases"),
+  template: label("Vorlage", "die Vorlage", "eine Vorlage", "Vorlagen"),
   chat_channel: label("Channel", "den Channel", "einen Channel", "Channels"),
   workspace: label(
     "Workspace",

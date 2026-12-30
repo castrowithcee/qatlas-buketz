@@ -83,6 +83,7 @@ export default async function AppLayout({
             canManageRoles,
             canViewUsage,
             canViewAudit,
+            seesTemplates,
           }) => ({
             id,
             name,
@@ -105,6 +106,7 @@ export default async function AppLayout({
             canManageRoles,
             canViewUsage,
             canViewAudit,
+            seesTemplates,
           }),
         )}
       >

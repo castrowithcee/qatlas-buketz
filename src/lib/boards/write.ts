@@ -146,8 +146,9 @@ export async function insertBoard(
   { workspaceId, placeId }: Pick<Source, "workspaceId" | "placeId">,
   name: string,
   look: BoardLook,
+  /** When others name it already. Never one that a client chose. */
+  id: string = randomUUID(),
 ): Promise<string> {
-  const id = randomUUID();
   await client.query(
     `INSERT INTO board (id, workspace_id, place_id, name, background, grid_size, grid_enabled,
                         created_by, created_by_token)
