@@ -27,6 +27,7 @@ export function FieldInput({
   empty = EMPTY,
   rows = 2,
   maxLength,
+  textLook = {},
   onChange,
 }: {
   /** One that can be written: not computed and no link. */
@@ -50,6 +51,8 @@ export function FieldInput({
   /** Text. */
   rows?: number;
   maxLength?: number;
+  /** Of a text, where it does not look like the other inputs. */
+  textLook?: { className?: string; placeholder?: string };
   /** The texts the input would submit, none when it is empty. With it, `value` is controlled. */
   onChange?: (texts: string[]) => void;
 }) {
@@ -156,6 +159,7 @@ export function FieldInput({
           maxLength={maxLength}
           {...bound}
           className={controlClass}
+          {...textLook}
         />
       ) : (
         <input

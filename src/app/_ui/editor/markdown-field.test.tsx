@@ -86,6 +86,26 @@ describe("MarkdownField", () => {
     expect(html).not.toContain("ProseMirror");
   });
 
+  it("has a frame that stays, except for a text that is part of a page", async () => {
+    const show = (plain: boolean) => (
+      <MarkdownField
+        name="description"
+        label="Beschreibung"
+        maxLength={10}
+        plain={plain}
+        loadTitles={loadTitles}
+      />
+    );
+    render(show(false));
+    await editor();
+    expect(document.querySelector(".quiet-text")).toBeNull();
+    cleanup();
+    render(show(true));
+    const { view } = await editor();
+    expect(view.dom.closest(".quiet-text")).toBeTruthy();
+    expect(textarea().className).toContain("quiet-text");
+  });
+
   it.each([RICH, "", "::blank", "Text\n"])(
     "keeps every character of a text that nobody changes: %j",
     async (start) => {
