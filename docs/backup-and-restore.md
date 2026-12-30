@@ -93,7 +93,7 @@ Then start only the database, restore, and start the rest. Put in the name of yo
 cd ~/buketz
 export COMPOSE_ENV_FILES=.env,secrets.env
 docker compose up -d --wait db
-docker compose run --rm restore buketz-0.3.0-20270101T020000Z.dump
+docker compose run --rm restore buketz-0.4.0-20270101T020000Z.dump
 docker compose up -d --wait
 ```
 

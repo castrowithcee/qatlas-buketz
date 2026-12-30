@@ -47,7 +47,7 @@ Look up the newest version among the [tags](https://github.com/castrowithcee/qat
 `latest`: you always name the version you run. Put it in here without the leading `v`:
 
 ```sh
-version=0.3.0
+version=0.4.0
 ```
 
 Create a directory and download the files of this version:
@@ -75,7 +75,7 @@ together with `compose.override.yaml`, which [comes next](#reverse-proxy): a bac
 Open `.env` in an editor and set these values. The others work as they are, the comments there explain them.
 
 ```ini
-BUKETZ_VERSION=0.3.0
+BUKETZ_VERSION=0.4.0
 PUBLIC_URL=https://buketz.example.com
 SMTP_HOST=mail.example.com
 SMTP_PORT=587
