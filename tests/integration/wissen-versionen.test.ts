@@ -519,6 +519,7 @@ describe("what people write", () => {
       title: "Seite",
       labels: [label],
       type: label,
+      customFields: {},
       reason: "automatic",
       name: null,
       format: FORMAT_VERSION,
