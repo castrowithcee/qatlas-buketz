@@ -23,7 +23,7 @@ import {
 import { chooseOption, choosePerson } from "./choose-option";
 
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 
 const role = (key: string) =>
   `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;

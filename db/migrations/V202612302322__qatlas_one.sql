@@ -16,11 +16,11 @@ UPDATE app.page_import_origin SET source = 'qatlas-one-page' WHERE source = 'buk
 ALTER TABLE app.base_import DROP CONSTRAINT base_import_format_check;
 UPDATE app.base_import SET format = 'qatlas-one-base' WHERE format = 'buketz-base';
 ALTER TABLE app.base_import ADD CONSTRAINT base_import_format_check CHECK (format IN ('qatlas-one-base', 'csv'));
-UPDATE app.base_import SET source = regexp_replace(source, '^buketz:', 'qatlas-one:')
+UPDATE app.base_import SET source = regexp_replace(source, '^buketz:', 'qatlas-one:', 'i')
  WHERE source ~* '^buketz:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
-UPDATE app.base_import_source SET source = regexp_replace(source, '^buketz:', 'qatlas-one:')
+UPDATE app.base_import_source SET source = regexp_replace(source, '^buketz:', 'qatlas-one:', 'i')
  WHERE source ~* '^buketz:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
-UPDATE app.base_import_origin SET source = regexp_replace(source, '^buketz:', 'qatlas-one:')
+UPDATE app.base_import_origin SET source = regexp_replace(source, '^buketz:', 'qatlas-one:', 'i')
  WHERE source ~* '^buketz:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
 
 -- The counts and findings of imports under the names that the API gives them.
@@ -28,8 +28,12 @@ UPDATE app.task_import SET reconciliation = replace(reconciliation::text, '"buke
  WHERE reconciliation IS NOT NULL;
 UPDATE app.page_import SET reconciliation = replace(reconciliation::text, '"buketz": ', '"here": ')::jsonb
  WHERE reconciliation IS NOT NULL;
-UPDATE app.page_import_item SET result = replace(result::text, '"changedInBuketz": ', '"changedHere": ')::jsonb
- WHERE result::text LIKE '%"changedInBuketz": %';
+UPDATE app.page_import SET summary = replace(summary::text, '"changedInBuketz": ', '"changedHere": ')::jsonb
+ WHERE summary::text LIKE '%"changedInBuketz": %';
+UPDATE app.page_import_item
+   SET result = replace(result::text, '"changedInBuketz": ', '"changedHere": ')::jsonb,
+       comparison = replace(comparison::text, '"changedInBuketz": ', '"changedHere": ')::jsonb
+ WHERE result::text LIKE '%"changedInBuketz": %' OR comparison::text LIKE '%"changedInBuketz": %';
 
 -- As before, also with the new form of a mention. Of the old form nothing changes, so nothing is indexed anew.
 CREATE OR REPLACE FUNCTION app.chat_search_text(body text) RETURNS text

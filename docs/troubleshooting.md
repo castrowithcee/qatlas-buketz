@@ -17,7 +17,7 @@ docker compose logs --tail 50 app
 - **`POSTGRES_PASSWORD missing in secrets.env`, although it is there.** Compose does not read the file. Run
   `export COMPOSE_ENV_FILES=.env,secrets.env` in this shell.
 - **`lstat …/db: no such file or directory` on start.** The image of this version could not be downloaded, so Compose
-  tries to build it. Check `QATLAS_ONE_VERSION` in `.env` and the connection of the server.
+  tries to build it. Check `QONE_VERSION` in `.env` and the connection of the server.
 - **`failed to bind host port` on start.** Another program uses the port 80 or 443, mostly a web server of the system.
   Stop it (`sudo ss -ltnp` shows it), or let it pass the requests on as the [reverse proxy](reverse-proxy.md).
 - **The browser warns about the certificate.** The proxy got none. The domain has to point to this server, and the

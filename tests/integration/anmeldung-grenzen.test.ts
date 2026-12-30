@@ -9,9 +9,9 @@ import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 // The limits of the sign-in: failed attempts per account, device and address, codes of the second
 // factor, and mails for a new password and for invitations. Counters are set with SQL instead of
 // sending hundreds of requests. The proof against bots is asked for much earlier, see bot-schutz.test.ts; here every
-// sign-in brings one along when it has to. Mails come from Mailpit (QATLAS_ONE_MAILPIT_URL).
+// sign-in brings one along when it has to. Mails come from Mailpit (QONE_MAILPIT_URL).
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 const DEVICE = "qatlas-one.known_device";

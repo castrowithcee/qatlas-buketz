@@ -32,6 +32,6 @@ chmod 644 "$tls/cert.pem" "$tls/key.pem"
   # Another host for a browser, on the same runner.
   echo "CI_HTML_PREVIEW_PORT=3002"
   echo "HTML_PREVIEW_URL=http://localhost:3002"
-  echo "QATLAS_ONE_TEST_URL=http://127.0.0.1:3000"
-  echo "QATLAS_ONE_MAILPIT_URL=http://127.0.0.1:8025"
+  echo "QONE_TEST_URL=http://127.0.0.1:3000"
+  echo "QONE_MAILPIT_URL=http://127.0.0.1:8025"
 } >> "$GITHUB_ENV"

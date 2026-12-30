@@ -24,7 +24,7 @@ Lokal, vor jedem Commit und jedem Push: `npm run lint` (ESLint und Prettier-Prü
 
 `npm test`, `npm run build`, Integrationstests und der volle Browsertest laufen nur im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Last- und Dauerprüfungen laufen nie lokal.
 
-Bei Bedarf laufen lokal einzelne Browsertests gegen einen eigenen Stack: `QATLAS_ONE_TEST_URL=<PUBLIC_URL> QATLAS_ONE_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Auf einem Rechner läuft nur ein Stack zugleich, danach wird er abgeräumt.
+Bei Bedarf laufen lokal einzelne Browsertests gegen einen eigenen Stack: `QONE_TEST_URL=<PUBLIC_URL> QONE_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Auf einem Rechner läuft nur ein Stack zugleich, danach wird er abgeräumt.
 
 Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
 
@@ -32,7 +32,7 @@ Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Ha
 
 - Eine `README.md` entsteht oder ändert sich nur auf Anforderung oder mit Bestätigung des Inhabers, nie nebenbei mit einer anderen Änderung.
 - Jede Datei in `docs/` behandelt einen Gegenstand und hat höchstens 2.000 Wörter, die `README.md` höchstens 300. `npm test` prüft die Länge.
-- Die App hieß bis 0.4.0 Buketz. Den alten Namen tragen für immer nur Rollen, Kanäle und Einstellungen der Datenbank (`buketz_…`, `buketz.…`), weil bestehende Migrationen sie nennen, und die Ablage ungesendeter Eingaben im Browser. Alte Exporte, Erwähnungen, DNS-Einträge und Sicherungen liest `src/lib/former-name.ts` samt den Stellen, die darauf verweisen. Neues trägt ihn nie.
+- Die App hieß bis 0.4.0 Buketz. Den alten Namen tragen für immer nur Rollen, Kanäle und Einstellungen der Datenbank (`buketz_…`, `buketz.…`), weil bestehende Migrationen sie nennen, und die Ablage ungesendeter Eingaben im Browser. Auch das Präfix `bkt_` der Tokens bleibt. Alte Exporte, Erwähnungen, DNS-Einträge und Sicherungen liest `src/lib/former-name.ts` samt den Stellen, die darauf verweisen. Neues trägt ihn nie.
 - Code-Kommentare englisch und nur für ein nicht offensichtliches Warum.
 - Node 22 (`.nvmrc`), Abhängigkeiten exakt festgelegt.
 

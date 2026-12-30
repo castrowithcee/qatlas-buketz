@@ -74,7 +74,7 @@ const NOT_FOUND = { status: "not_found" };
 const CLOSED = { status: "closed" };
 const EXPIRED = { status: "expired" };
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 
 let base: string;
 let elsewhere: string;

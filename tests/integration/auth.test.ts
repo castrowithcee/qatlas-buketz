@@ -5,10 +5,10 @@ import { idOf } from "./forms";
 import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
-// Needs a stack without instance admin whose PUBLIC_URL equals QATLAS_ONE_TEST_URL, and Mailpit
-// as its SMTP server (QATLAS_ONE_MAILPIT_URL, default the local Traefik route).
+// Needs a stack without instance admin whose PUBLIC_URL equals QONE_TEST_URL, and Mailpit
+// as its SMTP server (QONE_MAILPIT_URL, default the local Traefik route).
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
 const foreignOrigin = "https://evil.example";
 const SESSION_COOKIE = "qatlas-one.session_token";

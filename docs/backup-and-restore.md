@@ -54,8 +54,19 @@ for file in .env secrets.env; do
 done
 ```
 
-Copy each of them over with its comment, which says whether it needs a value. Then set `QATLAS_ONE_VERSION` in `.env` to
-the new version and start it:
+Copy each of them over with its comment, which says whether it needs a value.
+
+**From 0.4.0 or older**, when Qatlas One was still called Buketz, change two lines in `.env` before you start the new
+version. Your directory can keep its name:
+
+- Rename `BUKETZ_VERSION` to `QONE_VERSION`.
+- Add `COMPOSE_PROJECT_NAME=buketz`. Without it Docker looks for your data under the new name and starts empty. Nothing is
+  lost then: stop it, add the line and start it again.
+
+The names of the volumes in the commands below then start with `buketz_` instead of `qatlas-one_`. `POSTGRES_DB` stays as it is. Everybody
+signs in once more. Exports, backups and TXT records from before keep working.
+
+Then set `QONE_VERSION` in `.env` to the new version and start it:
 
 ```sh
 docker compose up -d --wait
@@ -64,19 +75,9 @@ docker compose up -d --wait
 Before the new version starts, it changes the database by itself where needed. Your data stays, and you may skip
 versions. Qatlas One is not reachable for a moment, and pages that are open connect again on their own.
 
-**From 0.4.0 or older**, when Qatlas One was still called Buketz, change two lines in `.env` before you start the new
-version. Your directory can keep its name:
-
-- Rename `BUKETZ_VERSION` to `QATLAS_ONE_VERSION`.
-- Add `COMPOSE_PROJECT_NAME=buketz`. Without it Docker looks for your data under the new name and starts empty. Nothing is
-  lost then: stop it, add the line and start it again.
-
-The names in the commands below then start with `buketz_` instead of `qatlas-one_`. `POSTGRES_DB` stays as it is. Everybody
-signs in once more. Exports, backups and TXT records from before keep working.
-
 There is no way back with the changed database: an older version does not start on it reliably. To go back,
-[restore](#restore) the backup you made before, with `compose.yaml` and `QATLAS_ONE_VERSION` of the version it was made
-with.
+[restore](#restore) the backup you made before, with `compose.yaml` and `QONE_VERSION` of the version it was made
+with. For 0.4.0 or older the line is called `BUKETZ_VERSION` again.
 
 ## Restore
 
@@ -84,8 +85,9 @@ A backup goes into an empty instance of the same version or a newer one. Nothing
 
 **On a new server**, [install](self-hosting.md#install) Qatlas One up to the [reverse proxy](reverse-proxy.md), but do not start it. Name the version your
 old server had, or a newer one. Instead of creating new secrets, take `.env`, `secrets.env` and
-`compose.override.yaml` from the old server, with the `Caddyfile` if you use Caddy, and check that `QATLAS_ONE_VERSION` in
-`.env` is the version you downloaded. Copy both files of the backup into `backups/`.
+`compose.override.yaml` from the old server, with the `Caddyfile` if you use Caddy, and check that `QONE_VERSION` in
+`.env` is the version you downloaded. If the old server ran 0.4.0 or older, change `.env` as described under
+[Update](#update), but leave out `COMPOSE_PROJECT_NAME`. Copy both files of the backup into `backups/`.
 
 **On the same server**, stop Qatlas One and delete its data first. This cannot be undone, so make sure that the
 backup is there:

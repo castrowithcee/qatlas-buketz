@@ -1629,9 +1629,9 @@ describe("in the database", () => {
       reach: { base_id: base },
     });
     for (const setting of [
-      "qatlas-one.base_reach",
-      "qatlas-one.reach",
-      "qatlas-one.app",
+      "buketz.base_reach",
+      "buketz.reach",
+      "buketz.app",
       "buketz.only_private_place",
       "buketz.inspection_access",
       "buketz.seen_by",

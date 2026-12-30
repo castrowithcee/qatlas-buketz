@@ -80,7 +80,7 @@ const told = async () =>
     .map((item) => item.event)
     .toSorted();
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 /** The mails about the domain. */
 async function mailsTo(name: "owner" | "member"): Promise<number> {
   const email = sql(

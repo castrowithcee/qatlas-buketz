@@ -2,12 +2,11 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 
-// Settings: QATLAS_ONE_TEST_URL (published app port, default from compose.override.example.yaml;
-// must equal PUBLIC_URL of the stack) and QATLAS_ONE_COMPOSE_PROJECT (compose project name of the
+// Settings: QONE_TEST_URL (published app port, default from compose.override.example.yaml;
+// must equal PUBLIC_URL of the stack) and QONE_COMPOSE_PROJECT (compose project name of the
 // stack under test, optional).
-export const baseUrl =
-  process.env.QATLAS_ONE_TEST_URL ?? "http://127.0.0.1:27010";
-const project = process.env.QATLAS_ONE_COMPOSE_PROJECT;
+export const baseUrl = process.env.QONE_TEST_URL ?? "http://127.0.0.1:27010";
+const project = process.env.QONE_COMPOSE_PROJECT;
 
 function docker(args: string[], options: { input?: string } = {}): string {
   return execFileSync("docker", args, {

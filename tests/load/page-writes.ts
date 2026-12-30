@@ -3,7 +3,7 @@
 // every paragraph must be there. Creates its data with SQL and removes it again.
 //
 //   npx esbuild tests/load/page-writes.ts --bundle --platform=node --outfile=<dir>/page-writes.js
-//   QATLAS_ONE_TEST_URL=<PUBLIC_URL> QATLAS_ONE_COMPOSE_PROJECT=<name> COMPOSE_ENV_FILES=.env,secrets.env
+//   QONE_TEST_URL=<PUBLIC_URL> QONE_COMPOSE_PROJECT=<name> COMPOSE_ENV_FILES=.env,secrets.env
 //     node <dir>/page-writes.js      (from the folder with compose.yaml)
 //
 // WRITES sets the writes per account and page set (default 5). A token may make 600 requests a

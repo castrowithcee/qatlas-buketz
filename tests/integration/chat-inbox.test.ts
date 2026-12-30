@@ -615,8 +615,8 @@ describe("an agent that runs", () => {
       {
         env: {
           ...process.env,
-          ...{ QATLAS_ONE_URL: baseUrl, QATLAS_ONE_TOKEN: agent.token },
-          QATLAS_ONE_WORKSPACE: ws.own,
+          ...{ QONE_URL: baseUrl, QONE_TOKEN: agent.token },
+          QONE_WORKSPACE: ws.own,
         },
         stdio: "inherit",
       },

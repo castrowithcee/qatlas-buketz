@@ -9,7 +9,7 @@ import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 // SQL, so the stack stays free of test data and of an instance admin.
 const origin = new URL(baseUrl).origin;
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const run = randomBytes(4).toString("hex");
 const SESSION_COOKIE = "qatlas-one.session_token";
 

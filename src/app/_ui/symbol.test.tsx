@@ -71,7 +71,7 @@ describe("the tile", () => {
       show(
         <SymbolTile kind="workspace" id="own" name="qatlas-one" size="large" />,
       ).textContent,
-    ).toBe("b");
+    ).toBe("q");
     cleanup();
     const chosen = show(
       <SymbolTile kind="workspace" id="icon" name="qatlas-one" size="mark" />,

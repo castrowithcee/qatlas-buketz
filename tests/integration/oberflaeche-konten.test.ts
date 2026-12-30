@@ -5,9 +5,9 @@ import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The account pages of the administration with their server actions, used the way a browser
-// without JavaScript uses them, and the reset mail from Mailpit (QATLAS_ONE_MAILPIT_URL).
+// without JavaScript uses them, and the reset mail from Mailpit (QONE_MAILPIT_URL).
 const mailpitUrl =
-  process.env.QATLAS_ONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 // An own rate limit budget per run, apart from the other test files.

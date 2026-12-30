@@ -1,20 +1,18 @@
 // An example of an agent in the chat: it waits for what concerns it and answers. Needs nothing but Node.
 //
-//   QATLAS_ONE_URL=https://qatlas-one.example QATLAS_ONE_TOKEN=… QATLAS_ONE_WORKSPACE=<id> node scripts/chat-agent.mjs
+//   QONE_URL=https://qatlas-one.example QONE_TOKEN=… QONE_WORKSPACE=<id> node scripts/chat-agent.mjs
 //
 // The token needs the level write for the chat. To run something else than the example, change answerTo.
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const {
-  QATLAS_ONE_URL: url,
-  QATLAS_ONE_TOKEN: token,
-  QATLAS_ONE_WORKSPACE: workspace,
+  QONE_URL: url,
+  QONE_TOKEN: token,
+  QONE_WORKSPACE: workspace,
 } = process.env;
 if (!url || !token || !workspace) {
-  console.error(
-    "Set QATLAS_ONE_URL, QATLAS_ONE_TOKEN and QATLAS_ONE_WORKSPACE.",
-  );
+  console.error("Set QONE_URL, QONE_TOKEN and QONE_WORKSPACE.");
   process.exit(1);
 }
 
