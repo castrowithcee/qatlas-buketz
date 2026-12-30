@@ -187,6 +187,206 @@
       ],
       "symbolImage": null,
       "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000100",
+      "kind": "project",
+      "parentId": null,
+      "title": "Umbau",
+      "format": 1,
+      "details": {
+        "symbol": {
+          "icon": "book",
+          "color": "blue",
+          "showsImage": false
+        }
+      },
+      "content": {
+        "description": "Ablauf wie in :ref[Seite]{page=\"2f0c9a52-6f0e-4f0a-8f5b-000000000001\"}.",
+        "catalogs": {
+          "statuses": [
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000130",
+              "name": "In Arbeit",
+              "category": "open",
+              "color": "blue"
+            }
+          ],
+          "labels": [
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000020",
+              "name": "Wichtig",
+              "color": "red"
+            }
+          ],
+          "taskTypes": [
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000131",
+              "name": "Aufgabe"
+            }
+          ],
+          "fields": [
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000030",
+              "name": "Ort",
+              "description": "",
+              "type": "text",
+              "isOwn": true,
+              "options": []
+            },
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000033",
+              "name": "Phase",
+              "description": "Wo es steht",
+              "type": "single_select",
+              "isOwn": false,
+              "options": [
+                {
+                  "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000034",
+                  "name": "Planung",
+                  "color": "green"
+                }
+              ]
+            }
+          ]
+        },
+        "folders": [
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000121",
+            "name": "Pläne",
+            "parentId": null
+          }
+        ],
+        "files": [
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000120",
+            "folderId": "2f0c9a52-6f0e-4f0a-8f5b-000000000121"
+          }
+        ],
+        "project": {
+          "color": "blue",
+          "webLinks": [
+            {
+              "label": "Amt",
+              "url": "https://example.org/"
+            }
+          ],
+          "sharing": "editors",
+          "historyAccess": "managers",
+          "hidesShortIds": false,
+          "instructions": "Kurz antworten.",
+          "sections": [
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000110",
+              "name": "Rohbau"
+            }
+          ],
+          "bindings": [
+            {
+              "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000033",
+              "target": "task",
+              "required": true,
+              "alwaysShown": true,
+              "defaultValue": "2f0c9a52-6f0e-4f0a-8f5b-000000000034"
+            },
+            {
+              "fieldId": "2f0c9a52-6f0e-4f0a-8f5b-000000000030",
+              "target": "project",
+              "required": false,
+              "alwaysShown": false,
+              "defaultValue": null
+            }
+          ],
+          "values": [
+            {
+              "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000030",
+              "type": "text",
+              "value": "Büro"
+            }
+          ],
+          "views": [
+            {
+              "name": "Nach Phase",
+              "presentation": "board",
+              "options": {
+                "group": "feld.2f0c9a52-6f0e-4f0a-8f5b-000000000033",
+                "sort": "reihenfolge",
+                "descending": false,
+                "columns": "status",
+                "filters": {
+                  "etikett": ["2f0c9a52-6f0e-4f0a-8f5b-000000000020"]
+                },
+                "fields": null
+              }
+            }
+          ],
+          "rules": [
+            {
+              "trigger": {
+                "type": "task.status_changed",
+                "value": "2f0c9a52-6f0e-4f0a-8f5b-000000000130"
+              },
+              "action": {
+                "type": "create_task",
+                "projectId": "2f0c9a52-6f0e-4f0a-8f5b-000000000100",
+                "title": "Prüfen: {Name}"
+              }
+            }
+          ]
+        }
+      },
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000101",
+      "kind": "task",
+      "parentId": null,
+      "title": "Wände setzen",
+      "format": 1,
+      "details": {
+        "labels": ["2f0c9a52-6f0e-4f0a-8f5b-000000000020"],
+        "type": "2f0c9a52-6f0e-4f0a-8f5b-000000000131",
+        "priority": "high",
+        "milestone": false,
+        "fields": [
+          {
+            "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000033",
+            "type": "single_select",
+            "value": "2f0c9a52-6f0e-4f0a-8f5b-000000000034"
+          }
+        ],
+        "section": "2f0c9a52-6f0e-4f0a-8f5b-000000000110",
+        "blockedBy": [],
+        "files": ["2f0c9a52-6f0e-4f0a-8f5b-000000000120"],
+        "created": 1,
+        "symbol": null
+      },
+      "content": "Siehe :ref[Aufgabe]{task=\"2f0c9a52-6f0e-4f0a-8f5b-000000000102\"}.",
+      "symbolImage": null,
+      "symbolImageType": null
+    },
+    {
+      "id": "2f0c9a52-6f0e-4f0a-8f5b-000000000102",
+      "kind": "task",
+      "parentId": "2f0c9a52-6f0e-4f0a-8f5b-000000000101",
+      "title": "Abnahme",
+      "format": 1,
+      "details": {
+        "labels": [],
+        "type": null,
+        "priority": "none",
+        "milestone": true,
+        "fields": [],
+        "section": null,
+        "blockedBy": ["2f0c9a52-6f0e-4f0a-8f5b-000000000101"],
+        "files": [],
+        "created": 2,
+        "symbol": null
+      },
+      "content": "",
+      "symbolImage": null,
+      "symbolImageType": null
     }
   ]
 }

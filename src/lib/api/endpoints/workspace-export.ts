@@ -5,8 +5,14 @@ import {
   WORKSPACE_EXPORT_FORMAT_VERSION,
   type ExportedCatalog,
 } from "@/lib/export/workspace-format";
+import { COLORS, STATUS_CATEGORIES } from "@/lib/catalogs/rules";
+import { FIELD_TYPES } from "@/lib/fields/value";
 import { baseExportSchema } from "@/lib/import/bases/format";
 import { HIDDEN_TARGET } from "@/lib/pages/format/types";
+import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
+import { PROJECT_SHARING } from "@/lib/projects/sharing";
+import { PRIORITIES } from "@/lib/tasks/rules";
+import { PRESENTATIONS } from "@/lib/views/rules";
 import type { Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import {
@@ -389,6 +395,102 @@ const exportedBoardSchema = boardSchema
     hiddenVersions: exportedPageSchema.shape.hiddenVersions,
   });
 
+const named = { id: z.uuid(), name: z.string() };
+const templateFieldValue = z.object({
+  id: z.uuid().meta({ description: "Of the field." }),
+  type: z.enum(FIELD_TYPES),
+  value: valueField,
+});
+const exportedTemplatePlaceSchema = z.object({
+  title: z.string(),
+  symbol: symbolField,
+  description: z.string(),
+  catalogs: z
+    .object({
+      statuses: z.array(
+        z.object({
+          ...named,
+          category: z.enum(STATUS_CATEGORIES),
+          color: z.enum(COLORS),
+        }),
+      ),
+      labels: z.array(z.object({ ...named, color: z.enum(COLORS) })),
+      taskTypes: z.array(z.object(named)),
+      fields: z.array(
+        z.object({
+          ...named,
+          description: z.string(),
+          type: z.enum(FIELD_TYPES),
+          isOwn: z
+            .boolean()
+            .meta({ description: "Whether it was of the project alone." }),
+          options: z.array(z.object({ ...named, color: z.enum(COLORS) })),
+        }),
+      ),
+    })
+    .meta({
+      description:
+        "What the template names of the workspace, as it was when the template was saved.",
+    }),
+  folders: z.array(z.object({ ...named, parentId: z.uuid().nullable() })),
+  files: z
+    .array(z.object({ id: z.uuid(), folderId: z.uuid().nullable() }))
+    .meta({ description: "Those of the file storage of the place." }),
+  project: z
+    .object({
+      color: z.enum(COLORS).nullable(),
+      webLinks: z.array(z.object({ label: z.string(), url: z.string() })),
+      sharing: z.enum(PROJECT_SHARING),
+      historyAccess: z.enum(PROJECT_HISTORY_ACCESS),
+      hidesShortIds: z.boolean(),
+      instructions: z.string(),
+      sections: z.array(z.object(named)),
+      bindings: z.array(
+        z.object({
+          fieldId: z.uuid(),
+          target: z.enum(["task", "project"]),
+          required: z.boolean(),
+          defaultValue: valueField,
+        }),
+      ),
+      values: z.array(templateFieldValue),
+      views: z.array(
+        z.object({
+          name: z.string(),
+          presentation: z.enum(PRESENTATIONS),
+          options: z.record(z.string(), z.unknown()),
+        }),
+      ),
+      rules: z.array(
+        z.object({
+          trigger: z.record(z.string(), z.unknown()),
+          action: z.record(z.string(), z.unknown()),
+        }),
+      ),
+    })
+    .nullable()
+    .meta({ description: "null for a teamspace." }),
+});
+const exportedTemplateTaskSchema = z.object({
+  id: z.uuid(),
+  parentId: z.uuid().nullable(),
+  title: z.string(),
+  description: z.string().meta({ description: "Markdown." }),
+  labels: z.array(z.uuid()),
+  type: z.uuid().nullable(),
+  priority: z.enum(PRIORITIES),
+  milestone: z.boolean(),
+  fields: z.array(templateFieldValue),
+  section: z
+    .uuid()
+    .nullable()
+    .meta({ description: "One of the sections of place." }),
+  blockedBy: z.array(z.uuid()),
+  files: z.array(z.uuid()).meta({ description: "Attached ones." }),
+  created: z.int().meta({
+    description: "Orders the tasks by when the originals were made.",
+  }),
+});
 const exportedTemplateSchema = templateSchema
   .pick({
     id: true,
@@ -399,11 +501,20 @@ const exportedTemplateSchema = templateSchema
     createdByAgent: true,
     createdAt: true,
     savedAt: true,
+    leavesOut: true,
   })
   .extend({
     partsUnreadable: z.boolean().meta({
       description:
-        "true when a newer version of the app saved it, and then parts is empty.",
+        "true when a newer version of the app saved it, and then parts and tasks are empty and place is null.",
+    }),
+    place: exportedTemplatePlaceSchema.nullable().meta({
+      description:
+        "What belongs to a project or teamspace itself. null for a page or a board.",
+    }),
+    tasks: z.array(exportedTemplateTaskSchema).meta({
+      description:
+        "The tasks of a project in their order. They have no status, new ones begin in the first open one.",
     }),
     parts: z
       .array(
@@ -412,9 +523,9 @@ const exportedTemplateSchema = templateSchema
             description:
               "Only of this template. The contents name each other by it.",
           }),
-          kind: templateSchema.shape.kind.meta({
-            description: "Of the part: one page or one board.",
-          }),
+          kind: z
+            .enum(["page", "board"])
+            .meta({ description: "Of the part: one page or one board." }),
           parentId: z.uuid().nullable().meta({
             description: "The page above it, null for the topmost one.",
           }),

@@ -5,10 +5,29 @@ import {
   type AdministrationDenied,
 } from "@/lib/permissions";
 import type { VersionConflict } from "@/lib/db/version";
-import type { TemplateKind } from "./rules";
+import { isPlaceTemplate, type TemplateKind, type TemplatePart } from "./rules";
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const IDS = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+/** All ids that are in the value, wherever they are. */
+export const idsIn = (value: unknown): Set<string> =>
+  new Set(
+    (JSON.stringify(value).match(IDS) ?? []).map((id) => id.toLowerCase()),
+  );
+
+/** A place that the actor sees, for what is looked at from none. Whatever it sees, it sees from there. */
+export async function selectAnyPlace(
+  client: PoolClient,
+  workspaceId: string,
+): Promise<string> {
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT id FROM place WHERE workspace_id = $1 ORDER BY kind = 'base', id LIMIT 1",
+    [workspaceId],
+  );
+  return rows[0]?.id ?? workspaceId;
+}
 
 export async function isMember(
   client: PoolClient,
@@ -38,14 +57,15 @@ export async function checkSource(
   client: PoolClient,
   { kind, id }: TemplateSource,
 ): Promise<SourceAccess> {
+  const isPlace = isPlaceTemplate(kind);
   const { rows } = await client.query<{
     workspaceId: string;
     placeId: string;
     allowed: boolean;
   }>(
-    `SELECT s.workspace_id AS "workspaceId", s.place_id AS "placeId",
+    `SELECT s.workspace_id AS "workspaceId", s.${isPlace ? "id" : "place_id"} AS "placeId",
             app.may_save_template(s.workspace_id, $2, s.id) AS allowed
-       FROM ${kind} s WHERE s.id = $1 AND s.deleted_at IS NULL`,
+       FROM ${kind} s WHERE s.id = $1 ${isPlace ? "" : "AND s.deleted_at IS NULL"}`,
     [id, kind],
   );
   if (!rows[0]) return { status: "not_found" };
@@ -60,6 +80,7 @@ export type ChangeAccess =
       version: number;
       source: TemplateSource;
       withSubpages: boolean;
+      leavesOut: TemplatePart[];
     }
   | { status: AdministrationDenied };
 
@@ -75,11 +96,13 @@ export async function checkChange(
     kind: TemplateKind;
     sourceId: string;
     withSubpages: boolean;
+    leavesOut: TemplatePart[];
     version: number;
     mayChange: boolean;
     isOwn: boolean;
   }>(
-    `SELECT workspace_id AS "workspaceId", kind, source_id AS "sourceId", with_subpages AS "withSubpages", version,
+    `SELECT workspace_id AS "workspaceId", kind, source_id AS "sourceId", with_subpages AS "withSubpages",
+            leaves_out AS "leavesOut", version,
             app.may_change_template(workspace_id, kind, created_by) AS "mayChange",
             created_by IS NOT DISTINCT FROM app.acting_account() AS "isOwn"
        FROM template WHERE id = $1`,

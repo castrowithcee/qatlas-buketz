@@ -3,9 +3,20 @@ import {
   type BoardElement,
   type BoardLook,
 } from "@/lib/boards/format";
+import type { Color, StatusCategory } from "@/lib/catalogs/rules";
+import type {
+  AutomationAction,
+  AutomationTrigger,
+} from "@/lib/automations/rules";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
+import type { ProjectLink } from "@/lib/projects/details";
+import type { ProjectHistoryAccess } from "@/lib/projects/history-access";
+import type { ProjectSharing } from "@/lib/projects/sharing";
 import type { ExportedSymbol } from "@/lib/symbols/export";
+import type { Priority } from "@/lib/tasks/rules";
+import type { Presentation, StoredViewOptions } from "@/lib/views/rules";
+import type { PlaceTemplateKind } from "./rules";
 
 /**
  * What a template is made of, and how app.template_part keeps it. A template of any kind has parts of these kinds. Their
@@ -21,7 +32,7 @@ export const TEMPLATE_FORMAT_VERSION = 1;
 type Part_<Kind extends string> = {
   kind: Kind;
   id: string;
-  /** The page above it. Always null for a board. */
+  /** The page or the task above it. Always null for a board or a place. */
   parentId: string | null;
   title: string;
   symbol: ExportedSymbol | null;
@@ -38,7 +49,78 @@ export type BoardPart = Part_<"board"> & {
   /** As they are stored, also of a type that this version does not know. */
   elements: BoardElement[];
 };
-export type Part = PagePart | BoardPart;
+
+/** The status is not kept: a new task begins in the first open one. */
+export type TaskPart = Part_<"task"> & {
+  /** Markdown. */
+  description: string;
+  labels: string[];
+  type: string | null;
+  priority: Priority;
+  milestone: boolean;
+  fields: PartField[];
+  /** One of the sections of the project. */
+  section: string | null;
+  /** The parts that it waits for. */
+  blockedBy: string[];
+  /** Attached ones. */
+  files: string[];
+  /** Its place in the order in which the tasks were made, in which subtasks are shown. */
+  created: number;
+};
+
+type Named = { id: string; name: string };
+/** What the parts name of the workspace, with what it takes to make it again somewhere where it is missing. */
+export type PartCatalogs = {
+  statuses: (Named & { category: StatusCategory; color: Color })[];
+  labels: (Named & { color: Color })[];
+  taskTypes: Named[];
+  fields: (Named & {
+    description: string;
+    type: FieldType;
+    /** Of the project alone, so a new project gets one of its own. */
+    isOwn: boolean;
+    options: (Named & { color: Color })[];
+  })[];
+};
+export type PartView = {
+  name: string;
+  presentation: Presentation;
+  options: StoredViewOptions;
+};
+export type PartRule = {
+  trigger: AutomationTrigger;
+  action: AutomationAction;
+};
+/** What belongs to a project or teamspace itself. Of a teamspace that is description, catalogs and files. */
+export type PlaceContent = {
+  description: string;
+  catalogs: PartCatalogs;
+  folders: (Named & { parentId: string | null })[];
+  /** Those of its file storage, of a folder or of its top. */
+  files: { id: string; folderId: string | null }[];
+  project: {
+    color: Color | null;
+    webLinks: ProjectLink[];
+    sharing: ProjectSharing;
+    historyAccess: ProjectHistoryAccess;
+    hidesShortIds: boolean;
+    instructions: string;
+    sections: Named[];
+    bindings: {
+      fieldId: string;
+      target: "task" | "project";
+      required: boolean;
+      alwaysShown: boolean;
+      defaultValue: FieldValue;
+    }[];
+    values: PartField[];
+    views: PartView[];
+    rules: PartRule[];
+  } | null;
+};
+export type PlacePart = Part_<PlaceTemplateKind> & { place: PlaceContent };
+export type Part = PagePart | BoardPart | TaskPart | PlacePart;
 
 export type PartRow = {
   id: string;
@@ -57,6 +139,9 @@ export type PartRow = {
 type Symbol_ = Omit<ExportedSymbol, "image"> | null;
 type PageDetails = Pick<PagePart, "labels" | "fields"> & { symbol: Symbol_ };
 type BoardDetails = Pick<BoardPart, "look"> & { symbol: Symbol_ };
+type TaskDetails = Omit<TaskPart, keyof Part_<"task"> | "description"> & {
+  symbol: null;
+};
 
 export function toRow(part: Part): PartRow {
   const { id, kind, parentId, title } = part;
@@ -76,6 +161,27 @@ export function toRow(part: Part): PartRow {
       content: JSON.stringify(page),
     };
   }
+  if (part.kind === "task") {
+    const { labels, type, priority, milestone, fields, section } = part;
+    const { blockedBy, files, created, description } = part;
+    return {
+      ...row,
+      format: TEMPLATE_FORMAT_VERSION,
+      details: {
+        ...{ labels, type, priority, milestone, fields, section },
+        ...{ blockedBy, files, created, symbol: null },
+      } satisfies TaskDetails,
+      content: JSON.stringify(description),
+    };
+  }
+  if (part.kind !== "board") {
+    return {
+      ...row,
+      format: TEMPLATE_FORMAT_VERSION,
+      details: { symbol } satisfies { symbol: Symbol_ },
+      content: JSON.stringify(part.place),
+    };
+  }
   const { look, elements } = part;
   return {
     ...row,
@@ -85,32 +191,42 @@ export function toRow(part: Part): PartRow {
   };
 }
 
+/** Up to which format a content can be read. */
+const NEWEST: Record<Part["kind"], number> = {
+  page: FORMAT_VERSION,
+  board: BOARD_FORMAT,
+  task: TEMPLATE_FORMAT_VERSION,
+  project: TEMPLATE_FORMAT_VERSION,
+  teamspace: TEMPLATE_FORMAT_VERSION,
+};
+/** Under which name a part has its content. */
+const CONTENT: Record<Part["kind"], string> = {
+  page: "page",
+  board: "elements",
+  task: "description",
+  project: "place",
+  teamspace: "place",
+};
+
 /** Null for what a newer version of the app has saved. */
 export function readParts(format: number, rows: PartRow[]): Part[] | null {
   if (format > TEMPLATE_FORMAT_VERSION) return null;
   const parts: Part[] = [];
   for (const row of rows) {
     const { id, kind, parentId, title } = row;
-    if (row.format > (kind === "page" ? FORMAT_VERSION : BOARD_FORMAT)) {
-      return null;
-    }
+    if (row.format > NEWEST[kind]) return null;
     const { symbol: shown, ...details } = row.details as
-      PageDetails | BoardDetails;
+      PageDetails | BoardDetails | TaskDetails | { symbol: Symbol_ };
     const image =
       row.symbolImage && row.symbolImageType
         ? { content: row.symbolImage, contentType: row.symbolImageType }
         : null;
-    const part = {
-      ...{ id, parentId, title },
+    parts.push({
+      ...{ id, kind, parentId, title },
       symbol: shown && { ...shown, image },
       ...details,
-    };
-    const content: unknown = JSON.parse(row.content);
-    parts.push(
-      (kind === "page"
-        ? { ...part, kind, page: content }
-        : { ...part, kind, elements: content }) as Part,
-    );
+      [CONTENT[kind]]: JSON.parse(row.content) as unknown,
+    } as Part);
   }
   return parts;
 }

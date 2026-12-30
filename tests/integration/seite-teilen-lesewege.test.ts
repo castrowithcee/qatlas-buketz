@@ -166,6 +166,7 @@ const other = {
   message: randomUUID(),
   template: randomUUID(),
   templatePage: randomUUID(),
+  templateUse: randomUUID(),
 };
 // Of the workspace, whose members may know them.
 const common = {
@@ -308,6 +309,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   messageId: () => [other.message],
   templateId: () => [other.template],
   partId: () => [other.templatePage],
+  useId: () => [other.templateUse],
   boardId: () => [around.board!],
   elementId: () => [around.element!],
   asset: () => ["image", "icon"],
@@ -521,6 +523,8 @@ INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_
 INSERT INTO app.template_part (template_id, workspace_id, id, kind, position, title, format, details, content)
   VALUES ('${other.template}', '${ws.own}', '${other.templatePage}', 'page', 0, '${hidden.template}', 6,
     '{"labels": [], "fields": [], "symbol": null}', '{"formatVersion": 6, "type": "doc", "content": []}');
+INSERT INTO app.template_use (id, workspace_id, template_id, kind, name, created_by)
+  VALUES ('${other.templateUse}', '${ws.own}', '${other.template}', 'project', '${hidden.template}', '${ids.member}');
 INSERT INTO app.notification (account_id, event, events, count, page_id, actor_id) VALUES
   ('${ids.guest}', 'page_change', '{page_change}', 2, '${page.shared}', '${ids.colleague}');
 INSERT INTO app.watch (account_id, page_id, state) VALUES ('${ids.colleague}', '${page.shared}', 'watching');

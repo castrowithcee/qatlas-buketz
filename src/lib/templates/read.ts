@@ -10,8 +10,8 @@ import { convertContent, type ContentFormat } from "@/lib/pages/content-read";
 import type { Heading } from "@/lib/pages/format/html";
 import { instant, personSql, type ActorAccount } from "@/lib/tasks/sql";
 import { readParts, type Part, type PartRow } from "./parts";
-import type { TemplateKind } from "./rules";
-import { isMember, UUID } from "./shared";
+import type { TemplateKind, TemplatePart } from "./rules";
+import { isMember, selectAnyPlace, UUID } from "./shared";
 
 /**
  * The templates of a workspace, for every member who is no guest. Row level security shows nobody else that there is
@@ -24,11 +24,14 @@ export type Template = {
   kind: TemplateKind;
   name: string;
   description: string;
-  /** How many pages or boards it is made of. */
+  /** How many pages and boards it is made of. */
   parts: number;
+  tasks: number;
   /** How many files of its own it has. */
   files: number;
   withSubpages: boolean;
+  /** What of a project or teamspace was not to be saved. */
+  leavesOut: TemplatePart[];
   /** Null when the account is gone. */
   createdBy: ActorAccount | null;
   createdByAgent: boolean;
@@ -43,9 +46,10 @@ export type Template = {
 };
 
 const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.kind, t.name, t.description,
-  (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id) AS parts,
+  (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind IN ('page', 'board')) AS parts,
+  (SELECT count(*)::integer FROM template_part p WHERE p.template_id = t.id AND p.kind = 'task') AS tasks,
   (SELECT count(*)::integer FROM file f WHERE f.template_id = t.id) AS files,
-  t.with_subpages AS "withSubpages", ${personSql("t.created_by")} AS "createdBy",
+  t.with_subpages AS "withSubpages", t.leaves_out AS "leavesOut", ${personSql("t.created_by")} AS "createdBy",
   t.created_by_token IS NOT NULL AS "createdByAgent", ${instant("t.created_at")} AS "createdAt",
   ${instant("t.saved_at")} AS "savedAt", t.version, m.may AS "mayChange",
   m.may AND app.may_save_template(t.workspace_id, t.kind, t.source_id) AS "mayReplace"`;
@@ -130,12 +134,12 @@ export async function selectTemplate(
 /** What a part is called and where it belongs, each behind its parent. */
 export type PartOutline = {
   id: string;
-  kind: Part["kind"];
+  kind: "page" | "board";
   parentId: string | null;
   title: string;
 };
 
-/** The template with the outline of its parts. */
+/** The template with the outline of its pages and boards. Its tasks can be thousands, see listTemplateTasks. */
 export function getTemplate(
   actor: Actor,
   templateId: string,
@@ -146,10 +150,45 @@ export function getTemplate(
     if (!template) return null;
     const { rows } = await client.query<PartOutline>(
       `SELECT id, kind, parent_id AS "parentId", title FROM template_part
-        WHERE template_id = $1 ORDER BY position`,
+        WHERE template_id = $1 AND kind IN ('page', 'board') ORDER BY position`,
       [templateId],
     );
     return { ...template, outline: rows };
+  });
+}
+
+/** What a task of a template shows in a list. */
+export type TemplateTask = {
+  id: string;
+  /** The task above it. */
+  parentId: string | null;
+  title: string;
+};
+
+/** The tasks of the template in their order. after: the position of the last one before. Null without the template. */
+export function listTemplateTasks(
+  actor: Actor,
+  templateId: string,
+  { limit, after }: { limit: number; after: number | null },
+): Promise<{ items: TemplateTask[]; next: number | null } | null> {
+  if (!UUID.test(templateId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const found = await client.query("SELECT 1 FROM template WHERE id = $1", [
+      templateId,
+    ]);
+    if (!found.rows[0]) return null;
+    const { rows } = await client.query<TemplateTask & { position: number }>(
+      `SELECT id, parent_id AS "parentId", title, position FROM template_part
+        WHERE template_id = $1 AND kind = 'task' AND ($2::integer IS NULL OR position > $2)
+        ORDER BY position LIMIT $3`,
+      [templateId, after, limit + 1],
+    );
+    return {
+      items: rows
+        .slice(0, limit)
+        .map(({ id, parentId, title }) => ({ id, parentId, title })),
+      next: rows.length > limit ? rows[limit - 1]!.position : null,
+    };
   });
 }
 
@@ -211,15 +250,15 @@ async function openPart(actor: Actor, templateId: string, partId: string) {
     const stored = await selectStored(client, templateId, partId);
     if (!stored) return null;
     const { workspaceId, parts, files } = stored;
-    // Whatever the reader sees is looked at from a place it sees.
-    const place = await client.query<{ id: string }>(
-      "SELECT id FROM place WHERE workspace_id = $1 ORDER BY kind = 'base', id LIMIT 1",
-      [workspaceId],
-    );
-    const pages = await client.query<{ id: string; title: string }>(
-      "SELECT id, title FROM template_part WHERE template_id = $1 AND kind = 'page'",
-      [templateId],
-    );
+    const placeId = await selectAnyPlace(client, workspaceId);
+    // Those that a reference in a page can name.
+    const named = await client.query<{
+      kind: Part["kind"];
+      id: string;
+      title: string;
+    }>("SELECT kind, id, title FROM template_part WHERE template_id = $1", [
+      templateId,
+    ]);
     const own = await withTemplateFiles(client, async () => {
       const ids = files.map(({ id }) => id);
       const { rows } = await client.query<{ id: string; title: string }>(
@@ -228,13 +267,13 @@ async function openPart(actor: Actor, templateId: string, partId: string) {
       );
       return {
         titles: [
-          ...pages.rows.map((page) => ({ kind: "page" as const, ...page })),
+          ...named.rows,
           ...rows.map((file) => ({ kind: "file" as const, ...file })),
         ],
         scans: await selectFileStates(client, ids),
       };
     });
-    return { parts, own, placeId: place.rows[0]?.id ?? workspaceId };
+    return { parts, own, placeId };
   });
 }
 

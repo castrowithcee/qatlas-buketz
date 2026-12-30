@@ -252,6 +252,8 @@ export async function createTeamspace(
     name: string;
     description?: string;
     responsibleGroup?: NewResponsibleGroup;
+    /** When others name it already. Never one that a client chose. */
+    id?: string;
   },
 ): Promise<CreateTeamspaceResult> {
   const name = normalizeTeamspaceName(input.name);
@@ -259,8 +261,7 @@ export async function createTeamspace(
   const description = normalizeTeamspaceDescription(input.description ?? "");
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(workspaceId)) return { status: "not_found" };
-  const id = randomUUID();
-  const { responsibleGroup } = input;
+  const { responsibleGroup, id = randomUUID() } = input;
   return withActingAccount(actor, async (client) => {
     if ((await selectWorkspaceName(client, workspaceId)) === null) {
       return { status: "not_found" as const };

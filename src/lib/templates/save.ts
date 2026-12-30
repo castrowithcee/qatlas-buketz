@@ -9,15 +9,19 @@ import { ConversionError } from "@/lib/pages/collab";
 import type { AdministrationDenied } from "@/lib/permissions";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { gatherBoards, gatherPages, type GatherRefusal } from "./gather";
+import { gatherPlace, type HiddenParts } from "./gather-place";
 import { keyOf, selectOutside } from "./outside";
 import { TEMPLATE_FORMAT_VERSION, toRow, type Part } from "./parts";
 import { selectTemplate, type Template } from "./read";
 import { relinkAddress, relinkPart, targetsOf } from "./relink";
 import {
+  isPlaceTemplate,
   normalizeTemplateDescription,
   normalizeTemplateName,
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
   TEMPLATE_NAME_MAX_LENGTH,
+  type Omitted,
+  type TemplatePart,
 } from "./rules";
 import {
   checkChange,
@@ -29,9 +33,9 @@ import {
 } from "./shared";
 
 /**
- * Saving the current content of pages or of a board as a template, all or nothing, and saving one anew. Every member of
- * the workspace sees a template, so it needs project.manage in the place of the original, which in a personal area only
- * its owner has. It holds what the actor sees: anything else becomes a text without a name. Reading, converting and
+ * Saving the current content of pages, of a board or of a whole project or teamspace as a template, all or nothing, and
+ * saving one anew. Every member of the workspace sees a template, so it needs project.manage in the place of the
+ * original, which in a personal area only its owner has. It holds what the actor sees: anything else becomes a text without a name. Reading, converting and
  * copying comes in front of the transaction.
  */
 
@@ -43,10 +47,18 @@ export type InvalidTemplate = {
 export type SaveRefusal =
   Exclude<SourceAccess, { status: "ok" }> | GatherRefusal | FilesRefusal;
 
-export type PreparedTemplate = {
+/** What of a project or teamspace did not come along. Only whoever saves it is told, the template keeps nothing of it. */
+export type SavedWithout = { hidden: HiddenParts; omitted: Omitted[] };
+
+/** withSubpages counts for a page, leavesOut for a project or teamspace. */
+export type TemplateChoice = {
+  withSubpages: boolean;
+  leavesOut: TemplatePart[];
+};
+export type PreparedTemplate = SavedWithout & {
   status: "prepared";
   source: TemplateSource;
-  withSubpages: boolean;
+  choice: TemplateChoice;
   /** Where the originals were. */
   placeId: string;
   originals: string[];
@@ -90,7 +102,7 @@ export function checkAbout(about: {
 export async function prepareTemplate(
   actor: Actor,
   { kind, id }: TemplateSource,
-  { withSubpages, workspaceId }: { withSubpages: boolean; workspaceId: string },
+  { workspaceId, ...choice }: TemplateChoice & { workspaceId: string },
 ): Promise<PreparedTemplate | SaveRefusal> {
   if (!UUID.test(id)) return { status: "not_found" };
   const source = { kind, id: id.toLowerCase() };
@@ -102,17 +114,24 @@ export async function prepareTemplate(
     return { status: "not_found" };
   }
   const { placeId } = access;
-  const gathered =
-    kind === "page"
-      ? await gatherPages(actor, [source.id], { withSubpages })
+  const gathered = isPlaceTemplate(kind)
+    ? await gatherPlace(actor, { kind, id: source.id }, choice.leavesOut)
+    : kind === "page"
+      ? await gatherPages(actor, [source.id], choice)
       : await gatherBoards(actor, [source.id]);
   if (gathered.status !== "ok") return gathered;
+  const { hidden, omitted } =
+    "hidden" in gathered
+      ? gathered
+      : { hidden: { subtasks: 0, parents: 0, dependencies: 0 }, omitted: [] };
   const sealed = await sealParts(actor, access, gathered.parts);
   if (sealed.status !== "sealed") return sealed;
   return {
     status: "prepared",
-    ...{ source, withSubpages, placeId },
-    originals: gathered.parts.map((part) => part.id),
+    ...{ source, choice, placeId, hidden, omitted },
+    originals: gathered.parts.flatMap((part) =>
+      isPlaceTemplate(part.kind) ? [] : [part.id],
+    ),
     parts: sealed.parts,
     copies: sealed.copies,
   };
@@ -172,7 +191,9 @@ async function checkPrepared(
   const access = await checkSource(client, source);
   if (access.status !== "ok") return access;
   const { rows } = await client.query<{ count: number }>(
-    `SELECT count(*)::integer AS count FROM ${source.kind} WHERE id = ANY ($1::uuid[]) AND place_id = $2`,
+    `SELECT ((SELECT count(*) FROM page WHERE id = ANY ($1::uuid[]) AND place_id = $2)
+           + (SELECT count(*) FROM board WHERE id = ANY ($1::uuid[]) AND place_id = $2)
+           + (SELECT count(*) FROM task_project WHERE task_id = ANY ($1::uuid[]) AND project_id = $2))::integer AS count`,
     [originals, placeId],
   );
   if (
@@ -184,6 +205,19 @@ async function checkPrepared(
   return access;
 }
 
+/** Per statement. Their contents can be large. */
+const ROWS = 100;
+
+/** Each behind its parent, whatever the order of the parts, which only the position tells. */
+function parentsFirst<P extends { id: string; parentId: string | null }>(
+  parts: readonly P[],
+): P[] {
+  const byParent = Map.groupBy(parts, ({ parentId }) => parentId);
+  const sorted = [...(byParent.get(null) ?? [])];
+  for (const { id } of sorted) sorted.push(...(byParent.get(id) ?? []));
+  return sorted;
+}
+
 async function insertParts(
   client: PoolClient,
   workspaceId: string,
@@ -191,23 +225,35 @@ async function insertParts(
   { parts, copies }: PreparedTemplate,
 ): Promise<void> {
   await releaseTemplateCopies(client, copies, { templateId });
-  for (const [position, part] of parts.entries()) {
-    const row = toRow(part);
+  const sorted = parentsFirst(
+    parts.map((part, position) => ({ ...part, position })),
+  );
+  for (let from = 0; from < sorted.length; from += ROWS) {
+    const rows = sorted
+      .slice(from, from + ROWS)
+      .map(({ position, ...part }) => ({ ...toRow(part as Part), position }));
+    const all = <K extends keyof (typeof rows)[number]>(key: K) =>
+      rows.map((row) => row[key]);
     await client.query(
       `INSERT INTO template_part (template_id, workspace_id, id, kind, parent_id, position, title, format, details,
                                   content, symbol_image, symbol_image_type)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::json, $11, $12)`,
+       SELECT $1, $2, r.* FROM (
+         SELECT id, kind, parent_id, position, title, format, details::jsonb, content::json, image, image_type
+           FROM unnest($3::uuid[], $4::text[], $5::uuid[], $6::integer[], $7::text[], $8::integer[], $9::text[],
+                       $10::text[], $11::bytea[], $12::text[])
+             AS u (id, kind, parent_id, position, title, format, details, content, image, image_type)) r`,
       [
-        ...[templateId, workspaceId, row.id, row.kind, row.parentId, position],
-        ...[row.title, row.format, JSON.stringify(row.details), row.content],
-        ...[row.symbolImage, row.symbolImageType],
+        ...[templateId, workspaceId, all("id"), all("kind"), all("parentId")],
+        ...[all("position"), all("title"), all("format")],
+        ...[rows.map(({ details }) => JSON.stringify(details)), all("content")],
+        ...[all("symbolImage"), all("symbolImageType")],
       ],
     );
   }
 }
 
 export type SaveTemplateResult =
-  | { status: "saved"; template: Template }
+  | ({ status: "saved"; template: Template } & SavedWithout)
   | InvalidTemplate
   | Exclude<SourceAccess, { status: "ok" }>;
 
@@ -223,15 +269,16 @@ export async function saveTemplate(
     const access = await checkPrepared(client, prepared);
     if (access.status !== "ok") return access;
     const { workspaceId } = access;
-    const { source, withSubpages } = prepared;
+    const { source, choice, hidden, omitted } = prepared;
     const id = randomUUID();
     await client.query(
       `INSERT INTO template (id, workspace_id, kind, name, description, format, source_id, with_subpages,
-                             created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                             leaves_out, created_by, created_by_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         ...[id, workspaceId, source.kind, about.name, about.description ?? ""],
-        ...[TEMPLATE_FORMAT_VERSION, source.id, withSubpages],
+        ...[TEMPLATE_FORMAT_VERSION, source.id, choice.withSubpages],
+        choice.leavesOut,
         ...[actor.accountId, actor.tokenId ?? null],
       ],
     );
@@ -239,6 +286,7 @@ export async function saveTemplate(
     return {
       status: "saved" as const,
       template: (await selectTemplate(client, id))!,
+      ...{ hidden, omitted },
     };
   });
 }
@@ -249,7 +297,7 @@ export type ReplaceRefusal =
   | { status: "source_gone" }
   | Exclude<SaveRefusal, { status: "not_found" }>;
 
-/** As prepareTemplate, from what the template was saved from, with the subpages it was saved with. */
+/** As prepareTemplate, from what the template was saved from, with the choice it was saved with. */
 export async function prepareReplacement(
   actor: Actor,
   templateId: string,
@@ -258,8 +306,8 @@ export async function prepareReplacement(
     checkChange(client, actor, templateId),
   );
   if (access.status !== "ok") return access;
-  const { source, withSubpages, workspaceId } = access;
-  const how = { withSubpages, workspaceId };
+  const { source, withSubpages, leavesOut, workspaceId } = access;
+  const how = { withSubpages, leavesOut, workspaceId };
   const prepared = await prepareTemplate(actor, source, how);
   return prepared.status === "not_found" ? { status: "source_gone" } : prepared;
 }
@@ -274,7 +322,9 @@ export function replaceTemplate(
   version: number,
   prepared: PreparedTemplate,
 ): Promise<
-  { status: "replaced"; template: Template } | ReplaceRefusal | VersionConflict
+  | ({ status: "replaced"; template: Template } & SavedWithout)
+  | ReplaceRefusal
+  | VersionConflict
 > {
   return withSharedTransaction(actor, async (client) => {
     const access = await checkChange(client, actor, templateId);
@@ -293,6 +343,7 @@ export function replaceTemplate(
     return {
       status: "replaced" as const,
       template: (await selectTemplate(client, templateId))!,
+      ...{ hidden: prepared.hidden, omitted: prepared.omitted },
     };
   });
 }

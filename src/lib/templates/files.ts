@@ -23,12 +23,13 @@ export const isTooMuch = (sources: CopySource[]) =>
   sources.reduce((sum, { size }) => sum + size, 0) > COPY_MAX_BYTES;
 
 /**
- * Copies of the contents of all these files, or of none. placeId: for which room is asked and in which they are pending.
+ * Copies of the contents of all these files, or of none. place: in which they are pending, or its workspace while it is
+ * still to be made.
  * Whoever calls it passes them on to discardCopies in the end.
  */
 export async function copyAll(
   actor: Actor,
-  placeId: string,
+  place: string | { workspaceId: string },
   groups: { sources: CopySource[]; of?: "template" }[],
 ): Promise<{ status: "copied"; copies: FileCopy[][] } | FilesRefusal> {
   if (isTooMuch(groups.flatMap(({ sources }) => sources))) {
@@ -39,7 +40,7 @@ export async function copyAll(
   try {
     for (const { sources, of } of groups) {
       const ids = sources.map(({ id }) => id);
-      copies.push(await copyContents(actor, placeId, ids, { of }));
+      copies.push(await copyContents(actor, place, ids, { of }));
     }
     isDone = true;
     return { status: "copied", copies };
