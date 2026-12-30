@@ -7,7 +7,7 @@ import { bytesOf, LIST_BYTES, toAnswer, type Output } from "./answer";
 import { ApiRefusal, createApi } from "./api";
 import type { OperationName } from "./operations";
 import { annotationsOf, inputOf, INSTRUCTIONS, runTool } from "./server";
-import { SHOWN_TASK_FIELDS, TOOLS } from "./tools";
+import { SHOWN_TASK_FIELDS, TOOLS, toolsFor } from "./tools";
 
 vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
@@ -254,8 +254,8 @@ describe("a task", () => {
               {
                 ...{ id: a, body: "Gut", createdAt: "2026-01-01T00:00:00Z" },
                 author: {
-                  ...{ type: "agent", tokenName: "Team", workspaceAgent: true },
-                  account: { id: b, name: "Team" },
+                  ...{ type: "agent", tokenName: "Team" },
+                  account: { id: b, name: "Team", workspaceAgent: true },
                 },
               },
             ],
@@ -535,5 +535,132 @@ describe("a section", () => {
     expect(output).toEqual({
       ...{ text: "# Zwei", hint: "The revision of the page is 7." },
     });
+  });
+});
+
+describe("the chat", () => {
+  const anna = {
+    type: "account",
+    tokenName: null,
+    account: { id: a, name: "Anna" },
+  };
+  const bot = {
+    ...{ type: "agent", tokenName: "Bot", agent: { id: b } },
+    account: { id: a, name: "Anna" },
+  };
+  const message = (body: string | null, more = {}) => ({
+    ...{ id: a, threadId: null, createdAt: "2026-01-01T00:00:00Z" },
+    ...{ author: anna, body, files: [], thread: null, reactions: [] },
+    ...more,
+  });
+  const chat = { workspace: a, channel: b };
+
+  it("is described without naming a tool that the level does not give", () => {
+    for (const level of ["none", "read"] as const) {
+      const given = toolsFor(level);
+      const described = given
+        .map((tool) =>
+          JSON.stringify([tool.description, z.toJSONSchema(inputOf(tool))]),
+        )
+        .join();
+      for (const { name } of TOOLS.filter((tool) => !given.includes(tool))) {
+        expect(described).not.toContain(name);
+      }
+    }
+  });
+
+  it("tells what is new and confirms it only with the next call", async () => {
+    const entry = {
+      ...{ id: a, reason: "mention", threadId: null, fromResponsible: false },
+      channel: { id: b, name: "allgemein", kind: "open" },
+      ...{ createdAt: "2026-01-01T00:00:00Z", author: bot, files: ["a.pdf"] },
+      ...{ text: "Hallo", cutOff: false },
+    };
+    const asked: (string | undefined)[] = [];
+    const given: Answers = {
+      readChatInbox: ({ after }) => {
+        asked.push(after);
+        return { ...list(after ? [] : [entry], "c1"), hasMore: false };
+      },
+    };
+    const { text, next } = await run("get_chat_news", { workspace: a }, given);
+    expect(text).toContain("Bot (agent of Anna)");
+    expect(text).toContain(`buketz:agent/${b}`);
+    expect(text).toContain("a.pdf");
+    expect(next).toMatch(/confirms them: c1$/);
+    const end = await run(
+      "get_chat_news",
+      { workspace: a, after: "c1" },
+      given,
+    );
+    expect(end.text).toBe("There is nothing new.");
+    expect(end.next).toMatch(/this after: c1$/);
+    expect(asked).toEqual([undefined, "c1"]);
+  });
+
+  it("reads a long channel in parts that fit, and a thread with its first message", async () => {
+    const { text, next } = await run(
+      "read_chat",
+      { ...chat, limit: 100 },
+      {
+        listChatMessages: ({ limit }) =>
+          list(
+            Array.from({ length: Number(limit) }, () =>
+              message("ä".repeat(1_000), { thread: { replies: 2 } }),
+            ),
+            `after-${limit}`,
+          ),
+      },
+    );
+    expect(bytesOf(text)).toBeLessThanOrEqual(LIST_BYTES);
+    expect(next).toContain("this cursor: after-");
+
+    const given: Answers = {
+      readChatThread: () => ({
+        message: message("Anfang", { reactions: [{ emoji: "👍", count: 2 }] }),
+      }),
+      listChatReplies: () => list([message(null)]),
+    };
+    const thread = await run("read_chat", { ...chat, thread: a }, given);
+    expect(thread.text).toContain("Anfang");
+    expect(thread.text).toContain("👍 2");
+    expect(thread.text).toContain("(deleted)");
+    const on = await run(
+      "read_chat",
+      { ...chat, thread: a, cursor: "on" },
+      given,
+    );
+    expect(calls).toEqual(["listChatReplies"]);
+    expect(on.text).not.toContain("Anfang");
+  });
+
+  it("names where a found message stands, and says nothing of that otherwise", async () => {
+    const hit = (kind: string, message: object | null) => ({
+      ...{ kind, id: a, shortId: null, title: "allgemein", parent: null },
+      ...{ path: null, place: null, workspace: { id: b, name: "Team" } },
+      ...{ section: null, excerpt: null, updatedOn: "2026-01-01", message },
+    });
+    const search = (hits: object[]) =>
+      run("search", {}, { search: () => list(hits) });
+    const where = { channel: { id: b, name: "allgemein" }, threadId: a };
+    const { text } = await search([hit("task", null), hit("message", where)]);
+    expect(text).toContain("updatedOn,channelId,threadId}");
+    expect(text).toContain(`${b},${a}`);
+    expect((await search([hit("task", null)])).text).not.toContain("channelId");
+  });
+
+  it("gets the same id for a repeated message, and another one from somebody else", () => {
+    const idOf = (authorization: string, idempotencyKey: string) =>
+      createApi(
+        new Request("http://app.test/mcp", {
+          headers: { Authorization: authorization },
+        }),
+        { onCall: () => {}, idempotencyKey },
+      ).newId();
+    const first = idOf("Bearer t", "12345678");
+    expect(z.uuid().safeParse(first).success).toBe(true);
+    expect(idOf("Bearer t", "12345678")).toBe(first);
+    expect(idOf("Bearer t", "12345679")).not.toBe(first);
+    expect(idOf("Bearer u", "12345678")).not.toBe(first);
   });
 });

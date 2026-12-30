@@ -3,21 +3,27 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ScopeOption } from "@/lib/tokens";
 import {
+  CHAT_LEVELS,
   TOKEN_AREAS,
   TOKEN_LEVELS,
   TOKEN_RIGHT_SWITCHES,
   COMMON_RIGHTS,
 } from "@/lib/tokens/levels";
-import { AREAS, LEVELS } from "../(app)/konto/tokens/words";
+import { AREAS, CHAT_LEVEL_WORDS, LEVELS } from "../(app)/konto/tokens/words";
 import { Button } from "../_ui/button";
 import { Check, Select } from "../_ui/choice";
 import { Notice, SubmitButton } from "../_ui/form";
 import { Named } from "../_ui/symbol";
 import { approveAction, denyAction, type ConnectState } from "./actions";
 
+const NO_ACCESS = "Kein Zugriff";
 const LEVEL_OPTIONS = TOKEN_LEVELS.map((id) => ({
   id,
-  name: id === "none" ? "Kein Zugriff" : LEVELS[id],
+  name: id === "none" ? NO_ACCESS : LEVELS[id],
+}));
+const CHAT_OPTIONS = CHAT_LEVELS.map((id) => ({
+  id,
+  name: id === "none" ? NO_ACCESS : CHAT_LEVEL_WORDS[id],
 }));
 
 export function ConnectForm({
@@ -101,6 +107,20 @@ export function ConnectForm({
             defaultValue="edit"
           />
         ))}
+        <div className="flex flex-col gap-1">
+          <Select
+            label="Chat"
+            name="level.chat"
+            options={CHAT_OPTIONS}
+            defaultValue="none"
+            aria-describedby="connect-chat-hint"
+          />
+          <p id="connect-chat-hint" className="text-muted text-sm">
+            Die Channels der gewählten Workspaces, nie deine Direktnachrichten.
+            Mit „{CHAT_LEVEL_WORDS.write}“ schreibt und reagiert {assistant}{" "}
+            unter eigenem Namen.
+          </p>
+        </div>
         <div className="flex flex-col">
           <Check name="personal" value="1">
             Auch mein persönlicher Bereich
