@@ -64,6 +64,8 @@ export type ProjectField = {
   archived: boolean;
   target: FieldTarget;
   required: boolean;
+  /** Shown at a task also while it is empty. */
+  alwaysShown: boolean;
   /**
    * Valid when it was set. Check it again with checkProjectFieldValue when applying it: its option
    * may be inactive or its account gone by then, and the field starts empty.
@@ -74,7 +76,7 @@ export type ProjectField = {
 
 const OPTION_COLUMNS = `o.id, o.name, o.color, o.active, o.version`;
 const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.description, f.type, f.archived, b.target,
-       b.required, b.default_value AS "defaultValue", b.version`;
+       b.required, b.always_shown AS "alwaysShown", b.default_value AS "defaultValue", b.version`;
 const PROJECT_FIELD_TABLES =
   "project_field b JOIN field_definition f ON f.id = b.definition_id";
 
@@ -676,6 +678,7 @@ export function bindField(
     fieldId: string;
     target: FieldTarget;
     required: boolean;
+    alwaysShown?: boolean;
     defaultValue: unknown;
   },
 ): Promise<BindFieldResult> {
@@ -701,38 +704,152 @@ export function bindField(
     if (!checked.ok) {
       return { status: "invalid_default" as const, message: checked.message };
     }
-    await lockList(client, `project_field:${project.id}`);
-    const bound = await client.query(
-      "SELECT id FROM project_field WHERE project_id = $1 AND definition_id = $2 AND target = $3",
-      [project.id, field.id, input.target],
-    );
-    if (bound.rows[0]) return { status: "already_bound" as const };
-    const id = randomUUID();
-    await client.query(
-      `INSERT INTO project_field
-         (id, workspace_id, project_id, definition_id, target, required, default_value, position)
-       SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::boolean, $7::jsonb,
-              COALESCE(max(position), 0) + 1
-         FROM project_field WHERE project_id = $3`,
-      [
-        id,
-        workspaceId,
-        project.id,
-        field.id,
-        input.target,
-        input.required,
-        defaultParameter(checked.value),
-      ],
-    );
-    const projectField = (await selectProjectField(client, project.id, id))!;
-    await record(
+    return insertBinding(client, workspaceId, project.id, field.id, {
+      ...input,
+      defaultValue: checked.value,
+    });
+  });
+}
+
+/** Binds a field that the caller has checked, as the last one in the order. */
+async function insertBinding(
+  client: PoolClient,
+  workspaceId: string,
+  projectId: string,
+  fieldId: string,
+  input: {
+    target: FieldTarget;
+    required: boolean;
+    alwaysShown?: boolean;
+    defaultValue: FieldValue;
+  },
+): Promise<
+  | { status: "created"; projectField: ProjectField }
+  | { status: "already_bound" }
+> {
+  await lockList(client, `project_field:${projectId}`);
+  const bound = await client.query(
+    "SELECT id FROM project_field WHERE project_id = $1 AND definition_id = $2 AND target = $3",
+    [projectId, fieldId, input.target],
+  );
+  if (bound.rows[0]) return { status: "already_bound" };
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO project_field
+       (id, workspace_id, project_id, definition_id, target, required, default_value, always_shown, position)
+     SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::boolean, $7::jsonb, $8::boolean,
+            COALESCE(max(position), 0) + 1
+       FROM project_field WHERE project_id = $3`,
+    [
+      id,
+      workspaceId,
+      projectId,
+      fieldId,
+      input.target,
+      input.required,
+      defaultParameter(input.defaultValue),
+      input.alwaysShown ?? false,
+    ],
+  );
+  const projectField = (await selectProjectField(client, projectId, id))!;
+  await record(client, "project_field", workspaceId, projectId, projectField);
+  return { status: "created", projectField };
+}
+
+export type AddTaskFieldResult =
+  | { status: "added"; fieldId: string }
+  | {
+      status:
+        | ProjectDenied
+        | "invalid_field"
+        | "archived"
+        | "already_bound"
+        | "invalid_name"
+        | "invalid_options";
+    };
+
+/**
+ * Gives the tasks of a project a field from one of them: one that can be bound, or a new one of this
+ * project alone. All of it or nothing. A task that is not in the project is like one that does not exist.
+ */
+export function addTaskField(
+  actor: Actor,
+  projectId: string,
+  taskId: string,
+  input:
+    { fieldId: string } | { name: string; type: FieldType; options?: string[] },
+): Promise<AddTaskFieldResult> {
+  return withActingAccount(actor, async (client) => {
+    const project = await managedProject(client, projectId);
+    if (project.status !== "ok") return project;
+    const { workspaceId } = project;
+    const task = UUID.test(taskId)
+      ? await client.query(
+          `SELECT 1 FROM task_project tp JOIN task t ON t.id = tp.task_id
+            WHERE tp.project_id = $1 AND tp.task_id = $2 AND t.deleted_at IS NULL`,
+          [project.id, taskId],
+        )
+      : null;
+    if (!task?.rows[0]) return { status: "not_found" as const };
+    let fieldId: string;
+    if ("fieldId" in input) {
+      await holdFieldTypes(client, [input.fieldId]);
+      const field = await selectField(client, workspaceId, input.fieldId);
+      if (
+        !field ||
+        (field.projectId !== null && field.projectId !== project.id)
+      ) {
+        return { status: "invalid_field" as const };
+      }
+      if (field.archived) return { status: "archived" as const };
+      fieldId = field.id;
+    } else {
+      const name = normalizeEntryName(input.name);
+      if (!name) return { status: "invalid_name" as const };
+      const options = hasOptions(input.type)
+        ? [...new Set((input.options ?? []).map((o) => o.trim()))].filter(
+            Boolean,
+          )
+        : [];
+      const names = options.map(normalizeEntryName);
+      // Without an option the new field could not be filled.
+      if (hasOptions(input.type) && (!names.length || names.includes(null))) {
+        return { status: "invalid_options" as const };
+      }
+      fieldId = randomUUID();
+      await client.query(
+        "INSERT INTO field_definition (id, workspace_id, project_id, name, description, type) VALUES ($1, $2, $3, $4, '', $5)",
+        [fieldId, workspaceId, project.id, name, input.type],
+      );
+      const field = (await selectField(client, workspaceId, fieldId))!;
+      await record(client, "field_definition", workspaceId, project.id, field);
+      for (const [index, option] of names.entries()) {
+        const id = randomUUID();
+        await client.query(
+          `INSERT INTO field_option (id, workspace_id, definition_id, name, color, position)
+           VALUES ($1, $2, $3, $4, 'gray', $5)`,
+          [id, workspaceId, fieldId, option, index + 1],
+        );
+        await record(client, "field_option", workspaceId, project.id, {
+          id,
+          version: 1,
+        });
+      }
+    }
+    const bound = await insertBinding(
       client,
-      "project_field",
       workspaceId,
       project.id,
-      projectField,
+      fieldId,
+      {
+        target: "task",
+        required: false,
+        defaultValue: null,
+      },
     );
-    return { status: "created" as const, projectField };
+    return bound.status === "created"
+      ? { status: "added" as const, fieldId }
+      : bound;
   });
 }
 
@@ -742,7 +859,7 @@ export type ChangeProjectFieldResult =
   | { status: "invalid_default"; message: string }
   | VersionConflict;
 
-/** Changes required, default value (null: none) and order (after null: to the front). */
+/** Changes required, shown while empty, default value (null: none) and order (after null: to the front). */
 export function changeProjectField(
   actor: Actor,
   projectId: string,
@@ -750,6 +867,7 @@ export function changeProjectField(
   change: {
     version: number;
     required?: boolean;
+    alwaysShown?: boolean;
     defaultValue?: unknown;
     after?: string | null;
   },
@@ -800,13 +918,15 @@ export function changeProjectField(
     await client.query(
       `UPDATE project_field
           SET required = COALESCE($2::boolean, required), default_value = $3::jsonb,
-              position = COALESCE($4::numeric, position)
+              position = COALESCE($4::numeric, position),
+              always_shown = COALESCE($5::boolean, always_shown)
         WHERE id = $1`,
       [
         bindingId,
         change.required ?? null,
         defaultParameter(defaultValue),
         position,
+        change.alwaysShown ?? null,
       ],
     );
     const projectField = (await selectProjectField(
