@@ -181,6 +181,62 @@ const pick = (id: string, name: string) =>
     within(row(id)).getByRole("menuitem", { name, hidden: true }),
   );
 
+describe("the search in a channel", () => {
+  const button = () =>
+    screen.getByRole("button", { name: "In diesem Channel suchen" });
+  const input = () =>
+    screen.getByRole("combobox", { name: "Nachricht suchen", hidden: true });
+  const hits = () => screen.getAllByRole("option", { hidden: true });
+  const type = async (text: string) => {
+    fireEvent.change(input(), { target: { value: text } });
+    await wait(200);
+  };
+
+  it("finds messages and replies and leads to their place with the keyboard", async () => {
+    const server = fakeChat();
+    const { id: T } = server.write("anna", "Angebot der Kellerei");
+    const { id: R } = server.reply(T, "tom", "Angebot angenommen");
+    window.history.replaceState(null, "", "/workspaces/w/chat/c");
+    await open(server);
+    fireEvent.click(button());
+    await wait();
+    expect(hits().map(({ textContent }) => textContent)).toEqual([
+      "Mit Filtern suchenNach Person und Zeitraum",
+    ]);
+    await type("Angebot");
+    expect(server.api.find).toHaveBeenCalledWith(CHANNEL, "Angebot");
+    expect(hits()).toHaveLength(2);
+    expect(hits()[0]!.textContent).toContain("Angebot angenommen");
+    expect(hits()[0]!.textContent).toContain("im Thread");
+    expect(hits()[1]!.textContent).toContain("anna, Heute");
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(router.push).toHaveBeenLastCalledWith(
+      `/workspaces/w/chat/c?thread=${T}&nachricht=${R}`,
+    );
+    expect(document.activeElement).toBe(button());
+
+    fireEvent.click(button());
+    await wait();
+    await type("Kellerei");
+    fireEvent.click(hits()[0]!);
+    expect(router.push).toHaveBeenLastCalledWith(
+      `/workspaces/w/chat/c?nachricht=${T}`,
+    );
+  });
+
+  it("says that nothing was found or that it cannot tell", async () => {
+    const server = fakeChat(1);
+    await open(server);
+    fireEvent.click(button());
+    await wait();
+    await type("fehlt");
+    expect(screen.getByText(/Nichts gefunden/)).toBeTruthy();
+    server.api.find.mockRejectedValueOnce(new Error());
+    await type("anders");
+    expect(screen.getByText(/gerade nicht laden/)).toBeTruthy();
+  });
+});
+
 describe("the messages", () => {
   it("begin at the line for what is new, which stays while it is read", async () => {
     const server = fakeChat(60);
@@ -215,6 +271,28 @@ describe("the messages", () => {
     scroll(0);
     await wait(READ_MS);
     expect(server.state().readPosition).toBe(60);
+  });
+
+  it("say from when on they are kept for a shorter time, until that is taken back", async () => {
+    const server = fakeChat(1);
+    server.keep({
+      ...{ days: null, next: { days: 90, from: "2026-01-08T11:30:00.000Z" } },
+    });
+    await open(server);
+    const notice =
+      "Ab dem 8. Januar 2026 um 12:30 löscht Buketz hier Nachrichten, die älter als 90 Tage sind. Ein Thread zählt nach seiner letzten Antwort.";
+    expect(screen.getByText(notice)).toBeTruthy();
+    server.keep({ days: null, next: null });
+    act(() =>
+      source().send("change", {
+        type: "chat_retention",
+        id: "w",
+        kind: "upsert",
+        projectId: null,
+      }),
+    );
+    await wait();
+    expect(screen.queryByText(notice)).toBeNull();
   });
 
   it("say that they were changed or deleted", async () => {
@@ -311,6 +389,27 @@ describe("a link to a message", () => {
     // It stands out only for a moment.
     await wait(3_000);
     expect(row(OLD).innerHTML).not.toContain("bg-notice-soft");
+  });
+
+  it("leads there once more from the search in the channel", async () => {
+    const path = `/workspaces/w/chat/c?nachricht=${OLD}`;
+    window.history.replaceState(null, "", path);
+    await open(longChat(), OLD);
+    await wait(3_000);
+    expect(row(OLD).innerHTML).not.toContain("bg-notice-soft");
+    fireEvent.click(
+      screen.getByRole("button", { name: "In diesem Channel suchen" }),
+    );
+    await wait();
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Nachricht suchen", hidden: true }),
+      { target: { value: "Gesucht" } },
+    );
+    await wait(200);
+    fireEvent.click(screen.getAllByRole("option", { hidden: true })[0]!);
+    await wait();
+    expect(router.push).not.toHaveBeenCalled();
+    expectShown();
   });
 
   it("leads there when the channel is open already", async () => {

@@ -23,7 +23,10 @@ export type ChatEvent =
       channelId: string;
       /** Everything up to here in the sequence of the channel is told. */
       seq: number;
-      /** Null in an open channel that the account is not in: only that something happened there. */
+      /**
+       * Null in an open channel that the account is not in, and where messages have expired: only that something
+       * happened there.
+       */
       message: ChatMessage | null;
     }
   /** The same for a reply. Those not in the channel get only the event above, without a message. */
@@ -178,7 +181,7 @@ export function followChat(
       if (channels.length === 0) return readStates();
       // Before the read, so that what happens meanwhile counts again.
       for (const channelId of channels) waiting.delete(channelId);
-      const news = await listChatNews(
+      const found = await listChatNews(
         actor,
         workspaceId,
         channels.map((channelId) => ({
@@ -190,7 +193,8 @@ export function followChat(
       // Whoever gets one of the others back hears of that as of a new one.
       for (const channelId of channels) told!.delete(channelId);
       const events: ChatEvent[] = [];
-      for (const { channelId, seq, after, messages, hasMore } of news) {
+      for (const news of found) {
+        const { channelId, seq, after, messages, hasMore } = news;
         told!.set(channelId, seq);
         if (hasMore) waiting.add(channelId);
         for (const message of messages ?? []) {
@@ -207,7 +211,7 @@ export function followChat(
             threads.add(threadId);
           } else events.push({ type: "chat", channelId, seq, message });
         }
-        if (!messages && seq > after) {
+        if (messages ? news.hasExpired : seq > after) {
           events.push({ type: "chat", channelId, seq, message: null });
         }
       }

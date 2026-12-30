@@ -104,7 +104,7 @@ const ATTACH_WAYS: { way: AttachWay; icon: IconName; label: string }[] = [
 ];
 
 /** Opens a list and, pressed again, closes it. */
-function FindButton({
+export function FindButton({
   icon,
   label,
   isOpen,

@@ -4,6 +4,7 @@ import { readBoardForExport } from "@/lib/boards";
 import { outsideSnapshot } from "@/lib/db/snapshot";
 import { openFileVersion, type MissingContent } from "@/lib/files";
 import type { ExportScope } from "@/lib/places/private";
+import { chatEntries, type ListedChat } from "./chats";
 import { nameInArchive, safeBaseName } from "./names";
 import type { ListedBoard } from "./workspace-lists";
 import type { ZipEntry } from "./zip";
@@ -42,10 +43,14 @@ type ArchiveInput = {
   files: ReadonlyMap<string, FileVersion>;
   /** Likewise. */
   boards: readonly ListedBoard[];
+  /** Likewise. */
+  chats: readonly ListedChat[];
   scope?: ExportScope;
   /** Awaited before the board of a place. */
   enterPlaces: (placeIds: string[]) => Promise<void>;
-  /** Awaited after the document and the boards, which show the same state, and before the first file. */
+  /** Awaited before each chat. */
+  enterChats: (chatIds: string[]) => Promise<void>;
+  /** Awaited after the document, the boards and the chats, which show the same state, and before the first file. */
   documentDone: () => Promise<void>;
   /** Awaited before each file, for many of them can go by without a byte to send. */
   check: () => Promise<void>;
@@ -54,7 +59,7 @@ type ArchiveInput = {
 };
 
 /**
- * The document of an export as export.json, each of its boards under boards/ID/, the content of each of
+ * The document of an export as export.json, each of its boards under boards/ID/, its chats as Markdown, the content of each of
  * its files under files/ID/ and what of them is missing in missing.json. Nothing is read before it is
  * asked for.
  */
@@ -79,6 +84,7 @@ export async function* archiveEntries(
       data: Buffer.from(board.content),
     };
   }
+  yield* chatEntries(input.chats, input);
   await documentDone();
   const missing: MissingFile[] = [];
   yield* fileEntries(files.values(), missing, { actor, check, signal });

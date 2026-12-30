@@ -12,6 +12,9 @@ const migrations = readdirSync(directory)
   .map((file) => readFileSync(directory + file, "utf8"))
   .join("\n");
 
+/** Messages have an index of their own, see messages.ts. */
+const REGISTERED = SEARCH_KINDS.filter((kind) => kind !== "message");
+
 describe("the kinds of objects that can be found", () => {
   it("are those registered in the database", () => {
     const registered = [
@@ -22,10 +25,10 @@ describe("the kinds of objects that can be found", () => {
       [...values!.matchAll(/\('([a-z_]+)'/g)].map(([, kind]) => kind),
     );
     // app.search tells it as a page.
-    expect(registered.sort()).toEqual([...SEARCH_KINDS, "shared_page"].sort());
+    expect(registered.sort()).toEqual([...REGISTERED, "shared_page"].sort());
   });
 
-  it.each(SEARCH_KINDS)("%s has a source and triggers", (kind) => {
+  it.each(REGISTERED)("%s has a source and triggers", (kind) => {
     expect(migrations).toContain(
       `CREATE FUNCTION app.search_source_${kind}(ids uuid[])`,
     );

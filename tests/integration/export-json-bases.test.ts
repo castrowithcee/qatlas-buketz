@@ -159,6 +159,8 @@ describe("as JSON", () => {
     // The personal ones of both accounts are not counted.
     expect(document.notIncluded).toEqual({
       ...{ projects: 0, teamspaces: 0, bases: 1 },
+      // It is exported with a token.
+      ...{ chatChannels: null, directMessages: true },
     });
     const [shop, store] = document.bases;
     expect(shop).toMatchObject({ id: own.bases.shop });

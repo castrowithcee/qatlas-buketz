@@ -19,18 +19,21 @@ export function TrashDaysForm({
   presets,
   days,
   version,
+  min = 1,
   max,
   unlimited,
   warnAbove,
   inline = false,
   unit = DAYS,
+  confirmLabel = "Speichern und endgültig löschen",
 }: {
   action: (previous: TrashFormState, form: FormData) => Promise<TrashFormState>;
   label: string;
   presets: number[];
   days: TrashDays;
   version: string;
-  /** The most days that can be entered. */
+  /** The fewest and the most days that can be entered. */
+  min?: number;
   max: number;
   /** A text names the choice without end. */
   unlimited: boolean | string;
@@ -40,6 +43,8 @@ export function TrashDaysForm({
   inline?: boolean;
   /** How a preset reads and what the own number counts. */
   unit?: { label: (value: number) => string; own: string };
+  /** What the button says that confirms a loss. */
+  confirmLabel?: string;
 }) {
   const [state, send, pending] = useActionState(action, null);
   // Without JavaScript nothing can follow the choice, so everything stays visible.
@@ -123,7 +128,7 @@ export function TrashDaysForm({
           name="own"
           type="number"
           inputMode="numeric"
-          min={interactive && own ? 1 : undefined}
+          min={interactive && own ? min : undefined}
           max={interactive && own ? max : undefined}
           defaultValue={shown.own}
           aria-invalid={state?.invalid || undefined}
@@ -154,9 +159,7 @@ export function TrashDaysForm({
             value={`${confirm.entries}:${confirm.days}`}
             disabled={pending}
           >
-            {confirm.entries > 0
-              ? "Speichern und endgültig löschen"
-              : "Verkürzung bestätigen"}
+            {confirm.entries > 0 ? confirmLabel : "Verkürzung bestätigen"}
           </Button>
         )}
       </div>

@@ -1,6 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { listChatsForExport } from "@/lib/chat";
 import { hideOtherPrivatePlaces } from "@/lib/inspection/access";
+import { readHeldPermissions } from "@/lib/permissions";
 import { getWorkspaceExportHead } from "@/lib/workspaces";
 import { archiveEntries, collectFiles } from "./archive";
 import {
@@ -9,6 +11,7 @@ import {
   type BaseExportContext,
   type ListedBase,
 } from "./base";
+import { collectChats } from "./chats";
 import {
   heldDelivery,
   type HeldContext,
@@ -56,7 +59,15 @@ export async function exportWorkspace(
   return heldDelivery(
     actor,
     workspaceId,
-    { authenticated, signal, archive: withFiles },
+    {
+      ...{ authenticated, signal, archive: withFiles },
+      readHeld: async () => ({
+        ...(await readHeldPermissions(actor, workspaceId)),
+        chats: (await listChatsForExport(actor, workspaceId)).map(
+          ({ id }) => id,
+        ),
+      }),
+    },
     async () => {
       const head = await getWorkspaceExportHead(actor, workspaceId);
       if (!head) return null;
@@ -92,7 +103,8 @@ function jsonDocument(
   { demand }: HeldContext,
 ) {
   const enterPlaces = (ids: string[]) => demand({ "project.view": ids });
-  const context = { actor, workspaceId, enterPlaces };
+  const enterChats = (chats: string[]) => demand({ chats });
+  const context = { actor, workspaceId, enterPlaces, enterChats };
   return {
     ...FORMAT,
     ...head,
@@ -110,18 +122,24 @@ async function* entries(
   const enterPlaces = (ids: string[]) => demand({ "project.view": ids });
   // Few bytes each: an archive may name many files.
   const { files, onFile } = collectFiles();
-  const context = { actor, workspaceId, enterPlaces, onFile };
+  const enterChats = (chats: string[]) => demand({ chats });
+  const context = { actor, workspaceId, enterPlaces, enterChats, onFile };
   const bases: ListedBase[] = [];
   yield* ofTheTeam(context, (ids, base) => baseFiles(ids, base, bases));
   const boards: ListedBoard[] = [];
+  const { chats, onChat } = collectChats();
   const document = {
     ...FORMAT,
     ...head,
     bases,
-    ...workspaceLists({ ...context, onBoard: (board) => boards.push(board) }),
+    ...workspaceLists({
+      ...{ ...context, onChat },
+      onBoard: (board) => boards.push(board),
+    }),
   };
   yield* archiveEntries(blocks(jsonText(document)), {
-    ...{ actor, files, boards, enterPlaces, documentDone, check, signal },
+    ...{ actor, files, boards, chats, enterPlaces, enterChats },
+    ...{ documentDone, check, signal },
   });
 }
 

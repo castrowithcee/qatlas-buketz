@@ -1,10 +1,12 @@
 import type { Actor } from "@/lib/auth/actor";
+import { listChatsForExport } from "@/lib/chat";
 import { outsideSnapshot, type SnapshotLimit } from "@/lib/db/snapshot";
 import { getOwnAreaForExport, type OwnPlace } from "@/lib/personal/export";
 import { readAllHeldPermissions } from "@/lib/permissions";
 import { listTaskReferencesForExport } from "@/lib/tasks";
 import { archiveEntries, collectFiles } from "./archive";
 import { baseFiles, type ListedBase } from "./base";
+import { collectChats } from "./chats";
 import {
   heldDelivery,
   type HeldContext,
@@ -31,7 +33,7 @@ const REFERENCES_PAGE = 1000;
  * The personal area of the actor with its projects and bases as a ZIP: the document of the export of a
  * workspace about these places alone, with the contents of their files, the tasks of each project as
  * CSV, each base in the open format for one and as CSV files and the pages of each place as an archive of their own, all
- * of which the imports of Buketz read.
+ * of which the imports of Buketz read. With it come the own direct conversations in the workspace.
  *
  * Document, tasks and bases are one state of the database. Each archive of pages is another one, because
  * the first is given up before the files, which can take hours. Rights are looked up as for the
@@ -52,7 +54,12 @@ export function exportOwnArea(
       authenticated,
       archive: true,
       limits: [limit],
-      readHeld: readAllHeldPermissions,
+      readHeld: async () => ({
+        ...(await readAllHeldPermissions(actor, workspaceId)),
+        chats: (await listChatsForExport(actor, workspaceId, "own")).map(
+          ({ id }) => id,
+        ),
+      }),
     },
     async () => {
       const area = await getOwnAreaForExport(actor, workspaceId);
@@ -67,7 +74,11 @@ export function exportOwnArea(
             symbol: await exportedSymbol(actor, workspaceId),
           },
           // Of what the export is about nothing is hidden.
-          notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+          notIncluded: {
+            ...{ projects: 0, teamspaces: 0, bases: 0, chatChannels: 0 },
+            // For a token there is no chat.
+            directMessages: actor.tokenId !== undefined,
+          },
           personalArea: {
             id: own.id,
             symbol: await exportedSymbol(actor, own.id),
@@ -95,6 +106,7 @@ async function* entries(
   { demand, check, documentDone, signal }: HeldContext,
 ): AsyncGenerator<ZipEntry> {
   const enterPlaces = (ids: string[]) => demand({ "project.view": ids });
+  const enterChats = (chats: string[]) => demand({ chats });
 
   const ofTheTeam = new Set<string>();
   for await (const { id } of allPages((after: string | null) =>
@@ -127,6 +139,7 @@ async function* entries(
   );
 
   const boards: ListedBoard[] = [];
+  const { chats, onChat } = collectChats();
   const document = {
     format: WORKSPACE_EXPORT_FORMAT,
     formatVersion: WORKSPACE_EXPORT_FORMAT_VERSION,
@@ -136,16 +149,20 @@ async function* entries(
       actor,
       workspaceId,
       enterPlaces,
+      enterChats,
       onFile,
       onBoard: (board) => boards.push(board),
+      onChat,
     }),
   };
   yield* archiveEntries(blocks(jsonText(document)), {
     actor,
     files,
     boards,
+    chats,
     scope: "own",
     enterPlaces,
+    enterChats,
     documentDone,
     check,
     signal,

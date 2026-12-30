@@ -6,6 +6,8 @@ import {
   baseEntryPath,
   basePath,
   boardPath,
+  chatMessagePath,
+  chatThreadPath,
   commentPath,
   filePath,
   pagePath,
@@ -19,6 +21,7 @@ import type { SearchHit } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import { Actor, actorLabel } from "../actor";
 import { buttonClass } from "../button";
+import { dayOf, timeOf } from "../chat/message-rows";
 import { Chip } from "../chip";
 import { Icon, type IconName } from "../icons";
 import { InlineSign, SymbolTile, useShownSymbol } from "../symbol";
@@ -34,6 +37,7 @@ const KINDS: Record<
 > = {
   task: { name: "Aufgabe", icon: "tasks" },
   comment: { name: "Kommentar", icon: "comment" },
+  message: { name: "Nachricht", icon: "chat" },
   page: { name: "Seite", icon: "page" },
   board: { name: "Board", icon: "layers" },
   file: { name: "Datei", icon: "file" },
@@ -52,6 +56,12 @@ export function hitPath(hit: ShownHit): string | null {
   if (hit.deletion) return null;
   const { kind, id, parent, section } = hit;
   const { id: workspaceId } = hit.workspace;
+  if (hit.message) {
+    const { channel, threadId } = hit.message;
+    return threadId
+      ? chatThreadPath(workspaceId, channel.id, threadId, id)
+      : chatMessagePath(workspaceId, channel.id, id);
+  }
   const anchor = section ? `#${section.id}` : "";
   if (!hit.place) return sharedPagePath(workspaceId, id) + anchor;
   const place = { kind: hit.place.kind, id: hit.place.id };
@@ -82,6 +92,8 @@ export function hitPath(hit: ShownHit): string | null {
       return parent && baseEntryPath(workspaceId, place.id, parent.id, id);
     case "base_app":
       return baseAppEntryPath(workspaceId, place.id, id);
+    // Has its path above.
+    case "message":
     // Only found in the trash.
     case "base_table":
     case "base_field":
@@ -107,7 +119,26 @@ export function dayText(day: string, today: string): string {
   return format.format(new Date(day));
 }
 
+/** Day and time of a message. today: YYYY-MM-DD. */
+export const sentText = (at: string, today: string) =>
+  `${dayText(dayOf(new Date(at)), today)}, ${timeOf(at)}`;
+const whenText = ({ message, updatedOn }: ShownHit, today: string) =>
+  message ? sentText(message.sentAt, today) : dayText(updatedOn, today);
+
+/** Who wrote a message, whose title names them. */
+export function authorOf({ person }: ShownHit): { name: string; id?: string } {
+  if (!person || person.type === "import") return { name: "Gelöschtes Konto" };
+  return { name: actorLabel(person), id: person.account?.id };
+}
+
 export function HitTitle({ hit }: { hit: ShownHit }) {
+  if (hit.message) {
+    const { kind, name } = hit.message.channel;
+    const author = authorOf(hit).name;
+    if (kind !== "direct") return `${author} in ${name}`;
+    // The conversation is called like the other person.
+    return author === name ? author : `${author} an ${name}`;
+  }
   // An entry of a base may have no name.
   const title = (
     <Marked text={hit.title || "Ohne Namen"} matches={hit.titleMatches} />
@@ -143,13 +174,28 @@ export function HitIcon({ hit }: { hit: ShownHit }) {
   );
 }
 
+const CHANNELS = {
+  open: "Channel",
+  private: "Privater Channel",
+  place: "Channel",
+  direct: "Direktnachricht",
+};
+
 /** Where it is, as far as the account knows, from the workspace down to its table or the pages above it. */
 export function pathText(hit: ShownHit, withWorkspace: boolean): string {
+  const { message } = hit;
   return [
     ...(withWorkspace ? [hit.workspace.name] : []),
-    KINDS[hit.kind].isPlace
-      ? KINDS[hit.kind].name
-      : (hit.place?.name ?? SHARED_NAME),
+    ...(message
+      ? [
+          hit.place?.name ?? CHANNELS[message.channel.kind],
+          ...(message.threadId ? ["Thread"] : []),
+        ]
+      : [
+          KINDS[hit.kind].isPlace
+            ? KINDS[hit.kind].name
+            : (hit.place?.name ?? SHARED_NAME),
+        ]),
     ...(hit.path ?? []).map(({ title }) => title),
   ].join(" / ");
 }
@@ -186,7 +232,9 @@ function DaysLeft({ days }: { days: number | null }) {
 
 function HitState({ hit }: { hit: ShownHit }) {
   if (hit.deletion) return <DaysLeft days={hit.deletion.daysLeft} />;
-  return hit.place?.archived ? <Chip>Archiviert</Chip> : null;
+  return (hit.place ?? hit.message?.channel)?.archived ? (
+    <Chip>Archiviert</Chip>
+  ) : null;
 }
 
 const personText = ({ person }: ShownHit) =>
@@ -230,7 +278,8 @@ export function HitFacts({
     hit.section?.text,
     hit.deletion
       ? `Gelöscht${person ? ` von ${person}` : ""}, ${dayText(hit.updatedOn, today)}`
-      : person,
+      : // The title says it already.
+        !hit.message && person,
     belowText(hit),
     hit.contentState && CONTENT[hit.contentState],
   ];
@@ -340,10 +389,10 @@ export function HitRow({
           </HitLink>
           {!hit.deletion && (
             <time
-              dateTime={hit.updatedOn}
+              dateTime={hit.message?.sentAt ?? hit.updatedOn}
               className="text-faint shrink-0 text-[0.8125rem]"
             >
-              {dayText(hit.updatedOn, today)}
+              {whenText(hit, today)}
             </time>
           )}
         </div>
@@ -376,7 +425,7 @@ export function HitPreview({
   withWorkspace: boolean;
   actions?: ReactNode;
 }) {
-  const { kind, person, deletion } = hit;
+  const { kind, person, deletion, message } = hit;
   const who =
     person?.type === "import"
       ? personText(hit)
@@ -385,7 +434,10 @@ export function HitPreview({
     ["Art", KINDS[kind].name],
     [kind === "base_entry" ? "Feld" : "Abschnitt", hit.section?.text],
     [deletion ? "Gelöscht von" : "Person", who],
-    [deletion ? "Gelöscht" : "Geändert", dayText(hit.updatedOn, today)],
+    [
+      deletion ? "Gelöscht" : message ? "Gesendet" : "Geändert",
+      whenText(hit, today),
+    ],
   ];
   return (
     <div className="flex flex-col items-start gap-4">
