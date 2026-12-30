@@ -131,6 +131,10 @@ export class EntryWindows {
   private latest: Promise<void> = Promise.resolve();
   /** Pages out of sight that the next refresh brings along. */
   private more: Page[] = [];
+  /** The last entry that this account has brought to another column of a board. */
+  private moved: { id: string; version: number; key: string } | null = null;
+  /** Whether each section is a column of a board now. */
+  private hasLanes = false;
 
   constructor(
     {
@@ -236,6 +240,17 @@ export class EntryWindows {
     );
   }
 
+  /** A board shows the sections as its columns, until the returned function is called. */
+  showLanes(): () => void {
+    this.hasLanes = true;
+    const pages = new Map(this.state.pages);
+    this.keepInOneLane(pages);
+    this.set({ pages });
+    return () => {
+      this.hasLanes = false;
+    };
+  }
+
   /** The pages in sight. Whatever else is being loaded is given up. */
   show(pages: Page[]) {
     if (samePages(pages, this.wanted)) return;
@@ -321,6 +336,7 @@ export class EntryWindows {
       if (pages.size <= KEPT_PAGES) break;
       if (!this.needed().some((page) => page.key === key)) pages.delete(key);
     }
+    this.keepInOneLane(pages);
     // The same map unless it has more to tell, so that not every row renders anew.
     const isKnown = people.every(
       ({ id, name, member }) =>
@@ -334,6 +350,42 @@ export class EntryWindows {
           ...people.map((person) => [person.id, person] as const),
         ]);
     return { pages, people: known };
+  }
+
+  /**
+   * An entry stands in one column of a board. The pages of two columns can be from before and after it was moved,
+   * even in the same answer, and then only the later one keeps it.
+   */
+  private keepInOneLane(pages: Map<string, Held>) {
+    if (!this.hasLanes) return;
+    const { moved } = this;
+    const isLater = (
+      [entry, { page, round }]: [BaseEntry, Held],
+      [other, held]: [BaseEntry, Held],
+    ) =>
+      entry.version !== other.version
+        ? entry.version > other.version
+        : entry.id === moved?.id && entry.version === moved.version
+          ? page.section.key === moved.key
+          : round > held.round;
+    const latest = new Map<string, [BaseEntry, Held]>();
+    for (const held of pages.values()) {
+      for (const entry of held.entries) {
+        const other = latest.get(entry.id);
+        if (!other || isLater([entry, held], other)) {
+          latest.set(entry.id, [entry, held]);
+        }
+      }
+    }
+    for (const [key, held] of pages) {
+      const entries = held.entries.filter(
+        ({ id }) =>
+          latest.get(id)![1].page.section.key === held.page.section.key,
+      );
+      if (entries.length < held.entries.length) {
+        pages.set(key, { ...held, entries });
+      }
+    }
   }
 
   /**
@@ -506,8 +558,14 @@ export class EntryWindows {
       : null;
   }
 
-  /** An entry as this account has just changed it. It keeps its place until the next refresh. */
-  put(entry: BaseEntry) {
+  /**
+   * An entry as this account has just changed it. It keeps its place until the next refresh. key: of the column that
+   * it was brought to.
+   */
+  put(entry: BaseEntry, key?: string) {
+    if (key !== undefined) {
+      this.moved = { id: entry.id, version: entry.version, key };
+    }
     const pages = new Map(this.state.pages);
     for (const [key, held] of pages) {
       if (!held.entries.some(({ id }) => id === entry.id)) continue;
@@ -516,6 +574,7 @@ export class EntryWindows {
         entries: held.entries.map((one) => (one.id === entry.id ? entry : one)),
       });
     }
+    this.keepInOneLane(pages);
     const { opened, followed } = this.state;
     this.set({
       pages,

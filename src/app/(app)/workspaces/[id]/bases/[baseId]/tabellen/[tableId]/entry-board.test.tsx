@@ -32,7 +32,12 @@ import {
   table,
 } from "./test-table";
 
-const server = vi.hoisted(() => ({ create: vi.fn(), move: vi.fn() }));
+const server = vi.hoisted(() => ({
+  create: vi.fn(),
+  move: vi.fn(),
+  /** Tells the page that somebody has changed something. */
+  tell: () => {},
+}));
 vi.mock("../../../entry-actions", () => ({
   saveEntryValueAction: vi.fn(),
   createEntryAction: server.create,
@@ -40,7 +45,10 @@ vi.mock("../../../entry-actions", () => ({
 }));
 vi.mock("next/navigation", () => import("./test-address"));
 vi.mock("@/app/_ui/follow-changes", () => ({
-  followChanges: () => ({ refreshed() {}, stop() {} }),
+  followChanges: ({ refresh }: { refresh: () => void }) => {
+    server.tell = refresh;
+    return { refreshed() {}, stop() {} };
+  },
 }));
 configure({ asyncUtilTimeout: 10_000 });
 
@@ -262,7 +270,9 @@ describe("a card", () => {
       { workspaceId: "w", baseId: "b", tableId: "t", entryId: "e0" },
       { version: 1, values: { kind: ["b"] }, after: "e2" },
     );
-    expect(screen.getByText("„Titel e0“ liegt jetzt in „B“.")).toBeTruthy();
+    expect(
+      await screen.findByText("„Titel e0“ liegt jetzt in „B“."),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
     await waitFor(() =>
       expect(server.move).toHaveBeenLastCalledWith(expect.anything(), {
@@ -337,6 +347,74 @@ describe("a card", () => {
       values: { kind: ["b"] },
       after: undefined,
     });
+  });
+
+  it.each([
+    ["from the start", "board"],
+    ["in place of a table", "table"],
+  ] as const)("stands in one column alone, %s", async (_, presentation) => {
+    groupBy("a", "b");
+    const before = of("a", "a", "b");
+    const { rerender } = render(board(before, { presentation }));
+    rerender(board(before));
+    // An answer has the first column from before the move and the second one from after it.
+    const between = async (address: string) => {
+      const { windows, ...rest } = await (await answerFetch(address)).json();
+      const [, second] = windows;
+      return Response.json({ ...rest, windows: [before.slice(0, 2), second] });
+    };
+    const most = { now: 0 };
+    const count = () =>
+      document.querySelectorAll('[data-drag-item="e0"]').length;
+    const watch = new MutationObserver(() => {
+      most.now = Math.max(most.now, count());
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const text = "„Titel e0“ liegt jetzt in „B“.";
+
+    // It comes in front of what the move itself answers.
+    const answered = Promise.withResolvers<void>();
+    server.move.mockImplementationOnce(async (...asked) => {
+      const answer = await moved(...(asked as Parameters<typeof moved>));
+      await answered.promise;
+      return answer;
+    });
+    vi.stubGlobal("fetch", between);
+    choose("e0", "Verschieben nach …", "B");
+    await waitFor(() => expect(server.move).toHaveBeenCalledOnce());
+    await act(async () => server.tell());
+    await waitFor(() => expect(cards("B 2")).toContain("Titel e0"));
+    expect(count()).toBe(1);
+
+    // And another one while the board is brought up to date.
+    const loaded = Promise.withResolvers<void>();
+    vi.stubGlobal("fetch", async (address: string) => {
+      await loaded.promise;
+      return answerFetch(address);
+    });
+    await act(async () => answered.resolve());
+    expect(screen.queryByText(text)).toBeNull();
+    expect(count()).toBe(1);
+    await act(async () => loaded.resolve());
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(cards("A 1")).toEqual(["Titel e1"]);
+    expect(cards("B 2")).toEqual(["Titel e0", "Titel e2"]);
+
+    // The way back is no other.
+    const back = Promise.withResolvers<void>();
+    vi.stubGlobal("fetch", async (address: string) => {
+      await back.promise;
+      return answerFetch(address);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await waitFor(() => expect(server.move).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.queryByText(/steht wieder/)).toBeNull();
+    await act(async () => back.resolve());
+    expect(await screen.findByText(/steht wieder/)).toBeTruthy();
+    expect(cards("A 2")).toEqual(["Titel e0", "Titel e1"]);
+    expect(most.now).toBe(1);
+    watch.disconnect();
   });
 
   it("shows what somebody else did first, and says so", async () => {

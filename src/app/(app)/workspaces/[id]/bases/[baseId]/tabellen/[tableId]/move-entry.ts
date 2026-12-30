@@ -22,7 +22,9 @@ export async function moveEntry(
   /** Of the entry, for the messages. */
   name: string,
   to: Pick<Lane, "name" | "texts">,
-  after?: string | null,
+  after: string | null | undefined,
+  /** Called with the entry as it is once it was taken back, before that is said. */
+  onBack: (entry: BaseEntry) => Promise<void>,
 ): Promise<{ refused: string } | { entry: BaseEntry; offer: UndoOffer }> {
   const send = (move: EntryMove): Promise<EntryMoved> =>
     moveEntryAction(
@@ -53,9 +55,14 @@ export async function moveEntry(
           values: valuesOf(before),
           after: behind,
         });
-        return back.status === "moved"
-          ? { ok: true, message: `„${name}“ steht wieder an der alten Stelle.` }
-          : { ok: false, message: back.message };
+        if (back.status === "refused") {
+          return { ok: false, message: back.message };
+        }
+        await onBack(back.entry);
+        return {
+          ok: true,
+          message: `„${name}“ steht wieder an der alten Stelle.`,
+        };
       },
     },
   };
