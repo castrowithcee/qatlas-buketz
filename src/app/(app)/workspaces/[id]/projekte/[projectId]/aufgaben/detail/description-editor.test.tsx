@@ -141,6 +141,7 @@ describe("Description", () => {
     expect(own.value).toBe("Von gestern");
     expect(service.received).toHaveLength(0);
     expect(findField()).toBeNull();
+    expect(document.querySelector(".quiet-text")).toBeNull();
   });
 
   it("is written in at once and stored without a button", async () => {
@@ -148,6 +149,7 @@ describe("Description", () => {
     expect(screen.getByText("Text vom Server")).toBeTruthy();
     await soon(() => expect(field().textContent).toBe("Anfang"));
     expect(screen.queryByText("Text vom Server")).toBeNull();
+    expect(field().closest(".quiet-text")).toBeTruthy();
     write("Mein ");
     await soon(() => expect(stored()).toContain("Mein Anfang"));
     await soon(() => expect(saveMark("confirmed")).toBeTruthy());

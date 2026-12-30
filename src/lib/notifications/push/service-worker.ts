@@ -17,14 +17,21 @@ self.addEventListener("push", (event) => {
     message = event.data.json();
   } catch {}
   const text = (value) => (typeof value === "string" ? value : "");
+  const badge = message?.badge;
   // Every push has to show something, also one that cannot be read.
   event.waitUntil(
-    self.registration.showNotification(text(message?.title) || "Buketz", {
-      body: text(message?.body) || "Es gibt etwas Neues.",
-      tag: text(message?.id),
-      icon: "${ICON_PATHS.small}",
-      data: { url: text(message?.url) || "${NOTIFICATIONS_PATH}" },
-    }),
+    Promise.all([
+      self.registration.showNotification(text(message?.title) || "Buketz", {
+        body: text(message?.body) || "Es gibt etwas Neues.",
+        tag: text(message?.id),
+        icon: "${ICON_PATHS.small}",
+        data: { url: text(message?.url) || "${NOTIFICATIONS_PATH}" },
+      }),
+      // Not every browser has it, and none of them needs it to show the message.
+      Number.isSafeInteger(badge) && badge >= 0
+        ? self.navigator?.setAppBadge?.(badge)?.catch(() => {})
+        : undefined,
+    ]),
   );
 });
 

@@ -36,6 +36,7 @@ const item = (
   publicApp: null,
   workspaceAgent: null,
   alert: null,
+  chat: null,
   apiToken: null,
   review: null,
   inspection: {
@@ -380,5 +381,71 @@ describe("a notification about a page to check again", () => {
     ).toBe(
       "Erneut zu prüfen: „Preisliste“, fällig am 05.01.2027. Die verantwortliche Person hat keinen Zugriff mehr",
     );
+  });
+});
+
+describe("a notification of the chat", () => {
+  const told = (
+    event: "chat_mention" | "chat_direct" | "chat_reply" | "chat_message",
+    count: number,
+    chat: Partial<NonNullable<Notification["chat"]>> = {},
+  ): Notification => ({
+    ...item({}),
+    ...{ event, events: [event], count, inspection: null },
+    chat: {
+      ...{ channelId: "c", kind: "open", channelName: "Technik" },
+      ...{ threadId: null, messageId: "m", ...chat },
+    },
+  });
+  const direct = { kind: "direct", channelName: "Olga" } as const;
+  const thread = { threadId: "t" };
+
+  it("names the channel and how many there are", () => {
+    for (const [one, says] of [
+      [told("chat_mention", 1), "hat dich in „Technik“ erwähnt"],
+      [
+        told("chat_mention", 3, thread),
+        "hat dich in einem Thread in „Technik“ erwähnt (3 Erwähnungen)",
+      ],
+      [
+        told("chat_mention", 1, direct),
+        "hat dich in einer Direktnachricht erwähnt",
+      ],
+      [told("chat_direct", 1, direct), "hat dir geschrieben"],
+      [told("chat_direct", 99, direct), "hat dir geschrieben (99 Nachrichten)"],
+      [
+        told("chat_direct", 100, direct),
+        "hat dir geschrieben (mehr als 99 Nachrichten)",
+      ],
+      [
+        told("chat_reply", 2, thread),
+        "hat in einem Thread in „Technik“ geantwortet (2 Antworten)",
+      ],
+      [told("chat_message", 1), "hat in „Technik“ geschrieben"],
+    ] as const) {
+      expect(notificationText(one)).toBe(says);
+      expect(pushMessage(one).title).toBe("Olga");
+    }
+  });
+
+  it("leads to the message, or to where several begin", () => {
+    const chat = "/workspaces/w/chat/c";
+    for (const [one, path] of [
+      [told("chat_mention", 1), `${chat}?nachricht=m`],
+      [told("chat_mention", 3), `${chat}?nachricht=m`],
+      [told("chat_mention", 1, thread), `${chat}?thread=t&nachricht=m`],
+      [told("chat_direct", 1, direct), `${chat}?nachricht=m`],
+      [told("chat_direct", 2, direct), chat],
+      [told("chat_reply", 2, thread), `${chat}?thread=t`],
+    ] as const) {
+      expect(notificationTarget(one)).toBe(path);
+    }
+  });
+
+  it("cuts a long name of a channel for a phone", () => {
+    expect(
+      pushMessage(told("chat_mention", 1, { channelName: "x".repeat(200) }))
+        .body,
+    ).toBe(`hat dich in „${"x".repeat(79)}…“ erwähnt`);
   });
 });

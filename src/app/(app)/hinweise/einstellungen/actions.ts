@@ -2,7 +2,10 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import { pushSubscriptionSchema } from "@/lib/api/endpoints/zusammenarbeit";
+import {
+  pushSubscriptionSchema,
+  quietHoursSchema,
+} from "@/lib/api/endpoints/zusammenarbeit";
 import { getSessionActor, getSessionFor } from "@/lib/auth/access";
 import { accountActor } from "@/lib/auth/actor";
 import {
@@ -10,6 +13,7 @@ import {
   removePushDevice,
   signUpPushDevice,
 } from "@/lib/notifications/push/devices";
+import { setQuietHours } from "@/lib/notifications/quiet-hours";
 import { NOTIFICATION_EVENTS } from "@/lib/notifications/rules";
 import { setNotificationSetting } from "@/lib/notifications/settings";
 
@@ -33,6 +37,38 @@ export async function saveNotificationSettingAction(
   refresh();
   // Settings have no version; 1 stands above the 0 the page passes, until it is loaded again.
   return { status: "saved" as const, value: entered, version: 1 };
+}
+
+/** All of the quiet hours at once, sent by useSave or by the form without JavaScript. */
+export async function saveQuietHoursAction(_previous: unknown, form: FormData) {
+  const who = await getSessionActor(await headers());
+  const enabled = form.get("enabled") === "true";
+  const entered = {
+    // The switch submits the form without JavaScript.
+    enabled: form.has("toggle") ? !enabled : enabled,
+    days: form.getAll("days").map(Number),
+    from: String(form.get("from")),
+    until: String(form.get("until")),
+  };
+  const parsed = quietHoursSchema.safeParse(entered);
+  if (!who || !parsed.success) {
+    return {
+      status: "refused" as const,
+      message: who
+        ? "Nicht gespeichert. Wähle mindestens einen Tag und zwei Uhrzeiten."
+        : "Nicht gespeichert. Melde dich erneut an.",
+      entered,
+    };
+  }
+  const stored = await setQuietHours(who, parsed.data);
+  refresh();
+  const value = {
+    enabled: stored.enabled,
+    days: stored.days,
+    from: stored.from,
+    until: stored.until,
+  };
+  return { status: "saved" as const, value, version: 1 };
 }
 
 export async function signUpPushDeviceAction(subscription: unknown) {

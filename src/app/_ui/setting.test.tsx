@@ -68,6 +68,25 @@ describe("a text", () => {
     expect(screen.queryByRole("button", { name: "Erneut senden" })).toBeNull();
   });
 
+  it("of several lines has no frame while nobody writes, and invites to it", () => {
+    render(show());
+    expect(input().className).not.toContain("quiet-text");
+    cleanup();
+    render(
+      <TextSetting
+        {...place}
+        setting="description"
+        label="Beschreibung"
+        lines={4}
+        value=""
+        placeholder="Tippe hier."
+      />,
+    );
+    const text = screen.getByPlaceholderText("Tippe hier.");
+    expect(text.className).toContain("quiet-text");
+    expect(text.className).not.toContain("border-control");
+  });
+
   it("is taken back with Escape, and an empty one that has to be there on leaving", async () => {
     render(show());
     type("Neu");

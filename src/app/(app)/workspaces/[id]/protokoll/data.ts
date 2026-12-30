@@ -9,7 +9,9 @@ import {
   listAuditContents,
   listAuditLines,
   type AuditContentCursor,
+  type AuditLine,
 } from "@/lib/audit";
+import { listMutableAuditAlerts } from "@/lib/audit/alerts";
 import type { Actor } from "@/lib/auth/actor";
 import type { LogState } from "@/app/_ui/log/address";
 import type { LogPage } from "@/app/_ui/log/log";
@@ -53,9 +55,31 @@ export async function readLines(
   });
   if (page.status !== "ok") return null;
   return {
-    items: page.items.map((line) => toLogRow(line, workspaceId, timeZone)),
+    items: await toRows(actor, workspaceId, page.items, timeZone),
     next: page.next && encodeCursor(page.next),
   };
+}
+
+/** With what the reader may mute. */
+export async function toRows(
+  actor: Actor,
+  workspaceId: string,
+  lines: AuditLine[],
+  timeZone: string,
+): Promise<AuditRow[]> {
+  const mutable = await listMutableAuditAlerts(
+    actor,
+    workspaceId,
+    lines.flatMap(({ actor, alert }) =>
+      actor.type === "token" && alert ? [alert.id] : [],
+    ),
+  );
+  return lines.map((line) => {
+    const row = toLogRow(line, workspaceId, timeZone);
+    return line.alert && mutable.has(line.alert.id)
+      ? { ...row, mutable: true }
+      : row;
+  });
 }
 
 export type LineContent = ContentView & {

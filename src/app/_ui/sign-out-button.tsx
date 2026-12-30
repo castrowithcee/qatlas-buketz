@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { clearAppBadge } from "./app-badge";
 import { Button } from "./button";
 import { forgetAccount, hasUnsavedPages } from "./open-pages";
 import { endPushSubscription } from "./push-device";
@@ -20,6 +21,7 @@ export function useSignOut(accountId: string, signInPath = SIGN_IN_PATH) {
     // Beside the sign-out, which neither waits long for it nor fails with it.
     const ended = endPushSubscription();
     await authClient.signOut();
+    clearAppBadge();
     dropUnsent();
     await forgetAccount(accountId);
     await Promise.race([ended, new Promise((done) => setTimeout(done, 1000))]);

@@ -56,6 +56,7 @@ describe("a token", () => {
         target: { kind: "project", id, folderId: null },
       }),
       chat.hideChatChannel(agent, ws, id, true),
+      chat.setChatNotify(agent, ws, id, "muted"),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),
       chat.openChatConversation(agent, ws, id),
     ]) {

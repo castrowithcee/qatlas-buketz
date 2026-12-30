@@ -7,6 +7,9 @@ import {
   changeAuditAlertThreshold,
   checkAuditAlert,
   getAuditAlertThreshold,
+  muteAuditAlert,
+  unmuteAuditAlert,
+  type AuditAlertAction,
 } from "@/lib/audit/alerts";
 import type { AuditCheck } from "@/lib/audit";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
@@ -29,6 +32,29 @@ export async function checkAlertAction(
   if (result.status !== "checked" && result.status !== "changed") return null;
   refresh();
   return result;
+}
+
+/** False when nothing could be done. */
+export async function muteAlertAction(workspaceId: string, alertId: string) {
+  const actor = await currentActor();
+  if (!actor || !UUID.test(workspaceId)) return false;
+  const result = await muteAuditAlert(actor, workspaceId, alertId);
+  if (result.status !== "muted") return false;
+  refresh();
+  return true;
+}
+
+export async function unmuteAlertAction(
+  workspaceId: string,
+  tokenId: string,
+  action: AuditAlertAction,
+) {
+  const actor = await currentActor();
+  if (!actor || !UUID.test(workspaceId)) return false;
+  const result = await unmuteAuditAlert(actor, workspaceId, tokenId, action);
+  if (result.status !== "unmuted") return false;
+  refresh();
+  return true;
 }
 
 const DENIED = {

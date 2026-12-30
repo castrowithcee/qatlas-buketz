@@ -323,8 +323,8 @@ DELETE FROM app.auth_user WHERE id IN (${accounts});`,
 describe("the settings", () => {
   const BOTH = [
     ...["mention", "assignment", "deadline_near", "automation"],
-    "token_expiry",
-    "page_review",
+    ...["token_expiry", "page_review"],
+    ...["chat_direct", "chat_mention", "chat_reply"],
   ];
   const defaults = NOTIFICATION_EVENTS.map((event) => ({
     event,
@@ -601,6 +601,7 @@ describe("a notification", () => {
         title: "Konto anna",
         body: "Dir zugewiesen: „Dach decken“",
         url: `/hinweise/${id}`,
+        badge: 1,
       },
     ]);
     const { headers } = (await phone.received())[0]!;
@@ -767,16 +768,17 @@ INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, 
     // With a second one, because the last owner stays.
     sql(role("owner", "anna", "ben"));
     try {
-      discard(6, 10);
-      discard(3, 12);
+      discard(6, 50);
+      discard(3, 62);
       const [message] = await count(1);
       expect(message).toEqual({
         id: expect.any(String),
         title: "Konto anna",
         body: expect.stringMatching(
-          /^hat innerhalb von \d Minuten 22 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
+          /^hat innerhalb von \d Minuten 112 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
         ),
         url: expect.stringMatching(/^\/hinweise\//),
+        badge: 1,
       });
       const { url, id } = message as { url: string; id: string };
       const line = sql(

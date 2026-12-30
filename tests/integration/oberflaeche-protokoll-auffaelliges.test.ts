@@ -78,6 +78,10 @@ beforeAll(async () => {
   const { id: project } = await newPlace("project", "Offenes Projekt");
   enter("project", project, "member");
   enter("project", project, "admin", "viewer");
+  // Lower than the preset, so that fewer contents are enough.
+  admin(
+    `UPDATE app.workspace_setting SET audit_alert_from = ${CONTENTS} WHERE workspace_id = '${ws.own}';`,
+  );
   const tasks = Array.from({ length: CONTENTS }, () => randomUUID());
   admin(`BEGIN;
 WITH placed AS (
