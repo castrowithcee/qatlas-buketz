@@ -66,10 +66,12 @@ export function holders(
   arg: Arg,
 ): Pool {
   const ids = `${arg(places.map(({ id }) => id))}::uuid[]`;
+  // Does not depend on the account, so the database reads it once for all of them.
+  const seen = `ARRAY(SELECT s.id FROM unnest(${ids}) s (id) WHERE s.id IN (SELECT app.places_with_permission('project.view')))`;
   return {
     workspaceIds: unique(places.map(({ workspaceId }) => workspaceId)),
     accounts: `SELECT app.place_candidates(${ids}, '${permission}') AS id`,
-    check: `app.account_holds_where_seen(o.id, ${ids}, '${permission}')`,
+    check: `app.account_holds_one_of(o.id, ${seen}, '${permission}')`,
     email: "none",
   };
 }
