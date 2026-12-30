@@ -33,7 +33,11 @@ export async function runWorkspaceBegin(
     // Also when the account is no owner any more.
     if (!entries) await fail("internal");
     else if (entries.length === 0) await fail("templates_off");
-    else await makeEntries(order, entries);
+    else {
+      await makeEntries(order, entries);
+      // Only counts for an order that still waits, because the account has just ceased to be an owner.
+      await fail("internal");
+    }
   } catch (error) {
     if (!lastAttempt) throw error;
     await fail("internal");
