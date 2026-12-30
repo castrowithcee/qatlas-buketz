@@ -1,4 +1,13 @@
-import type { TemplateKind } from "@/lib/templates/rules";
+import {
+  ACTION_LABELS,
+  TRIGGER_LABELS,
+} from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/regeln/labels";
+import type { HiddenParts } from "@/lib/templates";
+import type {
+  Omitted,
+  TemplateKind,
+  TemplatePart,
+} from "@/lib/templates/rules";
 
 /** What is said about a template of each kind. A new kind of template adds its row. */
 export const TEMPLATE_WORDS: Record<
@@ -10,19 +19,44 @@ export const TEMPLATE_WORDS: Record<
     make: string;
     /** How to save one, for where there is none yet. */
     howTo: string;
+    /** What can be left out when one is saved. */
+    parts: TemplatePart[];
+    /** What never comes along. */
+    without: string;
   }
 > = {
   page: {
     one: "Seite",
+    parts: [],
+    without: "Personen, Datumsfelder und Kommentare kommen nicht mit.",
     original: "Diese Seite",
     make: "Seite aus Vorlage",
     howTo: "Speichere eine Seite über ihr Menü mit „Als Vorlage speichern“.",
   },
   board: {
     one: "Board",
+    parts: [],
+    without: "Personen, Datumsfelder und Kommentare kommen nicht mit.",
     original: "Dieses Board",
     make: "Board aus Vorlage",
     howTo: "Speichere ein Board über sein Menü mit „Als Vorlage speichern“.",
+  },
+  project: {
+    one: "Projekt",
+    parts: ["tasks", "pages", "boards", "files"],
+    without: "Personen, Rechte, Termine und Kommentare kommen nicht mit.",
+    original: "Dieses Projekt",
+    make: "Projekt aus Vorlage",
+    howTo: "Speichere ein Projekt über sein Menü mit „Als Vorlage speichern“.",
+  },
+  teamspace: {
+    one: "Teamspace",
+    parts: ["pages", "boards", "files"],
+    without: "Personen, Rechte, Termine und Kommentare kommen nicht mit.",
+    original: "Dieser Teamspace",
+    make: "Teamspace aus Vorlage",
+    howTo:
+      "Speichere einen Teamspace über sein Menü mit „Als Vorlage speichern“.",
   },
 };
 
@@ -31,3 +65,62 @@ export const SAVE_TEMPLATE = {
   label: "Als Vorlage speichern",
   icon: "template" as const,
 };
+
+export const PART_WORDS: Record<TemplatePart, string> = {
+  tasks: "Aufgaben",
+  pages: "Seiten",
+  boards: "Boards",
+  files: "Dateien",
+};
+
+const OMITTED_WORDS: Record<Omitted["kind"], string> = {
+  status: "Status",
+  label: "Etikett",
+  task_type: "Aufgabentyp",
+  field: "Feld",
+  option: "Option",
+  view: "Ansicht",
+  rule: "Regel",
+  instructions: "Anweisungen",
+};
+
+/** A rule has no name, so the server names its trigger and its action. */
+function ruleWords(name: string) {
+  const [trigger = "", action = ""] = name.split(", ");
+  const known: Record<string, string> = { ...TRIGGER_LABELS, ...ACTION_LABELS };
+  return `${known[trigger] ?? trigger}, ${known[action] ?? action}`;
+}
+
+/** Empty when nothing was left out. */
+export function omittedText(omitted: Omitted[]): string {
+  if (!omitted.length) return "";
+  const names = omitted.map(
+    ({ kind, name }) =>
+      `${OMITTED_WORDS[kind]} „${kind === "rule" ? ruleWords(name) : name}“`,
+  );
+  return `Ausgelassen: ${names.join(", ")}.`;
+}
+
+/** What did not come into a saved template. Empty when all of it did. */
+export function savedWithoutText(
+  hidden: HiddenParts,
+  omitted: Omitted[],
+): string {
+  const counted = (
+    [
+      [hidden.subtasks, "Unteraufgabe", "Unteraufgaben"],
+      [hidden.parents, "übergeordnete Aufgabe", "übergeordnete Aufgaben"],
+      [hidden.dependencies, "Abhängigkeit", "Abhängigkeiten"],
+    ] as const
+  ).flatMap(([count, one, many]) =>
+    count ? [`${count} ${count === 1 ? one : many}`] : [],
+  );
+  return [
+    counted.length
+      ? `Nicht mitgekommen, weil du sie nicht siehst: ${counted.join(", ")}.`
+      : "",
+    omittedText(omitted),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

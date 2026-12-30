@@ -67,7 +67,12 @@ export function TemplateList({ templates }: { templates: ListedTemplate[] }) {
     setMessage(undefined);
     const run =
       what === "replace" ? replaceTemplateAction : deleteTemplateAction;
-    const answer = await run(template.id, template.version).catch(lost);
+    const answer:
+      | { status: "refused"; message: string }
+      | { status: "done"; missing?: string } = await run(
+      template.id,
+      template.version,
+    ).catch(lost);
     setMessage(
       answer.status === "refused"
         ? { tone: "error", text: answer.message }
@@ -75,7 +80,12 @@ export function TemplateList({ templates }: { templates: ListedTemplate[] }) {
             tone: "info",
             text:
               what === "replace"
-                ? `„${template.name}“ hat jetzt den aktuellen Stand.`
+                ? [
+                    `„${template.name}“ hat jetzt den aktuellen Stand.`,
+                    answer.missing,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
                 : `„${template.name}“ ist gelöscht.`,
           },
     );

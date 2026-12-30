@@ -7,15 +7,24 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NavWorkspace } from "../nav-entries";
+import { OwnPlacesProvider } from "../own-places";
+import { newPlaces } from "./new-places";
 import { TemplatePicker } from "./picker";
 import { SaveTemplateSheet } from "./save-sheet";
+import { PlaceTemplateButton, PlaceTemplates } from "./use-place-button";
 
 const actions = vi.hoisted(() => ({
   saveTemplateAction: vi.fn(),
   listTemplatesAction: vi.fn(),
   previewTemplateAction: vi.fn(),
+  templateTasksAction: vi.fn(),
+  createPlaceAction: vi.fn(),
+  templateUseAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 afterEach(() => {
   cleanup();
@@ -34,6 +43,8 @@ describe("SaveTemplateSheet", () => {
     actions.saveTemplateAction.mockResolvedValue({
       status: "done",
       name: "Besprechung",
+      hidden: { subtasks: 0, parents: 0, dependencies: 0 },
+      omitted: [],
     });
     const onSaved = vi.fn();
     render(
@@ -64,7 +75,99 @@ describe("SaveTemplateSheet", () => {
       name: "Besprechung",
       description: "",
       withSubpages: true,
+      leavesOut: [],
     });
+  });
+});
+
+describe("SaveTemplateSheet of a project", () => {
+  it("leaves out what is unticked and says what did not come along", async () => {
+    actions.saveTemplateAction.mockResolvedValue({
+      status: "done",
+      name: "Umbau",
+      hidden: { subtasks: 2, parents: 0, dependencies: 1 },
+      omitted: [{ kind: "rule", name: "task.created, notify" }],
+    });
+    const onSaved = vi.fn();
+    render(
+      <SaveTemplateSheet
+        workspaceId="w"
+        kind="project"
+        id="p"
+        title="Umbau"
+        isPersonal={false}
+        onClose={() => {}}
+        onSaved={onSaved}
+      />,
+    );
+    expect(screen.getByText(/Rechte, Termine/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Dateien" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith(
+        "„Umbau“ steht jetzt bei den Vorlagen. Nicht mitgekommen, weil du sie nicht siehst: 2 Unteraufgaben, 1 Abhängigkeit. Ausgelassen: Regel „Aufgabe angelegt, Person benachrichtigen“.",
+      ),
+    );
+    expect(actions.saveTemplateAction).toHaveBeenCalledWith(
+      expect.objectContaining({ leavesOut: ["files"] }),
+    );
+  });
+});
+
+describe("PlaceTemplates", () => {
+  it("waits for the worker and opens the new project", async () => {
+    actions.listTemplatesAction.mockResolvedValue({
+      status: "ok",
+      items: [card("Umbau")],
+      next: null,
+    });
+    actions.previewTemplateAction.mockResolvedValue({
+      status: "ok",
+      outline: [{ id: "b", kind: "board", parentId: null, title: "Skizze" }],
+      tasks: {
+        count: 2,
+        items: [{ id: "t", parentId: null, title: "Dach" }],
+        next: 1,
+      },
+    });
+    actions.templateTasksAction.mockResolvedValue({
+      status: "ok",
+      items: [{ id: "u", parentId: "t", title: "Ziegel" }],
+      next: null,
+    });
+    actions.createPlaceAction.mockResolvedValue({
+      status: "ordered",
+      useId: "u1",
+    });
+    actions.templateUseAction.mockResolvedValue({
+      status: "created",
+      id: "new",
+      omitted: [{ kind: "field", name: "Phase" }],
+    });
+    render(
+      <OwnPlacesProvider
+        workspaces={[{ id: "w", seesTemplates: true } as NavWorkspace]}
+      >
+        <PlaceTemplates workspaceId="w" kind="project">
+          <PlaceTemplateButton kind="project" />
+        </PlaceTemplates>
+      </OwnPlacesProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Vorlage" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Umbau" }));
+    expect(await screen.findByText("2 Aufgaben")).toBeTruthy();
+    expect(screen.getByText("Skizze")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Weitere Aufgaben laden" }),
+    );
+    expect(await screen.findByText("Ziegel")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Du darfst das Fenster/)).toBeTruthy();
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(actions.createPlaceAction).toHaveBeenCalledWith("Umbau", "Umbau");
+    expect(newPlaces.get("new")).toBe("Ausgelassen: Feld „Phase“.");
   });
 });
 
@@ -99,7 +202,7 @@ describe("TemplatePicker", () => {
     expect(screen.getByText("Schritte")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
     expect(await screen.findByText("Das ging nicht.")).toBeTruthy();
-    expect(onUse).toHaveBeenCalledWith("Anleitung", "");
+    expect(onUse).toHaveBeenCalledWith("Anleitung", "", expect.anything());
     // Back at the card, which has the focus again.
     fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
     await waitFor(() =>

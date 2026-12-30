@@ -10,6 +10,7 @@ import {
   type DisplayOptions,
 } from "@/app/_ui/display-options";
 import { getTimeZone } from "@/lib/accounts/time-zone";
+import { PlaceTemplates } from "@/app/_ui/templates/use-place-button";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { listNewPlaceGroups } from "@/lib/groups";
@@ -169,19 +170,21 @@ export default async function ProjectsPage({
         active ? [{ id, name }] : [],
       )}
     >
-      <AppPage
-        title="Projekte"
-        action={canCreate && <NewProjectButton choice={choice} />}
-      >
-        <LiveProjects accountId={actor.accountId} workspaceId={id}>
-          {content}
-        </LiveProjects>
-        {canCreate && (
-          <noscript>
-            <CreateProjectForm workspaceId={id} choice={choice} />
-          </noscript>
-        )}
-      </AppPage>
+      <PlaceTemplates workspaceId={id} kind="project">
+        <AppPage
+          title="Projekte"
+          action={canCreate && <NewProjectButton choice={choice} />}
+        >
+          <LiveProjects accountId={actor.accountId} workspaceId={id}>
+            {content}
+          </LiveProjects>
+          {canCreate && (
+            <noscript>
+              <CreateProjectForm workspaceId={id} choice={choice} />
+            </noscript>
+          )}
+        </AppPage>
+      </PlaceTemplates>
     </ProjectActions>
   );
 }

@@ -10,9 +10,9 @@ import { NO_ANSWER } from "../button-run";
 import { Field, TextArea } from "../form";
 import { FormSheet } from "../form-sheet";
 import { saveTemplateAction } from "./actions";
-import { TEMPLATE_WORDS } from "./words";
+import { PART_WORDS, savedWithoutText, TEMPLATE_WORDS } from "./words";
 
-/** Saves a page or a board as a template and says first who will see it. */
+/** Saves something as a template and says first who will see it. */
 export function SaveTemplateSheet({
   workspaceId,
   kind,
@@ -34,7 +34,7 @@ export function SaveTemplateSheet({
   onSaved: (message: string) => void;
 }) {
   const [error, setError] = useState<string>();
-  const { original } = TEMPLATE_WORDS[kind];
+  const { original, parts, without } = TEMPLATE_WORDS[kind];
   const everyone = "alle Mitglieder des Workspace außer Gästen";
 
   async function send(form: FormData) {
@@ -46,9 +46,12 @@ export function SaveTemplateSheet({
       name: String(form.get("name")),
       description: String(form.get("description")),
       withSubpages: form.get("subpages") !== null,
+      leavesOut: parts.filter((part) => !form.has(part)),
     }).catch(() => ({ status: "refused" as const, message: NO_ANSWER }));
     if (answer.status === "refused") return setError(answer.message);
-    onSaved(`„${answer.name}“ steht jetzt bei den Vorlagen.`);
+    const said = `„${answer.name}“ steht jetzt bei den Vorlagen.`;
+    const missing = savedWithoutText(answer.hidden, answer.omitted);
+    onSaved(missing ? `${said} ${missing}` : said);
   }
 
   return (
@@ -63,7 +66,7 @@ export function SaveTemplateSheet({
         {isPersonal
           ? `${original} liegt in deinem persönlichen Bereich. Mit der Vorlage sehen ${everyone} den Inhalt samt Bildern und Dateien.`
           : `Die Vorlage samt Bildern und Dateien sehen ${everyone}.`}{" "}
-        Personen, Datumsfelder und Kommentare kommen nicht mit.
+        {without}
       </p>
       <Field
         label="Name"
@@ -86,6 +89,17 @@ export function SaveTemplateSheet({
           <input type="checkbox" name="subpages" defaultChecked />
           Mit Unterseiten
         </label>
+      )}
+      {parts.length > 0 && (
+        <fieldset className="flex flex-col">
+          <legend className="font-semibold">Was mitkommt</legend>
+          {parts.map((part) => (
+            <label key={part} className="min-h-target flex items-center gap-2">
+              <input type="checkbox" name={part} defaultChecked />
+              {PART_WORDS[part]}
+            </label>
+          ))}
+        </fieldset>
       )}
     </FormSheet>
   );

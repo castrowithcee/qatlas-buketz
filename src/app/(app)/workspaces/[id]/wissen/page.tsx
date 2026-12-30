@@ -8,6 +8,10 @@ import { Icon } from "@/app/_ui/icons";
 import { SharedAppList } from "@/app/_ui/shared-app-list";
 import { SharedPageList } from "@/app/_ui/shared-page-list";
 import { listGrantedApps } from "@/lib/apps";
+import {
+  PlaceTemplateButton,
+  PlaceTemplates,
+} from "@/app/_ui/templates/use-place-button";
 import { requireSession } from "@/lib/auth/page";
 import {
   newTeamspacePath,
@@ -74,77 +78,94 @@ export default async function TeamspacesPage({
   const hasOnlyShared =
     hasShared && data.teamspaces.length === 0 && !data.canCreate;
   return (
-    <AppPage
-      title="Wissen"
-      action={data.canCreate && !archived && addLink("Teamspace", "compact")}
-    >
-      {!hasOnlyShared && (
-        <section className="flex min-w-0 flex-col gap-4">
-          <div>
-            <h2 className="text-base font-semibold">
-              {archived ? "Archivierte Teamspaces" : "Teamspaces"}
-            </h2>
-            {!archived && (
-              <p className="text-muted max-w-[38.75rem] text-sm">
-                Jedes Team hat hier seinen eigenen Bereich für Anleitungen,
-                Abläufe und Entscheidungen. Wer ihn liest und bearbeitet, legt
-                ihr je Teamspace fest.
-              </p>
-            )}
-          </div>
-          {data.teamspaces.length > 0 ? (
-            <TeamspaceTable
-              workspace={workspace}
-              // Only what the browser needs.
-              teamspaces={data.teamspaces.map((teamspace) => ({
-                id: teamspace.id,
-                name: teamspace.name,
-                version: teamspace.version,
-                description: teamspace.description,
-                archived: teamspace.archived,
-                canManage: teamspace.canManage,
-                canEdit: teamspace.canEdit,
-                use: useOf.get(teamspace.id) ?? null,
-              }))}
-            />
-          ) : archived ? (
-            <p className="text-muted text-sm">
-              Hier gibt es für dich keine archivierten Teamspaces.
-            </p>
-          ) : (
-            <EmptyState
-              title="Wo soll euer Wissen liegen?"
-              action={data.canCreate && addLink("Ersten Teamspace anlegen")}
-            >
-              Hier gibt es für dich noch keine Teamspaces. Ein Teamspace sammelt
-              die Seiten eines Teams, etwa Vertrieb oder Betrieb.
-            </EmptyState>
-          )}
-        </section>
-      )}
-      {hasShared && (
-        <section className="flex min-w-0 flex-col gap-2">
-          <h2 className="text-base font-semibold">Mit mir geteilt</h2>
-          {!!apps?.items.length && <SharedAppList apps={apps.items} />}
-          {!!shared?.items.length && (
-            <SharedPageList workspaceId={id} pages={shared.items} />
-          )}
-          {(shared?.next || apps?.next) && (
-            <Link
-              href={sharedPagesPath(id)}
-              className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
-            >
-              Alles, was mit mir geteilt ist
-            </Link>
-          )}
-        </section>
-      )}
-      <Link
-        href={archived ? path : `${path}?ansicht=archiv`}
-        className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
+    <PlaceTemplates workspaceId={id} kind="teamspace">
+      <AppPage
+        title="Wissen"
+        action={
+          data.canCreate &&
+          !archived && (
+            <div className="flex items-center gap-2">
+              <PlaceTemplateButton kind="teamspace" compact />
+              {addLink("Teamspace", "compact")}
+            </div>
+          )
+        }
       >
-        {archived ? "Zu den aktiven Teamspaces" : "Archivierte Teamspaces"}
-      </Link>
-    </AppPage>
+        {!hasOnlyShared && (
+          <section className="flex min-w-0 flex-col gap-4">
+            <div>
+              <h2 className="text-base font-semibold">
+                {archived ? "Archivierte Teamspaces" : "Teamspaces"}
+              </h2>
+              {!archived && (
+                <p className="text-muted max-w-[38.75rem] text-sm">
+                  Jedes Team hat hier seinen eigenen Bereich für Anleitungen,
+                  Abläufe und Entscheidungen. Wer ihn liest und bearbeitet, legt
+                  ihr je Teamspace fest.
+                </p>
+              )}
+            </div>
+            {data.teamspaces.length > 0 ? (
+              <TeamspaceTable
+                workspace={workspace}
+                // Only what the browser needs.
+                teamspaces={data.teamspaces.map((teamspace) => ({
+                  id: teamspace.id,
+                  name: teamspace.name,
+                  version: teamspace.version,
+                  description: teamspace.description,
+                  archived: teamspace.archived,
+                  canManage: teamspace.canManage,
+                  canEdit: teamspace.canEdit,
+                  use: useOf.get(teamspace.id) ?? null,
+                }))}
+              />
+            ) : archived ? (
+              <p className="text-muted text-sm">
+                Hier gibt es für dich keine archivierten Teamspaces.
+              </p>
+            ) : (
+              <EmptyState
+                title="Wo soll euer Wissen liegen?"
+                action={
+                  data.canCreate && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <PlaceTemplateButton kind="teamspace" />
+                      {addLink("Ersten Teamspace anlegen")}
+                    </div>
+                  )
+                }
+              >
+                Hier gibt es für dich noch keine Teamspaces. Ein Teamspace
+                sammelt die Seiten eines Teams, etwa Vertrieb oder Betrieb.
+              </EmptyState>
+            )}
+          </section>
+        )}
+        {hasShared && (
+          <section className="flex min-w-0 flex-col gap-2">
+            <h2 className="text-base font-semibold">Mit mir geteilt</h2>
+            {!!apps?.items.length && <SharedAppList apps={apps.items} />}
+            {!!shared?.items.length && (
+              <SharedPageList workspaceId={id} pages={shared.items} />
+            )}
+            {(shared?.next || apps?.next) && (
+              <Link
+                href={sharedPagesPath(id)}
+                className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
+              >
+                Alles, was mit mir geteilt ist
+              </Link>
+            )}
+          </section>
+        )}
+        <Link
+          href={archived ? path : `${path}?ansicht=archiv`}
+          className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
+        >
+          {archived ? "Zu den aktiven Teamspaces" : "Archivierte Teamspaces"}
+        </Link>
+      </AppPage>
+    </PlaceTemplates>
   );
 }

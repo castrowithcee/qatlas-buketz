@@ -55,8 +55,8 @@ export default async function WorkspaceTemplatesPage({
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Eigene Vorlagen</h2>
         <p className="text-muted text-sm">
-          Jede Seite und jedes Board lässt sich über das Menü als Vorlage
-          speichern. Alle Mitglieder außer Gästen sehen diese Vorlagen.
+          Seiten, Boards, Projekte und Teamspaces lassen sich über ihr Menü als
+          Vorlage speichern. Alle Mitglieder außer Gästen sehen diese Vorlagen.
         </p>
         <TemplateList templates={listed} />
       </section>
