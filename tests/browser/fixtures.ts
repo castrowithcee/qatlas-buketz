@@ -138,12 +138,33 @@ async function signInAs(context: BrowserContext, userId: string) {
 
 /** A new account that may edit its own project, removed again after the test. */
 export const test = base.extend<{ member: Member; colleague: Colleague }>({
-  /** A request that is still held when the test ends would fail it. */
+  /**
+   * Fails when the policy of a page refuses something that the app itself does. Scripts, images, connections and frames
+   * from elsewhere are left out, because tests try them. A request that is still held when the test ends would fail it.
+   */
   page: async ({ page, context }, provide) => {
+    const refused: string[] = [];
+    await page.exposeFunction("tellRefused", (what: string) => {
+      if (!/^(script|img|connect|font|frame|worker)-src/.test(what)) {
+        refused.push(what);
+      }
+    });
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      document.addEventListener("securitypolicyviolation", (event) => {
+        const { tellRefused } = window as unknown as {
+          tellRefused: (what: string) => void;
+        };
+        tellRefused(
+          `${event.effectiveDirective} ${event.blockedURI} on ${location.pathname}`,
+        );
+      });
+    });
     await provide(page);
     for (const routed of [context, ...context.pages()]) {
       await routed.unrouteAll({ behavior: "ignoreErrors" });
     }
+    expect(refused).toEqual([]);
   },
   member: async ({ context }, provide) => {
     const run = randomBytes(4).toString("hex");

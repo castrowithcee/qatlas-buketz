@@ -48,8 +48,10 @@ const withNews = (
 ): ReadonlySet<string> =>
   new Set(
     channels
-      .filter(({ id, unread }) =>
-        before && id === opened ? before.has(id) : (unread ?? 0) > 0,
+      .filter(({ id, unread, notify }) =>
+        before && id === opened
+          ? before.has(id)
+          : notify !== "muted" && (unread ?? 0) > 0,
       )
       .map(({ id }) => id),
   );
@@ -88,6 +90,8 @@ function NavLink({
   name,
   note,
   count,
+  isQuiet = false,
+  isMuted = false,
   isCurrent,
 }: {
   href: string;
@@ -98,6 +102,9 @@ function NavLink({
   note?: string;
   /** What is unread there. */
   count: number;
+  /** What is unread does not count, so it stands back. */
+  isQuiet?: boolean;
+  isMuted?: boolean;
   isCurrent: boolean;
 }) {
   return (
@@ -106,15 +113,21 @@ function NavLink({
       // Each of them would ask the server, only to be ready for a click.
       prefetch={false}
       aria-current={isCurrent ? "page" : undefined}
-      className={`hover:bg-hover aria-[current]:bg-active aria-[current]:text-fg rounded-control min-h-target flex items-center gap-2 px-2.5 py-1 text-sm focus-visible:-outline-offset-2 max-md:min-h-12 max-md:text-base ${count > 0 ? "text-fg font-semibold" : "text-muted"}`}
+      className={`hover:bg-hover aria-[current]:bg-active aria-[current]:text-fg rounded-control min-h-target flex items-center gap-2 px-2.5 py-1 text-sm focus-visible:-outline-offset-2 max-md:min-h-12 max-md:text-base ${count > 0 && !isQuiet ? "text-fg font-semibold" : "text-muted"}`}
     >
       {sign}
       <span className="min-w-0 truncate">{name}</span>
       {note && <span className="sr-only">{note}</span>}
+      {isMuted && (
+        <>
+          <Icon name="bellOff" className="text-muted size-3.5 shrink-0" />
+          <span className="sr-only">, stumm</span>
+        </>
+      )}
       {count > 0 && (
         <span
           aria-hidden="true"
-          className="bg-accent text-accent-fg ml-auto min-w-5 shrink-0 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem] tabular-nums"
+          className={`ml-auto min-w-5 shrink-0 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem] tabular-nums ${isQuiet ? "bg-active text-muted" : "bg-accent text-accent-fg"}`}
         >
           {count < MAX_UNREAD_COUNT ? count : `${MAX_UNREAD_COUNT - 1}+`}
         </span>
@@ -223,7 +236,7 @@ export function ChannelNav({
             )}
           </div>
           <ul>
-            {shown.map(({ id, name, kind, unread }) => (
+            {shown.map(({ id, name, kind, unread, notify, counts }) => (
               <li key={id}>
                 <NavLink
                   href={chatChannelPath(workspaceId, id)}
@@ -231,6 +244,8 @@ export function ChannelNav({
                   name={name}
                   note={kind === "private" ? ", privat" : undefined}
                   count={unread ?? 0}
+                  isQuiet={counts === false}
+                  isMuted={notify === "muted"}
                   isCurrent={id === opened}
                 />
               </li>
@@ -260,13 +275,15 @@ export function ChannelNav({
             </PeopleButton>
           </div>
           <ul aria-labelledby={directId}>
-            {direct.map(({ id, name, person, unread }) => (
+            {direct.map(({ id, name, person, unread, notify, counts }) => (
               <li key={id}>
                 <NavLink
                   href={chatChannelPath(workspaceId, id)}
                   sign={<Avatar name={name} id={person?.id} />}
                   name={name}
                   count={unread ?? 0}
+                  isQuiet={counts === false}
+                  isMuted={notify === "muted"}
                   isCurrent={id === opened}
                 />
               </li>

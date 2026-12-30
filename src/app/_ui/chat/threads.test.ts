@@ -312,6 +312,33 @@ describe("what is unread in threads", () => {
     expect(chat.unread.snapshot()).toBe(3);
   });
 
+  it("does not count in a muted channel, which the stream tells of", async () => {
+    const server = answered();
+    const chat = await start(server);
+    expect(chat.unread.snapshot()).toBe(2);
+    server.api.threadStates.mockImplementation(async () => ({
+      data: [
+        {
+          ...{ id: "m1", readPosition: 0, lastPosition: 2, unread: 2 },
+          channel: { id: CHANNEL, name: "Team", kind: "open", archived: false },
+          counts: false,
+        },
+      ],
+      nextCursor: null,
+      unread: 0,
+    }));
+    source().send("chat_read", {
+      ...{ channelId: CHANNEL, ...server.state() },
+      ...{ hidden: false, notify: "muted", counts: false },
+    });
+    await wait(1_000);
+    expect(chat.threads.snapshot()).toEqual({
+      unread: 0,
+      byId: new Map([["m1", 2]]),
+    });
+    expect(chat.unread.snapshot()).toBe(0);
+  });
+
   it("does not count in an archived channel", async () => {
     const server = answered();
     server.become({ archived: true });
@@ -319,6 +346,7 @@ describe("what is unread in threads", () => {
       data: [
         {
           ...{ id: "m1", readPosition: 0, lastPosition: 2, unread: 2 },
+          counts: true,
           channel: { id: CHANNEL, name: "Team", kind: "open", archived: true },
         },
       ],

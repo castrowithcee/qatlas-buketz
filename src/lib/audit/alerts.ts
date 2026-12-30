@@ -86,6 +86,91 @@ export function checkAuditAlert(
   });
 }
 
+/** Of one token the notification of one kind of action is turned off. */
+export type AuditMute = {
+  tokenId: string;
+  action: AuditAlertAction;
+  /** Of the token as the log names it. */
+  name: string;
+  /** For whom it acts. */
+  account: string;
+  workspaceAgent: boolean;
+};
+
+/** Without tokens that are revoked or have run out. */
+export function listAuditMutes(
+  actor: Actor,
+  workspaceId: string,
+): Promise<
+  { status: "ok"; mutes: AuditMute[] } | { status: AdministrationDenied }
+> {
+  return asOwner(actor, workspaceId, async (client) => {
+    const { rows } = await client.query<{ mutes: AuditMute[] }>(
+      "SELECT app.read_audit_mutes($1) AS mutes",
+      [workspaceId],
+    );
+    return { status: "ok" as const, mutes: rows[0]!.mutes };
+  });
+}
+
+/** Those of these alerts whose token the actor can mute. Empty for everybody else. */
+export async function listMutableAuditAlerts(
+  actor: Actor,
+  workspaceId: string,
+  alertIds: string[],
+): Promise<Set<string>> {
+  if (alertIds.length === 0) return new Set();
+  const result = await asOwner(actor, workspaceId, async (client) => {
+    const { rows } = await client.query<{ ids: string[] }>(
+      "SELECT app.read_mutable_audit_alerts($1, $2)::text[] AS ids",
+      [workspaceId, alertIds],
+    );
+    return { status: "ok" as const, ids: rows[0]!.ids };
+  });
+  return new Set(result.status === "ok" ? result.ids : []);
+}
+
+/**
+ * No more notifications of this kind of action by the token of the alert. The log keeps the mark. not_found also for an
+ * alert of another workspace and for one that no token made.
+ */
+export function muteAuditAlert(
+  actor: Actor,
+  workspaceId: string,
+  alertId: string,
+): Promise<{ status: "muted" } | { status: AdministrationDenied }> {
+  return asOwner(actor, workspaceId, async (client) => {
+    if (!z.guid().safeParse(alertId).success) {
+      return { status: "not_found" as const };
+    }
+    const { rows } = await client.query<{
+      result: { status: "muted" | "not_found" };
+    }>("SELECT app.mute_audit_alert($1, $2) AS result", [workspaceId, alertId]);
+    return rows[0]!.result;
+  });
+}
+
+export function unmuteAuditAlert(
+  actor: Actor,
+  workspaceId: string,
+  tokenId: string,
+  action: AuditAlertAction,
+): Promise<{ status: "unmuted" } | { status: AdministrationDenied }> {
+  return asOwner(actor, workspaceId, async (client) => {
+    if (!z.guid().safeParse(tokenId).success) {
+      return { status: "not_found" as const };
+    }
+    const { rows } = await client.query<{
+      result: { status: "unmuted" | "not_found" };
+    }>("SELECT app.unmute_audit_alert($1, $2, $3) AS result", [
+      workspaceId,
+      tokenId,
+      action,
+    ]);
+    return rows[0]!.result;
+  });
+}
+
 export type AuditAlertThreshold = {
   /** From how many within AUDIT_ALERT_MINUTES on the owners are told. Null for never. */
   contents: number | null;

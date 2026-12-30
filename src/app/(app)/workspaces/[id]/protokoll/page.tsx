@@ -33,14 +33,14 @@ import { currentActor } from "../../../own-workspaces";
 import {
   AUDIT_ALERT_MAX_CONTENTS,
   getAuditAlertThreshold,
+  listAuditMutes,
 } from "@/lib/audit/alerts";
 import { AlertHints } from "./alert-hints";
 import { readAlertHints } from "./alert-data";
 import { AuditLog } from "./audit-log";
-import { readLines } from "./data";
+import { readLines, toRows } from "./data";
 import { LogSettings } from "./log-settings";
 import { AGENT, LOG_FILTERS, UUID } from "./query";
-import { toLogRow } from "./rows";
 
 export const metadata: Metadata = { title: "Protokoll – Buketz" };
 
@@ -136,7 +136,10 @@ export default async function WorkspaceLogPage({
       ? await getAuditLine(actor, id, single)
       : null;
     first = {
-      items: found?.status === "ok" ? [toLogRow(found.line, id, timeZone)] : [],
+      items:
+        found?.status === "ok"
+          ? await toRows(actor, id, [found.line], timeZone)
+          : [],
       next: null,
     };
   } else {
@@ -147,6 +150,7 @@ export default async function WorkspaceLogPage({
   // Only hides the control; the change checks the right itself.
   const isOwner = await hasWorkspacePermission(actor, id, "places.manage");
   const threshold = isOwner ? await getAuditAlertThreshold(actor, id) : null;
+  const muted = isOwner ? await listAuditMutes(actor, id) : null;
   // Not above a search, nor above the line that "Ansehen" opens.
   const hints =
     single || isFiltered(state)
@@ -168,6 +172,7 @@ export default async function WorkspaceLogPage({
                 ? { ...threshold, max: AUDIT_ALERT_MAX_CONTENTS }
                 : null
             }
+            mutes={muted?.status === "ok" ? muted.mutes : []}
           />
         )
       }

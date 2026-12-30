@@ -343,6 +343,7 @@ describe("threads and reactions over the API", () => {
       readPosition: 0,
       lastPosition: 1,
       unread: 1,
+      counts: true,
     };
     expect((await threads("anna")).body).toEqual({
       data: [thread],
@@ -357,7 +358,10 @@ describe("threads and reactions over the API", () => {
       call("PUT", `${message}/thread/read`, as("anna"), { position: 1 }),
       200,
     );
-    expect(read.body).toEqual({ readPosition: 1, lastPosition: 1, unread: 0 });
+    expect(read.body).toEqual({
+      ...{ readPosition: 1, lastPosition: 1, unread: 0 },
+      counts: true,
+    });
     expect((await threads("anna", "?limit=1&fields=id")).body).toEqual({
       data: [{ id }],
       nextCursor: null,

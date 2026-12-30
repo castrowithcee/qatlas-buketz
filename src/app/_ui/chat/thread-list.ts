@@ -13,7 +13,7 @@ import { createStore } from "./store";
 const CHANGE_MS = 300;
 
 export type ThreadListState = {
-  /** All unread replies in threads of the account, but not in archived channels. */
+  /** All unread replies in threads of the account that count, but not in archived channels. */
   unread: number;
   /** The same of each thread that is known. */
   byId: ReadonlyMap<string, number>;
@@ -21,6 +21,8 @@ export type ThreadListState = {
 export const NO_THREADS: ThreadListState = { unread: 0, byId: new Map() };
 
 type Entry = ReadState & {
+  /** Whether what is unread belongs in the number for all threads. */
+  counts: boolean;
   channelId: string;
   isArchived: boolean;
   /** How many of its replies the number for all threads has in it. */
@@ -73,7 +75,7 @@ export function createThreadList(
       const { lastPosition, isArchived, counted } = entry;
       const unread = (seen.get(id) ?? 0) >= lastPosition ? 0 : entry.unread;
       byId.set(id, isArchived ? 0 : unread);
-      if (!isArchived) all += unread - counted;
+      if (!isArchived) all += (entry.counts ? unread : 0) - counted;
     }
     store.set({ unread: Math.max(0, all), byId });
   }
@@ -101,13 +103,14 @@ export function createThreadList(
         ...(state as ReadState),
         channelId: channel.id,
         isArchived: channel.archived,
-        counted: state.unread!,
+        counts: state.counts,
+        counted: state.counts ? state.unread! : 0,
       });
     }
     for (const [id, entry] of entries) {
       if (listed.has(id)) continue;
       if (nextCursor === null) entries.delete(id);
-      else entry.counted = entry.unread;
+      else entry.counted = entry.counts ? entry.unread : 0;
     }
     told = unread;
     publish();
@@ -125,26 +128,33 @@ export function createThreadList(
     reload: () => loop.request(),
     flush: reads.flush,
     /** The stream told of a thread. */
-    changed(channelId: string, threadId: string, state: ReadState) {
+    changed(
+      channelId: string,
+      threadId: string,
+      { counts = true, ...state }: ReadState,
+    ) {
       const before = entries.get(threadId);
       put(threadId, {
         ...state,
+        counts,
         channelId,
         isArchived: before?.isArchived ?? false,
-        counted: before?.counted ?? state.unread,
+        counted: before?.counted ?? (counts ? state.unread : 0),
       });
       publish();
       // How much of an unknown one was counted already only the server knows, as it does of what was on its way.
       if (!before || loop.isRunning()) refresh();
     },
     /** The server told of a thread that somebody looks at. */
-    know({ id, channel, readPosition, lastPosition, unread }: ChatThread) {
+    know(thread: ChatThread) {
+      const { id, channel, readPosition, lastPosition, unread, counts } =
+        thread;
       if (readPosition === null || unread === null) return;
       put(id, {
-        ...{ readPosition, lastPosition, unread },
+        ...{ readPosition, lastPosition, unread, counts },
         channelId: channel.id,
         isArchived: channel.archived,
-        counted: entries.get(id)?.counted ?? unread,
+        counted: entries.get(id)?.counted ?? (counts ? unread : 0),
       });
       publish();
     },

@@ -130,20 +130,23 @@ export async function selectPeople(
   const me = query.byName ? undefined : actor.accountId;
   const found = foundSql(pool, { ...query, me }, arg);
   const workspaces = `${arg(pool.workspaceIds)}::uuid[]`;
+  const ordered = afterSql(after, arg);
+  // OFFSET 0 keeps the order below the check, so that it stops with the last one needed. One extra row
+  // tells whether another page follows.
+  const size = `${arg(limit + 1)}::bigint`;
+  const check = pool.check?.(`SELECT c.id FROM (${ordered}) c`, size);
   const { rows } = await client.query<
     FoundPerson & { rank: number; sort: string }
   >(
-    // OFFSET 0 keeps the order below the check, so that it stops with the last one needed. One extra row
-    // tells whether another page follows.
     `WITH ${found}
      SELECT s.id, s.name, CASE WHEN ${showsEmail} THEN s.email END AS email,
             ${groupsSql("s.id", workspaces)} AS groups,
             COALESCE((SELECT bool_and(${EXTERNAL_SQL}) FROM workspace_member wm
                        WHERE wm.user_id = s.id AND wm.workspace_id = ANY (${workspaces})), false) AS external,
             s.rank, s.sort
-       FROM (SELECT o.* FROM (${afterSql(after, arg)} OFFSET 0) o
-              WHERE ${pool.check ?? "true"}
-              LIMIT ${arg(limit + 1)}) s
+       FROM (SELECT o.* FROM (${ordered} OFFSET 0) o
+              WHERE ${check ?? "true"}
+              LIMIT ${size}) s
       ORDER BY s.rank, s.sort, s.id`,
     values,
   );
