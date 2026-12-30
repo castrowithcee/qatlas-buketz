@@ -1801,3 +1801,13 @@ html:has([data-board-full]) {
     opacity: 0;
   }
 }
+
+/* A date of a calendar of others: striped in its colour, set by --cal, so that it is not taken for a task. */
+.extk {
+  border: 1px solid var(--cal);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--cal) 22%, transparent) 0 5px,
+    transparent 5px 10px
+  );
+}

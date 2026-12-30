@@ -59,8 +59,20 @@ beforeAll(() => {
   HTMLElement.prototype.showPopover ??= () => {};
   HTMLElement.prototype.hidePopover ??= () => {};
 });
+/** What the calendars of others answer; none of them unless a test says otherwise. */
+let others: unknown = { timeZone: "Europe/Berlin", calendars: [], dates: [] };
+const asked = vi.fn<(address: string, init?: RequestInit) => Promise<Response>>(
+  async () =>
+    others instanceof Error
+      ? new Response(null, { status: 500 })
+      : Response.json(others),
+);
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  others = { timeZone: "Europe/Berlin", calendars: [], dates: [] };
+  asked.mockClear();
+  vi.stubGlobal("fetch", asked);
+  document.cookie = "buketz-other-calendars-hidden=; Max-Age=0; Path=/";
 });
 afterEach(() => {
   cleanup();
@@ -508,5 +520,170 @@ describe("dropping a task on a day", () => {
     expect(sent(actions.moveDeadlineAction)).toMatchObject({ day: "" });
     expect(screen.getByText("Inzwischen geändert.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+  });
+});
+
+describe("the calendars of others", () => {
+  const calendar = (state = "ready") => ({
+    id: "c",
+    name: "Verein",
+    color: "blue",
+    state,
+    incomplete: false,
+  });
+  const date = (key: string, more: Record<string, unknown> = {}) => ({
+    calendarId: "c",
+    key,
+    title: `Termin ${key}`,
+    location: null,
+    url: null,
+    day: DAY,
+    lastDay: DAY,
+    startAt: null,
+    endAt: null,
+    ...more,
+  });
+  const answer = (dates: unknown[], state?: string) => ({
+    timeZone: "Europe/Berlin",
+    calendars: [calendar(state)],
+    dates,
+  });
+  const named = (key: string) =>
+    within(day(key))
+      .queryAllByRole("button", { name: /Kalender Verein$/ })
+      .map((button) => button.getAttribute("aria-label"));
+  const shown = async (element = view(month({}))) => {
+    await act(async () => void render(element));
+  };
+
+  it("asks for the weeks of the month and puts whole days and times on their days", async () => {
+    others = answer([
+      date("frei", { day: "2026-12-23", lastDay: DAY }),
+      date("abend", {
+        startAt: "2026-12-24T18:30:00.000Z",
+        endAt: "2026-12-24T20:00:00.000Z",
+      }),
+      date("reise", {
+        day: "2026-12-28",
+        lastDay: "2026-12-30",
+        startAt: "2026-12-28T08:00:00.000Z",
+        endAt: "2026-12-30T11:00:00.000Z",
+      }),
+    ]);
+    await shown();
+    expect(asked.mock.calls[0]![0]).toBe(
+      "/api/v1/me/calendar-dates?from=2026-11-30&to=2027-01-03",
+    );
+    expect(named("2026-12-23")).toEqual([
+      "Termin frei, ganztägig, Kalender Verein",
+    ]);
+    expect(named(DAY)).toEqual([
+      "Termin frei, ganztägig, Kalender Verein",
+      "Termin abend, 19:30 bis 21:00, Kalender Verein",
+    ]);
+    expect(["2026-12-28", "2026-12-29", "2026-12-30"].flatMap(named)).toEqual([
+      "Termin reise, ab 09:00, Kalender Verein",
+      "Termin reise, ganztägig, Kalender Verein",
+      "Termin reise, bis 12:00, Kalender Verein",
+    ]);
+    expect(dayButton(DAY).getAttribute("aria-label")).toBe(
+      "Donnerstag, 24. Dezember, keine Aufgaben, 2 Termine aus anderen Kalendern",
+    );
+  });
+
+  it("keeps the tasks and gathers further dates, none of which can be dragged", async () => {
+    others = answer(["a", "b", "c", "d"].map((key) => date(key)));
+    await shown(view(month({ [DAY]: [task("x", { date: DAY })] })));
+    expect(day(DAY).querySelectorAll("[data-drag-item]")).toHaveLength(1);
+    expect(named(DAY)).toHaveLength(2);
+    const button = within(day(DAY)).getAllByRole("button", {
+      name: /Kalender Verein$/,
+    })[0]!;
+    expect(button.closest("[data-drag-item]")).toBeNull();
+    expect(button.getAttribute("draggable")).toBeNull();
+    await act(async () =>
+      fireEvent.click(
+        within(day(DAY)).getByRole("button", {
+          name: "2 weitere Termine am Donnerstag, 24. Dezember",
+        }),
+      ),
+    );
+    const dialog = screen.getByRole("dialog", { hidden: true });
+    expect(dialog.textContent).toContain("Termin d");
+    expect(dialog.textContent).toContain("Kalender: Verein");
+  });
+
+  it("shows the texts of others as text and only links with https", async () => {
+    others = answer([
+      date("a", {
+        title: "<b>fett</b>",
+        location: "Halle",
+        url: "https://example.org/x",
+      }),
+    ]);
+    await shown();
+    await act(async () =>
+      fireEvent.click(
+        within(day(DAY)).getByRole("button", { name: /^<b>fett<\/b>/ }),
+      ),
+    );
+    const dialog = screen.getByRole("dialog", { hidden: true });
+    expect(dialog.querySelector("b")).toBeNull();
+    expect(dialog.textContent).toContain("Ort: Halle");
+    const link = dialog.querySelector("a")!;
+    expect([link.getAttribute("href"), link.rel, link.target]).toEqual([
+      "https://example.org/x",
+      "noopener noreferrer",
+      "_blank",
+    ]);
+  });
+
+  it("is switched off for this device, and offers no switch without a calendar", async () => {
+    await shown();
+    expect(screen.queryByRole("switch")).toBeNull();
+    cleanup();
+    others = answer([date("a")]);
+    await shown();
+    const toggle = screen.getByRole("switch", { name: "Andere Kalender" });
+    await act(async () => fireEvent.click(toggle));
+    expect(named(DAY)).toEqual([]);
+    expect(document.cookie).toContain("buketz-other-calendars-hidden=1");
+    cleanup();
+    await shown();
+    expect(named(DAY)).toEqual([]);
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe(
+      "false",
+    );
+  });
+
+  it("asks again while dates are worked out, a limited number of times", async () => {
+    vi.useFakeTimers({ now: NOW });
+    others = answer([], "calculating");
+    await shown();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(asked).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    expect(asked).toHaveBeenCalledTimes(7);
+    expect(screen.getByText(/nicht alle Termine da/)).toBeTruthy();
+  });
+
+  it("stops asking once the month is left", async () => {
+    let signal: AbortSignal | undefined;
+    asked.mockImplementationOnce((_address, init) => {
+      signal = init!.signal!;
+      return new Promise<Response>(() => {});
+    });
+    await shown();
+    cleanup();
+    expect(signal!.aborted).toBe(true);
+  });
+
+  it("leaves the tasks when it fails and says so", async () => {
+    others = new Error("down");
+    await shown(view(month({ [DAY]: [task("x", { date: DAY })] })));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Andere Kalender konnten nicht geladen werden.",
+    );
+    expect(day(DAY).textContent).toContain("Titel x");
   });
 });
