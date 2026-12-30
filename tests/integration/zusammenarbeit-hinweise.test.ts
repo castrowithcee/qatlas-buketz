@@ -403,7 +403,7 @@ it("holds in the database as well", async () => {
 });
 
 it("much deleted in a short time is told to the owners alone, and only in person", async () => {
-  const tasks = Array.from({ length: 20 }, () => randomUUID());
+  const tasks = Array.from({ length: 100 }, () => randomUUID());
   const as = (n: Name, sql: string, token = "") =>
     `BEGIN; SELECT set_config('buketz.acting_account', '${ids[n]}', true), set_config('buketz.acting_token', '${token}', true) \\g /dev/null
 ${sql}
@@ -434,8 +434,8 @@ COMMIT;`,
         ),
       ),
     ).not.toContain("ERROR");
-  discard(tasks.slice(0, 12));
-  discard(tasks.slice(12));
+  discard(tasks.slice(0, 60));
+  discard(tasks.slice(60));
   expect(await waitFor(async () => told(), Boolean, 60_000, 200)).toBe(
     ids.owner,
   );

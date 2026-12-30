@@ -107,10 +107,21 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
   },
   audit_alert: {
     ...label("Meldung von Auffälligem", ALERT, ALERT, "Meldungen"),
-    value: ({ contents }) =>
-      contents === null
+    value: (value) => {
+      const { contents } = value;
+      // Of one token, by the kind of action.
+      if (contents === undefined) {
+        return Object.entries(value)
+          .map(
+            ([action, told]) =>
+              `${auditAction(action).name}: ${told ? "Melden" : "Nicht melden"}`,
+          )
+          .join(", ");
+      }
+      return contents === null
         ? "Nicht melden"
-        : `Ab ${contents} ${contents === 1 ? "Inhalt" : "Inhalten"} in 10 Minuten`,
+        : `Ab ${contents} ${contents === 1 ? "Inhalt" : "Inhalten"} in 10 Minuten`;
+    },
   },
   token: label("Token", "das Token", "ein Token", "Tokens"),
   webhook: label("Webhook", "den Webhook", "einen Webhook", "Webhooks"),
