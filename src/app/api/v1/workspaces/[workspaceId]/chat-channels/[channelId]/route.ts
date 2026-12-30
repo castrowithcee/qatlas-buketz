@@ -17,7 +17,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "session" }, async ({ auth, params }) => {
+export const GET = apiRoute({ access: "chat" }, async ({ auth, params }) => {
   const { workspaceId, channelId } = parseInput(
     chatChannelParamsSchema,
     params,

@@ -13,6 +13,10 @@ export {
 export const CHAT_CHANNEL_KINDS = ["open", "private"] as const;
 export type ChatChannelKind = (typeof CHAT_CHANNEL_KINDS)[number];
 
+/** Between two, of which one can be an agent: nobody else reads it, and nothing about it can be changed. */
+export const isConversationKind = (kind: string) =>
+  kind === "direct" || kind === "agent";
+
 export const CHAT_CHANNEL_ARCHIVE_FILTERS = [
   "active",
   "archived",
@@ -50,6 +54,8 @@ export const CHAT_LINKS_MAX = 20;
 export const CHAT_FILES_MAX = 10;
 /** So many targets one call looks up. */
 export const CHAT_LINK_TARGETS_MAX = 100;
+/** So much of a text comes along in the inbox of an agent, in UTF-16 units. The whole one is at the message itself. */
+export const CHAT_INBOX_TEXT_LENGTH = 1000;
 
 /** How long a workspace may keep its messages, unless it keeps them without an end. The longest are ten years. */
 export const CHAT_RETENTION_MIN_DAYS = 30;

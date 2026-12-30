@@ -25,7 +25,7 @@ import { listChatReactions, setChatReaction } from "@/lib/chat";
 export const dynamic = "force-dynamic";
 
 export const GET = apiRoute(
-  { access: "session" },
+  { access: "chat" },
   async ({ request, auth, params }) => {
     const { workspaceId, channelId, messageId } = parseInput(
       chatMessageParamsSchema,
@@ -57,7 +57,7 @@ export const GET = apiRoute(
 );
 
 export const PUT = apiRoute(
-  { access: "session" },
+  { access: "chat" },
   async ({ request, auth, params }) => {
     const { workspaceId, channelId, messageId } = parseInput(
       chatMessageParamsSchema,

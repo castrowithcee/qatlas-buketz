@@ -428,6 +428,28 @@ describe("a notification of the chat", () => {
     }
   });
 
+  it("names the agent that wrote, and its conversation as a direct message", () => {
+    const account = { id: "a", name: "Olga" };
+    const by = (one: Notification, workspaceAgent?: true): Notification => ({
+      ...one,
+      actor: {
+        ...{ type: "agent", tokenName: "Martina" },
+        account: workspaceAgent
+          ? { id: "v", name: "Martina", workspaceAgent }
+          : account,
+      },
+    });
+    const talk = { kind: "agent", channelName: "Martina" } as const;
+    expect(pushMessage(by(told("chat_direct", 1, talk)))).toMatchObject({
+      title: "Agent ‚Martina‘ für Olga",
+      body: "hat dir geschrieben",
+    });
+    expect(pushMessage(by(told("chat_mention", 1, talk), true))).toMatchObject({
+      title: "Agent ‚Martina‘ des Workspace",
+      body: "hat dich in einer Direktnachricht erwähnt",
+    });
+  });
+
   it("leads to the message, or to where several begin", () => {
     const chat = "/workspaces/w/chat/c";
     for (const [one, path] of [

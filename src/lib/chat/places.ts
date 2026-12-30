@@ -8,6 +8,7 @@ import {
   CHANNEL_TABLES,
   fixedMembers,
   recordChannel,
+  seesChat,
   selectChannel,
   UUID,
   type ChatChannel,
@@ -70,15 +71,19 @@ async function selectPlaceChat(
   };
 }
 
-/** The channel of a place. Null when the place does not exist for the actor, or for a token. */
+/**
+ * The channel of a place. Null when the place does not exist for the actor, or the chat for a token. One tells a token
+ * nothing of switching it, which is for a person alone.
+ */
 export function getPlaceChat(
   actor: Actor,
   place: ChatPlace,
 ): Promise<PlaceChat | null> {
-  if (actor.tokenId !== undefined) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
     const found = await selectPlace(client, place);
-    return found && selectPlaceChat(client, place.id, found);
+    if (!found || !(await seesChat(client, found.workspaceId))) return null;
+    const manages = found.manages && actor.tokenId === undefined;
+    return selectPlaceChat(client, place.id, { ...found, manages });
   });
 }
 

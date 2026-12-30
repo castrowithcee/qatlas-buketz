@@ -1,7 +1,7 @@
 import type { Root } from "mdast";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import type { Processor } from "unified";
-import { mentionedAccount } from "@/lib/notifications/rules";
+import { mentionedAccount, mentionedAgent } from "@/lib/notifications/rules";
 import type { LinkPreviewCard } from "@/lib/link-previews";
 import type { TargetTitle } from "@/lib/pages/content-titles";
 // Not from the index, which brings code of the server along.
@@ -20,6 +20,7 @@ import { showShortIds } from "./markdown-short-ids";
 export function SafeMarkdown({
   children,
   mentions = {},
+  agents = {},
   titles,
   shortIds = titles,
   previews,
@@ -27,6 +28,8 @@ export function SafeMarkdown({
 }: {
   children: string;
   mentions?: Record<string, string>;
+  /** What stands for the mention of an agent, by its id. Without it the mention is plain text. */
+  agents?: Record<string, React.ReactNode>;
   /** What the reader may see of what is referred to. Without it a reference keeps the text of its source. */
   titles?: TargetTitle[];
   /** What the short ids in the text lead to, for a text that has no references. */
@@ -41,7 +44,7 @@ export function SafeMarkdown({
       data-markdown
       className="flex min-w-0 flex-col gap-2 text-sm break-words [&_.task-list-item]:list-none [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5"
     >
-      {render(children, mentions, titles, shortIds, previews, prepare)}
+      {render(children, mentions, agents, titles, shortIds, previews, prepare)}
     </div>
   );
 }
@@ -49,6 +52,7 @@ export function SafeMarkdown({
 function render(
   text: string,
   mentions: Record<string, string>,
+  agents: Record<string, React.ReactNode>,
   titles?: TargetTitle[],
   shortIds: TargetTitle[] = [],
   previews?: LinkPreviewCard[],
@@ -70,7 +74,9 @@ function render(
       },
     ],
     urlTransform: (url, key) =>
-      key === "href" && mentionedAccount(url) ? url : defaultUrlTransform(url),
+      key === "href" && (mentionedAccount(url) ?? mentionedAgent(url))
+        ? url
+        : defaultUrlTransform(url),
     components: {
       a: ({ href, title, children, node }) => {
         // Only showFormats, showShortIds and prepare set these, a source cannot.
@@ -90,6 +96,9 @@ function render(
             </a>
           );
         }
+        // No address that leads anywhere.
+        const agent = href ? mentionedAgent(href) : null;
+        if (agent) return agents[agent] ?? <>{children}</>;
         const account = href ? mentionedAccount(href) : null;
         if (!account) {
           return (

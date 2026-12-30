@@ -63,6 +63,7 @@ const token = {
   via: "token",
   actor: { accountId: ACCOUNT, tokenId: "t" },
   readOnly: false,
+  chat: "none",
   rights: { delete: true, export: true, import: true, automate: true },
   limits: NO_TOKEN_LIMITS,
 };
@@ -173,6 +174,43 @@ describe("apiRoute", () => {
     expect(handler).not.toHaveBeenCalled();
     authenticateRequest.mockResolvedValue(session);
     expect((await call(apiRoute({ access: "session" }, ok))).status).toBe(200);
+  });
+
+  it("lets a token into the chat by its level there alone", async () => {
+    const code = async (
+      auth: object,
+      method: string,
+      access: "any" | "session" | "chat" = "chat",
+    ) => {
+      authenticateRequest.mockResolvedValue(auth);
+      const response = await call(apiRoute({ access }, ok), { method });
+      return response.status === 200
+        ? "ok"
+        : (await response.json()).error.code;
+    };
+    for (const [auth, read, write] of [
+      [token, "token_not_allowed", "token_not_allowed"],
+      [readOnlyToken, "token_not_allowed", "token_read_only"],
+      [{ ...token, chat: "read" }, "ok", "token_read_only"],
+      [{ ...readOnlyToken, chat: "read" }, "ok", "token_read_only"],
+      [{ ...token, chat: "write" }, "ok", "ok"],
+      [{ ...readOnlyToken, chat: "write" }, "ok", "ok"],
+    ] as const) {
+      expect(await code(auth, "GET")).toBe(read);
+      expect(await code(auth, "PUT")).toBe(write);
+    }
+    // It opens nothing else, and only a write in the chat goes past the read-only transaction.
+    const writer = { ...readOnlyToken, chat: "write" };
+    expect(await code(writer, "POST", "any")).toBe("token_read_only");
+    expect(await code(writer, "POST", "session")).toBe("token_read_only");
+    expect(await code(writer, "GET", "session")).toBe("token_not_allowed");
+    runPrepared.mockClear();
+    await code(writer, "POST");
+    expect(runPrepared.mock.lastCall![1]).toEqual({
+      ...{ ...writer.actor, writesChat: true },
+    });
+    await code({ ...token, chat: "write" }, "POST", "any");
+    expect(runPrepared.mock.lastCall![1]).toEqual(token.actor);
   });
 
   it("checks the Origin of cookie writes only", async () => {

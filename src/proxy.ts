@@ -16,6 +16,7 @@ import {
   INVITATION_PREFIX,
   isAppSeenAsData,
   isAppSignInRoute,
+  isCalendarFeedRoute,
   isDomainRoute,
   isGuestRoute,
   isPublicAppRoute,
@@ -423,6 +424,37 @@ async function passGuest(
   );
 }
 
+/**
+ * What a calendar program fetches without a session. The secret is in the path, so nothing here may tell of it. The
+ * handler sets Cache-Control, which depends on what it finds.
+ */
+async function passCalendarFeed(
+  request: NextRequest,
+  pathname: string,
+): Promise<Response> {
+  let response: Response;
+  const refusal = await countPublicRequest(request.headers);
+  if (refusal) {
+    response = tooManyRequests(request.headers, refusal);
+    response.headers.set("Cache-Control", "no-store");
+  } else if (!isReadOnly(request)) {
+    response = new Response(null, {
+      status: 405,
+      headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" },
+    });
+  } else if (!isCalendarFeedRoute(pathname)) {
+    return nothingHere();
+  } else {
+    response = NextResponse.next({
+      request: { headers: namelessHeaders(request) },
+    });
+  }
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
 async function mayBeListed(
   token: string,
   pageId: string | null,
@@ -497,6 +529,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
   }
 
   if (kind === "public-share") return passPublicShare(request, pathname);
+  if (kind === "calendar-feed") return passCalendarFeed(request, pathname);
   if (kind === "public-app-data") return passPublicAppData(request);
   if (kind === "guest-board") return passGuest(request, pathname);
 

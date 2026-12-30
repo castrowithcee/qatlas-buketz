@@ -5,10 +5,7 @@ import { apiRoute } from "@/lib/api/route";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute(
-  { access: "session" },
-  ({ request, auth, params }) => {
-    const { pageId } = parseInput(pageParamsSchema, params, "parameter");
-    return chatBacklinksResponse(request, auth.actor, "page", pageId);
-  },
-);
+export const GET = apiRoute({ access: "chat" }, ({ request, auth, params }) => {
+  const { pageId } = parseInput(pageParamsSchema, params, "parameter");
+  return chatBacklinksResponse(request, auth.actor, "page", pageId);
+});

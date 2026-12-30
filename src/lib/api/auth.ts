@@ -8,7 +8,7 @@ import {
   hasBearerCredential,
   isApiTokenExpired,
 } from "@/lib/tokens";
-import type { TokenRightsHeld } from "@/lib/tokens/levels";
+import type { ChatLevel, TokenRightsHeld } from "@/lib/tokens/levels";
 import { errors, type ApiError } from "./errors";
 import { actorOf } from "./in-process";
 
@@ -17,6 +17,7 @@ export type ApiAuth =
       via: "token";
       actor: Actor;
       readOnly: boolean;
+      chat: ChatLevel;
       rights: TokenRightsHeld;
       limits: TokenLimits;
     }
@@ -36,8 +37,15 @@ export async function authenticateRequest(
   if (actor) {
     const connection = await liveConnection(actor.tokenId!, actor.accountId);
     if (!connection) return null;
-    const { readOnly, rights, limits } = connection;
-    return { via: "token", actor: { ...actor }, readOnly, rights, limits };
+    const { readOnly, chat, rights, limits } = connection;
+    return {
+      via: "token",
+      actor: { ...actor },
+      readOnly,
+      chat,
+      rights,
+      limits,
+    };
   }
   if (hasBearerCredential(headers)) {
     const token = await authenticateApiToken(bearerCredential(headers));

@@ -10,6 +10,7 @@ import { CHAT_FILES_MAX, type ChatNotifyLevel } from "./rules";
 import {
   CHANNEL_COUNTS,
   CHANNEL_TABLES,
+  areIds,
   holdChannel,
   mayExist,
   MESSAGE_COLUMNS,
@@ -149,7 +150,7 @@ export function listChatMessages(
   channelId: string,
   page: ChatMessagePart,
 ): Promise<ChatMessagePage | null> {
-  if (!mayExist(actor, workspaceId, channelId)) return Promise.resolve(null);
+  if (!areIds(workspaceId, channelId)) return Promise.resolve(null);
   return listPage(actor, workspaceId, { channelId, threadId: null }, page);
 }
 
@@ -161,9 +162,7 @@ export function listChatReplies(
   threadId: string,
   page: ChatMessagePart,
 ): Promise<ChatMessagePage | null> {
-  if (!mayExist(actor, workspaceId, channelId, threadId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId, threadId)) return Promise.resolve(null);
   return listPage(actor, workspaceId, { channelId, threadId }, page);
 }
 
@@ -223,7 +222,7 @@ export function listChatMessageChanges(
   channelId: string,
   part: { after: number | null; limit: number },
 ): Promise<ChatMessageChanges> {
-  if (!mayExist(actor, workspaceId, channelId)) {
+  if (!areIds(workspaceId, channelId)) {
     return Promise.resolve({ status: "not_found" });
   }
   return listSince(actor, workspaceId, { channelId, threadId: null }, part);
@@ -237,7 +236,7 @@ export function listChatReplyChanges(
   threadId: string,
   part: { after: number | null; limit: number },
 ): Promise<ChatMessageChanges> {
-  if (!mayExist(actor, workspaceId, channelId, threadId)) {
+  if (!areIds(workspaceId, channelId, threadId)) {
     return Promise.resolve({ status: "not_found" });
   }
   return listSince(actor, workspaceId, { channelId, threadId }, part);
@@ -385,14 +384,26 @@ export function getChatMessage(
   channelId: string,
   messageId: string,
 ): Promise<ChatMessage | null> {
-  if (!mayExist(actor, workspaceId, channelId, messageId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId, messageId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) =>
     (await selectChannel(client, workspaceId, channelId))
       ? selectMessage(client, channelId, messageId)
       : null,
   );
+}
+
+/** own: the actor has written it itself, own_agent: an agent of the person who acts has. */
+async function authorship(
+  client: PoolClient,
+  messageId: string,
+): Promise<"own" | "own_agent" | "other"> {
+  const { rows } = await client.query<{ by: "own" | "own_agent" | "other" }>(
+    `SELECT CASE WHEN agent_id IS NOT DISTINCT FROM app.acting_agent() THEN 'own'
+                 WHEN app.acting_token() IS NULL THEN 'own_agent' ELSE 'other' END AS by
+       FROM chat_message WHERE id = $1 AND created_by = app.acting_account()`,
+    [messageId],
+  );
+  return rows[0]?.by ?? "other";
 }
 
 export type WriteChatMessageResult =
@@ -410,8 +421,13 @@ export type WriteChatMessageResult =
   | Closed;
 export type WriteChatReplyResult =
   | WriteChatMessageResult
-  /** What it replies to is a reply itself. */
-  | { status: "is_reply" };
+  | {
+      status:
+        /** What it replies to is a reply itself. */
+        | "is_reply"
+        /** Only agents have written there lately, and the actor is one. */
+        | "needs_person";
+    };
 
 export type NewChatMessage = {
   id: string;
@@ -427,7 +443,7 @@ async function write(
   { channelId, threadId }: Place,
   { id, body, files = [] }: NewChatMessage,
 ): Promise<WriteChatReplyResult> {
-  if (!mayExist(actor, workspaceId, channelId, threadId ?? channelId)) {
+  if (!areIds(workspaceId, channelId, threadId ?? channelId)) {
     return { status: "not_found" };
   }
   if (!(isComment(body) || (body === "" && files.length > 0))) {
@@ -448,12 +464,20 @@ async function write(
     }
     const before = await selectMessage(client, channelId, id);
     if (
-      before?.author.account?.id === actor.accountId &&
-      before.threadId === (threadId?.toLowerCase() ?? null)
+      before &&
+      before.threadId === (threadId?.toLowerCase() ?? null) &&
+      (await authorship(client, id)) === "own"
     ) {
       return { status: "existing", message: before };
     }
     if (state !== "open") return { status: state };
+    if (threadId !== null) {
+      const { rows } = await client.query<{ waits: boolean }>(
+        "SELECT app.chat_thread_waits_for_person($1) AS waits",
+        [threadId],
+      );
+      if (rows[0]!.waits) return { status: "needs_person" };
+    }
     // Nobody else attaches one while the channel is held.
     if (
       files.length > 0 &&
@@ -468,7 +492,7 @@ async function write(
       [id, threadId ?? channelId, body],
     );
     if (!rows[0]!.written) return { status: "id_taken" };
-    if (named.links.length + named.mentions.length > 0) {
+    if (Object.values(named).some(({ length }) => length > 0)) {
       await storeChatLinks(client, id, named);
     }
     if (files.length > 0) await attachChatFiles(client, id, files);
@@ -493,7 +517,8 @@ export const writeChatMessage = (
 
 /**
  * The same as a reply to a message of the channel, also to a deleted one. From then on the actor
- * takes part in its thread, and so does whoever wrote that message.
+ * takes part in its thread, and so does whoever wrote that message. After ten messages of agents in a row a thread
+ * takes no more of them until a person writes there.
  */
 export const writeChatReply = (
   actor: Actor,
@@ -524,7 +549,7 @@ async function amendMessage(
   messageId: string,
   { body, version }: { body: string | null; version: number },
 ): Promise<{ status: "amended"; message: ChatMessage } | ChatMessageRefusal> {
-  if (!mayExist(actor, workspaceId, channelId, messageId)) {
+  if (!areIds(workspaceId, channelId, messageId)) {
     return { status: "not_found" };
   }
   return withActingAccount<
@@ -539,7 +564,9 @@ async function amendMessage(
         : await selectMessage(client, channelId, messageId);
     if (!message) return { status: "not_found" };
     if (state !== "open") return { status: state };
-    if (message.author.account?.id !== actor.accountId) {
+    const by = await authorship(client, messageId);
+    if (by === "own_agent" && body !== null) return { status: "forbidden" };
+    if (by === "other") {
       const { rows } = await client.query<{ manages: boolean }>(
         "SELECT app.manages_chat_channel($1) AS manages",
         [channelId],
@@ -568,7 +595,7 @@ async function amendMessage(
 export type ChangeChatMessageResult =
   { status: "changed"; message: ChatMessage } | ChatMessageRefusal;
 
-/** Gives an own message or reply another text. The one before is not kept, its files stay. */
+/** Gives an own message or reply another text, never that of an own agent. The one before is not kept, its files stay. */
 export async function changeChatMessage(
   actor: Actor,
   workspaceId: string,
@@ -596,7 +623,8 @@ export type DeleteChatMessageResult =
 
 /**
  * Deletes the text, the reactions and the files for good and leaves an entry without them, whose
- * thread goes on. A file that was copied to a place stays there. For whoever wrote the message or reply and whoever manages the channel.
+ * thread goes on. A file that was copied to a place stays there.
+ * For whoever wrote the message or reply, the person of the agent that did, and whoever manages the channel.
  */
 export async function deleteChatMessage(
   actor: Actor,

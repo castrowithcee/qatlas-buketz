@@ -169,6 +169,7 @@ describe("signing in", () => {
       expect(await authenticateAssistant(it.access)).toEqual({
         actor: { accountId: ids.member, tokenId: it.connectionId },
         readOnly: false,
+        chat: "none",
         rights: {
           delete: false,
           export: false,

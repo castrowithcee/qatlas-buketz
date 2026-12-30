@@ -186,6 +186,7 @@ export function tearDown(): void {
     .join(",");
   admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${accounts}) UNION SELECT unnest(ARRAY[${accounts}]));
+DELETE FROM app.chat_channel WHERE workspace_id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 }

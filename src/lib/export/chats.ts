@@ -100,10 +100,10 @@ export async function* chatList(context: ChatContext) {
   const { actor, workspaceId, scope, enterChats, onChat } = context;
   for (const chat of await listChatsForExport(actor, workspaceId, scope)) {
     await enterChats([chat.id]);
-    const { person, ...channel } = chat;
+    const { person, agent, ...channel } = chat;
     const path = onChat?.(chat);
     yield {
-      ...(scope === "own" ? { id: chat.id, person } : channel),
+      ...(scope === "own" ? { id: chat.id, person, agent } : channel),
       ...(path !== undefined && { path }),
       messages: new StreamedList(messageList(context, chat.id)),
     };

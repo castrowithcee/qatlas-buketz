@@ -7,7 +7,7 @@ import { getChatThread } from "@/lib/chat";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "session" }, async ({ auth, params }) => {
+export const GET = apiRoute({ access: "chat" }, async ({ auth, params }) => {
   const { workspaceId, channelId, messageId } = parseInput(
     chatMessageParamsSchema,
     params,

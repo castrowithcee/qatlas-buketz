@@ -13,7 +13,7 @@ export type WorkspaceExportHead = {
     projects: number;
     teamspaces: number;
     bases: number;
-    /** Null for a token, for which there is no chat. */
+    /** Null for a token, whatever its level for the chat. */
     chatChannels: number | null;
     /** Always, whether there are any or not. */
     directMessages: true;

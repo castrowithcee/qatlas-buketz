@@ -30,6 +30,8 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   base_history_change:
     "without foreign keys to be faster, goes with its line and entry",
   chat_search_rebuild: "where the worker is",
+  calendar_feed:
+    "of the account; a trigger on app.workspace takes a workspace that is gone for good off its list",
   bot_challenge_use:
     "challenges that were solved, forgotten two hours later, without what for",
   base_webhook_change: "empty again at the end of every transaction",

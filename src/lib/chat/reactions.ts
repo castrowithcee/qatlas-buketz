@@ -1,19 +1,20 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { micros, personSql } from "@/lib/tasks/sql";
+import { micros } from "@/lib/tasks/sql";
 import { CHAT_REACTIONS_MAX } from "./rules";
 import {
+  areIds,
   holdChannel,
-  mayExist,
+  participantSql,
   selectChannel,
   selectMessage,
   type ChatMessage,
-  type ChatPerson,
+  type ChatParticipant,
   type Closed,
 } from "./shared";
 
 /**
- * Reactions to messages and replies: one for each person and emoji. They take the same right as
+ * Reactions to messages and replies: one for each person or agent and emoji. They take the same right as
  * writing and make nothing unread. A message brings the first names of each emoji along.
  */
 
@@ -42,7 +43,7 @@ export async function setChatReaction(
   messageId: string,
   { emoji, reacted }: { emoji: string; reacted: boolean },
 ): Promise<SetChatReactionResult> {
-  if (!mayExist(actor, workspaceId, channelId, messageId)) {
+  if (!areIds(workspaceId, channelId, messageId)) {
     return { status: "not_found" };
   }
   if (!isChatEmoji(emoji)) return { status: "invalid_emoji" };
@@ -75,9 +76,15 @@ export async function setChatReaction(
   });
 }
 
-export type ChatReaction = ChatPerson & { emoji: string };
+export type ChatReaction = ChatParticipant & { emoji: string };
 /** The time of the last reaction of a page in microseconds, with what tells it from others. */
-export type ChatReactionCursor = { key: string; id: string; emoji: string };
+export type ChatReactionCursor = {
+  key: string;
+  id: string;
+  emoji: string;
+  /** Empty for a person. */
+  agent: string;
+};
 
 /**
  * Everybody who reacted to a message, or only those with one emoji, the first one first. Null when
@@ -94,9 +101,7 @@ export function listChatReactions(
     after: ChatReactionCursor | null;
   },
 ): Promise<{ items: ChatReaction[]; next: ChatReactionCursor | null } | null> {
-  if (!mayExist(actor, workspaceId, channelId, messageId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId, messageId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
     if (
       !(await selectChannel(client, workspaceId, channelId)) ||
@@ -105,24 +110,26 @@ export function listChatReactions(
       return null;
     }
     const key = micros("r.created_at");
+    const agent = "COALESCE(r.agent_id::text, '')";
     // One extra row tells whether another page follows.
     const { rows } = await client.query<{
       key: string;
       emoji: string;
-      person: ChatPerson;
+      person: ChatParticipant;
     }>(
-      `SELECT ${key}::text AS key, r.emoji, ${personSql("r.user_id")} AS person
+      `SELECT ${key}::text AS key, r.emoji, ${participantSql("r.user_id", "r.agent_id", "r.channel_id")} AS person
          FROM chat_reaction r
         WHERE r.message_id = $1 AND ($2::text IS NULL OR r.emoji = $2::text)
-          AND ($3::bigint IS NULL OR (${key}, r.user_id, r.emoji) > ($3::bigint, $4::uuid, $5::text))
-        ORDER BY ${key}, r.user_id, r.emoji
-        LIMIT $6`,
+          AND ($3::bigint IS NULL OR (${key}, r.user_id, r.emoji, ${agent}) > ($3::bigint, $4::uuid, $5::text, $6::text))
+        ORDER BY ${key}, r.user_id, r.emoji, ${agent}
+        LIMIT $7`,
       [
         messageId,
         input.emoji ?? null,
         input.after?.key ?? null,
         input.after?.id ?? null,
         input.after?.emoji ?? null,
+        input.after?.agent ?? null,
         input.limit + 1,
       ],
     );
@@ -138,6 +145,7 @@ export function listChatReactions(
               key: rows[input.limit - 1]!.key,
               id: last.id,
               emoji: last.emoji,
+              agent: last.agent?.id ?? "",
             }
           : null,
     };

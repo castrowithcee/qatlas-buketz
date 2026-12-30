@@ -118,6 +118,20 @@ describe("withActingAccount", () => {
     ]);
   });
 
+  it("asks for the level in the chat only when the request writes there", async () => {
+    const { db, calls } = await load();
+    const actor = { accountId: account, tokenId: account };
+    await db.withActingAccount(actor, (c) => c.query("WORK"));
+    expect(calls[3]![0]).not.toContain("acting_chat_level");
+    calls.length = 0;
+    await db.withActingAccount({ ...actor, writesChat: true }, (c) =>
+      c.query("WORK"),
+    );
+    expect(calls[3]![0]).toMatch(
+      /acting_token_is_read_only\(\) AND app\.acting_chat_level\(\) <> 'write'$/,
+    );
+  });
+
   it("rolls back when fn throws", async () => {
     const { db, calls } = await load();
     await expect(

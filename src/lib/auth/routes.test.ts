@@ -11,7 +11,9 @@ import {
   baseAppPath,
   baseAppSeenAsPath,
   boardPath,
+  calendarFeedPath,
   classifyPath,
+  isCalendarFeedRoute,
   domainRoutePath,
   guestBoardPath,
   guestImagePath,
@@ -96,6 +98,14 @@ describe("classifyPath", () => {
     for (const path of ["/s", "/S/abc", "/sx/abc", "/x/s/abc"]) {
       expect(classifyPath(path), path).toBe("page");
     }
+  });
+
+  it("lets the calendar of a subscription pass without a session", () => {
+    expect(classifyPath(calendarFeedPath("abc"))).toBe("calendar-feed");
+    expect(classifyPath("/kalender")).toBe("page");
+    expect(classifyPath("/konto/kalender")).toBe("page");
+    expect(isCalendarFeedRoute("/kalender/abc.ics")).toBe(true);
+    expect(isCalendarFeedRoute("/kalender/abc/x")).toBe(false);
   });
 
   it("keeps guests of boards apart as well", () => {

@@ -312,7 +312,7 @@ describe("who reads a file", () => {
       await hiddenFrom(who);
       await hiddenFrom(who, picture.id);
     }
-    // For a token there is no chat, not even for one of ben or anna.
+    // For a token without a level there is no chat, not even for one of ben or anna.
     await hiddenFrom({ token: tokens.anna.token });
     await hiddenFrom({ token: tokens.ben.token });
 

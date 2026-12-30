@@ -21,7 +21,7 @@ import { errors, type ApiError, type LimitName } from "./errors";
 const WINDOW_SECONDS = 60;
 type CounterName = Exclude<
   LimitName,
-  "concurrent" | "concurrent_exports" | "link_previews"
+  "concurrent" | "concurrent_exports" | "concurrent_waits" | "link_previews"
 >;
 
 const REFUSALS: Record<CounterName | "concurrent", string> = {
@@ -50,6 +50,8 @@ export type CallLimits = {
   /** Counts the call itself, 429 if it does not fit. */
   begin: () => Promise<void>;
   charge: Charge;
+  /** Gives the place among the calls at the same time back, for a call that only waits from here on. */
+  rest: () => Promise<void>;
   /** What the call knows about its limits by now. */
   headers: () => Record<string, string>;
   /** Ends the call. An answer that is still being sent as a download ends it afterwards. */
@@ -226,6 +228,10 @@ export function callLimits(
     charge: async (changes, due) => {
       const { counters } = await limitsOf(auth, { changes });
       await consume(counters, [], due);
+    },
+    rest: async () => {
+      await release?.();
+      release = undefined;
     },
     headers: () => limitHeaders([...states.values()]),
     end: async (response, signal) => {

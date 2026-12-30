@@ -23,6 +23,8 @@ export type Person = {
   name: string;
   /** What tells them apart from others of the same name, such as their groups. */
   detail?: string;
+  /** In the chat an agent can be mentioned as well. */
+  agent?: boolean;
 };
 /** The best first. Without a text those chosen last count, whose ids `recent` has. */
 export type SearchPeople = (
@@ -86,7 +88,7 @@ export function usePeople(
   }, [wanted, accountId]);
 
   function pick(person: Person) {
-    if (accountId) rememberPerson(accountId, person.id);
+    if (accountId && !person.agent) rememberPerson(accountId, person.id);
     choose(person);
   }
 
@@ -103,7 +105,9 @@ export function usePeople(
   }, [activeId]);
 
   const said = open
-    ? `${items.length} ${items.length === 1 ? "Person" : "Personen"} zur Auswahl`
+    ? items.some(({ agent }) => agent)
+      ? `${items.length} zur Auswahl`
+      : `${items.length} ${items.length === 1 ? "Person" : "Personen"} zur Auswahl`
     : answered && !wanted!.includes(" ")
       ? "Niemand gefunden."
       : "";

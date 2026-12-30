@@ -13,7 +13,7 @@ export type MessageRow = {
   day: string | null;
   /** The line for what is new is above it. */
   isNew: boolean;
-  /** Goes on right after a message of the same person, whose name stands there. */
+  /** Goes on right after a message of the same person or agent, whose name stands there. */
   isFollowing: boolean;
 };
 
@@ -98,7 +98,7 @@ export function rowsOf(
   const rowOf = (message: ChatMessage) =>
     row(
       message.id,
-      message.author.account?.id ?? null,
+      message.author.agent?.id ?? message.author.account?.id ?? null,
       new Date(message.createdAt),
       { message, outgoing: null },
     );

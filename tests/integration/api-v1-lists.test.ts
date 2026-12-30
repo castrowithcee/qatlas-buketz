@@ -580,6 +580,8 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     );
     const message = randomUUID();
     const conversation = randomUUID();
+    const agent = randomUUID();
+    const inChat = createApiTokenValue();
     const said = psqlSession(
       "postgres",
       `INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${conversation}', '${data[0]!.id}', 'direct');
@@ -595,7 +597,14 @@ INSERT INTO app.chat_thread_member (thread_id, user_id, channel_id) VALUES ('${m
 INSERT INTO app.chat_reaction (message_id, emoji, user_id, channel_id) VALUES ('${message}', '👍', '${ids.u}', '${channel}');
 INSERT INTO app.chat_message_link (message_id, kind, target_id, channel_id, place, by_short_id) VALUES
   ('${message}', 'task', '${task}', '${channel}', 1, false), ('${message}', 'page', '${parentPage}', '${channel}', 2, false);
-UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${channel}';`,
+UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${channel}';
+INSERT INTO app.agent (id, user_id, name) VALUES ('${agent}', '${ids.u}', 'Bote ${run}');
+INSERT INTO app.api_token (user_id, agent_id, name, token_hash, prefix, chat_level)
+  VALUES ('${ids.u}', '${agent}', 'Bote ${run}', '${inChat.hash}', '${inChat.displayPrefix}', 'read');
+INSERT INTO app.chat_mentioned_agent (message_id, agent_id, channel_id) VALUES ('${message}', '${agent}', '${channel}');
+INSERT INTO app.chat_inbox (agent_id, workspace_id, last_seq) VALUES ('${agent}', '${data[0]!.id}', 1);
+INSERT INTO app.chat_inbox_entry (message_id, agent_id, workspace_id, channel_id, seq)
+  VALUES ('${message}', '${agent}', '${data[0]!.id}', '${channel}', 1);`,
     );
     expect(said).not.toContain("ERROR");
     const auditLine = psql(
@@ -690,7 +699,8 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Access to apps, deleted places and the chat are only for a person, and the tokens here lack the right for webhooks.
+      // Access to apps and deleted places are only for a person, and the tokens here lack the right for webhooks and,
+      // but for the one of an agent, the level for the chat.
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$|\/chat-(channels|conversations|threads|messages)/.test(
           path,
@@ -703,7 +713,9 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
                 path,
               )
                 ? tok.other.token
-                : tok.u.token,
+                : path.endsWith("/chat-inbox")
+                  ? inChat.token
+                  : tok.u.token,
             );
       // Versions and the pages of an import are told apart by their number, mapped values by their name.
       const key =
@@ -737,7 +749,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
         expect(byFormat.status, path).toBe(200);
         expect(byFormat.headers.get("content-type")).toContain("text/toon");
         expect(byFormat.headers.get("cache-control")).toBe("no-store");
-        // The cursor of the changes is another one each time.
+        // The cursor of the changes and of the inbox is another one each time.
         const decoded = decode(await byFormat.text());
         // The entries of a table of a base have a TOON form of their own.
         expect(
@@ -745,7 +757,7 @@ UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id = '${c
             ? expandEntries(decoded)
             : decoded,
         ).toEqual(
-          path.endsWith("/changes")
+          /\/(changes|chat-inbox)$/.test(path)
             ? { ...json, nextCursor: expect.any(String) }
             : /\/(messages|replies)$/.test(path)
               ? { ...json, changesCursor: expect.any(String) }

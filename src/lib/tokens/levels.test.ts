@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveAccess, type TokenLevel } from "./levels";
+import { resolveAccess, type ChatLevel, type TokenLevel } from "./levels";
 
 const levels = (
   projects: TokenLevel,
@@ -37,13 +37,39 @@ describe("resolveAccess", () => {
   it("keeps the two kinds of tokens from before the levels", () => {
     const { levels: everywhere } = levels("manage", "manage", "manage");
     expect(resolveAccess({ readOnly: false })).toEqual({
-      ...{ readOnly: false, levels: everywhere },
+      ...{ readOnly: false, levels: everywhere, chat: "none" },
       rights: { delete: true, export: true, import: true, automate: false },
     });
     expect(resolveAccess({ readOnly: true })).toEqual({
-      ...{ readOnly: true, levels: everywhere },
+      ...{ readOnly: true, levels: everywhere, chat: "none" },
       rights: { delete: false, export: true, import: false, automate: false },
     });
+  });
+
+  it("opens the chat only when told so, and nothing else with it", () => {
+    for (const [input, readOnly] of [
+      [levels("manage", "manage", "manage"), false],
+      [{ readOnly: false }, false],
+      [{ readOnly: true }, true],
+    ] as const) {
+      expect(resolveAccess(input)).toMatchObject({ chat: "none", readOnly });
+      const chat = "write";
+      expect(resolveAccess({ ...input, chat })).toMatchObject({
+        chat,
+        readOnly,
+      });
+    }
+    // The chat alone is access, but nothing outside of it is written then.
+    for (const chat of ["read", "write"] as const) {
+      const input = { ...levels("none", "none", "none"), chat };
+      expect(resolveAccess(input)).toMatchObject({ ...input, readOnly: true });
+    }
+    expect(
+      resolveAccess({
+        ...levels("read", "none", "none"),
+        chat: "comment" as ChatLevel,
+      }),
+    ).toBe("invalid_levels");
   });
 
   it("refuses no access at all, a level that does not exist and both forms at once", () => {

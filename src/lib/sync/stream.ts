@@ -36,19 +36,26 @@ export type StreamEvent =
 
 type Sleeper = {
   wake: () => void;
-  /** Something happened in a channel of the chat, null after notifications may have been lost. */
-  chat: (channelId: string | null) => void;
+  /**
+   * Something happened in a channel of the chat, for whoever sleeps for an agent in the inbox it has in a workspace. Null
+   * after notifications may have been lost.
+   */
+  chat: (id: string | null) => void;
   /** The account has read in the channel, or in this thread of it. */
   chatRead: (channelId: string, threadId?: string) => void;
+  /** An agent of the account or in its workspaces has called. */
+  chatAgent: (agentId: string) => void;
 };
 
 const sleeping = new Map<string, Set<Sleeper>>();
 let stopListening: (() => void) | undefined;
 let shuttingDown = false;
-/** Where the database tells of the chat: the ids of the workspace and the channel. */
+/** Where the database tells of the chat: the ids of the workspace and the channel, or of an agent and the workspace. */
 const CHAT = "buketz_chat";
 /** Where it tells that somebody has read there: the ids of the account, the channel and maybe the thread. */
 const CHAT_READS = "buketz_chat_reads";
+/** Where it tells that an agent has called: the ids of its account or of a workspace, and that of the agent. */
+const CHAT_AGENTS = "buketz_chat_agents";
 
 function wakeAll(): void {
   for (const sleepers of sleeping.values()) {
@@ -66,17 +73,21 @@ function shutDown(): void {
   wakeAll();
 }
 
+/** The server waits for open responses before it exits. */
+export const isShuttingDown = () => shuttingDown;
+
 /** Tells the sleeper of every notification that names one of the ids. Returns how to stop that. */
-function subscribe(ids: string[], sleeper: Sleeper): () => void {
+export function subscribe(ids: string[], sleeper: Sleeper): () => void {
   if (!stopListening) {
-    stopListening = listen(["buketz_streams", CHAT, CHAT_READS], {
+    stopListening = listen(["buketz_streams", CHAT, CHAT_READS, CHAT_AGENTS], {
       notify: (payload, channel) => {
-        const [id, chatChannelId, threadId] = payload.split(" ");
+        const [id, about, threadId] = payload.split(" ");
         sleeping.get(id!)?.forEach((other) => {
-          if (channel === CHAT) other.chat(chatChannelId!);
+          if (channel === CHAT) other.chat(about!);
           else if (channel === CHAT_READS) {
-            other.chatRead(chatChannelId!, threadId);
-          } else other.wake();
+            other.chatRead(about!, threadId);
+          } else if (channel === CHAT_AGENTS) other.chatAgent(about!);
+          else other.wake();
         });
       },
       connect: wakeAll,
@@ -104,7 +115,7 @@ let reading = 0;
 const queued: { start: () => void; isFirst: () => boolean }[] = [];
 
 /** Whoever isFirst when a place gets free goes before the others. */
-async function inTurn<T>(
+export async function inTurn<T>(
   isFirst: () => boolean,
   work: () => Promise<T>,
 ): Promise<T> {
@@ -193,7 +204,7 @@ async function* follow(
     due = true;
     resume();
   };
-  // For a token there is no chat.
+  // The events of the chat are for a person alone.
   const chat =
     actor.tokenId === undefined
       ? followChat(actor, workspaceId, HEARTBEAT_MS)
@@ -207,6 +218,10 @@ async function* follow(
     },
     chatRead(channelId, threadId) {
       if (chat?.tellRead(channelId, threadId)) resume();
+    },
+    chatAgent(agentId) {
+      chat?.tellAgent(agentId);
+      resume();
     },
   });
   signal.addEventListener("abort", wake);

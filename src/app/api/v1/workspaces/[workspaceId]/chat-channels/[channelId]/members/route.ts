@@ -22,7 +22,7 @@ import { inviteToChatChannel, listChatChannelMembers } from "@/lib/chat";
 export const dynamic = "force-dynamic";
 
 export const GET = apiRoute(
-  { access: "session" },
+  { access: "chat" },
   async ({ request, auth, params }) => {
     const { workspaceId, channelId } = parseInput(
       chatChannelParamsSchema,

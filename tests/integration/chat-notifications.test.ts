@@ -18,6 +18,7 @@ import {
   leaveChatChannel,
   listChatConversations,
   listChatThreads,
+  openAgentConversation,
   openChatConversation,
   readChatChannel,
   readChatThread,
@@ -63,7 +64,10 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
 >;
 const ws = randomUUID();
 const token = { id: randomUUID(), ...createApiTokenValue() };
-/** An agent of the workspace. */
+/** An agent of ben, and one of the workspace, each with a token that writes in the chat. */
+const courier = { id: randomUUID(), token: randomUUID(), name: `Bote ${run}` };
+const helper = { id: randomUUID(), token: randomUUID() };
+/** The account of the one of the workspace. */
 const virtual = randomUUID();
 /** Only members of a channel. */
 const crowd = Array.from({ length: 200 }, () => randomUUID());
@@ -77,6 +81,13 @@ const admin = (text: string) =>
 const role = (key: string) =>
   `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
 const as = (n: Name): Actor => ({ accountId: ids[n] });
+const by = (who: Name | Actor) => (typeof who === "string" ? as(who) : who);
+const ownAgent: Actor = {
+  ...{ accountId: ids.ben, tokenId: courier.token, writesChat: true },
+};
+const workspaceAgent: Actor = {
+  ...{ accountId: virtual, tokenId: helper.token, writesChat: true },
+};
 const mention = (n: Name) => `[@${n}](buketz:account/${ids[n]})`;
 /** Statements of the runtime role for the account, in one transaction. */
 const acting = (accountId: string, statements: string) =>
@@ -152,20 +163,32 @@ async function conversation(n: Name, person: Name) {
   if (result.status !== "opened") throw new Error(result.status);
   return result.conversation.id;
 }
-async function written(n: Name, channel: string, body = "Streng geheim") {
+async function withAgent(who: Name | Actor, agent: string) {
+  const result = await openAgentConversation(by(who), ws, agent);
+  if (result.status !== "opened") throw new Error(result.status);
+  return result.conversation.id;
+}
+async function written(
+  who: Name | Actor,
+  channel: string,
+  body = "Streng geheim",
+) {
   const id = randomUUID();
-  const result = await writeChatMessage(as(n), ws, channel, { id, body });
+  const result = await writeChatMessage(by(who), ws, channel, { id, body });
   if (result.status !== "created") throw new Error(result.status);
   return result.message;
 }
 async function replied(
-  n: Name,
+  who: Name | Actor,
   channel: string,
   thread: string,
   body = "Streng geheim",
 ) {
   const id = randomUUID();
-  const result = await writeChatReply(as(n), ws, channel, thread, { id, body });
+  const result = await writeChatReply(by(who), ws, channel, thread, {
+    id,
+    body,
+  });
   if (result.status !== "created") throw new Error(result.status);
   return result.message;
 }
@@ -230,7 +253,8 @@ beforeAll(async () => {
   ${people.map(([id, name = "Jemand"]) => `('${id}', '${name}', '${id}@buketz.test', true)`).join(",")};
 INSERT INTO app.auth_user (id, name, email, email_verified, is_agent) VALUES ('${virtual}', 'Agent', 'agent:${virtual}', false, true);
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'ChatNotifications ${run}');
-INSERT INTO app.agent (user_id, workspace_id, name) VALUES ('${virtual}', '${ws}', 'Agent ${run}');
+INSERT INTO app.agent (id, user_id, workspace_id, name) VALUES ('${helper.id}', '${virtual}', '${ws}', 'Agent ${run}'),
+  ('${courier.id}', '${ids.ben}', NULL, '${courier.name}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
     ...people.map(
@@ -240,7 +264,18 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
     `('${ws}', '${virtual}', ${role("guest")})`,
   ].join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix)
-  VALUES ('${token.id}', '${ids.ben}', 'chat ${run}', '${token.hash}', '${token.displayPrefix}');`);
+  VALUES ('${token.id}', '${ids.ben}', 'chat ${run}', '${token.hash}', '${token.displayPrefix}');
+INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, chat_level)
+  VALUES ('${courier.token}', '${ids.ben}', '${courier.id}', '${courier.name}', '${createApiTokenValue().hash}', 'x', 'write');
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.anna}';
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.anna}', true);
+BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.anna}', true);
+INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, chat_level, projects_level, knowledge_level,
+                           bases_level, read_only, workspace_ids, project_ids, follows_agent, excludes_personal, issued_by)
+  VALUES ('${helper.token}', '${virtual}', '${helper.id}', 'Agent ${run}', '${createApiTokenValue().hash}', 'x', 'write',
+          'none', 'none', 'none', true, '{}', '{}', true, true, '${ids.anna}');
+COMMIT;`);
   const secret = compose([
     "exec",
     "-T",
@@ -664,6 +699,127 @@ INSERT INTO app.chat_channel (id, workspace_id, kind, place_id, name) VALUES ('$
     await ok(put(direct, "mentions"), 400);
     await ok(put(id, "some"), 400);
     await ok(put(randomUUID(), "all"), 404);
+  });
+});
+
+describe("what an agent writes", () => {
+  it("in its conversation is a direct message for its person, under its own name", async () => {
+    const messages = await phoneOfBen();
+    const id = await withAgent("ben", courier.id);
+    const asked = await written("ben", id);
+    // What the person writes concerns nobody who could be told.
+    expect(sql(`SELECT count(*) FROM app.job WHERE ${ofChat}`)).toBe("0");
+    const answer = await written(ownAgent, id);
+    await settle();
+    expect(told("ben")).toBe("chat_direct 1");
+    expect(await messages()).toMatchObject([
+      {
+        ...{ id, title: `Agent ‚${courier.name}‘ für ben`, badge: 1 },
+        body: "hat dir geschrieben",
+      },
+    ]);
+    expect(await listed(as("ben"))).toEqual([]);
+    expect(await getChatChannel(as("ben"), ws, id)).toMatchObject({
+      ...{ unread: 1, notify: "all", counts: true },
+    });
+    expect(
+      await listChatConversations(as("ben"), ws, { limit: 10, after: null }),
+    ).toMatchObject({ unread: 1 });
+    // Nothing of that is told to the agent.
+    expect(await listed(ownAgent)).toEqual([]);
+    expect(await getChatChannel(ownAgent, ws, id)).toMatchObject({
+      ...{ unread: null, notify: null, counts: false },
+    });
+    expect(await setChatNotify(ownAgent, ws, id, "muted")).toEqual({
+      status: "not_found",
+    });
+    await readChatChannel(as("ben"), ws, id, answer.position);
+    expect(told("ben")).toBe("");
+
+    // Both take part in every thread, whoever begins it.
+    await replied("ben", id, asked.id);
+    await replied(ownAgent, id, asked.id);
+    await replied(ownAgent, id, answer.id);
+    await settle();
+    expect(told("ben")).toBe("chat_direct 1, chat_direct 1");
+    expect(await getChatThread(as("ben"), ws, id, answer.id)).toMatchObject({
+      ...{ readPosition: 0, unread: 1, counts: true },
+    });
+    expect(
+      sql(
+        `SELECT count(*) FROM app.chat_thread_agent WHERE agent_id = '${courier.id}'`,
+      ),
+    ).toBe("2");
+    await readChatThread(as("ben"), ws, id, asked.id, 2);
+    await readChatThread(as("ben"), ws, id, answer.id, 1);
+    expect(told("ben")).toBe("");
+    expect(await countBadge(as("ben"))).toBe(0);
+
+    await written(ownAgent, id, mention("ben"));
+    await settle();
+    expect(await listed(as("ben"))).toEqual(["chat_mention 1"]);
+    await readChatChannel(as("ben"), ws, id, 3);
+    expect(told("ben")).toBe("");
+
+    // Everything or nothing, as with a person.
+    expect(await level("ben", id, "mentions")).toEqual({
+      status: "no_mentions_only",
+    });
+    expect(await level("ben", id, "muted")).toEqual({ status: "set" });
+    await written(ownAgent, id, mention("ben"));
+    await replied(ownAgent, id, answer.id);
+    await settle();
+    expect(told("ben")).toBe("");
+    expect(await getChatChannel(as("ben"), ws, id)).toMatchObject({
+      ...{ unread: 1, notify: "muted", counts: false },
+    });
+    expect(await countBadge(as("ben"))).toBe(0);
+  });
+
+  it("in a channel is told to its person like what others write", async () => {
+    const id = await filled("open", ["ben"], "Technik");
+    await level("ben", id, "all");
+    const mine = await written("ben", id);
+    await written(ownAgent, id, mention("ben"));
+    await written(ownAgent, id);
+    await replied(ownAgent, id, mine.id);
+    await settle();
+    expect(told("ben")).toBe("chat_mention 1, chat_message 1, chat_reply 1");
+    expect(told("anna")).toBe("");
+    const { items } = await listNotifications(as("ben"), {
+      limit: 10,
+      after: null,
+    });
+    expect(items).toMatchObject([
+      {
+        event: "chat_mention",
+        actor: {
+          ...{ type: "agent", tokenName: courier.name },
+          account: { id: ids.ben, name: "ben" },
+        },
+        chat: { channelId: id, channelName: "Technik" },
+      },
+    ]);
+  });
+
+  it("is told by one of the workspace as well, which hears nothing itself", async () => {
+    const messages = await phoneOfBen();
+    const id = await withAgent("ben", helper.id);
+    await written("ben", id, `[@Agent](buketz:agent/${helper.id})`);
+    await written(workspaceAgent, id, mention("ben"));
+    await settle();
+    expect(told("ben")).toBe("chat_mention 1");
+    expect(await messages()).toMatchObject([
+      {
+        ...{ id, title: expect.stringMatching(/^Agent ‚.*‘ des Workspace$/) },
+        body: "hat dich in einer Direktnachricht erwähnt",
+      },
+    ]);
+    expect(
+      sql(
+        `SELECT count(*) FROM app.notification WHERE account_id = '${virtual}'`,
+      ),
+    ).toBe("0");
   });
 });
 

@@ -39,6 +39,7 @@ for (const name of ["desktop", "phone"] as const) {
       ["Sicherheit", /\/konto\/sicherheit$/],
       ["Darstellung", /\/konto\/darstellung$/],
       ["Agents und Tokens", /\/konto\/tokens$/],
+      ["Kalender", /\/konto\/kalender$/],
     ] as const) {
       await page.getByRole("link", { name: area, exact: true }).click();
       await expect(page).toHaveURL(address);
