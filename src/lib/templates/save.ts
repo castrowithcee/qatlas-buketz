@@ -8,9 +8,15 @@ import { areCurrent, type FileCopy } from "@/lib/files";
 import { ConversionError } from "@/lib/pages/collab";
 import { copyAll, releaseTemplateCopies, type FilesRefusal } from "./files";
 import { gatherBoards, gatherPages, type GatherRefusal } from "./gather";
+import { gatherBase } from "./gather-base";
 import { gatherPlace, type HiddenParts } from "./gather-place";
 import { keyOf, selectOutside } from "./outside";
-import { TEMPLATE_FORMAT_VERSION, toRow, type Part } from "./parts";
+import {
+  parentKindOf,
+  TEMPLATE_FORMAT_VERSION,
+  toRow,
+  type Part,
+} from "./parts";
 import { selectTemplate, type Template } from "./read";
 import { relinkAddress, relinkPart, targetsOf } from "./relink";
 import {
@@ -33,7 +39,7 @@ import {
 } from "./shared";
 
 /**
- * Saving the current content of pages, of a board or of a whole project or teamspace as a template, all or nothing, and
+ * Saving the current content of pages, of a board or of a whole project, teamspace or base as a template, all or nothing, and
  * saving one anew. Every member of the workspace sees a template, so it needs project.manage in the place of the
  * original, which in a personal area only its owner has. It holds what the actor sees: anything else becomes a text without a name. Reading, converting and
  * copying comes in front of the transaction.
@@ -47,13 +53,14 @@ export type InvalidTemplate = {
 export type SaveRefusal =
   Exclude<SourceAccess, { status: "ok" }> | GatherRefusal | FilesRefusal;
 
-/** What of a project or teamspace did not come along. Only whoever saves it is told, the template keeps nothing of it. */
+/** What of a project, teamspace or base did not come along. Only whoever saves it is told, the template keeps nothing of it. */
 export type SavedWithout = { hidden: HiddenParts; omitted: Omitted[] };
 
-/** withSubpages counts for a page, leavesOut for a project or teamspace. */
+/** withSubpages counts for a page, leavesOut for a project or teamspace, withEntries for a base and only there. */
 export type TemplateChoice = {
   withSubpages: boolean;
   leavesOut: TemplatePart[];
+  withEntries: boolean;
 };
 export type PreparedTemplate = SavedWithout & {
   status: "prepared";
@@ -114,28 +121,47 @@ export async function prepareTemplate(
     return { status: "not_found" };
   }
   const { placeId } = access;
-  const gathered = isPlaceTemplate(kind)
-    ? await gatherPlace(actor, { kind, id: source.id }, choice.leavesOut)
-    : kind === "page"
-      ? await gatherPages(actor, [source.id], choice)
-      : await gatherBoards(actor, [source.id]);
+  if (choice.withEntries && !(await mayTakeEntries(actor, access))) {
+    return { status: "forbidden" };
+  }
+  const gathered =
+    kind === "base"
+      ? await gatherBase(actor, source.id, choice)
+      : isPlaceTemplate(kind)
+        ? await gatherPlace(actor, { kind, id: source.id }, choice.leavesOut)
+        : kind === "page"
+          ? await gatherPages(actor, [source.id], choice)
+          : await gatherBoards(actor, [source.id]);
   if (gathered.status !== "ok") return gathered;
-  const { hidden, omitted } =
-    "hidden" in gathered
-      ? gathered
-      : { hidden: { subtasks: 0, parents: 0, dependencies: 0 }, omitted: [] };
+  const { hidden, omitted } = {
+    ...{ hidden: { subtasks: 0, parents: 0, dependencies: 0 }, omitted: [] },
+    ...gathered,
+  };
   const sealed = await sealParts(actor, access, gathered.parts);
   if (sealed.status !== "sealed") return sealed;
   return {
     status: "prepared",
     ...{ source, choice, placeId, hidden, omitted },
     originals: gathered.parts.flatMap((part) =>
-      isPlaceTemplate(part.kind) ? [] : [part.id],
+      ["page", "board", "task"].includes(part.kind) ? [part.id] : [],
     ),
     parts: sealed.parts,
     copies: sealed.copies,
   };
 }
+
+/** The policy of app.template shows one with entries only to a token that reaches all places that their files can be in. */
+const mayTakeEntries = (
+  actor: Actor,
+  { workspaceId }: { workspaceId: string },
+): Promise<boolean> =>
+  withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ may: boolean }>(
+      "SELECT app.token_covers_workspace($1, ARRAY['project', 'teamspace']) AS may",
+      [workspaceId],
+    );
+    return rows[0]!.may;
+  });
 
 /** Gives parts of any kinds ids of their own, by which they name each other from now on, and copies of their files. */
 async function sealParts(
@@ -171,7 +197,8 @@ async function sealParts(
     }),
     id: ids.get(keyOf(part))!,
     parentId:
-      part.parentId && ids.get(keyOf({ kind: part.kind, id: part.parentId }))!,
+      part.parentId &&
+      ids.get(keyOf({ kind: parentKindOf(part.kind), id: part.parentId }))!,
   }));
   return { status: "sealed", parts, copies };
 }
@@ -273,12 +300,12 @@ export async function saveTemplate(
     const id = randomUUID();
     await client.query(
       `INSERT INTO template (id, workspace_id, kind, name, description, format, source_id, with_subpages,
-                             leaves_out, created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                             leaves_out, with_entries, created_by, created_by_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         ...[id, workspaceId, source.kind, about.name, about.description ?? ""],
         ...[TEMPLATE_FORMAT_VERSION, source.id, choice.withSubpages],
-        choice.leavesOut,
+        ...[choice.leavesOut, choice.withEntries],
         ...[actor.accountId, actor.tokenId ?? null],
       ],
     );
@@ -306,8 +333,8 @@ export async function prepareReplacement(
     checkChange(client, actor, templateId),
   );
   if (access.status !== "ok") return access;
-  const { source, withSubpages, leavesOut, workspaceId } = access;
-  const how = { withSubpages, leavesOut, workspaceId };
+  const { source, withSubpages, leavesOut, withEntries, workspaceId } = access;
+  const how = { withSubpages, leavesOut, withEntries, workspaceId };
   const prepared = await prepareTemplate(actor, source, how);
   return prepared.status === "not_found" ? { status: "source_gone" } : prepared;
 }

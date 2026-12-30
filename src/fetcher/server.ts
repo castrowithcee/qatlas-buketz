@@ -1,6 +1,11 @@
-/** The HTTP interface of the fetcher: POST /preview {"url"}, GET /release and GET /health. */
+/** The HTTP interface of the fetcher: POST /preview {"url"}, POST /calendar {"url"}, GET /release and GET /health. */
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { errorFields, log } from "@/lib/log";
+import {
+  CALENDAR_TYPE,
+  type WireCalendarRefusal,
+} from "@/lib/link-previews/protocol";
+import { fetchCalendar } from "./calendar";
 import { DEFAULT_OPTIONS, fetchPreview, type PreviewOptions } from "./preview";
 import { fetchRelease } from "./release";
 
@@ -42,7 +47,8 @@ export function createFetcherServer(
     }
     // Matched as a whole: a release request takes no address and no parameter.
     const release = request.method === "GET" && request.url === "/release";
-    if (!release && (request.method !== "POST" || request.url !== "/preview")) {
+    const wanted = request.method === "POST" ? request.url : undefined;
+    if (!release && wanted !== "/preview" && wanted !== "/calendar") {
       return answer(404, { status: "not-found" });
     }
     if (running >= maxConcurrent) return answer(503, { status: "busy" });
@@ -57,6 +63,20 @@ export function createFetcherServer(
       }
       const url = await readUrl(request);
       if (url === null) return answer(400, { status: "bad-request" });
+      if (wanted === "/calendar") {
+        const calendar = await fetchCalendar(url, options);
+        if (calendar.status === "ok") {
+          response.writeHead(200, {
+            "Content-Type": CALENDAR_TYPE,
+            Connection: "close",
+          });
+          response.end(calendar.data);
+          return;
+        }
+        // Without the host, unlike below: the address is a secret.
+        log("info", "calendar unavailable", { reason: calendar.reason });
+        return answer(200, calendar satisfies WireCalendarRefusal);
+      }
       const { host, ...preview } = await fetchPreview(url, options);
       if (preview.status === "unavailable") {
         log("info", "preview unavailable", { reason: preview.reason, host });

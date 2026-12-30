@@ -4,7 +4,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { listArchive, readArchiveEntries, readText } from "@/lib/reader/client";
+import { MAX_CALENDAR_BYTES } from "@/lib/link-previews/protocol";
+import {
+  listArchive,
+  readArchiveEntries,
+  readCalendar,
+  readText,
+} from "@/lib/reader/client";
 import type { Hint, ListOutcome } from "@/lib/reader/protocol";
 import { docx, pdf, pptx, slowPdf, xlsx, zip } from "./test-files";
 import { buildReader } from "../../scripts/build-reader.mjs";
@@ -227,6 +233,61 @@ describe("archives", () => {
     expect(await listArchive(Buffer.from("kein ZIP"), options())).toEqual(
       unreadable("damaged"),
     );
+  });
+});
+
+describe("calendars", () => {
+  const calendar = (...events: string[]) =>
+    Buffer.from(
+      `BEGIN:VCALENDAR\r\n${events
+        .map((it) => `BEGIN:VEVENT\r\n${it}\r\nEND:VEVENT\r\n`)
+        .join("")}END:VCALENDAR\r\n`,
+    );
+  const months = ["2027-06"];
+  const readIt = (data: Buffer, url = baseUrl) =>
+    readCalendar(data, months, { baseUrl: url });
+
+  it("reads one of 5 MB", async () => {
+    const event = (at: number) =>
+      `UID:${at}\r\nDTSTART:20270610T120000Z\r\nSUMMARY:Termin ${at}\r\nDESCRIPTION:${"x".repeat(400)}`;
+    const large = calendar(
+      ...Array.from({ length: Math.floor(MAX_CALENDAR_BYTES / 520) }, (_, at) =>
+        event(at),
+      ),
+    );
+    expect(large.length).toBeGreaterThan(0.9 * MAX_CALENDAR_BYTES);
+    const read = await readIt(large);
+    if (read.status !== "calendar") throw new Error(read.reason);
+    expect(read.months[0]!.dates).toHaveLength(2000);
+    expect(read.months[0]!.incomplete).toBe(true);
+    expect(read.content.length).toBeLessThan(large.length / 2);
+  });
+
+  it("shows the good dates beside a rule that never has one", async () => {
+    const read = await readIt(
+      calendar(
+        "UID:a\r\nDTSTART:19900101T000000Z\r\nRRULE:FREQ=SECONDLY;BYMONTH=2;BYMONTHDAY=30",
+        "UID:b\r\nDTSTART:20270610T120000Z\r\nSUMMARY:Bleibt",
+      ),
+    );
+    expect(read).toMatchObject({
+      months: [
+        { month: "2027-06", dates: [{ title: "Bleibt" }], incomplete: true },
+      ],
+    });
+  });
+
+  it("ends one that takes too long, and refuses what is none", async () => {
+    const path = join(directory, "busy.mjs");
+    await writeFile(path, "for (;;);");
+    const url = await start({ childScript: path, timeoutMs: 1_000 });
+    expect(await readIt(calendar(), url)).toEqual(unreadable("timeout"));
+    expect(await readIt(Buffer.from("<html></html>"))).toEqual(
+      unreadable("damaged"),
+    );
+    await expect(
+      readCalendar(calendar(), ["2027-13"], { baseUrl }),
+    ).rejects.toThrow("status 404");
   });
 });
 

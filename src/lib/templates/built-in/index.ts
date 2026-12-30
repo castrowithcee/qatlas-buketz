@@ -64,8 +64,23 @@ export const BUILT_INS: BuiltIn[] = FILES.map(({ format, parts, ...about }) => {
   return { ...about, parts: read };
 });
 
-/** How many pages and boards and how many tasks it is made of. */
-export const countParts = ({ parts }: BuiltIn) => ({
-  parts: parts.filter(({ kind }) => kind === "page" || kind === "board").length,
-  tasks: parts.filter(({ kind }) => kind === "task").length,
-});
+/** How much of everything it is made of. */
+export function countParts({ parts }: BuiltIn) {
+  const ofKind = <K extends Part["kind"]>(kind: K) =>
+    parts.filter(
+      (part): part is Extract<Part, { kind: K }> => part.kind === kind,
+    );
+  const tables = ofKind("base").flatMap(({ base }) => base.tables);
+  return {
+    parts: ofKind("page").length + ofKind("board").length,
+    tasks: ofKind("task").length,
+    tables: tables.length,
+    /** Fields and views of its tables. */
+    fields: tables.reduce(
+      (sum, { fields, views }) => sum + fields.length + views.length,
+      0,
+    ),
+    apps: ofKind("base_app").length,
+    entries: ofKind("base_entries").reduce((sum, { count }) => sum + count, 0),
+  };
+}

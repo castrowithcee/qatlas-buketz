@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { changeAutomation, createAutomation } from "@/lib/automations";
+import { normalizeBaseName } from "@/lib/bases/rules";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { bindField } from "@/lib/fields";
 import type { FieldType } from "@/lib/fields/value";
@@ -27,7 +28,13 @@ import {
   valueWithIds,
 } from "./match";
 import { keyOf } from "./outside";
-import type { PlacePart, TaskPart } from "./parts";
+import type {
+  AppPart,
+  BasePart,
+  EntriesPart,
+  PlacePart,
+  TaskPart,
+} from "./parts";
 import { holdTemplate, selectStored } from "./read";
 import {
   isPlaceTemplate,
@@ -46,10 +53,11 @@ import {
   type NewPage,
   type UsedCopies,
 } from "./use";
+import { createBaseOf } from "./use-base";
 import { ruleName, ruleWithIds, viewWithIds } from "./views-and-rules";
 
 /**
- * Making a new project or teamspace of a template. It appears once it is finished, in one transaction, and belongs to
+ * Making a new project, teamspace or base of a template. It appears once it is finished, in one transaction, and belongs to
  * whoever makes it like an empty one. All tasks begin in the first open status. Nobody is told of anything in it, no
  * rule runs and no webhook is called, while the changes and the search get to know all of it. Reading, converting and
  * copying comes in front of the transaction.
@@ -61,25 +69,42 @@ export type PlaceUseRefusal =
         | "not_found"
         | "forbidden"
         | "invalid_name"
-        /** The template is one of pages or of a board. */
+        /** The template is one of pages or of a board, or only one of a base can go into a personal area. */
         | "wrong_kind"
         | "unreadable";
     }
   | FilesRefusal;
 
-export type PreparedPlace = {
+type Prepared = {
   status: "prepared";
-  kind: PlaceTemplateKind;
   workspaceId: string;
   template: { id: string; version: number };
   name: string;
+  copies: UsedCopies;
+};
+type PreparedContent = Prepared & {
+  kind: PlacePart["kind"];
   /** Has the id of the new one. */
   place: PlacePart;
   tasks: TaskPart[];
   pages: NewPage[];
   boards: NewBoard[];
-  copies: UsedCopies;
 };
+type PreparedBase = Prepared &
+  PlaceChoice & {
+    kind: "base";
+    /** Has the id of the new one. */
+    base: BasePart;
+    apps: AppPart[];
+    entries: EntriesPart[];
+  };
+export type PreparedPlace = PreparedContent | PreparedBase;
+
+export type PlaceChoice = {
+  /** Of a base alone: whether it goes into the personal area of the actor, and not to the team. */
+  personal: boolean;
+};
+const FOR_THE_TEAM: PlaceChoice = { personal: false };
 
 export type CreatedPlace = {
   status: "created";
@@ -88,6 +113,8 @@ export type CreatedPlace = {
   tasks: number;
   pages: number;
   files: number;
+  /** Only of a base. */
+  entries: number;
   /** What the workspace has no more and the actor may not make, and what of the project depends on it. */
   omitted: Omitted[];
 };
@@ -95,15 +122,22 @@ export type CreatedPlace = {
 const PERMISSIONS = {
   project: "projects.create",
   teamspace: "teamspaces.create",
+  base: "bases.create",
 } as const;
 
+const NORMALIZE = {
+  project: normalizeProjectName,
+  teamspace: normalizeTeamspaceName,
+  base: normalizeBaseName,
+};
 export const normalizePlaceName = (kind: PlaceTemplateKind, name: string) =>
-  (kind === "project" ? normalizeProjectName : normalizeTeamspaceName)(name);
+  NORMALIZE[kind](name);
 
 /** Whether the actor may make a place of the template, and its kind. */
 export async function checkPlaceUse(
   client: PoolClient,
   templateId: string,
+  { personal } = FOR_THE_TEAM,
 ): Promise<
   | { status: "ok"; kind: PlaceTemplateKind; workspaceId: string }
   | { status: "not_found" | "forbidden" | "wrong_kind" }
@@ -120,15 +154,31 @@ export async function checkPlaceUse(
     rows[0] ?? (builtIn && { ...builtIn, kind: builtIn.template.kind });
   if (!found) return { status: "not_found" };
   const { kind, workspaceId } = found;
-  if (!isPlaceTemplate(kind)) return { status: "wrong_kind" };
+  if (!isPlaceTemplate(kind) || (personal && kind !== "base")) {
+    return { status: "wrong_kind" };
+  }
   const may =
     (await isMember(client, workspaceId)) &&
-    (await clientHasWorkspacePermission(
-      client,
-      workspaceId,
-      PERMISSIONS[kind],
-    ));
+    (personal
+      ? await mayHaveOwn(client, workspaceId, kind)
+      : await clientHasWorkspacePermission(
+          client,
+          workspaceId,
+          PERMISSIONS[kind],
+        ));
   return may ? { status: "ok", kind, workspaceId } : { status: "forbidden" };
+}
+
+async function mayHaveOwn(
+  client: PoolClient,
+  workspaceId: string,
+  kind: PlaceTemplateKind,
+): Promise<boolean> {
+  const { rows } = await client.query<{ may: boolean }>(
+    "SELECT app.may_create_own($1, $2) AS may",
+    [workspaceId, kind],
+  );
+  return rows[0]!.may;
 }
 
 /**
@@ -139,9 +189,10 @@ export async function preparePlace(
   actor: Actor,
   templateId: string,
   rawName: string,
+  { personal } = FOR_THE_TEAM,
 ): Promise<PreparedPlace | PlaceUseRefusal> {
   const found = await withActingAccount(actor, async (client) => {
-    const may = await checkPlaceUse(client, templateId);
+    const may = await checkPlaceUse(client, templateId, { personal });
     if (may.status !== "ok") return may;
     const stored = await selectStored(client, templateId);
     if (!stored) return { status: "not_found" as const };
@@ -155,7 +206,6 @@ export async function preparePlace(
   const { parts, version } = stored;
   const original = parts?.find((part) => part.kind === kind);
   if (!parts || !original) return { status: "unreadable" };
-
   const ids = new Map(
     parts.map((part) => [keyOf(part), randomUUID() as string]),
   );
@@ -167,6 +217,16 @@ export async function preparePlace(
   );
   if (renewed.status !== "renewed") return renewed;
   const { copies } = renewed;
+  if (kind === "base") {
+    const all = Map.groupBy(renewed.parts, (part) => part.kind);
+    return {
+      ...{ status: "prepared", kind, workspaceId, name, personal, copies },
+      template: { id: templateId, version },
+      base: all.get("base")![0] as BasePart,
+      apps: (all.get("base_app") ?? []) as AppPart[],
+      entries: (all.get("base_entries") ?? []) as EntriesPart[],
+    };
+  }
   let isReady = false;
   try {
     const made = await makeParts(
@@ -195,12 +255,14 @@ export function createPlace(
   actor: Actor,
   prepared: PreparedPlace,
 ): Promise<CreatedPlace | PlaceUseRefusal> {
-  const { kind, workspaceId, name, template, copies } = prepared;
-  const { id, symbol, place } = prepared.place;
-  const at = { workspaceId, projectId: id };
+  const { workspaceId, name, template, copies } = prepared;
   return withSharedTransaction(actor, async (client) => {
     // The rights may have ended meanwhile.
-    const may = await checkPlaceUse(client, template.id);
+    const may = await checkPlaceUse(
+      client,
+      template.id,
+      prepared.kind === "base" ? prepared : undefined,
+    );
     if (may.status !== "ok") return may;
     const version = await holdTemplate(client, template.id);
     if (version === null) return { status: "not_found" as const };
@@ -209,6 +271,14 @@ export function createPlace(
     }
     // Also keeps rules from running and people from being told.
     await muteWebhooks(client);
+    if (prepared.kind === "base") {
+      const created = await createBaseOf(client, actor, prepared);
+      const copied = copiesOf(prepared).map((copy) => copy.id);
+      if (created.status === "created") await recordCopies(client, copied);
+      return created;
+    }
+    const { kind, id, symbol, place } = prepared.place;
+    const at = { workspaceId, projectId: id };
     const made =
       kind === "project"
         ? await createProject(actor, workspaceId, name, null, id)
@@ -303,6 +373,7 @@ export function createPlace(
       tasks: tasks.length,
       pages: prepared.pages.length,
       files: copiesOf(prepared).length,
+      entries: 0,
     };
   });
 }
@@ -310,7 +381,7 @@ export function createPlace(
 /** What the project says about itself, its fields, instructions and sections. Returns the new ids of the sections. */
 async function fillProject(
   actor: Actor,
-  { name, place: { id, symbol, place } }: PreparedPlace,
+  { name, place: { id, symbol, place } }: PreparedContent,
   {
     ids,
     types,
@@ -396,7 +467,7 @@ const versionOf = (actor: Actor, projectId: string): Promise<number> =>
 async function placeFiles(
   client: PoolClient,
   actor: Actor,
-  { kind, place: { id, place } }: PreparedPlace,
+  { kind, place: { id, place } }: PreparedContent,
 ): Promise<void> {
   const folders = new Map<string, string>();
   // Each behind the one it is in.

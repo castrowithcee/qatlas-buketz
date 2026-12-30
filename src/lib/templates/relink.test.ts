@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { boardPath, pagePath } from "@/lib/auth/routes";
 import type { BoardElement } from "@/lib/boards/format";
 import type { Page } from "@/lib/pages/format/types";
-import type { BoardPart, PagePart } from "./parts";
+import {
+  entriesOf,
+  type AppPart,
+  type BoardPart,
+  type EntriesPart,
+  type PagePart,
+  type PartEntry,
+} from "./parts";
 import { relinkAddress, relinkPart, targetsOf } from "./relink";
 
 const id = (n: number) =>
@@ -46,7 +53,9 @@ const next = new Map([
   [SECOND, NEW_SECOND],
   [FILE, COPY],
 ]);
-const relinking = (place: typeof TARGET | null) => ({
+const relinking = (
+  place: typeof TARGET | { kind: "base"; id: string } | null,
+) => ({
   target: ({ id: target }: { id: string }) =>
     next.get(target) ?? (target === OUTER ? target : null),
   address: relinkAddress(INSTANCE, WS, place, ({ id: target }) =>
@@ -215,5 +224,78 @@ describe("a board", () => {
     expect(moved.elements[2]!.link).toBe(
       `${INSTANCE.origin}${pagePath(WS, TARGET, NEW_SECOND)}`,
     );
+  });
+});
+
+describe("entries of a base", () => {
+  const part = (...entries: PartEntry[]): EntriesPart => ({
+    ...{ kind: "base_entries", id: FIRST, parentId: SECOND, title: "" },
+    ...{ symbol: null, table: id(40), count: entries.length },
+    entries: JSON.stringify(entries),
+  });
+  const reference = `:ref[Geheim]{task="${HIDDEN}"}`;
+  const mention = `:mention[Ada]{account="${PERSON}"}`;
+  const entry: PartEntry = {
+    id: id(41),
+    values: { [id(42)]: `Aus ${FILE}` },
+    links: { [id(43)]: [OUTER, id(44)] },
+    files: { [id(45)]: [FILE, OUTER, HIDDEN] },
+    attached: [HIDDEN, FILE],
+    description: `Siehe ${reference}, ${mention} ![Plan](/api/v1/files/${FILE}/content)`,
+  };
+
+  it("have the copies of their files, and a description without anybody and anything hidden", () => {
+    expect(
+      targetsOf(part(entry)).filter(({ kind }) => kind === "file"),
+    ).toEqual(
+      expect.arrayContaining([
+        { kind: "file", id: FILE },
+        { kind: "file", id: HIDDEN },
+      ]),
+    );
+    const base = { kind: "base" as const, id: id(46) };
+    const [next] = entriesOf(relinkPart(part(entry), relinking(base)));
+    expect(next).toMatchObject({
+      ...{ id: entry.id, values: entry.values, links: entry.links },
+      ...{ files: { [id(45)]: [COPY] }, attached: [COPY] },
+    });
+    expect(next!.description).toContain(COPY);
+    for (const gone of [HIDDEN, "Geheim", PERSON, "Ada", FILE]) {
+      expect(next!.description, gone).not.toContain(gone);
+    }
+  });
+
+  it("stay as they are without files and a description", () => {
+    const plain = part({ id: id(41) }, { id: id(42), values: { a: 1 } });
+    expect(targetsOf(plain)).toEqual([]);
+    expect(relinkPart(plain, relinking(TARGET))).toEqual(plain);
+  });
+});
+
+describe("an app of a base", () => {
+  const part = (background: object): AppPart =>
+    ({
+      ...{ kind: "base_app", id: FIRST, parentId: SECOND, title: "Büro" },
+      ...{ symbol: null, description: "" },
+      app: {
+        ...{ version: 1, pages: [] },
+        signIn: { layout: "left", background, showsSymbol: true },
+      },
+    }) as AppPart;
+  const color = part({ kind: "color" });
+
+  it("has a copy of the picture behind its sign-in, or its color without one", () => {
+    const picture = part({ kind: "file", fileId: FILE });
+    expect(targetsOf(picture)).toEqual([{ kind: "file", id: FILE }]);
+    expect(relinkPart(picture, relinking(TARGET))).toEqual(
+      part({ kind: "file", fileId: COPY }),
+    );
+    for (const fileId of [HIDDEN, OUTER]) {
+      expect(
+        relinkPart(part({ kind: "file", fileId }), relinking(TARGET)),
+      ).toEqual(color);
+    }
+    expect(targetsOf(color)).toEqual([]);
+    expect(relinkPart(color, relinking(TARGET))).toEqual(color);
   });
 });

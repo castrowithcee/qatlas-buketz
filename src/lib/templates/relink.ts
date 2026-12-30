@@ -1,3 +1,4 @@
+import type { AppDocument } from "@/lib/apps/format";
 import { boardPath, filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import type { AutomationAction } from "@/lib/automations/rules";
 import { fileOf, withFile } from "@/lib/boards/format";
@@ -5,10 +6,10 @@ import { INSTRUCTIONS_MAX_LENGTH } from "@/lib/instructions/text";
 import { parseAnyAddress } from "@/lib/links/address";
 import type { Target } from "@/lib/pages/collab";
 import { listTargets } from "@/lib/pages/collab/targets";
-import type { ContentPlaceKind } from "@/lib/permissions";
+import type { PagePlace } from "@/lib/pages/read";
 import { PROJECT_DESCRIPTION_MAX_LENGTH } from "@/lib/projects/details";
 import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
-import type { Part } from "./parts";
+import { entriesOf, type Part, type PartEntry } from "./parts";
 import { relinkPage, type Relinking } from "./relink-page";
 import { relinkPlainText, relinkText, targetsOfText } from "./relink-text";
 
@@ -26,6 +27,24 @@ export function targetsOf(part: Part): Target[] {
       return filesOf(part.elements.flatMap((element) => fileOf(element) ?? []));
     case "task":
       return [...targetsOfText(part.description), ...filesOf(part.files)];
+    // What its links lead to, is looked for when they are made, see use-entries.ts.
+    case "base_entries": {
+      const entries = entriesOf(part);
+      const files = entries.flatMap(({ files = {}, attached = [] }) => [
+        ...Object.values(files).flat(),
+        ...attached,
+      ]);
+      return [
+        ...entries.flatMap((it) => targetsOfText(it.description ?? "")),
+        ...filesOf(files),
+      ];
+    }
+    case "base":
+      return [];
+    case "base_app": {
+      const picture = pictureOf(part.app);
+      return picture ? filesOf([picture]) : [];
+    }
     default: {
       const { description, files, project } = part.place;
       return [
@@ -36,6 +55,9 @@ export function targetsOf(part: Part): Target[] {
     }
   }
 }
+/** The file behind the sign-in of an app. It is all that an app shows beside its base. */
+const pictureOf = ({ signIn }: AppDocument): string | null =>
+  signIn?.background.kind === "file" ? signIn.background.fileId : null;
 const filesOf = (ids: string[]): Target[] =>
   [...new Set(ids)].map((id) => ({ kind: "file", id }));
 
@@ -73,6 +95,43 @@ export function relinkPart<P extends Part>(part: P, relinking: Relinking): P {
         ),
         files: files.flatMap((id) => copyOf(id) ?? []),
       };
+    }
+    // What is in it has its ids since it was gathered.
+    case "base":
+      return part;
+    case "base_app": {
+      const { app } = part;
+      const picture = pictureOf(app);
+      if (picture === null) return part;
+      const fileId = copyOf(picture);
+      const background = fileId
+        ? { kind: "file" as const, fileId }
+        : { kind: "color" as const };
+      const signIn = { ...app.signIn!, background };
+      return { ...part, app: { ...app, signIn } };
+    }
+    case "base_entries": {
+      const entries = entriesOf(part).map((entry) => {
+        const { files, attached, description, ...rest } = entry;
+        const copies = (ids: string[]) => ids.flatMap((id) => copyOf(id) ?? []);
+        return {
+          ...rest,
+          ...(files && {
+            files: Object.fromEntries(
+              Object.entries(files).map(([field, ids]) => [field, copies(ids)]),
+            ),
+          }),
+          ...(attached && { attached: copies(attached) }),
+          ...(description && {
+            description: relinkText(
+              description,
+              relinking,
+              DESCRIPTION_MAX_LENGTH,
+            ),
+          }),
+        } satisfies PartEntry;
+      });
+      return { ...part, entries: JSON.stringify(entries) };
     }
     default: {
       const { project, ...place } = part.place;
@@ -136,7 +195,7 @@ export const relinkAddress =
   (
     instance: URL,
     workspaceId: string,
-    place: { kind: ContentPlaceKind; id: string } | null,
+    place: PagePlace | { kind: "base"; id: string } | null,
     idOf: IdOf,
   ) =>
   (href: string): string => {
@@ -145,7 +204,10 @@ export const relinkAddress =
     if (!id) return href;
     const { pathname, search, hash } = new URL(href, instance);
     // An address in the template needs some place to be read again.
-    const at = place ?? { kind: "teamspace" as const, id };
+    const at =
+      place && place.kind !== "base"
+        ? place
+        : { kind: "teamspace" as const, id };
     const host = place ? instance.origin : "";
     switch (found.kind) {
       case "board":

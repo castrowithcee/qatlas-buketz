@@ -61,20 +61,22 @@ export const POST = apiRoute(
         "parameter",
       );
       const body = await parseBody(templateCreationSchema, request);
-      const { pageId, boardId, projectId, teamspaceId, ...rest } = body;
-      const { withSubpages = true, leaveOut = [], ...about } = rest;
+      const { pageId, boardId, projectId, teamspaceId, baseId, ...rest } = body;
+      const { withSubpages = true, leaveOut = [], ...others } = rest;
+      const { withEntries = false, ...about } = others;
       const [source] = (
         [
           { kind: "page", id: pageId },
           { kind: "board", id: boardId },
           { kind: "project", id: projectId },
           { kind: "teamspace", id: teamspaceId },
+          { kind: "base", id: baseId },
         ] as const
       ).flatMap(({ kind, id }) => (id === undefined ? [] : [{ kind, id }]));
       const prepared = await opening(
         converting(
           prepareTemplate(auth.actor, source!, {
-            ...{ withSubpages, workspaceId },
+            ...{ withSubpages, withEntries, workspaceId },
             leavesOut: [...new Set(leaveOut)],
           }),
         ),

@@ -57,7 +57,7 @@ describe("reader client", () => {
     });
     expect(
       Object.keys(result.metafile.inputs).filter((path) =>
-        /pdfjs|parse5|yauzl|saxes|src\/reader\//.test(path),
+        /pdfjs|parse5|yauzl|saxes|ical\.js|src\/reader\//.test(path),
       ),
     ).toEqual([]);
   });

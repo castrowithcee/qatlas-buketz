@@ -44,8 +44,12 @@ import {
 import {
   isPlaceTemplate,
   TEMPLATE_DESCRIPTION_MAX_LENGTH,
+  TEMPLATE_ENTRIES_MAX_BYTES,
   TEMPLATE_KINDS,
+  TEMPLATE_MAX_APPS,
   TEMPLATE_MAX_BOARDS,
+  TEMPLATE_MAX_ENTRIES,
+  TEMPLATE_MAX_FIELDS,
   TEMPLATE_MAX_TASKS,
   TEMPLATE_NAME_MAX_LENGTH,
   TEMPLATE_PARTS,
@@ -98,6 +102,10 @@ const MESSAGES = {
   damaged: "Ein Board ist beschädigt. Nichts wurde gespeichert.",
   too_many_tasks: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_TASKS.toLocaleString("de-DE")} Aufgaben. Speichere ohne Aufgaben.`,
   too_many_boards: `Eine Vorlage hat höchstens ${TEMPLATE_MAX_BOARDS} Boards. Speichere ohne Boards.`,
+  too_many_fields: `Eine Vorlage einer Base hat höchstens ${TEMPLATE_MAX_FIELDS.toLocaleString("de-DE")} Felder. Nichts wurde gespeichert.`,
+  too_many_apps: `Eine Vorlage einer Base hat höchstens ${TEMPLATE_MAX_APPS} Apps. Nichts wurde gespeichert.`,
+  too_many_entries: `Eine Tabelle hat mehr als ${TEMPLATE_MAX_ENTRIES.toLocaleString("de-DE")} Einträge. Nichts wurde gespeichert. Speichere die Vorlage ohne Einträge.`,
+  entries_too_large: `Die Einträge sind zusammen größer als ${TEMPLATE_ENTRIES_MAX_BYTES / 1024 / 1024} MB. Nichts wurde gespeichert. Speichere die Vorlage ohne Einträge.`,
 } as const;
 
 const refused = (status: string): Refused => ({
@@ -149,7 +157,7 @@ export async function saveTemplateAction(input: z.infer<typeof SAVE>) {
     const prepared = await prepareTemplate(
       actor,
       { kind, id },
-      { withSubpages, leavesOut, workspaceId },
+      { withSubpages, leavesOut, withEntries: false, workspaceId },
     );
     if (prepared.status === "too_many_pages" && isPlaceTemplate(kind)) {
       return {
@@ -260,7 +268,7 @@ export async function templateTasksAction(templateId: string, after: number) {
   });
 }
 
-/** Why no project or teamspace came of a template. */
+/** Why no project, teamspace or base came of a template. */
 const MADE_NOTHING: Record<
   PlaceUseRefusal["status"] | TemplateUseFailure,
   string
@@ -268,7 +276,7 @@ const MADE_NOTHING: Record<
   not_found: "Die Vorlage gibt es nicht mehr, oder du siehst sie nicht.",
   forbidden: MESSAGES.forbidden,
   invalid_name: "Der Name der Vorlage lässt sich nicht verwenden.",
-  wrong_kind: "Aus dieser Vorlage entsteht kein Projekt und kein Teamspace.",
+  wrong_kind: "Aus dieser Vorlage entsteht hier nichts Neues.",
   unreadable: MESSAGES.newer_format,
   too_much_to_copy: `Es sind mehr als ${COPY_MAX_FILES} Dateien oder mehr als ${COPY_MAX_BYTES / 1_000_000} MB. Nichts wurde angelegt.`,
   copy_failed: MESSAGES.copy_failed,

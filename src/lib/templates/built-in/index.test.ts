@@ -71,7 +71,8 @@ function checkContent(part: Part) {
         ...{ labels: [], type: null, fields: [], files: [], symbol: null },
       });
       return;
-    default:
+    case "project":
+    case "teamspace":
       return checkPlace(part);
   }
 }
