@@ -1,6 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { listBoards, readBoardForExport, type BoardCursor } from "@/lib/boards";
+import { listNamedPageValues } from "@/lib/fields";
 import {
   getPage,
   listPages,
@@ -53,6 +54,7 @@ async function markdownOf(
         ...page,
         type: names.types.get(page.type) ?? "",
         labels: page.labels.flatMap((id) => names.labels.get(id) ?? []),
+        fields: await listNamedPageValues(actor, page.id),
       },
       content.body,
     )

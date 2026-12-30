@@ -1,6 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import type { Color } from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
+import type { FieldValues } from "@/lib/fields";
 import {
   clientHasPlacePermission,
   type ProjectPermission,
@@ -12,6 +13,7 @@ import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
 import {
   lastChangeSql,
+  PAGE_FIELD_VALUES,
   PROTECTION,
   UUID,
   type LastChange,
@@ -74,6 +76,8 @@ export type PageView = {
   title: string;
   /** In the order of the catalog, inactive ones too. */
   labels: { id: string; name: string; color: Color; active: boolean }[];
+  /** What the fields are, listPageFields tells. */
+  customFields: FieldValues;
   protection: PageProtection;
   /** Whether no restriction, also of a page above, keeps the actor from changing it. Says nothing of its rights. */
   mayChange: boolean;
@@ -114,6 +118,7 @@ export function getPageView(
               (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color, 'active', l.active)
                                         ORDER BY l.position, l.id), '[]'::json)
                  FROM page_label x JOIN label l ON l.id = x.label_id WHERE x.page_id = p.id) AS labels,
+              ${PAGE_FIELD_VALUES} AS "customFields",
               ${PROTECTION} AS protection, p.version,
               app.may_change_page(p.id) AS "mayChange", app.may_add_below_page(p.id) AS "mayAddBelow",
               app.restricting_page(p.id) IS NULL OR app.has_place_permission(p.place_id, 'project.manage') AS "mayLeave",

@@ -239,6 +239,7 @@ describe("pages and versions", () => {
         title: "Ein Plan",
         labels: [label.plan],
         type: label.plan,
+        customFields: {},
         protection: "none",
         version: 1,
         revision: 1,

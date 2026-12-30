@@ -200,7 +200,7 @@ const describeWorkspace = defineTool({
   title: "Describe a workspace",
   effect: "read",
   description:
-    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content.",
+    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. A field with a projectId is only for what lies in that project.",
   input: z.strictObject({ workspace: id("Id of the workspace.") }),
   run: async (api, { workspace }) => {
     const params = { workspaceId: workspace };
@@ -461,12 +461,34 @@ const SHORT_PAGE_BYTES = MAX_BYTES - 5_000;
 const MAX_HEADINGS = 100;
 const HEADING_LENGTH = 100;
 
+/** What the ids in the values of a page are called: also of a field that describe_workspace does not show. */
+async function nameValues(
+  api: Api,
+  pageId: string,
+  values: Row = {},
+): Promise<Row> {
+  if (Object.keys(values).length === 0) return {};
+  const { data } = await api.readAll<Field & { options: Named[] | null }>(
+    "listPageFields",
+    { params: { pageId }, query: { fields: "id,name,type,options" } },
+  );
+  const fields = data.filter(({ id }) => id in values);
+  return {
+    fields: fields.map(({ id, name, type }) => ({ id, name, type })),
+    fieldOptions: fields.flatMap(({ id: fieldId, options }) =>
+      (options ?? [])
+        .filter(({ id }) => [values[fieldId]].flat().includes(id))
+        .map(({ id, name }) => ({ fieldId, id, name })),
+    ),
+  };
+}
+
 const readPage = defineTool({
   name: "read_page",
   title: "Read a page",
   effect: "read",
   description:
-    "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. A page that is only shared with you has no sections and comes in parts instead. revision is what update_page needs: take the one of the answer that held the text you change, and read again if the parts of an answer name different ones.",
+    "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. fields and fieldOptions name what the ids in customFields stand for. A page that is only shared with you has no sections and comes in parts instead. revision is what update_page needs: take the one of the answer that held the text you change, and read again if the parts of an answer name different ones.",
   input: z.strictObject({
     page: id("Id of the page."),
     section: z.string().min(1).max(100).optional().meta({
@@ -506,13 +528,14 @@ const readPage = defineTool({
       params,
       query: {
         fields:
-          "title,labels,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn,review",
+          "title,labels,customFields,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn,review",
       },
     });
     // Of the content itself: a later one would let a change drop what was written in between.
     const about = { ...read, ...(revision !== null && { revision }) };
+    const named = await nameValues(api, page, read.customFields as Row);
     if (bytesOf(text) <= SHORT_PAGE_BYTES) {
-      return { head: encode({ page: filled(about) }), text };
+      return { head: encode({ page: filled(about), ...named }), text };
     }
     const outline = await api.read<List<{ id: string; text: string }>>(
       "readPageOutline",
@@ -523,7 +546,7 @@ const readPage = defineTool({
       text: heading.text.slice(0, HEADING_LENGTH),
     }));
     return {
-      head: encode({ page: filled(about), sections }),
+      head: encode({ page: filled(about), ...named, sections }),
       text,
       hint: [
         "The page is long.",

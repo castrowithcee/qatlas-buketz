@@ -612,7 +612,7 @@ describe("the pages and files", () => {
           ),
         );
         const listed = await get(
-          `/api/v1/pages/${id}/versions?limit=100&fields=number,title,labels,type,reason,name,format,revision,actors,createdAt`,
+          `/api/v1/pages/${id}/versions?limit=100&fields=number,title,labels,type,customFields,reason,name,format,revision,actors,createdAt`,
           who,
         );
         if (versions === null) {

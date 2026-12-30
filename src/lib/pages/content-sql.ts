@@ -139,12 +139,12 @@ export const VERSION_LABELS = `${labelsSql(versionLabelIds("v"))} AS labels`;
 export const VERSION_TYPE = `${typeSql("v.workspace_id", versionLabelIds("v"))} AS type`;
 /** Of a PageVersion, from a row v of page_version. */
 export const VERSION_COLUMNS = `v.number, v.title, ${VERSION_LABELS},
-  ${VERSION_TYPE}, v.reason, v.name, v.format, v.revision,
+  ${VERSION_TYPE}, v.field_values AS "customFields", v.reason, v.name, v.format, v.revision,
   (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
      FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number
       AND ${isNewActor("page_version_actor", "page_id")}) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;
-/** An entry that only tells of a new title or labels is no version. */
+/** An entry that only tells of a new title, labels or values of fields is no version. */
 export const VERSION_HAS_CONTENT =
   "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 /**

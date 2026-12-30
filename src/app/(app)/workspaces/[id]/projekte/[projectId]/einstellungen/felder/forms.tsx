@@ -9,6 +9,7 @@ import {
 } from "@/app/_ui/field-admin";
 import { useDraft } from "@/app/_ui/draft";
 import { FieldInput, type FieldChoice } from "@/app/_ui/field-input";
+import { fieldTexts } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import type { FieldTarget, FieldType, FieldValue } from "@/lib/fields";
 import {
@@ -52,10 +53,6 @@ function ValueInput({
   );
 }
 
-/** A value as the texts of its input. */
-const texts = (value: FieldValue) =>
-  value === null ? [] : [value].flat().map(String);
-
 /** What the texts of a refused input show again. */
 const enteredValue = (type: FieldType, entered: string[]): FieldValue =>
   type === "multi_select" ? entered : entered[0] || null;
@@ -83,7 +80,7 @@ export function ValueForm({
   const { shown, form } = useDraft(latest, {
     answer: state,
     unsaved: entered && { ...latest, value: enteredValue(type, entered) },
-    fields: (next) => ({ value: texts(next.value) }),
+    fields: (next) => ({ value: fieldTexts(next.value) }),
   });
   return (
     <form {...form} action={action} className="flex flex-col gap-2">
@@ -161,7 +158,7 @@ export function BindingForm({
         : null,
     fields: (next) => ({
       required: next.required ? ["on"] : [],
-      value: texts(next.value),
+      value: fieldTexts(next.value),
     }),
   });
   return (

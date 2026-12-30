@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { areActive } from "@/lib/catalogs";
 import { lockVersion } from "@/lib/db/version";
+import { checkPageValues, type FieldValues } from "@/lib/fields";
 import {
   changePage,
   checkWritable,
@@ -82,7 +83,7 @@ export async function choosePages(
 }
 
 /**
- * Gives the page title, labels and place of the source. Its content follows with that of the others.
+ * Gives the page title, labels, values of fields and place of the source. Its content follows with that of the others.
  * What was there stays as a version, whoever wrote it. state is the content as it was read before
  * the transaction, null when that failed.
  */
@@ -143,14 +144,38 @@ export async function overwritePage(
     problems.push(problem("invalid_type", "type"));
     type = undefined;
   }
+  const customFields: FieldValues = {};
+  if (isChanged("customFields")) {
+    const at = { ...place, pageId: objectId };
+    // One by one, so that one that cannot be chosen any more does not keep out the others.
+    for (const entry of Object.entries(item.customFields ?? {})) {
+      const values = Object.fromEntries([entry]);
+      const checked = await checkPageValues(
+        client,
+        at,
+        values,
+        before.customFields,
+      );
+      if (checked.status === "ok") Object.assign(customFields, values);
+      else if (!problems.some(({ field }) => field === "customFields")) {
+        problems.push(problem("invalid_value", "customFields"));
+      }
+    }
+  }
   let { version } = before;
-  if (labels || type !== undefined || isChanged("title")) {
+  if (
+    labels ||
+    type !== undefined ||
+    isChanged("title") ||
+    Object.keys(customFields).length > 0
+  ) {
     const title = isChanged("title") ? item.title : undefined;
     const changed = await changePage(actor, objectId, {
       version,
       title,
       labels,
       type,
+      customFields,
     });
     if (changed.status === "changed") version = changed.page.version;
     else problems.push(problem("invalid_title", "title"));
@@ -176,6 +201,9 @@ export async function overwritePage(
   await updatePageOrigin(run, item.path, {
     title: failed("title") ? origin.title : now.title,
     labels: failed("labels") || failed("type") ? origin.labels : now.labels,
+    customFields: failed("customFields")
+      ? origin.customFields
+      : now.customFields,
     parentId: failed("parent") ? origin.parentId : now.parentId,
   });
   return {

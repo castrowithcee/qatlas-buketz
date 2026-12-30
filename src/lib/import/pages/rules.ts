@@ -50,6 +50,7 @@ export const PAGE_IMPORT_CHANGES = [
   "type",
   "parent",
   "content",
+  "customFields",
 ] as const;
 export type PageImportChange = (typeof PAGE_IMPORT_CHANGES)[number];
 
@@ -75,6 +76,7 @@ export const PAGE_PROBLEM_CODES = [
   "parent_missing",
   "cycle",
   "invalid_type",
+  "invalid_value",
   "invalid_title",
   "trashed",
   "conflict",

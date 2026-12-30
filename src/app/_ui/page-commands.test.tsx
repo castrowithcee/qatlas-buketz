@@ -588,6 +588,7 @@ describe("the sheets", () => {
     publicChange: { ending: 0, hidden: false, opened: false },
     newHistoryReaders: [],
     endingShares: { total: 0, shares: [] },
+    unselectableFields: [],
   });
 
   it("moves to another place only after what that does was shown", async () => {
@@ -929,6 +930,10 @@ describe("dragging a page", () => {
       newReaders: [],
       publicChange: { ending: 0, hidden: false, opened: false },
       endingShares: { total: 2, shares: [] },
+      unselectableFields: [
+        { id: "f", name: "Etat" },
+        { id: "g", name: "Stand" },
+      ],
       losingReaders: [],
       newHistoryReaders: [],
       files: {
@@ -943,6 +948,9 @@ describe("dragging a page", () => {
     await release();
     const preview = screen.getByRole("region", { name: "Vorschau" });
     expect(preview.textContent).toContain("2 Freigaben");
+    expect(preview.textContent).toContain(
+      "Die Felder „Etat“, „Stand“ gehören zum bisherigen Projekt.",
+    );
     // Whoever has a share does lose the page.
     expect(preview.textContent).not.toContain("Niemand verliert");
     expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();

@@ -29,7 +29,7 @@ export function fieldFilter({ query, type }: FieldSearch) {
     `${field.name}\n${field.description}`.toLowerCase().includes(wanted);
 }
 
-const TYPE_OPTIONS = FIELD_TYPES.map((id) => ({
+export const TYPE_OPTIONS = FIELD_TYPES.map((id) => ({
   id,
   name: FIELD_TYPE_LABELS[id],
 }));
@@ -65,6 +65,12 @@ export function FieldSearchBar({
   );
 }
 
+export const FieldTypeNote = () => (
+  <p className="text-muted text-sm">
+    Den Typ änderst du später nur durch Umwandeln, ein Personenfeld gar nicht.
+  </p>
+);
+
 /** The row of a new field with an open name and type. */
 export function NewFieldRow({
   taken,
@@ -77,10 +83,7 @@ export function NewFieldRow({
 }) {
   return (
     <>
-      <p className="text-muted text-sm">
-        Den Typ änderst du später nur durch Umwandeln, ein Personenfeld gar
-        nicht.
-      </p>
+      <FieldTypeNote />
       <NewEntryRow
         maxLength={ENTRY_NAME_MAX_LENGTH}
         taken={taken}

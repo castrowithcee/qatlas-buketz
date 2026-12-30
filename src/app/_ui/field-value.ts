@@ -16,6 +16,10 @@ export function readFieldValue(type: BaseFieldType, texts: string[]): unknown {
   return one;
 }
 
+/** A value as the texts of its input. */
+export const fieldTexts = (value: FieldValue): string[] =>
+  value === null ? [] : [value].flat().map(String);
+
 /** A value as German text; null when it is empty. */
 export function formatFieldValue(
   type: FieldType,

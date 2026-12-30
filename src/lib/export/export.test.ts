@@ -44,12 +44,55 @@ describe("the Markdown file", () => {
         title: 'a: "b"\n---\n\u2028\u0085',
         type: "Notiz",
         labels: ["x", 'a, "b"'],
+        fields: [],
       },
       Buffer.from("# Text\n"),
     ).toString();
     expect(file).toBe(
       '---\ntitle: "a: \\"b\\"\\n---\\n\\u2028\\u0085"\ntype: "Notiz"\nlabels: ["x", "a, \\"b\\""]\nid: "1"\n---\n\n# Text\n',
     );
+  });
+});
+
+describe("the Markdown file of a page with values of fields", () => {
+  it("holds them in the front matter", () => {
+    const file = pageFile(
+      {
+        ...{ id: "1", title: "A", type: "Notiz", labels: [] },
+        fields: [
+          { name: "a: b", type: "text", value: "x\n---\n" },
+          { name: "Zahl", type: "number", value: 1.5 },
+          { name: "Wahl", type: "multi_select", value: ["x", '"y"'] },
+          { name: "Fertig", type: "checkbox", value: false },
+          { name: "Von", type: "person", value: null },
+        ],
+      },
+      Buffer.from(""),
+    ).toString();
+    expect(file).toBe(`---
+title: "A"
+type: "Notiz"
+labels: []
+id: "1"
+fields:
+  - name: "a: b"
+    type: "text"
+    value: "x\\n---\\n"
+  - name: "Zahl"
+    type: "number"
+    value: 1.5
+  - name: "Wahl"
+    type: "multi_select"
+    value: ["x", "\\"y\\""]
+  - name: "Fertig"
+    type: "checkbox"
+    value: false
+  - name: "Von"
+    type: "person"
+    value: null
+---
+
+`);
   });
 });
 

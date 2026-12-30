@@ -13,6 +13,10 @@ import { PageProperties } from "./page-properties";
 import { PROPERTY_ASKED } from "./property-ask";
 import { dropUnsent } from "./use-save";
 
+vi.mock("./page-field-actions", () => ({
+  savePageFieldAction: vi.fn(),
+  createPageFieldAction: vi.fn(),
+}));
 vi.mock("./page-label-actions", () => ({ savePageLabelsAction: vi.fn() }));
 vi.mock("./page-review-actions", () => ({
   setPageReviewAction: vi.fn(),
@@ -30,6 +34,7 @@ type Shown = Partial<Parameters<typeof PageProperties>[0]>;
 const properties = (more: Shown) => (
   <PageProperties
     canChange
+    custom={{ fields: [], values: {}, people: [], scopes: [] }}
     accountId="a"
     place={place}
     pageId="page"

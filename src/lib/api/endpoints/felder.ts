@@ -232,12 +232,12 @@ export const LOST_VALUE_FIELDS = [
 ] as const;
 const lostValueSchema = z.object({
   target: z
-    .enum(["task", "project"])
+    .enum(["task", "project", "page"])
     .meta({ description: "What has the value." }),
-  id: z.uuid().meta({ description: "Id of the task or project." }),
-  name: z.string().meta({ description: "Title of the task or name." }),
+  id: z.uuid().meta({ description: "Id of what has the value." }),
+  name: z.string().meta({ description: "Title of the task or page, or name." }),
   shortId: z.string().nullable().meta({
-    description: "Of a task its short id, such as WEB-12. null for a project.",
+    description: "Of a task its short id, such as WEB-12. null for all others.",
   }),
   value: valueField.meta({ description: "The value that would be emptied." }),
   text: z.string().meta({ description: "The value as people read it." }),
@@ -267,20 +267,20 @@ export const conversionPreviewSchema = listSchema(lostValueSchema).extend({
       "Opaque. The conversion demands it. Changes with every value, option, use and default value of the field and with the field itself.",
   }),
   values: z.object({
-    total: countField("All values of the field, at tasks and projects."),
+    total: countField("All values of the field, at tasks, projects and pages."),
     converted: countField("Those that are taken over."),
     notConvertible: countField(
       "Those that would be emptied, hidden ones included. The conversion demands this number.",
     ),
     hidden: countField(
-      "Part of total: at tasks in the trash and at tasks and projects the account does not see.",
+      "Part of total: at tasks and pages in the trash and at everything else the account does not see.",
     ),
     hiddenNotConvertible: countField(
       "Part of notConvertible that data does not list, for the same reason.",
     ),
   }),
   newOptions: previewOptions(
-    "Options that would be created. unnamed ones come only from values at tasks in the trash.",
+    "Options that would be created. unnamed ones come only from values at tasks and pages in the trash.",
   ),
   reactivatedOptions: previewOptions(
     "Inactive options of an earlier type that would be chosen again. unnamed ones come only from values that are hidden here.",
@@ -380,7 +380,7 @@ export const felderEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a custom field",
-    description: `${MANAGE} It appears nowhere until it is added to a project.`,
+    description: `${MANAGE} It appears at no task or project until it is added to a project. Pages can have it at once.`,
     params: workspaceParamsSchema,
     body: fieldCreationSchema,
     responses: { 201: fieldSchema },
@@ -399,7 +399,7 @@ export const felderEndpoints: Endpoint[] = [
     method: "GET",
     path: `${FIELDS}/{fieldId}/conversion`,
     summary: "Preview the conversion of a custom field to another type",
-    description: `Changes nothing. ${MANAGE} data lists the values that cannot be converted at tasks and projects the account sees, sorted by name, paged with limit and cursor. The other members are the same on every page. Values at projects have no history: only this preview names them. ${CONVERSION_RULES}`,
+    description: `Changes nothing. ${MANAGE} data lists the values that cannot be converted at tasks, projects and pages the account sees, sorted by name, paged with limit and cursor. The other members are the same on every page. Values at projects have no history: only this preview names them. ${CONVERSION_RULES}`,
     params: fieldParamsSchema,
     query: conversionQuerySchema,
     responses: { 200: conversionPreviewSchema },
@@ -409,7 +409,7 @@ export const felderEndpoints: Endpoint[] = [
     method: "POST",
     path: `${FIELDS}/{fieldId}/conversion`,
     summary: "Convert a custom field to another type",
-    description: `${MANAGE} Converts the field with all of its values and default values, all or nothing, also at tasks in the trash and at tasks and projects the account does not see. The rules are those of the preview. The field keeps its id, its use in projects stays required and in order. The history of each task keeps the former value. Versions of the field and of each task and project with a value go up. 409 conversion_outdated when anything changed since the preview, 409 conversion_unconfirmed when values would be emptied and 'emptied' does not name their number. Not for an archived field and not part of a batch.`,
+    description: `${MANAGE} Converts the field with all of its values and default values, all or nothing, also in the trash and where the account does not see them. The rules are those of the preview. The field keeps its id, its use in projects stays required and in order. The history of each task and the versions of each page keep the former value. Versions of the field and of each task, project and page with a value go up. 409 conversion_outdated when anything changed since the preview, 409 conversion_unconfirmed when values would be emptied and 'emptied' does not name their number. Not for an archived field and not part of a batch.`,
     params: fieldParamsSchema,
     body: conversionSchema,
     responses: { 200: convertedSchema },

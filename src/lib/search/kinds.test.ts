@@ -24,7 +24,8 @@ describe("the kinds of objects that can be found", () => {
     ].flatMap(([, values]) =>
       [...values!.matchAll(/\('([a-z_]+)'/g)].map(([, kind]) => kind),
     );
-    expect(registered.sort()).toEqual([...REGISTERED].sort());
+    // app.search tells it as a page.
+    expect(registered.sort()).toEqual([...REGISTERED, "shared_page"].sort());
   });
 
   it.each(REGISTERED)("%s has a source and triggers", (kind) => {

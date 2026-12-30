@@ -4,6 +4,8 @@
  */
 
 import type { LinkTarget, OpenLink, PageLinks } from "./analyze";
+import type { FieldValues } from "@/lib/fields/values";
+import { differingFields, fieldText } from "./fields";
 import {
   MAX_KEPT_FINDINGS,
   type PageImportChange,
@@ -25,6 +27,7 @@ type Page = {
   title: string;
   /** By id, sorted. */
   labels: string[];
+  customFields: FieldValues;
   parentId: string | null;
   revision: number | null;
 };
@@ -92,6 +95,8 @@ export function comparePage(
     title: string;
     /** By id, sorted. null when the source says nothing about them. */
     labels: string[] | null;
+    /** null likewise, a field that is not among them stays as it is. */
+    customFields: FieldValues | null;
     sha256: string | null;
     /** undefined for a page that comes with this import. */
     parentId: string | null | undefined;
@@ -103,6 +108,7 @@ export function comparePage(
   // A folder without a README says nothing about what stands on its page.
   const hasContent = source.sha256 !== null || written.sha256 !== null;
   const isEdited = hasContent && now.revision !== written.revision;
+  const fields = differingFields(source.customFields ?? {}, now.customFields);
   return [
     ...difference("title", now.title, source.title, written.title),
     ...(source.labels === null
@@ -133,8 +139,23 @@ export function comparePage(
           },
         ]
       : []),
+    ...(fields.length > 0
+      ? [
+          {
+            field: "customFields" as const,
+            oldValue: fieldText(fields, now.customFields),
+            newValue: fieldText(fields, source.customFields!),
+            changedInBuketz:
+              fieldText(fields, now.customFields) !==
+              fieldText(fields, written.customFields),
+          },
+        ]
+      : []),
   ];
 }
+
+const hasSameFields = (a: FieldValues, b: FieldValues) =>
+  differingFields(a, b).length + differingFields(b, a).length === 0;
 
 /**
  * Whether the page still waits for its content, because an import was interrupted, and nobody has
@@ -150,6 +171,7 @@ export const isUnfilled = (
   now.revision === written.revision &&
   now.title === written.title &&
   listOf(now.labels) === listOf(written.labels) &&
+  hasSameFields(now.customFields, written.customFields) &&
   now.parentId === written.parentId;
 
 export const compareFile = (

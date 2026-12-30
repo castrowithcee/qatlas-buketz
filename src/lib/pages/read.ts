@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { fieldValuesSql, type FieldValues } from "@/lib/fields/values";
 import { withActingAccount } from "@/lib/db";
 import {
   clientHasPlacePermission,
@@ -38,6 +39,8 @@ export type Page = {
   labels: string[];
   /** Deprecated, see page-types.ts. */
   type: string;
+  /** What the fields are, listPageFields tells. */
+  customFields: FieldValues;
   /** Whether it can be changed, see protection.ts. */
   protection: PageProtection;
   version: number;
@@ -133,6 +136,8 @@ export const PROTECTION = `CASE WHEN p.restricted AND NOT (p.protection = 'locke
 /** The labels of a page `p` as an array. */
 export const PAGE_LABEL_IDS =
   "ARRAY(SELECT x.label_id FROM page_label x WHERE x.page_id = p.id)";
+/** The values of the custom fields of a page `p`. */
+export const PAGE_FIELD_VALUES = fieldValuesSql("page_id", "p.id");
 /** An array of labels as JSON in the order of the catalog. Whoever does not see the catalog gets them all the same. */
 export const labelsSql = (labelIds: string) => `(
   SELECT COALESCE(json_agg(x.id ORDER BY l.position, x.id), '[]'::json)
@@ -147,6 +152,7 @@ const FIELD_SQL: Record<PageField, string> = {
   title: "p.title",
   labels: labelsSql(PAGE_LABEL_IDS),
   type: typeSql("p.workspace_id", PAGE_LABEL_IDS),
+  customFields: PAGE_FIELD_VALUES,
   protection: PROTECTION,
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
