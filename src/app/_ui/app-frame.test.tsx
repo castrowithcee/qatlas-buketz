@@ -478,7 +478,7 @@ describe("AppFrame", () => {
       ...{ id: "c", name: "allgemein", kind: "open", general: true },
       ...{ description: "", archived: false, joined: true, canManage: false },
       ...{ memberCount: 2, lastPosition: 5, readPosition: 2, version: 1 },
-      unread: 3,
+      ...{ unread: 3, notify: "mentions", counts: true },
     };
     const answers = fetch;
     vi.stubGlobal("fetch", async (path: string) =>

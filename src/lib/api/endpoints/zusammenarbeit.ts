@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AGENT_EVENTS,
   AUDIT_EVENTS,
+  CHAT_CHANNEL_EVENTS,
   DEADLINE_KINDS,
   DOMAIN_EVENTS,
   PUBLIC_APP_EVENTS,
@@ -15,6 +16,7 @@ import {
   WATCH_STATES,
   WORKSPACE_EVENTS,
 } from "@/lib/notifications/rules";
+import { CHAT_CHANNEL_KINDS } from "@/lib/chat/rules";
 import { WEBHOOK_URL_MAX_LENGTH } from "@/lib/webhooks/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
@@ -38,12 +40,13 @@ const toldEvent = z.enum([
   ...PUBLIC_APP_EVENTS,
   ...AUDIT_EVENTS,
   ...AGENT_EVENTS,
+  ...CHAT_CHANNEL_EVENTS,
 ]);
 const notificationShape = {
   id: z.uuid(),
   event: toldEvent.meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base. mass_action: somebody deleted, moved or exported much in a short time, as the audit log of the workspace shows. Only for a signed-in owner of the workspace, until an owner has checked it. token_expiry: an API token of the account ends soon, seven days before, one day before when it got its end at most seven days ahead. Of a token of an agent of the workspace those are told who manage it. Only for a signed-in person, never for a token. agent_unattended: whoever was responsible for an agent of the workspace has left it. Only for a signed-in owner of the workspace. page_review: a page is to be checked again, told on the day itself and, when that lay more than 14 days ahead, also a week before. For the person responsible for that, or while that one does not see the page for those who manage its place.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base. mass_action: somebody deleted, moved or exported much in a short time, as the audit log of the workspace shows. Only for a signed-in owner of the workspace, until an owner has checked it. token_expiry: an API token of the account ends soon, seven days before, one day before when it got its end at most seven days ahead. Of a token of an agent of the workspace those are told who manage it. Only for a signed-in person, never for a token. agent_unattended: whoever was responsible for an agent of the workspace has left it. Only for a signed-in owner of the workspace. page_review: a page is to be checked again, told on the day itself and, when that lay more than 14 days ahead, also a week before. For the person responsible for that, or while that one does not see the page for those who manage its place. chat_mention: a message of the chat mentions this account. Only for a signed-in person. chat_direct, chat_reply and chat_message, a direct message, a reply in a thread the account takes part in and a message of a channel of which it wants to hear everything, only go to phones and never show here.",
   }),
   events: z.array(toldEvent).meta({
     description: "Everything that happened, each kind once.",
@@ -148,6 +151,24 @@ const notificationShape = {
       description:
         "Only for deadline_near and deadline_overdue, null otherwise: the tasks the account still sees, at most 100. tomorrow: due the next day. hour: due within an hour. overdue: passed. count and events tell of these tasks alone. With a single one taskId names it, with several taskId and projectId are null.",
     }),
+  chat: z
+    .object({
+      channelId: z.uuid(),
+      kind: z.enum([...CHAT_CHANNEL_KINDS, "place", "direct"]),
+      channelName: z.string().meta({
+        description: "A direct conversation is called like the other person.",
+      }),
+      threadId: z.uuid().nullable().meta({
+        description:
+          "The message whose thread it is about, null for the channel itself.",
+      }),
+      messageId: z.uuid(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Only for chat_mention, null otherwise: the last message it counts. All unread mentions in one channel or thread are one notification, which is read once the account has read there up to that message.",
+    }),
   createdOn: z.string().meta({
     description: "Calendar date in UTC of the last thing that happened.",
   }),
@@ -208,11 +229,11 @@ export const notificationsReadSchema = z.strictObject({
 const switches = {
   inApp: z.boolean().meta({
     description:
-      "Whether it shows in the app: in the list and in the number of unread ones.",
+      "Whether it shows in the app: in the list and in the number of unread ones. Of chat_direct and chat_reply, which are never in the list: whether they count in the number at the chat.",
   }),
   onPhone: z.boolean().meta({
     description:
-      "Whether it is sent to the devices on which the account turned notifications on. While there is none, and when sending fails for good, it shows in the app instead.",
+      "Whether it is sent to the devices on which the account turned notifications on. While there is none, and when sending fails for good, it shows in the app instead, except for chat_direct and chat_reply.",
   }),
 };
 const notificationSettingSchema = z.object({
@@ -230,7 +251,27 @@ export const notificationSettingChangeSchema = z
     { message: "Send 'inApp', 'onPhone' or both." },
   );
 
+const quietTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const quietHoursSchema = z.strictObject({
+  enabled: z.boolean(),
+  days: z.array(z.int().min(1).max(7)).min(1).max(7).meta({
+    description: "On which days they begin, 1 for Monday to 7 for Sunday.",
+  }),
+  from: quietTime.meta({
+    description: "HH:MM in the time zone of the account.",
+  }),
+  until: quietTime.meta({
+    description:
+      "The same. When it is not later than from, they end on the next day, so the same time means a whole day.",
+  }),
+});
+
 const publicKey = z.string().max(100);
+const ownQuietHoursSchema = quietHoursSchema.extend({
+  timeZone: z.string().meta({
+    description: "That of the account, which it sets in the app.",
+  }),
+});
 const deviceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -406,6 +447,31 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
     params: notificationSettingParamsSchema,
     body: notificationSettingChangeSchema,
     responses: { 200: notificationSettingSchema },
+  },
+  {
+    method: "GET",
+    path: `${NOTIFICATIONS}/quiet-hours`,
+    summary: "When the phones of the account stay silent",
+    description:
+      "Personal: nobody else learns of it. Off until the account turns them on. They hold back everything that goes to a phone. In the app nothing changes, and what is still unread when they end goes out then, once.",
+    responses: { 200: ownQuietHoursSchema },
+  },
+  {
+    method: "PUT",
+    path: `${NOTIFICATIONS}/quiet-hours`,
+    summary: "Set when the phones of the account stay silent",
+    description:
+      "For the account, whether it sets them itself or through an agent. What waits already still waits for the end it was given.",
+    body: quietHoursSchema,
+    responses: { 200: ownQuietHoursSchema },
+  },
+  {
+    method: "GET",
+    path: `${NOTIFICATIONS}/badge`,
+    summary: "The number for the symbol of the app",
+    description:
+      "In all workspaces of the account: the unread notifications in the list and everything unread that counts at the chat. A mention in the chat counts once. A phone gets the same number with every message. Only in person, not with a token.",
+    responses: { 200: z.object({ count: z.int() }) },
   },
   {
     method: "GET",

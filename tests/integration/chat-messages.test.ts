@@ -770,6 +770,8 @@ describe("what is unread", () => {
         lastPosition: 5,
         unread: 1,
         hidden: false,
+        notify: "mentions",
+        counts: true,
       },
     ]);
     // Nobody else learns of it, and nobody sets it for somebody else.

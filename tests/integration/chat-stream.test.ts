@@ -370,6 +370,7 @@ describe("messages in the stream of the changes", () => {
         readPosition: 0,
         lastPosition: 1,
         unread: 1,
+        counts: true,
       },
     ]);
     await until(() => of(ben, "chat_thread").length === 1);
@@ -453,6 +454,8 @@ describe("messages in the stream of the changes", () => {
             lastPosition: 2,
             unread,
             hidden: false,
+            notify: "mentions",
+            counts: true,
           },
         })),
       );

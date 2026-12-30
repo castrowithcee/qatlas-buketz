@@ -190,6 +190,21 @@ describe("the direct conversations", () => {
     expect(api.channel).not.toHaveBeenCalled();
   });
 
+  it("do not count while they are muted, whatever comes", async () => {
+    const { unread, write } = await start(5);
+    const choose = (notify: "all" | "muted", unread: number) =>
+      source().send("chat_read", {
+        ...{ channelId: "1", readPosition: 0, lastPosition: unread, unread },
+        ...{ hidden: false, notify, counts: notify === "all" },
+      });
+    choose("muted", 1);
+    expect(unread()).toBe(4);
+    write("1");
+    expect(unread()).toBe(4);
+    choose("all", 2);
+    expect(unread()).toBe(6);
+  });
+
   it("show a new one and one from further down with their message", async () => {
     const { names, unread, write } = await start(40);
     write("new");
