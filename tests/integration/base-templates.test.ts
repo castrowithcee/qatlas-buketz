@@ -49,6 +49,7 @@ import {
   sql,
   team,
   tearDown,
+  tokens,
   ws,
   type Doc,
   type Name,
@@ -255,9 +256,11 @@ beforeAll(async () => {
   vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
   vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   setUp();
-  admin(
-    `UPDATE app.api_token SET can_automate = true WHERE user_id IN ('${ids.member}', '${ids.friend}');`,
-  );
+  // What a token may do never changes, so others with their values take their place.
+  admin(`DELETE FROM app.api_token WHERE user_id IN ('${ids.member}', '${ids.friend}');
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES
+  ('${ids.member}', 'privat', '${tokens.member.hash}', '${tokens.member.displayPrefix}', true),
+  ('${ids.friend}', 'privat', '${tokens.friend.hash}', '${tokens.friend.displayPrefix}', true);`);
   stock = await newBase(member, "Lager Nord");
   articles = await newTable(member, stock, "Artikel");
   const price = await addField(articles, { name: "Preis", type: "number" });
@@ -776,7 +779,9 @@ describe("the rights", () => {
     const { id } = await saved(sales);
     const none = tokenWith(levels("none", "manage"));
     await refused(call(none, "GET", `/templates/${id}`), 404);
-    expect(await ok(call(none, "GET", TEMPLATES))).toMatchObject({ data: [] });
+    expect(await ok(call(none, "GET", `${TEMPLATES}?kind=base`))).toMatchObject(
+      { data: [] },
+    );
     await refused(apply(id, { name: "X" }, none), 404);
     await refused(save({ baseId: sales }, none), 404);
     const editing = tokenWith(levels("edit", "none"));

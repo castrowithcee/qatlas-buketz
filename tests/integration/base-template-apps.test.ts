@@ -241,9 +241,11 @@ beforeAll(async () => {
   vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
   vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   setUp();
-  admin(
-    `UPDATE app.api_token SET can_automate = true WHERE user_id IN ('${ids.member}', '${ids.friend}');`,
-  );
+  // What a token may do never changes, so others with their values take their place.
+  admin(`DELETE FROM app.api_token WHERE user_id IN ('${ids.member}', '${ids.friend}');
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES
+  ('${ids.member}', 'privat', '${tokens.member.hash}', '${tokens.member.displayPrefix}', true),
+  ('${ids.friend}', 'privat', '${tokens.friend.hash}', '${tokens.friend.displayPrefix}', true);`);
   const stock = await newBase("Lager Nord");
   const articles = await newTable(stock, "Artikel");
 
