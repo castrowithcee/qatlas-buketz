@@ -70,6 +70,8 @@ export type Control = {
   duty?: string;
   /** Required and empty. */
   missing?: boolean;
+  /** Of a custom field: shown at a task also while empty. */
+  alwaysShown?: boolean;
 };
 
 /** Marks the controls of the required fields of a task. */
@@ -147,6 +149,7 @@ type ShownField = {
   description?: string;
   type: FieldType;
   archived: boolean;
+  alwaysShown?: boolean;
   defaultValue: FieldValue;
   options: Entry[];
 };
@@ -246,6 +249,7 @@ export function controlsOf(source: FormSource): Control[] {
       label: field.name,
       archived: field.archived,
       ...(field.description && { description: field.description }),
+      ...(field.alwaysShown && { alwaysShown: true }),
       field: { id: field.fieldId, type: field.type },
       ...fieldControl(field, value),
       ...(field.type === "person" && {

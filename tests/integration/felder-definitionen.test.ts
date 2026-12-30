@@ -485,6 +485,7 @@ describe("fields of a project", () => {
       archived: false,
       target: "task",
       required: true,
+      alwaysShown: false,
       defaultValue: active.id,
       version: 1,
     });

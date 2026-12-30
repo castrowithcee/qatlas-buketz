@@ -99,7 +99,10 @@ INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT task_id, '${ws.own}', '${name}', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' LIMIT 1) FROM assigned;
 COMMIT;`,
   )
-  .join("\n")}`,
+  .join("\n")}
+-- Empty own fields do not show, so the archived one has a value.
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, text_value)
+  VALUES ('${ws.own}', '${archivedField}', 'text', '${task}', 'Alt');`,
   );
   expect(out).not.toContain("ERROR");
 });
