@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
 import { useOwnPlaces } from "../own-places";
@@ -25,6 +25,15 @@ export function StartWithTemplate({
   isEmpty,
 }: StartWith & { isEmpty: boolean }) {
   const [isOpen, setOpen] = useState(false);
+  const isTaken = useRef(false);
+  // The button goes with the first content, so the focus goes into the text.
+  useEffect(() => {
+    if (isEmpty || isOpen || !isTaken.current) return;
+    isTaken.current = false;
+    document
+      .querySelector<HTMLElement>('.ProseMirror[contenteditable="true"]')
+      ?.focus({ preventScroll: true });
+  }, [isEmpty, isOpen]);
   if (!useOwnPlaces().templates.has(workspaceId)) return null;
 
   async function use(templateId: string) {
@@ -32,14 +41,9 @@ export function StartWithTemplate({
       pageId,
     }).catch(() => ({ status: "refused" as const, message: NO_ANSWER }));
     if (answer.status === "refused") return answer.message;
+    isTaken.current = true;
     setOpen(false);
     reloadPlace(placeId);
-    // The button goes with the first content, so the focus goes into the text.
-    setTimeout(() =>
-      document
-        .querySelector<HTMLElement>('.ProseMirror[contenteditable="true"]')
-        ?.focus({ preventScroll: true }),
-    );
     return null;
   }
 
@@ -50,7 +54,7 @@ export function StartWithTemplate({
           look="quiet"
           icon="template"
           aria-haspopup="dialog"
-          className="self-start"
+          className="start-with-template self-start"
           onClick={() => setOpen(true)}
         >
           Mit Vorlage beginnen

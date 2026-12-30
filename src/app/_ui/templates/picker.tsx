@@ -285,7 +285,10 @@ export function TemplatePicker({
                     onClick={() => void open(item)}
                     className="border-line hover:bg-hover hover:border-control rounded-content flex min-h-[92px] w-full items-start gap-2.5 border px-3.5 py-3 text-start"
                   >
-                    <Icon name="template" className="text-accent mt-0.5" />
+                    <Icon
+                      name="template"
+                      className="text-accent mt-0.5 size-4.5"
+                    />
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <b
                         id={`${hintId}-${item.id}`}

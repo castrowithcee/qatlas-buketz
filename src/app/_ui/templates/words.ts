@@ -5,7 +5,7 @@ export const TEMPLATE_WORDS: Record<
   TemplateKind,
   {
     one: string;
-    /** As the object of a sentence. */
+    /** At the beginning of a sentence. */
     original: string;
     make: string;
     /** How to save one, for where there is none yet. */
@@ -14,13 +14,13 @@ export const TEMPLATE_WORDS: Record<
 > = {
   page: {
     one: "Seite",
-    original: "diese Seite",
+    original: "Diese Seite",
     make: "Seite aus Vorlage",
     howTo: "Speichere eine Seite über ihr Menü mit „Als Vorlage speichern“.",
   },
   board: {
     one: "Board",
-    original: "dieses Board",
+    original: "Dieses Board",
     make: "Board aus Vorlage",
     howTo: "Speichere ein Board über sein Menü mit „Als Vorlage speichern“.",
   },

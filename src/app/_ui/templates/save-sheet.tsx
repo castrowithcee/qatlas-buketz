@@ -61,8 +61,8 @@ export function SaveTemplateSheet({
     >
       <p className="wrap-anywhere">
         {isPersonal
-          ? `Achtung: ${kind === "page" ? "Diese Seite" : "Dieses Board"} liegt in deinem persönlichen Bereich. Mit der Vorlage sehen ${everyone} den Inhalt samt Bildern und Dateien.`
-          : `Die Vorlage von ${original} sehen ${everyone} samt Bildern und Dateien.`}{" "}
+          ? `${original} liegt in deinem persönlichen Bereich. Mit der Vorlage sehen ${everyone} den Inhalt samt Bildern und Dateien.`
+          : `Die Vorlage samt Bildern und Dateien sehen ${everyone}.`}{" "}
         Personen, Datumsfelder und Kommentare kommen nicht mit.
       </p>
       <Field

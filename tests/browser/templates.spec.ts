@@ -107,6 +107,7 @@ test("saves a page and a board as templates, begins with them and manages them",
   await expect(field(page)).toContainText("Anfang.");
   await expect(field(page).locator("figure img")).toBeVisible();
   await expect(begin).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
 
   await addBoard(page, member, "Ablauf");
   await goTo(page, `${member.project.path}/boards`);
