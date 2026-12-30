@@ -246,6 +246,8 @@ DELETE FROM app.push_device WHERE account_id IN (${accounts});
 DELETE FROM app.chat_channel WHERE workspace_id = '${ws}' AND NOT is_general;`;
 
 beforeAll(async () => {
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   const people = [...names.map((n) => [ids[n], n]), ...crowd.map((id) => [id])];
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${people.map(([id, name = "Jemand"]) => `('${id}', '${name}', '${id}@buketz.test', true)`).join(",")};
@@ -316,6 +318,7 @@ COMMIT;`);
 beforeEach(() => admin(clean));
 
 afterAll(() => {
+  vi.unstubAllEnvs();
   admin(`${
     networksBefore
       ? `UPDATE app.instance_setting SET value = '${networksBefore}' WHERE ${NETWORKS};`
