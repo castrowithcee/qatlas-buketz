@@ -259,12 +259,16 @@ describe("rights in a place", () => {
       `INSERT INTO app.place (id, workspace_id, kind) VALUES ('${randomUUID()}', '${ws.w1}', 'project');`,
       `DELETE FROM app.place WHERE id = '${project}';`,
       `SELECT app.account_has_place_permission('${ids.reader}', '${project}', 'project.view');`,
+      `SELECT app.account_holds_one_of('${ids.reader}', ARRAY['${project}'::uuid], 'project.view');`,
     ]);
     expect(out).toContain(
       'violates row-level security policy for table "place"',
     );
     expect(out).toContain(
       "permission denied for function account_has_place_permission",
+    );
+    expect(out).toContain(
+      "permission denied for function account_holds_one_of",
     );
     expect(
       scalar(`SELECT count(*) FROM app.place WHERE id = '${project}'`),
