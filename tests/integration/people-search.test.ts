@@ -18,7 +18,7 @@ import { searchPeople } from "@/lib/search";
 import { listOutsidePeople } from "@/lib/tasks/view";
 import { listPlaceMembersPage } from "@/lib/places";
 import { listMembers, type MembersQuery } from "@/lib/workspaces/members";
-import { baseUrl, compose } from "./stack";
+import { baseUrl } from "./stack";
 import {
   actor,
   admin,
@@ -860,86 +860,36 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
       ('place','place_member','workspace_member','trashed_place','account_group_member','account_group','place_group','personal','role','role_permission','auth_user','project','api_token')`)}
 now ${admin("SELECT now() || ' ' || (SELECT count(*) FROM app.place) || ' places, ' || (SELECT count(*) FROM app.trashed_place) || ' trashed, ' || (SELECT count(*) FROM app.workspace_member) || ' members'")}`,
       );
-    const plans = async (label: string) => {
-      admin(`LOAD 'auto_explain';
-ALTER ROLE buketz_app SET session_preload_libraries = 'auto_explain';
-ALTER ROLE buketz_app SET track_functions = 'all';
-ALTER ROLE buketz_app SET auto_explain.log_min_duration = 1;
-ALTER ROLE buketz_app SET auto_explain.log_analyze = on;
-ALTER ROLE buketz_app SET auto_explain.log_buffers = on;
-ALTER ROLE buketz_app SET auto_explain.log_nested_statements = on;`);
-      const since = new Date().toISOString();
-      await withSharedTransaction(actor("guest"), () =>
-        readsOf("guest").everywhere!(undefined),
-      );
-      // The statistics of a session arrive a moment after it ended.
-      await new Promise((done) => setTimeout(done, 1000));
-      const calls =
-        admin(`SELECT string_agg(format('%s calls=%s total=%s self=%s', f.funcname, f.calls, round(f.total_time::numeric), round(f.self_time::numeric)), E'\\n')
-  FROM (SELECT * FROM pg_stat_user_functions ORDER BY total_time DESC LIMIT 14) f`);
-      note(`CALLS ${label}\n${calls}`);
-      admin(`ALTER ROLE buketz_app RESET session_preload_libraries; ALTER ROLE buketz_app RESET track_functions;
-ALTER ROLE buketz_app RESET auto_explain.log_min_duration; ALTER ROLE buketz_app RESET auto_explain.log_analyze;
-ALTER ROLE buketz_app RESET auto_explain.log_buffers; ALTER ROLE buketz_app RESET auto_explain.log_nested_statements;`);
-      const logged = compose([
-        "logs",
-        "--no-log-prefix",
-        "--since",
-        since,
-        "db",
-      ]);
-      const found = logged
-        .split(/\n(?=\S*.*LOG: {2}duration: )/)
-        .filter((it) => it.includes("duration: "))
-        .map((it) => ({ ms: Number(/duration: ([\d.]+)/.exec(it)![1]), it }));
-      note(`PLANS ${label}: ${found.length} statements of 1 ms and more`);
-      const kinds = new Map<
-        string,
-        { count: number; ms: number; it: string }
-      >();
-      for (const { ms, it } of found) {
-        const key = it
-          .split("\n")
-          .slice(1, 12)
-          .join(" ")
-          .replace(/\s+/g, " ")
-          .slice(0, 200);
-        const kind = kinds.get(key) ?? { count: 0, ms: 0, it };
-        kinds.set(key, {
-          count: kind.count + 1,
-          ms: kind.ms + ms,
-          it: kind.it,
-        });
-      }
-      for (const { count, ms, it } of [...kinds.values()]
-        .sort((a, b) => b.ms - a.ms)
-        .slice(0, 3)) {
-        note(
-          `PLAN ${label} ${count} times, ${Math.round(ms)} ms in all\n${it.replace(/^\s*Buffers: .*\n/gm, "").slice(0, 7000)}`,
-        );
-      }
-    };
     tables();
-    await measure("as it is");
-    await measure("again");
-    await plans("as it is");
-    tables();
-    admin("ANALYZE;");
-    await measure("analyzed");
-    await plans("analyzed");
-    tables();
-    const before = admin(
-      "SELECT pg_get_functiondef('app.account_holds_where_seen(uuid, uuid[], text)'::regprocedure)",
-    );
-    admin(`CREATE OR REPLACE FUNCTION app.account_holds_where_seen(account uuid, places uuid[], perm text) RETURNS boolean
+    const f = "app.account_holds_where_seen(uuid, uuid[], text)";
+    const generic = `ALTER FUNCTION ${f} SET plan_cache_mode = force_generic_plan;`;
+    const back = `ALTER FUNCTION ${f} RESET plan_cache_mode;`;
+    const before = admin(`SELECT pg_get_functiondef('${f}'::regprocedure)`);
+    const single = `CREATE OR REPLACE FUNCTION app.account_holds_where_seen(account uuid, places uuid[], perm text) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM app.account_places(account, perm) a
      WHERE a.place_id = ANY (places) AND app.has_place_permission(a.place_id, 'project.view'))
-$$;`);
+$$;`;
+    await measure("as it is");
+    admin(generic);
+    await measure("one plan");
+    admin(single);
     await measure("one place at a time");
+    admin(generic);
+    await measure("one place at a time and one plan");
     admin(`${before};`);
+    admin(back);
+    await measure("as it is again");
+    admin("ANALYZE app.role; ANALYZE app.role_permission;");
+    await measure("roles analyzed");
+    admin(generic);
+    await measure("roles analyzed and one plan");
+    admin("ANALYZE;");
+    await measure("analyzed and one plan");
+    admin(back);
+    await measure("analyzed");
   }, 600_000);
 });
