@@ -81,7 +81,7 @@ export type PagesCopyRefusal =
     }
   | TargetRefusal;
 
-type Original = {
+export type Original = {
   id: string;
   placeId: string;
   /** Among the pages, null for one that was named. */
@@ -92,6 +92,52 @@ type Original = {
 };
 /** Each behind its parent and those in front of it. */
 type Plan = { status: "ok"; workspaceId: string; pages: Original[] };
+
+/** These pages and those below them, as far as they are in all, each behind its parent and those in front of it. */
+export async function selectOriginals(
+  client: PoolClient,
+  roots: { id: string }[],
+  all: string[],
+): Promise<Original[]> {
+  const { rows } = await client.query<Original>(
+    `SELECT p.id, p.place_id AS "placeId", p.parent_id AS "parentId", p.title,
+            ${labelsSql(PAGE_LABEL_IDS)} AS labels, ${PAGE_FIELD_VALUES} AS "customFields"
+       FROM page p WHERE p.id = ANY ($1::uuid[]) ORDER BY p.position, p.id`,
+    [all],
+  );
+  const children = Map.groupBy(rows, ({ parentId }) => parentId);
+  const pages: Original[] = roots.map(({ id }) => ({
+    ...rows.find((row) => row.id === id)!,
+    parentId: null,
+  }));
+  // Grows while it is walked through.
+  for (const { id } of pages) pages.push(...(children.get(id) ?? []));
+  return pages;
+}
+
+export type OpenedOriginal = { page: Page; targets: Target[] };
+
+/** The current content of each of the pages. Throws a ConversionError when there is no time to read them. */
+export async function openOriginals(
+  actor: Actor,
+  pageIds: string[],
+): Promise<
+  | { status: "ok"; opened: OpenedOriginal[] }
+  | { status: "not_found" | "pages_unchangeable" }
+> {
+  const opened: OpenedOriginal[] = [];
+  for (const id of pageIds) {
+    const stored = await withActingAccount(actor, (client) =>
+      selectRevision(client, id),
+    );
+    if (!stored) return { status: "not_found" };
+    const result = stored.source && (await openPage(stored.source));
+    if (!result?.ok) return { status: "pages_unchangeable" };
+    const page = JSON.parse(new TextDecoder().decode(result.page)) as Page;
+    opened.push({ page, targets: result.targets });
+  }
+  return { status: "ok", opened };
+}
 
 async function selectPlan(
   client: PoolClient,
@@ -124,19 +170,7 @@ async function selectPlan(
   );
   const all = roots.flatMap(({ id }) => below.get(id)!);
   if (all.length > COPY_MAX_PAGES) return { status: "too_many_pages" };
-  const { rows } = await client.query<Original>(
-    `SELECT p.id, p.place_id AS "placeId", p.parent_id AS "parentId", p.title,
-            ${labelsSql(PAGE_LABEL_IDS)} AS labels, ${PAGE_FIELD_VALUES} AS "customFields"
-       FROM page p WHERE p.id = ANY ($1::uuid[]) ORDER BY p.position, p.id`,
-    [all],
-  );
-  const children = Map.groupBy(rows, ({ parentId }) => parentId);
-  const pages: Original[] = roots.map(({ id }) => ({
-    ...rows.find((row) => row.id === id)!,
-    parentId: null,
-  }));
-  // Grows while it is walked through.
-  for (const { id } of pages) pages.push(...(children.get(id) ?? []));
+  const pages = await selectOriginals(client, roots, all);
   return { status: "ok", workspaceId, pages };
 }
 
@@ -188,17 +222,12 @@ export async function preparePagesCopy(
     selectPlan(client, named, target),
   );
   if (plan.status !== "ok") return plan;
-  const opened: { page: Page; targets: Target[] }[] = [];
-  for (const { id } of plan.pages) {
-    const stored = await withActingAccount(actor, (client) =>
-      selectRevision(client, id),
-    );
-    if (!stored) return { status: "not_found" };
-    const result = stored.source && (await openPage(stored.source));
-    if (!result?.ok) return { status: "pages_unchangeable" };
-    const page = JSON.parse(new TextDecoder().decode(result.page)) as Page;
-    opened.push({ page, targets: result.targets });
-  }
+  const originals = await openOriginals(
+    actor,
+    plan.pages.map(({ id }) => id),
+  );
+  if (originals.status !== "ok") return originals;
+  const { opened } = originals;
   const targets = opened.flatMap((page) => page.targets);
   const { seen, names, sources } = await withActingAccount(
     actor,

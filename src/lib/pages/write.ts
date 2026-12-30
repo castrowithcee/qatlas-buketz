@@ -288,6 +288,8 @@ export async function createPage(
   actor: Actor,
   place: PagePlace,
   input: {
+    /** Of the new page, when others name it already. Never one that a client chose. */
+    id?: string;
     title: string;
     labels?: string[];
     /** Deprecated, see page-types.ts. Counts only without labels. */
@@ -346,7 +348,7 @@ export async function createPage(
       ...checked.changes,
       ...(await bringPageValues(client, at, input.copiedFields ?? {}, {})),
     ];
-    const id = randomUUID();
+    const id = input.id ?? randomUUID();
     // The lock of the tree keeps two new pages of a level apart.
     const level =
       parentId === null
