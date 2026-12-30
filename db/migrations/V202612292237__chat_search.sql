@@ -437,7 +437,7 @@ BEGIN
                   FROM (SELECT e.* FROM app.chat_search_entry e WHERE e.channel_id = ANY ($1) %s %s
                          ORDER BY e.created_at DESC, e.message_id DESC LIMIT $3) e
                  WHERE true %s %s LIMIT $2) h
-      $sql$, narrowed, later, filters, coalesce('AND ' || format(matching, 'e', needed), ''))
+      $sql$, narrowed, later, filters, CASE WHEN needed IS NULL THEN '' ELSE 'AND ' || format(matching, 'e', needed) END)
         INTO newest USING channels, (request ->> 'limit')::integer, max_newest;
       IF cardinality(newest) < (request ->> 'limit')::integer THEN
         newest := NULL;
