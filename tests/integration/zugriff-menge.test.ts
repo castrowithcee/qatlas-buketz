@@ -611,4 +611,18 @@ describe("the policies for reading", () => {
     expect(plan).toContain("hashed SubPlan");
     expect(plan).toMatch(/ProjectSet \(actual rows=3\S* loops=1\)/);
   });
+
+  it("keep the plans of what they ask", () => {
+    // CREATE OR REPLACE drops the setting without a word, and planning takes longer than the call.
+    const functions =
+      "has_place_permission,places_with_permission,shared_pages,visible_groups";
+    expect(
+      psql(
+        "postgres",
+        `SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc
+          WHERE pronamespace = 'app'::regnamespace AND proname = ANY (string_to_array('${functions}', ','))
+            AND 'plan_cache_mode=force_generic_plan' = ANY (proconfig)`,
+      ),
+    ).toBe(functions);
+  });
 });
