@@ -5,10 +5,11 @@ import {
 import { TRIGGER_LABELS as BASE_TRIGGER_LABELS } from "@/app/(app)/workspaces/[id]/bases/[baseId]/regeln/labels";
 import type { AppBlock } from "@/lib/apps/format";
 import type { HiddenParts } from "@/lib/templates";
-import type {
-  Omitted,
-  TemplateKind,
-  TemplatePart,
+import {
+  TEMPLATE_MAX_ENTRIES,
+  type Omitted,
+  type TemplateKind,
+  type TemplatePart,
 } from "@/lib/templates/rules";
 
 /** What is said about a template of each kind. A new kind of template adds its row. */
@@ -64,12 +65,18 @@ export const TEMPLATE_WORDS: Record<
     one: "Base",
     parts: [],
     without:
-      "Einträge, Personen, Rechte, Termine und Kommentare kommen nicht mit.",
+      "Personen, Rechte, Termine und Kommentare kommen nicht mit. Regeln kommen ausgeschaltet mit, Apps als unveröffentlichter Entwurf.",
     original: "Diese Base",
     make: "Base aus Vorlage",
     howTo: "Speichere eine Base über ihr Menü mit „Als Vorlage speichern“.",
   },
 };
+
+/** Said before the entries of a base are taken along. */
+export const ENTRIES_HINT = `Alle Mitglieder des Workspace außer Gästen sehen dann die Einträge samt Beschreibungen und Dateien. Sie enthalten womöglich Kundendaten. Felder für Person und Datum bleiben leer. Höchstens ${TEMPLATE_MAX_ENTRIES.toLocaleString("de-DE")} Einträge je Tabelle.`;
+
+export const counted = (count: number, one: string, many: string) =>
+  `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
 
 export const SAVE_TEMPLATE = {
   id: "save-template",

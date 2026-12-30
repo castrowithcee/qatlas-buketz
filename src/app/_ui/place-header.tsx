@@ -110,11 +110,11 @@ export function PlaceHeader({
   const openLock = useLockWindow();
   const { own, personal, templates } = useOwnPlaces();
   const isOwn = own.has(place.id);
+  // Of the places in a personal area only a base can become a template.
   const canSaveTemplate =
-    kind !== "base" &&
     canManage &&
     templates.has(workspaceId) &&
-    !personal.has(place.id);
+    (kind === "base" || !personal.has(place.id));
   const [saving, setSaving] = useState(false);
   /** Set when the place has just been made of a template. */
   const [arrived] = useState(() => newPlaces.get(place.id));
@@ -318,13 +318,13 @@ export function PlaceHeader({
           onConfirm={() => void archive()}
         />
       )}
-      {saving && kind !== "base" && (
+      {saving && (
         <SaveTemplateSheet
           workspaceId={workspaceId}
           kind={kind}
           id={place.id}
           title={place.name}
-          isPersonal={false}
+          isPersonal={personal.has(place.id)}
           onClose={() => setSaving(false)}
           onSaved={(text) => {
             setSaving(false);

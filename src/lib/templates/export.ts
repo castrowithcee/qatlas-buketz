@@ -100,10 +100,16 @@ export async function listTemplatesForExport(
       ),
     );
     const placeId = place.rows[0]?.id ?? workspaceId;
-    return { template, stored, placeId, files: files.rows };
+    // Rules are read at the original only by who manages the base.
+    const managed = await client.query<{ may: boolean }>(
+      "SELECT app.token_manages_templates($1, 'base') AS may",
+      [workspaceId],
+    );
+    const seesRules = managed.rows[0]!.may;
+    return { template, stored, placeId, seesRules, files: files.rows };
   });
   if (!found) return { items: [], next: null };
-  const { template, stored, placeId, files } = found;
+  const { template, stored, placeId, seesRules, files } = found;
   const own: Target[] = [
     ...(stored.parts ?? []).flatMap(({ kind, id }) =>
       kind === "base_entries" || kind === "base_app" ? [] : [{ kind, id }],
@@ -128,7 +134,8 @@ export async function listTemplatesForExport(
       continue;
     }
     if (part.kind === "base") {
-      base = { title, symbol, ...part.base };
+      const rules = seesRules ? part.base.rules : [];
+      base = { title, symbol, ...part.base, rules };
       continue;
     }
     if (part.kind === "base_app") {

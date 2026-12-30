@@ -556,13 +556,18 @@ const exportedTemplateBaseSchema = z.object({
       description:
         "Where the cards of the relations stand. node is the id of a table, or task, project or page.",
     }),
-  rules: z.array(
-    z.object({
-      id: z.uuid().meta({ description: "Buttons of the apps name it." }),
-      trigger: z.record(z.string(), z.unknown()),
-      action: z.record(z.string(), z.unknown()),
+  rules: z
+    .array(
+      z.object({
+        id: z.uuid().meta({ description: "Buttons of the apps name it." }),
+        trigger: z.record(z.string(), z.unknown()),
+        action: z.record(z.string(), z.unknown()),
+      }),
+    )
+    .meta({
+      description:
+        "Empty for a token that does not have the level manage for bases.",
     }),
-  ),
 });
 const exportedTemplateAppSchema = z.object({
   id: z.uuid(),

@@ -37,7 +37,9 @@ import {
   saveTemplate,
   type PartOutline,
   type PlaceUseRefusal,
+  type TemplateApp,
   type TemplateCursor,
+  type TemplateTable,
   type TemplateTask,
 } from "@/lib/templates";
 import {
@@ -143,18 +145,19 @@ const SAVE = z.object({
   description: z.string(),
   withSubpages: z.boolean(),
   leavesOut: z.array(z.enum(TEMPLATE_PARTS)),
+  withEntries: z.boolean(),
 });
 
 export async function saveTemplateAction(input: z.infer<typeof SAVE>) {
   const parsed = SAVE.safeParse(input);
   if (!parsed.success) return unreadInput();
-  const { workspaceId, kind, id, withSubpages, leavesOut, ...about } =
-    parsed.data;
+  const { workspaceId, kind, id, ...rest } = parsed.data;
+  const { withSubpages, leavesOut, withEntries, ...about } = rest;
   return asActor(async (actor) => {
     const prepared = await prepareTemplate(
       actor,
       { kind, id },
-      { withSubpages, leavesOut, withEntries: false, workspaceId },
+      { withSubpages, leavesOut, withEntries, workspaceId },
     );
     if (prepared.status === "too_many_pages" && isPlaceTemplate(kind)) {
       return {
@@ -218,6 +221,7 @@ export type TemplatePreview = {
   page?: { html: string; headings: Heading[] };
   /** Of a project: how many tasks it holds and the first of them. */
   tasks?: { count: number; items: TemplateTask[]; next: number | null };
+  base?: { tables: TemplateTable[]; apps: TemplateApp[]; entries: number };
 };
 
 const TASKS_SHOWN = 20;
@@ -230,6 +234,10 @@ export async function previewTemplateAction(templateId: string) {
     // A project or teamspace may hold neither pages nor boards.
     if (!top && !isPlaceTemplate(template.kind)) return refused("not_found");
     const preview: TemplatePreview = { outline: template.outline };
+    if (template.kind === "base") {
+      const { structure: tables, appOutline: apps, entries } = template;
+      preview.base = { tables, apps, entries };
+    }
     if (template.kind === "project") {
       const first = await listTemplateTasks(actor, templateId, {
         limit: TASKS_SHOWN,
@@ -284,21 +292,27 @@ const madeNothing = (reason: keyof typeof MADE_NOTHING): Refused => ({
 });
 
 /** Makes a project or teamspace, or orders it from the worker when that takes long. */
-export async function createPlaceAction(templateId: string, name: string) {
+export async function createPlaceAction(
+  templateId: string,
+  name: string,
+  /** Of a base: into the own personal area. */
+  personal = false,
+) {
+  const choice = { personal: personal === true };
   return asActor(async (actor) => {
     // A template may have a longer name than a place; no half of a character stays behind.
     const short = name
       .slice(0, PROJECT_NAME_MAX_LENGTH)
       .replace(/[\uD800-\uDBFF]$/, "");
-    const choice = await chooseUse(actor, templateId, short);
-    if (choice.status === "large") {
-      const ordered = await orderPlace(actor, templateId, short);
+    const size = await chooseUse(actor, templateId, short, choice);
+    if (size.status === "large") {
+      const ordered = await orderPlace(actor, templateId, short, choice);
       return ordered.status === "ordered"
         ? { status: "ordered" as const, useId: ordered.use.id }
         : madeNothing(ordered.status);
     }
-    if (choice.status !== "small") return madeNothing(choice.status);
-    const prepared = await preparePlace(actor, templateId, short);
+    if (size.status !== "small") return madeNothing(size.status);
+    const prepared = await preparePlace(actor, templateId, short, choice);
     if (prepared.status !== "prepared") return madeNothing(prepared.status);
     try {
       const result = await createPlace(actor, prepared);

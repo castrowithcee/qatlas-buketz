@@ -6,6 +6,7 @@ import { basePath, projectPath, teamspacePath } from "@/lib/auth/routes";
 import type { PlaceTemplateKind } from "@/lib/templates/rules";
 import { Button } from "../button";
 import { NO_ANSWER } from "../button-run";
+import { Segmented } from "../choice";
 import { useOwnPlaces } from "../own-places";
 import { createPlaceAction, templateUseAction } from "./actions";
 import { newPlaces } from "./new-places";
@@ -45,6 +46,9 @@ async function waitForPlace(useId: string, signal: AbortSignal) {
 
 const Context = createContext<(() => void) | null>(null);
 
+/** Where the account may create a base. */
+export type BaseAreas = { team: boolean; personal: boolean };
+
 /**
  * Holds the window of the buttons "Vorlage" inside it. The window must not sit at a button: the empty
  * state and with it the button go as soon as the new place arrives.
@@ -52,18 +56,26 @@ const Context = createContext<(() => void) | null>(null);
 export function PlaceTemplates({
   workspaceId,
   kind,
+  areas,
   children,
 }: {
   workspaceId: string;
   kind: PlaceTemplateKind;
+  /** Of bases alone, the other places are made for the team. */
+  areas?: BaseAreas;
   children: ReactNode;
 }) {
   const router = useRouter();
   const [isOpen, setOpen] = useState(false);
   const seesTemplates = useOwnPlaces().templates.has(workspaceId);
+  const offered = seesTemplates && (!areas || areas.team || areas.personal);
+  const [area, setArea] = useState<"team" | "personal">("team");
+  const personal = !!areas && (!areas.team || area === "personal");
 
   async function use(templateId: string, _: string, run: TemplateRun) {
-    let answer = await createPlaceAction(templateId, run.name).catch(lost);
+    let answer = await createPlaceAction(templateId, run.name, personal).catch(
+      lost,
+    );
     if (answer.status === "ordered") {
       run.onWaiting();
       const done = await waitForPlace(answer.useId, run.signal);
@@ -80,12 +92,29 @@ export function PlaceTemplates({
   }
 
   return (
-    <Context value={seesTemplates ? () => setOpen(true) : null}>
+    <Context value={offered ? () => setOpen(true) : null}>
       {children}
       {isOpen && (
         <TemplatePicker
           workspaceId={workspaceId}
           kind={kind}
+          options={
+            areas?.personal &&
+            (areas.team ? (
+              <Segmented
+                label="Ort"
+                name="area"
+                options={[
+                  { id: "team", label: "Im Team" },
+                  { id: "personal", label: "Persönlich" },
+                ]}
+                value={area}
+                onChange={setArea}
+              />
+            ) : (
+              <p>Die Base entsteht in deinem persönlichen Bereich.</p>
+            ))
+          }
           onUse={use}
           onClose={() => setOpen(false)}
         />
