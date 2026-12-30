@@ -10,13 +10,15 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { swallowClick } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
-import { newTaskPath } from "@/lib/auth/routes";
+import { newTaskPath, taskPath } from "@/lib/auth/routes";
 import type { Color } from "@/lib/catalogs/rules";
 import { useLastDeletion } from "../einstellungen/papierkorb/last-deletion";
 import { quickAddAction, type QuickAddState } from "./actions";
@@ -411,6 +413,51 @@ export function NewTaskField({ entry }: { entry: Entry }) {
         </span>
       )}
     </span>
+  );
+}
+
+/**
+ * A created task that the view does not show yet. Once it does, that is another link in another place: pressed at that
+ * moment, this one would miss the click, so the release clicks the other one.
+ */
+export function CreatedTaskLink({
+  id,
+  ...props
+}: Omit<ComponentProps<typeof Link>, "href" | "id"> & {
+  /** Of the task. */
+  id: string;
+}) {
+  const { workspaceId, projectId } = useNewTasks();
+  const href = taskPath(workspaceId, projectId, id);
+  return (
+    <Link
+      {...props}
+      href={href}
+      onPointerDown={({
+        currentTarget,
+        button,
+        ctrlKey,
+        metaKey,
+        shiftKey,
+      }) => {
+        if (button !== 0 || ctrlKey || metaKey || shiftKey) return;
+        const listening = new AbortController();
+        const options = { capture: true, signal: listening.signal };
+        const release = () => {
+          listening.abort();
+          if (currentTarget.isConnected) return;
+          document.querySelector<HTMLElement>(`a[href="${href}"]`)?.click();
+          // It would meet whatever stands there now.
+          swallowClick();
+        };
+        document.addEventListener("pointerup", release, options);
+        document.addEventListener(
+          "pointercancel",
+          () => listening.abort(),
+          options,
+        );
+      }}
+    />
   );
 }
 

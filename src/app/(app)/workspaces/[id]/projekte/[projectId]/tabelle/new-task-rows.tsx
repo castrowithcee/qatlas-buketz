@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   NameCell,
   nameLook,
@@ -10,8 +9,11 @@ import {
   WideRow,
 } from "@/app/_ui/data-table";
 import { StatusSign } from "@/app/_ui/status";
-import { taskPath } from "@/lib/auth/routes";
-import { NewTaskField, useNewTasks } from "../aufgaben/new-task";
+import {
+  CreatedTaskLink,
+  NewTaskField,
+  useNewTasks,
+} from "../aufgaben/new-task";
 
 /**
  * The new tasks of a group as rows of the table: those the view does not show by itself, and the
@@ -28,22 +30,18 @@ export function NewTaskRows({
   /** All of the table, with the name and the menu. */
   columns: number;
 }) {
-  const { workspaceId, projectId, inGroup, colorOf } = useNewTasks();
+  const { inGroup, colorOf } = useNewTasks();
   const { created, entries } = inGroup(group, atStart);
   return (
     <>
       {created.map(({ id, title, color }) => (
         <tr key={id} role="row" className={rowLook}>
           <NameCell gutter>
-            <Link
-              href={taskPath(workspaceId, projectId, id)}
-              scroll={false}
-              className={nameLook}
-            >
+            <CreatedTaskLink id={id} scroll={false} className={nameLook}>
               <RowName sign={<StatusSign mark="open" color={color} />}>
                 {title}
               </RowName>
-            </Link>
+            </CreatedTaskLink>
           </NameCell>
           <td role="cell" colSpan={columns - 1} className={valueCell} />
         </tr>

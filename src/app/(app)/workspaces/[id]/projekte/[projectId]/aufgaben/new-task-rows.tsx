@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { StatusSign } from "@/app/_ui/status";
-import { taskPath } from "@/lib/auth/routes";
-import { NewTaskField, useNewTasks } from "./new-task";
+import { CreatedTaskLink, NewTaskField, useNewTasks } from "./new-task";
 
 const ROW =
   "border-rule flex min-h-[2.625rem] items-center gap-2.5 border-t py-1 pl-2 text-sm max-md:min-h-[3.25rem] max-md:pl-0";
@@ -23,7 +21,7 @@ export function NewTaskRows({
   /** Ids of tasks that stand beside these rows, where the provider does not know them. */
   shown?: string[];
 }) {
-  const { workspaceId, projectId, inGroup, colorOf } = useNewTasks();
+  const { inGroup, colorOf } = useNewTasks();
   const { created, entries } = inGroup(group, atStart);
   return (
     <>
@@ -31,8 +29,8 @@ export function NewTaskRows({
         .filter(({ id }) => !shown.includes(id))
         .map(({ id, title, color }) => (
           <li key={id} className={`${ROW} hover:bg-raise`}>
-            <Link
-              href={taskPath(workspaceId, projectId, id)}
+            <CreatedTaskLink
+              id={id}
               className="flex min-h-full min-w-0 flex-1 items-center gap-2.5 self-stretch"
             >
               <StatusSign
@@ -41,7 +39,7 @@ export function NewTaskRows({
                 className="size-[1.125rem]"
               />
               <span className="min-w-0 wrap-anywhere">{title}</span>
-            </Link>
+            </CreatedTaskLink>
           </li>
         ))}
       {entries.map((entry) => (
