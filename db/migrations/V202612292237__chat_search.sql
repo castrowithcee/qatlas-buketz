@@ -53,6 +53,8 @@ AS $$ SELECT app.search_vector(btrim(plain)) || array_to_tsvector(ARRAY['ꞌꞌ'
 CREATE INDEX chat_search_entry_words_idx ON app.chat_search_entry
   USING gin (app.chat_search_words(plain, workspace_id)) WITH (fastupdate = off);
 CREATE INDEX chat_search_entry_channel_idx ON app.chat_search_entry (channel_id, created_at, message_id);
+-- For the last hits of a frequent word, wherever they are.
+CREATE INDEX chat_search_entry_newest_idx ON app.chat_search_entry (created_at, message_id);
 CREATE INDEX chat_search_entry_person_idx ON app.chat_search_entry (person_id);
 
 CREATE FUNCTION app.chat_message_search_changed() RETURNS trigger
@@ -185,8 +187,11 @@ DECLARE
   nothing   CONSTANT jsonb := '{"hits": [], "count": 0, "marks": []}';
   max_count CONSTANT integer := 1000;
   -- Rows that are read to count the hits of a frequent word, and of what leaves out others, which makes the words anew.
-  max_tested  CONSTANT integer := 15000;
+  max_tested  CONSTANT integer := 25000;
   max_renewed CONSTANT integer := 3000;
+  -- Among so many of the last rows the hits of a frequent word are looked for.
+  max_newest  CONSTANT integer := 2000;
+  frequent    CONSTANT numeric := 0.05;
   -- The rows that match a query, from the index.
   matching  CONSTANT text := 'app.chat_search_words(%1$s.plain, %1$s.workspace_id) @@ %2$L';
   one_of    CONSTANT text := 'e.message_id IN (SELECT x.message_id FROM app.chat_search_entry x WHERE %s)';
@@ -231,6 +236,7 @@ DECLARE
   leaves    boolean;          -- of the words that the index has, there are only some to leave out
   portion   numeric := 0;     -- of such rows among the last ones of a few channels
   is_many   boolean := false; -- more than max_count for certain
+  is_wide   boolean;          -- the channels have so many rows that to gather them all takes longer than those of a word
   is_brief  boolean := coalesce(request @> '{"brief": true, "counts": true}', false);
   source    text := 'app.chat_search_entry';
   newest    uuid[];
@@ -409,7 +415,7 @@ BEGIN
     END IF;
 
     -- The index gathers all rows of a word before the first one is read. Of a frequent one a few rows tell enough.
-    IF request -> 'counts' = 'true' AND sure IS NOT NULL AND (portion >= 0.1 OR NOT positive) THEN
+    IF request -> 'counts' = 'true' AND sure IS NOT NULL AND (portion >= frequent OR NOT positive) THEN
       EXECUTE format($sql$
         SELECT count(*) > $2
           FROM (SELECT 1
@@ -423,29 +429,26 @@ BEGIN
       END IF;
     END IF;
     IF (is_many OR request -> 'counts' IS DISTINCT FROM 'true') AND NOT request ? 'people'
-       AND sure IS NOT NULL AND (portion >= 0.5 OR NOT positive) THEN
-      -- NULL if there are too few hits among the last rows.
+       AND sure IS NOT NULL AND (portion >= frequent OR NOT positive) THEN
+      -- From the last row on, until there are enough. With too few of them nothing is won.
       EXECUTE format($sql$
-        WITH tail AS MATERIALIZED (
-          SELECT l.* FROM unnest($1) c (id)
-           CROSS JOIN LATERAL (
-             SELECT e.message_id, e.created_at FROM app.chat_search_entry e WHERE e.channel_id = c.id %s %s
-              ORDER BY e.created_at DESC, e.message_id DESC LIMIT $3) l
-           ORDER BY l.created_at DESC, l.message_id DESC LIMIT $3
-        ), hit AS MATERIALIZED (
-          SELECT e.message_id, e.created_at
-            FROM tail t
-           CROSS JOIN LATERAL (SELECT x.* FROM app.chat_search_entry x WHERE x.message_id = t.message_id OFFSET 0) e
-           WHERE true %s %s)
-        SELECT CASE WHEN (SELECT count(*) FROM hit) >= $2 OR (SELECT count(*) FROM tail) < $3 THEN
-                 ARRAY(SELECT h.message_id FROM hit h ORDER BY h.created_at DESC, h.message_id DESC LIMIT $2) END
+        SELECT array_agg(h.message_id)
+          FROM (SELECT e.message_id
+                  FROM (SELECT e.* FROM app.chat_search_entry e WHERE e.channel_id = ANY ($1) %s %s
+                         ORDER BY e.created_at DESC, e.message_id DESC LIMIT $3) e
+                 WHERE true %s %s LIMIT $2) h
       $sql$, narrowed, later, filters, coalesce('AND ' || format(matching, 'e', needed), ''))
-        INTO newest USING channels, (request ->> 'limit')::integer, 4 * (request ->> 'limit')::integer;
+        INTO newest USING channels, (request ->> 'limit')::integer, max_newest;
+      IF cardinality(newest) < (request ->> 'limit')::integer THEN
+        newest := NULL;
+      END IF;
     END IF;
 
-    IF needed IS NOT NULL AND (leaves OR portion >= 0.9) THEN
-      -- When nearly every row matches, the planner sees no use in the index and makes the words of each row anew. By
-      -- itself and without a sequential scan there is no other way than the index.
+    is_wide := (SELECT sum(h.last_position) > 100000 FROM app.chat_head h WHERE h.channel_id = ANY (channels));
+    IF needed IS NOT NULL AND (leaves OR portion >= 0.9 OR is_wide AND (is_brief OR portion < frequent)) THEN
+      -- The index of the words alone, the only way by itself and without a sequential scan. When nearly every row matches,
+      -- the planner sees no use in it and makes the words of each row anew. For a rare word it gathers all rows of the
+      -- channels as well, because it takes the test of a row for expensive.
       source := '(SELECT x.* FROM app.chat_search_entry x WHERE ' || format(matching, 'x', needed) || ' OFFSET 0)';
     ELSIF needed IS NOT NULL THEN
       filters := filters || ' AND ' || format(matching, 'e', needed);
