@@ -39,6 +39,14 @@ import { tasksOf, UNDATED, type CalendarMonth } from "./data";
 import { DeadlineArea, type DatedTask } from "./deadline-area";
 import { CalendarEntry, CalendarSign } from "./entry";
 import { DayButton, MonthDays, MoreOfDay } from "./month-days";
+import {
+  OtherDates,
+  OtherDatesNotice,
+  OtherDatesSwitch,
+  OtherDayEntries,
+  OtherDayList,
+  OtherDaySign,
+} from "./other-dates";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -206,6 +214,7 @@ export function Calendar({
                     {tasks.map((task) => (
                       <CalendarSign key={task.id} task={task} source={source} />
                     ))}
+                    <OtherDaySign day={day} />
                   </DayButton>
                   <div className="flex max-md:hidden">
                     <AddSign day={day} label={`Aufgabe am ${name} anlegen`} />
@@ -229,6 +238,7 @@ export function Calendar({
                       label={`${count - tasks.length} weitere am ${name}`}
                     />
                   )}
+                  <OtherDayEntries day={day} />
                 </div>
               </li>
             );
@@ -282,6 +292,7 @@ export function Calendar({
           </p>
         )}
         {list(shown.day, chosen)}
+        <OtherDayList day={shown.day} />
         <AddRow
           list={shown.day}
           label={`Aufgabe am ${longDay(shown.day)} anlegen`}
@@ -345,51 +356,55 @@ export function Calendar({
   }
 
   return (
-    <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="sr-only">Kalender</h2>
-      <div className="flex flex-wrap items-center gap-1">
-        <h3
-          aria-live="polite"
-          className="mr-2 text-base font-semibold md:min-w-[8.5rem]"
-        >
-          {monthName(`${shown.month}-01`)}
-        </h3>
-        <div className="flex gap-1">
-          <PageLink
-            href={months.previous}
-            label="Voriger Monat"
-            turn="rotate-90"
-          />
-          <PageLink
-            href={months.next}
-            label="Nächster Monat"
-            turn="-rotate-90"
-          />
+    <OtherDates from={days[0]!.day} to={days.at(-1)!.day}>
+      <section data-wide className="flex min-w-0 flex-col gap-2">
+        <h2 className="sr-only">Kalender</h2>
+        <div className="flex flex-wrap items-center gap-1">
+          <h3
+            aria-live="polite"
+            className="mr-2 text-base font-semibold md:min-w-[8.5rem]"
+          >
+            {monthName(`${shown.month}-01`)}
+          </h3>
+          <div className="flex gap-1">
+            <PageLink
+              href={months.previous}
+              label="Voriger Monat"
+              turn="rotate-90"
+            />
+            <PageLink
+              href={months.next}
+              label="Nächster Monat"
+              turn="-rotate-90"
+            />
+          </div>
+          <Link
+            href={months.today}
+            replace
+            scroll={false}
+            prefetch={false}
+            className={`${buttonClass()} text-[0.8125rem] max-md:ml-auto`}
+          >
+            Heute
+          </Link>
+          <OtherDatesSwitch />
         </div>
-        <Link
-          href={months.today}
-          replace
-          scroll={false}
-          prefetch={false}
-          className={`${buttonClass()} text-[0.8125rem] max-md:ml-auto`}
+        <OtherDatesNotice />
+        <ProjectMoves
+          place={place}
+          groups={[{ value: null, tasks: all }]}
+          byProject={false}
         >
-          Heute
-        </Link>
-      </div>
-      <ProjectMoves
-        place={place}
-        groups={[{ value: null, tasks: all }]}
-        byProject={false}
-      >
-        <StatusChangeProvider
-          projectId={statusProjects(place, [{ tasks: all }])}
-        >
-          <TaskMenus place={place} source={source}>
-            {adding}
-          </TaskMenus>
-        </StatusChangeProvider>
-      </ProjectMoves>
-    </section>
+          <StatusChangeProvider
+            projectId={statusProjects(place, [{ tasks: all }])}
+          >
+            <TaskMenus place={place} source={source}>
+              {adding}
+            </TaskMenus>
+          </StatusChangeProvider>
+        </ProjectMoves>
+      </section>
+    </OtherDates>
   );
 }
 

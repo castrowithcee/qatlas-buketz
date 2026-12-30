@@ -21,7 +21,11 @@ import { errors, type ApiError, type LimitName } from "./errors";
 const WINDOW_SECONDS = 60;
 type CounterName = Exclude<
   LimitName,
-  "concurrent" | "concurrent_exports" | "concurrent_waits" | "link_previews"
+  | "concurrent"
+  | "concurrent_exports"
+  | "concurrent_waits"
+  | "link_previews"
+  | "calendar_syncs"
 >;
 
 const REFUSALS: Record<CounterName | "concurrent", string> = {
