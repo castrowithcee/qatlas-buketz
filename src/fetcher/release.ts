@@ -20,8 +20,9 @@ export async function fetchRelease(
         maxBytes: options.maxPageBytes,
         signal: AbortSignal.timeout(options.totalTimeoutMs),
         compressed: false,
+        sameOrigin: true,
       },
-      { ...options, maxRedirects: 0, exceptions: new Set() },
+      { ...options, exceptions: new Set() },
     );
     if (!resource.truncated) {
       const release = JSON.parse(resource.data.toString("utf8")) as {

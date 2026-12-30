@@ -1,5 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 import { connect, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_OPTIONS, type PreviewOptions } from "./preview";
 import { fetchRelease } from "./release";
@@ -99,11 +105,6 @@ describe("fetching the newest release", () => {
       { status: 200, body: " ".repeat(1024 * 1024) + release },
       "bad-response",
     ],
-    [
-      "a redirect",
-      { status: 302, body: "", location: "http://elsewhere.test/" },
-      "too-many-redirects",
-    ],
   ])("has nothing to tell after %s", async (_name, given, reason) => {
     answer = given;
     expect(await local()).toEqual({ status: "unavailable", reason });
@@ -135,5 +136,114 @@ describe("fetching the newest release", () => {
     expect(asked.host).toBe("api.github.com");
     server.closeAllConnections();
     server.close();
+  });
+});
+
+describe("redirects of the fixed address", () => {
+  const trusted = getCACertificates("default");
+  let dialled: number[];
+  let paths: string[];
+  let location: string;
+  let tls: ReturnType<typeof createTlsServer>;
+  let github: PreviewOptions;
+
+  beforeAll(async () => {
+    const directory = mkdtempSync(join(tmpdir(), "fetcher-release-"));
+    const key = join(directory, "key.pem");
+    const cert = join(directory, "cert.pem");
+    execFileSync(
+      "openssl",
+      [
+        ..."req -x509 -newkey rsa:2048 -nodes -days 1".split(" "),
+        ...["-subj", "/CN=api.github.com"],
+        ...[
+          "-addext",
+          "subjectAltName=DNS:api.github.com,DNS:elsewhere.test,DNS:api.github.com.elsewhere.test",
+        ],
+        ...["-keyout", key, "-out", cert],
+      ],
+      { stdio: "ignore" },
+    );
+    const pem = readFileSync(cert, "utf8");
+    tls = createTlsServer(
+      { key: readFileSync(key), cert: pem },
+      (request, response) => {
+        paths.push(`${request.headers.host}${request.url}`);
+        if (request.url === "/moved") return response.end(release);
+        response.writeHead(301, { Location: location });
+        response.end();
+      },
+    );
+    rmSync(directory, { recursive: true });
+    setDefaultCACertificates([pem]);
+    await new Promise<void>((resolve) => tls.listen(0, "127.0.0.1", resolve));
+    const tlsPort = (tls.address() as AddressInfo).port;
+    github = {
+      ...options,
+      totalTimeoutMs: 2_000,
+      dial: (_address, to) => {
+        dialled.push(to);
+        // Plain http reaches a site that would answer, so only the check can refuse it.
+        const socket = connect({
+          host: "127.0.0.1",
+          port: to === 80 ? port : tlsPort,
+        });
+        Object.defineProperty(socket, "remoteAddress", {
+          get: () => "93.184.216.34",
+        });
+        return socket;
+      },
+    };
+  });
+  afterAll(() => {
+    setDefaultCACertificates(trusted);
+    tls.closeAllConnections();
+    tls.close();
+  });
+  beforeEach(() => {
+    dialled = [];
+    paths = [];
+  });
+
+  it.each(["https://api.github.com/moved", "/moved"])(
+    "follows one to %s",
+    async (to) => {
+      location = to;
+      expect(await fetchRelease(github)).toMatchObject({
+        status: "ok",
+        tag: "v1.4.0",
+      });
+      expect(paths).toEqual([
+        "api.github.com/repos/castrowithcee/qatlas-buketz/releases/latest",
+        "api.github.com/moved",
+      ]);
+    },
+  );
+
+  it.each([
+    "https://elsewhere.test/moved",
+    "https://api.github.com.elsewhere.test/moved",
+    "//elsewhere.test/moved",
+    "http://api.github.com/moved",
+    "https://api.github.com:80/moved",
+    "https://127.0.0.1/moved",
+    "https://10.0.0.1/moved",
+  ])("refuses one to %s without connecting", async (to) => {
+    location = to;
+    expect(await fetchRelease(github)).toEqual({
+      status: "unavailable",
+      reason: "blocked-address",
+    });
+    expect(dialled).toEqual([443]);
+    expect(requests).toEqual([]);
+  });
+
+  it("gives up on a loop", async () => {
+    location = "/loop";
+    expect(await fetchRelease(github)).toEqual({
+      status: "unavailable",
+      reason: "too-many-redirects",
+    });
+    expect(paths).toHaveLength(DEFAULT_OPTIONS.maxRedirects + 1);
   });
 });
