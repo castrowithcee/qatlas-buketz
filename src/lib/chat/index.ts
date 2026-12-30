@@ -10,6 +10,7 @@
 export * from "./backlinks";
 export * from "./channels";
 export * from "./direct";
+export * from "./export";
 export * from "./files";
 export * from "./link-targets";
 export * from "./members";
@@ -19,6 +20,7 @@ export * from "./notify";
 export * from "./places";
 export * from "./purge";
 export * from "./reactions";
+export * from "./retention";
 export * from "./rules";
 export * from "./threads";
 export * from "./trash";

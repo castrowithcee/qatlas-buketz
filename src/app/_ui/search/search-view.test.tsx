@@ -81,6 +81,7 @@ const hit = (title: string, kind: SearchKind = "task"): ShownHit => ({
   updatedOn: "2026-12-20",
   person: null,
   deletion: null,
+  message: null,
 });
 const groups = searchGroups(
   {

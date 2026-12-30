@@ -113,13 +113,10 @@ describe("the messages of a channel", () => {
     expect(positions(conversation)).toEqual(range(252, 301));
   });
 
-  it("finds the end also when it is right behind the page", async () => {
+  it("knows the end also when it is right behind the page", async () => {
     const server = fakeChat(175);
     server.readTo(175);
     const conversation = await open(await start(server), server, "m150");
-    expect(conversation.snapshot().atEnd).toBe(false);
-    conversation.loadNewer();
-    await wait();
     expect(positions(conversation)).toEqual(range(126, 175));
     expect(conversation.snapshot().atEnd).toBe(true);
   });
@@ -330,6 +327,98 @@ describe("an interrupted connection", () => {
     await wait(300);
     expect(texts(conversation)).toEqual(["Text 1", "zwei", "drei"]);
     expect(server.api.changes).toHaveBeenCalledOnce();
+  });
+});
+
+describe("messages that the workspace no longer keeps", () => {
+  /** Before this moment everything up to the position is over. */
+  const after = (position: number) =>
+    new Date(Date.UTC(2026, 0, 1) + position + 1).toISOString();
+
+  it("go from the open channel with their threads, and from what is unread", async () => {
+    const server = fakeChat(6);
+    server.become({ joined: true });
+    server.readTo(1);
+    server.reply("m2", "tom", "Antwort");
+    const chat = await start(server);
+    const conversation = await open(chat, server);
+    const thread = chat.openThread(server.channel(), "m3");
+    ends.push(thread.close);
+    await wait();
+    expect(unread(chat)).toBe(5);
+    source().send("chat", server.expire(after(4)));
+    await wait(1_000);
+    // The second one stays for its reply.
+    expect(positions(conversation)).toEqual([2, 5, 6]);
+    expect(conversation.snapshot()).toMatchObject({ hasOlder: false });
+    expect(thread.snapshot().status).toBe("gone");
+    expect(unread(chat)).toBe(3);
+    // The next one still belongs to the end.
+    say(server, server.write("tom", "neu"));
+    expect(positions(conversation)).toEqual([2, 5, 6, 7]);
+  });
+
+  it("leave a gap over which one pages in both directions", async () => {
+    const server = fakeChat(200);
+    server.readTo(200);
+    server.reply("m10", "tom", "Antwort");
+    server.expire(after(100));
+    const conversation = await open(await start(server), server);
+    expect(positions(conversation)).toEqual(range(151, 200));
+    for (let i = 0; i < 2; i++) {
+      conversation.loadOlder();
+      await wait();
+    }
+    expect(positions(conversation)).toEqual([10, ...range(101, 200)]);
+    expect(conversation.snapshot().hasOlder).toBe(false);
+
+    // From the only one that is left up to the end.
+    expect(await conversation.jumpTo("m10")).toBe("shown");
+    const other = await open(await start(server), server, "m10");
+    expect(positions(other)).toEqual([10]);
+    expect(other.snapshot().atEnd).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      other.loadNewer();
+      await wait();
+    }
+    expect(positions(other)).toEqual([10, ...range(101, 200)]);
+    expect(other.snapshot().atEnd).toBe(true);
+  });
+
+  it("make room for what is there when all that was shown is gone", async () => {
+    const server = fakeChat(300);
+    server.readTo(300);
+    const conversation = await open(await start(server), server, "m50");
+    expect(positions(conversation)).toEqual(range(26, 75));
+    source().send("chat", server.expire(after(280)));
+    await wait(1_000);
+    expect(positions(conversation)).toEqual(range(281, 300));
+    // The line for what is new is still found when its place is gone.
+    const behind = fakeChat(100);
+    behind.readTo(20);
+    behind.expire(after(40));
+    const far = await open(await start(behind), behind);
+    expect(positions(far)).toEqual(range(41, 45));
+    expect(far.snapshot().newFrom).toBe("m41");
+  });
+
+  it("are announced once somebody reads a channel, until the time is taken back", async () => {
+    const server = fakeChat(1);
+    const next = { days: 30, from: "2026-01-08T00:00:00.000Z" };
+    server.keep({ days: null, next });
+    const chat = await start(server);
+    expect(server.api.retention).not.toHaveBeenCalled();
+    await open(chat, server);
+    expect(chat.retention.snapshot()).toMatchObject({ next });
+    server.keep({ days: null, next: null });
+    source().send("change", {
+      type: "chat_retention",
+      id: "w",
+      kind: "upsert",
+      projectId: null,
+    });
+    await wait();
+    expect(chat.retention.snapshot()).toMatchObject({ next: null });
   });
 });
 

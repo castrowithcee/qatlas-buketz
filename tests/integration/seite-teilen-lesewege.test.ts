@@ -318,7 +318,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   fileId: () => Object.values(file),
 };
 const HIT_FIELDS =
-  "kind,id,title,titleMatches,parent,path,pageType,workspace,place,excerpt,section,contentState,updatedOn,updatedAt,person,deletion";
+  "kind,id,title,titleMatches,parent,path,pageType,workspace,place,excerpt,section,contentState,updatedOn,updatedAt,person,deletion,message";
 const CLEANUPS = ["unused", "archived", "not_opened", "old_versions"].map(
   (list) => `list=${list}`,
 );

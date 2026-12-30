@@ -52,6 +52,7 @@ type ApiErrorDetails = {
   appGaps?: AppGap[];
   entry?: AppEntry;
   lines?: number;
+  messages?: number;
   /** An answer with these is not stored either, because it holds titles. */
   matches?: MatchedTask[];
 };
@@ -124,6 +125,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
       ...(init.entry === undefined ? {} : { entry: init.entry }),
       ...(init.lines === undefined ? {} : { lines: init.lines }),
+      ...(init.messages === undefined ? {} : { messages: init.messages }),
       ...(init.matches === undefined ? {} : { matches: init.matches }),
     },
   };
@@ -277,6 +279,15 @@ export const errors = {
       field: "confirmed",
       next: "Send the change again with the number in 'lines' as confirmed and a new Idempotency-Key.",
       lines,
+    }),
+  messagesLost: (messages: number) =>
+    new ApiError({
+      status: 409,
+      code: "confirmation_required",
+      message: `Nothing was changed. ${messages} messages would be deleted for good.`,
+      field: "confirmed",
+      next: "Send the change again with the number in 'messages' as confirmed and a new Idempotency-Key.",
+      messages,
     }),
   /** With the first of the tasks. */
   fileAttached: (tasks: NonNullable<ApiErrorDetails["tasks"]>, total: number) =>
