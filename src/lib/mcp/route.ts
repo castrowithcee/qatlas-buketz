@@ -121,11 +121,12 @@ async function serve(request: Request): Promise<Response> {
   }
   const { count, toolCalls } = messagesIn(body);
   await countRequests(auth, count - toolCalls);
+  const chat = auth.via === "token" ? auth.chat : "none";
   let apiCalls = 0;
   const { url, method, headers, signal } = request;
   const hasBody = method !== "GET" && method !== "HEAD";
   const response = await createMcpHandler(
-    () => mcpServerFor(request, () => apiCalls++, assistant),
+    () => mcpServerFor(request, () => apiCalls++, chat, assistant),
     // Nothing here changes while a connection is open.
     { maxSubscriptions: 0 },
   ).fetch(

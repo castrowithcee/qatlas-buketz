@@ -15,7 +15,7 @@ it.each(Object.entries(OPERATIONS) as [string, Operation][])(
     );
     expect(described).toBeDefined();
     const { inner } = await load();
-    expect(inner.options.access).toBe("any");
+    expect(inner.options.access).toBe(path.includes("/chat-") ? "chat" : "any");
     // Limits that go beyond a single answer belong to people and scripts.
     expect(described!.limit).not.toBe("exports");
   },

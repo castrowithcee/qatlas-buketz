@@ -11,6 +11,8 @@ export type Tool = {
    * change of the call, so such a tool makes one change. destructive: something is gone or overwritten afterwards.
    */
   effect: "read" | "write" | "destructive";
+  /** Only for whoever has a level in the chat: read for what reads, write for what changes something. */
+  inChat?: true;
   input: z.ZodObject;
   run: (api: Api, input: Record<string, unknown>) => Promise<Output>;
 };

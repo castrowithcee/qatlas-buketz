@@ -1,9 +1,22 @@
 import { encode } from "@toon-format/toon";
 import { z } from "zod";
 import { compactEntries } from "@/lib/api/entry-toon";
-import { bytesOf, LIST_BYTES, MAX_BYTES } from "./answer";
+import type { ChatLevel } from "@/lib/tokens/levels";
+import { bytesOf, MAX_BYTES } from "./answer";
 import { ApiRefusal, type Api, type List } from "./api";
-import { filled, id, idList, task, taskFilters, type Row } from "./params";
+import { CHAT_TOOLS } from "./chat-tools";
+import { cursor, fitting, limit } from "./list";
+import {
+  filled,
+  id,
+  idList,
+  nameOf,
+  task,
+  taskFilters,
+  type Author,
+  type Named,
+  type Row,
+} from "./params";
 import { defineTool, type Tool } from "./tool";
 import { WRITE_TOOLS } from "./write-tools";
 
@@ -12,44 +25,9 @@ import { WRITE_TOOLS } from "./write-tools";
  * is an entry of TOOLS, what it calls stands in operations.ts.
  */
 
-type Named = { id: string; name: string };
-
 const day = (description: string) =>
   z.iso.date().optional().meta({ description });
-const cursor = z
-  .string()
-  .min(1)
-  .max(8192)
-  .optional()
-  .meta({ description: "To go on with a list: the cursor its answer named." });
-const limit = z.int().min(1).max(100).default(25).meta({
-  description:
-    "Results at once, 1 to 100. The answer holds fewer when they are long.",
-});
 const EMPTY_LEFT_OUT = "Fields without a value are left out.";
-
-const goOn = (cursor: string | null) =>
-  cursor === null
-    ? undefined
-    : `There is more. Call the tool again with the same arguments and this cursor: ${cursor}`;
-
-/** Asks for fewer at once until they fit, because a cursor only leads on from the end of an answer. */
-async function fitting<T>(
-  wanted: number,
-  readPage: (limit: number) => Promise<List<T>>,
-  write: (page: List<T>) => string,
-): Promise<{ text: string; next: string | undefined }> {
-  let limit = wanted;
-  for (;;) {
-    const page = await readPage(limit);
-    const text = write(page);
-    const count = page.data.length;
-    if (count <= 1 || bytesOf(text) <= LIST_BYTES) {
-      return { text, next: goOn(page.nextCursor) };
-    }
-    limit = Math.max(1, Math.floor((count * 0.9 * LIST_BYTES) / bytesOf(text)));
-  }
-}
 
 /** Whole lists for one answer, with a word on those that are too long for that. */
 function wholeLists(api: Api) {
@@ -107,6 +85,7 @@ const SEARCH_KINDS = [
   "file",
   "board",
   "base_app",
+  "message",
   ...PLACE_KINDS,
 ] as const;
 
@@ -122,6 +101,8 @@ type Hit = {
   section: { id: string } | null;
   excerpt: { text: string } | null;
   updatedOn: string;
+  /** Of a message of the chat alone. */
+  message?: { channel: Named; threadId: string | null } | null;
 };
 
 const listPlaces = defineTool({
@@ -283,7 +264,7 @@ const search = defineTool({
             titleOnly: input.titleOnly,
             archived: input.archived,
             fields:
-              "kind,id,shortId,title,parent,path,place,workspace,section,excerpt,updatedOn",
+              "kind,id,shortId,title,parent,path,place,workspace,section,excerpt,updatedOn,message",
             limit,
             cursor: input.cursor,
           },
@@ -293,6 +274,7 @@ const search = defineTool({
           counts?: Record<string, { count: number; more: boolean }>;
           notes?: string[];
         };
+        const hasMessages = data.some(({ message }) => message);
         const found = Object.entries(counts).filter(([, { count }]) => count);
         return encode({
           results: data.map((hit) => ({
@@ -309,6 +291,10 @@ const search = defineTool({
             section: hit.section?.id ?? null,
             excerpt: hit.excerpt?.text ?? null,
             updatedOn: hit.updatedOn,
+            ...(hasMessages && {
+              channelId: hit.message?.channel.id ?? null,
+              threadId: hit.message?.threadId ?? null,
+            }),
           })),
           ...(found.length > 0 && {
             matchesByKind: Object.fromEntries(
@@ -361,29 +347,12 @@ export const SHOWN_TASK_FIELDS = [
 ];
 const COMMENTS = 10;
 
-type Account = {
-  tokenName: string | null;
-  account: Named | null;
-  workspaceAgent?: true;
-};
 type Comment = {
   id: string;
-  author:
-    | ({ type: "agent" | "account" } & Account)
-    | { type: "import"; name: string };
+  author: Author;
   body: string | null;
   createdAt: string;
 };
-const nameOf = (author: Comment["author"]) => {
-  if (author.type === "import") return `${author.name} (imported)`;
-  if (author.workspaceAgent)
-    return `${author.tokenName} (agent of the workspace)`;
-  const account = author.account?.name ?? "";
-  return author.type === "agent"
-    ? `${author.tokenName} (agent of ${account})`
-    : account;
-};
-
 const getTask = defineTool({
   name: "get_task",
   title: "Read a task",
@@ -704,4 +673,12 @@ export const TOOLS: Tool[] = [
   describeBase,
   queryBaseEntries,
   ...WRITE_TOOLS,
+  ...CHAT_TOOLS,
 ];
+
+/** Those that a caller with this level in the chat has a use for. Whether a call is allowed is up to the API all the same. */
+export const toolsFor = (chat: ChatLevel): Tool[] =>
+  TOOLS.filter(
+    ({ inChat, effect }) =>
+      !inChat || chat === "write" || (chat === "read" && effect === "read"),
+  );
