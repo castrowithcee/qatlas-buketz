@@ -861,35 +861,8 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
 now ${admin("SELECT now() || ' ' || (SELECT count(*) FROM app.place) || ' places, ' || (SELECT count(*) FROM app.trashed_place) || ' trashed, ' || (SELECT count(*) FROM app.workspace_member) || ' members'")}`,
       );
     tables();
-    const f = "app.account_holds_where_seen(uuid, uuid[], text)";
-    const generic = `ALTER FUNCTION ${f} SET plan_cache_mode = force_generic_plan;`;
-    const back = `ALTER FUNCTION ${f} RESET plan_cache_mode;`;
-    const before = admin(`SELECT pg_get_functiondef('${f}'::regprocedure)`);
-    const single = `CREATE OR REPLACE FUNCTION app.account_holds_where_seen(account uuid, places uuid[], perm text) RETURNS boolean
-  LANGUAGE sql STABLE SECURITY DEFINER
-  SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM app.account_places(account, perm) a
-     WHERE a.place_id = ANY (places) AND app.has_place_permission(a.place_id, 'project.view'))
-$$;`;
-    await measure("as it is");
-    admin(generic);
-    await measure("one plan");
-    admin(single);
-    await measure("one place at a time");
-    admin(generic);
-    await measure("one place at a time and one plan");
-    admin(`${before};`);
-    admin(back);
-    await measure("as it is again");
-    admin("ANALYZE app.role; ANALYZE app.role_permission;");
-    await measure("roles analyzed");
-    admin(generic);
-    await measure("roles analyzed and one plan");
+    await measure("fixed");
     admin("ANALYZE;");
-    await measure("analyzed and one plan");
-    admin(back);
-    await measure("analyzed");
+    await measure("fixed and analyzed");
   }, 600_000);
 });
