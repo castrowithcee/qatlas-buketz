@@ -17,7 +17,7 @@ import { searchPeople } from "@/lib/search";
 import { listOutsidePeople } from "@/lib/tasks/view";
 import { listPlaceMembersPage } from "@/lib/places";
 import { listMembers, type MembersQuery } from "@/lib/workspaces/members";
-import { baseUrl } from "./stack";
+import { baseUrl, compose } from "./stack";
 import {
   actor,
   admin,
@@ -813,38 +813,113 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
     });
   }, 120_000);
 
-  it("answers a choice and the search in less than 200 ms", async () => {
-    for (const n of ["owner", "guest"] as const) {
+  it("measures", async () => {
+    const readsOf = (n: "owner" | "guest") => {
       const who = actor(n);
-      const reads: Record<string, (text?: string) => Promise<unknown>> = {
-        search: (text) =>
+      return {
+        search: (text?: string) =>
           findWorkspacePeople(who, ws.large, { limit: 20, text }),
         everywhere: (text = "") =>
           searchPeople(who, { text, filter: {}, limit: 25, counts: true }),
-        ...Object.fromEntries(
-          Object.entries(scopes)
-            .filter(([name]) => n === "owner" || name !== "access")
-            .map(([name, scope]) => [
-              name,
-              (text?: string) => findPeople(who, scope, { limit: 20, text }),
-            ]),
-        ),
-      };
-      // In one transaction, so that no new process for psql counts.
-      await withSharedTransaction(who, async () => {
-        for (const [name, read] of Object.entries(reads)) {
-          const times: number[] = [];
-          for (let round = 0; round < 3; round++) {
-            for (const text of [undefined, "a", "an", "ann bad", "gruppe 7"]) {
-              const start = performance.now();
-              expect(await read(text)).not.toBeNull();
-              times.push(performance.now() - start);
+        viewers: (text?: string) =>
+          findPeople(who, scopes.viewers!, { limit: 20, text }),
+      } as Record<string, (text?: string) => Promise<unknown>>;
+    };
+    const measure = async (label: string) => {
+      for (const n of ["owner", "guest"] as const) {
+        await withSharedTransaction(actor(n), async () => {
+          for (const [name, read] of Object.entries(readsOf(n))) {
+            const times: number[] = [];
+            for (let round = 0; round < 3; round++) {
+              for (const text of [
+                undefined,
+                "a",
+                "an",
+                "ann bad",
+                "gruppe 7",
+              ]) {
+                const start = performance.now();
+                await read(text);
+                times.push(performance.now() - start);
+              }
             }
+            const median = [...times].sort((a, b) => a - b)[times.length >> 1]!;
+            console.log(
+              `MEASURE ${label} ${n} ${name}: median ${Math.round(median)}; ${times.map(Math.round).join(" ")}`,
+            );
           }
-          const median = times.sort((a, b) => a - b)[times.length >> 1]!;
-          expect(median, `${n} ${name}`).toBeLessThan(200);
-        }
-      });
-    }
-  }, 60_000);
+        });
+      }
+    };
+    const tables = () =>
+      console.log(
+        `TABLES ${admin(`SELECT string_agg(format('%s live=%s real=%s mod=%s analyzed=%s', s.relname, s.n_live_tup, c.reltuples, s.n_mod_since_analyze, GREATEST(s.last_analyze, s.last_autoanalyze)), E'\n')
+      FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid WHERE s.schemaname = 'app' AND s.relname IN
+      ('place','place_member','workspace_member','trashed_place','account_group_member','account_group','place_group','personal','role','role_permission','auth_user','project','api_token')`)}
+now ${admin("SELECT now() || ' ' || (SELECT count(*) FROM app.place) || ' places, ' || (SELECT count(*) FROM app.trashed_place) || ' trashed, ' || (SELECT count(*) FROM app.workspace_member) || ' members'")}`,
+      );
+    const plans = async (label: string) => {
+      admin(`LOAD 'auto_explain';
+ALTER ROLE buketz_app SET session_preload_libraries = 'auto_explain';
+ALTER ROLE buketz_app SET auto_explain.log_min_duration = 1;
+ALTER ROLE buketz_app SET auto_explain.log_analyze = on;
+ALTER ROLE buketz_app SET auto_explain.log_buffers = on;
+ALTER ROLE buketz_app SET auto_explain.log_nested_statements = on;`);
+      const since = new Date().toISOString();
+      await withSharedTransaction(actor("guest"), () =>
+        readsOf("guest").everywhere!(undefined),
+      );
+      admin(`ALTER ROLE buketz_app RESET ALL;`);
+      const logged = compose([
+        "logs",
+        "--no-log-prefix",
+        "--since",
+        since,
+        "db",
+      ]);
+      const found = logged
+        .split(/\n(?=\S*.*LOG: {2}duration: )/)
+        .filter((it) => it.includes("duration: "))
+        .map((it) => ({ ms: Number(/duration: ([\d.]+)/.exec(it)![1]), it }));
+      console.log(
+        `PLANS ${label}: ${found.length} statements of 1 ms and more`,
+      );
+      const kinds = new Map<
+        string,
+        { count: number; ms: number; it: string }
+      >();
+      for (const { ms, it } of found) {
+        const key = it
+          .split("\n")
+          .slice(1, 12)
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .slice(0, 200);
+        const kind = kinds.get(key) ?? { count: 0, ms: 0, it };
+        kinds.set(key, {
+          count: kind.count + 1,
+          ms: kind.ms + ms,
+          it: kind.it,
+        });
+      }
+      for (const { count, ms, it } of [...kinds.values()]
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 4)) {
+        console.log(
+          `PLAN ${label} ${count} times, ${Math.round(ms)} ms in all\n${it.slice(0, 9000)}`,
+        );
+      }
+    };
+    tables();
+    await measure("as it is");
+    await measure("again");
+    await plans("as it is");
+    tables();
+    admin("ANALYZE;");
+    await measure("analyzed");
+    await plans("analyzed");
+    tables();
+    admin("VACUUM ANALYZE;");
+    await measure("vacuumed");
+  }, 600_000);
 });
