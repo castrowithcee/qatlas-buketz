@@ -9,10 +9,6 @@ const CONSTRAINTS = ["required", "pattern", "min", "max", "minLength"];
 
 /** Files with a raw field that the rule below cannot see to be taken care of. */
 const OPEN = [
-  "app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/dependency-list.tsx",
-  "app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/subtask-list.tsx",
-  "app/_ui/chat/channel-settings.tsx",
-  "app/_ui/chat/new-channel.tsx",
   // Its form is there only without a script.
   "app/_ui/place-access-list.tsx",
   // The fieldset around the group takes it over.

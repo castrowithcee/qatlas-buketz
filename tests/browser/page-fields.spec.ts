@@ -36,7 +36,7 @@ const add = (page: Page) =>
 const line = (page: Page, name: string) =>
   main(page).locator(`[data-property="${name}"]`);
 const value = (page: Page, name: string) =>
-  line(page, name).getByTitle(`${name} ändern`);
+  line(page, name).locator(`[data-tip="${name} ändern"]`);
 const removal = (scope: Page | Locator) =>
   scope.getByRole("button", { name: "Von dieser Seite entfernen" });
 const overflow = (page: Page) =>

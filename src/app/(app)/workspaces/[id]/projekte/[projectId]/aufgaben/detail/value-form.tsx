@@ -87,7 +87,8 @@ export function ValueForm({
           <button
             type="button"
             ref={trigger}
-            title={`${control.label} ändern`}
+            data-tip={`${control.label} ändern`}
+            aria-description={`${control.label} ändern`}
             {...(choice
               ? {
                   "aria-haspopup": "listbox",

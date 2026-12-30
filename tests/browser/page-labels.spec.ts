@@ -28,7 +28,8 @@ const add = (page: Page) =>
   });
 const line = (page: Page) =>
   page.getByRole("main").locator('[data-property="Etiketten"]');
-const value = (page: Page) => line(page).getByTitle("Etiketten ändern");
+const value = (page: Page) =>
+  line(page).locator('[data-tip="Etiketten ändern"]');
 const hits = (page: Page) =>
   page.getByRole("list", { name: "Treffer" }).locator("[data-hit]");
 const overflow = (page: Page) =>

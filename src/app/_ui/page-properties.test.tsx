@@ -46,7 +46,7 @@ const properties = (more: Shown) => (
   />
 );
 const add = () => screen.getByRole("button", { name: "Eigenschaft" });
-const value = () => screen.queryByTitle("Etiketten ändern");
+const value = () => document.querySelector('[data-tip="Etiketten ändern"]');
 const list = () => screen.findByRole("listbox", { name: "Etiketten" });
 const pick = async (name: string) => {
   const option = within(await list()).getByRole("option", { name });

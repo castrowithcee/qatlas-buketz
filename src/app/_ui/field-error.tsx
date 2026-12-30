@@ -88,17 +88,22 @@ export function useFieldError(
       const onReset = ({ target }: Event) => {
         if (target === refused.form) setRefused(null);
       };
+      // Once it was right the refusal is over: a form that empties the field after sending is not to blame.
+      const onEntry = () =>
+        refused.validity.valid ? setRefused(null) : onChange();
       const listened = [
-        ["input", onChange],
-        ["change", onChange],
+        ["input", onEntry],
+        ["change", onEntry],
         ["reset", onReset],
       ] as const;
+      // After React and not while the event is on its way down: drawing again before its onChange would put back the
+      // old value of a field that React controls, and what was typed would be gone.
       for (const [type, listener] of listened) {
-        document.addEventListener(type, listener, true);
+        document.addEventListener(type, listener);
       }
       return () => {
         for (const [type, listener] of listened) {
-          document.removeEventListener(type, listener, true);
+          document.removeEventListener(type, listener);
         }
       };
     },
