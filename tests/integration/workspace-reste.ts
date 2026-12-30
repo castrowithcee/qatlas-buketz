@@ -29,6 +29,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   auth_verification: "of an address",
   base_history_change:
     "without foreign keys to be faster, goes with its line and entry",
+  chat_search_rebuild: "where the worker is",
   bot_challenge_use:
     "challenges that were solved, forgotten two hours later, without what for",
   base_webhook_change: "empty again at the end of every transaction",

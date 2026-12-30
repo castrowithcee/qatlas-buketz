@@ -40,6 +40,7 @@ const ELSEWHERE = new Set([
   // Of a workspace, which only the frame shows.
   "symbol",
   "instructions",
+  "chat_retention",
   "chat_channel",
   "chat_channel_member",
 ]);

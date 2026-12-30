@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { isComment } from "@/lib/tasks/rules";
+import { instant } from "@/lib/tasks/sql";
 import { attachChatFiles, holdPlaceOfChat, mayAttachChatFiles } from "./files";
 import { readChatText, storeChatLinks } from "./links";
 import { CHAT_FILES_MAX, type ChatNotifyLevel } from "./rules";
@@ -34,6 +35,20 @@ import {
 /** Where messages stand: in the channel itself, or as replies in the thread of one of its messages. */
 type Place = { channelId: string; threadId: string | null };
 
+/** A page by positions: the last ones before one, or without it of all, or the first ones after one. */
+export type ChatMessagePart = { limit: number } & (
+  { before: number | null } | { after: number }
+);
+
+type Selected = {
+  seq: number;
+  /** See ChatMessageChanges. */
+  expiredBefore: string | null;
+  messages: ChatMessage[];
+  /** Whether there is something beyond the position on the side that was not asked for. */
+  isBeyond: boolean;
+};
+
 /**
  * Up to limit + 1 messages of the channel or of a thread and the end of the sequence, which is that
  * of the channel for both. One statement and thereby one snapshot, so that reading on from that end
@@ -43,25 +58,38 @@ async function selectMessages(
   client: PoolClient,
   workspaceId: string,
   { channelId, threadId }: Place,
-  part: { before: number | null } | { after: number | null },
+  part:
+    { before: number | null } | { after: number } | { since: number | null },
   limit: number,
-): Promise<{ seq: number; messages: ChatMessage[] } | null> {
+): Promise<Selected | null> {
   const position = threadId === null ? "position" : "thread_position";
-  const [condition, order, shown, from] =
+  const inPlace = (m: string) =>
+    `${m}.channel_id = $2 AND ${m}.thread_id ${threadId === null ? "IS NULL" : "= $5::uuid"}`;
+  const [condition, order, shown, from, beyond] =
     "before" in part
       ? [
           `m.${position} < $3`,
           `m.${position} DESC`,
           "e.position DESC",
           part.before,
+          `b.${position} >= $3`,
         ]
-      : ["m.seq > $3", "m.seq", "e.seq", part.after];
-  const { rows } = await client.query<{ seq: number; messages: ChatMessage[] }>(
-    `SELECT h.last_seq::float8 AS seq,
+      : "after" in part
+        ? [
+            `m.${position} > $3`,
+            `m.${position}`,
+            "e.position",
+            part.after,
+            `b.${position} <= $3`,
+          ]
+        : ["m.seq > $3", "m.seq", "e.seq", part.since, "false"];
+  const { rows } = await client.query<Selected>(
+    `SELECT h.last_seq::float8 AS seq, ${instant("h.expired_before")} AS "expiredBefore",
             (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY ${shown}), '[]')
                FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m
-                      WHERE m.channel_id = $2 AND m.thread_id ${threadId === null ? "IS NULL" : "= $5::uuid"} AND ${condition}
-                      ORDER BY ${order} LIMIT $4) e) AS messages
+                      WHERE ${inPlace("m")} AND ${condition}
+                      ORDER BY ${order} LIMIT $4) e) AS messages,
+            EXISTS (SELECT 1 FROM chat_message b WHERE ${inPlace("b")} AND ${beyond}) AS "isBeyond"
        FROM chat_channel c JOIN chat_head h ON h.channel_id = c.id
       WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL
         AND ($5::uuid IS NULL
@@ -78,9 +106,12 @@ async function selectMessages(
 }
 
 export type ChatMessagePage = {
+  /** The last one first. */
   items: ChatMessage[];
   /** Before which position the next page starts, null on the last one. */
   next: number | null;
+  /** Whether others come after these. */
+  hasNewer: boolean;
   /** The end of the sequence at that moment, for the changes. */
   seq: number;
 };
@@ -89,35 +120,34 @@ function listPage(
   actor: Actor,
   workspaceId: string,
   place: Place,
-  { limit, before }: { limit: number; before: number | null },
+  part: ChatMessagePart,
 ): Promise<ChatMessagePage | null> {
   return withActingAccount(actor, async (client) => {
-    const found = await selectMessages(
-      client,
-      workspaceId,
-      place,
-      { before },
-      limit,
-    );
+    const { limit } = part;
+    const found = await selectMessages(client, workspaceId, place, part, limit);
     if (!found) return null;
+    const { seq, isBeyond } = found;
     const items = found.messages.slice(0, limit);
-    return {
-      items,
-      next: found.messages.length > limit ? items.at(-1)!.position : null,
-      seq: found.seq,
-    };
+    const hasMore = found.messages.length > limit;
+    if ("after" in part) {
+      items.reverse();
+      const next = isBeyond ? (items.at(-1)?.position ?? part.after + 1) : null;
+      return { items, next, hasNewer: hasMore, seq };
+    }
+    const next = hasMore ? items.at(-1)!.position : null;
+    return { items, next, hasNewer: isBeyond, seq };
   });
 }
 
 /**
  * The messages of a channel, the last one first, deleted ones included and replies left out.
- * `before` is a position. Null when the channel does not exist for the actor.
+ * Null when the channel does not exist for the actor.
  */
 export function listChatMessages(
   actor: Actor,
   workspaceId: string,
   channelId: string,
-  page: { limit: number; before: number | null },
+  page: ChatMessagePart,
 ): Promise<ChatMessagePage | null> {
   if (!mayExist(actor, workspaceId, channelId)) return Promise.resolve(null);
   return listPage(actor, workspaceId, { channelId, threadId: null }, page);
@@ -129,7 +159,7 @@ export function listChatReplies(
   workspaceId: string,
   channelId: string,
   threadId: string,
-  page: { limit: number; before: number | null },
+  page: ChatMessagePart,
 ): Promise<ChatMessagePage | null> {
   if (!mayExist(actor, workspaceId, channelId, threadId)) {
     return Promise.resolve(null);
@@ -145,6 +175,11 @@ export type ChatMessageChanges =
       /** Everything up to here is delivered. */
       seq: number;
       hasMore: boolean;
+      /**
+       * Whatever has its last reply, or else itself, before this moment is gone, as the workspace no longer keeps it
+       * (ISO 8601, null while nothing is). As of the end: with hasMore a message may still have a later reply.
+       */
+      expiredBefore: string | null;
     }
   | { status: "not_found" }
   /** The position is not one of this sequence, as after a backup was restored. */
@@ -161,7 +196,7 @@ function listSince(
       client,
       workspaceId,
       place,
-      { after },
+      { since: after },
       limit,
     );
     if (!found) return { status: "not_found" };
@@ -173,6 +208,7 @@ function listSince(
       items,
       seq: hasMore ? items.at(-1)!.seq : found.seq,
       hasMore,
+      expiredBefore: found.expiredBefore,
     };
   });
 }
@@ -276,6 +312,8 @@ export type ChatNews = {
    */
   messages: ChatMessage[] | null;
   hasMore: boolean;
+  /** Messages have gone in this part because the workspace no longer keeps them. Which ones tell the changes. */
+  hasExpired: boolean;
 };
 
 /**
@@ -306,11 +344,12 @@ export function listChatNews(
       channelId: string;
       after: number;
       last: number;
+      expired: number;
       messages: ChatMessage[] | null;
     }>(
       // Apart from the messages, so that they are found by the number, not by reading the channel.
       `WITH told AS MATERIALIZED (
-         SELECT h.channel_id, h.last_seq, o.user_id IS NOT NULL AS joined,
+         SELECT h.channel_id, h.last_seq, h.expired_seq, o.user_id IS NOT NULL AS joined,
                 COALESCE(w.seq,
                   (SELECT m.seq FROM chat_message m
                     WHERE m.channel_id = h.channel_id
@@ -320,6 +359,7 @@ export function listChatNews(
            JOIN chat_head h ON h.channel_id = w.channel_id AND h.workspace_id = $1
            LEFT JOIN own_chat_channel o ON o.channel_id = h.channel_id)
        SELECT t.channel_id AS "channelId", t.seq::float8 AS after, t.last_seq::float8 AS last,
+              t.expired_seq::float8 AS expired,
               CASE WHEN t.joined THEN
                 (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY e.seq), '[]')
                    FROM (SELECT ${MESSAGE_COLUMNS} FROM chat_message m
@@ -328,11 +368,12 @@ export function listChatNews(
          FROM told t`,
       [workspaceId, ids, channels.map(({ after }) => after), limit + 1],
     );
-    return rows.map(({ last, messages, ...row }) => {
+    return rows.map(({ last, expired, messages, ...row }) => {
       const items = messages && messages.slice(0, limit);
       const hasMore = messages !== null && messages.length > limit;
       const seq = hasMore ? items!.at(-1)!.seq : last;
-      return { ...row, seq, messages: items, hasMore };
+      const hasExpired = expired > row.after && expired <= seq;
+      return { ...row, seq, messages: items, hasMore, hasExpired };
     });
   });
 }

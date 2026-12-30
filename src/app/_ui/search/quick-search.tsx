@@ -15,10 +15,18 @@ import type { PersonHit, SearchCount } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import { SEARCH_MAX_LENGTH } from "@/lib/search/language";
 import { buttonClass } from "../button";
+import { dayOf } from "../chat/message-rows";
 import { Icon } from "../icons";
 import { Sheet } from "../sheet";
 import { countText, searchQuery, SHOWN_KINDS, sumCounts } from "./address";
-import { HitIcon, HitLink, HitPath, HitTitle, type ShownHit } from "./hit";
+import {
+  HitIcon,
+  HitLink,
+  HitPath,
+  HitTitle,
+  sentText,
+  type ShownHit,
+} from "./hit";
 import { openHit, PersonHitBody } from "./person-hit";
 import { isPerson, shownPerson, type AnyHit } from "./shown-person";
 import { Marked } from "./marked";
@@ -122,6 +130,7 @@ export function QuickSearch({
   const router = useRouter();
   const listId = useId();
   const [text, setText] = useState("");
+  const [today] = useState(() => dayOf(new Date()));
   const term = text.trim();
   const { answer, fresh, problem } = useHits(term, projectId);
   const [chosen, setChosen] = useState<{ answer?: Answer; at: number }>({
@@ -272,6 +281,8 @@ export function QuickSearch({
                       </HitLink>
                       <span className="text-faint text-xs wrap-anywhere">
                         <HitPath hit={hit} withWorkspace={withWorkspace} />
+                        {hit.message &&
+                          `, ${sentText(hit.message.sentAt, today)}`}
                       </span>
                     </div>
                     {hit.excerpt && (

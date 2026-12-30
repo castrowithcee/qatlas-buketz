@@ -15,6 +15,9 @@ export function daysLabel(days: TrashDays): string {
   if (days === "unlimited") return "unbegrenzt";
   if (days === 365) return "12 Monate";
   if (days === 730) return "2 Jahre";
+  // With their leap days.
+  if (days === 1826) return "5 Jahre";
+  if (days === 3653) return "10 Jahre";
   return days === 1 ? "1 Tag" : `${days} Tage`;
 }
 

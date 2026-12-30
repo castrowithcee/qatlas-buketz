@@ -9,7 +9,15 @@ export type WorkspaceExportHead = {
   workspace: { id: string; name: string; instructions: string };
   exportedBy: { id: string; name: string };
   /** Those of the team that the actor does not see. */
-  notIncluded: { projects: number; teamspaces: number; bases: number };
+  notIncluded: {
+    projects: number;
+    teamspaces: number;
+    bases: number;
+    /** Null for a token, for which there is no chat. */
+    chatChannels: number | null;
+    /** Always, whether there are any or not. */
+    directMessages: true;
+  };
 };
 
 /** Null when the workspace does not exist for the actor. */
@@ -25,7 +33,8 @@ export function getWorkspaceExportHead(
                 COALESCE((SELECT i.text FROM instructions i WHERE i.id = w.id), '')) AS workspace,
               json_build_object('id', u.id, 'name', u.name) AS "exportedBy",
               json_build_object('projects', l.projects, 'teamspaces', l.teamspaces,
-                                'bases', l.bases) AS "notIncluded"
+                                'bases', l.bases, 'chatChannels', app.chat_channels_left_out(w.id),
+                                'directMessages', true) AS "notIncluded"
          FROM workspace w
          JOIN auth_user u ON u.id = app.acting_account()
         CROSS JOIN app.places_left_out(w.id) l

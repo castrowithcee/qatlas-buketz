@@ -27,6 +27,7 @@ import { useMedia } from "../use-media";
 import type { ChatChannel } from "./api";
 import { isMember, NO_CHANNELS } from "./channel-list";
 import { ChannelMenu } from "./channel-menu";
+import { ChannelSearch } from "./channel-search";
 import { useShowOpened } from "./chat-frame";
 import { memberCountText } from "./chat-text";
 import {
@@ -89,6 +90,7 @@ export function ChannelView({
   const [takesFocus] = useState(() => chat.isToWrite(first.id));
   const router = useRouter();
   const [problem, setProblem] = useState<string | null>(null);
+  const [jumps, setJumps] = useState(0);
   const channel = byId.get(first.id) ?? first;
   const wanted = messageId !== null && UUID.test(messageId) ? messageId : null;
   const { conversation, state } = useConversation(chat, first.id, () =>
@@ -119,6 +121,13 @@ export function ChannelView({
       />
     );
   }
+  const search = (
+    <ChannelSearch
+      chat={chat}
+      channel={channel}
+      onAgain={() => setJumps((count) => count + 1)}
+    />
+  );
   const menu = (
     <ChannelMenu
       chat={chat}
@@ -156,6 +165,7 @@ export function ChannelView({
           <Icon name="hash" className="text-muted size-[1.125rem] shrink-0" />
           <h2 className="min-w-0 truncate font-semibold">{channel.name}</h2>
           {menu}
+          <div className="ml-auto">{search}</div>
         </div>
       ) : (
         <ChatHead
@@ -178,19 +188,22 @@ export function ChannelView({
           detail={channel.description || memberCountText(channel.memberCount)}
           menu={menu}
           action={
-            place && (
-              <Link
-                href={placeHomePath(workspaceId, place)}
-                className={buttonClass("secondary", "compact")}
-              >
-                <Icon
-                  name={place.kind === "project" ? "projects" : "knowledge"}
-                />
-                <span className="max-md:sr-only">
-                  {place.kind === "project" ? "Zum Projekt" : "Zum Teamspace"}
-                </span>
-              </Link>
-            )
+            <div className="flex items-center gap-2">
+              {search}
+              {place && (
+                <Link
+                  href={placeHomePath(workspaceId, place)}
+                  className={buttonClass("secondary", "compact")}
+                >
+                  <Icon
+                    name={place.kind === "project" ? "projects" : "knowledge"}
+                  />
+                  <span className="max-md:sr-only">
+                    {place.kind === "project" ? "Zum Projekt" : "Zum Teamspace"}
+                  </span>
+                </Link>
+              )}
+            </div>
           }
         />
       )}
@@ -204,6 +217,7 @@ export function ChannelView({
             conversation={conversation}
             state={state}
             messageId={messageId}
+            jumps={jumps}
             unread={channel.unread ?? 0}
             connection={connection}
             problem={problem}
@@ -222,6 +236,7 @@ export function ChannelView({
             threadId={threadId}
             root={state.messages.find(({ id }) => id === threadId) ?? null}
             replyId={thread.replyId}
+            jumps={jumps}
             // Beside the channel that tells of it already.
             connection={hasNoRoom ? connection : "ok"}
             takesFocus={thread.isChosen}
