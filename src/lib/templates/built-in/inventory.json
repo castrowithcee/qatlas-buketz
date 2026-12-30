@@ -63,8 +63,8 @@
                     "active": true
                   },
                   {
-                    "id": "f52aef63-538f-459f-80f2-fbd36deae32e",
-                    "name": "Verbrauchsmaterial",
+                    "id": "2487fe0e-4396-4b69-80d4-741d6818dbea",
+                    "name": "Material",
                     "color": "yellow",
                     "active": true
                   }
@@ -458,7 +458,7 @@
           "id": "4748dadb-7683-4b53-84b1-7cd593f15ac8",
           "values": {
             "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Druckerpapier, Karton",
-            "d6c50788-3330-4ab6-8dce-ea48d2927915": "f52aef63-538f-459f-80f2-fbd36deae32e",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "2487fe0e-4396-4b69-80d4-741d6818dbea",
             "00cda211-0d82-4efd-8731-5919283c627f": 2,
             "28979bc4-f549-474c-8c23-4aa5c80e9422": 3,
             "ad8b04df-23f9-4a37-88a0-a633c79121a7": 22.5
@@ -473,7 +473,7 @@
           "id": "e2a6cd32-769f-499c-84e9-b5dcd744f356",
           "values": {
             "53cc46df-71c2-4527-805f-2f6c24ef18eb": "Schrauben 4 x 40, Packung",
-            "d6c50788-3330-4ab6-8dce-ea48d2927915": "f52aef63-538f-459f-80f2-fbd36deae32e",
+            "d6c50788-3330-4ab6-8dce-ea48d2927915": "2487fe0e-4396-4b69-80d4-741d6818dbea",
             "00cda211-0d82-4efd-8731-5919283c627f": 1,
             "28979bc4-f549-474c-8c23-4aa5c80e9422": 4,
             "ad8b04df-23f9-4a37-88a0-a633c79121a7": 6.8
