@@ -15,7 +15,7 @@ import { defineTool, type Tool } from "./tool";
  * with the content.
  */
 
-const answer = (what: string, row: Row, fields: string[]): Output => ({
+export const answer = (what: string, row: Row, fields: string[]): Output => ({
   text: encode({
     [what]: filled(
       Object.fromEntries(fields.map((name) => [name, row[name] ?? null])),

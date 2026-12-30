@@ -36,6 +36,8 @@ const PAGE = "/api/v1/pages/{pageId}";
 const SHARED_PAGE = "/api/v1/shared-pages/{pageId}";
 const BASE = "/api/v1/bases/{baseId}";
 const TABLE = `${BASE}/tables/{tableId}`;
+const CHANNEL = `${WORKSPACE}/chat-channels/{channelId}`;
+const MESSAGE = `${CHANNEL}/messages/{messageId}`;
 
 export const OPERATIONS = {
   readInstructions: get(
@@ -178,6 +180,47 @@ export const OPERATIONS = {
     `${TABLE}/entries/{entryId}`,
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
+  ),
+  readChatInbox: get(
+    `${WORKSPACE}/chat-inbox`,
+    () => import("@/app/api/v1/workspaces/[workspaceId]/chat-inbox/route"),
+  ),
+  listChatChannels: get(
+    `${WORKSPACE}/chat-channels`,
+    () => import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/route"),
+  ),
+  listChatMessages: get(
+    `${CHANNEL}/messages`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/[channelId]/messages/route"),
+  ),
+  readChatThread: get(
+    `${MESSAGE}/thread`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/[channelId]/messages/[messageId]/thread/route"),
+  ),
+  listChatReplies: get(
+    `${MESSAGE}/replies`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/[channelId]/messages/[messageId]/replies/route"),
+  ),
+  writeChatMessage: change(
+    "POST",
+    `${CHANNEL}/messages`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/[channelId]/messages/route"),
+  ),
+  writeChatReply: change(
+    "POST",
+    `${MESSAGE}/replies`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/[channelId]/messages/[messageId]/replies/route"),
+  ),
+  setChatReaction: change(
+    "PUT",
+    `${MESSAGE}/reactions`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/chat-channels/[channelId]/messages/[messageId]/reactions/route"),
   ),
 } satisfies Record<string, Operation>;
 
