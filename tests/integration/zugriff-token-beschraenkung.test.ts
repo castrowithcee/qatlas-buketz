@@ -451,6 +451,7 @@ describe("token page", () => {
       ["level.projects", "read"],
       ["level.knowledge", "read"],
       ["level.bases", "read"],
+      ["level.chat", "none"],
       ["workspace", ws.w1],
       ["workspace", ws.w2],
       ["project", pr.p1],

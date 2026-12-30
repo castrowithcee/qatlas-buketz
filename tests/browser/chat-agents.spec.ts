@@ -93,8 +93,15 @@ test("a person mentions their agent, whose answer shows that it runs", async ({
   const channelId = new URL(page.url()).pathname.split("/").at(-1)!;
   await hydrated(conversation);
   await conversation.fill("Nur wir beide");
+  // Shown before it is there, and only with it does the agent know of the conversation.
+  const sent = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith(`/${channelId}/messages`),
+  );
   await page.keyboard.press("Enter");
   await expect(log(page)).toContainText("Nur wir beide");
+  expect((await sent).status()).toBe(201);
   await answer(api, agent.token, `${channels}/${channelId}`, "Verstanden");
   await expect(log(page)).toContainText("Verstanden");
   const listed = page.getByRole("list", { name: "Agents" }).getByRole("link", {
