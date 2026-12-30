@@ -1,4 +1,4 @@
-# Tags a commit of main whose final check is green, then builds both images once, pushes them privately to
+# Tags a commit of main whose final check is green, then builds both images once, pushes them to the public packages on
 # ghcr.io and creates the GitHub release. A tag set with GITHUB_TOKEN starts no other workflow, so the same run has
 # to build.
 # No deploy job: hosting is outside this repository.
@@ -145,8 +145,7 @@ jobs:
             fi
           done
 
-      # The source label links a new package to this repository, so it inherits the
-      # repository's (private) visibility. Nothing here changes visibility.
+      # The source label links the packages, which are public, to this repository. Nothing here changes visibility.
       - name: Build the app image
         if: steps.pushed.outputs.APP_IMAGE != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
