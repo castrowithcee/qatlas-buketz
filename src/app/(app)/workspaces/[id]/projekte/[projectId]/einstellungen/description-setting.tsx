@@ -20,6 +20,7 @@ export function DescriptionSetting({
       setting="description"
       label="Beschreibung"
       lines={4}
+      placeholder="Tippe, um eine Beschreibung zu ergänzen."
       preview={(text) => (
         <SafeMarkdown shortIds={shortIds}>{text}</SafeMarkdown>
       )}

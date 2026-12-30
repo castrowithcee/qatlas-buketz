@@ -14,6 +14,7 @@ const limit = textLimit(DESCRIPTION_MAX_LENGTH);
 
 const WORDS: LiveWords = {
   field: "Beschreibung",
+  hint: "Tippe, um eine Beschreibung zu ergänzen.",
   toolbar: "Beschreibung bearbeiten",
   people: "Auch in dieser Beschreibung",
   agent: "Ein Agent hat diese Beschreibung geändert.",
@@ -45,7 +46,7 @@ export function TaskDescription(
   > & { taskId: string },
 ) {
   return (
-    <div className="[&_.ProseMirror]:min-h-24 md:[&_.ProseMirror]:pl-4">
+    <div className="quiet-text [&_.ProseMirror]:min-h-24">
       <LiveEditor
         {...props}
         schema="text"
