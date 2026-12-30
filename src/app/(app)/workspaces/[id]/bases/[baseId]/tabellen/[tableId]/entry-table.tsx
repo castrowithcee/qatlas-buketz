@@ -20,7 +20,7 @@ import { EmptyState } from "@/app/_ui/empty-state";
 import { followChanges, type Change } from "@/app/_ui/follow-changes";
 import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
-import { offerUndo } from "@/app/_ui/undo";
+import { offerUndo, type UndoOffer } from "@/app/_ui/undo";
 import { isItemOver } from "@/app/_ui/item-view";
 import { noteName } from "@/app/_ui/picked-people";
 import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
@@ -346,9 +346,9 @@ export function EntryTable({
       setWriting(false);
     }
   }
-  const latest = useRef({ open, address, duplicate });
+  const latest = useRef({ open, address, duplicate, windows });
   useEffect(() => {
-    latest.current = { open, address, duplicate };
+    latest.current = { open, address, duplicate, windows };
   });
   // Always the same, so that not every row renders anew.
   const onOpen = useCallback(
@@ -506,6 +506,8 @@ export function EntryTable({
       setWriting(false);
     }
   }
+  /** The last move of a card that succeeded. */
+  const lastMove = useRef<UndoOffer>(null);
   /** Brings an entry to another place of a board. False when it did not, which then is said. */
   async function move(
     entry: BaseEntry,
@@ -526,7 +528,7 @@ export function EntryTable({
     writing.current = true;
     setWriting(true);
     setReport(null);
-    let isMoved = false;
+    let offer: UndoOffer | null = null;
     try {
       const after = typeof behind === "number" ? await idAt(behind) : behind;
       if (typeof behind === "number" && after === null) {
@@ -534,13 +536,26 @@ export function EntryTable({
       }
       const { fieldId } = options.group!;
       const name = entryName(entry, fields, people);
-      const answer = await moveEntry(place, fieldId, entry, name, to, after);
-      isMoved = "offer" in answer;
+      const from = windows.locate(entry.id)?.page.section.key;
+      const onBack = async (back: BaseEntry) => {
+        const { windows } = latest.current;
+        windows.put(back, from);
+        await windows.refresh();
+      };
+      const answer = await moveEntry(
+        place,
+        fieldId,
+        entry,
+        name,
+        to,
+        after,
+        onBack,
+      );
       if ("refused" in answer) refuse(answer.refused);
       else {
-        offerUndo(answer.offer);
+        lastMove.current = offer = answer.offer;
         // It can be moved on before the board is up to date.
-        windows.put(answer.entry);
+        windows.put(answer.entry, to.key);
       }
     } finally {
       writing.current = false;
@@ -548,7 +563,9 @@ export function EntryTable({
     }
     // Also after a refusal, which can come from what somebody else did.
     await windows.refresh();
-    return isMoved;
+    // Only now it stands where the message says. Another one can have been moved meanwhile.
+    if (offer && offer === lastMove.current) offerUndo(offer);
+    return offer !== null;
   }
   const most = MAX_WRITTEN_ENTRIES.toLocaleString("de-DE");
   function changeCells(

@@ -122,6 +122,8 @@ export function EntryBoard({
     );
   }, [windows, lanes, seen, active?.key, activeAt]);
   useEffect(() => () => windows.show([]), [windows]);
+  // The same windows can have been those of a table before.
+  useLayoutEffect(() => windows.showLanes(), [windows]);
 
   // As high as the window leaves room for; with large text the page scrolls as well.
   const region = useRef<HTMLDivElement>(null);
