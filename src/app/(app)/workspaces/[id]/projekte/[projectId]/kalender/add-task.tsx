@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Icon } from "@/app/_ui/icons";
 import { useMedia } from "@/app/_ui/use-media";
-import { taskPath } from "@/lib/auth/routes";
 import { NewTaskSheet } from "../../../aufgaben/new-my-task";
 import {
+  CreatedTaskLink,
   NewTaskField,
   useNewTasks,
   type NewTaskTarget,
@@ -114,20 +113,20 @@ export function AddRow({ list, label }: { list: string; label: string }) {
 
 /** The new tasks of a day of the month, or of the tasks without a deadline beside it. */
 export function NewInMonth({ list }: { list: string }) {
-  const { workspaceId, projectId, inGroup } = useNewTasks();
+  const { inGroup } = useNewTasks();
   if (useMedia(PHONE)) return null;
   const { created, entries } = inGroup(list);
   return (
     <>
       {created.map(({ id, title }) => (
-        <Link
+        <CreatedTaskLink
           key={id}
-          href={taskPath(workspaceId, projectId, id)}
+          id={id}
           data-tip={title}
           className="bg-raise hover:bg-hover pointer-coarse:min-h-target flex h-[1.625rem] max-w-full items-center rounded-[0.375rem] px-1.5 text-[0.8125rem]"
         >
           <span className="truncate">{title}</span>
-        </Link>
+        </CreatedTaskLink>
       ))}
       {entries.map((entry) => (
         <NewTaskField key={entry.id} entry={entry} />

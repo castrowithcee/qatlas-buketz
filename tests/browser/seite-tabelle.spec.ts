@@ -116,20 +116,23 @@ test("adds four rows with the menu of the handle, with the keyboard alone", asyn
   await cell(page, "Schweiz").click();
   await expect(field(page)).toBeFocused();
   await page.mouse.move(0, 0);
-  for (const count of [5, 6, 7, 8]) {
+  const menu = page.getByRole("menu", { name: "Zeile" });
+  for (const count of [4, 5, 6, 7]) {
+    // Right after the choice before, whose menu the browser may not have told to be closed yet.
     await page.keyboard.press("Alt+F10");
     await expect(button(page, ROW)).toBeFocused();
+    await expect(menu).toBeHidden();
+    await expect(rows(page)).toHaveCount(count);
     await page.keyboard.press("Enter");
-    const menu = page.getByRole("menu", { name: "Zeile" });
     await expect(
       menu.getByRole("menuitem", { name: "Zeile darüber" }),
     ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(menu).toBeHidden();
-    await expect(rows(page)).toHaveCount(count);
-    await expect(field(page)).toBeFocused();
   }
+  await expect(menu).toBeHidden();
+  await expect(rows(page)).toHaveCount(8);
+  await expect(field(page)).toBeFocused();
   await page.keyboard.type("Polen");
   await expect(rows(page).last()).toHaveText("Polen");
   await expect.poll(markdown).toContain("| Polen |  |  |");

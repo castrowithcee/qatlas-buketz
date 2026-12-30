@@ -267,6 +267,8 @@ describe("opening a file", () => {
       await response.arrayBuffer();
       return response.status;
     };
+    const today = () => sql("SELECT (now() AT TIME ZONE 'UTC')::date");
+    const begun = today();
     expect(await load()).toBe(200);
     expect(await load("?disposition=inline", { Range: "bytes=0-1" })).toBe(206);
     expect(await load("?disposition=inline", { Range: "bytes=0-" })).toBe(206);
@@ -281,10 +283,22 @@ describe("opening a file", () => {
     );
     // The process writes once a minute, which may fall between two of them.
     expect(["1", "2"]).toContain(counted);
-    expect(await entry(id)).toMatchObject({ opens: 0, lastOpenedOn: null });
-    const day = sql(
+    // Told as it was written, unless the day in UTC has changed since: then as if it was all opened on the new one.
+    let day: string;
+    let told: Listed | undefined;
+    do {
+      day = today();
+      if (day !== begun) {
+        sql(
+          `UPDATE app.file_open SET day = '${day}', opens = 0, last_day = NULL WHERE file_id = '${id}'`,
+        );
+      }
+      told = await entry(id);
+    } while (today() !== day);
+    expect(told).toMatchObject({ opens: 0, lastOpenedOn: null });
+    day = sql(
       `UPDATE app.file_open SET day = day - 1, day_opens = 2 WHERE file_id = '${id}' RETURNING day`,
-    ).split("\n")[0];
+    ).split("\n")[0]!;
     expect(await entry(id)).toMatchObject({ opens: 2, lastOpenedOn: day });
   });
 });
