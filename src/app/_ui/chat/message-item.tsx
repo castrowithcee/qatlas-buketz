@@ -441,7 +441,7 @@ export const MessageItem = memo(function MessageItem({
                     key={emoji}
                     look="quiet"
                     aria-label={reactLabel(emoji)}
-                    title={reactLabel(emoji)}
+                    data-tip={reactLabel(emoji)}
                     aria-pressed={hasReacted(emoji)}
                     className="aria-pressed:bg-accent-soft size-[32px] min-h-0! min-w-0! p-0!"
                     onClick={() =>

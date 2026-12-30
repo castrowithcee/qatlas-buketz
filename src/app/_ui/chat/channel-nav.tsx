@@ -220,7 +220,7 @@ export function ChannelNav({
                   href={chatBrowsePath(workspaceId)}
                   prefetch={false}
                   aria-label="Channels durchsuchen"
-                  title="Channels durchsuchen"
+                  data-tip="Channels durchsuchen"
                   className={buttonClass("quiet", "square")}
                 >
                   <Icon name="bullets" />

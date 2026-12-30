@@ -392,12 +392,18 @@ for (const width of [375, 1280]) {
     await expect(focused).toHaveAccessibleName("Aufwand");
     await page.keyboard.type("5");
     await page.keyboard.press("Enter");
-    await expect(sheet.getByTitle("Aufwand ändern")).toContainText("5");
+    await expect(sheet.locator('[data-tip="Aufwand ändern"]')).toContainText(
+      "5",
+    );
     await expect(saved(sheet).first()).toBeAttached();
 
     await reload(page);
     const main = page.getByRole("main");
-    await expect(main.getByTitle("Notiz ändern")).toContainText("Keller");
-    await expect(main.getByTitle("Aufwand ändern")).toContainText("5");
+    await expect(main.locator('[data-tip="Notiz ändern"]')).toContainText(
+      "Keller",
+    );
+    await expect(main.locator('[data-tip="Aufwand ändern"]')).toContainText(
+      "5",
+    );
   });
 }
