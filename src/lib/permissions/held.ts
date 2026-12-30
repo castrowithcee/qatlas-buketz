@@ -11,9 +11,12 @@ const READING = [
   "project.manage",
 ] as const satisfies ProjectPermission[];
 
-/** The places of a workspace in which an actor holds a permission, by permission. */
+/**
+ * The places of a workspace in which an actor holds a permission, by permission. chats: the channels and direct
+ * conversations that it reads, only for what shows them.
+ */
 export type HeldPermissions = Partial<
-  Record<(typeof READING)[number], string[]>
+  Record<(typeof READING)[number] | "chats", string[]>
 >;
 
 /** What the actor may read in the projects, teamspaces and bases of the team in a workspace. */
@@ -52,8 +55,8 @@ function readHeld(
 }
 
 /**
- * Whether the actor is a member of the workspace, its token reaches it and it holds all of these
- * permissions.
+ * Whether the actor is a member of the workspace, its token reaches it, it holds all of these
+ * permissions and still reads these chats.
  */
 export function stillHolds(
   actor: Actor,
@@ -67,8 +70,14 @@ export function stillHolds(
                      EXCEPT SELECT app.places_with_permission('${permission}'))`,
     );
     const { rows } = await client.query<{ holds: boolean }>(
-      `SELECT app.is_workspace_member($1) AND ${conditions.join(" AND ")} AS holds`,
-      [workspaceId, ...READING.map((permission) => held[permission] ?? [])],
+      `SELECT app.is_workspace_member($1) AND ${conditions.join(" AND ")}
+              AND NOT EXISTS (SELECT unnest($${READING.length + 2}::uuid[])
+                              EXCEPT SELECT app.readable_chat_channels()) AS holds`,
+      [
+        workspaceId,
+        ...READING.map((permission) => held[permission] ?? []),
+        held.chats ?? [],
+      ],
     );
     return rows[0]!.holds;
   });

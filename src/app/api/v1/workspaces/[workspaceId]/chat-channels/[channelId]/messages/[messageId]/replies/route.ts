@@ -5,7 +5,7 @@ import {
 } from "@/app/api/v1/workspaces/[workspaceId]/chat-channels/answer";
 import {
   chatCursor,
-  readChatCursor,
+  messagePart,
 } from "@/app/api/v1/workspaces/[workspaceId]/chat-channels/cursor";
 import {
   CHAT_MESSAGE_FIELDS,
@@ -16,7 +16,6 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput } from "@/lib/api/input";
 import {
-  invalidCursor,
   listResponse,
   parseQuery,
   project,
@@ -37,24 +36,22 @@ export const GET = apiRoute(
     );
     const query = parseQuery(chatMessageListQuerySchema, new URL(request.url));
     const fields = selectFields(query.fields, CHAT_MESSAGE_FIELDS);
-    const before =
-      query.cursor === undefined
-        ? (query.before ?? null)
-        : readChatCursor("older", messageId, query.cursor);
-    if (query.cursor !== undefined && before === null) throw invalidCursor();
     const page = await listChatReplies(
       auth.actor,
       workspaceId,
       channelId,
       messageId,
-      { limit: query.limit, before },
+      messagePart(query, messageId),
     );
     if (!page) throw errors.notFound();
     return listResponse(
       request,
       page.items.map((message) => project(toMessageAnswer(message), fields)),
       page.next === null ? null : chatCursor("older", messageId, page.next),
-      { changesCursor: chatCursor("changes", messageId, page.seq) },
+      {
+        changesCursor: chatCursor("changes", messageId, page.seq),
+        hasNewer: page.hasNewer,
+      },
     );
   },
 );

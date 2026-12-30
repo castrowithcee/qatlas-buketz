@@ -7,6 +7,7 @@ import {
   type ChatApi,
   type ChatChannel,
   type ChatMessage,
+  type ChatRetention,
   type WrittenMessage,
 } from "./api";
 import { createChannelList, type ChannelListState } from "./channel-list";
@@ -22,6 +23,7 @@ import { createPendingFiles, type PendingFiles } from "./pending-files";
 import { createReactions, type Wishes } from "./reactions";
 import { createReads } from "./reads";
 import { createRunningAgents, type RunningAgents } from "./running";
+import { createRetention } from "./retention";
 import { createStore, type Store } from "./store";
 import { createThreadList, type ThreadListState } from "./thread-list";
 import {
@@ -43,6 +45,8 @@ export type WorkspaceChat = {
   running: RunningAgents;
   /** How many replies are unread in the threads that the account takes part in. */
   threads: Store<ThreadListState>;
+  /** How long messages are kept, null until it is known. */
+  retention: Store<ChatRetention | null>;
   /** All unread messages and replies together. */
   unread: Store<number>;
   /** Reads a channel again after it was changed here, such as joined. */
@@ -149,6 +153,7 @@ export function createChat(
     onRefused: list.unread,
   });
   const threads = createThreadList(api);
+  const retention = createRetention(api);
   const unread = createStore(0);
   const count = () => {
     const now = list.snapshot().unread + threads.snapshot().unread;
@@ -233,6 +238,8 @@ export function createChat(
     });
     const entry = { ...conversation, ...place };
     open.add(entry);
+    // Only whoever reads a channel is told of it.
+    retention.ask();
     return conversation;
   }
 
@@ -244,6 +251,7 @@ export function createChat(
         isConnected = true;
         list.reload();
         threads.reload();
+        retention.reload();
         for (const one of [...open, ...pages]) one.missed();
         changed(null);
       },
@@ -252,7 +260,8 @@ export function createChat(
       changed(change) {
         const { type, id } = change;
         links.changed(change);
-        if (type === "chat_channel" || type === "chat_channel_member") {
+        if (type === "chat_retention") retention.reload();
+        else if (type === "chat_channel" || type === "chat_channel_member") {
           list.refresh(id);
           // It may be gone, or be one that the stream did not follow yet.
           each(id, (one) => one.missed());
@@ -285,6 +294,12 @@ export function createChat(
           // It may have been a reply. To whoever is not in the channel nobody tells more.
           else if (!message) one.said(said);
         });
+        // To whoever is in it, that is only told when messages are gone, which may have been unread.
+        if (!message && list.snapshot().byId.get(channelId)?.joined) {
+          list.refresh(channelId);
+          threads.refresh();
+          for (const one of pages) one.missed();
+        }
       },
       chatRead(channelId, state) {
         const before = list.snapshot().byId.get(channelId);
@@ -348,6 +363,10 @@ export function createChat(
     threads: { subscribe: threads.subscribe, snapshot: threads.snapshot },
     unread: { subscribe: unread.subscribe, snapshot: unread.snapshot },
     running,
+    retention: {
+      subscribe: retention.subscribe,
+      snapshot: retention.snapshot,
+    },
     refresh: list.refresh,
     async join(channelId) {
       try {

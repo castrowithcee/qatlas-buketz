@@ -418,6 +418,14 @@ describe("toLogRow", () => {
       "hat den Workspace „Werk“ geändert",
       "Verlauf: Unbegrenzt\nÖffentliche Apps: An\nSchlüssel von Turnstile: Gesetzt",
     ]);
+    const shorter = { chatDays: 90, chatDaysFrom: "2027-03-31T10:00:00.000Z" };
+    const kept = { kind: "workspace", before: { chatDays: null } } as const;
+    expect(
+      settingsChange(content({ ...kept, after: shorter }), "Europe/Berlin"),
+    ).toEqual({
+      before: "Nachrichten im Chat: Unbegrenzt",
+      after: "Nachrichten im Chat: 90 Tage\nGültig ab: 31.03.2027, 12:00",
+    });
     expect(
       told("settings", "project", {
         title: "Relaunch",

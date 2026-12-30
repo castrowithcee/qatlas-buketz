@@ -27,7 +27,9 @@ it("takes what the agent of a person did for that of somebody else", () => {
         createdAt: `2026-01-02T09:0${i}:00Z`,
       }) as ChatMessage,
   );
-  expect(firstNew(messages, 0, "anna")).toBe("m2");
+  expect(firstNew({ messages, atStart: true, atEnd: true }, 0, "anna")).toBe(
+    "m2",
+  );
   // Its name stands above its own.
   expect(
     rowsOf({ messages, outgoing: [], newFrom: null }, "anna", "2026-01-02").map(

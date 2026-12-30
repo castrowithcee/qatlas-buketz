@@ -22,18 +22,23 @@ import {
  */
 
 export type ChatConversation = ChatChannel & {
-  /** When the last message was written, null while there is none. */
+  /** When the last message was written, null while there is none, or none any more. */
   lastMessageAt: string | null;
 };
 
-/** The conversations of the actor in the workspace $1 with their last message. Only its own rows are visible. */
+/**
+ * The conversations of the actor in the workspace $1 with the last message that is still there. Only its own rows are
+ * visible.
+ */
 const LAST_MESSAGES = `(SELECT m.channel_id, m.hidden_through, m.other_id FROM chat_direct_member m
                 WHERE m.workspace_id = $1 AND m.user_id = app.acting_account()
                UNION ALL
                SELECT m.channel_id, m.hidden_through, NULL FROM chat_with_agent m
                 WHERE m.workspace_id = $1 AND m.user_id = app.acting_account()) d
        JOIN chat_head dh ON dh.channel_id = d.channel_id
-       JOIN chat_message dm ON dm.channel_id = d.channel_id AND dm.position = dh.last_position`;
+      CROSS JOIN LATERAL (
+        SELECT m.created_at FROM chat_message m WHERE m.channel_id = d.channel_id AND m.position <= dh.last_position
+         ORDER BY m.position DESC LIMIT 1) dm`;
 
 /** The time of the last message in microseconds and the id of the last conversation of a page. */
 export type ChatConversationCursor = { key: string; id: string };
@@ -110,7 +115,8 @@ export async function selectConversation(
   const { rows } = await client.query<ChatConversation>(
     `SELECT ${CHANNEL_COLUMNS},
             (SELECT ${instant("m.created_at")} FROM chat_message m
-              WHERE m.channel_id = c.id AND m.position = h.last_position) AS "lastMessageAt"
+              WHERE m.channel_id = c.id AND m.position <= h.last_position
+              ORDER BY m.position DESC LIMIT 1) AS "lastMessageAt"
        FROM ${CHANNEL_TABLES} WHERE c.workspace_id = $1 AND c.id = $2`,
     [workspaceId, channelId],
   );

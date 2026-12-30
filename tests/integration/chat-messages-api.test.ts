@@ -256,6 +256,7 @@ describe("threads and reactions over the API", () => {
       data: [],
       nextCursor: null,
       changesCursor: expect.any(String),
+      hasNewer: false,
     });
     const secret = `Antwort ${run}`;
     const reply = { id: randomUUID(), body: secret };
@@ -447,6 +448,7 @@ describe("messages over the API", () => {
       data: [],
       nextCursor: null,
       changesCursor: expect.any(String),
+      hasNewer: false,
     });
     const id = randomUUID();
     const first = await expectStatus(write(at, "anna", "**Hallo**", id), 201);
@@ -486,6 +488,7 @@ describe("messages over the API", () => {
       data: [{ ...first.body, body: "**Hallo**" }],
       nextCursor: expect.any(String),
       hasMore: false,
+      expiredBefore: null,
     });
     await expectStatus(write(at, "ben", "Selber hallo"), 201);
     const answer = await since(seen.body.nextCursor, "anna");
@@ -634,13 +637,93 @@ describe("messages over the API", () => {
     expect(await texts({ before: "1" })).toEqual([]);
     const { nextCursor } = (await get({ before: "4" })).body;
     expect(await texts({ cursor: nextCursor })).toEqual(["1"]);
+    // Forwards those next to it.
+    expect(await texts({ after: "2" })).toEqual(["4", "3"]);
+    expect((await get({ after: "2" })).body.hasNewer).toBe(true);
+    const last = (await get({ after: "3" })).body;
+    expect(last).toMatchObject({
+      data: [{ body: "5" }, { body: "4" }],
+      hasNewer: false,
+    });
+    expect(await texts({ cursor: last.nextCursor })).toEqual(["3", "2"]);
+    expect(await texts({ after: "5" })).toEqual([]);
     for (const query of [
       { before: "4", cursor: nextCursor },
+      { before: "4", after: "1" },
       { before: "0" },
       { before: "x" },
     ] as Record<string, string>[]) {
       const refused = await expectStatus(get(query), 400, "invalid_request");
       expect(refused.body.error.field).toBe("before");
+    }
+  });
+
+  it("finds messages for those who read them, and never for a token", async () => {
+    const at = await channel("private", "ben");
+    const word = `suchwort${run}`;
+    const [root, reply] = [randomUUID(), randomUUID()];
+    await expectStatus(write(at, "anna", `Erstes ${word}`, root), 201);
+    await expectStatus(
+      call("POST", `${at}/messages/${root}/replies`, as("ben"), {
+        id: reply,
+        body: `Zweites ${word}`,
+      }),
+      201,
+    );
+    const channelId = at.split("/").at(-1)!;
+    // Not below a workspace.
+    const search = async (who: Credential, query: Record<string, string>) =>
+      (
+        await expectStatus(
+          call(
+            "GET",
+            `/../../search?${new URLSearchParams({ q: word, ...query })}`,
+            who,
+          ),
+          200,
+        )
+      ).body;
+    const first = await search(as("ben"), { kind: "message", limit: "1" });
+    expect(first).toMatchObject({
+      data: [
+        {
+          kind: "message",
+          id: reply,
+          title: "Runde",
+          excerpt: { text: `Zweites ${word}` },
+          person: { type: "account", account: { id: ids.ben } },
+          message: {
+            channel: { id: channelId, kind: "private" },
+            threadId: root,
+          },
+        },
+      ],
+      counts: { message: { count: 2, more: false } },
+    });
+    const { data, nextCursor, counts } = await search(as("ben"), {
+      kind: "message",
+      limit: "1",
+      cursor: first.nextCursor,
+    });
+    expect(data).toMatchObject([{ id: root, message: { threadId: null } }]);
+    expect([nextCursor, counts]).toEqual([null, undefined]);
+    expect((await search(as("ben"), { person: ids.anna })).data).toMatchObject([
+      { id: root },
+    ]);
+
+    for (const who of [as("owner"), bearer("anna"), bearer("ben")]) {
+      for (const query of [{}, { kind: "message" }, { person: ids.anna }]) {
+        const answer = await search(who, query as Record<string, string>);
+        expect(answer).toMatchObject({
+          data: [],
+          nextCursor: null,
+          counts: { message: { count: 0, more: false } },
+        });
+      }
+      // As for one that does not exist.
+      expect(await search(who, { channel: channelId })).toEqual(
+        await search(who, { channel: randomUUID() }),
+      );
     }
   });
 

@@ -18,12 +18,13 @@ import { listQuery } from "../query";
 import { anyOf } from "../params";
 import { peopleCursorSchema, personSchema } from "./people";
 import { authorSchema, trashedTaskSchema } from "./aufgaben";
+import { channelOfMessage } from "./chat";
 import { shownSymbolSchema } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
 const kindSchema = z.enum(SEARCH_KINDS).meta({
   description:
-    "base_entry is an entry of a table of a base, base_app an app over its tables. base_table and base_field are only found in the trash, with state=deleted.",
+    "base_entry is an entry of a table of a base, base_app an app over its tables. base_table and base_field are only found in the trash, with state=deleted. message is a message of the chat or a reply in a thread.",
 });
 const matchesSchema = z.array(z.tuple([z.int(), z.int()])).meta({
   description:
@@ -41,7 +42,7 @@ const hitShape = {
   }),
   title: z.string().meta({
     description:
-      "Of the task, for a comment. Of an entry its first field, empty without a value. Untrusted content.",
+      "Of the task, for a comment. Of an entry its first field, empty without a value. Of a message the name of its channel, of a direct conversation that of the other person. Untrusted content.",
   }),
   titleMatches: matchesSchema,
   symbol: shownSymbolSchema.meta({
@@ -82,7 +83,7 @@ const hitShape = {
     .nullable()
     .meta({
       description:
-        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit, of a deleted place the place itself. Other places stay unnamed. null for a page that is only shared with the account: read it with /api/v1/shared-pages/{pageId}.",
+        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit, of a deleted place the place itself. Other places stay unnamed. null for a page that is only shared with the account: read it with /api/v1/shared-pages/{pageId}. Also null for a message, unless its channel is that of a project or teamspace.",
     }),
   excerpt: z
     .object({ text: z.string(), matches: matchesSchema })
@@ -101,7 +102,7 @@ const hitShape = {
   }),
   updatedOn: z.string().meta({
     description:
-      "Date of the last change in UTC, YYYY-MM-DD. Of a page or board also that of its content, of an entry without that of its links. In the trash that of the deletion.",
+      "Date of the last change in UTC, YYYY-MM-DD. Of a page or board also that of its content, of an entry without that of its links. Of a message the day it was sent. In the trash that of the deletion.",
   }),
   updatedAt: z.string().nullable().meta({
     description:
@@ -147,6 +148,20 @@ const hitShape = {
     })
     .nullable()
     .meta({ description: "null for everything that is not in the trash." }),
+  message: z
+    .object({
+      channel: channelOfMessage,
+      threadId: z.uuid().nullable().meta({
+        description:
+          "Of a reply the message that its thread hangs on, null for a message of the channel itself.",
+      }),
+      sentAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Where a message stands: read it with /api/v1/workspaces/{workspaceId}/chat-channels/{channelId}/messages/{messageId}. null for other kinds.",
+    }),
 };
 
 export const SEARCH_CORE_FIELDS = [
@@ -166,6 +181,7 @@ export const SEARCH_CORE_FIELDS = [
   "updatedOn",
   "person",
   "deletion",
+  "message",
 ] as const;
 
 const flag = (description: string) =>
@@ -208,6 +224,10 @@ export const searchQuerySchema = listQuery(
     "true: only pages that are shared with the account and that it sees in no place, or in one of the places of place. false: without them. By default they are there unless place is given.",
   ),
   kind: anyOf(kindSchema, `Only these kinds: ${SEARCH_KINDS.join(", ")}.`),
+  channel: anyOf(
+    z.uuid(),
+    "Only messages of these channels and direct conversations of the chat, their threads included. Nothing else is found then.",
+  ),
   person: anyOf(
     z.uuid(),
     "Only what these accounts made, as in person. Matches only where the account may see that. With state deleted: what they deleted.",
@@ -230,7 +250,7 @@ export const searchQuerySchema = listQuery(
     "Only what last changed on this day (UTC) or earlier, YYYY-MM-DD. With state deleted: what was deleted then.",
   ),
   archived: flag(
-    "true: only objects that are archived in every place where the account sees them. false: only the others.",
+    "true: only objects that are archived in every place where the account sees them, and messages of archived channels. false: only the others.",
   ),
   titleOnly: flag("true: search only titles and names."),
   people: flag(
@@ -258,7 +278,7 @@ const countSchema = z.object({
 });
 
 const SEARCH_DESCRIPTION = [
-  "Searches tasks, comments, projects, teamspaces, bases with their entries and apps, personal areas, files, pages and boards in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
+  "Searches tasks, comments, projects, teamspaces, bases with their entries and apps, personal areas, files, pages, boards and messages of the chat in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
   'Search language of q: a space means all terms (a b). | means one of them and binds tighter than the space (a b | c is a and one of b, c). ! before a term excludes it (!a). Quotation marks, also typographic ones, search exactly this sequence of words ("a b"). = before a term searches exactly this word, without other forms and synonyms (=a). contains: before a term searches a part of a word (contains:a). The operators combine, such as !=a or !"a b".',
   "Without = or quotation marks, other forms of a word and the synonyms of the workspace of a hit count too, and a word that is nowhere is taken for a similar one (typos). Input is never an error: what makes no sense is read as words, and notes tells so: unclosed_quote, stray_operator (an operator without a term is left out), no_terms (nothing to search for, so nothing is found), too_long" +
     ` (only the first ${SEARCH_MAX_LENGTH} characters and ${SEARCH_MAX_TERMS} terms count).`,
@@ -273,6 +293,7 @@ const SEARCH_DESCRIPTION = [
   "An entry is found by its name, by its values of the types text, long_text, url, email, number, single_select and multi_select and by its description. Its links, lookups and formulas and its other values are not searched. A number is found with a point and with a comma. place is its base, parent and path its table, section the field that holds the excerpt. A change counts at once, one of more than 50 entries and another name of an option some time later, which can be minutes for many thousand entries. What is deleted is no longer found from then on.",
   "An app of a base is found by its name and description, never by what is on its pages. While it is not published only those who may manage the base find it. place is its base. updatedOn and person tell of the last publication that changed what others see, before the first one of the last change of its name, look or place.",
   "A file is found by its name, its content type and the text of its current version, some seconds after the version is released. Of a long text the first 100000 characters are searched. Name and content type rank before the text, and every word of the text counts once, so a long file does not rank higher. A file that the virus scan blocks is not found by its content. contentState tells whether the text is searched.",
+  "A message of the chat and a reply in a thread is found by its text as soon as it is written, changed or deleted, in the channels and direct conversations that the account can read now, also in open ones that it has not joined. Every number and every filter knows only these. Messages come behind everything else, the last one first, so the last pages have them; kind=message finds them alone. In them a word also finds other forms and synonyms, but no similar ones. They have no trash and no title, so state=deleted and titleOnly find none, nor do the filters status, label, agent, pageType and page. message tells the channel and the thread. A token finds messages from the level read for the chat, in the channels that it reads there, and never those of a direct conversation between two people.",
   "state=deleted searches the trash of all places instead, tasks, pages, boards, files and the tables, fields, entries and apps of bases, and the deleted projects, teamspaces and bases, with the same search language and also without q. Only places where the account may edit count, for apps bases that it may manage, and of the deleted ones those that it may restore. Nothing in a deleted place is found, not even what was deleted before it. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
   "updatedAt and person are null without the right to see the history of the place, except for comments. They are also null for a page, a board or a file whose last change stays with the history of another place.",
 ].join("\n\n");

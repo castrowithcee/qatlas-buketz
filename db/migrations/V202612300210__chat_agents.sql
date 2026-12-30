@@ -962,6 +962,16 @@ AS $$
          SELECT 1 FROM app.chat_channel_member m WHERE m.channel_id = channel AND m.user_id = a.user_id))
 $$;
 
+-- As before, and the mention of an agent. There was none until now, so nothing is indexed anew.
+CREATE OR REPLACE FUNCTION app.chat_search_text(body text) RETURNS text
+  LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT regexp_replace(
+    regexp_replace(normalize(body, NFC), '\[(@[^]]*)\]\(buketz:(?:account|agent)/[0-9a-f-]{36}\)', '\1', 'gi'),
+    ':ref\[[^]]*\]\{[^}]*\}|(?:https?:/)?/[^\s<>()]*[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[^\s<>()]*', '[…]', 'gi')
+$$;
+
 -- ------------------------------------------------------------------------------------- agents of the workspace in a channel
 
 -- They are in a channel by an invitation alone and never manage one.

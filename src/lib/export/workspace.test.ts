@@ -53,6 +53,67 @@ vi.mock("@/lib/symbols/export", () => ({ getSymbolForExport }));
 
 const page = <T>(...items: T[]) => ({ items, next: null });
 
+/** A message of the chat, told apart by its text. */
+const said = (n: number, body: string | null, files: object[] = []) => ({
+  id: id(n),
+  author: person,
+  body,
+  createdAt: "2026-01-01T10:15:30.123Z",
+  editedAt: null,
+  deletedAt: body === null ? "2026-01-01T10:16:00.000Z" : null,
+  reactions: body === null ? [] : [{ emoji: "👍", people: [person] }],
+  mentions: [],
+  taskId: null,
+  files,
+});
+const inChat = (n: number, isInChat: boolean) => ({
+  ...{ id: id(n), name: "Plan.PDF", contentType: "application/pdf", size: 6 },
+  ...{ scanStatus: "clean", inChat: isInChat },
+});
+vi.mock("@/lib/chat", () => ({
+  listChatsForExport: async () => [
+    {
+      ...{ id: id(80), kind: "place", general: false, name: "Bau/Plan" },
+      ...{ description: "", archived: false },
+      ...{ place: { id: id(4), kind: "project" }, person: null },
+    },
+  ],
+  listChatMessagesForExport: async (
+    _actor: unknown,
+    _channel: string,
+    { after }: { after: number | null },
+  ) =>
+    after === null
+      ? {
+          items: [
+            { message: said(81, "Eins"), hasReplies: true },
+            { message: said(82, null), hasReplies: true },
+          ],
+          next: 2,
+        }
+      : page({
+          message: said(83, "Drei", [inChat(88, true), inChat(50, false)]),
+          hasReplies: false,
+        }),
+  // Page by page across the threads.
+  listChatRepliesForExport: async (
+    _actor: unknown,
+    messages: string[],
+    { after }: { after: { thread: number } | null },
+  ) => {
+    if (messages.length === 0) return page();
+    return after === null
+      ? {
+          items: [{ owner: messages[0], entry: said(84, "A") }],
+          next: { thread: 1, position: 1 },
+        }
+      : page(
+          { owner: messages[0], entry: said(85, "B") },
+          { owner: messages[1], entry: said(86, "C") },
+        );
+  },
+}));
+
 /** What is hidden while the bases are read and after that, see ofTheTeam. */
 const hidden: string[] = [];
 vi.mock("@/lib/db", () => ({
@@ -531,7 +592,10 @@ beforeEach(() => {
     asOf: new Date(),
     workspace: { id: WORKSPACE, name: "Büro/1", instructions: "Deutsch" },
     exportedBy: person,
-    notIncluded: { projects: 1, teamspaces: 0, bases: 2 },
+    notIncluded: {
+      ...{ projects: 1, teamspaces: 0, bases: 2 },
+      ...{ chatChannels: 1, directMessages: true },
+    },
   });
 });
 
@@ -711,6 +775,24 @@ describe("the export of a workspace", () => {
     ]);
   });
 
+  it("holds the channels with every message and its thread", async () => {
+    const { chatChannels } = JSON.parse((await read()).text);
+    expect(chatChannels).toMatchObject([{ id: id(80), name: "Bau/Plan" }]);
+    expect(chatChannels[0]).not.toHaveProperty("path");
+    type Shown = { body: string | null; replies: { body: string }[] };
+    expect(
+      chatChannels[0].messages.map(({ body, replies }: Shown) => [
+        body,
+        ...replies.map((reply) => reply.body),
+      ]),
+    ).toEqual([["Eins", "A", "B"], [null, "C"], ["Drei"]]);
+    expect(stillHolds.mock.calls.map(([, , held]) => held)).toContainEqual({
+      chats: [id(80)],
+    });
+    lost = [id(80)];
+    await expect(read()).rejects.toThrow("access_lost");
+  });
+
   it("breaks off when a right or the credentials have ended", async () => {
     lost = [id(4)];
     await expect(read()).rejects.toThrow("access_lost");
@@ -820,15 +902,17 @@ describe("the archive of a workspace", () => {
       ...[`bases/${id(70)}.json`, `bases/${id(71)}.json`],
       "export.json",
       `boards/${id(45)}/${boardName}.excalidraw`,
+      "chat/Bau-Plan.md",
       // Once each, where the document that named it first says.
       ...[baseFile(id(70)), baseFile(id(71))],
       `files/${id(50)}/${name}`,
       `files/${id(52)}/${name}`,
+      `files/${id(88)}/${name}`,
       "missing.json",
     ]);
     const asOf = (json: string) => ({
       ...JSON.parse(json),
-      ...{ asOf: null, bases: null },
+      ...{ asOf: null, bases: null, chatChannels: null },
     });
     expect(asOf(found.get("export.json")!)).toEqual(asOf(text));
     expect(JSON.parse(found.get("export.json")!).bases).toEqual(
@@ -848,9 +932,10 @@ describe("the archive of a workspace", () => {
       boardText,
     );
     // The version that the document names, whatever is the current one by now.
-    expect(openFileVersion.mock.calls).toEqual(
-      [53, 51, 50, 52].map((n) => [ACTOR, id(n), 2]),
-    );
+    expect(openFileVersion.mock.calls).toEqual([
+      ...[53, 51, 50, 52].map((n) => [ACTOR, id(n), 2]),
+      [ACTOR, id(88), 1],
+    ]);
     expect(close).toHaveBeenCalledTimes(2);
   });
 
@@ -869,7 +954,9 @@ describe("the archive of a workspace", () => {
     expect([...found.keys()]).toEqual([
       "export.json",
       expect.stringMatching(/^boards\//),
+      "chat/Bau-Plan.md",
       `files/${id(52)}/a.txt`,
+      expect.stringMatching(id(88)),
       "missing.json",
     ]);
     expect(JSON.parse(found.get("missing.json")!)).toEqual({
@@ -891,7 +978,7 @@ describe("the archive of a workspace", () => {
     });
     const { chunks } = await chunksOf();
     await Array.fromAsync(chunks);
-    expect(openFileVersion).toHaveBeenCalledTimes(3);
+    expect(openFileVersion).toHaveBeenCalledTimes(4);
     expect(close).toHaveBeenCalledOnce();
     const limits = () =>
       openSnapshot.mock.lastCall![1].map(({ key }: { key: string }) => key);

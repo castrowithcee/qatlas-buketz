@@ -27,8 +27,10 @@ import {
   listChatConversations,
   listChatHeads,
   listChatMessages,
+  listChatMessagesForExport,
   listChatNews,
   listChatReadStates,
+  listChatsForExport,
   listChatThreads,
   openAgentConversation,
   openChatConversation,
@@ -42,6 +44,7 @@ import {
   type ChatChannelKind,
   type ChatMessage,
 } from "@/lib/chat";
+import { search } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import type { ChatLevel } from "@/lib/tokens/levels";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -898,6 +901,69 @@ SELECT app.acting_account() = '${one.actor.accountId}', app.acting_token() = '${
         "permission denied",
       );
     }
+  });
+});
+
+describe("the search and the export", () => {
+  const find = async (who: Actor, word: string) =>
+    (
+      await search(who, {
+        ...{ text: word, limit: 20, after: null, counts: false },
+        filter: { kind: ["message"] },
+      })
+    ).items.filter((item) => item.kind === "message");
+
+  it("find what an agent wrote under its own name, and for a token what it reads itself", async () => {
+    const agent = agentOf("member");
+    const [me, colleague] = [actor("member"), actor("colleague")];
+    const word = `fund${randomUUID().slice(0, 8)}`;
+    const own = await opened(me, agent.id);
+    const channel = await channelOf("member", "private");
+    const direct = await openChatConversation(me, ws.own, ids.colleague);
+    if (direct.status !== "opened") throw new Error(direct.status);
+    const asked = await written(me, own, `${mention(agent)} ${word}`);
+    const answered = await written(agent.actor, own, `Ja, ${word}`);
+    const inChannel = await written(me, channel, word);
+    const secret = await written(me, direct.conversation.id, word);
+
+    const mine = await find(me, word);
+    expect(mine.map(({ id }) => id)).toEqual(
+      [asked, answered, inChannel, secret].map(({ id }) => id).reverse(),
+    );
+    expect(mine.find(({ id }) => id === answered.id)).toMatchObject({
+      person: {
+        ...{ type: "agent", tokenName: agent.name },
+        account: { id: ids.member },
+      },
+    });
+    // The name alone, not where the mention leads.
+    expect(JSON.stringify(mine)).not.toContain("buketz:agent");
+    expect((await find(agent.actor, word)).map(({ id }) => id)).toEqual(
+      [asked, answered, inChannel].map(({ id }) => id).reverse(),
+    );
+    expect((await find(colleague, word)).map(({ id }) => id)).toEqual([
+      secret.id,
+    ]);
+    expect(await find(agentOf("member", "none").actor, word)).toEqual([]);
+
+    const exported = await listChatsForExport(me, ws.own, "own");
+    expect(exported.find(({ id }) => id === own)).toMatchObject({
+      ...{ kind: "agent", name: agent.name, person: null },
+      agent: { id: agent.id, name: agent.name },
+    });
+    const { items } = await listChatMessagesForExport(
+      me,
+      own,
+      { limit: 10, after: null },
+      "own",
+    );
+    expect(items.map(({ message }) => message.author)).toMatchObject([
+      { id: ids.member },
+      { id: ids.member, agent: { id: agent.id, tokenName: agent.name } },
+    ]);
+    expect(items[0]!.message.author).not.toHaveProperty("agent");
+    expect(await listChatsForExport(agent.actor, ws.own, "own")).toEqual([]);
+    expect(await listChatsForExport(agent.actor, ws.own)).toEqual([]);
   });
 });
 

@@ -32,6 +32,7 @@ const hit = (id: string, title = id): ShownHit => ({
   updatedOn: "2026-12-20",
   person: null,
   deletion: null,
+  message: null,
 });
 const found = (hits: ShownHit[], count = hits.length, people?: object) =>
   Response.json({

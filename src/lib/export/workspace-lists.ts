@@ -8,6 +8,7 @@ import {
   readBoardVersionForExport,
 } from "@/lib/boards";
 import { listCatalogPage } from "@/lib/catalogs";
+import type { ExportedChat } from "@/lib/chat";
 import type { EntryCursor } from "@/lib/db/entries";
 import {
   listFieldsPage,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
 import type { FileVersion } from "./archive";
+import { chatList } from "./chats";
 import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
 import { EXPORTED_CATALOGS, type ExportedCatalog } from "./workspace-format";
 
@@ -62,10 +64,14 @@ export type ExportContext = {
    * to them is written: the snapshot itself never notices that a right has ended.
    */
   enterPlaces: (placeIds: string[]) => Promise<void>;
+  /** The same for channels and direct conversations. */
+  enterChats: (chatIds: string[]) => Promise<void>;
   /** Learns of every version of a file that the list of files names as the current one. */
   onFile?: (file: FileVersion) => void;
   /** Learns of every board of the list of boards. */
   onBoard?: (board: ListedBoard) => void;
+  /** Learns of every channel and direct conversation and tells where an archive has it as Markdown. */
+  onChat?: (chat: ExportedChat) => string;
 };
 
 export type ListedBoard = { id: string; name: string; placeId: string };
@@ -554,12 +560,14 @@ export function workspaceLists(context: ExportContext) {
     // None works in a personal area.
     ...(context.scope !== "own" && {
       agents: new StreamedList(agents(context)),
+      chatChannels: new StreamedList(chatList(context)),
     }),
   };
 }
 
 /**
- * The same for the own personal area with its projects, and the tasks of the team that these show.
+ * The same for the own personal area with its projects, and the tasks of the team that these show, and the own direct
+ * conversations.
  * Catalogs and fields come last and only as far as something before them names them.
  */
 export function ownAreaLists(context: Omit<ExportContext, "scope">) {
@@ -569,6 +577,8 @@ export function ownAreaLists(context: Omit<ExportContext, "scope">) {
     ...content,
     teamspaces: [],
     agents: [],
+    chatChannels: [],
+    directMessages: new StreamedList(chatList(own)),
     taskReferences: new StreamedList(taskReferences(own)),
     catalogs,
     fields,

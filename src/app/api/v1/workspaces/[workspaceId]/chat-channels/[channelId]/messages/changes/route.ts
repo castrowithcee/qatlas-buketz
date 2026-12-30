@@ -55,7 +55,7 @@ export const GET = apiRoute(
       request,
       result.items.map((message) => project(toMessageAnswer(message), fields)),
       chatCursor("changes", channelId, result.seq),
-      { hasMore: result.hasMore },
+      { hasMore: result.hasMore, expiredBefore: result.expiredBefore },
     );
   },
 );

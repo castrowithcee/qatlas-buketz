@@ -151,6 +151,10 @@ export const errorSchema = z.object({
       description:
         "How many lines of the audit log would be deleted, only with code confirmation_required.",
     }),
+    messages: z.int().optional().meta({
+      description:
+        "How many messages of the chat would be deleted, only with code confirmation_required.",
+    }),
     formulaErrors: z.array(formulaErrorSchema).optional().meta({
       description:
         "What is wrong with a formula in the order of its text, only with code invalid_formula.",

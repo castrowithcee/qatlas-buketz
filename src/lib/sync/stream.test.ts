@@ -85,6 +85,8 @@ function record(...added: ReturnType<typeof change>[]) {
 let written: Record<string, number[]>;
 /** Those it is in. */
 let joined: Set<string>;
+/** The number under which messages were deleted there by their time. */
+let expired: Record<string, number>;
 /** How far it has read. */
 let readUpTo: Record<string, number>;
 const heads = () =>
@@ -132,6 +134,7 @@ const news = async (
         seq: hasMore ? items.at(-1)! : (written[channelId]!.at(-1) ?? 0),
         messages: joined.has(channelId) ? items.map((seq) => ({ seq })) : null,
         hasMore,
+        hasExpired: (expired[channelId] ?? 0) > (after ?? 0),
       };
     });
 /** Writes and tells of it as the database does. */
@@ -168,6 +171,7 @@ beforeEach(() => {
   listChanges.mockReset();
   listChanges.mockImplementation(answer);
   written = {};
+  expired = {};
   joined = new Set();
   readUpTo = {};
   listChatReadStates.mockReset();
@@ -463,6 +467,19 @@ describe("the chat in the stream", () => {
     ]);
     // One to open it and one for the start.
     expect(listChanges).toHaveBeenCalledTimes(2);
+    await stream.return(undefined);
+  });
+
+  it("tells of messages that are gone by their time with a hint, whoever is in the channel", async () => {
+    const { stream } = await open();
+    await stream.next();
+    const next = stream.next();
+    expired[CHAT] = 3;
+    say(CHAT, 3);
+    expect((await next).value).toEqual([
+      said(CHAT, 3),
+      { type: "chat", channelId: CHAT, seq: 3, message: null },
+    ]);
     await stream.return(undefined);
   });
 

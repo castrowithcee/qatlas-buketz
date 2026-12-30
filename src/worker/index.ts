@@ -9,6 +9,7 @@ import {
   makeNextPublicBase,
 } from "@/lib/bases/public-job";
 import { BASE_PURGE_JOB } from "@/lib/bases/purge";
+import { CHAT_RETENTION_JOB } from "@/lib/chat";
 import { closePool } from "@/lib/db";
 import { DOMAIN_MAIL_JOB, tendPublicDomains } from "@/lib/shares/domain-job";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
@@ -43,6 +44,7 @@ import { tendDepartures } from "@/lib/personal/worker";
 import { PLACE_PURGE_JOB } from "@/lib/places/purge";
 import { checkForRelease } from "@/lib/releases";
 import {
+  indexMessages,
   indexWaitingEntries,
   rebuildSearchStep,
   removeUnusedWords,
@@ -121,6 +123,7 @@ async function scheduleCleanup(): Promise<void> {
       "board_guests.cleanup",
       "chat_channels.purge",
       "chat_inbox.cleanup",
+      CHAT_RETENTION_JOB,
       PLACE_PURGE_JOB,
       BASE_PURGE_JOB,
       WORKSPACE_PURGE_JOB,
@@ -201,7 +204,9 @@ async function maintainSearchIndex(): Promise<void> {
         "search rebuild",
         // What somebody has just written goes before a rebuild, which can take an hour.
         async () =>
-          (await indexWaitingEntries()) || (await rebuildSearchStep()),
+          (await indexWaitingEntries()) ||
+          (await indexMessages()) ||
+          (await rebuildSearchStep()),
       ],
       ["removal of unused search words", removeUnusedWords],
     ] as const) {
@@ -288,7 +293,7 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers, a file that takes its whole time limit, a large import, a large place,
+  // Other people's servers, a file that takes its whole time limit, a large import, a large chat, place,
   // table or workspace to delete, a table that is calculated again or converted, a long history that is taken back, a
   // large export, a slow mail server and counting a large workspace hold up nothing else.
   await Promise.all([
@@ -302,6 +307,7 @@ async function main(): Promise<void> {
           FETCH_JOB,
           PAGE_IMPORT_JOB,
           BASE_IMPORT_JOB,
+          CHAT_RETENTION_JOB,
           PLACE_PURGE_JOB,
           BASE_PURGE_JOB,
           WORKSPACE_PURGE_JOB,
@@ -346,6 +352,7 @@ async function main(): Promise<void> {
     watchDates("state of services", reportServices, REPORT_INTERVAL_MS),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
+    runJobs({ only: CHAT_RETENTION_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
     runJobs({ only: BASE_PURGE_JOB }, 1),
     runJobs({ only: WORKSPACE_PURGE_JOB }, 1),

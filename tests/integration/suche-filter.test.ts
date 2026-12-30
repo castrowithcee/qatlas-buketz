@@ -137,6 +137,7 @@ describe("the numbers", () => {
       base_field: exactly(0),
       base_entry: exactly(0),
       base_app: exactly(0),
+      message: exactly(0),
     };
     expect((await find("Sache")).counts).toEqual(expected);
     const files = await find("Sache", "editor", { kind: ["file"] });
