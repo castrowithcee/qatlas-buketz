@@ -28,6 +28,8 @@ export type AuditRow = LogRow & {
   trash?: string;
   /** Only for an owner, of a line that is part of much in a short time. */
   alert?: AuditCheck;
+  /** The token of the alert can be muted by the reader. */
+  mutable?: boolean;
 };
 
 /** The facts about a content besides its name. line: the place that the line names already. */

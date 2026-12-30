@@ -39,7 +39,7 @@ WITH entry AS (
           now() - interval '${monthsAgo} months ${minutesAgo} minutes')
   RETURNING id, workspace_id)
 INSERT INTO app.audit_item (entry_id, workspace_id, object_id, title, title_id, contents)
-  SELECT e.id, e.workspace_id, gen_random_uuid(), 'Inhalt', gen_random_uuid(), 20 FROM entry e;
+  SELECT e.id, e.workspace_id, gen_random_uuid(), 'Inhalt', gen_random_uuid(), 100 FROM entry e;
 DELETE FROM app.job j USING app.audit_entry e
  WHERE e.line_id = '${line}' AND j.type = 'audit_log.count' AND j.payload ->> 'entryId' = e.id::text;
 COMMIT;`);
@@ -54,7 +54,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   admin(`SELECT app.count_audit_entry(${entry(1)});`);
   const alert = psql(
     "postgres",
-    `SELECT id FROM app.audit_alert WHERE workspace_id = '${workspace}' AND told_contents = 20`,
+    `SELECT id FROM app.audit_alert WHERE workspace_id = '${workspace}' AND told_contents = 100`,
   );
   expect(alert).not.toBe("");
   return { workspace, alert, open: entry(0) };
@@ -74,7 +74,7 @@ const left = (workspace: string) =>
 const count = ({ open }: Fixture) => `SELECT app.count_audit_entry(${open})`;
 const check = ({ workspace, alert }: Fixture) =>
   `SELECT set_config('buketz.acting_account', '${owner}', true);
-SELECT app.check_audit_alert('${workspace}', '${alert}', 20)`;
+SELECT app.check_audit_alert('${workspace}', '${alert}', 100)`;
 const purge = () => "SELECT app.purge_audit_log(500)";
 
 it.each([

@@ -1,3 +1,4 @@
+import type { ChatNotifyLevel } from "@/lib/chat/rules";
 import { joinStream } from "../follow-changes";
 import type { OwnText } from "../own-text";
 import {
@@ -45,6 +46,8 @@ export type WorkspaceChat = {
   refresh: (channelId: string) => void;
   /** Null when the account is in it now, which the list shows a moment later. */
   join: (channelId: string) => Promise<ChatError | null>;
+  /** Chooses what of a channel is told, shown at once. Throws a ChatError and goes back then. */
+  setNotify: (channel: ChatChannel, level: ChatNotifyLevel) => Promise<void>;
   /** What messages name, as the account may see it. */
   links: LinkTargets;
   /** Makes a task from a message, which names it from then on. Throws a ChatError. */
@@ -259,7 +262,14 @@ export function createChat(
           else if (!message) one.said(said);
         });
       },
-      chatRead: list.readState,
+      chatRead(channelId, state) {
+        const before = list.snapshot().byId.get(channelId);
+        list.readState(channelId, state);
+        // Whether those in the channel count, only the server knows.
+        if (state.notify && before && before.notify !== state.notify) {
+          threads.refresh();
+        }
+      },
       chatReply(channelId, threadId, said) {
         const { message } = said;
         if (message) {
@@ -321,6 +331,22 @@ export function createChat(
         return error instanceof ChatError ? error : new ChatError(0);
       } finally {
         list.refresh(channelId);
+      }
+    },
+    async setNotify(channel, notify) {
+      // The stream tells how a direct conversation really counts.
+      list.add({ ...channel, notify, counts: notify !== "muted" });
+      try {
+        await api.notify(channel.id, notify);
+      } catch (error) {
+        const now = list.snapshot().byId.get(channel.id);
+        const { notify: before, counts } = channel;
+        if (now) list.add({ ...now, notify: before, counts });
+        throw error;
+      } finally {
+        list.refresh(channel.id);
+        // Its threads count with it.
+        threads.refresh();
       }
     },
     links,

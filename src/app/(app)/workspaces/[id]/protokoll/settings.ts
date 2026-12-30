@@ -71,6 +71,9 @@ export function settingsSentence({
     const whom = title ? `dem Token „${title}“` : "einem Token";
     return `hat ${whom} ${after ? "Zugriff gegeben" : "den Zugriff entzogen"}`;
   }
+  if (kind === "audit_alert" && title) {
+    return `hat die Meldung zum Token „${title}“ geändert`;
+  }
   // How a project uses a field.
   const isUse = kind === "field" && "target" in (after ?? before ?? {});
   if (!before) {

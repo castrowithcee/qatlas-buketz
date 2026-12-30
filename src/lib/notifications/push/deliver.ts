@@ -1,21 +1,23 @@
 import { generateRequestDetails } from "web-push";
-import { getTimeZone } from "@/lib/accounts/time-zone";
 import { accountActor } from "@/lib/auth/actor";
 import { query } from "@/lib/db";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import { log } from "@/lib/log";
 import { blockList, isAllowedAddress } from "@/lib/webhooks/address";
 import { send } from "@/lib/webhooks/send";
+import { countBadge } from "../badge";
 import {
   getNotification,
   getNotificationSettings,
   type ToldEvent,
 } from "../index";
+import { getQuietHours } from "../quiet-hours";
+import { afterQuiet, quietUntil } from "../quiet-hours-rules";
 import { judgeAnswer } from "./answer";
 import { pushEndpoint } from "./devices";
 import { PUSH_JOB } from "./job";
 import { pushContact, readPushKey, type PushKey } from "./key";
-import { pushLifetime, pushMessage } from "./message";
+import { DAY_S, pushLifetime, pushMessage } from "./message";
 
 /**
  * Sending to phones, for the worker, one job per notification and device. What goes out is read right
@@ -80,7 +82,7 @@ const giveUp = ({ notificationId, deviceId }: PushJob, gone = false) =>
   ]);
 
 /** Another event may have left a job in the meantime, which does the same. */
-const tryAgain = (job: PushJob, seconds: number) =>
+const sendLater = (job: PushJob, seconds: number) =>
   query(
     `INSERT INTO job (type, key, payload, run_at)
      VALUES ($1, $2, $3::jsonb, now() + make_interval(secs => $4))
@@ -88,7 +90,7 @@ const tryAgain = (job: PushJob, seconds: number) =>
     [
       PUSH_JOB,
       `${job.notificationId}:${job.deviceId}`,
-      JSON.stringify({ ...job, tries: (job.tries ?? 0) + 1 }),
+      JSON.stringify(job),
       seconds,
     ],
   );
@@ -112,25 +114,40 @@ async function push(job: PushJob): Promise<unknown> {
   if (!wanted.some(({ onPhone }) => onPhone)) {
     return wanted.some(({ inApp }) => inApp) ? giveUp(job) : undefined;
   }
+  const quiet = await getQuietHours(actor);
+  const now = new Date();
+  const until = quietUntil(quiet, quiet.timeZone, now);
+  const badge = until ? 0 : await countBadge(actor);
   // Last, so that nothing lies between this and sending.
   const item = await getNotification(actor, job.notificationId);
   if (item?.readAt) return;
   // Without access it shows nowhere until that returns.
   if (!item) return giveUp(job);
-  const age = Math.max(0, Date.now() - Date.parse(job.at)) / 1000;
+  // What waited for the end of the quiet hours goes out like a new one, unless it is only worth telling for a short time.
+  const at = new Date(job.at);
+  const since =
+    pushLifetime(item) < DAY_S
+      ? at
+      : afterQuiet(quiet, quiet.timeZone, at, now);
+  const age = Math.max(0, Date.now() - since.getTime()) / 1000;
   const lifetime = Math.floor(pushLifetime(item) - age);
   if (lifetime <= 0) return giveUp(job);
+  if (until) {
+    return sendLater(job, Math.ceil((until.getTime() - now.getTime()) / 1000));
+  }
 
-  const timeZone = item.apiToken ? await getTimeZone(actor) : undefined;
-
+  const message = {
+    ...pushMessage(item, item.apiToken ? quiet.timeZone : undefined),
+    badge,
+  };
   const { headers, body } = generateRequestDetails(
     { endpoint, keys: target },
-    JSON.stringify(pushMessage(item, timeZone)),
+    JSON.stringify(message),
     {
       vapidDetails: signer,
       TTL: lifetime,
       // At most 32 characters. Replaces what the service still holds for the device.
-      topic: item.id.replaceAll("-", ""),
+      topic: message.id.replaceAll("-", ""),
     },
   );
   const outcome = await send(
@@ -148,8 +165,13 @@ async function push(job: PushJob): Promise<unknown> {
     (address) => isAllowedAddress(address, blockList(allowed)),
   );
   const verdict = judgeAnswer(outcome, job.tries ?? 0);
-  if (verdict === "delivered") return;
-  if (typeof verdict === "object") return tryAgain(job, verdict.retryIn);
+  if (verdict === "delivered") {
+    if (item.chat) await query("SELECT app.note_chat_push($1)", [item.id]);
+    return;
+  }
+  if (typeof verdict === "object") {
+    return sendLater({ ...job, tries: (job.tries ?? 0) + 1 }, verdict.retryIn);
+  }
   if (verdict === "failed") {
     log("warn", "push message given up", {
       status: outcome.responseStatus,

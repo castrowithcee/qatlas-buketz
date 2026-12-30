@@ -143,8 +143,28 @@ describe("content security policy of pages", () => {
     // Nothing of a board is asked of somebody else, and its connection is one of a WebSocket.
     expect(policy).toContain("font-src 'self' data:;");
     expect(policy).toContain("connect-src 'self' data: blob: wss://app.test;");
-    expect(policy).not.toContain("unsafe");
+    expect(policy).toContain("style-src 'self' 'unsafe-inline';");
+    expect(policy.replace(/style-src [^;]+/, "")).not.toContain("unsafe");
     expect(await policyOf()).not.toBe(policy);
+  });
+
+  it("allows nothing that it does not name, on every page of the app", async () => {
+    for (const path of ["/anmelden", "/konto", "/verbinden", "/a/lager"]) {
+      const { headers } = await proxy(
+        new NextRequest(new URL(path, "http://app.test")),
+      );
+      const rules = headers.get("content-security-policy")!.split("; ");
+      for (const rule of [
+        "default-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "media-src 'self'",
+        "manifest-src 'self'",
+      ]) {
+        expect(rules, path).toContain(rule);
+      }
+      expect(rules.join(), path).not.toMatch(/\*|https?:[ ;,]/);
+    }
   });
 
   it("lets a page stand in a frame of the app alone", async () => {
@@ -166,6 +186,17 @@ describe("content security policy of pages", () => {
       true,
     );
     expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("the referrer of pages", () => {
+  it("stays in the app, and is left for the origin of its forms", async () => {
+    for (const path of ["/anmelden", "/konto"]) {
+      const { headers } = await proxy(
+        new NextRequest(new URL(path, "http://app.test")),
+      );
+      expect(headers.get("referrer-policy"), path).toBe("same-origin");
+    }
   });
 });
 

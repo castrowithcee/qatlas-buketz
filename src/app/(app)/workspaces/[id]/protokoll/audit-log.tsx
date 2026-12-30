@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type ComponentProps } from "react";
 import { Log } from "@/app/_ui/log/log";
 import { loadOlderLines } from "./actions";
-import { LineCheck } from "./alert-check";
+import { LineCheck, LineMute } from "./alert-check";
 import { withCheck } from "./alert-row";
 import { ContentList, LineContents } from "./contents";
 import type { AuditRow } from "./rows";
@@ -41,6 +41,9 @@ export function AuditLog({ workspaceId, query, ...log }: Props) {
                 setChecked((now) => new Map(now).set(check.id, check))
               }
             />
+          )}
+          {row.alert && row.mutable && (
+            <LineMute workspaceId={workspaceId} alertId={row.alert.id} />
           )}
           {row.contents ? (
             <ContentList items={row.contents} />

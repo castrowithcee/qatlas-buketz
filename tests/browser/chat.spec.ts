@@ -10,6 +10,7 @@ import {
   test,
 } from "./chat";
 import { expect, goTo, hydrated, sql } from "./fixtures";
+import { saveMark } from "./save-mark";
 
 test("two people write to each other, at a computer and on a phone", async ({
   page,
@@ -290,4 +291,29 @@ test("finds a new channel and joins it", async ({
   await field(theirs).fill("Ich bin dabei");
   await field(theirs).press("Enter");
   await expect(log(page)).toContainText("Ich bin dabei");
+});
+
+test("saves quiet hours and mutes a channel", async ({ page, member }) => {
+  await member.signIn();
+  await page.goto("/hinweise/einstellungen");
+  const quiet = page.getByRole("region", { name: "Ruhezeit" });
+  const toggle = quiet.getByRole("switch", { name: "Ruhezeit einschalten" });
+  await hydrated(toggle);
+  await toggle.click();
+  await expect(saveMark(quiet)).toBeAttached();
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  await expect(quiet.getByText(/bis zum nächsten Tag/)).toBeVisible();
+
+  await page.goto(
+    `${chatOfWorkspace(member.workspace.id)}/${generalChannel(member.workspace.id)}`,
+  );
+  await hydrated(field(page));
+  await page.getByRole("button", { name: "Channel-Menü" }).click();
+  await page.getByRole("menuitemradio", { name: "Stumm" }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Channels" })
+      .getByRole("link", { name: /stumm/ }),
+  ).toBeVisible();
 });
