@@ -19,6 +19,7 @@ export const LEVEL_FIELDS: Fields = [
   ["level.projects", "edit"],
   ["level.knowledge", "edit"],
   ["level.bases", "edit"],
+  ["level.chat", "none"],
   ["right.delete", "1"],
 ];
 /** What a browser sends for the form that holds the marker, when nothing is entered. */

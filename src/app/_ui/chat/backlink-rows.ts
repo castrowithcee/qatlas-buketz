@@ -1,5 +1,6 @@
 import { chatMessagePath, chatThreadPath } from "@/lib/auth/routes";
 import type { ChatBacklink, ChatBacklinkCursor } from "@/lib/chat";
+import { isConversationKind } from "@/lib/chat/rules";
 import { actorLabel } from "../actor";
 import { momentOf, dayOf } from "./message-rows";
 import { messagePreview } from "./message-text";
@@ -38,7 +39,8 @@ export function toBacklinkRows(
         : chatMessagePath(workspaceId, channel.id, id),
       channel: {
         name: channel.name,
-        isPrivate: channel.kind === "private" || channel.kind === "direct",
+        isPrivate:
+          channel.kind === "private" || isConversationKind(channel.kind),
       },
       person: actorLabel(message.author),
       at: message.createdAt,

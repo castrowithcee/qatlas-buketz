@@ -60,11 +60,13 @@ const send = async (operations: object[]) => {
       via: "token",
       actor: { accountId: "a", tokenId: "t" },
       readOnly: false,
+      chat: "none",
       rights: { delete: true, export: true, import: true, automate: false },
       limits: NO_TOKEN_LIMITS,
     },
     params: {},
     charge,
+    rest: async () => {},
   });
   expect(response.status).toBe(200);
   const { results } = await response.json();

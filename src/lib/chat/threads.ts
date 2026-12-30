@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { micros } from "@/lib/tasks/sql";
 import {
+  areIds,
   ARCHIVED,
   CHANNEL_NAME,
   eventCounts,
@@ -15,20 +16,20 @@ import {
 } from "./shared";
 
 /**
- * Threads as the actor has read them. It takes part in one (chat_thread_member) once it has written
- * the message that it hangs on or a reply, or was mentioned in one of them. That counts only as long as it is in the channel, and
- * what is unread there says nothing about the channel itself. The replies are in messages.ts.
+ * Threads as the actor has read them. It takes part in one (chat_thread_member) once it has written the message that it
+ * hangs on or a reply, or was mentioned in one of them, and in every one of its conversations. That counts only as long as
+ * it is in the channel, and what is unread there says nothing about the channel itself. The replies are in messages.ts.
  */
 
 /** How far the actor has read in a thread, all of one moment. */
 export type ChatThreadReadState = {
-  /** Null, like unread, when it takes no part. */
+  /** Null, like unread, when it takes no part, and for a token. */
   readPosition: number | null;
   /** Of the last reply, 0 when there is none. */
   lastPosition: number;
   /** Replies of others after it that are not deleted. */
   unread: number | null;
-  /** Whether they belong in the number at the chat, unless the channel is archived. False when it takes no part. */
+  /** Whether they belong in the number at the chat, unless the channel is archived. False when it takes no part, and for a token. */
   counts: boolean;
 };
 
@@ -49,19 +50,20 @@ export type ChatThread = ChatThreadReadState & {
 const OWN_THREADS = `chat_thread_member p
        JOIN own_chat_channel o ON o.channel_id = p.channel_id AND o.user_id = p.user_id
        JOIN chat_thread t ON t.id = p.thread_id`;
-const IS_OWN = "p.user_id = app.acting_account()";
+const IS_OWN =
+  "p.user_id = app.acting_account() AND (SELECT app.acting_token()) IS NULL";
 // From the numbers of the thread, like that of a channel.
 const UNREAD = `(t.last_position - p.read_position
          - (SELECT count(*) FROM chat_message x
              WHERE x.thread_id = t.id AND x.thread_position > p.read_position AND x.deleted_at IS NOT NULL)
          - (SELECT count(*) FROM chat_message x
              WHERE x.thread_id = t.id AND x.thread_position > p.read_position AND x.deleted_at IS NULL
-               AND x.created_by = p.user_id))::float8`;
+               AND x.created_by = p.user_id AND x.agent_id IS NULL))::float8`;
 const STATE_COLUMNS = `p.read_position::float8 AS "readPosition", t.last_position::float8 AS "lastPosition",
        ${UNREAD} AS unread`;
-/** With the channel c and the own membership o in it. In a direct conversation every reply is a direct message. */
+/** With the channel c and the own membership o in it. In a conversation every reply is a direct message. */
 const COUNTS = `(o.notify_level <> 'muted'
-       AND CASE WHEN c.kind = 'direct' THEN ${eventCounts("chat_direct")} ELSE ${eventCounts("chat_reply")} END)`;
+       AND CASE WHEN c.kind IN ('direct', 'agent') THEN ${eventCounts("chat_direct")} ELSE ${eventCounts("chat_reply")} END)`;
 /** That of the channel c, with its PLACE_TABLES. */
 export const CHANNEL_JSON = `json_build_object('id', c.id, 'name', ${CHANNEL_NAME}, 'kind', c.kind, 'archived', ${ARCHIVED})`;
 export const MESSAGE_JSON = (id: string) =>
@@ -167,9 +169,7 @@ export function getChatThread(
   channelId: string,
   threadId: string,
 ): Promise<ChatThread | null> {
-  if (!mayExist(actor, workspaceId, channelId, threadId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId, threadId)) return Promise.resolve(null);
   return withActingAccount(actor, (client) =>
     selectThread(client, workspaceId, channelId, threadId),
   );

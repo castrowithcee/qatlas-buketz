@@ -6,9 +6,11 @@ import { BY_NAME, findPeople } from "@/lib/people";
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import {
+  AGENT_MENTION_PREFIX,
   MENTION_PREFIX,
   mentionedAccount,
   mentionedAccountId,
+  mentionedAgent,
   type WatchedKind,
 } from "./rules";
 
@@ -30,14 +32,13 @@ function mentionedBy(node: Nodes): string | null {
     : null;
 }
 
-/**
- * The accounts that the Markdown of a comment names in mentions, each once. Reads the text as the app
- * shows it, so a mention in code is none. A text beyond the limits that keep parsing fast has no mentions.
- */
-export function findMentions(markdown: string): string[] {
-  if (![MENTION_PREFIX, ":mention"].some((it) => markdown.includes(it))) {
-    return [];
-  }
+/** Each once. Reads the text as the app shows it, so a mention in code is none. */
+function find(
+  markdown: string,
+  signs: string[],
+  idOf: (node: Nodes) => string | null,
+): string[] {
+  if (!signs.some((it) => markdown.includes(it))) return [];
   // As the parser takes it.
   const source = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const found = new Set<string>();
@@ -46,8 +47,8 @@ export function findMentions(markdown: string): string[] {
     const nodes: Nodes[] = [parseMarkdown(source)];
     while (nodes.length > 0) {
       const node = nodes.pop()!;
-      const account = mentionedBy(node);
-      if (account) found.add(account);
+      const id = idOf(node);
+      if (id) found.add(id);
       if ("children" in node) nodes.push(...node.children.toReversed());
     }
   } catch (error) {
@@ -56,6 +57,19 @@ export function findMentions(markdown: string): string[] {
   }
   return [...found];
 }
+
+/**
+ * The accounts that the Markdown of a comment names in mentions. A text beyond the limits that keep parsing
+ * fast has no mentions.
+ */
+export const findMentions = (markdown: string): string[] =>
+  find(markdown, [MENTION_PREFIX, ":mention"], mentionedBy);
+
+/** The agents that a message of the chat names in the same way. */
+export const findAgentMentions = (markdown: string): string[] =>
+  find(markdown, [AGENT_MENTION_PREFIX], (node) =>
+    node.type === "link" ? mentionedAgent(node.url) : null,
+  );
 
 const NOTIFY = {
   task_comment: "app.notify_mentions",

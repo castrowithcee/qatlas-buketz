@@ -17,7 +17,8 @@ import {
   SIGN_IN_PATH,
   taskPath,
 } from "@/lib/auth/routes";
-import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
+import { CHAT_REACTIONS_MAX, isConversationKind } from "@/lib/chat/rules";
+import { actorLabel } from "@/lib/tasks/actor-label";
 import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { copyLink, copyText } from "../copy-link";
@@ -28,6 +29,7 @@ import { Notice } from "../form";
 import { Icon } from "../icons";
 import { isPlainClick } from "../item-view";
 import { OwnTexts } from "../own-text";
+import { AgentNotes } from "./agent-notes";
 import type { ChatChannel, ChatFile, ChatMessage } from "./api";
 import {
   messageCount,
@@ -62,6 +64,7 @@ import { createStore } from "./store";
 import { StoreFileSheet } from "./store-file-sheet";
 import { NO_THREADS } from "./thread-list";
 import { useHold } from "./use-hold";
+import { isWrittenBy } from "./who";
 import type { WorkspaceChat } from "./workspace-chat";
 
 const NOTHING: ConversationState = {
@@ -145,7 +148,7 @@ function useNews(conversation: Conversation | null, accountId: string) {
       known = lastPosition;
       const fresh = messages.filter(
         ({ position, author, body }) =>
-          position > from && author.account?.id !== accountId && body !== null,
+          position > from && !isWrittenBy(author, accountId) && body !== null,
       );
       if (fresh.length === 0) return;
       setNews(
@@ -154,7 +157,7 @@ function useNews(conversation: Conversation | null, accountId: string) {
           : fresh
               .map(
                 (message) =>
-                  `${message.author.account?.name ?? "Jemand"}: ${messagePreview(message, window.location.origin)}`,
+                  `${message.author.type === "agent" ? actorLabel(message.author) : (message.author.account?.name ?? "Jemand")}: ${messagePreview(message, window.location.origin)}`,
               )
               .join("\n"),
       );
@@ -524,13 +527,14 @@ export function ConversationView({
   const newCount = threadId ? replyCount(unread) : messageCount(unread);
   const older = <Older state={state} onLoad={conversation.loadOlder} />;
   const isEmpty = isReady && rows.length === 0 && !state.hasOlder;
+  const isConversation = isConversationKind(channel.kind);
   return (
     <section
       ref={area}
       aria-label={
         threadId
           ? "Antworten"
-          : `${channel.person ? "Unterhaltung mit" : "Channel"} ${channel.name}`
+          : `${isConversation ? "Unterhaltung mit" : "Channel"} ${channel.name}`
       }
       // A link in the text of a message that leads to something here, as any other in the app.
       onClick={(event) => {
@@ -567,7 +571,7 @@ export function ConversationView({
             label={
               threadId
                 ? "Antworten im Thread"
-                : `Nachrichten ${channel.person ? "mit" : "in"} ${channel.name}`
+                : `Nachrichten ${isConversation ? "mit" : "in"} ${channel.name}`
             }
             kept={[editing, choosing?.message.id ?? null]}
             isFromTop={threadId !== null}
@@ -576,7 +580,10 @@ export function ConversationView({
             {(index) => {
               const { key, ...row } = rows[index]!;
               const { message } = row;
-              const isOwn = message?.author.account?.id === account.id;
+              const isOwn =
+                !!message && isWrittenBy(message.author, account.id);
+              // What the own agent wrote too.
+              const isMine = message?.author.account?.id === account.id;
               const item = (
                 <MessageItem
                   {...row}
@@ -585,7 +592,7 @@ export function ConversationView({
                   myId={account.id}
                   isLit={key === lit}
                   canEdit={canWrite && isOwn}
-                  canDelete={canWrite && (isOwn || channel.canManage)}
+                  canDelete={canWrite && (isMine || channel.canManage)}
                   canReply={canWrite && threadId === null}
                   canReact={canWrite}
                   canMakeTask={canWrite}
@@ -593,6 +600,7 @@ export function ConversationView({
                   newReplies={threadId ? null : (unreadIn.get(key) ?? 0)}
                   workspaceId={workspaceId}
                   links={chat.links}
+                  running={chat.running}
                   uploads={uploads}
                   actions={actions}
                   editor={
@@ -675,6 +683,13 @@ export function ConversationView({
           Hier lesen auch Gäste{" "}
           {place?.kind === "project" ? "des Projekts" : "des Teamspace"} mit.
         </p>
+      )}
+      {canWrite && threadId === null && channel.agent && (
+        <AgentNotes
+          workspaceId={workspaceId}
+          agent={channel.agent}
+          running={chat.running}
+        />
       )}
       {canWrite ? (
         <Composer
@@ -857,6 +872,12 @@ function ClosedChannel({
           {channel.person.deleted
             ? "Dieses Konto gibt es nicht mehr. Du kannst die Unterhaltung weiter lesen."
             : "Du kannst dieser Person gerade nicht schreiben."}
+        </p>
+      ) : channel.agent ? (
+        <p className="text-muted text-sm">
+          {channel.agent.deleted
+            ? "Diesen Agent gibt es nicht mehr. Du kannst die Unterhaltung weiter lesen."
+            : "Du kannst diesem Agent gerade nicht schreiben."}
         </p>
       ) : channel.place ? (
         <p className="text-muted text-sm">

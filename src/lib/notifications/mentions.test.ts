@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findMentions } from "./mentions";
+import { findAgentMentions, findMentions } from "./mentions";
 import { mentionDirective, mentionMarkdown, mentionedAccount } from "./rules";
 
 const a = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a01";
@@ -14,6 +14,12 @@ describe("mentions in Markdown", () => {
         `> - **${mention(a)}** und ${mention(b)}\r\n\r\n${mention(a.toUpperCase(), "Chef")}`,
       ),
     ).toEqual([a, b]);
+  });
+
+  it("are of an agent with an address of its own", () => {
+    const text = `${mention(a)} [@Bote](buketz:agent/${b.toUpperCase()}) \`[@x](buketz:agent/${a})\` :mention[y]{account="${a}"}`;
+    expect(findAgentMentions(text)).toEqual([b]);
+    expect(findMentions(text)).toEqual([a]);
   });
 
   it("are found in everything that is shown formatted", () => {

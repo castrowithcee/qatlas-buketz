@@ -1,6 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import type { ChatNotifyLevel } from "./rules";
+import { isConversationKind, type ChatNotifyLevel } from "./rules";
 import {
   ARCHIVED,
   CHANNEL_COUNTS,
@@ -12,7 +12,7 @@ import {
 import { UNREAD_THREADS } from "./threads";
 
 /**
- * SQL for the channels, direct conversations and threads of the actor, in all its workspaces, with something unread that
+ * SQL for the channels, conversations and threads of the actor, in all its workspaces, with something unread that
  * counts at the chat: their id, read_position and unread. The id is that of the channel or of the thread.
  */
 export const UNREAD_CONVERSATIONS = `SELECT c.id, o.read_position, ${UNREAD_MESSAGES} AS unread
@@ -29,7 +29,7 @@ export type SetChatNotifyResult =
         | "not_found"
         /** It may read the channel, but is not in it. */
         | "not_joined"
-        /** Every message of a direct conversation concerns the actor, so there is nothing between all and muted. */
+        /** Every message of a conversation concerns the actor, so there is nothing between all and muted. */
         | "no_mentions_only";
     };
 
@@ -50,7 +50,7 @@ export function setChatNotify(
     const channel = await selectChannel(client, workspaceId, channelId);
     if (!channel) return { status: "not_found" };
     if (!channel.joined) return { status: "not_joined" };
-    if (channel.person && level === "mentions") {
+    if (isConversationKind(channel.kind) && level === "mentions") {
       return { status: "no_mentions_only" };
     }
     await client.query("SELECT app.set_chat_notify_level($1, $2)", [

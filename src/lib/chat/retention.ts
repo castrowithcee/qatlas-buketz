@@ -47,7 +47,7 @@ async function selectRetention(
   return rows[0] ?? null;
 }
 
-/** For everybody in the workspace, guests included. Null without it, and for a token, for which there is no chat. */
+/** For everybody in the workspace, guests included. Null without it, and for a token. */
 export function getChatRetention(
   actor: Actor,
   workspaceId: string,

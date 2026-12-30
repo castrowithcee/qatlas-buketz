@@ -136,7 +136,7 @@ export const errorSchema = z.object({
       .object({
         name: z.string().meta({
           description:
-            "requests, changes, search, exports, concurrent, concurrent_exports, link_previews or calendar_syncs.",
+            "requests, changes, search, exports, concurrent, concurrent_exports, concurrent_waits, link_previews or calendar_syncs.",
         }),
         value: z.int().meta({ description: "What the limit allows." }),
         retryAfter: z

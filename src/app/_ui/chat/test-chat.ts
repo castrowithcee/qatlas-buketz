@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { isConversationKind } from "@/lib/chat/rules";
 import { findNamed } from "@/lib/chat/named";
 import type { ShownHit } from "../search/hit";
 import {
@@ -108,6 +109,11 @@ export function fakeChat(filled = 0) {
   ];
   /** What the channel is, apart from its messages. */
   const about: Partial<ChatChannel> = {};
+  /** The agents that can be written to and mentioned. */
+  const agents: {
+    writable: Awaited<ReturnType<ChatApi["writableAgents"]>>;
+    mentionable: Awaited<ReturnType<ChatApi["mentionableAgents"]>>;
+  } = { writable: [], mentionable: [] };
   /** Requests by name that wait, or fail. */
   const gates = new Map<string, Promise<void>>();
   const faults = new Map<string, ChatError>();
@@ -156,12 +162,13 @@ export function fakeChat(filled = 0) {
     archived: false,
     place: null,
     person: null,
+    agent: null,
     guests: null,
     joined: true,
     canManage: false,
     hidden: false,
     memberCount: 2,
-    notify: about.kind === "direct" ? "all" : "mentions",
+    notify: isConversationKind(about.kind ?? "open") ? "all" : "mentions",
     version: 1,
     ...state(),
     ...about,
@@ -258,7 +265,7 @@ export function fakeChat(filled = 0) {
       deletedAt: null,
       version: 1,
       ...{ threadId, revision: 1, thread: null, reactions: [] },
-      ...{ links: linksIn(body), mentions: [], files: [] },
+      ...{ links: linksIn(body), mentions: [], mentionedAgents: [], files: [] },
     };
     stored.push(message);
     if (threadId === null) lastPosition += 1;
@@ -349,13 +356,17 @@ export function fakeChat(filled = 0) {
 
   const api = {
     channels: vi.fn(() =>
-      answer("channels", () => (about.kind === "direct" ? [] : [channel()])),
+      answer("channels", () =>
+        isConversationKind(about.kind ?? "") ? [] : [channel()],
+      ),
     ),
     conversations: vi.fn<ChatApi["conversations"]>(() =>
       answer("conversations", () => {
         const { unread } = state();
         const isListed =
-          about.kind === "direct" && !about.hidden && inPlace(null).length > 0;
+          isConversationKind(about.kind ?? "") &&
+          !about.hidden &&
+          inPlace(null).length > 0;
         const lastMessageAt = inPlace(null).at(-1)?.createdAt ?? null;
         return {
           conversations: isListed ? [{ ...channel(), lastMessageAt }] : [],
@@ -542,6 +553,28 @@ export function fakeChat(filled = 0) {
       answer("trashed", () => ({ data: [], nextCursor: null })),
     ),
     restore: vi.fn<ChatApi["restore"]>(() => answer("restore", channel)),
+    writableAgents: vi.fn<ChatApi["writableAgents"]>(() =>
+      answer("writableAgents", () => agents.writable),
+    ),
+    mentionableAgents: vi.fn<ChatApi["mentionableAgents"]>((_id, text) =>
+      answer("mentionableAgents", () =>
+        agents.mentionable.filter(({ name }) =>
+          name.toLowerCase().includes(text.toLowerCase()),
+        ),
+      ),
+    ),
+    converseWithAgent: vi.fn<ChatApi["converseWithAgent"]>(() =>
+      answer("converseWithAgent", channel),
+    ),
+    candidates: vi.fn<ChatApi["candidates"]>((_id, search) =>
+      answer("candidates", () =>
+        agents.writable.flatMap(({ id, name }) =>
+          name.toLowerCase().includes(search.toLowerCase())
+            ? [{ id, name, agent: true as const }]
+            : [],
+        ),
+      ),
+    ),
     invite: vi.fn<ChatApi["invite"]>(() => answer("invite", () => null)),
     setManages: vi.fn<ChatApi["setManages"]>(() =>
       answer("setManages", () => null),
@@ -647,6 +680,7 @@ export function fakeChat(filled = 0) {
     api,
     /** Who is in the channel. */
     members,
+    agents,
     write,
     reply,
     amend,

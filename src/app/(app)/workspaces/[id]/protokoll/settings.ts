@@ -27,7 +27,7 @@ import * as rules from "../projekte/[projectId]/einstellungen/regeln/labels";
 import { pauseText } from "../projekte/[projectId]/einstellungen/regeln/sentence";
 import { SHARING_NAMES } from "../projekte/[projectId]/einstellungen/sharing-names";
 import * as webhooks from "../projekte/[projectId]/einstellungen/webhooks/labels";
-import { levelsText } from "../../../konto/tokens/words";
+import { CHAT_LEVEL_WORDS, levelsText } from "../../../konto/tokens/words";
 import { momentText, placeName } from "./change";
 
 /** Words for changes of tokens and settings, whose states are told in src/lib/audit/. */
@@ -137,6 +137,7 @@ const WORDS: Record<string, [string, Format]> = {
   assistant: ["Assistent", (value) => assistantOf(value)?.name],
   readOnly: ["Recht", (value) => (value ? "Nur lesen" : "Lesen und schreiben")],
   levels: ["Stufen", (value) => levelsText(value as TokenLevels)],
+  chat: ["Chat", from(CHAT_LEVEL_WORDS)],
   withheld: [
     "Ohne Zusatzrecht",
     listOf((right) => TOKEN_RIGHT_SWITCHES[right as TokenRight]),
@@ -290,8 +291,8 @@ const WORDS: Record<string, [string, Format]> = {
 };
 
 /**
- * The log leaves out levels, withheld and expiresAt where nothing is restricted, and granted where nothing is turned on.
- * Next to a side that has them, the other says so too, else the change would not show.
+ * The log leaves out levels, withheld and expiresAt where nothing is restricted, chat where there is none, and granted
+ * where nothing is turned on. Next to a side that has them, the other says so too, else the change would not show.
  */
 function completed(
   state: Record<string, unknown> | null,
@@ -304,6 +305,7 @@ function completed(
       !("levels" in state) && {
         levels: { projects: "manage", knowledge: "manage", bases: "manage" },
       }),
+    ...("chat" in other && !("chat" in state) && { chat: "none" }),
     ...("withheld" in other && !("withheld" in state) && { withheld: [] }),
     ...("granted" in other && !("granted" in state) && { granted: [] }),
     ...("expiresAt" in other && !("expiresAt" in state) && { expiresAt: null }),

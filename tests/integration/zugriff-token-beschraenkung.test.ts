@@ -361,6 +361,7 @@ describe("the restriction itself", () => {
       name: "free",
       readOnly: false,
       levels,
+      chat: "none",
       rights,
       scope: null,
       excludesPersonal: false,
@@ -371,6 +372,7 @@ describe("the restriction itself", () => {
       name: "mixed",
       readOnly: false,
       levels,
+      chat: "none",
       rights,
       scope: {
         workspaces: [{ id: ws.w2, name: `S2 ${run}` }],
@@ -449,6 +451,7 @@ describe("token page", () => {
       ["level.projects", "read"],
       ["level.knowledge", "read"],
       ["level.bases", "read"],
+      ["level.chat", "none"],
       ["workspace", ws.w1],
       ["workspace", ws.w2],
       ["project", pr.p1],

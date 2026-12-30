@@ -71,6 +71,7 @@ type StreamEvent = {
     type?: string;
     kind?: string;
     id?: string;
+    agentId?: string;
     channelId?: string;
     changesCursor?: string;
     message?: Message | null;
@@ -188,6 +189,8 @@ async function write(n: Name, channel: string, body: string) {
 }
 
 beforeAll(() => {
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   secret = compose([
     "exec",
     "-T",
@@ -220,6 +223,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  vi.unstubAllEnvs();
   const accounts = list(Object.values(ids));
   admin(`DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${accounts}) UNION SELECT unnest(ARRAY[${accounts}]));
@@ -228,6 +232,57 @@ DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 });
 
 describe("messages in the stream of the changes", () => {
+  it("tells that an agent runs to those who see it in the chat, and to nobody else", async () => {
+    const value = createApiTokenValue();
+    const [agent, name] = [randomUUID(), `Bote ${run}`];
+    admin(`INSERT INTO app.agent (id, user_id, name) VALUES ('${agent}', '${ids.anna}', '${name}');
+INSERT INTO app.api_token (user_id, agent_id, name, token_hash, prefix, chat_level)
+  VALUES ('${ids.anna}', '${agent}', '${name}', '${value.hash}', '${value.displayPrefix}', 'read');`);
+    /** Its next call, as if the one before was long ago. */
+    const callsAgain = async () => {
+      admin(`UPDATE app.api_token SET last_used_at = now() - interval '5 minutes' WHERE agent_id = '${agent}';
+UPDATE app.chat_agent_seen SET seen_at = now() - interval '5 minutes' WHERE agent_id = '${agent}';`);
+      const response = await fetch(
+        new URL(`/api/v1/workspaces/${ws.own}/chat-inbox`, baseUrl),
+        { headers: { Authorization: `Bearer ${value.token}` } },
+      );
+      expect(response.status).toBe(200);
+    };
+    const running = ({ events }: Stream) =>
+      events.filter(
+        ({ event, data }) => event === "chat_agent" && data.agentId === agent,
+      );
+    const channel = await filled("private", "ben");
+    const [anna, ben, cara] = [
+      await open("anna"),
+      await open("ben"),
+      await open("cara"),
+    ];
+    await callsAgain();
+    await until(() => running(anna).length > 0);
+    expect(running(anna)).toEqual([
+      {
+        event: "chat_agent",
+        data: { agentId: agent, runningUntil: expect.any(String) },
+      },
+    ]);
+    // A call right after that is not told of. Ben has nothing to do with the agent yet.
+    await fetch(new URL("/api/v1/me", baseUrl), {
+      headers: { Authorization: `Bearer ${value.token}` },
+    });
+    await write("anna", channel, `[@${name}](buketz:agent/${agent})`);
+    await sees(ben, channel, `[@${name}](buketz:agent/${agent})`);
+    expect([running(anna), running(ben)].map((it) => it.length)).toEqual([
+      1, 0,
+    ]);
+    await callsAgain();
+    await until(() => running(ben).length > 0);
+    // Cara cannot read the only channel where it is mentioned.
+    await write("anna", channel, "Danke");
+    await sees(ben, channel, "Danke");
+    expect(running(cara)).toEqual([]);
+  });
+
   it("shows two members what they write, change and delete without asking", async () => {
     const channel = await filled("open", "ben");
     await write("anna", channel, "vorher");

@@ -163,7 +163,8 @@ const HITS_SQL = `
            'kind', CASE WHEN cp.id IS NULL THEN 'teamspace' ELSE 'project' END,
            'name', COALESCE(cp.name, ct.name), 'archived', ${ARCHIVED}) END AS place,
          ${utcDate("m.created_at")} AS "updatedOn", ${instant("m.created_at")} AS "updatedAt",
-         ${personActor("m.created_by")} AS person,
+         CASE WHEN m.agent_id IS NULL THEN ${personActor("m.created_by")}
+              ELSE (app.chat_agent(m.agent_id, m.channel_id)::jsonb - 'agent')::json END AS person,
          json_build_object('channel', ${CHANNEL_JSON}, 'threadId', m.thread_id,
                            'sentAt', ${instant("m.created_at")}) AS message,
          substr(t.body, x.start, ${EXCERPT_LENGTH}) AS part,

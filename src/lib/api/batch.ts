@@ -47,7 +47,7 @@ export function findBatchable(
 
 /** Does the long work of an operation, which must not happen in the transaction, and returns the rest. */
 async function beginOperation(
-  { request, auth, charge }: ApiContext,
+  { request, auth, charge, rest }: ApiContext,
   { method, path, body }: BatchOperation,
 ) {
   const found = findBatchable(method, path);
@@ -78,6 +78,7 @@ async function beginOperation(
       auth,
       params: found.params,
       charge,
+      rest,
     },
     found.endpoint,
   );

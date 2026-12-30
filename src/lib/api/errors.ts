@@ -78,6 +78,7 @@ export type LimitName =
   | "exports"
   | "concurrent"
   | "concurrent_exports"
+  | "concurrent_waits"
   | "link_previews"
   | "calendar_syncs";
 
@@ -231,6 +232,20 @@ export const errors = {
       message: "This API token may only read.",
       next: "Use a token that is not limited to reading.",
     }),
+  tokenWithoutChat: () =>
+    new ApiError({
+      status: 403,
+      code: "token_not_allowed",
+      message: "This API token has no access to the chat.",
+      next: "Give the token the level read or write for the chat under /konto/tokens, or use a token that has it.",
+    }),
+  tokenReadsChat: () =>
+    new ApiError({
+      status: 403,
+      code: "token_read_only",
+      message: "This API token may only read in the chat.",
+      next: "Give the token the level write for the chat under /konto/tokens, or use a token that has it.",
+    }),
   tokenRightMissing: (right: TokenRight) =>
     new ApiError({
       status: 403,
@@ -259,6 +274,21 @@ export const errors = {
       message,
       field,
       next: next ?? "Reload the resource and retry with its current state.",
+    }),
+  threadNeedsPerson: () =>
+    new ApiError({
+      status: 409,
+      code: "thread_needs_person",
+      message:
+        "The last ten messages in this thread are from agents. It takes no more of them until a person writes there.",
+      next: "Stop writing in this thread. Once a person replies there, the chat-inbox of the workspace tells of it. If something is urgent, write to the responsible person in the conversation with it.",
+    }),
+  tokenOnly: () =>
+    new ApiError({
+      status: 403,
+      code: "token_required",
+      message: "This operation is for agents and needs an API token.",
+      next: "Send the token of an agent as 'Authorization: Bearer <token>'.",
     }),
   /** taskId: null when the account does not see it. */
   taskExists: (taskId: string | null) =>

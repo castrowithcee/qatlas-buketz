@@ -1,10 +1,11 @@
 import { query } from "@/lib/db";
 import type { TokenLimits } from "@/lib/rate-limit/values";
-import type { TokenRightsHeld } from "@/lib/tokens/levels";
+import type { ChatLevel, TokenRightsHeld } from "@/lib/tokens/levels";
 
 export type LiveConnection = {
   clientId: string;
   readOnly: boolean;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
   limits: TokenLimits;
 };
@@ -21,7 +22,7 @@ export async function liveConnection(
 ): Promise<LiveConnection | null> {
   if (!UUID.test(connectionId) || !UUID.test(accountId)) return null;
   const { rows } = await query<LiveConnection>(
-    `SELECT client_id AS "clientId", read_only AS "readOnly",
+    `SELECT client_id AS "clientId", read_only AS "readOnly", app.chat_level_of_token($1) AS chat,
             json_build_object('delete', can_delete, 'export', can_export, 'import', can_import,
                               'automate', false) AS rights,
             json_build_object('requests', request_limit, 'changes', change_limit,

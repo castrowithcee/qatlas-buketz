@@ -29,6 +29,7 @@ import type {
   NotifiedInspection,
   Notification,
 } from "./index";
+import { isConversationKind } from "@/lib/chat/rules";
 import type { InspectionRule } from "@/lib/inspection/rules";
 import {
   MAX_UNREAD_COUNT,
@@ -239,7 +240,7 @@ function chatText(
         : ` (mehr als ${MAX_UNREAD_COUNT - 1} ${what})`;
   const where = `${threadId ? "in einem Thread " : ""}in „${channelName}“`;
   if (event === "chat_mention") {
-    return `hat dich ${kind === "direct" ? "in einer Direktnachricht" : where} erwähnt${often("Erwähnungen")}`;
+    return `hat dich ${isConversationKind(kind) ? "in einer Direktnachricht" : where} erwähnt${often("Erwähnungen")}`;
   }
   if (event === "chat_direct")
     return `hat dir geschrieben${often("Nachrichten")}`;

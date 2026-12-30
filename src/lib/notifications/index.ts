@@ -134,7 +134,7 @@ export type NotifiedAlert = AuditAlert & { open: number };
 export type NotifiedChat = {
   channelId: string;
   kind: ChatChannel["kind"];
-  /** A direct conversation is called like the other person. */
+  /** A conversation is called like the other person or agent. */
   channelName: string;
   /** Null for a message of the channel itself. */
   threadId: string | null;
@@ -235,7 +235,7 @@ export function listNotifications(
               al.alert,
               CASE WHEN cc.id IS NOT NULL THEN json_build_object('channelId', cc.id, 'kind', cc.kind,
                 'channelName', COALESCE(cc.name, (SELECT u.name FROM chat_direct_member cd JOIN auth_user u ON u.id = cd.other_id
-                                                   WHERE cd.channel_id = cc.id AND cd.user_id = n.account_id)),
+                                                   WHERE cd.channel_id = cc.id AND cd.user_id = n.account_id), app.agent_chat_name(cc.id)),
                 'threadId', n.chat_thread_id, 'messageId', n.chat_message_id) END AS chat,
               CASE WHEN tk.id IS NOT NULL THEN json_build_object('id', tk.id, 'name', tk.label,
                 'expiresAt', ${instant("n.token_expires_at")},

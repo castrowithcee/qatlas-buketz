@@ -5,20 +5,23 @@ import {
   mayNameTaskSql,
   type ExportScope,
 } from "@/lib/places/private";
-import { instant, personSql, type ActorAccount } from "@/lib/tasks/sql";
+import { instant, personSql } from "@/lib/tasks/sql";
 import {
   ARCHIVED,
   CHANNEL_NAME,
   mayExist,
+  participantSql,
   PLACE_TABLES,
   type ChatChannel,
+  type ChatParticipant,
   type ChatPerson,
 } from "./shared";
 
 /**
  * What an export has of the chat, as far as the actor reads it at that moment: of the team its channels, and with the own
- * personal area the own direct conversations. The export of a workspace never has one of these and does not tell whether
- * there are any. Nothing tells how far somebody has read. For a token there is no chat.
+ * personal area the own conversations with people and agents. The export of a workspace never has one of these and does
+ * not tell whether there are any. Nothing tells how far somebody has read. A token gets nothing of the chat, whatever its
+ * level.
  */
 
 export type ExportedChat = Pick<
@@ -30,12 +33,14 @@ export type ExportedChat = Pick<
   place: { id: string; kind: "project" | "teamspace" } | null;
   /** With whom the direct conversation is, null for every other kind. */
   person: ChatPerson | null;
+  /** The same of a conversation with an agent. */
+  agent: ChatPerson | null;
 };
 
 // A new kind is left out until somebody decides about it. An empty conversation is only there for whoever has opened it.
 const IN_EXPORT = {
   team: `c.kind IN ('open', 'private', 'place') AND (c.place_id IS NULL OR ${inScopeSql("team", "c.place_id")})`,
-  own: `c.kind = 'direct' AND EXISTS (SELECT 1 FROM chat_message m WHERE m.channel_id = c.id AND m.position IS NOT NULL)`,
+  own: `c.kind IN ('direct', 'agent') AND EXISTS (SELECT 1 FROM chat_message m WHERE m.channel_id = c.id AND m.position IS NOT NULL)`,
 };
 
 /** The channel of a place is called like it. */
@@ -54,7 +59,9 @@ export async function listChatsForExport(
               CASE WHEN c.place_id IS NOT NULL THEN json_build_object('id', c.place_id,
                 'kind', CASE WHEN cp.id IS NULL THEN 'teamspace' ELSE 'project' END) END AS place,
               (SELECT ${personSql("d.other_id")} FROM chat_direct_member d
-                WHERE d.channel_id = c.id AND d.user_id = app.acting_account()) AS person
+                WHERE d.channel_id = c.id AND d.user_id = app.acting_account()) AS person,
+              (SELECT json_build_object('id', a.shown->'id', 'name', a.shown->'name')
+                 FROM (SELECT app.agent_of_chat(c.id) AS shown WHERE c.kind = 'agent' OFFSET 0) a) AS agent
          FROM chat_channel c ${PLACE_TABLES}
         WHERE c.workspace_id = $1 AND c.id IN (SELECT app.readable_chat_channels()) AND ${IN_EXPORT[scope]}
         ORDER BY c.is_general DESC, lower(${NAME}), c.id`,
@@ -68,14 +75,14 @@ export async function listChatsForExport(
 export type ExportedChatMessage = {
   id: string;
   /** Null once the account is gone. */
-  author: ActorAccount | null;
+  author: ChatParticipant | null;
   /** Markdown, untrusted. Null once the message is deleted, and may be empty when it has files. */
   body: string | null;
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
   /** The emoji that came first at first, and with each everybody who has it. */
-  reactions: { emoji: string; people: ActorAccount[] }[];
+  reactions: { emoji: string; people: ChatParticipant[] }[];
   mentions: ChatPerson[];
   /** The task that was made from it, null also when the export must not name it. */
   taskId: string | null;
@@ -94,11 +101,11 @@ export type ExportedChatFile = {
 // The files of the chat are hidden from this query, those of a place are not. What else a message names stands in its text.
 const MESSAGE = (
   scope: ExportScope,
-) => `(SELECT row_to_json(j) FROM (SELECT m.id, ${personSql("m.created_by")} AS author, m.body,
+) => `(SELECT row_to_json(j) FROM (SELECT m.id, ${participantSql("m.created_by", "m.agent_id", "m.channel_id")} AS author, m.body,
   ${instant("m.created_at")} AS "createdAt", ${instant("m.edited_at")} AS "editedAt", ${instant("m.deleted_at")} AS "deletedAt",
   (SELECT COALESCE(json_agg(json_build_object('emoji', e.emoji, 'people', e.people) ORDER BY e.first, e.emoji), '[]')
      FROM (SELECT r.emoji, min(r.created_at) AS first,
-                  json_agg(${personSql("r.user_id")} ORDER BY r.created_at, r.user_id) AS people
+                  json_agg(${participantSql("r.user_id", "r.agent_id", "m.channel_id")} ORDER BY r.created_at, r.user_id, r.agent_id) AS people
              FROM chat_reaction r WHERE r.message_id = m.id GROUP BY r.emoji) e) AS reactions,
   (SELECT COALESCE(json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY lower(u.name), u.id), '[]')
      FROM chat_message_mention x JOIN auth_user u ON u.id = x.user_id WHERE x.message_id = m.id) AS mentions,
