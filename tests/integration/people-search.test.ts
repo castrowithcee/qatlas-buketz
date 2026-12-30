@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -814,6 +815,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
   }, 120_000);
 
   it("measures", async () => {
+    const note = (text: string) => appendFileSync("measured.txt", `${text}\n`);
     const readsOf = (n: "owner" | "guest") => {
       const who = actor(n);
       return {
@@ -844,7 +846,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
               }
             }
             const median = [...times].sort((a, b) => a - b)[times.length >> 1]!;
-            console.log(
+            note(
               `MEASURE ${label} ${n} ${name}: median ${Math.round(median)}; ${times.map(Math.round).join(" ")}`,
             );
           }
@@ -852,7 +854,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
       }
     };
     const tables = () =>
-      console.log(
+      note(
         `TABLES ${admin(`SELECT string_agg(format('%s live=%s real=%s mod=%s analyzed=%s', s.relname, s.n_live_tup, c.reltuples, s.n_mod_since_analyze, GREATEST(s.last_analyze, s.last_autoanalyze)), E'\n')
       FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid WHERE s.schemaname = 'app' AND s.relname IN
       ('place','place_member','workspace_member','trashed_place','account_group_member','account_group','place_group','personal','role','role_permission','auth_user','project','api_token')`)}
@@ -861,6 +863,7 @@ now ${admin("SELECT now() || ' ' || (SELECT count(*) FROM app.place) || ' places
     const plans = async (label: string) => {
       admin(`LOAD 'auto_explain';
 ALTER ROLE buketz_app SET session_preload_libraries = 'auto_explain';
+ALTER ROLE buketz_app SET track_functions = 'all';
 ALTER ROLE buketz_app SET auto_explain.log_min_duration = 1;
 ALTER ROLE buketz_app SET auto_explain.log_analyze = on;
 ALTER ROLE buketz_app SET auto_explain.log_buffers = on;
@@ -869,7 +872,15 @@ ALTER ROLE buketz_app SET auto_explain.log_nested_statements = on;`);
       await withSharedTransaction(actor("guest"), () =>
         readsOf("guest").everywhere!(undefined),
       );
-      admin(`ALTER ROLE buketz_app RESET ALL;`);
+      // The statistics of a session arrive a moment after it ended.
+      await new Promise((done) => setTimeout(done, 1000));
+      const calls =
+        admin(`SELECT string_agg(format('%s calls=%s total=%s self=%s', f.funcname, f.calls, round(f.total_time::numeric), round(f.self_time::numeric)), E'\\n')
+  FROM (SELECT * FROM pg_stat_user_functions ORDER BY total_time DESC LIMIT 14) f`);
+      note(`CALLS ${label}\n${calls}`);
+      admin(`ALTER ROLE buketz_app RESET session_preload_libraries; ALTER ROLE buketz_app RESET track_functions;
+ALTER ROLE buketz_app RESET auto_explain.log_min_duration; ALTER ROLE buketz_app RESET auto_explain.log_analyze;
+ALTER ROLE buketz_app RESET auto_explain.log_buffers; ALTER ROLE buketz_app RESET auto_explain.log_nested_statements;`);
       const logged = compose([
         "logs",
         "--no-log-prefix",
@@ -881,9 +892,7 @@ ALTER ROLE buketz_app SET auto_explain.log_nested_statements = on;`);
         .split(/\n(?=\S*.*LOG: {2}duration: )/)
         .filter((it) => it.includes("duration: "))
         .map((it) => ({ ms: Number(/duration: ([\d.]+)/.exec(it)![1]), it }));
-      console.log(
-        `PLANS ${label}: ${found.length} statements of 1 ms and more`,
-      );
+      note(`PLANS ${label}: ${found.length} statements of 1 ms and more`);
       const kinds = new Map<
         string,
         { count: number; ms: number; it: string }
@@ -904,9 +913,9 @@ ALTER ROLE buketz_app SET auto_explain.log_nested_statements = on;`);
       }
       for (const { count, ms, it } of [...kinds.values()]
         .sort((a, b) => b.ms - a.ms)
-        .slice(0, 4)) {
-        console.log(
-          `PLAN ${label} ${count} times, ${Math.round(ms)} ms in all\n${it.slice(0, 9000)}`,
+        .slice(0, 3)) {
+        note(
+          `PLAN ${label} ${count} times, ${Math.round(ms)} ms in all\n${it.replace(/^\s*Buffers: .*\n/gm, "").slice(0, 7000)}`,
         );
       }
     };
@@ -919,7 +928,18 @@ ALTER ROLE buketz_app SET auto_explain.log_nested_statements = on;`);
     await measure("analyzed");
     await plans("analyzed");
     tables();
-    admin("VACUUM ANALYZE;");
-    await measure("vacuumed");
+    const before = admin(
+      "SELECT pg_get_functiondef('app.account_holds_where_seen(uuid, uuid[], text)'::regprocedure)",
+    );
+    admin(`CREATE OR REPLACE FUNCTION app.account_holds_where_seen(account uuid, places uuid[], perm text) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM app.account_places(account, perm) a
+     WHERE a.place_id = ANY (places) AND app.has_place_permission(a.place_id, 'project.view'))
+$$;`);
+    await measure("one place at a time");
+    admin(`${before};`);
   }, 600_000);
 });

@@ -73,3 +73,6 @@ jobs:
         if: failure()
         run: .github/scripts/report-stack-failure.sh
 
+      - name: Show what was measured
+        if: always()
+        run: head -c 58000 measured.txt
