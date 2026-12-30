@@ -352,6 +352,8 @@ export function MenuPopover({
     onSelect(item);
   }
   const list = <MenuItems items={visible} onSelect={pick} />;
+  // A sheet that grew with the answer would move what is just being pressed.
+  const steady = "md:w-[18.125rem] max-md:h-[min(80dvh,28.75rem)]";
   return (
     <div
       ref={ref}
@@ -409,7 +411,7 @@ export function MenuPopover({
         }
         onToggle?.(isOpen);
       }}
-      className={`${menuBox} ${lookup ? "md:w-[18.125rem]" : ""} max-md:before:text-faint overflow-y-auto max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]`}
+      className={`${menuBox} ${lookup ? steady : ""} max-md:before:text-faint overflow-y-auto max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]`}
     >
       <PullHandle className="absolute top-1.5 left-1/2 -translate-x-1/2 md:hidden" />
       {description && (
