@@ -3,7 +3,7 @@ import { toSearchParams } from "@/app/_ui/display-options";
 import { FilesPage } from "@/app/_ui/files/views";
 import { requireBase } from "../base";
 
-export const metadata: Metadata = { title: "Dateien – Buketz" };
+export const metadata: Metadata = { title: "Dateien – Qatlas One" };
 
 export default async function FilesInBasePage({
   params,

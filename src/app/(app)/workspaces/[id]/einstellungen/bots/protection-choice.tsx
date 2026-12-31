@@ -49,7 +49,7 @@ export function ProtectionChoice({
       >
         <RadioRow
           {...row("altcha")}
-          label="Buketz"
+          label="Qatlas One"
           detail="Läuft unsichtbar auf dem eigenen Server, ohne fremden Dienst."
         />
         <RadioRow
@@ -65,8 +65,8 @@ export function ProtectionChoice({
       </div>
       {message && <Notice tone={message.tone}>{message.message}</Notice>}
       <p className="text-muted text-sm">
-        Antwortet Cloudflare nicht, übernimmt der Schutz von Buketz. Niemand ist
-        ausgesperrt.
+        Antwortet Cloudflare nicht, übernimmt der Schutz von Qatlas One. Niemand
+        ist ausgesperrt.
       </p>
     </div>
   );

@@ -31,7 +31,7 @@ import {
 } from "./plan";
 import { lateSettings } from "./structure";
 
-const instance = new URL("https://buketz.test");
+const instance = new URL("https://qatlas-one.test");
 
 const target = (
   id: string,

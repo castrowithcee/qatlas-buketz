@@ -1,6 +1,6 @@
 # When something does not work
 
-Where to look when Buketz does not behave as expected, and what helps with common problems. This page belongs to [Running Buketz on your own server](self-hosting.md).
+Where to look when Qatlas One does not behave as expected, and what helps with common problems. This page belongs to [Running Qatlas One on your own server](self-hosting.md).
 Before you use a command here, set up your shell as in [First start](self-hosting.md#first-start-and-first-admin).
 
 The overview (“Übersicht”) under `/admin` shows an admin of the instance the state of the database, the file storage,
@@ -17,7 +17,7 @@ docker compose logs --tail 50 app
 - **`POSTGRES_PASSWORD missing in secrets.env`, although it is there.** Compose does not read the file. Run
   `export COMPOSE_ENV_FILES=.env,secrets.env` in this shell.
 - **`lstat …/db: no such file or directory` on start.** The image of this version could not be downloaded, so Compose
-  tries to build it. Check `BUKETZ_VERSION` in `.env` and the connection of the server.
+  tries to build it. Check `QONE_VERSION` in `.env` and the connection of the server.
 - **`failed to bind host port` on start.** Another program uses the port 80 or 443, mostly a web server of the system.
   Stop it (`sudo ss -ltnp` shows it), or let it pass the requests on as the [reverse proxy](reverse-proxy.md).
 - **The browser warns about the certificate.** The proxy got none. The domain has to point to this server, and the
@@ -39,5 +39,5 @@ docker compose logs --tail 50 app
 - **`/api/health` answers with 503.** The database or the worker does not run. See `docker compose logs db` and
   `docker compose logs worker`.
 - **The service `migrate` ends with an error, and nothing else starts.** See `docker compose logs migrate` for the
-  reason and [report it](https://github.com/castrowithcee/qatlas-buketz/issues). To go on working, [restore](backup-and-restore.md#restore)
+  reason and [report it](https://github.com/castrowithcee/qatlas-one/issues). To go on working, [restore](backup-and-restore.md#restore)
   your last backup with the version you had.

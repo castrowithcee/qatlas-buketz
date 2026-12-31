@@ -9,7 +9,7 @@ import { AddGroupPeople } from "../group-forms";
 import { GroupMemberList, GroupMenu, GroupPlaceList } from "../group-tables";
 import { requireGroups } from "../load";
 
-export const metadata: Metadata = { title: "Gruppe – Buketz" };
+export const metadata: Metadata = { title: "Gruppe – Qatlas One" };
 
 const KINDS = { project: "Projekt", teamspace: "Teamspace", base: "Base" };
 

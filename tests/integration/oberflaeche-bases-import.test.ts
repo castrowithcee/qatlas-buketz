@@ -58,7 +58,7 @@ beforeAll(async () => {
       .update(value)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[n]}')`;
   });
   const role = (key: string) =>

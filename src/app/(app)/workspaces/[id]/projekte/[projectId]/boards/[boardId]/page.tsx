@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BoardPage } from "@/app/_ui/boards/board-page";
 import { requireProject } from "../../project";
 
-export const metadata: Metadata = { title: "Board – Buketz" };
+export const metadata: Metadata = { title: "Board – Qatlas One" };
 
 export default async function BoardInProjectPage({
   params,

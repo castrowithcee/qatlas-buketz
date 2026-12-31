@@ -5,7 +5,7 @@ import { listGroupOverview } from "@/lib/groups";
 import { GroupList, NewGroupButton } from "./group-tables";
 import { requireGroups } from "./load";
 
-export const metadata: Metadata = { title: "Gruppen – Buketz" };
+export const metadata: Metadata = { title: "Gruppen – Qatlas One" };
 
 export default async function GroupsPage({
   params,

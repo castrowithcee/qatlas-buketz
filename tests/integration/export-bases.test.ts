@@ -146,7 +146,7 @@ beforeAll(async () => {
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
   admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.manager}');`);
 });
@@ -174,10 +174,10 @@ describe("for whoever manages the base", () => {
   it("has as many of every kind as there are in the base", () => {
     const { document } = own;
     expect(document).toMatchObject({
-      format: "buketz-base",
+      format: "qatlas-one-base",
       formatVersion: 1,
       exportedBy: { id: ids.manager, name: "Konto manager" },
-      source: `buketz:${place.base}`,
+      source: `qatlas-one:${place.base}`,
       base: { id: place.base, name: "Geräte/Halle 1", archived: false },
       notIncluded: { trash: { tables: 1, fields: 1, entries: 1, apps: 0 } },
     });
@@ -343,7 +343,7 @@ describe("for whoever manages the base", () => {
   it("has nothing from the trash", () => {
     for (const gone of [
       ...[id.goneEntry, id.goneField, id.goneTable, id.colleagueView],
-      ...["Gelöscht", "Zurückgenommen", "@buketz.test"],
+      ...["Gelöscht", "Zurückgenommen", "@qatlas-one.test"],
     ]) {
       expect(own.text, gone).not.toContain(gone);
     }
@@ -399,9 +399,9 @@ describe("for whoever manages the base", () => {
       DEVICES,
     ]);
     const rooms = entries.get("tables/Räume.csv")!.toString();
-    expect(rooms.startsWith(`${BOM}"ID (Buketz CSV 1)";"Name";"Fläche"`)).toBe(
-      true,
-    );
+    expect(
+      rooms.startsWith(`${BOM}"ID (Qatlas One CSV 1)";"Name";"Fläche"`),
+    ).toBe(true);
     expect(rooms.trimEnd().split("\r\n")).toHaveLength(MANY + 2);
     const devices = entries.get(DEVICES)!.toString();
     for (const cell of [
@@ -418,7 +418,7 @@ describe("for whoever manages the base", () => {
     type Import = { id: string; version: number };
     const made = await call<Import>(
       ...(["manager", "POST", `bases/${place.store}/imports`, 201] as const),
-      JSON.stringify({ format: "buketz-base" }),
+      JSON.stringify({ format: "qatlas-one-base" }),
       { "Content-Type": "application/json" },
     );
     const at = `base-imports/${made.id}`;
@@ -453,7 +453,7 @@ describe("for others", () => {
       ...[id.secretTask, id.shelf, place.store, place.hidden, file.secret],
       ...[file.blocked, id.ownView, id.colleagueView, id.rule, id.webhook],
       ...[id.draftApp, "Nur ein Entwurf", "Noch nichts", "geheim"],
-      ...[`${SECRET}e`, `[${SECRET}`, `${SECRET}.txt`, "@buketz.test"],
+      ...[`${SECRET}e`, `[${SECRET}`, `${SECRET}.txt`, "@qatlas-one.test"],
     ]) {
       expect(text, hidden).not.toContain(hidden);
     }

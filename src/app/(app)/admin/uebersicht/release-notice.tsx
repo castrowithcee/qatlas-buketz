@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Sheet } from "@/app/_ui/sheet";
 import type { NewRelease } from "@/lib/releases";
 
-/** Says that there is a newer Buketz and opens what it brings. The text of a release stays plain text. */
+/** Says that there is a newer Qatlas One and opens what it brings. The text of a release stays plain text. */
 export function ReleaseNotice({ release }: { release: NewRelease }) {
   const [open, setOpen] = useState(false);
   return (

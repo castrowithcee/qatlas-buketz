@@ -42,12 +42,12 @@ const PAGE_ARCHIVE = `A ZIP in the format ${PAGE_ARCHIVE_FORMAT} in version ${PA
 
 const counted = (
   source: string,
-  buketz: string,
+  here: string,
   more: Record<string, z.ZodType> = {},
 ) =>
   z.object({
     source: z.int().meta({ description: source }),
-    buketz: z.int().meta({ description: buketz }),
+    here: z.int().meta({ description: here }),
     ...more,
   });
 
@@ -125,9 +125,9 @@ export const importSchema = z.object({
         {
           different: z.int().meta({
             description:
-              "Of those in Buketz, the ones that lack or differ in something.",
+              "Of those in Qatlas One, the ones that lack or differ in something.",
           }),
-          missing: z.int().meta({ description: "Not in Buketz at all." }),
+          missing: z.int().meta({ description: "Not in Qatlas One at all." }),
           trashed: z.int().meta({ description: "In the trash." }),
         },
       ),
@@ -148,12 +148,13 @@ export const importSchema = z.object({
         "Those of them that are at a task now.",
         {
           deleted: z.int().meta({
-            description: "Imported and deleted in Buketz since then.",
+            description: "Imported and deleted in Qatlas One since then.",
           }),
         },
       ),
       unmapped: z.int().meta({
-        description: "Values of the source that have no counterpart in Buketz.",
+        description:
+          "Values of the source that have no counterpart in Qatlas One.",
       }),
       absentTasks: z.object({ tasks: z.int(), trashed: z.int() }).meta({
         description:
@@ -163,7 +164,7 @@ export const importSchema = z.object({
     .nullable()
     .meta({
       description:
-        "What the upload holds and what is in Buketz, read from the tasks themselves when the execution was over. Once a complete import left nothing out, source and buketz are the same everywhere. What the account does not see and what is in the trash or connects to it does not count in Buketz. null while the import is not executed. Rows of a CSV file that were left out are not part of the upload, see csv.skippedRows.",
+        "What the upload holds and what is in Qatlas One, read from the tasks themselves when the execution was over. Once a complete import left nothing out, source and here are the same everywhere. What the account does not see and what is in the trash or connects to it does not count in Qatlas One. null while the import is not executed. Rows of a CSV file that were left out are not part of the upload, see csv.skippedRows.",
     }),
   csv: z
     .object({
@@ -280,11 +281,11 @@ const changeSchema = z.object({
     description: "A field of the task or customFields.<fieldId>.",
   }),
   oldValue: z.unknown().meta({
-    description: "In Buketz, in the form the task carries it.",
+    description: "In Qatlas One, in the form the task carries it.",
   }),
   newValue: z.unknown().meta({
     description:
-      "From the source, mapped. parent and blockedBy name tasks as { originId, taskId, hidden }: taskId is null for a task that is not in Buketz yet, originId for one that is not from this source, and both are for the present parent when the account does not see it.",
+      "From the source, mapped. parent and blockedBy name tasks as { originId, taskId, hidden }: taskId is null for a task that is not in Qatlas One yet, originId for one that is not from this source, and both are for the present parent when the account does not see it.",
   }),
 });
 const unmappedSchema = z.object({
@@ -325,7 +326,7 @@ const previewItemShape = {
       z.object({
         code: z.enum(["missing_reference", "cycle", "forbidden"]).meta({
           description:
-            "missing_reference: neither in the upload nor imported before. cycle: the tasks would wait for or lie below each other, together with what is in Buketz. forbidden: the task was imported before and the account no longer sees it.",
+            "missing_reference: neither in the upload nor imported before. cycle: the tasks would wait for or lie below each other, together with what is in Qatlas One. forbidden: the task was imported before and the account no longer sees it.",
         }),
         field: linkField.nullable().meta({
           description: "null for the task itself, only with code forbidden.",
@@ -410,7 +411,7 @@ const reconciledItemShape = {
   title: previewItemShape.title,
   outcome: z.enum(RECONCILED_OUTCOMES).meta({
     description:
-      "complete: everything that the source says is in Buketz. different: something is not, see the other fields. missing: the task is not in Buketz, the execution tells why. trashed: it is in the trash.",
+      "complete: everything that the source says is in Qatlas One. different: something is not, see the other fields. missing: the task is not in Qatlas One, the execution tells why. trashed: it is in the trash.",
   }),
   taskId: z.uuid().nullable().meta({ description: "null for a missing one." }),
   changes: z.array(changeSchema).meta({
@@ -425,11 +426,11 @@ const reconciledItemShape = {
     .array(z.object({ field: linkField, references: z.array(z.string()) }))
     .meta({
       description:
-        "Ids in the source of tasks that are neither in the upload nor in Buketz.",
+        "Ids in the source of tasks that are neither in the upload nor in Qatlas One.",
     }),
   missingComments: z.array(z.string()).meta({
     description:
-      "Ids in the source of comments that are not in Buketz. One that was deleted there does not count.",
+      "Ids in the source of comments that are not in Qatlas One. One that was deleted there does not count.",
   }),
 };
 export const RECONCILED_CORE_FIELDS = [
@@ -756,7 +757,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     method: "GET",
     path: `${IMPORT}/mapping`,
     summary: "The mapping of an import",
-    description: `Every value that the source names, once, with what it is in Buketz. A value goes to the only one of the same name until somebody decides otherwise. Options and persons of a custom field appear once the field is mapped to one that has them. ${ownOnly}`,
+    description: `Every value that the source names, once, with what it is in Qatlas One. A value goes to the only one of the same name until somebody decides otherwise. Options and persons of a custom field appear once the field is mapped to one that has them. ${ownOnly}`,
     params: importParamsSchema,
     query: mappingListQuerySchema,
     responses: {
@@ -837,8 +838,8 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: `${IMPORT}/reconciliation`,
-    summary: "What of an import is in Buketz, task by task",
-    description: `Every task of the upload compared with the one in Buketz at the end of the execution, in the order of the upload. The totals are in the reconciliation of the import. Answers 409 while the import is not executed. ${ownOnly}`,
+    summary: "What of an import is in Qatlas One, task by task",
+    description: `Every task of the upload compared with the one in Qatlas One at the end of the execution, in the order of the upload. The totals are in the reconciliation of the import. Answers 409 while the import is not executed. ${ownOnly}`,
     params: importParamsSchema,
     query: reconciledListQuerySchema,
     responses: {

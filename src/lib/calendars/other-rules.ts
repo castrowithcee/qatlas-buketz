@@ -23,7 +23,7 @@ export const OTHER_CALENDAR_ERRORS = [
   "not-calendar",
   /** Its dates could not be worked out in time. */
   "too-complex",
-  /** A service of Buketz itself does not answer. */
+  /** A service of Qatlas One itself does not answer. */
   "service-unavailable",
   /** The secret of the server has changed since: only entering it again helps. */
   "address-unreadable",

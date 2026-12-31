@@ -16,7 +16,7 @@ import { Icon } from "@/app/_ui/icons";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { signatureAge } from "./signature-age";
 
-export const metadata: Metadata = { title: "Virenscan – Buketz" };
+export const metadata: Metadata = { title: "Virenscan – Qatlas One" };
 
 const FINDINGS_PER_PAGE = 50;
 // At most 18 digits, so that the value always fits the bigint of the database.

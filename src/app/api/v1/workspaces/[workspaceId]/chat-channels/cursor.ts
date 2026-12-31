@@ -9,8 +9,8 @@ import type { ChatMessagePart } from "@/lib/chat";
  * the id is that of the thread.
  */
 const SEALERS = {
-  older: sealer("buketz older chat messages cursor"),
-  changes: sealer("buketz chat message changes cursor"),
+  older: sealer("qatlas-one older chat messages cursor"),
+  changes: sealer("qatlas-one chat message changes cursor"),
 };
 /** Of every number alike, as the length of a cursor can be seen. */
 const DIGITS = String(Number.MAX_SAFE_INTEGER).length;

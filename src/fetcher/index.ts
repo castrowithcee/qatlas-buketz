@@ -1,5 +1,5 @@
 /**
- * The fetcher service: the only part of Buketz that talks to foreign web servers. It holds no
+ * The fetcher service: the only part of Qatlas One that talks to foreign web servers. It holds no
  * secrets and reaches neither database nor storage.
  */
 import { errorFields, log } from "@/lib/log";

@@ -77,7 +77,7 @@ it("gives the address of a new link once, for seven days unless told otherwise",
     Math.round((Date.parse(value) - Date.now()) / 86_400_000);
   expect(Math.abs(days(until.value) - GUEST_LIMITS.linkDays)).toBeLessThan(2);
   expect(Math.abs(days(until.max) - GUEST_LIMITS.linkMaxDays)).toBeLessThan(2);
-  const url = "https://buketz.test/g/x#geheim";
+  const url = "https://qatlas-one.test/g/x#geheim";
   vi.mocked(createGuestLinkAction).mockResolvedValue({
     ...answer({ links: [link("x")] }, "Link angelegt."),
     url,

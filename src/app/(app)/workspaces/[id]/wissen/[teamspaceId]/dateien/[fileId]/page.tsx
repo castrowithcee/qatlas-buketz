@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FilePage } from "@/app/_ui/files/file-page";
 import { requireTeamspace } from "../../teamspace";
 
-export const metadata: Metadata = { title: "Datei – Buketz" };
+export const metadata: Metadata = { title: "Datei – Qatlas One" };
 
 export default async function FileInTeamspacePage({
   params,

@@ -19,7 +19,7 @@ import { currentActor } from "../../../own-workspaces";
 import { accessCount } from "../zugriffe/view";
 import { InviteButton, MemberTable } from "./member-forms";
 
-export const metadata: Metadata = { title: "Mitglieder – Buketz" };
+export const metadata: Metadata = { title: "Mitglieder – Qatlas One" };
 
 const date = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",

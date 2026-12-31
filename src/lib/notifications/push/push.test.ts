@@ -110,7 +110,7 @@ describe("the key", () => {
     expect(pushContact({ PUBLIC_URL: "https://b.example" })).toBe(
       "https://b.example",
     );
-    expect(pushContact({ PUBLIC_URL, MAIL_FROM: `Buketz <${mail}>` })).toBe(
+    expect(pushContact({ PUBLIC_URL, MAIL_FROM: `Qatlas One <${mail}>` })).toBe(
       `mailto:${mail}`,
     );
     expect(pushContact({ PUBLIC_URL, MAIL_FROM: mail })).toBe(`mailto:${mail}`);
@@ -178,7 +178,7 @@ describe("the message", () => {
         event: "status",
         events: ["status"],
       }),
-    ).toMatchObject({ title: "Buketz", body: "Status geändert: „Dach“" });
+    ).toMatchObject({ title: "Qatlas One", body: "Status geändert: „Dach“" });
     expect(pushMessage({ ...item, event: "mention" }).body).toBe(
       "hat dich in „Dach“ erwähnt",
     );
@@ -275,7 +275,7 @@ describe("the worker", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("VAPID_PRIVATE_KEY", newKey());
-    vi.stubEnv("PUBLIC_URL", "https://buketz.example");
+    vi.stubEnv("PUBLIC_URL", "https://qatlas-one.example");
     query.mockImplementation(async (text: string) => ({
       rows: text.includes("push_target") ? [target] : [],
     }));
@@ -337,7 +337,7 @@ describe("the worker", () => {
     expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toEqual({
       aud: "https://push.example",
       exp: expect.any(Number),
-      sub: "https://buketz.example",
+      sub: "https://qatlas-one.example",
     });
     expect(calls("give_up_push")).toEqual([]);
   });

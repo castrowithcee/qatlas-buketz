@@ -6,7 +6,7 @@ import { workspaceBasesPath } from "@/lib/auth/routes";
 import { workspaceBases } from "../../../../own-workspaces";
 import { UploadForm } from "../[baseId]/einstellungen/import/upload-form";
 
-export const metadata: Metadata = { title: "Base importieren – Buketz" };
+export const metadata: Metadata = { title: "Base importieren – Qatlas One" };
 
 export default async function ImportBasePage({
   params,

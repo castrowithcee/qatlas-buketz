@@ -10,7 +10,7 @@ import { toSearchParams } from "@/app/_ui/display-options";
 import { moreTrashAction } from "./actions";
 import { trashActions } from "./trash-actions";
 
-export const metadata: Metadata = { title: "Papierkorb – Buketz" };
+export const metadata: Metadata = { title: "Papierkorb – Qatlas One" };
 
 export default async function TrashPage({
   searchParams,

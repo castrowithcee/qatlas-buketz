@@ -127,7 +127,10 @@ export function actorOf({
 }: Pick<AuditLine, "actor">): Pick<LogRow, "who" | "avatar"> {
   const { type, account, token } = actor;
   if (type === "system") {
-    return { who: "Buketz", avatar: { kind: "system", name: "Buketz" } };
+    return {
+      who: "Qatlas One",
+      avatar: { kind: "system", name: "Qatlas One" },
+    };
   }
   const who = actorLabel({
     type: type === "token" ? "agent" : "account",

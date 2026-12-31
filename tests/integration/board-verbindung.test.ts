@@ -128,7 +128,7 @@ beforeAll(() => {
       .update(value)
       .digest("base64");
     cookies[key] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '${ends}', '${value}', now(), '${ids[who]}')`;
   };
   admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
@@ -232,10 +232,10 @@ describe("a board that several have open", () => {
     const board = await newBoard();
     const member = await editing(board, "member");
     member.edit(shape("a", { link: "javascript:alert(1)" }));
-    member.edit(shape("b", { link: "https://buketz.test/" }));
+    member.edit(shape("b", { link: "https://qatlas-one.test/" }));
     await saved(member);
     await until("the link is gone", () => !member.get("a")!.link, 2);
-    expect(member.get("b")!.link).toBe("https://buketz.test/");
+    expect(member.get("b")!.link).toBe("https://qatlas-one.test/");
     expect((await stored(board, "a"))!.link ?? null).toBeNull();
   });
 

@@ -12,7 +12,7 @@ export const ERROR_TEXTS: Record<OtherCalendarError, string> = {
   "not-calendar": "Hinter der Adresse steht kein vollständiger Kalender.",
   "too-complex": "Die Termine ließen sich nicht rechtzeitig berechnen.",
   "service-unavailable":
-    "Buketz kann gerade nicht abgleichen. Versuche es später erneut.",
+    "Qatlas One kann gerade nicht abgleichen. Versuche es später erneut.",
   "address-unreadable":
     "Die Adresse lässt sich nicht mehr öffnen. Entferne den Kalender und trage ihn neu ein.",
 };

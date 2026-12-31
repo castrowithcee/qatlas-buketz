@@ -65,7 +65,7 @@ const hash = (token: string) =>
 
 beforeAll(() => {
   const userRows = users
-    .map((u) => `('${ids[u]}', '${u}', '${u}-${run}@buketz.test', true)`)
+    .map((u) => `('${ids[u]}', '${u}', '${u}-${run}@qatlas-one.test', true)`)
     .join(",");
   const out = psqlSession(
     "postgres",
@@ -90,7 +90,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 
 afterAll(() => {
   const addresses = [
-    ...users.map((u) => `${u}-${run}@buketz.test`),
+    ...users.map((u) => `${u}-${run}@qatlas-one.test`),
     ...invitedAddresses,
   ];
   psqlSession(
@@ -255,7 +255,7 @@ DELETE FROM app.workspace_member WHERE user_id = '${ids.guest}';`,
         expect(
           outcome(
             account,
-            `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id) VALUES ('right-${run}@buketz.test', 'right-${key}-${run}', now() + interval '1 day', '${ids.w1}', '${id}');`,
+            `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id) VALUES ('right-${run}@qatlas-one.test', 'right-${key}-${run}', now() + interval '1 day', '${ids.w1}', '${id}');`,
           ),
           `invitation ${key}`,
         ).toBe(expected);
@@ -285,7 +285,7 @@ describe("accepting an invitation into a workspace", () => {
     label: string,
     options: { expired?: boolean; workspace?: string; role?: string } = {},
   ) {
-    const address = `${label}-${run}@buketz.test`;
+    const address = `${label}-${run}@qatlas-one.test`;
     invitedAddresses.push(address);
     const token = randomBytes(32).toString("base64url");
     const id = randomUUID();
@@ -314,13 +314,13 @@ describe("accepting an invitation into a workspace", () => {
     const out = psqlSession(
       "postgres",
       `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id)
-       VALUES ('half-${run}@buketz.test', 'h', now() + interval '1 day', '${ids.w1}');`,
+       VALUES ('half-${run}@qatlas-one.test', 'h', now() + interval '1 day', '${ids.w1}');`,
     );
     expect(out).toContain("invitation_workspace_role_check");
   });
 
   it("allows one open invitation per address and workspace", () => {
-    const address = `multi-${run}@buketz.test`;
+    const address = `multi-${run}@qatlas-one.test`;
     invitedAddresses.push(address);
     const insert = (ws: string | null, token: string) =>
       `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
@@ -359,7 +359,7 @@ describe("accepting an invitation into a workspace", () => {
     psql(
       "postgres",
       `DELETE FROM app.workspace_member WHERE user_id = '${ids.newcomer}';
-       UPDATE app.auth_user SET email = 'newcomer-${run}@buketz.test' WHERE id = '${ids.newcomer}'`,
+       UPDATE app.auth_user SET email = 'newcomer-${run}@qatlas-one.test' WHERE id = '${ids.newcomer}'`,
     );
   });
 
@@ -385,7 +385,7 @@ describe("accepting an invitation into a workspace", () => {
     expect(accept(randomUUID(), hash("x"), ids.newcomer)).toBe("f");
     psql(
       "postgres",
-      `UPDATE app.auth_user SET email = 'newcomer-${run}@buketz.test' WHERE id = '${ids.newcomer}'`,
+      `UPDATE app.auth_user SET email = 'newcomer-${run}@qatlas-one.test' WHERE id = '${ids.newcomer}'`,
     );
   });
 

@@ -129,7 +129,7 @@ async function prepare(
 ): Promise<Import> {
   const own = await ok<Import>(
     await send("POST", `/api/v1/bases/${base}/imports`, who, {
-      format: "buketz-base",
+      format: "qatlas-one-base",
     }),
     201,
   );
@@ -295,7 +295,7 @@ const link = (
   link: { kind: "entry", multiple, table, otherSide },
 });
 const fileOf = (source: string, tables: object[], more: object = {}) => ({
-  format: "buketz-base",
+  format: "qatlas-one-base",
   formatVersion: 1,
   source: `${source}:${run}`,
   base: { name: source },

@@ -5,7 +5,7 @@ import { BoardPage } from "@/app/_ui/boards/board-page";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Board – Buketz" };
+export const metadata: Metadata = { title: "Board – Qatlas One" };
 
 export default async function BoardInWorkspacePage({
   params,

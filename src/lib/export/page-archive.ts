@@ -365,7 +365,7 @@ async function* entries(
   };
 }
 
-const PAGE_HREF = "/buketz-archive/";
+const PAGE_HREF = "/qatlas-one-archive/";
 const BOARD_HREF = "/api/v1/boards/";
 /** Of one board, and of all that the HTML of a page embeds. Beyond that it only names them. */
 const MAX_PICTURE_BYTES = 2_000_000;

@@ -224,7 +224,7 @@ function alertText(
     alert.open > 1
       ? ` ${alert.open === 2 ? "Ein früherer Vorgang ist" : `${alert.open - 1} frühere Vorgänge sind`} noch nicht geprüft.`
       : "";
-  return `${named ? "hat" : "Jemand ohne Konto hat"} ${what}.${more} Ab wann Buketz das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein`;
+  return `${named ? "hat" : "Jemand ohne Konto hat"} ${what}.${more} Ab wann Qatlas One das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein`;
 }
 
 /** Follows the name of who wrote last. Never what was written. */

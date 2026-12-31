@@ -175,7 +175,7 @@ function sessionCookie(): string {
      VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids.peer}')`,
   );
   const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
 async function addPeer(project: Project) {
@@ -196,7 +196,8 @@ beforeAll(async () => {
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${Object.entries(ids)
     .map(
-      ([n, id]) => `('${id}', '${n}', '${n}-strom-${run}@buketz.test', true)`,
+      ([n, id]) =>
+        `('${id}', '${n}', '${n}-strom-${run}@qatlas-one.test', true)`,
     )
     .join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.main}', 'Strom 1 ${run}'), ('${ws.other}', 'Strom 2 ${run}');

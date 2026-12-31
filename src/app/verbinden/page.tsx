@@ -20,7 +20,7 @@ import { OtherAccount } from "./other-account";
 import { connectErrorText, REFUSALS, targetOf } from "./words";
 
 export const metadata: Metadata = {
-  title: "Verbinden – Buketz",
+  title: "Verbinden – Qatlas One",
   // The query is signed.
   referrer: "no-referrer",
 };
@@ -82,7 +82,7 @@ export default async function ConnectPage() {
     account: { name: account },
   });
   return (
-    <Frame title={`${name} möchte mit Buketz arbeiten`}>
+    <Frame title={`${name} möchte mit Qatlas One arbeiten`}>
       <p className="text-muted text-sm wrap-anywhere">
         Angemeldet als {account} ({session.user.email}). Danach geht es zurück
         zu {targetOf(asked.request.redirectUri)}.
@@ -96,7 +96,7 @@ export default async function ConnectPage() {
         preset={(open.find(({ id }) => id === last) ?? open[0])?.id}
       >
         <p className="bg-raise text-muted rounded-box p-3 text-sm wrap-anywhere">
-          Was {name} liest, geht an {provider}. In Buketz erscheint er als{" "}
+          Was {name} liest, geht an {provider}. In Qatlas One erscheint er als{" "}
           {shownAs}. Die Verbindung endet, wenn er 90 Tage nichts tut, und du
           kannst sie jederzeit trennen.
         </p>

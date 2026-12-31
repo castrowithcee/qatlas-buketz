@@ -80,7 +80,7 @@ beforeAll(() => {
       .update(value)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[n]}')`;
   });
   const role = (key: string) =>
@@ -88,7 +88,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-bez-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-bez-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'Bez ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
@@ -257,8 +257,8 @@ COMMIT;`;
     const out = psqlSession(
       "postgres",
       `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${people.newcomer}', 'Neu ${run}', 'neu-bez-${run}@buketz.test', true),
-  ('${people.guest}', 'Gast ${run}', 'gast-bez-${run}@buketz.test', true);
+  ('${people.newcomer}', 'Neu ${run}', 'neu-bez-${run}@qatlas-one.test', true),
+  ('${people.guest}', 'Gast ${run}', 'gast-bez-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws}', '${people.newcomer}', ${role("member")}), ('${ws}', '${people.guest}', ${role("guest")});
 INSERT INTO app.project (id, workspace_id, name, sharing) VALUES

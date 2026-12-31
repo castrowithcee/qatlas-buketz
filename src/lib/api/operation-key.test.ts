@@ -8,7 +8,7 @@ const accountId = randomUUID();
 const tokenId = randomUUID();
 const named = (key: string | null, actor: object = { accountId }) =>
   withRequestedOperation(
-    new Request("https://buketz.test/", {
+    new Request("https://qatlas-one.test/", {
       headers: key === null ? {} : { [OPERATION_HEADER]: key },
     }),
     { via: "session", actor: { accountId, ...actor } },

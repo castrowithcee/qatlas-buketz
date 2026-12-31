@@ -47,7 +47,7 @@ export function ChatRetentionSetting({
         So lange bleiben Nachrichten in Channels und Direktnachrichten, mit
         Dateien, die nur zum Chat gehören. Ein Thread zählt nach seiner letzten
         Antwort. Eine kürzere Dauer gilt erst nach sieben Tagen. Gelöschtes
-        verschwindet aus Buketz sofort, aus Sicherungen mit deren Ablauf.
+        verschwindet aus Qatlas One sofort, aus Sicherungen mit deren Ablauf.
       </p>
       {next && (
         <form action={takeBackChatRetentionAction.bind(null, workspaceId)}>

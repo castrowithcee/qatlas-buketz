@@ -25,8 +25,8 @@ it("lets only an instance admin in person with a second factor change a setting"
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ('${admin}', 'admin', 'settings-admin-${run}@buketz.test', true, true),
-  ('${other}', 'other', 'settings-other-${run}@buketz.test', true, true);
+  ('${admin}', 'admin', 'settings-admin-${run}@qatlas-one.test', true, true),
+  ('${other}', 'other', 'settings-other-${run}@qatlas-one.test', true, true);
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ('s', 'b', '${admin}', false), ('s', 'b', '${other}', true);
 INSERT INTO app.instance_admin (user_id) VALUES ('${admin}');
@@ -87,7 +87,7 @@ COMMIT;`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ('${who}', 'admin', 'settings-log-${run}@buketz.test', true, true);
+  ('${who}', 'admin', 'settings-log-${run}@qatlas-one.test', true, true);
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${who}', true);
 INSERT INTO app.instance_admin (user_id) VALUES ('${who}');
 SET ROLE buketz_app;

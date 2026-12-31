@@ -43,7 +43,7 @@ import {
  * The service with real connections of guests beside members. Sign-in and database are stand-ins, as
  * in board.test.ts.
  */
-const ORIGIN = "https://buketz.test";
+const ORIGIN = "https://qatlas-one.test";
 const ANNA = "11111111-aaaa-4aaa-8aaa-111111111111";
 const board = { id: "", link: "" };
 
@@ -223,7 +223,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const client of clients.splice(0)) client.destroy();
   // Neither what a guest signs in with nor what it is called.
-  expect(logged.join("\n")).not.toMatch(/buketz-gast|Gast Gustav/);
+  expect(logged.join("\n")).not.toMatch(/qatlas-one-gast|Gast Gustav/);
   for (const session of Object.keys(db.guests)) {
     expect(logged.join("\n")).not.toContain(session);
   }
@@ -234,7 +234,7 @@ const shape = (id: string, more: object = {}): Patch => {
   return { id, set: element, whole: element as BoardElement };
 };
 const stored = () => BoardDocument.load([db.state, ...db.log]);
-const cookieOf = (session: string) => `buketz-gast=${session}`;
+const cookieOf = (session: string) => `qatlas-one-gast=${session}`;
 
 /** Somebody who came through the link, as the routes below /g/ make it. */
 function enter(more: Partial<Session> = {}) {
@@ -345,7 +345,13 @@ describe("a guest beside a member", () => {
       ]),
     );
     const { key } = of!.user;
-    for (const secret of [ANNA, "buketz.test", "bild", "Nachtlauf", "Chefin"]) {
+    for (const secret of [
+      ANNA,
+      "qatlas-one.test",
+      "bild",
+      "Nachtlauf",
+      "Chefin",
+    ]) {
       expect(guest.received()).not.toContain(secret);
     }
     expect(guest.received()).toContain("Anna Adler");

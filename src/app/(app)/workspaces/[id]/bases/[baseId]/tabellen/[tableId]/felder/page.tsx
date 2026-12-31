@@ -5,7 +5,7 @@ import { TableBar } from "../../../table-bar";
 import { FieldList } from "./field-list";
 import { loadShownFields } from "./shown-fields";
 
-export const metadata: Metadata = { title: "Felder – Buketz" };
+export const metadata: Metadata = { title: "Felder – Qatlas One" };
 
 export default async function BaseFieldsPage({
   params,

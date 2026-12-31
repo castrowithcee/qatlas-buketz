@@ -8,7 +8,7 @@ import { collabGuestPath } from "@/lib/pages/collab-protocol";
  * stay apart. The value is a secret: never log it and never put it into an error.
  */
 
-const NAME = "buketz-gast";
+const NAME = "qatlas-one-gast";
 
 /** The session a request names, null without one. Whether it opens anything is up to guest.ts. */
 export function readGuestSession(headers: Headers): string | null {

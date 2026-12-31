@@ -99,7 +99,7 @@ function signIn(n: Name): string {
   admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
 VALUES ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[n]}');`);
   const signature = createHmac("sha256", secret).update(value).digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
 }
 
 /** Opens a stream and returns once its first event is there, as a client has to wait for it. */
@@ -201,7 +201,7 @@ beforeAll(() => {
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatstream-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatstream-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'ChatStream 1 ${run}'), ('${ws.other}', 'ChatStream 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
@@ -270,8 +270,8 @@ UPDATE app.chat_agent_seen SET seen_at = now() - interval '5 minutes' WHERE agen
     await fetch(new URL("/api/v1/me", baseUrl), {
       headers: { Authorization: `Bearer ${value.token}` },
     });
-    await write("anna", channel, `[@${name}](buketz:agent/${agent})`);
-    await sees(ben, channel, `[@${name}](buketz:agent/${agent})`);
+    await write("anna", channel, `[@${name}](qatlas-one:agent/${agent})`);
+    await sees(ben, channel, `[@${name}](qatlas-one:agent/${agent})`);
     expect([running(anna), running(ben)].map((it) => it.length)).toEqual([
       1, 0,
     ]);

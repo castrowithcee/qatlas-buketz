@@ -31,7 +31,7 @@ const env = (name: string, fallback: number) =>
   Number(process.env[name] ?? fallback);
 const BIG = env("MEASURE_BIG", 100_000);
 const RUNS = env("MEASURE_RUNS", 11);
-const MARKER = "buketz base conversion measurement";
+const MARKER = "qatlas-one base conversion measurement";
 /** One in so many is in the trash, and one in so many of the amounts is no number. */
 const TRASHED = 50;
 const WRONG = 100;

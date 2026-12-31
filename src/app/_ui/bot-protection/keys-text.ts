@@ -16,7 +16,7 @@ export const SAVED: KeysAnswer = {
 };
 export const REMOVED: KeysAnswer = {
   tone: "info",
-  message: "Schlüssel entfernt. Buketz schützt jetzt selbst.",
+  message: "Schlüssel entfernt. Qatlas One schützt jetzt selbst.",
 };
 export const refusedKeys = (message: string): KeysAnswer => ({
   ...{ tone: "error", message },
@@ -40,7 +40,7 @@ export const wrongKeys = (
       expired_token:
         "Die Prüfung hat zu lange gedauert. Versuche es noch einmal.",
       unavailable:
-        "Der Server von Buketz bekommt von Cloudflare gerade keine Antwort. Versuche es später noch einmal. Bleibt es dabei, muss der Server challenges.cloudflare.com erreichen dürfen.",
+        "Der Server von Qatlas One bekommt von Cloudflare gerade keine Antwort. Versuche es später noch einmal. Bleibt es dabei, muss der Server challenges.cloudflare.com erreichen dürfen.",
       invalid:
         "Das sind keine Schlüssel von Cloudflare Turnstile. Kopiere beide vollständig aus den Einstellungen des Widgets.",
     }[status],

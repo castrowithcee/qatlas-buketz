@@ -33,7 +33,7 @@ export const dynamic = "force-dynamic";
 const PARTS =
   /^pages\/([^/]+)(?:\/blocks\/([^/]+))?\/(?:(entries|entries\/summary|chart)|entries\/([^/]+)(?:\/files\/([^/]+)\/content)?)$/;
 
-const { seal, unseal } = sealer("buketz app draft entries cursor");
+const { seal, unseal } = sealer("qatlas-one app draft entries cursor");
 
 const refusal = ({ field, message }: InvalidQuery) =>
   field === "cursor" ? invalidCursor() : errors.invalidRequest(message, field);

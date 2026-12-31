@@ -36,7 +36,7 @@ const actor = z
   .object({
     type: z.enum(["person", "token", "automation", "public", "system"]).meta({
       description:
-        "token: an agent. automation: a rule. public: somebody without an account through a public app. system: Buketz itself, reason tells why, or cause in after of a webhook or rule that it halted.",
+        "token: an agent. automation: a rule. public: somebody without an account through a public app. system: Qatlas One itself, reason tells why, or cause in after of a webhook or rule that it halted.",
     }),
     account: named("account").nullable().meta({
       description:
@@ -104,7 +104,7 @@ const contentShape = {
   }),
   after: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it. Of a token null once it is revoked, or {cause} when it ended with all others of the account: password for a new password, locked for a locked account, and for the connection of an assistant also unused after 90 days without use and reused when its access was used a second time. Of settings, webhook and automation also what is never told by value, only as set, changed or removed: turnstileKeys and symbolImage of a workspace, instructions of a workspace or project, address (the same host), secret and tables of a webhook, triggerDetails and actionDetails (the same type) of a rule, and account of both when somebody else changed it, for whom it runs from then on. Also description and defaultValue of a field, and optionColor of its options. Of a workspace, in before as well, {calendarTitles}: whether calendar subscriptions show the titles of its tasks. After Buketz halted a webhook or rule {paused, cause}, cause being its pauseReason.",
+      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it. Of a token null once it is revoked, or {cause} when it ended with all others of the account: password for a new password, locked for a locked account, and for the connection of an assistant also unused after 90 days without use and reused when its access was used a second time. Of settings, webhook and automation also what is never told by value, only as set, changed or removed: turnstileKeys and symbolImage of a workspace, instructions of a workspace or project, address (the same host), secret and tables of a webhook, triggerDetails and actionDetails (the same type) of a rule, and account of both when somebody else changed it, for whom it runs from then on. Also description and defaultValue of a field, and optionColor of its options. Of a workspace, in before as well, {calendarTitles}: whether calendar subscriptions show the titles of its tasks. After Qatlas One halted a webhook or rule {paused, cause}, cause being its pauseReason.",
   }),
   places: z.array(seenPlace).meta({
     description:
@@ -148,7 +148,7 @@ const lineShape = {
   }),
   reason: z.enum(["trash_expired", "unused"]).nullable().meta({
     description:
-      "Why Buketz did it: the time in the trash was over, or nothing used it. Otherwise null.",
+      "Why Qatlas One did it: the time in the trash was over, or nothing used it. Otherwise null.",
   }),
   place: anyPlace.nullable().meta({
     description:

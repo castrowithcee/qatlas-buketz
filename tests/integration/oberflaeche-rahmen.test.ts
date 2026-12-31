@@ -6,7 +6,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // The app frame, the start page, the project overview and /konto, as seen by browsers with a session cookie. Data is
 // created and removed with SQL.
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const names = [
   "manager", // admin of the workspace, member of the project
@@ -56,7 +56,7 @@ beforeAll(() => {
     "BETTER_AUTH_SECRET",
   ]).trim();
   const rows = names
-    .map((n) => `('${ids[n]}', '${n}', '${n}-${run}@buketz.test', true)`)
+    .map((n) => `('${ids[n]}', '${n}', '${n}-${run}@qatlas-one.test', true)`)
     .join(",");
   const sessions = names.map((n) => {
     const token = randomBytes(24).toString("hex");
@@ -126,7 +126,7 @@ async function startOf(who: Name, remembered?: string) {
   const response = await fetch(new URL("/", baseUrl), {
     headers: {
       Cookie: remembered
-        ? `${cookies[who]}; buketz-workspace=${remembered}`
+        ? `${cookies[who]}; qatlas-one-workspace=${remembered}`
         : cookies[who],
     },
     redirect: "manual",

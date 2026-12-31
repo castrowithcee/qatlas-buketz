@@ -33,10 +33,10 @@ const set = (path: string) => fetch(`${http}${path}`);
 it("finds the value, and tells a missing record from no answer", async () => {
   const look = () => lookupProof("docs.example", "value-1", env);
   expect(await look()).toBe("absent");
-  await set("/set?name=_buketz.docs.example&value=another");
+  await set("/set?name=_qatlas-one.docs.example&value=another");
   expect(await look()).toBe("absent");
-  await set("/set?name=_buketz.docs.example&value=value-1");
+  await set("/set?name=_qatlas-one.docs.example&value=value-1");
   expect(await look()).toBe("found");
-  await set("/fail?name=_buketz.docs.example");
+  await set("/fail?name=_qatlas-one.docs.example");
   expect(await look()).toBe("unknown");
 }, 30_000);

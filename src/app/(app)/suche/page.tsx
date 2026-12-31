@@ -9,7 +9,7 @@ import { toSearchParams } from "@/app/_ui/display-options";
 import { moreHitsAction } from "./actions";
 import { loadHits } from "./data";
 
-export const metadata: Metadata = { title: "Suche – Buketz" };
+export const metadata: Metadata = { title: "Suche – Qatlas One" };
 
 export default async function SearchPage({
   searchParams,

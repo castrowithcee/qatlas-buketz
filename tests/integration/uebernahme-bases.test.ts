@@ -124,7 +124,7 @@ const importsOf = (id: string = base) => `/api/v1/bases/${id}/imports`;
 const path = (id: string) => `/api/v1/base-imports/${id}`;
 const against = (version: number) => ({ "If-Match": `"${version}"` });
 const begin = async (
-  body: object = { format: "buketz-base" },
+  body: object = { format: "qatlas-one-base" },
   who?: Who,
   to?: string,
 ): Promise<Import> => ok(await send("POST", importsOf(to), who, body), 201);
@@ -189,7 +189,7 @@ const stateOfBase = () =>
 
 /** A base with two tables that link to each other, of which "Geräte" is there already. */
 const file = () => ({
-  format: "buketz-base",
+  format: "qatlas-one-base",
   formatVersion: 1,
   source: SOURCE,
   base: { name: "Werkstatt" },
@@ -299,7 +299,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-basenimport-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-basenimport-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Basenimport 1 ${run}'), ('${ws.other}', 'Basenimport 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names
@@ -708,7 +708,7 @@ describe("a CSV file", () => {
 
 describe("rights", () => {
   it("needs the right to edit in the base, and hides it from everybody else", async () => {
-    const body = { format: "buketz-base" };
+    const body = { format: "qatlas-one-base" };
     for (const [who, status, code] of [
       ["reader", 403, "forbidden"],
       ["member", 404, "not_found"],
@@ -810,7 +810,7 @@ describe("rights", () => {
       acting(
         "colleague",
         `INSERT INTO base_import (workspace_id, base_id, created_by, format)
-           VALUES ('${ws.own}', '${base}', '${ids.editor}', 'buketz-base');`,
+           VALUES ('${ws.own}', '${base}', '${ids.editor}', 'qatlas-one-base');`,
       ),
     ).toMatch(refused);
     await ok(await send("GET", path(own.id)));

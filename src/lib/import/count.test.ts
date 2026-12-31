@@ -64,31 +64,31 @@ describe("the reconciliation of a task", () => {
     const [, , , ...mapped] = data.customFields!;
     const all = { ...data, customFields: [data.customFields![0]!, ...mapped] };
     expect(count({ ...item, data: all })).toMatchObject({
-      tasks: { source: 1, buketz: 1, different: 0, missing: 0, trashed: 0 },
-      subtasks: { source: 1, buketz: 1 },
-      dependencies: { source: 2, buketz: 2 },
-      fieldValues: { source: 2, buketz: 2 },
+      tasks: { source: 1, here: 1, different: 0, missing: 0, trashed: 0 },
+      subtasks: { source: 1, here: 1 },
+      dependencies: { source: 2, here: 2 },
+      fieldValues: { source: 2, here: 2 },
       comments: { source: 1 },
       unmapped: 0,
     });
   });
 
-  it("counts nothing in Buketz that the source does not speak of", () => {
+  it("counts nothing in Qatlas One that the source does not speak of", () => {
     const silent = {
       ...item,
       data: { id: "1", title: "T" },
       values: new Map(),
     };
     expect(count(silent)).toMatchObject({
-      subtasks: { source: 0, buketz: 0 },
-      dependencies: { source: 0, buketz: 0 },
-      fieldValues: { source: 0, buketz: 0 },
+      subtasks: { source: 0, here: 0 },
+      dependencies: { source: 0, here: 0 },
+      fieldValues: { source: 0, here: 0 },
     });
     // Empty in the source is something else.
     const empty = { ...data, parent: null, blockedBy: [], customFields: [] };
     expect(count({ ...item, data: empty })).toMatchObject({
-      subtasks: { source: 0, buketz: 1 },
-      dependencies: { source: 0, buketz: 2 },
+      subtasks: { source: 0, here: 1 },
+      dependencies: { source: 0, here: 2 },
     });
   });
 
@@ -104,9 +104,9 @@ describe("the reconciliation of a task", () => {
     const missing = { ...item, taskId: null, task: null };
     const trashed = { ...item, task: null };
     expect(count(item, lacking, missing, trashed)).toMatchObject({
-      tasks: { source: 4, buketz: 2, different: 1, missing: 1, trashed: 1 },
-      subtasks: { source: 4, buketz: 2 },
-      fieldValues: { source: 12, buketz: 4 },
+      tasks: { source: 4, here: 2, different: 1, missing: 1, trashed: 1 },
+      subtasks: { source: 4, here: 2 },
+      fieldValues: { source: 12, here: 4 },
       unmapped: 1,
     });
     expect(

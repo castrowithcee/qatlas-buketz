@@ -91,7 +91,7 @@ describe("fetching the newest release", () => {
         },
       },
     ]);
-    expect(USER_AGENT).not.toMatch(/buketz/i);
+    expect(USER_AGENT).not.toMatch(/qatlas-one/i);
   });
 
   it.each([
@@ -214,7 +214,7 @@ describe("redirects of the fixed address", () => {
         tag: "v1.4.0",
       });
       expect(paths).toEqual([
-        "api.github.com/repos/castrowithcee/qatlas-buketz/releases/latest",
+        "api.github.com/repos/castrowithcee/qatlas-one/releases/latest",
         "api.github.com/moved",
       ]);
     },

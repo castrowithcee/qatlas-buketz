@@ -32,7 +32,7 @@ import {
 import { PreviewSection } from "./preview-section";
 import { ResultSection } from "./result-section";
 
-export const metadata: Metadata = { title: "Import – Buketz" };
+export const metadata: Metadata = { title: "Import – Qatlas One" };
 
 const STEP: Record<BaseImport["status"], Step> = {
   uploading: "Datei",

@@ -44,7 +44,7 @@ const places = {
   project: randomUUID(),
   second: randomUUID(),
 };
-vi.stubEnv("PUBLIC_URL", "http://buketz.test");
+vi.stubEnv("PUBLIC_URL", "http://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
 
 beforeAll(() => {

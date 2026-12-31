@@ -1,8 +1,8 @@
 # Reverse proxy
 
-How to set up the reverse proxy in front of Buketz, in the directory `~/buketz` of your installation. This page belongs to [Running Buketz on your own server](self-hosting.md).
+How to set up the reverse proxy in front of Qatlas One, in the directory `~/qatlas-one` of your installation. This page belongs to [Running Qatlas One on your own server](self-hosting.md).
 
-`compose.yaml` opens no port. A reverse proxy in front of Buketz takes care of the certificate for https and passes
+`compose.yaml` opens no port. A reverse proxy in front of Qatlas One takes care of the certificate for https and passes
 the requests on:
 
 | Path         | Goes to  | Port |
@@ -49,7 +49,7 @@ volumes:
 `Caddyfile`, next to it:
 
 ```caddyfile
-buketz.example.com {
+qatlas-one.example.com {
 	handle /collab/* {
 		reverse_proxy collab:3001
 	}
@@ -71,7 +71,7 @@ services:
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
-      - --providers.docker.network=buketz_default
+      - --providers.docker.network=qatlas-one_default
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.websecure.address=:443
@@ -90,18 +90,18 @@ services:
   app:
     labels:
       - traefik.enable=true
-      - traefik.http.routers.buketz.rule=Host(`buketz.example.com`)
-      - traefik.http.routers.buketz.entrypoints=websecure
-      - traefik.http.routers.buketz.tls.certresolver=letsencrypt
-      - traefik.http.services.buketz.loadbalancer.server.port=3000
+      - traefik.http.routers.qatlas-one.rule=Host(`qatlas-one.example.com`)
+      - traefik.http.routers.qatlas-one.entrypoints=websecure
+      - traefik.http.routers.qatlas-one.tls.certresolver=letsencrypt
+      - traefik.http.services.qatlas-one.loadbalancer.server.port=3000
 
   collab:
     labels:
       - traefik.enable=true
-      - traefik.http.routers.buketz-collab.rule=Host(`buketz.example.com`) && PathPrefix(`/collab/`)
-      - traefik.http.routers.buketz-collab.entrypoints=websecure
-      - traefik.http.routers.buketz-collab.tls.certresolver=letsencrypt
-      - traefik.http.services.buketz-collab.loadbalancer.server.port=3001
+      - traefik.http.routers.qatlas-one-collab.rule=Host(`qatlas-one.example.com`) && PathPrefix(`/collab/`)
+      - traefik.http.routers.qatlas-one-collab.entrypoints=websecure
+      - traefik.http.routers.qatlas-one-collab.tls.certresolver=letsencrypt
+      - traefik.http.services.qatlas-one-collab.loadbalancer.server.port=3001
 
 volumes:
   letsencrypt:

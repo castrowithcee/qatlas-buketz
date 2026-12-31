@@ -4,7 +4,7 @@ import { APP_PARAM } from "@/lib/auth/routes";
 import { Shell } from "../_ui/form";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
-export const metadata: Metadata = { title: "Passwort vergessen – Buketz" };
+export const metadata: Metadata = { title: "Passwort vergessen – Qatlas One" };
 
 export default async function ForgotPasswordPage({
   searchParams,

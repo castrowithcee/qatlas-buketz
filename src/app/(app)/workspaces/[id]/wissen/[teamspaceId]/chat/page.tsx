@@ -4,7 +4,7 @@ import { getPlaceChat } from "@/lib/chat";
 import { maxFileBytes } from "@/lib/files/upload";
 import { requireTeamspace } from "../teamspace";
 
-export const metadata: Metadata = { title: "Chat – Buketz" };
+export const metadata: Metadata = { title: "Chat – Qatlas One" };
 
 export default async function TeamspaceChatPage({
   params,

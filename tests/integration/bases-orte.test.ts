@@ -160,7 +160,7 @@ beforeAll(() => {
   ) =>
     `('${tokens[name]}', '${ids.manager}', '${name} ${run}', 'bases-${name}-${run}', 'x', ${workspaces}, ${places})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-bases-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-bases-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Bases 1 ${run}'), ('${ws.other}', 'Bases 2 ${run}');
 INSERT INTO app.role (id, workspace_id, key, name, level) VALUES
@@ -258,7 +258,7 @@ describe("a base is a place", () => {
         `SELECT (SELECT count(*) FROM app.place WHERE id = '${id}') || ' ' || (SELECT count(*) FROM app.place_member WHERE place_id = '${id}')
              || ' ' || (SELECT count(*) FROM app.base_table WHERE base_id = '${id}')`,
       );
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${solo}', 'solo', 'solo-bases-${run}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${solo}', 'solo', 'solo-bases-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${solo}', ${role("member")});
 ${baseRow(id, ws.own, `Allein ${run}`)}
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${id}', '${ws.own}', 'base', '${solo}', ${role("project_manager")});
@@ -627,7 +627,7 @@ describe("changing", () => {
       duplicateBaseTable(who, main, tables.main, { name: "X" }),
       changeBaseTable(who, main, tables.main, { version: 1, name: "X" }),
       addBaseMember(who, main, { userId: ids.plain, roleId: roles.viewer }),
-      findBaseCandidate(who, main, `plain-bases-${run}@buketz.test`),
+      findBaseCandidate(who, main, `plain-bases-${run}@qatlas-one.test`),
       addPlaceGroup("base", who, main, { groupId: team, roleId: roles.viewer }),
     ]) {
       expect(await refused).toEqual({ status: "forbidden" });
@@ -729,7 +729,7 @@ describe("people and groups", () => {
     const { id } = await make("Personen");
     const as = actor("manager");
     expect(
-      await findBaseCandidate(as, id, `joiner-bases-${run}@buketz.test`),
+      await findBaseCandidate(as, id, `joiner-bases-${run}@qatlas-one.test`),
     ).toMatchObject({ status: "ok", candidate: { userId: ids.joiner } });
     expect(
       await addBaseMember(as, id, { userId: ids.joiner, roleId: roles.viewer }),

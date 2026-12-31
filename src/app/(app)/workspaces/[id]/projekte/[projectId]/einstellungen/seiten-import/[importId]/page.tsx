@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ImportJob } from "@/app/_ui/page-import/import-job";
 import { requireProject } from "../../../project";
 
-export const metadata: Metadata = { title: "Seiten importieren – Buketz" };
+export const metadata: Metadata = { title: "Seiten importieren – Qatlas One" };
 
 export default async function Page({
   params,

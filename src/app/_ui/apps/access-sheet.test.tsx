@@ -408,7 +408,7 @@ describe("the protection against bots", () => {
     ["altcha", kept, /ohne fremden Dienst/],
     ["turnstile", kept, /Skript von Cloudflare/],
     ["workspace", kept, /^Im Workspace gilt Cloudflare Turnstile\. .*Skript/],
-    ["turnstile", none, /^Es fehlen.*deshalb schützt Buketz\. Ein Admin/],
+    ["turnstile", none, /^Es fehlen.*deshalb schützt Qatlas One\. Ein Admin/],
     ["workspace", none, /^Im Workspace gilt.*Es fehlen.*„Schutz vor Bots“/],
   ] as const)("says who protects for %s with %o", async (own, around, said) => {
     await show(listOf([], botsOf(own, around)));

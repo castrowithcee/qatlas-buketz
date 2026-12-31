@@ -8,7 +8,7 @@ import { requireInspection } from "../../inspection";
 import { ENTRIES_PER_PART, entryPart, inspectedFields } from "../../parts";
 import { Above, NotShown, ObjectPage, Section } from "../../view";
 
-export const metadata: Metadata = { title: "Tabelle – Buketz" };
+export const metadata: Metadata = { title: "Tabelle – Qatlas One" };
 
 export default async function InspectedTablePage({
   params,

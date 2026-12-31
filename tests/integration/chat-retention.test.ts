@@ -176,10 +176,10 @@ beforeAll(() => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-retention-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-retention-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES

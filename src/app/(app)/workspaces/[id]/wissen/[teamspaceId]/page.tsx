@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PlacePages } from "@/app/_ui/place-pages";
 import { requireTeamspace } from "./teamspace";
 
-export const metadata: Metadata = { title: "Teamspace – Buketz" };
+export const metadata: Metadata = { title: "Teamspace – Qatlas One" };
 
 export default async function TeamspaceOverviewPage({
   params,

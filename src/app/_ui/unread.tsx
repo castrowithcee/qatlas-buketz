@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { MAX_UNREAD_COUNT } from "@/lib/notifications/rules";
 
-const CHANGED = "buketz:notifications-read";
+const CHANGED = "qatlas-one:notifications-read";
 
 /** What this tab did to notifications: a page from the router cache does not know it yet. */
 export const changedHere = new Map<string, "read" | "unread" | "removed">();

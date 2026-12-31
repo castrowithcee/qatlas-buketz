@@ -50,7 +50,7 @@ async function expectNoOverflow(page: Page) {
 }
 
 const linked = JSON.stringify({
-  format: "buketz-base",
+  format: "qatlas-one-base",
   formatVersion: 1,
   source: "test:werkstatt",
   base: { name: "Werkstatt" },
@@ -140,9 +140,9 @@ const uuid = (n: number) =>
 const CONTENT = "Messprotokoll";
 const ARCHIVE = zip({
   "base.json": JSON.stringify({
-    format: "buketz-base",
+    format: "qatlas-one-base",
     formatVersion: 1,
-    source: `buketz:${uuid(1)}`,
+    source: `qatlas-one:${uuid(1)}`,
     base: { name: "Archiv", timeZone: "Europe/Berlin" },
     persons: [],
     folders: [],
@@ -210,7 +210,9 @@ for (const width of [375, 1280]) {
       mimeType: "application/zip",
       buffer: ARCHIVE,
     });
-    await expect(page.getByText("Archiv einer Base aus Buketz")).toBeVisible();
+    await expect(
+      page.getByText("Archiv einer Base aus Qatlas One"),
+    ).toBeVisible();
     await pressByKeyboard(page, button(page, "Hochladen und prüfen"));
     await expect(page).toHaveURL(/\/einstellungen\/import\/[0-9a-f-]+/);
 

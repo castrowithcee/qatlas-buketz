@@ -162,7 +162,7 @@ beforeAll(() => {
   const inside = (n: Name, key: string) =>
     `('${project}', '${ws.own}', 'project', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatsearch-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatsearch-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'ChatSearch 1 ${run}'), ('${ws.other}', 'ChatSearch 2 ${run}');
@@ -301,7 +301,7 @@ describe("a message", () => {
     const word = newWord();
     const channel = await filled("anna", "open", ["ben"]);
     const target = randomUUID();
-    const body = `[@ben](buketz:account/${ids.ben}) sieh https://buketz.test/workspaces/${ws.own}/projekte/${project}/aufgaben/${target}, [${word}](/workspaces/${ws.own}/wissen/${target}) :ref[]{task="${target}"}`;
+    const body = `[@ben](qatlas-one:account/${ids.ben}) sieh https://qatlas-one.test/workspaces/${ws.own}/projekte/${project}/aufgaben/${target}, [${word}](/workspaces/${ws.own}/wissen/${target}) :ref[]{task="${target}"}`;
     const id = await written("anna", channel, body);
     const inside = { channel: [channel] };
     for (const text of ["ben", "@ben sieh", word]) {

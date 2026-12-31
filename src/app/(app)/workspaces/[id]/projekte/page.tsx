@@ -46,7 +46,7 @@ import { readProjectView, withArchived, withoutFilters } from "./view-options";
 /** More of them would only cover the bar of their project. */
 const MILESTONES_PER_PROJECT = 20;
 
-export const metadata: Metadata = { title: "Projekte – Buketz" };
+export const metadata: Metadata = { title: "Projekte – Qatlas One" };
 
 /** The projects of the workspace that the account sees, as a table, a board or a Gantt chart. */
 export default async function ProjectsPage({

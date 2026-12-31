@@ -6,6 +6,7 @@ import { assignBlockIds } from "@/lib/pages/format/ids";
 import { markdownToPage } from "@/lib/pages/format/read";
 import type { Page } from "@/lib/pages/format/types";
 import { pageToMarkdown } from "@/lib/pages/format/write";
+import { MENTION_PREFIXES } from "@/lib/notifications/rules";
 import { relinkPage, type Relinking } from "./relink-page";
 
 /** The same as relinkPage for a text in Markdown, such as a description. Without database access. */
@@ -14,7 +15,10 @@ import { relinkPage, type Relinking } from "./relink-page";
 const MAY_NAME = /:(?:ref|mention)\[|\/workspaces\/|\/api\/v1\/files\//i;
 const LABEL = String.raw`\[(?:\\.|[^\\\]])*\]`;
 /** The form of a mention in a comment. In a description it is a text with the name of a person. */
-const MENTION_LINK = new RegExp(`${LABEL}\\(<?buketz:account/[^)]*\\)`, "gi");
+const MENTION_LINK = new RegExp(
+  `${LABEL}\\(<?(?:${MENTION_PREFIXES.join("|")})[^)]*\\)`,
+  "gi",
+);
 const DIRECTIVES = new RegExp(`:(?:ref|mention)${LABEL}\\{[^}]*\\}`, "gi");
 
 const read = (text: string) => markdownToPage(text, "text");

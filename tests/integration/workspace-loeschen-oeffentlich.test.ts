@@ -212,7 +212,7 @@ DELETE FROM app.auth_user WHERE email IN (${list});`);
   });
 
   it("is not accepted meanwhile, and is afterwards", async () => {
-    const address = `neu-${randomBytes(4).toString("hex")}@buketz.test`;
+    const address = `neu-${randomBytes(4).toString("hex")}@qatlas-one.test`;
     const token = invite(address, ws.own);
     expect(await verifyInvitation(token)).toEqual({ email: address });
     await whileDeleted(async () => {
@@ -226,7 +226,7 @@ DELETE FROM app.auth_user WHERE email IN (${list});`);
   });
 
   it("stays open when the address accepts another one meanwhile", async () => {
-    const address = `zwei-${randomBytes(4).toString("hex")}@buketz.test`;
+    const address = `zwei-${randomBytes(4).toString("hex")}@qatlas-one.test`;
     invite(address, ws.own);
     const token = invite(address, near.id);
     await whileDeleted(async () => {
@@ -242,7 +242,7 @@ DELETE FROM app.auth_user WHERE email IN (${list});`);
   });
 
   it("is not given out by the database either", async () => {
-    const address = `drei-${randomBytes(4).toString("hex")}@buketz.test`;
+    const address = `drei-${randomBytes(4).toString("hex")}@qatlas-one.test`;
     const token = invite(address, ws.own);
     const hash = createHash("sha256").update(token).digest("hex");
     const ask = () =>

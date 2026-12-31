@@ -20,7 +20,7 @@ vi.mock("@/lib/apps", () => ({
 vi.mock("@/lib/auth/access", () => ({ getSessionActor: vi.fn() }));
 vi.mock("@/app/_ui/apps/look-icon", () => ({
   lookIcon: async (look: { name: string } | null, icon: string) =>
-    new TextEncoder().encode(`${look?.name ?? "Buketz"} ${icon}`),
+    new TextEncoder().encode(`${look?.name ?? "Qatlas One"} ${icon}`),
 }));
 
 const look = { name: "Lager", icon: "warehouse", color: "#2e7d4f" };
@@ -85,13 +85,13 @@ it("is itself for everybody while it is public, also when its sign-in says nothi
   });
 });
 
-it("is Buketz for everybody else, the same for every address", async () => {
+it("is Qatlas One for everybody else, the same for every address", async () => {
   const neutral = await manifest("lager");
-  expect(neutral).toMatchObject({ name: "Buketz", start_url: "/" });
+  expect(neutral).toMatchObject({ name: "Qatlas One", start_url: "/" });
   expect(await manifest("gibt-es-nicht")).toEqual(neutral);
   expect(await manifest("//evil.test")).toEqual(neutral);
-  expect(await icon("lager", "192")).toEqual([200, "Buketz 192"]);
-  expect(await icon("//evil.test", "192")).toEqual([200, "Buketz 192"]);
+  expect(await icon("lager", "192")).toEqual([200, "Qatlas One 192"]);
+  expect(await icon("//evil.test", "192")).toEqual([200, "Qatlas One 192"]);
   // With an account, but not for this app.
   signIn(null);
   expect(await manifest("lager")).toEqual(neutral);

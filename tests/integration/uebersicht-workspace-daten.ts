@@ -142,7 +142,7 @@ export function setUp(): void {
   const imported = randomUUID();
   const shared = createStorageKey();
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-uebersicht-${run}@buketz.test', true, ${confirmed.includes(n)})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-uebersicht-${run}@qatlas-one.test', true, ${confirmed.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${confirmed.map((n) => `('s', 'b', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
@@ -184,7 +184,7 @@ INSERT INTO app.page_import_content (storage_key, import_id, workspace_id, path,
   ('${createStorageKey()}', '${imported}', '${ws.own}', 'b', 70, repeat('0', 64));
 WITH i AS (
   INSERT INTO app.base_import (workspace_id, base_id, created_by, format, expires_at)
-    VALUES ('${ws.own}', '${place.base}', '${ids.anna}', 'buketz-base', now() + interval '1 day') RETURNING id)
+    VALUES ('${ws.own}', '${place.base}', '${ids.anna}', 'qatlas-one-base', now() + interval '1 day') RETURNING id)
 INSERT INTO app.base_import_content (storage_key, import_id, workspace_id, size, sha256)
   SELECT '${createStorageKey()}', id, '${ws.own}', 500, repeat('0', 64) FROM i;
 ${newSymbol(", page_id", `, '${page.first}'`, 10)}

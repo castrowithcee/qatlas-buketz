@@ -12,7 +12,7 @@ import { fakeChat } from "./test-chat";
 
 vi.mock("@/lib/chat", () => ({ listChatBacklinks: vi.fn() }));
 vi.mock("@/lib/auth/config", () => ({
-  readAuthEnv: () => ({ publicUrl: new URL("https://buketz.test") }),
+  readAuthEnv: () => ({ publicUrl: new URL("https://qatlas-one.test") }),
 }));
 vi.mock("./backlink-actions", () => ({ loadChatBacklinksAction: vi.fn() }));
 
@@ -33,14 +33,14 @@ const rows = (items: ChatBacklink[], hasMore = false) =>
   toBacklinkRows(
     "w",
     { items, next: hasMore ? { key: "17", id: items.at(-1)!.id } : null },
-    "https://buketz.test",
+    "https://qatlas-one.test",
   );
 const list = (first: ReturnType<typeof rows>) =>
   render(<BacklinkList workspaceId="w" kind="task" id="t" first={first} />);
 
 describe("the messages that name an object", () => {
   it("lead to their place, in the channel or a thread", () => {
-    const address = `https://buketz.test/workspaces/${PLACE}/projekte/${PLACE}/aufgaben/${TASK}`;
+    const address = `https://qatlas-one.test/workspaces/${PLACE}/projekte/${PLACE}/aufgaben/${TASK}`;
     const first = said("m1", `Siehe ${address}`);
     const { message } = said("r1", "Im Thread");
     const reply = {

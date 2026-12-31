@@ -93,7 +93,7 @@ const READ_ERRORS: Record<UnreadableReason, OtherCalendarError> = {
   crashed: "too-complex",
 };
 
-/** "retry" when a service of Buketz does not answer right now. */
+/** "retry" when a service of Qatlas One does not answer right now. */
 async function load({
   hash,
   sealed,

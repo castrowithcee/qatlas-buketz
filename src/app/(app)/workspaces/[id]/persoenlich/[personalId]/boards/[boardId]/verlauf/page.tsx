@@ -3,7 +3,7 @@ import { BoardHistory } from "@/app/_ui/boards/board-history";
 import type { Query } from "@/app/_ui/history/items";
 import { requirePersonal } from "../../../personal";
 
-export const metadata: Metadata = { title: "Verlauf – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Qatlas One" };
 
 export default async function BoardHistoryInPersonalAreaPage({
   params,

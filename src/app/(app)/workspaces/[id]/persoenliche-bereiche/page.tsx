@@ -20,7 +20,9 @@ import { currentActor, ownWorkspace } from "../../../own-workspaces";
 import { FormerAreas } from "./former-areas";
 import { NoticeForm, RuleRows } from "./rules-form";
 
-export const metadata: Metadata = { title: "Persönliche Bereiche – Buketz" };
+export const metadata: Metadata = {
+  title: "Persönliche Bereiche – Qatlas One",
+};
 
 export default async function PersonalAreasPage({
   params,

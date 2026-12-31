@@ -47,7 +47,7 @@ import {
 import { baseCases, changeBases, fillBases } from "./measure-bases";
 
 const RUNS = 21;
-const MARKER = "buketz load measurement";
+const MARKER = "qatlas-one load measurement";
 const OBJECTS = Number(process.env.MEASURE_OBJECTS ?? 200_000);
 
 // Entry by entry they take many times as long as at once. As in the migrations.

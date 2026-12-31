@@ -97,7 +97,7 @@ beforeAll(() => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
@@ -109,7 +109,7 @@ beforeAll(() => {
   ) => `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${place}', '${ws.own}', '${kind}', '${ids[n]}', ${role(key)});`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-gruppenapi-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-gruppenapi-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
@@ -164,7 +164,7 @@ describe("groups over the API", () => {
       200,
     );
     expect(page.body).toEqual({
-      data: [{ id: ids.anna, email: `anna-gruppenapi-${run}@buketz.test` }],
+      data: [{ id: ids.anna, email: `anna-gruppenapi-${run}@qatlas-one.test` }],
       nextCursor: null,
     });
     await expectStatus(

@@ -252,7 +252,7 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", secret);
   const token = randomBytes(24).toString("hex");
   const signature = createHmac("sha256", secret).update(token).digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
   admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids.owner}');`);
   base = got(await createBase(owner, ws.own, { name: "Vertrieb" }), "created")

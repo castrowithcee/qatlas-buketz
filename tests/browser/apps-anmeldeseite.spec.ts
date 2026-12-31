@@ -132,7 +132,7 @@ test("the sign-in of an app is set up in the editor and shown to strangers once 
     await hydrated(submit);
     await theirs
       .getByLabel("E-Mail", { exact: true })
-      .fill(`${randomBytes(6).toString("hex")}@buketz.test`);
+      .fill(`${randomBytes(6).toString("hex")}@qatlas-one.test`);
     await theirs
       .getByLabel("Passwort", { exact: true })
       .fill(randomBytes(12).toString("hex"));

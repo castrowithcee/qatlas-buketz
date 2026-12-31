@@ -24,7 +24,7 @@ async function draw(
   icon: AppIcon,
 ): Promise<ArrayBuffer> {
   const size = sizeOf(icon);
-  // That of Buketz itself.
+  // That of Qatlas One itself.
   if (!look) {
     return renderAppIcon(size, icon === "maskable" ? 0.12 : 0).arrayBuffer();
   }
@@ -58,7 +58,7 @@ async function draw(
 const drawn = new Map<string, Promise<ArrayBuffer>>();
 const MAX_DRAWN = 200;
 
-/** The PNG for the home screen of a device, that of Buketz without a look. */
+/** The PNG for the home screen of a device, that of Qatlas One without a look. */
 export function lookIcon(
   look: Pick<AppLook, "icon" | "color"> | null,
   icon: AppIcon,

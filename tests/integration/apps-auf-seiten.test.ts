@@ -129,7 +129,7 @@ function cookieOf(who: Name): string {
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  const cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  const cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
   cookies.set(who, cookie);
   return cookie;
 }

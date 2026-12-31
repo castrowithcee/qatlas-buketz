@@ -5,7 +5,7 @@ import { CleanupPage } from "@/app/_ui/files/cleanup-page";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Aufräumen – Buketz" };
+export const metadata: Metadata = { title: "Aufräumen – Qatlas One" };
 
 export default async function CleanupInWorkspacePage({
   params,

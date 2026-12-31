@@ -13,7 +13,7 @@ const lastSevenDays = "In the last 7 days, null when it could not be read.";
 const state = z.object({
   status: z.enum(STATUSES).meta({
     description:
-      "ok: it works. off: turned off on purpose. external: done outside of Buketz. warning: it works, but needs attention. error: it does not work. unknown: nobody could find out.",
+      "ok: it works. off: turned off on purpose. external: done outside of Qatlas One. warning: it works, but needs attention. error: it does not work. unknown: nobody could find out.",
   }),
   reason: z.enum(REASON_KEYS).nullable().meta({
     description: "Stable, machine readable. null exactly with status ok.",
@@ -67,7 +67,7 @@ const services = {
   backup: state.extend({
     finishedAt: time.nullable().meta({
       description:
-        "When the last backup made with Buketz was done. A restored instance shows the one before that it was restored from.",
+        "When the last backup made with Qatlas One was done. A restored instance shows the one before that it was restored from.",
     }),
     filesAtProvider: z.boolean().meta({
       description:

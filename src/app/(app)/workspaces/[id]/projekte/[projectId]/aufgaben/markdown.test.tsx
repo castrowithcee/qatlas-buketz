@@ -117,7 +117,7 @@ describe("SafeMarkdown", () => {
     const id = "00000000-0000-4000-8000-000000000001";
     const shown = renderToStaticMarkup(
       <SafeMarkdown mentions={{ [id]: "Anna" }}>
-        {`| [@x](buketz:account/${id}) |\n| --- |\n| :mention[y]{account="${id}"} |`}
+        {`| [@x](qatlas-one:account/${id}) |\n| --- |\n| :mention[y]{account="${id}"} |`}
       </SafeMarkdown>,
     );
     expect(shown.match(/@Anna/g)).toHaveLength(2);
@@ -125,7 +125,7 @@ describe("SafeMarkdown", () => {
 
   it("shows the mention of an agent as its text, not as a link", () => {
     const shown = html(
-      "[@Bote](buketz:agent/00000000-0000-4000-8000-000000000001)",
+      "[@Bote](qatlas-one:agent/00000000-0000-4000-8000-000000000001)",
     );
     expect(shown).toContain("@Bote");
     expect(shown).not.toContain("<a");

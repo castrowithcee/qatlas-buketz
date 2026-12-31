@@ -114,7 +114,7 @@ ${links("head")}
 <video src="${outside}/video" poster="${outside}/poster" autoplay></video><audio src="${outside}/audio" autoplay></audio>
 <noscript>${links("noscript")}<img alt="" src="${outside}/noscript"></noscript>
 <a ${place("outside")} href="${outside}/link" ping="${outside}/ping">Nach außen</a>
-<a ${place("app")} href="${konto}">Nach Buketz</a>
+<a ${place("app")} href="${konto}">Nach Qatlas One</a>
 <a ${place("file")} href="${baseUrl}/api/html-pages/${other}">Andere Datei</a>
 <a ${place("window")} href="${outside}/blank" target="_blank">Fenster</a>
 <a ${place("top")} href="${outside}/parent" target="_top">Darüber</a>

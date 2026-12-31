@@ -11,7 +11,7 @@ import type { Page } from "../format/types";
 import { renderPage, type RenderInput } from "./output";
 import { publishPage } from "./publish-page";
 
-const INSTANCE = "https://buketz.example";
+const INSTANCE = "https://qatlas-one.example";
 const TOKEN = "t".repeat(32);
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const [PAGE, SHOWN, HIDDEN, FILE, WAITING] = [1, 2, 3, 4, 5].map(uuid) as [

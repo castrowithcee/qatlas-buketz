@@ -240,11 +240,11 @@ describe("an agent of the workspace is no person", () => {
         /invitation_person_check/,
       ],
       [
-        `UPDATE app.auth_user SET email = '${account}@buketz.test' WHERE id = '${account}'`,
+        `UPDATE app.auth_user SET email = '${account}@qatlas-one.test' WHERE id = '${account}'`,
         /auth_user_agent_check/,
       ],
       [
-        `UPDATE app.auth_user SET is_agent = false, email = '${account}@buketz.test' WHERE id = '${account}'`,
+        `UPDATE app.auth_user SET is_agent = false, email = '${account}@qatlas-one.test' WHERE id = '${account}'`,
         /not changed like this/,
       ],
       [

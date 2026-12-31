@@ -1,7 +1,9 @@
 import { lookup, Resolver } from "node:dns/promises";
 
 /** The label in front of the domain that carries the TXT record. */
-export const PROOF_LABEL = "_buketz";
+export const PROOF_LABEL = "_qatlas-one";
+/** Of domains that were proven under the former name, see src/lib/former-name.ts. */
+const FORMER_PROOF_LABEL = "_buketz";
 
 const TRY_MS = 3_000;
 const DEADLINE_MS = 8_000;
@@ -28,14 +30,26 @@ export async function lookupProof(
     if (env.DOMAIN_TEST_DNS) {
       resolver.setServers([await testServer(env.DOMAIN_TEST_DNS)]);
     }
-    const records = await resolver.resolveTxt(`${PROOF_LABEL}.${hostname}`);
-    // A long value comes in parts.
-    return records.some((parts) => parts.join("") === proof)
-      ? "found"
-      : "absent";
-  } catch (error) {
-    const { code } = error as { code?: string };
-    return code === "ENOTFOUND" || code === "ENODATA" ? "absent" : "unknown";
+    const holds = async (label: string): Promise<ProofResult> => {
+      try {
+        const records = await resolver.resolveTxt(`${label}.${hostname}`);
+        // A long value comes in parts.
+        return records.some((parts) => parts.join("") === proof)
+          ? "found"
+          : "absent";
+      } catch (error) {
+        const { code } = error as { code?: string };
+        return code === "ENOTFOUND" || code === "ENODATA"
+          ? "absent"
+          : "unknown";
+      }
+    };
+    const found = await holds(PROOF_LABEL);
+    if (found === "found") return found;
+    const before = await holds(FORMER_PROOF_LABEL);
+    return before === "absent" ? found : before;
+  } catch {
+    return "unknown";
   } finally {
     clearTimeout(deadline);
   }

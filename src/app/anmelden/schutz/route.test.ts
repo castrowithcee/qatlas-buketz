@@ -7,7 +7,7 @@ import {
 import { log } from "@/lib/log";
 import { GET, POST } from "./route";
 
-vi.stubEnv("PUBLIC_URL", "http://buketz.test");
+vi.stubEnv("PUBLIC_URL", "http://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 vi.mock("@/lib/auth/sign-in-protection", () => ({
   exchangeSignInToken: vi.fn(),
@@ -24,7 +24,7 @@ const send = (body: unknown, app: string | null = null, origin?: string) =>
   POST(
     new Request(at(signInProtectionPath(app)), {
       method: "POST",
-      headers: { origin: origin ?? "http://buketz.test" },
+      headers: { origin: origin ?? "http://qatlas-one.test" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-it("gives the challenge of the app that is asked for, or of Buketz itself", async () => {
+it("gives the challenge of the app that is asked for, or of Qatlas One itself", async () => {
   const challenge = { kind: "turnstile", siteKey: "s", action: "a" } as const;
   vi.mocked(issueSignInChallenge).mockResolvedValue(challenge);
   for (const [path, app, withoutTurnstile] of [

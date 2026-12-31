@@ -7,7 +7,7 @@ import { Icon } from "@/app/_ui/icons";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { workspaceProjects } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Export – Buketz" };
+export const metadata: Metadata = { title: "Export – Qatlas One" };
 
 export default async function WorkspaceExportPage({
   params,

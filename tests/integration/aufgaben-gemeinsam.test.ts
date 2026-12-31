@@ -54,7 +54,7 @@ let secret: string;
 const cookieOf = (who: Name) => {
   const value = sessions[who];
   const signature = createHmac("sha256", secret).update(value).digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
 };
 const origin = new URL(baseUrl).origin;
 
@@ -204,7 +204,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-aufgemeinsam-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-aufgemeinsam-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${sessionIds[n]}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Aufgem 1 ${run}'), ('${ws.other}', 'Aufgem 2 ${run}');

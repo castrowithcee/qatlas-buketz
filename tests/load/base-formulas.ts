@@ -34,7 +34,7 @@ const BIG = env("MEASURE_BIG", 100_000);
 const LINKED = env("MEASURE_LINKED", 20_000);
 const RUNS = env("MEASURE_RUNS", 11);
 const CHANGED = 1000;
-const MARKER = "buketz base formula measurement";
+const MARKER = "qatlas-one base formula measurement";
 
 const VALUES = [
   ["Text", 8, "text"],

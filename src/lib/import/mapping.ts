@@ -3,7 +3,7 @@ import type { ImportedTask } from "./format";
 import type { MappingKind } from "./rules";
 
 /**
- * What the values a source names are in Buketz. A value goes where somebody decided, and without a
+ * What the values a source names are in Qatlas One. A value goes where somebody decided, and without a
  * decision to the one entry of the same name. Without database access.
  */
 
@@ -39,7 +39,7 @@ export type MappedTask = Pick<
   "status" | "type" | "labels" | "assignee" | "customFields"
 >;
 
-// Longer names than the format takes for everything else match nothing in Buketz.
+// Longer names than the format takes for everything else match nothing in Qatlas One.
 const NAME_MAX_LENGTH = 200;
 
 export const keyOf = ({ kind, field, source }: SourceValue) =>

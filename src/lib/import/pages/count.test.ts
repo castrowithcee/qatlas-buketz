@@ -14,7 +14,7 @@ const current: ComparedItem["current"] = {
   sha256: null,
 };
 const moved: ComparedItem["changes"] = [
-  { field: "parent", oldValue: null, newValue: "p", changedInBuketz: true },
+  { field: "parent", oldValue: null, newValue: "p", changedHere: true },
 ];
 const page = {
   kind: "page" as const,
@@ -22,7 +22,7 @@ const page = {
   current,
   changes: [] as ComparedItem["changes"],
   isSubpage: true,
-  links: { source: 3, buketz: 2 },
+  links: { source: 3, here: 2 },
 };
 
 describe("the reconciliation of an import", () => {
@@ -44,13 +44,13 @@ describe("the reconciliation of an import", () => {
       ...page,
       kind: "file",
       isSubpage: false,
-      links: { source: 0, buketz: 0 },
+      links: { source: 0, here: 0 },
     });
     expect(total).toEqual({
-      pages: { source: 3, buketz: 2, different: 1, missing: 1, trashed: 0 },
-      files: { source: 1, buketz: 1, different: 0, missing: 0, trashed: 0 },
-      subpages: { source: 3, buketz: 1 },
-      links: { source: 9, buketz: 6 },
+      pages: { source: 3, here: 2, different: 1, missing: 1, trashed: 0 },
+      files: { source: 1, here: 1, different: 0, missing: 0, trashed: 0 },
+      subpages: { source: 3, here: 1 },
+      links: { source: 9, here: 6 },
       absent: { pages: 0, files: 0, trashed: 0 },
     });
   });

@@ -31,7 +31,7 @@ import { openBoardClient, type BoardClient } from "./test-client";
  * The service with real connections to boards. Sign-in and database are stand-ins, as in
  * server.test.ts.
  */
-const ORIGIN = "https://buketz.test";
+const ORIGIN = "https://qatlas-one.test";
 let board = "";
 
 type StoredBoard = { generation: number; state: Uint8Array; log: Uint8Array[] };

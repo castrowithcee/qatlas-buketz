@@ -42,7 +42,7 @@ function repeat(stub: string, env: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  repo = mkdtempSync(join(tmpdir(), "buketz-repeat-"));
+  repo = mkdtempSync(join(tmpdir(), "qatlas-one-repeat-"));
   git("init");
   write("src/old.test.ts");
   write("src/changed.test.ts");

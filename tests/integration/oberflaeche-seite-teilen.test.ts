@@ -71,7 +71,7 @@ beforeAll(async () => {
       .update(token)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   admin(
@@ -103,7 +103,7 @@ describe("sharing a page in the interface", () => {
       "gültige E-Mail-Adresse",
     );
     // The owner of this test has not set up a second factor.
-    expect(await share(`fremd-${run}@buketz.test`)).toContain(
+    expect(await share(`fremd-${run}@qatlas-one.test`)).toContain(
       "Zwei-Faktor-Anmeldung",
     );
     expect(await share(email("colleague"), { roleId: roles.read })).toContain(

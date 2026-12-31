@@ -13,7 +13,7 @@ services:
 YAML
 chmod -R a+rX "$dir"
 
-stack() { docker compose -p buketz-failed-migration -f compose.yaml "$@"; }
+stack() { docker compose -p qatlas-one-failed-migration -f compose.yaml "$@"; }
 fail() { echo "::error::$1"; exit 1; }
 trap 'stack down -v --timeout 1 > /dev/null 2>&1; rm -r "$dir"' EXIT
 

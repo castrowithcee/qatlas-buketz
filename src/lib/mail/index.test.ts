@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSmtpConfig } from "@/lib/mail";
 
-const base = { SMTP_HOST: "mailpit", MAIL_FROM: "Buketz <b@example.org>" };
+const base = { SMTP_HOST: "mailpit", MAIL_FROM: "Qatlas One <b@example.org>" };
 
 describe("readSmtpConfig", () => {
   it("defaults port and TLS mode, treating empty values as unset", () => {
@@ -18,7 +18,7 @@ describe("readSmtpConfig", () => {
       secure: false,
       user: undefined,
       password: undefined,
-      from: "Buketz <b@example.org>",
+      from: "Qatlas One <b@example.org>",
     });
     expect(readSmtpConfig({ ...base, SMTP_SECURE: "true" }).port).toBe(465);
   });

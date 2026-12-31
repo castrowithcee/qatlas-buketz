@@ -157,13 +157,13 @@ beforeAll(async () => {
     const value = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", key).update(value).digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[n]}')`;
   });
   const role = (it: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${it}')`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-andere-${run}@buketz.test', true, ${n === "owner"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-andere-${run}@qatlas-one.test', true, ${n === "owner"})`).join(",")};
 INSERT INTO app.auth_two_factor (id, secret, backup_codes, user_id, verified) VALUES
   ('${randomUUID()}', 'x', 'x', '${ids.owner}', true);
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
@@ -242,7 +242,7 @@ describe("a calendar of others", () => {
     );
     // Nothing that names the instance or a person.
     const [seen] = await fetches();
-    expect(seen!.headers["user-agent"]).not.toMatch(/buketz/i);
+    expect(seen!.headers["user-agent"]).not.toMatch(/qatlas-one/i);
     expect(seen!.headers).not.toHaveProperty("cookie");
   });
 
@@ -499,7 +499,11 @@ describe("a calendar that cannot be fetched", () => {
 
   it.each([
     ["leads into a private network", "/redirect-private-tls", "unreachable"],
-    ["leads to a service of Buketz", "/redirect-internal-tls", "unreachable"],
+    [
+      "leads to a service of Qatlas One",
+      "/redirect-internal-tls",
+      "unreachable",
+    ],
     ["leads to an address without https", "/redirect-private", "insecure"],
     ["is larger than 5 MB", "/endless", "too-large"],
     ["is a page", "/page", "not-calendar"],

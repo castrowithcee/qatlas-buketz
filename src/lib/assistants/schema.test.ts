@@ -31,7 +31,7 @@ function columnsOf(table: string): Record<string, string> {
 
 // Better Auth serves nobody when a column is missing, or one is required that it does not know.
 it("has a column in the migrations for all that Better Auth writes", async () => {
-  vi.stubEnv("PUBLIC_URL", "https://buketz.test");
+  vi.stubEnv("PUBLIC_URL", "https://qatlas-one.test");
   vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
   const auth = createAuth({ database: { connect: () => {} } as never });
   const tables = Object.values(getAuthTables(auth.options)).filter(

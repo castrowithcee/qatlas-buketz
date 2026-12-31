@@ -18,5 +18,225 @@
     "operation": "GET /api/v1/notifications",
     "change": "the `data/items/workspaceId` response's property pattern `^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$` was removed for the status `200`",
     "reason": "Only the new event token_expiry has null: a token may reach several workspaces or none, so its end is told to the account. A call with a token never gets it."
+  },
+  {
+    "operation": "components",
+    "change": "the component security scheme `sessionCookie` API key name changed from `buketz.session_token` to `qatlas-one.session_token`",
+    "reason": "The app is called Qatlas One now, and so is its cookie. Everybody signs in once more."
+  },
+  {
+    "operation": "GET /api/v1/base-imports/{importId}",
+    "change": "removed the `buketz-base` enum value from the `format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "POST /api/v1/base-imports/{importId}/content",
+    "change": "the `format` request property const value changed from `buketz-base` to `qatlas-one-base`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "POST /api/v1/base-imports/{importId}/execution",
+    "change": "removed the `buketz-base` enum value from the `format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "PATCH /api/v1/base-imports/{importId}/mapping",
+    "change": "removed the `buketz-base` enum value from the `format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "POST /api/v1/base-imports/{importId}/preview",
+    "change": "removed the `buketz-base` enum value from the `format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "POST /api/v1/base-imports/{importId}/reading",
+    "change": "removed the `buketz-base` enum value from the `format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/imports",
+    "change": "removed the `buketz-base` enum value from the `data/items/format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/imports",
+    "change": "the `format` request property const value changed from `buketz-base` to `qatlas-one-base`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/imports",
+    "change": "removed the `buketz-base` enum value from the `format` response property for the response status `201`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/comments/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/dependencies/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/fieldValues/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/subtasks/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/tasks/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}",
+    "change": "removed the `buketz-page` enum value from the `format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/files/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/links/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/pages/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}",
+    "change": "removed the required property `reconciliation/anyOf[subschema #1]/subpages/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}",
+    "change": "removed the required property `summary/anyOf[subschema #1]/changedInBuketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}/execution",
+    "change": "removed the required property `data/items/changes/anyOf[subschema #1]/items/changedInBuketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}/preview",
+    "change": "removed the enum value `changedInBuketz` from the `query` request parameter `finding`",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}/preview",
+    "change": "removed the optional property `data/items/changedInBuketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/page-imports/{importId}/preview",
+    "change": "removed the required property `data/items/changes/items/changedInBuketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/comments/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/dependencies/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/fieldValues/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/subtasks/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/tasks/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/page-imports",
+    "change": "removed the `buketz-page` enum value from the `data/items/format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/files/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/links/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/pages/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/subpages/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/page-imports",
+    "change": "removed the required property `data/items/summary/anyOf[subschema #1]/changedInBuketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/teamspaces/{teamspaceId}/page-imports",
+    "change": "removed the `buketz-page` enum value from the `data/items/format` response property for the response status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/teamspaces/{teamspaceId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/files/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/teamspaces/{teamspaceId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/links/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/teamspaces/{teamspaceId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/pages/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/teamspaces/{teamspaceId}/page-imports",
+    "change": "removed the required property `data/items/reconciliation/anyOf[subschema #1]/subpages/buketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/teamspaces/{teamspaceId}/page-imports",
+    "change": "removed the required property `data/items/summary/anyOf[subschema #1]/changedInBuketz` from the response with the `200` status",
+    "reason": "The field was named after the app. It says the same under a name that no renaming touches."
+  },
+  {
+    "operation": "GET /api/v1/workspaces/{workspaceId}/export",
+    "change": "the `format` response property const value changed from `buketz-base` to `qatlas-one-base` for the status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/workspaces/{workspaceId}/export",
+    "change": "the `format` response property const value changed from `buketz-workspace` to `qatlas-one-workspace` for the status `200`",
+    "reason": "The formats carry the new name of the app. Files under the former name are still read."
   }
 ]

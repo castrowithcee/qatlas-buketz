@@ -1,12 +1,12 @@
 import { setFlagsFromString } from "node:v8";
 import { describe, expect, it, vi } from "vitest";
 import {
-  BUKETZ_CSV_MARKER,
+  OWN_CSV_MARKER,
   joinList,
   protectCell,
   splitList,
   unprotectCell,
-} from "./buketz-csv";
+} from "./own-csv";
 import { convertCsv, type CsvOptions } from "./columns";
 import { openCsv } from "./csv";
 
@@ -34,7 +34,7 @@ it("reads a very long entry of a list also in a process that has compiled many p
   setFlagsFromString("--no-regexp-optimization");
   try {
     vi.resetModules();
-    const { splitList } = await import("./buketz-csv");
+    const { splitList } = await import("./own-csv");
     const long = "a".repeat(8_000_000);
     const entries = splitList(`b|${long}\\||c`);
     expect(entries.map((entry) => entry.length)).toEqual([1, 8_000_001, 1]);
@@ -83,8 +83,8 @@ describe("the protection against formulas", () => {
   const file = (id: string, cells: string[]) =>
     `${[id, "Titel", "Etiketten", "Geplant", "'=Zahl"].join(";")}\n${cells.join(";")}\n`;
 
-  it("is taken back by the import of a file of Buketz", () => {
-    const text = file(BUKETZ_CSV_MARKER, [
+  it("is taken back by the import of a file of Qatlas One", () => {
+    const text = file(OWN_CSV_MARKER, [
       "1",
       "'=1+1",
       "a\\|b|c, d",

@@ -161,7 +161,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-seiten-${run}@buketz.test', true, ${n === "admin" || n === "outsider"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-seiten-${run}@qatlas-one.test', true, ${n === "admin" || n === "outsider"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ('x', 'x', '${ids.admin}', true), ('x', 'x', '${ids.outsider}', true);
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Seiten 1 ${run}'), ('${ws.other}', 'Seiten 2 ${run}');
@@ -812,7 +812,7 @@ describe("the migration of the documents", () => {
       randomUUID(),
     ];
     const documents = [randomUUID(), randomUUID(), randomUUID()];
-    asSuperuser(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${account}', 'a', 'seiten-${run}@buketz.test', true);
+    asSuperuser(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${account}', 'a', 'seiten-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'W');
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${workspace}', 'P');
 BEGIN;

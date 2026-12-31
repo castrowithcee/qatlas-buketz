@@ -7,10 +7,14 @@ import { Tooltips } from "./_ui/tooltips";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Buketz",
+  title: "Qatlas One",
   description:
     "Mobile-first project management with custom fields, files and chat.",
-  appleWebApp: { capable: true, title: "Buketz", statusBarStyle: "default" },
+  appleWebApp: {
+    capable: true,
+    title: "Qatlas One",
+    statusBarStyle: "default",
+  },
 };
 
 async function chosenTheme() {

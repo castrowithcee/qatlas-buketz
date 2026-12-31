@@ -56,14 +56,14 @@ beforeAll(() => {
     const token = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", key).update(token).digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   const placed = (n: Name, key: string) =>
     `('${base}', '${ws.own}', 'base', '${ids[n]}', ${role(key)})`;
   const at = `'${ws.own}', '${base}', '${table}'`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n} ${run}', '${n}-base-history-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n} ${run}', '${n}-base-history-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Verlauf 1 ${run}'), ('${ws.other}', 'Verlauf 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES

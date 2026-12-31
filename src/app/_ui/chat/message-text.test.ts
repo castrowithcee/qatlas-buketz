@@ -3,7 +3,8 @@ import { keepLinks, toMarkdown, toShown, withAddresses } from "./message-text";
 
 const ANNA = "00000000-0000-4000-8000-00000000000a";
 const OTHER = "00000000-0000-4000-8000-00000000000b";
-const link = (name: string, id: string) => `[@${name}](buketz:account/${id})`;
+const link = (name: string, id: string) =>
+  `[@${name}](qatlas-one:account/${id})`;
 
 describe("a mention in the text of a message", () => {
   it.each([
@@ -25,8 +26,8 @@ describe("a mention in the text of a message", () => {
   });
 });
 
-const ONE = "https://buketz.test/one";
-const TWO = "https://buketz.test/two";
+const ONE = "https://qatlas-one.test/one";
+const TWO = "https://qatlas-one.test/two";
 /** Both have the same title. */
 const titleOf = (address: string) =>
   [ONE, TWO].includes(address) ? "Preise @Anna" : null;

@@ -23,7 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const address = "https://buketz.example/mcp";
+const address = "https://qatlas-one.example/mcp";
 const card = (key: string, changed: Partial<CardProvider> = {}) => ({
   ...{ key, connectionIds: [], used: "nie" },
   ...{ blockedHere: false, offered: true },
@@ -96,7 +96,7 @@ describe("the dialog", () => {
     open("Claude");
     const link = within(dialog()).getByRole("link", { name: "Claude öffnen" });
     const query =
-      "?modal=add-custom-connector&connectorName=Buketz&connectorUrl=https%3A%2F%2Fbuketz.example%2Fmcp";
+      "?modal=add-custom-connector&connectorName=Qatlas One&connectorUrl=https%3A%2F%2Fqatlas-one.example%2Fmcp";
     expect(link.getAttribute("href")).toBe(
       `https://claude.ai/customize/connectors${query}`,
     );
@@ -112,7 +112,7 @@ describe("the dialog", () => {
       );
     });
     expect(writeText).toHaveBeenCalledWith(
-      `claude mcp add --transport http buketz ${address}`,
+      `claude mcp add --transport http qatlas-one ${address}`,
     );
   });
 

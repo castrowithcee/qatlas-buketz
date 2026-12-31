@@ -4,7 +4,7 @@ import { ChatPerson } from "@/app/_ui/chat/chat-person";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor, ownWorkspace } from "../../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Chat – Buketz" };
+export const metadata: Metadata = { title: "Chat – Qatlas One" };
 
 export default async function ChatPersonPage({
   params,

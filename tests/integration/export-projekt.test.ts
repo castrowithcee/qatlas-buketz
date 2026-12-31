@@ -75,7 +75,7 @@ beforeAll(async () => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-export-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-export-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Export 1 ${run}'), ('${ws.other}', 'Export 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
@@ -169,7 +169,7 @@ async function download(url: string, who: Name = "editor") {
 }
 const tasksCsv = `/projects/${project.source}/export/tasks?delimiter=%3B`;
 
-/** The rows of a CSV file of Buketz by the names of its columns. */
+/** The rows of a CSV file of Qatlas One by the names of its columns. */
 function read(file: Buffer) {
   const { header, rows } = openCsv(file.toString().slice(1), ";");
   return [...rows].map(({ fields }) =>
@@ -333,8 +333,8 @@ describe("the export of a project", () => {
       Priorität: "high",
       "=Notiz": "'+1",
       Aufwand: "-2",
-      Hauptaufgabe: byTitle(RISKY)["ID (Buketz CSV 1)"],
-      "Blockiert von": byTitle(RISKY)["ID (Buketz CSV 1)"],
+      Hauptaufgabe: byTitle(RISKY)["ID (Qatlas One CSV 1)"],
+      "Blockiert von": byTitle(RISKY)["ID (Qatlas One CSV 1)"],
     });
   });
 

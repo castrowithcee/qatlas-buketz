@@ -280,7 +280,7 @@ describe("links", () => {
   });
 });
 
-describe("types that Buketz does not have or fills itself", () => {
+describe("types that Qatlas One does not have or fills itself", () => {
   it.each([
     [field("x", "number", { formula: "1+1" }), "text"],
     [field("x", "rating"), "text"],

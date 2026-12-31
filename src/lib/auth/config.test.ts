@@ -6,10 +6,10 @@ const secret = "x".repeat(32);
 describe("readAuthEnv", () => {
   it("reads the public origin and the secret", () => {
     const env = readAuthEnv({
-      PUBLIC_URL: "https://buketz.example",
+      PUBLIC_URL: "https://qatlas-one.example",
       BETTER_AUTH_SECRET: secret,
     });
-    expect(env.publicUrl.origin).toBe("https://buketz.example");
+    expect(env.publicUrl.origin).toBe("https://qatlas-one.example");
     expect(env.secret).toBe(secret);
   });
 
@@ -18,11 +18,11 @@ describe("readAuthEnv", () => {
       "PUBLIC_URL",
     );
     expect(() =>
-      readAuthEnv({ PUBLIC_URL: "buketz", BETTER_AUTH_SECRET: secret }),
+      readAuthEnv({ PUBLIC_URL: "qatlas-one", BETTER_AUTH_SECRET: secret }),
     ).toThrow("PUBLIC_URL");
     expect(() =>
       readAuthEnv({
-        PUBLIC_URL: "https://buketz.example/app",
+        PUBLIC_URL: "https://qatlas-one.example/app",
         BETTER_AUTH_SECRET: secret,
       }),
     ).toThrow("path");

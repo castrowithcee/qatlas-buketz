@@ -18,7 +18,7 @@ import { commentPart, COMMENTS_PER_PART, inspectedFields } from "../../parts";
 import { inspectedValue, isEmptyValue } from "../../values";
 import { Above, Facts, NotShown, ObjectPage, Section } from "../../view";
 
-export const metadata: Metadata = { title: "Eintrag – Buketz" };
+export const metadata: Metadata = { title: "Eintrag – Qatlas One" };
 
 const heldIn = ({ files, hidden, unavailable }: BaseEntryFiles) =>
   files.length + hidden + unavailable;

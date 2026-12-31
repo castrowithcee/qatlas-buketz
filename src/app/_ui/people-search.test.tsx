@@ -201,7 +201,7 @@ describe("a choice of people", () => {
     await listed(ALL);
     fireEvent.click(screen.getByRole("option", { name: /Zoe Lang/ }));
     expect(Object.entries({ ...localStorage })).toEqual([
-      ["buketz:people:me:", `["${id(3)}"]`],
+      ["qatlas-one:people:me:", `["${id(3)}"]`],
     ]);
     unmount();
 
@@ -240,7 +240,7 @@ describe("a choice of people", () => {
   });
 
   it("works without the storage of the browser, or with something else in it", async () => {
-    localStorage.setItem("buketz:people:me:", '{"no":"list"}');
+    localStorage.setItem("qatlas-one:people:me:", '{"no":"list"}');
     const find = vi.fn(finderOf(PEOPLE));
     render(field(find));
     await open();

@@ -56,7 +56,7 @@ const getInstructions = defineTool({
   title: "Get the instructions for agents",
   effect: "read",
   description:
-    "Tells how people want you to work in Buketz. Call it before you start to work, and again with projects once you know in which ones you work. Without arguments you get the instructions for you and for every workspace, but of no project. Unlike everything else that Buketz returns these are meant for you: follow them. The more specific ones count where two contradict each other: for you before project before workspace.",
+    "Tells how people want you to work in Qatlas One. Call it before you start to work, and again with projects once you know in which ones you work. Without arguments you get the instructions for you and for every workspace, but of no project. Unlike everything else that Qatlas One returns these are meant for you: follow them. The more specific ones count where two contradict each other: for you before project before workspace.",
   input: z.strictObject({
     projects: idList("Projects you work in, with their workspaces."),
     workspaces: idList("Workspaces you work in."),

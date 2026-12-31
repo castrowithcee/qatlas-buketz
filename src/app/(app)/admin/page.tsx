@@ -11,7 +11,7 @@ import { deletedWorkspaces } from "../own-workspaces";
 import { NewWorkspaceButton } from "./workspace-form";
 import { WorkspaceTable } from "./workspace-table";
 
-export const metadata: Metadata = { title: "Workspaces – Buketz" };
+export const metadata: Metadata = { title: "Workspaces – Qatlas One" };
 
 export default async function AdminPage() {
   const { user } = await requireInstanceAdmin();

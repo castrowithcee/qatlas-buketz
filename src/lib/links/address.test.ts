@@ -16,7 +16,7 @@ import {
   parseOwnAddress,
 } from "./address";
 
-const instance = new URL("https://buketz.example.com:8443");
+const instance = new URL("https://qatlas-one.example.com:8443");
 const w = "11111111-1111-4111-8111-111111111111";
 const p = "22222222-2222-4222-8222-222222222222";
 const id = "abcdefab-cdef-4abc-8def-abcdefabcdef";
@@ -53,13 +53,13 @@ describe("addresses of the instance", () => {
     const path = taskPath(w, p, id);
     for (const href of [
       `https://other.example.com:8443${path}`,
-      `https://buketz.example.com.evil.test:8443${path}`,
-      `https://evil.test/https://buketz.example.com:8443${path}`,
-      `http://buketz.example.com:8443${path}`,
-      `https://buketz.example.com${path}`,
+      `https://qatlas-one.example.com.evil.test:8443${path}`,
+      `https://evil.test/https://qatlas-one.example.com:8443${path}`,
+      `http://qatlas-one.example.com:8443${path}`,
+      `https://qatlas-one.example.com${path}`,
       withUser(at(path), "someone"),
       withUser(`https://evil.test${path}`, instance.host),
-      `//buketz.example.com:8443${path}`,
+      `//qatlas-one.example.com:8443${path}`,
       `//evil.test${path}`,
       path.slice(1),
       `.${path}`,
@@ -98,8 +98,8 @@ describe("parseOwnAddress", () => {
   it("turns nothing else into a target", () => {
     for (const href of [
       `https://other.example.com${taskPath(w, p, id)}`,
-      `http://buketz.example.com:8443${teamspacePath(w, id)}`,
-      `ftp://buketz.example.com:8443${teamspacePath(w, id)}`,
+      `http://qatlas-one.example.com:8443${teamspacePath(w, id)}`,
+      `ftp://qatlas-one.example.com:8443${teamspacePath(w, id)}`,
       at(`/workspaces/${w}/wissen/neu`),
       at(projectSettingsPath(w, p)),
       // No reference names one.

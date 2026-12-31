@@ -4,7 +4,7 @@ import { LinkSection } from "@/app/_ui/link-section";
 import { PlacePages } from "@/app/_ui/place-pages";
 import { requireProject } from "../project";
 
-export const metadata: Metadata = { title: "Dokumentation – Buketz" };
+export const metadata: Metadata = { title: "Dokumentation – Qatlas One" };
 
 export default async function ProjectDocumentationPage({
   params,

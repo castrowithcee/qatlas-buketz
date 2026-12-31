@@ -44,7 +44,7 @@ async function expectNormalRead(url = baseUrl) {
 }
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "buketz-reader-"));
+  directory = await mkdtemp(join(tmpdir(), "qatlas-one-reader-"));
   script = join(directory, "reader.mjs");
   await buildReader(script);
   baseUrl = await start();

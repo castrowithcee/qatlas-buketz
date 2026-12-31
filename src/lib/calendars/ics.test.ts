@@ -65,7 +65,7 @@ describe("buildCalendar", () => {
     const events = read(body);
     expect(events).toHaveLength(1);
     expect(events[0]!.uid).toBe(
-      "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10-deadline@buketz",
+      "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10-deadline@qatlas-one",
     );
     expect(events[0]!.summary).toBe(
       "Deadline: a END:VEVENT BEGIN:VEVENT SUMMARY:x UID:y;z,\\n w",

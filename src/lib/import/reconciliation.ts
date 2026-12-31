@@ -57,7 +57,7 @@ export async function finishExecution(job: ImportJob): Promise<void> {
           items.flatMap(({ data }) => (data.comments ?? []).map((c) => c.id)),
         ],
       );
-      total.comments.buketz += comments.rows[0]!.present;
+      total.comments.here += comments.rows[0]!.present;
       total.comments.deleted += comments.rows[0]!.deleted;
       await client.query(
         `UPDATE task_import_item i SET comparison = r.comparison
@@ -139,7 +139,7 @@ export type AbsentTaskPage =
     }
   | { status: "not_found" | "not_shown" };
 
-/** The tasks that are in Buketz, but not in the upload, as they are now. In no order that says anything. */
+/** The tasks that are in Qatlas One, but not in the upload, as they are now. In no order that says anything. */
 export async function listAbsentTasks(
   actor: Actor,
   importId: string,

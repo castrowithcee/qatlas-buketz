@@ -10,7 +10,7 @@ import { getPagesShowingBase } from "@/lib/links";
 import { listPublicBaseUses } from "@/lib/shares/public-bases";
 import { requireBase } from "../base";
 
-export const metadata: Metadata = { title: "Verwendet in – Buketz" };
+export const metadata: Metadata = { title: "Verwendet in – Qatlas One" };
 
 /** The pages that show the base, as far as the account sees them. */
 export default async function BaseUsagePage({

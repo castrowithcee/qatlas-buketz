@@ -4,7 +4,9 @@ import { ChannelBrowse } from "@/app/_ui/chat/channel-browse";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor, ownWorkspace } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Channels durchsuchen – Buketz" };
+export const metadata: Metadata = {
+  title: "Channels durchsuchen – Qatlas One",
+};
 
 export default async function BrowseChannelsPage({
   params,

@@ -264,9 +264,9 @@ export function addedMailText(
   url: string,
 ): Omit<Mail, "to"> {
   return {
-    subject: "Buketz: Du wurdest einem Workspace hinzugefügt",
+    subject: "Qatlas One: Du wurdest einem Workspace hinzugefügt",
     text:
-      `Du wurdest zum Workspace „${workspaceName}“ in Buketz hinzugefügt. Deine Rolle: ${roleName}.\n\n` +
+      `Du wurdest zum Workspace „${workspaceName}“ in Qatlas One hinzugefügt. Deine Rolle: ${roleName}.\n\n` +
       `Du findest ihn nach der Anmeldung auf der Startseite: ${url}`,
   };
 }

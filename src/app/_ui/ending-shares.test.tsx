@@ -4,7 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import type { PageShare } from "@/lib/shares";
 import { EndingSharesNote, seenShares } from "./ending-shares";
 
-const address = (name: string) => `${name}@buketz.test`;
+const address = (name: string) => `${name}@qatlas-one.test`;
 
 afterEach(cleanup);
 

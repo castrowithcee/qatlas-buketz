@@ -196,7 +196,7 @@ describe("a webhook", () => {
     ).toEqual([]);
   });
 
-  it("tells that Buketz halted it and why, but nothing of its deliveries", async () => {
+  it("tells that Qatlas One halted it and why, but nothing of its deliveries", async () => {
     const fail = (hold: number | null) => {
       const delivery = randomUUID();
       // At once, so that the worker of the stack does not send it.
@@ -369,7 +369,7 @@ describe("what happens to both", () => {
     ),
   });
 
-  it("is told of Buketz when their account may not manage the place any more", async () => {
+  it("is told of Qatlas One when their account may not manage the place any more", async () => {
     const { hook, rule } = await both(place.left);
     enter("project", place.left, "leaver", "manager");
     leave(place.left, "manager");

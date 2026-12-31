@@ -48,7 +48,7 @@ for (const width of [375, 1280]) {
     await expect
       .poll(() =>
         page.evaluate(
-          (id) => sessionStorage.getItem(`buketz-last-work:${id}`),
+          (id) => sessionStorage.getItem(`qatlas-one-last-work:${id}`),
           member.userId,
         ),
       )

@@ -13,7 +13,7 @@ import { AlertHints } from "../../protokoll/alert-hints";
 import { RECENT_LINES, RecentSection } from "./recent-section";
 import { UsageView } from "./usage-view";
 
-export const metadata: Metadata = { title: "Übersicht – Buketz" };
+export const metadata: Metadata = { title: "Übersicht – Qatlas One" };
 
 export default async function WorkspaceUsagePage({
   params,

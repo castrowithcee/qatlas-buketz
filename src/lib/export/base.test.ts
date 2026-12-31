@@ -64,7 +64,7 @@ const onePerPage = <T>(items: T[], after: number | null) => {
   };
 };
 type After = { after: number | null };
-vi.stubEnv("PUBLIC_URL", "https://buketz.test");
+vi.stubEnv("PUBLIC_URL", "https://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 afterAll(() => vi.unstubAllEnvs());
 vi.mock("@/lib/bases/formula-live", () => ({ startReading: () => ({}) }));
@@ -241,9 +241,9 @@ it("writes what the import reads, with what only an export has", async () => {
   const document = JSON.parse(bytes.toString());
   expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
   expect(document).toMatchObject({
-    format: "buketz-base",
+    format: "qatlas-one-base",
     exportedAt: AT,
-    source: `buketz:${BASE}`,
+    source: `qatlas-one:${BASE}`,
     tables: [
       {
         fields: [

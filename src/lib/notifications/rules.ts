@@ -1,12 +1,15 @@
 /** Rules for notifications and how a mention is written. Without server code, so client components can use it too. */
 
 /**
- * A mention in a comment is an inline link in Markdown, readable everywhere: [@Name](buketz:account/<id>).
+ * A mention in a comment is an inline link in Markdown, readable everywhere: [@Name](qatlas-one:account/<id>).
  * On a page and in the description of a task it is the object `mention` of the block format, in
  * Markdown :mention[Name]{account="<id>"}. Only the id counts. The name is whatever the author wrote,
  * so every view takes it from the account instead.
  */
-export const MENTION_PREFIX = "buketz:account/";
+export const MENTION_PREFIX = "qatlas-one:account/";
+/** How it was written under the former name, see src/lib/former-name.ts. Texts that are stored or imported still hold it. */
+const FORMER_MENTION_PREFIX = "buketz:account/";
+export const MENTION_PREFIXES = [MENTION_PREFIX, FORMER_MENTION_PREFIX];
 /** What a notification can tell of. As in app.notification. */
 export const NOTIFICATION_EVENTS = [
   "mention",
@@ -107,18 +110,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const mentionedAccountId = (value: unknown): string | null =>
   typeof value === "string" && UUID.test(value) ? value.toLowerCase() : null;
 
+function idBehind(url: string, prefixes: string[]): string | null {
+  const prefix = prefixes.find((it) => url.startsWith(it));
+  return prefix === undefined
+    ? null
+    : mentionedAccountId(url.slice(prefix.length));
+}
+
 /** The id of the account that the address of a link mentions, null for any other address. */
 export const mentionedAccount = (url: string): string | null =>
-  url.startsWith(MENTION_PREFIX)
-    ? mentionedAccountId(url.slice(MENTION_PREFIX.length))
-    : null;
+  idBehind(url, MENTION_PREFIXES);
 
-/** The same for an agent, only in the chat: [@Name](buketz:agent/<id>). */
-export const AGENT_MENTION_PREFIX = "buketz:agent/";
+/** The same for an agent, only in the chat: [@Name](qatlas-one:agent/<id>). */
+export const AGENT_MENTION_PREFIX = "qatlas-one:agent/";
+export const AGENT_MENTION_PREFIXES = [AGENT_MENTION_PREFIX, "buketz:agent/"];
 export const mentionedAgent = (url: string): string | null =>
-  url.startsWith(AGENT_MENTION_PREFIX)
-    ? mentionedAccountId(url.slice(AGENT_MENTION_PREFIX.length))
-    : null;
+  idBehind(url, AGENT_MENTION_PREFIXES);
 
 type Person = { id: string; name: string };
 const label = ({ name }: Person) =>

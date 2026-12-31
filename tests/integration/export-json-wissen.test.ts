@@ -173,7 +173,7 @@ beforeAll(async () => {
   ) =>
     `('${place}', '${workspace}', '${kind}', '${ids[n]}', ${role("project", key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-json-wissen-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-json-wissen-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${tokens[n].id}', '${ids[n]}', 'Agent ${n}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES
@@ -509,7 +509,7 @@ function masked(content: object, who: Name) {
 function hidesHidden(text: string) {
   expect(text).not.toMatch(/Verborgen|Gelöscht/);
   expect(text).not.toContain(page.trashed);
-  expect(text).not.toContain("@buketz.test");
+  expect(text).not.toContain("@qatlas-one.test");
   for (const { id, token, hash } of Object.values(tokens)) {
     for (const secret of [id, token, hash]) expect(text).not.toContain(secret);
   }

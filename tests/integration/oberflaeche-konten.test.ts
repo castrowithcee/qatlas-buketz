@@ -5,9 +5,9 @@ import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The account pages of the administration with their server actions, used the way a browser
-// without JavaScript uses them, and the reset mail from Mailpit (BUKETZ_MAILPIT_URL).
+// without JavaScript uses them, and the reset mail from Mailpit (QONE_MAILPIT_URL).
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 // An own rate limit budget per run, apart from the other test files.
@@ -18,7 +18,7 @@ const newPassword = randomBytes(18).toString("base64url");
 const ACCOUNTS = "/admin/konten";
 const LOG = "/admin/protokoll";
 const SCAN = "/admin/virenscan";
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 type Person = { id: string; name: string; email: string; cookie: string };
 const people: Person[] = [];
@@ -46,7 +46,7 @@ function person(
   const made = {
     id: randomUUID(),
     name: `${label}-${run}`,
-    email: `${label}-${run}@buketz.test`,
+    email: `${label}-${run}@qatlas-one.test`,
     cookie: `${SESSION_COOKIE}=${encodeURIComponent(`${session}.${signature}`)}`,
   };
   people.push(made);
@@ -232,7 +232,7 @@ afterAll(async () => {
   sql(`DELETE FROM app.rate_limit_counter WHERE key LIKE '%:${clientAddress}%';
 DELETE FROM app.account_event WHERE target_id IN (${ids});
 ${workspaces.length ? `DELETE FROM app.workspace WHERE id IN (${list(workspaces)});` : ""}
-DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@buketz.test' OR email LIKE 'm${run}-%';`);
+DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@qatlas-one.test' OR email LIKE 'm${run}-%';`);
   if (mailIds.length > 0) {
     await fetch(`${mailpitUrl}/api/v1/messages`, {
       method: "DELETE",
@@ -298,7 +298,7 @@ describe("the account list", () => {
 
   it("pages through the accounts and ignores invalid values in the address", async () => {
     sql(`INSERT INTO app.auth_user (name, email, email_verified)
-  SELECT 'm${run}-' || lpad(n::text, 2, '0'), 'm${run}-' || n || '@buketz.test', true
+  SELECT 'm${run}-' || lpad(n::text, 2, '0'), 'm${run}-' || n || '@qatlas-one.test', true
     FROM generate_series(1, 51) n;`);
     const first = await listOf(`m${run}`, "&status=aktiv");
     expect(first).toContain(`m${run}-01`);

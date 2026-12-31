@@ -27,7 +27,7 @@ import { DescriptionSetting } from "./description-setting";
 import { HISTORY_ACCESS_NAMES } from "./history-access-names";
 import { SHARING_NAMES } from "./sharing-names";
 
-export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+export const metadata: Metadata = { title: "Einstellungen – Qatlas One" };
 
 const heading = "text-[0.9375rem] font-semibold";
 

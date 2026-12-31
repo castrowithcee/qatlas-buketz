@@ -9,13 +9,13 @@ import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 // The limits of the sign-in: failed attempts per account, device and address, codes of the second
 // factor, and mails for a new password and for invitations. Counters are set with SQL instead of
 // sending hundreds of requests. The proof against bots is asked for much earlier, see bot-schutz.test.ts; here every
-// sign-in brings one along when it has to. Mails come from Mailpit (BUKETZ_MAILPIT_URL).
+// sign-in brings one along when it has to. Mails come from Mailpit (QONE_MAILPIT_URL).
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
-const DEVICE = "buketz.known_device";
-const SESSION = "buketz.session_token";
+const DEVICE = "qatlas-one.known_device";
+const SESSION = "qatlas-one.session_token";
 const SHARED = "sign-in-address:no-trusted-ip";
 
 const network = `10.${randomInt(256)}.${randomInt(1, 255)}`;
@@ -24,7 +24,7 @@ const password = randomBytes(18).toString("base64url");
 const nextPassword = randomBytes(18).toString("base64url");
 const totpSecret = randomBytes(16).toString("hex");
 const backupCode = `${randomBytes(3).toString("hex")}-backup`;
-const mailOf = (name: string) => `${name}-grenze-${run}@buketz.test`;
+const mailOf = (name: string) => `${name}-grenze-${run}@qatlas-one.test`;
 const nobody = mailOf("nobody");
 
 const office = Array.from({ length: 50 }, (_, n) => `office${n}`);
@@ -220,7 +220,7 @@ afterAll(async () => {
   );
   sql(`DELETE FROM app.auth_rate_limit WHERE key LIKE 'test-${run}:%'`);
   sql(
-    `DELETE FROM app.invitation WHERE email LIKE '%-grenze-${run}@buketz.test'`,
+    `DELETE FROM app.invitation WHERE email LIKE '%-grenze-${run}@qatlas-one.test'`,
   );
   sql(`DELETE FROM app.workspace WHERE id IN (${list(Object.values(ws))})`);
   sql(`DELETE FROM app.auth_user WHERE id IN (${list(accounts)})`);

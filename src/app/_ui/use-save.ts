@@ -39,6 +39,7 @@ export type SaveEntry<T> = {
   notice?: string;
 };
 
+/** Under the former name of the app, or what is unsent on a device would be lost. */
 const PREFIX = "buketz.unsent:";
 const ANSWER_TIMEOUT_MS = 20_000;
 const NO_ANSWER: SaveAnswer<never> = {

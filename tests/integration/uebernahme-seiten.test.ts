@@ -98,7 +98,7 @@ type Import = {
   summary: {
     pages: Record<string, number>;
     files: Record<string, number>;
-    changedInBuketz: number;
+    changedHere: number;
     openLinks: number;
     errors: number;
     unmappedTypes: number;
@@ -116,8 +116,8 @@ type Item = {
   sourceType: string | null;
   outcome: string;
   objectId: string | null;
-  changedInBuketz: boolean | null;
-  changes: { field: string; changedInBuketz: boolean }[];
+  changedHere: boolean | null;
+  changes: { field: string; changedHere: boolean }[];
   openLinks: { line: number; text: string; kind: string; reason: string }[];
   notes: { code: string; line: number }[];
   error: { code: string } | null;
@@ -185,7 +185,7 @@ async function read(
   return work(own, "reading");
 }
 const ALL =
-  "number,kind,path,parent,title,type,sourceType,labels,sourceLabels,outcome,objectId,changedInBuketz,changes,openLinks,notes,error,blockedBy";
+  "number,kind,path,parent,title,type,sourceType,labels,sourceLabels,outcome,objectId,changedHere,changes,openLinks,notes,error,blockedBy";
 const preview = async (
   id: string,
   query = `?limit=100&fields=${ALL}`,
@@ -221,7 +221,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-seiten-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-seiten-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Seitenimport 1 ${run}'), ('${ws.other}', 'Seitenimport 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${(["editor", "colleague", "reader", "member"] as const)
@@ -522,7 +522,7 @@ describe("from an archive to the preview", () => {
     expect(done.summary).toMatchObject({
       pages: { new: 7, same: 0, different: 0, trashed: 0, invalid: 0 },
       files: { new: 1 },
-      changedInBuketz: 0,
+      changedHere: 0,
       openLinks: 2,
       errors: 0,
       unmappedTypes: 0,
@@ -888,14 +888,14 @@ describe("a repeated import", () => {
     const { done, items } = await previewed(own);
     expect(done.summary).toMatchObject({
       pages: { new: 1, same: 1, different: 4, trashed: 1, invalid: 0 },
-      changedInBuketz: 2,
+      changedHere: 2,
     });
     const at = (path: string) => {
-      const { outcome, objectId, changedInBuketz, changes } = items.get(path)!;
+      const { outcome, objectId, changedHere, changes } = items.get(path)!;
       return [
         outcome,
         objectId,
-        changedInBuketz,
+        changedHere,
         changes.map(({ field }) => field),
       ];
     };
@@ -971,7 +971,7 @@ describe("a repeated import", () => {
     });
     expect(await outcomes(Buffer.from("anders"))).toMatchObject({
       outcome: "different",
-      changedInBuketz: false,
+      changedHere: false,
     });
   });
 

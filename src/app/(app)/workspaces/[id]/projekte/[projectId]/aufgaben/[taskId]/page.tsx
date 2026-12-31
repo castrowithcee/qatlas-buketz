@@ -6,7 +6,7 @@ import { OpenTask } from "../detail/open-task";
 import { isTaskId } from "../detail/task-id";
 import { PaneHead } from "../detail/task-pane";
 
-export const metadata: Metadata = { title: "Aufgabe – Buketz" };
+export const metadata: Metadata = { title: "Aufgabe – Qatlas One" };
 
 /** A task opened by its address or reloaded, whatever the account opens its tasks as. */
 export default async function TaskPage({

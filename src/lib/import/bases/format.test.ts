@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cutEntries, parsePart } from "./cut";
 import {
+  BASE_FORMAT,
   baseExportSchema,
   baseFormatSchema,
   checkEntry,
@@ -21,7 +22,13 @@ import {
   MAX_TABLE_VIEWS,
 } from "./rules";
 
-const sample = readFileSync("tests/compat/import-base/v1.json");
+// As a file of today, tests/compat reads it as it is.
+const sample = Buffer.from(
+  readFileSync("tests/compat/import-base/v1.json", "utf8").replace(
+    "buketz-base",
+    BASE_FORMAT,
+  ),
+);
 const file = () => JSON.parse(sample.toString()) as BaseFile;
 /** The first thing that is wrong about the sample after a change. */
 function issueOf(change: (file: BaseFile) => void) {

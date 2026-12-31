@@ -10,7 +10,7 @@ driver="${STORAGE_DRIVER:-filesystem}"
   echo "backup failed: STORAGE_DRIVER must be filesystem or s3" >&2
   exit 1
 }
-name="buketz-$APP_VERSION-$(date -u +%Y%m%dT%H%M%SZ)"
+name="qatlas-one-$APP_VERSION-$(date -u +%Y%m%dT%H%M%SZ)"
 dump="/backups/.$name.dump.partial"
 archive="/backups/.$name.files.tar.partial"
 list="$(mktemp)"

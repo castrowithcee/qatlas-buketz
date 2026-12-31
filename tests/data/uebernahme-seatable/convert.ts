@@ -282,7 +282,7 @@ export function convert(api: SeaTable, server: string, pageSize = 1000) {
   }
 
   return {
-    format: "buketz-base",
+    format: "qatlas-one-base",
     formatVersion: 1,
     source: `seatable:${dtable_uuid}`,
     base: { name: dtable_name },

@@ -109,7 +109,7 @@ type Item = {
   title: string;
   outcome: string;
   objectId: string | null;
-  changedInBuketz: boolean | null;
+  changedHere: boolean | null;
   changes: { field: string }[];
   openLinks: { text: string; kind: string; reason: string }[];
   error: { code: string } | null;
@@ -155,8 +155,8 @@ async function prepare(
   expect(own).toMatchObject({
     status: "read",
     errorCode: null,
-    format: "buketz-page",
-    source: "buketz-page",
+    format: "qatlas-one-page",
+    source: "qatlas-one-page",
   });
   if (parentId) {
     own = await ok(
@@ -182,7 +182,7 @@ const itemsOf = async (
 ) => {
   const fields =
     list === "preview"
-      ? "outcome,changedInBuketz,changes,openLinks,error"
+      ? "outcome,changedHere,changes,openLinks,error"
       : "result,problems,openLinks,error";
   const { data } = await ok<Listed<Item>>(
     await send(
@@ -238,7 +238,7 @@ function archiveOf(
 ): Buffer {
   const entries: Entries = {};
   const manifest: PageArchiveManifest = {
-    format: "buketz-page",
+    format: "qatlas-one-page",
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
     source: { kind: "tree", title: pages[0]!.title },
@@ -344,7 +344,7 @@ beforeAll(() => {
   const member = (place: string, workspace: string, n: Name, key: string) =>
     `('${place}', '${workspace}', '${ids[n]}', ${role("project", key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-archivimport-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-archivimport-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${tokens[n].id}', '${ids[n]}', 'Archiv ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES
@@ -446,8 +446,8 @@ describe("the way out and back in", () => {
     const done = await execute(await prepare(start, `teamspaces/${teamspace}`));
     expect(done.execution).toMatchObject({ created: 6, problems: 0 });
     expect(done.reconciliation).toMatchObject({
-      pages: { source: 3, buketz: 3, different: 0 },
-      files: { source: 3, buketz: 3, different: 0 },
+      pages: { source: 3, here: 3, different: 0 },
+      files: { source: 3, here: 3, different: 0 },
     });
     // Until then only who imported them knows of the files.
     await filesScanned(ws.own);
@@ -726,7 +726,7 @@ describe("the values of custom fields in an archive", () => {
     objectId: string | null;
     customFields: Record<string, unknown> | null;
     droppedFields: { name: string; reason: string; options: string[] }[];
-    changes: { field: string; changedInBuketz: boolean }[];
+    changes: { field: string; changedHere: boolean }[];
   };
   const previewOf = async ({ id }: Import) =>
     (
@@ -890,7 +890,7 @@ INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, posi
     expect(data).toMatchObject([
       {
         outcome: "different",
-        changes: [{ field: "customFields", changedInBuketz: true }],
+        changes: [{ field: "customFields", changedHere: true }],
       },
     ]);
     // The person stays: the archive does not say who it was.
@@ -986,11 +986,11 @@ describe("the import into a place", () => {
     const own = await prepare(archive("neu", "Seite A2"), place);
     expect(own.summary).toMatchObject({
       pages: { same: 1, different: 1 },
-      changedInBuketz: 1,
+      changedHere: 1,
     });
     expect((await itemsOf(own, "preview")).get("Seite A2")).toMatchObject({
       outcome: "different",
-      changedInBuketz: true,
+      changedHere: true,
       changes: [{ field: "title" }, { field: "content" }],
     });
     const refused = await send(

@@ -7,12 +7,12 @@ import { FindPopover, FoundLook } from "./find-popover";
 import type { WorkspaceChat } from "./workspace-chat";
 
 /** The ids of the projects that got a task from a message last on this device, the last one first. */
-const LAST_COOKIE = "buketz-chat-projects";
+const LAST_COOKIE = "qatlas-one-chat-projects";
 const LAST_KEPT = 10;
 /** Others are found by their name. */
 const SHOWN = 50;
 const lastProjects = () =>
-  /(?:^|; )buketz-chat-projects=([^;]*)/
+  /(?:^|; )qatlas-one-chat-projects=([^;]*)/
     .exec(document.cookie)?.[1]
     ?.split("_") ?? [];
 

@@ -143,7 +143,7 @@ async function refused(
   return error;
 }
 
-const storage = mkdtempSync(join(tmpdir(), "buketz-"));
+const storage = mkdtempSync(join(tmpdir(), "qatlas-one-"));
 beforeAll(() => {
   // Of the operations that run here. The app has its own.
   vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
@@ -500,7 +500,7 @@ function ways(s: Store): Way[] {
     ],
     [
       "begins an import",
-      send("POST", `${B}/imports`, { format: "buketz-base" }),
+      send("POST", `${B}/imports`, { format: "qatlas-one-base" }),
     ],
   ];
 }
@@ -1159,7 +1159,7 @@ describe("from somewhere else", () => {
     type Import = Doc & { status: string; errorCode: string | null };
     const own = await ok<Import>(
       call("colleague", "POST", `/bases/${base}/imports`, {
-        format: "buketz-base",
+        format: "qatlas-one-base",
       }),
       201,
     );
@@ -1180,7 +1180,7 @@ describe("from somewhere else", () => {
       });
     await ok(
       call("colleague", "POST", `${path}/content`, {
-        format: "buketz-base",
+        format: "qatlas-one-base",
         formatVersion: 1,
         source: base,
         base: { name: "Quelle" },

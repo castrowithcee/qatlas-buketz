@@ -32,7 +32,7 @@ export async function ImportArea({
       <p className="text-muted text-sm">
         Aus Markdown-Dateien, etwa aus Obsidian oder einem Wissensordner, werden
         Seiten mit Unterseiten, Bildern und Verweisen. Vor dem Anlegen siehst du
-        eine Vorschau. Ein Seitenarchiv von Buketz (ZIP) stellt exportierte
+        eine Vorschau. Ein Seitenarchiv von Qatlas One (ZIP) stellt exportierte
         Seiten mit ihren Dateien wieder her.
       </p>
       <Steps current="Datei" />

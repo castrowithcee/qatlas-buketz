@@ -130,7 +130,7 @@ for (const width of [320, 1280]) {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Claude Code möchte mit Buketz arbeiten",
+        name: "Claude Code möchte mit Qatlas One arbeiten",
       }),
     ).toBeVisible();
     await expect(page.getByText("auf diesem Gerät")).toBeVisible();
@@ -164,7 +164,7 @@ for (const width of [320, 1280]) {
       await expect(dialog.getByRole("link")).toHaveCount(0);
       if (name === "Claude") {
         await expect(dialog).toContainText(
-          `claude mcp add --transport http buketz ${baseUrl}/mcp`,
+          `claude mcp add --transport http qatlas-one ${baseUrl}/mcp`,
         );
       }
       await noOverflow(page);

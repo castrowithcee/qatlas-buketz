@@ -23,7 +23,7 @@ export const STATUS_LABELS: Record<PageImportStatus, string> = {
 
 /** An archive of pages has no name of a source, only its format. */
 export const sourceName = ({ format, source }: PageImport) =>
-  format === "buketz-page" ? "Seitenarchiv" : source;
+  format === "qatlas-one-page" ? "Seitenarchiv" : source;
 
 export const OUTCOME_LABELS: Record<PreviewOutcome, string> = {
   new: "Neu",
@@ -58,7 +58,7 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
   archive_too_large: "Entpackt ist das ZIP zu groß. Teile die Sammlung auf.",
   archive_unreadable: "Das ZIP lässt sich nicht lesen. Packe es neu.",
   archive_newer:
-    "Die Datei stammt aus einer neueren Version von Buketz. Aktualisiere diese Instanz und importiere sie dann erneut.",
+    "Die Datei stammt aus einer neueren Version von Qatlas One. Aktualisiere diese Instanz und importiere sie dann erneut.",
   archive_invalid:
     "Das Seitenarchiv ist beschädigt oder wurde verändert. Exportiere die Seiten neu.",
   archive_entries:
@@ -135,7 +135,7 @@ const NOTE_TEXTS: Record<string, string> = {
   characters_removed: "Steuerzeichen fallen weg",
   shown_as_code: "Der ganze Text erscheint als Codeblock",
   unknown_block:
-    "Diese Version von Buketz kennt einen Baustein nicht und behält ihn unverändert",
+    "Diese Version von Qatlas One kennt einen Baustein nicht und behält ihn unverändert",
 };
 
 /** What the line of a finding counts: in an archive of pages the blocks. */
@@ -161,7 +161,7 @@ export function contentErrorText(
     invalid_name: "Der Dateiname ist nicht erlaubt.",
     no_content: "Der Inhalt ließ sich schon beim Export nicht lesen.",
     invalid_content: "Der Inhalt ist beschädigt oder wurde verändert.",
-    newer_format: "Der Inhalt stammt aus einer neueren Version von Buketz.",
+    newer_format: "Der Inhalt stammt aus einer neueren Version von Qatlas One.",
     file_differs: "Die Datei ist beschädigt oder wurde verändert.",
     file_pending:
       "Die Datei fehlt im Archiv, weil der Virenscan beim Export noch lief.",

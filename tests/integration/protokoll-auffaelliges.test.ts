@@ -307,7 +307,7 @@ COMMIT;`);
     expect(alerts()).toEqual(["20 deleted"]);
   });
 
-  it("leaves out what Buketz itself deletes", async () => {
+  it("leaves out what Qatlas One itself deletes", async () => {
     admin(`WITH entry AS (
   INSERT INTO app.audit_entry (line_id, line_key, starts_line, workspace_id, action, place_id, actor, channel, reason,
                                object_kind, is_final, objects, at)

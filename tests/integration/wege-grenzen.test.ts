@@ -78,12 +78,12 @@ beforeAll(() => {
       .update(sessions[name])
       .digest("base64");
     cookies[name] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[name]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[name]}.${signature}`)}`;
   }
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-wege-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-wege-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
@@ -177,7 +177,7 @@ describe("an address nobody is known from", () => {
     expectRefused(refused, 6);
     expect((await refused.json()).error.code).toBe("rate_limited");
     empty(`address:${addresses.unknown}:requests`);
-    const forged = { Cookie: "buketz.session_token=a.b", ...from };
+    const forged = { Cookie: "qatlas-one.session_token=a.b", ...from };
     expectRefused(await send("/api/auth/get-session", forged), 6);
   });
 });

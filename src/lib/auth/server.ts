@@ -66,17 +66,17 @@ export const RESET_TOKEN_EXPIRES_IN = 60 * 60;
 export type PasswordMailText = (url: string) => Omit<Mail, "to">;
 
 export const resetMailText: PasswordMailText = (url) => ({
-  subject: "Buketz: neues Passwort festlegen",
+  subject: "Qatlas One: neues Passwort festlegen",
   text:
-    "Über diesen Link legst du ein neues Passwort für dein Buketz-Konto fest:\n\n" +
+    "Über diesen Link legst du ein neues Passwort für dein Qatlas-One-Konto fest:\n\n" +
     `${url}\n\n` +
     "Der Link gilt eine Stunde und nur einmal. Hast du das nicht angefordert, ignoriere diese Mail.",
 });
 
 const adminResetMailText: PasswordMailText = (url) => ({
-  subject: "Buketz: Dein Passwort wurde zurückgesetzt",
+  subject: "Qatlas One: Dein Passwort wurde zurückgesetzt",
   text:
-    "Ein Instanz-Admin hat das Passwort deines Buketz-Kontos zurückgesetzt. Das bisherige gilt nicht mehr, und alle Sitzungen sind beendet. Über diesen Link legst du ein neues fest:\n\n" +
+    "Ein Instanz-Admin hat das Passwort deines Qatlas-One-Kontos zurückgesetzt. Das bisherige gilt nicht mehr, und alle Sitzungen sind beendet. Über diesen Link legst du ein neues fest:\n\n" +
     `${url}\n\n` +
     "Der Link gilt eine Stunde und nur einmal. Danach forderst du auf der Anmeldeseite über „Passwort vergessen“ einen neuen an.",
 });
@@ -147,7 +147,7 @@ async function isUpToDate(accountId: string): Promise<boolean> {
 
 /**
  * The app whose sign-in somebody comes from who asks for a new password, read from nothing but its address. Only one that
- * shows itself there: a mail of Buketz carries no word that somebody else made up.
+ * shows itself there: a mail of Qatlas One carries no word that somebody else made up.
  */
 async function appToReturnTo(ctx: HookContext): Promise<string | null> {
   const { redirectTo } = (ctx.body ?? {}) as { redirectTo?: unknown };
@@ -179,7 +179,7 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
     });
 
   const auth = betterAuth({
-    appName: "Buketz",
+    appName: "Qatlas One",
     baseURL: publicUrl.origin,
     secret,
     // Writes with a cookie must come from this origin (CSRF); redirect targets are limited to it.
@@ -435,7 +435,7 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
 
     plugins: [
       twoFactor({
-        issuer: "Buketz",
+        issuer: "Qatlas One",
         // Counted in the hook above, where attempts at the same time and used codes count too.
         accountLockout: { enabled: false },
         schema: {

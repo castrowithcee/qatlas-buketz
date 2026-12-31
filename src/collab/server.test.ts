@@ -34,7 +34,7 @@ import { FORMAT_VERSION } from "@/lib/pages/format/types";
  * The service with real connections. Only sign-in and database are stand-ins: a list of changes per
  * page, stored like storeLiveChange does it.
  */
-const ORIGIN = "https://buketz.test";
+const ORIGIN = "https://qatlas-one.test";
 /** Another one for each test, the service may still have the one before open. */
 let page = "";
 
@@ -831,7 +831,7 @@ describe("limits", () => {
         const attempted = get(at + collabPath(page), {
           headers: {
             Origin: ORIGIN,
-            Cookie: `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
+            Cookie: `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
             "X-Forwarded-For": "203.0.113.1",
             Connection: "Upgrade",
             Upgrade: "websocket",

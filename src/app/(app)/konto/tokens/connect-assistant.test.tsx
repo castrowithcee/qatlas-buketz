@@ -14,13 +14,13 @@ afterEach(cleanup);
 it("shows and copies the address and the command with a placeholder for the token", async () => {
   const writeText = vi.fn(async () => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  render(<ConnectAssistant origin="https://buketz.test" />);
+  render(<ConnectAssistant origin="https://qatlas-one.test" />);
   const command =
-    'claude mcp add --transport http buketz https://buketz.test/mcp --header "Authorization: Bearer <Token>"';
-  expect(screen.getByText("https://buketz.test/mcp")).toBeTruthy();
+    'claude mcp add --transport http qatlas-one https://qatlas-one.test/mcp --header "Authorization: Bearer <Token>"';
+  expect(screen.getByText("https://qatlas-one.test/mcp")).toBeTruthy();
   expect(screen.getByText(command)).toBeTruthy();
   for (const [button, copied] of [
-    ["Adresse kopieren", "https://buketz.test/mcp"],
+    ["Adresse kopieren", "https://qatlas-one.test/mcp"],
     ["Befehl kopieren", command],
   ] as const) {
     await act(async () => {

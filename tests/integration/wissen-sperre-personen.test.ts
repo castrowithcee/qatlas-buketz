@@ -1874,7 +1874,7 @@ SELECT 1 FROM account_group WHERE id = '${group}' FOR UPDATE;`,
       const shared = `INSERT INTO app.page_share (id, page_id, workspace_id, place_id, user_id, role_id)
   VALUES (gen_random_uuid(), '${id}', '${ws.own}', '${team.teamspace}', '${account}', ${role("project_editor")});`;
       admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
-  VALUES ('${account}', 'Geht', '${account}@buketz.test', true);
+  VALUES ('${account}', 'Geht', '${account}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${account}', ${role("member")});
 ${lists.map((list) => (list === "page_editor" ? editor : shared)).join("\n")}`);
       try {
@@ -2101,7 +2101,7 @@ describe("in a session", () => {
   });
   const headersOf = (who: Name) => ({
     Origin: new URL(baseUrl).origin,
-    Cookie: `buketz.session_token=${encodeURIComponent(`${sessions[who]}.${signature(sessions[who])}`)}`,
+    Cookie: `qatlas-one.session_token=${encodeURIComponent(`${sessions[who]}.${signature(sessions[who])}`)}`,
   });
   const inSession = (who: Name, method: string, path: string, body?: object) =>
     fetch(new URL(`/api/v1${path}`, baseUrl), {

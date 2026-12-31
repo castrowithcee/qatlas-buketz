@@ -711,11 +711,11 @@ describe("other operations", () => {
     };
     let own = (await (
       await send("POST", `/bases/${base}/imports`, "manager", {
-        format: "buketz-base",
+        format: "qatlas-one-base",
       })
     ).json()) as Import;
     await send("POST", `/base-imports/${own.id}/content`, "manager", {
-      format: "buketz-base",
+      format: "qatlas-one-base",
       formatVersion: 1,
       source: "verlauf",
       base: { name: "Import" },

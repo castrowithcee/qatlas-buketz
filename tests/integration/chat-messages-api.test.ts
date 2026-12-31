@@ -98,10 +98,10 @@ beforeAll(() => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatmsgapi-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatmsgapi-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'ChatMessagesApi ${run}');
@@ -146,7 +146,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
       write(
         at,
         "anna",
-        `${title}, [@ben](buketz:account/${ids.ben})\n\nMit [x](/workspaces/${ws}/projekte/${project}/aufgaben/${project})`,
+        `${title}, [@ben](qatlas-one:account/${ids.ben})\n\nMit [x](/workspaces/${ws}/projekte/${project}/aufgaben/${project})`,
         id,
       ),
       201,

@@ -19,7 +19,7 @@ import {
 } from "../../parts";
 import { Facts, NotShown, ObjectPage, Section } from "../../view";
 
-export const metadata: Metadata = { title: "Projekt – Buketz" };
+export const metadata: Metadata = { title: "Projekt – Qatlas One" };
 
 export default async function InspectedProjectPage({
   params,

@@ -17,7 +17,7 @@ import {
 // The protocol with the real Better Auth, on tables in memory. What the database does with connections is played here,
 // and tested with the real one in tests/integration/assistenten.test.ts.
 
-const ORIGIN = "https://buketz.test";
+const ORIGIN = "https://qatlas-one.test";
 const SECRET = "s".repeat(40);
 const ACCOUNT = randomUUID();
 const SESSION = "session-token";
@@ -130,7 +130,7 @@ const later = (seconds: number) => {
 };
 
 const signature = createHmac("sha256", SECRET).update(SESSION).digest("base64");
-const cookie = `__Secure-buketz.session_token=${encodeURIComponent(`${SESSION}.${signature}`)}`;
+const cookie = `__Secure-qatlas-one.session_token=${encodeURIComponent(`${SESSION}.${signature}`)}`;
 const signedIn = new Headers({ cookie });
 const handle = (request: Request) => app.getAuth().handler(request);
 const assistant = (clientId: string) => fakeAssistant(clientId, ORIGIN, handle);
@@ -577,7 +577,7 @@ describe("what assistants read first", () => {
   it("names this server and only what is open", async () => {
     expect(await read(app.describeResource())).toEqual({
       resource: `${ORIGIN}/mcp`,
-      resource_name: "Buketz",
+      resource_name: "Qatlas One",
       authorization_servers: [ORIGIN],
       bearer_methods_supported: ["header"],
       scopes_supported: ["mcp"],
@@ -608,9 +608,9 @@ describe("what assistants read first", () => {
     const signedInHere = await session(ORIGIN);
     expect(signedInHere.headers.has("set-auth-jwt")).toBe(false);
     for (const [origin, isThere] of [
-      ["http://buketz.example.org", false],
+      ["http://qatlas-one.example.org", false],
       ["http://192.168.1.5:27000", false],
-      ["http://buketz.localhost:27000", true],
+      ["http://qatlas-one.localhost:27000", true],
       ["http://127.0.0.1:27010", true],
       ["http://localhost:3000", true],
     ] as const) {

@@ -72,7 +72,7 @@ beforeEach(() => {
   others = { timeZone: "Europe/Berlin", calendars: [], dates: [] };
   asked.mockClear();
   vi.stubGlobal("fetch", asked);
-  document.cookie = "buketz-other-calendars-hidden=; Max-Age=0; Path=/";
+  document.cookie = "qatlas-one-other-calendars-hidden=; Max-Age=0; Path=/";
 });
 afterEach(() => {
   cleanup();
@@ -647,7 +647,7 @@ describe("the calendars of others", () => {
     const toggle = screen.getByRole("switch", { name: "Andere Kalender" });
     await act(async () => fireEvent.click(toggle));
     expect(named(DAY)).toEqual([]);
-    expect(document.cookie).toContain("buketz-other-calendars-hidden=1");
+    expect(document.cookie).toContain("qatlas-one-other-calendars-hidden=1");
     cleanup();
     await shown();
     expect(named(DAY)).toEqual([]);

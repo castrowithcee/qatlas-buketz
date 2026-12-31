@@ -11,7 +11,7 @@ export const symbolSchema = z.object({
   id: z.uuid().meta({ description: "Id of the object the symbol belongs to." }),
   icon: z.string().nullable().meta({
     description:
-      "Name of an icon of Lucide, null without one and for one that Buketz no longer has.",
+      "Name of an icon of Lucide, null without one and for one that Qatlas One no longer has.",
   }),
   color: z.string().nullable().meta({
     description:

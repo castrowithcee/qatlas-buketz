@@ -7,7 +7,7 @@ import { Notice, Shell } from "../_ui/form";
 import { connectErrorText, EXPIRED_REQUEST } from "../verbinden/words";
 import { SignInForm } from "./sign-in-form";
 
-export const metadata: Metadata = { title: "Anmelden – Buketz" };
+export const metadata: Metadata = { title: "Anmelden – Qatlas One" };
 
 export default async function SignInPage() {
   const query = (await headers()).get(PAGE_QUERY_HEADER) ?? "";

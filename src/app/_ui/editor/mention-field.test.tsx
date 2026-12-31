@@ -21,7 +21,7 @@ afterEach(() => {
 const anna = { id: "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a01", name: "Anna" };
 const ben = { id: "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a02", name: "Ben" };
 const mention = (person: typeof anna) =>
-  `[@${person.name}](buketz:account/${person.id})`;
+  `[@${person.name}](qatlas-one:account/${person.id})`;
 
 function Field({
   search,
@@ -133,11 +133,11 @@ describe("mentions in SafeMarkdown", () => {
   it("shows the name of the account, or plain text without one", () => {
     const { container } = render(
       <SafeMarkdown mentions={{ [anna.id]: "Anna Neu" }}>
-        {`${mention(anna)} ${mention(ben)} [x](buketz:other) ![y](buketz:account/${anna.id})`}
+        {`${mention(anna)} ${mention(ben)} [x](qatlas-one:other) ![y](qatlas-one:account/${anna.id})`}
       </SafeMarkdown>,
     );
     expect(screen.getByText("@Anna Neu")).toBeTruthy();
     expect(container.textContent).toContain("@Ben");
-    expect(container.innerHTML).not.toContain("buketz:");
+    expect(container.innerHTML).not.toContain("qatlas-one:");
   });
 });

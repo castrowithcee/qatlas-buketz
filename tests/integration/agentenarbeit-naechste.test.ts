@@ -118,14 +118,14 @@ function sessionCookie(): string {
      VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids.editor}')`,
   );
   const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
 beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-naechste-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-naechste-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Nae 1 ${run}'), ('${ws.other}', 'Nae 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names.map((n) => `('${n === "outsider" ? ws.other : ws.own}', '${ids[n]}', ${role("member")})`).join(",")};

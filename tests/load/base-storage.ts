@@ -27,7 +27,7 @@ const SMALL_ENTRIES = env("MEASURE_SMALL_ENTRIES", 20);
 const SEED = env("MEASURE_SEED", 1);
 const RUNS = env("MEASURE_RUNS", 11);
 const TIMEOUT = "60s";
-const MARKER = "buketz base storage measurement";
+const MARKER = "qatlas-one base storage measurement";
 
 const VARIANTS = ["rows", "rowsx", "doc", "docx", "mix"] as const;
 type Variant = (typeof VARIANTS)[number];

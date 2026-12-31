@@ -153,7 +153,7 @@ async function push(job: PushJob): Promise<unknown> {
   const outcome = await send(
     endpoint,
     {
-      "user-agent": "Buketz-Push/1",
+      "user-agent": "QatlasOne-Push/1",
       ...Object.fromEntries(
         Object.entries(headers).map(([name, value]) => [
           name.toLowerCase(),

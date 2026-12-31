@@ -28,9 +28,9 @@ const WORDS: LiveWords = {
     signed_out: "Du bist abgemeldet und kannst hier gerade nicht schreiben.",
     full: "Gerade haben zu viele Personen etwas zum Schreiben offen. Du kannst die Beschreibung lesen.",
     outdated:
-      "Buketz wurde aktualisiert. Lade die Seite neu, um weiterzuschreiben.",
+      "Qatlas One wurde aktualisiert. Lade die Seite neu, um weiterzuschreiben.",
     newer_page:
-      "Diese Beschreibung wurde mit einer neueren Version von Buketz geschrieben. Du kannst sie nur lesen.",
+      "Diese Beschreibung wurde mit einer neueren Version von Qatlas One geschrieben. Du kannst sie nur lesen.",
   },
   offline: "Du kannst die Beschreibung lesen, aber gerade nicht schreiben.",
   cannotShow:

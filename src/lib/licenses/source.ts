@@ -1,4 +1,4 @@
-const REPOSITORY = "https://github.com/castrowithcee/qatlas-buketz";
+const REPOSITORY = "https://github.com/castrowithcee/qatlas-one";
 
 /** AGPL-3.0 section 13: where users of this instance get the source of what runs here. */
 export function sourceLinks(

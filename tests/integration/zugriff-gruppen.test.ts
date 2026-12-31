@@ -204,7 +204,7 @@ beforeAll(() => {
         ? "admin"
         : "member";
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-gruppen-${run}@buketz.test', true, ${n !== "unproven"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-gruppen-${run}@qatlas-one.test', true, ${n !== "unproven"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names
     .filter((n) => n !== "unproven")
@@ -314,7 +314,7 @@ describe("managing groups", () => {
       items: (["anna", "ben"] as const).map((n) => ({
         userId: ids[n],
         name: n,
-        email: `${n}-gruppen-${run}@buketz.test`,
+        email: `${n}-gruppen-${run}@qatlas-one.test`,
         external: false,
         lead: false,
       })),
@@ -1041,7 +1041,7 @@ describe("the last manager of a place", () => {
   it("does not keep an account whose place somebody else manages", async () => {
     const place = project("Gelöscht");
     const gone = randomUUID();
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${gone}', 'gone', 'gone-gruppen-${run}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${gone}', 'gone', 'gone-gruppen-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${gone}', ${role("member")});`);
     const id = group("Mit Gelöschtem", [], { [place]: "project_manager" });
     admin(

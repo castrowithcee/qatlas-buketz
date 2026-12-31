@@ -134,7 +134,7 @@ const store = (keys: string[]) =>
 beforeAll(() => {
   const everybody = [...Object.values(people), agent];
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${everybody.map((id) => `('${id}', 'Konto', '${id}@buketz.test', true, true)`).join(",")};
+  ${everybody.map((id) => `('${id}', 'Konto', '${id}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${everybody.map((id) => `('s', 'b', '${id}', true)`).join(",")};`);
   for (const { id, ids, sql: rows } of [gone, beside]) {

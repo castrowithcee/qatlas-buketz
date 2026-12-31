@@ -151,7 +151,7 @@ describe("the links of imported tasks", () => {
     ]);
   });
 
-  it("report a cycle that leads through Buketz", () => {
+  it("report a cycle that leads through Qatlas One", () => {
     // 1 waits for a task nobody named, and that one for 2.
     const blockedBy = [link("t1", "7", true), link("7", "t2")];
     const of = { 1: "t1", 2: "t2" };

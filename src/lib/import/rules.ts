@@ -9,7 +9,7 @@ export const IMPORT_STATUSES = [
 ] as const;
 export type ImportStatus = (typeof IMPORT_STATUSES)[number];
 
-/** What the source names and the mapping gives a counterpart in Buketz. */
+/** What the source names and the mapping gives a counterpart in Qatlas One. */
 export const MAPPING_KINDS = [
   "status",
   "type",
@@ -46,7 +46,7 @@ export const EXECUTION_RESULTS = [
 ] as const;
 export type ExecutionResult = (typeof EXECUTION_RESULTS)[number];
 
-/** How a task in Buketz compares with the source after the execution. */
+/** How a task in Qatlas One compares with the source after the execution. */
 export const RECONCILED_OUTCOMES = [
   "complete",
   "different",

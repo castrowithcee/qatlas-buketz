@@ -172,7 +172,7 @@ INSERT INTO app.task (id, workspace_id, title, deleted_at, status_id)
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-inhalt-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-inhalt-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Inhalt 1 ${run}'), ('${ws.other}', 'Inhalt 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${(["anna", "ben", "reader", "leaver"] as const).map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},

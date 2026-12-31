@@ -46,7 +46,7 @@ vi.mock("@/lib/auth/server", () => ({
 
 // Accounts, workspaces and instance admins are created and removed with SQL.
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 // An own rate limit budget per run, apart from the other test files.
 const clientAddress = `198.19.${randomInt(256)}.${randomInt(256)}`;
 let secret = "";
@@ -83,7 +83,7 @@ function person(label: string): Person {
   const made: Person = {
     id: randomUUID(),
     name: `${label}-${run}`,
-    email: `${label}-${run}@buketz.test`,
+    email: `${label}-${run}@qatlas-one.test`,
     token,
     tokenId: randomUUID(),
     tokenName: `Agent ${label}-${run}`,
@@ -189,9 +189,9 @@ afterAll(() => {
   admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${ids}) UNION SELECT id::text FROM app.auth_user WHERE id IN (${ids}));
 DELETE FROM app.account_event WHERE target_id IN (${ids});
-DELETE FROM app.invitation WHERE email LIKE '%-${run}@buketz.test';
+DELETE FROM app.invitation WHERE email LIKE '%-${run}@qatlas-one.test';
 ${workspaces.length ? `DELETE FROM app.workspace WHERE id IN (${list(workspaces)});` : ""}
-DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@buketz.test';`);
+DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@qatlas-one.test';`);
 });
 
 describe("locking an account", () => {
@@ -1031,7 +1031,7 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 COMMIT;
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${randomUUID()}', '${ws.id}', 'Geheimgruppe ${run}');
 INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
-  VALUES ('geheim-${run}@buketz.test', 'geheim-${run}', now() + interval '1 day', '${ws.id}', ${role("member")});`);
+  VALUES ('geheim-${run}@qatlas-one.test', 'geheim-${run}', now() + interval '1 day', '${ws.id}', ${role("member")});`);
     // Nothing is calculated for a workspace that somebody holds, and what the worker did before is taken back.
     const holding = databaseSession();
     const lock = `hashtextextended('workspace-usage:${ws.id}', 0)`;
@@ -1201,7 +1201,7 @@ describe("new entries of the log of the instance", () => {
     expect(
       await createWorkspace(as(boss), {
         name,
-        ownerEmail: `niemand-${run}@buketz.test`,
+        ownerEmail: `niemand-${run}@qatlas-one.test`,
       }),
     ).toEqual({ status: "unknown_account" });
     expect(await events({ search: name })).toMatchObject({ total: 0 });
@@ -1225,8 +1225,8 @@ describe("new entries of the log of the instance", () => {
   it("tells of an invitation without keeping the address", async () => {
     vi.stubEnv("PUBLIC_URL", baseUrl);
     vi.stubEnv("BETTER_AUTH_SECRET", secret);
-    const email = `gast-${run}@buketz.test`;
-    const stays = `bleibt-${run}@buketz.test`;
+    const email = `gast-${run}@qatlas-one.test`;
+    const stays = `bleibt-${run}@qatlas-one.test`;
     let link = "";
     const deliver = async (mail: { text: string }) => {
       link = mail.text.match(/https?:\/\/\S+/)![0];
@@ -1303,7 +1303,7 @@ describe("new entries of the log of the instance", () => {
       scalar(
         "SELECT string_agg(to_jsonb(e)::text, '') FROM app.account_event e",
       ),
-    ).not.toContain(`${run}@buketz.test`);
+    ).not.toContain(`${run}@qatlas-one.test`);
     admin(
       `DELETE FROM app.account_event WHERE invitation_id = '${invitationId}' OR target_id = '${id}';
 DELETE FROM app.auth_user WHERE id = '${id}';`,

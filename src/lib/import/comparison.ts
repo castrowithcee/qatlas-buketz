@@ -28,7 +28,7 @@ import {
 import { resolveMapping } from "./mapping";
 
 /**
- * How the uploaded tasks compare with those in Buketz: before the execution for the preview, and
+ * How the uploaded tasks compare with those in Qatlas One: before the execution for the preview, and
  * after it for the reconciliation.
  */
 
@@ -64,11 +64,11 @@ export type ComparedItem = {
   data: ImportedTask;
   /** Of an earlier import or of this one, also while the task is in the trash. */
   taskId: string | null;
-  /** Null for one that is not in Buketz or is in the trash. */
+  /** Null for one that is not in Qatlas One or is in the trash. */
   task: ComparedTask | null;
-  /** What the source says in the values of Buketz. */
+  /** What the source says in the values of Qatlas One. */
   values: ReadonlyMap<string, unknown>;
-  /** What differs, for a task that is not in Buketz all it would hold. Nothing for the trash. */
+  /** What differs, for a task that is not in Qatlas One all it would hold. Nothing for the trash. */
   changes: Difference[];
   unmapped: UnmappedValue[];
   errors: LinkError[];

@@ -17,7 +17,7 @@ import { sharedPagesPath, workspaceTeamspacesPath } from "@/lib/auth/routes";
 import { listSharedWithMe } from "@/lib/shares";
 import { currentActor } from "../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Mit mir geteilt – Buketz" };
+export const metadata: Metadata = { title: "Mit mir geteilt – Qatlas One" };
 
 const PER_PART = 100;
 /** The parameters that say where each of the two lists begins. */

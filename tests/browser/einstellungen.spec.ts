@@ -180,7 +180,7 @@ for (const name of ["desktop", "phone"] as const) {
     await page.getByRole("link", { name: "JSON herunterladen" }).click();
     // Read to the end: an account runs one export at a time.
     const exported = await text(await (await started).createReadStream());
-    expect(JSON.parse(exported).format).toBe("buketz-workspace");
+    expect(JSON.parse(exported).format).toBe("qatlas-one-workspace");
     expect(
       await page.evaluate(
         () =>

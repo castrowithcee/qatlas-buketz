@@ -5,7 +5,7 @@ import { Shell } from "../_ui/form";
 import { NewPasswordForm } from "./new-password-form";
 
 export const metadata: Metadata = {
-  title: "Neues Passwort – Buketz",
+  title: "Neues Passwort – Qatlas One",
   // The URL carries the one-time token.
   referrer: "no-referrer",
 };

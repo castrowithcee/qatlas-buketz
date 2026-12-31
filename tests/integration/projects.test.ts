@@ -64,7 +64,7 @@ let project: string; // created by a through the operation
 
 beforeAll(async () => {
   const userRows = names
-    .map((n) => `('${ids[n]}', '${n}', '${n}-${run}@buketz.test', true)`)
+    .map((n) => `('${ids[n]}', '${n}', '${n}-${run}@qatlas-one.test', true)`)
     .join(",");
   const out = admin(
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${userRows};
@@ -187,7 +187,7 @@ describe("role levels are enforced by the database", () => {
       `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.w2}', '${ids.c}', ${prRole("project_viewer")});
 UPDATE app.workspace_member SET role_id = ${prRole("project_manager")} WHERE user_id = '${ids.c}';
 INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
-  VALUES ('lvl-${run}@buketz.test', 'lvl-${run}', now() + interval '1 day', '${ws.w1}', ${prRole("project_editor")});`,
+  VALUES ('lvl-${run}@qatlas-one.test', 'lvl-${run}', now() + interval '1 day', '${ws.w1}', ${prRole("project_editor")});`,
     );
     expect(
       out.match(/role does not belong|role is not a workspace role/g),
@@ -199,7 +199,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     ).toBe("0");
     expect(
       scalar(
-        `SELECT count(*) FROM app.invitation WHERE email = 'lvl-${run}@buketz.test'`,
+        `SELECT count(*) FROM app.invitation WHERE email = 'lvl-${run}@qatlas-one.test'`,
       ),
     ).toBe("0");
   });

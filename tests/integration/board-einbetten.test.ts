@@ -381,7 +381,7 @@ describe("an editor from before there were boards", () => {
       .digest("base64");
     const headers = {
       Origin: new URL(baseUrl).origin,
-      Cookie: `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
+      Cookie: `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
     };
     const before = await contentOf(page.id, "member");
     const old = openClient(

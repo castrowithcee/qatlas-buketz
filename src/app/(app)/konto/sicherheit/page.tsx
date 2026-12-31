@@ -13,7 +13,7 @@ import { StatusSign } from "@/app/_ui/status";
 import { PasswordButton } from "../password-button";
 import { SessionList } from "../session-list";
 
-export const metadata: Metadata = { title: "Sicherheit – Buketz" };
+export const metadata: Metadata = { title: "Sicherheit – Qatlas One" };
 
 export default async function SecurityPage() {
   const session = await requireSession();

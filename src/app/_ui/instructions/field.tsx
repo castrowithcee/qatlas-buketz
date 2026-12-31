@@ -78,7 +78,7 @@ export function InstructionsField({
         <p className="text-muted text-sm">Noch keine Anweisungen.</p>
       )}
       <p id={`${id}-hint`} className="text-muted text-[0.8125rem]">
-        Buketz liefert diesen Text an Agents aus, erzwingt ihn aber nicht.
+        Qatlas One liefert diesen Text an Agents aus, erzwingt ihn aber nicht.
         Höchstens {INSTRUCTIONS_MAX_LENGTH} Zeichen.
       </p>
       {changeDenied === "totp_required" && (

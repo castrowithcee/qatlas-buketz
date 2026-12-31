@@ -6,7 +6,7 @@ import { checkPage } from "../format/validate";
 import { closePage, leadsInside } from "./close-page";
 import { openPage, renderPage, type RenderInput } from "./output";
 
-const INSTANCE = "https://buketz.example";
+const INSTANCE = "https://qatlas-one.example";
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const [PLACE, WORKSPACE, SHOWN, HIDDEN] = [1, 2, 3, 4].map(uuid) as [
   string,
@@ -42,9 +42,9 @@ describe("an address that leads into this instance", () => {
     inside,
     INSTANCE,
     `${INSTANCE}${inside}`,
-    `https://BUKETZ.example:443${inside}`,
-    "https://buketz.example./suche",
-    `http://buketz.example/papierkorb?ort=${PLACE}`,
+    `https://QATLAS-ONE.example:443${inside}`,
+    "https://qatlas-one.example./suche",
+    `http://qatlas-one.example/papierkorb?ort=${PLACE}`,
     // Under a former address of the instance, and inside of another one.
     `https://alt.example${inside}`,
     `https://alt.example/%77orkspaces/${WORKSPACE}`,
@@ -59,10 +59,10 @@ describe("an address that leads into this instance", () => {
 
   it.each([
     "https://example.org/a%zz",
-    "https://buketz.example.org/",
+    "https://qatlas-one.example.org/",
     `https://example.org/workspaces/name/${PLACE}`,
     "https://example.org/api/v1/docs",
-    `mailto:${"post"}@buketz.example`,
+    `mailto:${"post"}@qatlas-one.example`,
     `tel:${"110"}`,
   ])("is not %s", (href) => {
     expect(leadsInside(href, INSTANCE)).toBe(false);

@@ -17,9 +17,9 @@ const mailText = (
   forgotten: string,
   tokensRevoked: boolean,
 ): Omit<Mail, "to"> => ({
-  subject: "Buketz: Dein Passwort wurde geändert",
+  subject: "Qatlas One: Dein Passwort wurde geändert",
   text:
-    "Das Passwort deines Buketz-Kontos wurde geändert. " +
+    "Das Passwort deines Qatlas-One-Kontos wurde geändert. " +
     `${tokensRevoked ? "Dabei wurden alle API-Tokens widerrufen." : "Deine API-Tokens gelten weiter."}\n\n` +
     "Warst du das nicht, lege sofort ein neues Passwort fest und wähle dabei „Auch alle Tokens widerrufen“:\n\n" +
     forgotten,

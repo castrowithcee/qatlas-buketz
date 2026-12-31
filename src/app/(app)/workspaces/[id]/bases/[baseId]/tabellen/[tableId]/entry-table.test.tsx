@@ -173,7 +173,7 @@ describe("a value", () => {
   it("leads to an address and an email, but to nothing else", () => {
     const url = fieldOf("url");
     const email = fieldOf("email");
-    const HOST = "buketz.test";
+    const HOST = "qatlas-one.test";
     const values = {
       url: "https://a.example/x",
       email: ["a?cc=b", HOST].join("@"),

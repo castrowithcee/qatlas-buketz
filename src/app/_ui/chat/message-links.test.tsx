@@ -87,9 +87,9 @@ describe("what a text names", () => {
     expect(previewText(`Siehe ${page} und ${task(1)}.`, origin)).toBe(
       "Siehe [Seite] und [Aufgabe].",
     );
-    expect(previewText(`[@Bo\\_te](buketz:agent/${id(3)}) los`, origin)).toBe(
-      "@Bo_te los",
-    );
+    expect(
+      previewText(`[@Bo\\_te](qatlas-one:agent/${id(3)}) los`, origin),
+    ).toBe("@Bo_te los");
   });
 
   it("leaves other addresses and those in code or with a text of their own", () => {

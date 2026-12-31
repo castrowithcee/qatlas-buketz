@@ -25,7 +25,7 @@ import {
 import { olderHistoryAction } from "../../history-actions";
 import { olderVersionsOfTaskAction } from "../../version-actions";
 
-export const metadata: Metadata = { title: "Verlauf – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Qatlas One" };
 
 const KINDS: readonly HistoryKind[] = ["content", "details", "comments"];
 

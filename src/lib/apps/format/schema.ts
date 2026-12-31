@@ -267,7 +267,7 @@ const page = {
     .optional()
     .meta({
       description:
-        "Name of an icon in the library of Buketz, a selection of Lucide, such as wine.",
+        "Name of an icon in the library of Qatlas One, a selection of Lucide, such as wine.",
     }),
   visibleTo: visibleTo.optional(),
   blocks: z.array(blockSchema).max(MAX_BLOCKS),
@@ -335,7 +335,7 @@ const signInSchema = z
             kind: z.literal("scene"),
             name: z.enum(SIGN_IN_SCENES),
           })
-          .meta({ description: "A picture that comes with Buketz." }),
+          .meta({ description: "A picture that comes with Qatlas One." }),
         z.strictObject({ kind: z.literal("file"), fileId: target }).meta({
           description: `A PNG, JPEG or WebP file of the base with at most ${MAX_SIGN_IN_PICTURE_BYTES} bytes. The version of it that is there when the app is published counts, a later one needs another publication. Once it is gone the color of the app takes its place.`,
         }),
@@ -357,7 +357,7 @@ const signInSchema = z
   })
   .meta({
     description:
-      "How the sign-in at the address of the app looks. Everybody who knows the address sees it, unless showsAtSignIn of the app is false. The inputs themselves are always those of Buketz. Without it the symbol and the name of the app stand in the middle of its color.",
+      "How the sign-in at the address of the app looks. Everybody who knows the address sees it, unless showsAtSignIn of the app is false. The inputs themselves are always those of Qatlas One. Without it the symbol and the name of the app stand in the middle of its color.",
   });
 export type AppSignInPage = z.output<typeof signInSchema>;
 

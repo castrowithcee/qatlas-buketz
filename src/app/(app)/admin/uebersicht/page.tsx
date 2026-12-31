@@ -8,7 +8,7 @@ import { getInstanceOverview } from "@/lib/instance-overview";
 import { readStartLists } from "./data";
 import { OverviewView } from "./overview-view";
 
-export const metadata: Metadata = { title: "Übersicht – Buketz" };
+export const metadata: Metadata = { title: "Übersicht – Qatlas One" };
 
 export default async function InstanceOverviewPage() {
   const session = await requireInstanceAdmin();

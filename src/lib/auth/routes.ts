@@ -30,7 +30,7 @@ export const CONNECT_ASSISTANT_PATH = "/verbinden";
  * The query of a page as it came, which src/proxy.ts hands on: a page gets it only taken apart, and a signed one does not
  * survive that.
  */
-export const PAGE_QUERY_HEADER = "x-buketz-query";
+export const PAGE_QUERY_HEADER = "x-qatlas-one-query";
 /** For assistants. It lets in no session, and what its tools do goes through the API. */
 export const MCP_PATH = "/mcp";
 /** Where an assistant finds out how to sign in, also with the path of what it wants to use after it. */
@@ -50,7 +50,7 @@ export const ADMIN_STORAGE_PATH = "/admin/speicher";
 export const ADMIN_LOG_PATH = "/admin/protokoll";
 export const ADMIN_SETTINGS_PATH = "/admin/einstellungen";
 export const ADMIN_SCAN_PATH = "/admin/virenscan";
-/** How the sign-in of Buketz itself is protected against bots. */
+/** How the sign-in of Qatlas One itself is protected against bots. */
 export const ADMIN_SIGN_IN_PATH = "/admin/anmeldung";
 /** Whether the overview of the instance knows of a trouble, for its admins alone. */
 export const INSTANCE_TROUBLE_PATH = "/api/instance-trouble";
@@ -677,7 +677,7 @@ export const passwordPath = (
   address: string | null,
 ) => (address ? `${page}?${APP_PARAM}=${address}` : page);
 
-/** For the sign-in of this app, or null for that of Buketz itself. */
+/** For the sign-in of this app, or null for that of Qatlas One itself. */
 export const signInProtectionPath = (address: string | null) =>
   address
     ? `${SIGN_IN_PROTECTION_PATH}?${APP_PARAM}=${address}`

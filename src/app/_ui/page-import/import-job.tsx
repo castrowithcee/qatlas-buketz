@@ -229,7 +229,7 @@ async function Mapping({
         labels={labels}
         parent={parent && { id: parent.id, title: parent.title }}
         keepOriginals={job.keepOriginals}
-        isArchive={job.format === "buketz-page"}
+        isArchive={job.format === "qatlas-one-page"}
       />
     </section>
   );

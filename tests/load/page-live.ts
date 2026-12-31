@@ -85,7 +85,7 @@ async function setup(): Promise<void> {
   ).join("\n\n");
   await db.query(`BEGIN;
 INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${list(accounts.map(({ id }, n) => `('${id}', 'Live ${n}', 'live-${n}-${run}@buketz.test', true)`))};
+  ${list(accounts.map(({ id }, n) => `('${id}', 'Live ${n}', 'live-${n}-${run}@qatlas-one.test', true)`))};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${list(accounts.map(({ id, session }) => `('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${id}')`))};
 INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'Live ${run}');
@@ -144,7 +144,7 @@ class Connection {
       .digest("base64");
     const headers = {
       Origin: origin,
-      Cookie: `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
+      Cookie: `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
     };
     const pageId = pages[page]!;
     this.socket = new WebSocket(url + collabPath(pageId), { headers } as never);

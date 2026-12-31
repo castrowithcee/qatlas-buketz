@@ -92,7 +92,9 @@ beforeAll(() => {
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   const email = (n: Name) =>
-    n === "agent" ? `agent:${ids[n]}` : `${n}-chatpeople-${run}@buketz.test`;
+    n === "agent"
+      ? `agent:${ids[n]}`
+      : `${n}-chatpeople-${run}@qatlas-one.test`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled, locked_at, is_agent) VALUES
   ${keys.map((n) => `('${ids[n]}', '${names[n]}', '${email(n)}', ${n !== "agent"}, ${n !== "agent"}, ${n === "locked" ? "now()" : "NULL"}, ${n === "agent"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('x', 'x', '${ids.owner}', true);
@@ -126,7 +128,7 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
 afterAll(() => {
   const list = (values: string[]) => values.map((v) => `'${v}'`).join(",");
   admin(`DELETE FROM app.workspace WHERE id IN (${list(Object.values(ws))});
-DELETE FROM app.auth_user WHERE id IN (${list(Object.values(ids))}) OR email LIKE '%-chatnames-${run}@buketz.test';`);
+DELETE FROM app.auth_user WHERE id IN (${list(Object.values(ids))}) OR email LIKE '%-chatnames-${run}@qatlas-one.test';`);
 });
 
 describe("finding somebody to write to", () => {
@@ -135,7 +137,7 @@ describe("finding somebody to write to", () => {
     const others = ["anna", "cara", "guest", "owner"];
     expect(await toWrite(as("ben"))).toEqual(others);
     expect(await toWrite(as("owner"), "berger")).toEqual(["anna"]);
-    const mail = `anna-chatpeople-${run}@buketz.test`;
+    const mail = `anna-chatpeople-${run}@qatlas-one.test`;
     expect(await toWrite(as("owner"), mail)).toEqual([]);
     const page = await findPeople(as("owner"), scope, { limit: 10 });
     expect(page!.items.every(({ email }) => email === null)).toBe(true);
@@ -228,7 +230,7 @@ describe("people in the search to write to", () => {
   });
 
   it("have an address only for whoever manages the members, and by it as before", async () => {
-    const mail = `anna-chatpeople-${run}@buketz.test`;
+    const mail = `anna-chatpeople-${run}@qatlas-one.test`;
     const [mine] = (await everywhere(as("owner"), mail)).items;
     expect(mine).toMatchObject({ id: ids.anna, email: mail, managed: true });
     const [theirs] = (await everywhere(as("guest"), "anna")).items;
@@ -251,14 +253,14 @@ describe("with 500 people", () => {
     expect(new Set(NAMES_TO_TYPE.map(([name]) => name)).size).toBe(500);
     admin(`WITH added AS (
   INSERT INTO app.auth_user (id, name, email, email_verified)
-    SELECT gen_random_uuid(), n.name, n.at || '-chatnames-${run}@buketz.test', true
+    SELECT gen_random_uuid(), n.name, n.at || '-chatnames-${run}@qatlas-one.test', true
       FROM unnest(ARRAY[${NAMES_TO_TYPE.map(([name]) => `'${name}'`).join(",")}]) WITH ORDINALITY n (name, at)
   RETURNING id)
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) SELECT '${ws.large}', id, ${role("member")} FROM added;`);
     const rows = JSON.parse(
       psql(
         "postgres",
-        `SELECT json_agg(json_build_object('id', id, 'name', name)) FROM app.auth_user WHERE email LIKE '%-chatnames-${run}@buketz.test'`,
+        `SELECT json_agg(json_build_object('id', id, 'name', name)) FROM app.auth_user WHERE email LIKE '%-chatnames-${run}@qatlas-one.test'`,
       ),
     ) as { id: string; name: string }[];
     for (const { id, name } of rows) idOf.set(name, id);

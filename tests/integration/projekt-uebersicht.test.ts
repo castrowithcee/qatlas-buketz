@@ -164,7 +164,7 @@ COMMIT;`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-uebersicht-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-uebersicht-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Uebersicht 1 ${run}'), ('${ws.other}', 'Uebersicht 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws.own}', '${ids.owner}', ${role("owner")}), ('${ws.own}', '${ids.editor}', ${role("member")}),
@@ -755,7 +755,7 @@ ROLLBACK;`,
       expect(
         psqlSession(
           "postgres",
-          `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'weg', 'weg-${end}-${run}@buketz.test', true);
+          `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'weg', 'weg-${end}-${run}@qatlas-one.test', true);
 ${join}`,
         ),
       ).not.toContain("ERROR");

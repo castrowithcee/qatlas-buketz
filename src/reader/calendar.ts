@@ -503,7 +503,7 @@ export function readCalendar(
     "vcalendar",
     [
       ["version", {}, "text", "2.0"],
-      ["prodid", {}, "text", "Buketz"],
+      ["prodid", {}, "text", "Qatlas One"],
       ...(parts.zoneName
         ? [["x-wr-timezone", {}, "unknown", plain(parts.zoneName, 100)]]
         : []),

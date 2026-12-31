@@ -1,18 +1,18 @@
 // An example of an agent in the chat: it waits for what concerns it and answers. Needs nothing but Node.
 //
-//   BUKETZ_URL=https://buketz.example BUKETZ_TOKEN=… BUKETZ_WORKSPACE=<id> node scripts/chat-agent.mjs
+//   QONE_URL=https://qatlas-one.example QONE_TOKEN=… QONE_WORKSPACE=<id> node scripts/chat-agent.mjs
 //
 // The token needs the level write for the chat. To run something else than the example, change answerTo.
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const {
-  BUKETZ_URL: url,
-  BUKETZ_TOKEN: token,
-  BUKETZ_WORKSPACE: workspace,
+  QONE_URL: url,
+  QONE_TOKEN: token,
+  QONE_WORKSPACE: workspace,
 } = process.env;
 if (!url || !token || !workspace) {
-  console.error("Set BUKETZ_URL, BUKETZ_TOKEN and BUKETZ_WORKSPACE.");
+  console.error("Set QONE_URL, QONE_TOKEN and QONE_WORKSPACE.");
   process.exit(1);
 }
 
@@ -22,7 +22,7 @@ if (!url || !token || !workspace) {
  */
 function answerTo({ author, fromResponsible }) {
   if (author.agent) {
-    return `[@Agent](buketz:agent/${author.agent.id}) Read.`;
+    return `[@Agent](qatlas-one:agent/${author.agent.id}) Read.`;
   }
   return fromResponsible ? "Read, I am on it." : "Read, I will pass it on.";
 }

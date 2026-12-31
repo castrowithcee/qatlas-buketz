@@ -41,7 +41,7 @@ export function pushMessage(
 ): PushMessage {
   return {
     id: item.chat ? (item.chat.threadId ?? item.chat.channelId) : item.id,
-    title: item.actor ? clip(actorLabel(item.actor)) : "Buketz",
+    title: item.actor ? clip(actorLabel(item.actor)) : "Qatlas One",
     body: notificationText(
       {
         ...item,

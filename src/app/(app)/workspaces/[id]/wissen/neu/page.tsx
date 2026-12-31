@@ -6,7 +6,7 @@ import { workspaceTeamspacesPath } from "@/lib/auth/routes";
 import { workspaceTeamspaces } from "../../../../own-workspaces";
 import { CreateTeamspaceForm } from "../forms";
 
-export const metadata: Metadata = { title: "Neuer Teamspace – Buketz" };
+export const metadata: Metadata = { title: "Neuer Teamspace – Qatlas One" };
 
 export default async function NewTeamspacePage({
   params,

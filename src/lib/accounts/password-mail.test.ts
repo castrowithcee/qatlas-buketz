@@ -16,7 +16,7 @@ vi.mock("@/lib/rate-limit/counting", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit/counting")>()),
   consumeLimits,
 }));
-vi.stubEnv("PUBLIC_URL", "http://buketz.test");
+vi.stubEnv("PUBLIC_URL", "http://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(40));
 const { mailChangedPassword } = await import("./password-mail");
 
@@ -36,8 +36,8 @@ it("mails five times an hour and puts the next one off instead of losing it", as
   expect(deliver).toHaveBeenCalledTimes(5);
   expect(deliver).toHaveBeenCalledWith({
     to: "anna@example.org",
-    subject: "Buketz: Dein Passwort wurde geändert",
-    text: expect.stringContaining("http://buketz.test/passwort-vergessen"),
+    subject: "Qatlas One: Dein Passwort wurde geändert",
+    text: expect.stringContaining("http://qatlas-one.test/passwort-vergessen"),
   });
   expect(client.query).not.toHaveBeenCalled();
 

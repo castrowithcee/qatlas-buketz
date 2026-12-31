@@ -25,7 +25,7 @@ import {
   shownDisplay,
 } from "./view-options";
 
-export const metadata: Metadata = { title: "Tabelle – Buketz" };
+export const metadata: Metadata = { title: "Tabelle – Qatlas One" };
 
 export default async function BaseTablePage({
   params,

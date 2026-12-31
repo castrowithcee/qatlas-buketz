@@ -50,7 +50,7 @@ beforeAll(() => {
       .update(token)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   const member = (workspace: string, n: Name, key: string) =>
@@ -58,7 +58,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-felder-${run}@buketz.test', true, ${withTotp.includes(n)})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-felder-${run}@qatlas-one.test', true, ${withTotp.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${withTotp.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};

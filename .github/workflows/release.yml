@@ -34,8 +34,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_IMAGE: ghcr.io/${{ github.repository_owner }}/qatlas-buketz
-  MIGRATE_IMAGE: ghcr.io/${{ github.repository_owner }}/qatlas-buketz-migrate
+  APP_IMAGE: ghcr.io/${{ github.repository_owner }}/qatlas-one
+  MIGRATE_IMAGE: ghcr.io/${{ github.repository_owner }}/qatlas-one-migrate
 
 jobs:
   verify:

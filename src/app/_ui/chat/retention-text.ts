@@ -17,7 +17,7 @@ export const retentionStart = ({ from }: NonNullable<ChatRetention["next"]>) =>
 
 /** What everybody who reads the chat is told before that. */
 export const retentionNotice = (next: NonNullable<ChatRetention["next"]>) =>
-  `${retentionStart(next)} löscht Buketz hier Nachrichten, die älter als ${retentionLabel(next.days)} sind. Ein Thread zählt nach seiner letzten Antwort.`;
+  `${retentionStart(next)} löscht Qatlas One hier Nachrichten, die älter als ${retentionLabel(next.days)} sind. Ein Thread zählt nach seiner letzten Antwort.`;
 
 /** What a shorter time takes with it, for the whole workspace. */
 export function retentionLoss(messages: number): string {

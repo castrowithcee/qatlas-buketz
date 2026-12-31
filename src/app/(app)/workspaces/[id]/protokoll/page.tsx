@@ -42,7 +42,7 @@ import { readLines, toRows } from "./data";
 import { LogSettings } from "./log-settings";
 import { AGENT, LOG_FILTERS, UUID } from "./query";
 
-export const metadata: Metadata = { title: "Protokoll – Buketz" };
+export const metadata: Metadata = { title: "Protokoll – Qatlas One" };
 
 const PLACE_ICONS: Record<
   AuditFilterChoices["places"][number]["kind"],

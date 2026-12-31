@@ -193,7 +193,7 @@ function signedIn(who: Name): string {
     `INSERT INTO app.auth_session (expires_at, token, updated_at, user_id)
      VALUES (now() + interval '1 hour', '${session}', now(), '${ids[who]}')`,
   );
-  return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
 }
 
 beforeAll(() => {
@@ -202,7 +202,7 @@ beforeAll(() => {
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-virenscan-${run}@buketz.test', true, ${n === "admin"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-virenscan-${run}@qatlas-one.test', true, ${n === "admin"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('x', 'x', '${ids.admin}', true);
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.admin}');
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES

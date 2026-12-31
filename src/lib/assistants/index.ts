@@ -50,7 +50,7 @@ const nameOf = (clientId: string): AssistantName | null => {
 
 type AskedConnection = { clientId: string } & AssistantName;
 
-/** Null for a request that Buketz did not hand to the page like this, or longer than an hour ago. */
+/** Null for a request that Qatlas One did not hand to the page like this, or longer than an hour ago. */
 async function readAsked(
   request: string,
 ): Promise<(AskedConnection & { redirectUri: string }) | null> {

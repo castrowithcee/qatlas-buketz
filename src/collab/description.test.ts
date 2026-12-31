@@ -31,7 +31,7 @@ import { openClient, openTaskClient, type TestClient } from "./test-client";
  * The service with real connections to descriptions of tasks. Sign-in and database are stand-ins,
  * as in server.test.ts.
  */
-const ORIGIN = "https://buketz.test";
+const ORIGIN = "https://qatlas-one.test";
 let task = "";
 
 const db = vi.hoisted(() => ({

@@ -1,5 +1,5 @@
 /**
- * Markdown of a source must not name objects of Buketz: an ID its author wrote into a directive
+ * Markdown of a source must not name objects of Qatlas One: an ID its author wrote into a directive
  * would refer to, mention or show something foreign. Such directives become the text they are.
  */
 

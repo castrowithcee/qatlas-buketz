@@ -14,7 +14,7 @@ export const EVENT_LABELS = {
   workspace_purged: "Workspace endgültig gelöscht",
   storage_limit_changed: "Speichergrenze geändert",
   setting_changed: "Einstellung geändert",
-  version_changed: "Andere Version von Buketz",
+  version_changed: "Andere Version von Qatlas One",
 };
 
 export type AccountEventAction = keyof typeof EVENT_LABELS;

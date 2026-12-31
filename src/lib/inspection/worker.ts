@@ -66,7 +66,7 @@ export function inspectionMail(told: Told, publicUrl: URL): Mail {
       : "bis auf Widerruf";
   return {
     to: told.email,
-    subject: "Buketz: Zugriff auf deinen persönlichen Bereich",
+    subject: "Qatlas One: Zugriff auf deinen persönlichen Bereich",
     text: [
       `${told.account} ${told.closedAt ? "hatte" : "hat"} im Workspace „${told.workspace}“ Zugriff auf deinen persönlichen Bereich.`,
       `Begründung: ${told.reason}`,

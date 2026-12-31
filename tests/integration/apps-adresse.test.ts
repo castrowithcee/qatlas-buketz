@@ -114,7 +114,7 @@ async function newNamed(at?: At) {
 }
 async function newGuest(): Promise<string> {
   const id = randomUUID();
-  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'Gast', '${id}@buketz.test', true);
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'Gast', '${id}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${id}', ${role("guest")});`);
   accounts.push(id);
   return id;
@@ -144,7 +144,7 @@ function cookieOf(accountId: string): string {
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
 }
 /** Each one from another address, so that no limit counts. */
 const visit = (path: string, cookie?: string) =>
@@ -253,7 +253,7 @@ SELECT 'names ' || count(*) FROM app.base_app_address;`,
     }
   });
 
-  it("is small, short, no id and no word of Buketz", async () => {
+  it("is small, short, no id and no word of Qatlas One", async () => {
     const { id } = await newApp();
     for (const [address, status] of [
       ["größe", "invalid_address"],
@@ -492,7 +492,7 @@ describe("the address without a session", () => {
       expect(answer.status, asked).toBe(200);
       const html = await answer.text();
       expect(html).toContain(app.name);
-      expect(html).toContain("Anmeldung über Buketz");
+      expect(html).toContain("Anmeldung über Qatlas One");
       const manifest = await (
         await visit(`/a/${asked}/manifest.webmanifest`)
       ).json();
@@ -544,7 +544,7 @@ describe("the address without a session", () => {
     expect(nothing[0]).toContain("[200,");
     expect(nothing[1]).toContain("Anmelden");
     expect(JSON.parse(nothing[5]!)).toMatchObject({
-      name: "Buketz",
+      name: "Qatlas One",
       start_url: "/",
     });
     for (const asked of [
@@ -646,7 +646,7 @@ describe("an invitation for an app", () => {
       await newApp(),
     ];
     const [single, both, unnamed] = ["eine", "zwei", "ohne"].map(
-      (it) => `${it}-${run}@buketz.test`,
+      (it) => `${it}-${run}@qatlas-one.test`,
     ) as [string, string, string];
     await invite(app.id, single);
     for (const word of [app.name, app.address, app.id]) {

@@ -2,7 +2,7 @@
 # secrets.env.example). Compose reads the second file only with COMPOSE_ENV_FILES=.env,secrets.env;
 # site-specific settings (ports, networks, dev mounts) go into compose.override.yaml
 # (template: compose.override.example.yaml).
-name: buketz
+name: qatlas-one
 
 # File storage, the same for app, worker and restore. Without these values files go to the volume "files".
 x-storage-env: &storage-env
@@ -69,7 +69,7 @@ services:
       retries: 12
 
   migrate:
-    image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one-migrate:${QONE_VERSION:-local}
     build:
       context: .
       dockerfile: db/Dockerfile
@@ -89,7 +89,7 @@ services:
   # One-shot commands, started only by name: docker compose run --rm backup | restore <file>
   # With the filesystem driver they include the files, with s3 those stay at the storage provider.
   backup:
-    image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one-migrate:${QONE_VERSION:-local}
     build:
       context: .
       dockerfile: db/Dockerfile
@@ -112,7 +112,7 @@ services:
         condition: service_healthy
 
   restore:
-    image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one-migrate:${QONE_VERSION:-local}
     build:
       context: .
       dockerfile: db/Dockerfile
@@ -135,7 +135,7 @@ services:
         condition: service_healthy
 
   app:
-    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one:${QONE_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -182,7 +182,7 @@ services:
       start_period: 10s
 
   worker:
-    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one:${QONE_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -236,7 +236,7 @@ services:
   # 3001 of this service, with WebSocket upgrade. Without that pages can still be read, and changed
   # through the API.
   collab:
-    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one:${QONE_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -264,7 +264,7 @@ services:
   # Opens files nobody trusts: no internet, no database, no secrets, nothing to write to.
   # The worker does not depend on it and keeps running without it.
   reader:
-    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one:${QONE_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -291,7 +291,7 @@ services:
   # no database, storage or secrets.
   # Only the worker reaches it, over the internal network "fetch".
   fetcher:
-    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-one:${QONE_VERSION:-local}
     build:
       context: .
       target: runtime

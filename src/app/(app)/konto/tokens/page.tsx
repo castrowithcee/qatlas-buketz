@@ -30,7 +30,7 @@ import { StartSentence } from "./start-sentence";
 import { TokenTable } from "./token-table";
 import { accessText, GONE } from "./words";
 
-export const metadata: Metadata = { title: "Agents und Tokens – Buketz" };
+export const metadata: Metadata = { title: "Agents und Tokens – Qatlas One" };
 
 /** Null for a token without a restriction. */
 function scopeText(scope: TokenScope | null): string | null {

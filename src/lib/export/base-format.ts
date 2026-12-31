@@ -7,7 +7,7 @@ import type {
 import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
 import type { FormulaType } from "@/lib/formulas/types";
 import type { SourceField, SourceValue } from "@/lib/import/bases/format";
-import { BUKETZ_CSV_MARKER, joinList } from "@/lib/import/buketz-csv";
+import { OWN_CSV_MARKER, joinList } from "@/lib/import/own-csv";
 import { csvLine } from "./tasks-csv";
 
 /**
@@ -291,7 +291,7 @@ const canHide = ({ field }: Column) =>
 export const csvHeader = (columns: Column[]) =>
   `\ufeff${csvLine(
     [
-      BUKETZ_CSV_MARKER,
+      OWN_CSV_MARKER,
       ...columns.filter(isShown).map(({ field }) => field.name),
       "Beschreibung",
       ...(columns.some(canHide) ? ["Verborgene Werte"] : []),

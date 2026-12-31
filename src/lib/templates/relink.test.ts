@@ -14,7 +14,7 @@ import { relinkAddress, relinkPart, targetsOf } from "./relink";
 
 const id = (n: number) =>
   `0b0c9a52-6f0e-4f0a-8f5b-${String(n).padStart(12, "0")}`;
-const INSTANCE = new URL("https://buketz.test");
+const INSTANCE = new URL("https://qatlas-one.test");
 const WS = id(1);
 const ORIGIN = { kind: "teamspace" as const, id: id(2) };
 const TARGET = { kind: "project" as const, id: id(3) };

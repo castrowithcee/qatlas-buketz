@@ -118,7 +118,7 @@ beforeAll(async () => {
     const token = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", key).update(token).digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   sql(

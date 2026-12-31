@@ -258,7 +258,7 @@ describe("a notification about much in a short time", () => {
     },
   });
   const WAY =
-    " Ab wann Buketz das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein";
+    " Ab wann Qatlas One das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein";
 
   it("tells how much, what, where, how long and where to set it, and leads to the line", () => {
     expect(notificationText(alert())).toBe(

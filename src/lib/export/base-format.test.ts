@@ -294,10 +294,10 @@ describe("an entry", () => {
   it("reads in the CSV with names, safe from a spreadsheet and back again", () => {
     const text = csvHeader(columns) + csvRow(full, columns, people);
     expect(text).toContain(`"'=1+1"`);
-    const { header, rows, buketz } = openCsv(decodeCsv(Buffer.from(text)));
-    expect(buketz).toBe(true);
+    const { header, rows, isOwn } = openCsv(decodeCsv(Buffer.from(text)));
+    expect(isOwn).toBe(true);
     expect(header).toEqual([
-      "ID (Buketz CSV 1)",
+      "ID (Qatlas One CSV 1)",
       ...columns.slice(0, -1).map(({ field }) => field.name),
       ...["Beschreibung", "Verborgene Werte"],
     ]);

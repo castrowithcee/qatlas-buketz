@@ -301,7 +301,7 @@ it("presets the workspace somebody comes from and keeps a choice after a refusal
   const open = (last: string | null, chosen: string | null = null) => {
     cleanup();
     sessionStorage.clear();
-    if (last) sessionStorage.setItem("buketz-last-work:u", last);
+    if (last) sessionStorage.setItem("qatlas-one-last-work:u", last);
     render(
       <CreateTokenForm
         agent={{ id: "g", name: "Martina" }}

@@ -81,7 +81,7 @@ export function AppPages({
 
 /**
  * The head of an app: the way out, what it is called and the way to its pages, unless there is but one. It stands in
- * place of everything that Buketz has around its own pages.
+ * place of everything that Qatlas One has around its own pages.
  */
 export function AppBar({
   name,

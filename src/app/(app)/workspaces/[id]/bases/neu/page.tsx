@@ -6,7 +6,7 @@ import { workspaceBasesPath } from "@/lib/auth/routes";
 import { workspaceBases } from "../../../../own-workspaces";
 import { CreateBaseForm } from "../forms";
 
-export const metadata: Metadata = { title: "Neue Base – Buketz" };
+export const metadata: Metadata = { title: "Neue Base – Qatlas One" };
 
 export default async function NewBasePage({
   params,

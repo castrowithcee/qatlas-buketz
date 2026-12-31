@@ -280,7 +280,7 @@ const ADDRESS_REFUSED: Partial<Record<ChangeBaseAppResult["status"], string>> =
   {
     invalid_address: `Ein Kurzname hat ${APP_ADDRESS_MIN_LENGTH} bis ${APP_ADDRESS_MAX_LENGTH} Zeichen: a bis z, Ziffern und einzelne Bindestriche dazwischen.`,
     reserved_address:
-      "Diesen Kurznamen braucht Buketz selbst. Wähle einen anderen.",
+      "Diesen Kurznamen braucht Qatlas One selbst. Wähle einen anderen.",
     address_taken:
       "Dieser Kurzname ist schon vergeben oder war es einmal. Wähle einen anderen.",
     archived: "Die Base ist archiviert. Die Adresse lässt sich nicht ändern.",

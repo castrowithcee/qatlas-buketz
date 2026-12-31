@@ -31,7 +31,7 @@ import {
   sessionActor,
 } from "../../../../../../projekte/[projectId]/project";
 
-export const metadata: Metadata = { title: "Aufgabe – Buketz" };
+export const metadata: Metadata = { title: "Aufgabe – Qatlas One" };
 
 // The actions of the page behind. Without them in this page Next.js hands a call on to that page,
 // and its answer empties the view while the task lies beside it.

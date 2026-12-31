@@ -3,7 +3,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Counter } from "@/lib/rate-limit/counting";
 
-const ORIGIN = "http://buketz.test";
+const ORIGIN = "http://qatlas-one.test";
 const SECRET = "s".repeat(40);
 const KEEPS = "correct horse battery";
 const NEXT = "another horse battery";
@@ -147,10 +147,10 @@ class Browser {
   constructor(private address?: string) {}
 
   get device() {
-    return this.cookies.get("buketz.known_device");
+    return this.cookies.get("qatlas-one.known_device");
   }
   set device(value: string | undefined) {
-    this.cookies.set("buketz.known_device", value!);
+    this.cookies.set("qatlas-one.known_device", value!);
   }
 
   async post(path: string, body: Row): Promise<Response> {

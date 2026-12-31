@@ -193,7 +193,7 @@ beforeAll(() => {
     ["outsider", outsiderToken],
   ] as const;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-verwalten-${run}@buketz.test', true, ${n !== "unproven"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-verwalten-${run}@qatlas-one.test', true, ${n !== "unproven"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names
     .filter((n) => n !== "unproven")
@@ -581,7 +581,7 @@ describe("what a role may take in", () => {
     expect(
       acting(
         "clerk",
-        `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id) VALUES ('neu-${run}@buketz.test', 'neu-${run}', now() + interval '1 day', '${ws.own}', '${strong.id}');`,
+        `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id) VALUES ('neu-${run}@qatlas-one.test', 'neu-${run}', now() + interval '1 day', '${ws.own}', '${strong.id}');`,
       ),
     ).toContain("beyond the rights");
 
@@ -790,7 +790,7 @@ COMMIT;`);
 describe("deleting a role that is used", () => {
   it("takes a replacement for members, groups and open invitations", async () => {
     const guests = await own("workspace", []);
-    const email = `offen-${run}@buketz.test`;
+    const email = `offen-${run}@qatlas-one.test`;
     admin(
       `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id) VALUES ('${email}', 'offen-${run}', now() + interval '1 day', '${ws.own}', '${guests.id}');`,
     );

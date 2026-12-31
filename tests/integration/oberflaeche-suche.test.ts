@@ -112,7 +112,7 @@ beforeAll(() => {
       .update(value)
       .digest("base64");
     cookies[who] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${idOf(who)}')`;
   });
   const group = randomUUID();
@@ -121,7 +121,7 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${Object.entries(more)
     .map(
       ([n, id]) =>
-        `('${id}', 'Konto ${n}', '${n}-sucheui-${run}@buketz.test', true)`,
+        `('${id}', 'Konto ${n}', '${n}-sucheui-${run}@qatlas-one.test', true)`,
     )
     .join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};

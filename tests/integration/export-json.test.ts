@@ -78,7 +78,7 @@ beforeAll(() => {
     return `('${tokens[n].id}', '${ids[account]}', '${n}', '${tokens[n].hash}', '${tokens[n].displayPrefix}', ${n === "readOnly"}, ${scope})`;
   };
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-json-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-json-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES
   ('${ws.own}', 'Export/JSON ${run}'), ('${ws.other}', 'Fremd ${run}'), ('${ws.large}', 'Groß ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
@@ -196,7 +196,7 @@ describe("the content", () => {
       `Export-JSON%20${run}-Export.json`,
     );
     expect(document).toMatchObject({
-      format: "buketz-workspace",
+      format: "qatlas-one-workspace",
       formatVersion: 1,
       workspace: {
         id: ws.own,
@@ -332,13 +332,13 @@ describe("the content", () => {
     expect(document.catalogs.labels).toContainEqual(
       expect.objectContaining({ name: "Stillgelegt", active: false }),
     );
-    expect(text).not.toContain("@buketz.test");
+    expect(text).not.toContain("@qatlas-one.test");
     expect(text).not.toContain("Nur für den Agent");
   });
 
   const hiddenFrom = (text: string, places: string[]) => {
     for (const id of [...places, base.hidden]) expect(text).not.toContain(id);
-    expect(text).not.toContain("@buketz.test");
+    expect(text).not.toContain("@qatlas-one.test");
     expect(text).not.toMatch(/Verborgene/);
   };
 

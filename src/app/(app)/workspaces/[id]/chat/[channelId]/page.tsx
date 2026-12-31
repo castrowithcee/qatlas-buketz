@@ -6,7 +6,7 @@ import { CHAT_MESSAGE_PARAM, CHAT_THREAD_PARAM } from "@/lib/auth/routes";
 import { getChatChannel } from "@/lib/chat";
 import { currentActor } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Chat – Buketz" };
+export const metadata: Metadata = { title: "Chat – Qatlas One" };
 
 export default async function ChatChannelPage({
   params,

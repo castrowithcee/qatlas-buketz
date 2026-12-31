@@ -9,7 +9,7 @@ import { requireBaseTables } from "../../base";
 import { deliveryPage } from "./delivery-data";
 import { CreateWebhookForm, WebhookList } from "./forms";
 
-export const metadata: Metadata = { title: "Webhooks – Buketz" };
+export const metadata: Metadata = { title: "Webhooks – Qatlas One" };
 
 export default async function BaseWebhooksPage({
   params,
@@ -47,10 +47,10 @@ export default async function BaseWebhooksPage({
     <section className="flex flex-col gap-3">
       <h2 className="sr-only">Webhooks</h2>
       <p className="text-muted text-sm">
-        Buketz meldet gewählte Ereignisse der Einträge signiert an eine Adresse,
-        zum Beispiel an Make oder n8n. Ein Import meldet nichts. Von verknüpften
-        Einträgen und Dateien, die das Konto des Webhooks nicht sieht, nennt die
-        Nachricht nur die Anzahl.
+        Qatlas One meldet gewählte Ereignisse der Einträge signiert an eine
+        Adresse, zum Beispiel an Make oder n8n. Ein Import meldet nichts. Von
+        verknüpften Einträgen und Dateien, die das Konto des Webhooks nicht
+        sieht, nennt die Nachricht nur die Anzahl.
       </p>
       <Disclosure
         chevron={false}

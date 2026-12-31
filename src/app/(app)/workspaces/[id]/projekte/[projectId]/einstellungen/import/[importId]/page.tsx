@@ -23,7 +23,7 @@ import { MappingForm, type MappingRow } from "./mapping-form";
 import { PreviewSection } from "./preview-section";
 import { ResultSection } from "./result-section";
 
-export const metadata: Metadata = { title: "Import – Buketz" };
+export const metadata: Metadata = { title: "Import – Qatlas One" };
 
 const PAGE_SIZE = 50;
 const STEP: Record<TaskImport["status"], Step> = {

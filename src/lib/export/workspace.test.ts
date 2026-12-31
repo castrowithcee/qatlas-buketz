@@ -134,7 +134,11 @@ const oneBaseEach = async (
 const listBasesPage = vi.fn(oneBaseEach);
 vi.mock("@/lib/bases", () => ({ listBasesPage }));
 const baseDocument = (base: string) => ({
-  ...{ format: "buketz-base", formatVersion: 1, source: `buketz:${base}` },
+  ...{
+    format: "qatlas-one-base",
+    formatVersion: 1,
+    source: `qatlas-one:${base}`,
+  },
   ...{ base: { name: "Lager" }, tables: new StreamedList(each()) },
 });
 async function* each<T>(...items: T[]) {
@@ -673,7 +677,11 @@ describe("the export of a workspace", () => {
     expect(Object.keys(document.catalogs)).toHaveLength(5);
     expect(document.projects.map(({ id }) => id)).toEqual([id(3), id(4)]);
     expect(document.bases).toMatchObject([
-      { id: id(70), name: "Lager", document: { source: `buketz:${id(70)}` } },
+      {
+        id: id(70),
+        name: "Lager",
+        document: { source: `qatlas-one:${id(70)}` },
+      },
       { id: id(71), document: { base: { name: "Lager" }, tables: [] } },
     ]);
     expect(

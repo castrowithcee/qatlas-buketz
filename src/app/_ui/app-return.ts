@@ -13,11 +13,11 @@ export type Area = "work" | "instance";
 
 const KEYS = {
   /** The last page outside of all settings. */
-  app: "buketz-app-return",
-  work: "buketz-last-work",
-  instance: "buketz-last-instance",
+  app: "qatlas-one-app-return",
+  work: "qatlas-one-last-work",
+  instance: "qatlas-one-last-instance",
   /** The area that was open last. */
-  area: "buketz-last-area",
+  area: "qatlas-one-last-area",
 } as const;
 type Kind = keyof typeof KEYS;
 

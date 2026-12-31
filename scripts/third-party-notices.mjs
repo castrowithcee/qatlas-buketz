@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const LICENSES = fileURLToPath(new URL("licenses", import.meta.url));
 
-// Allowed for what becomes part of Buketz: compatible with the AGPL-3.0 and with a closed delivery.
+// Allowed for what becomes part of Qatlas One: compatible with the AGPL-3.0 and with a closed delivery.
 // MPL-2.0 only for unchanged use, CC-BY-4.0 for data.
 const ALLOWED = new Set(
   (
@@ -292,7 +292,7 @@ export function apkEntries(database) {
 }
 
 /**
- * The full standard texts for what runs beside Buketz as separate programs. The allow list does not
+ * The full standard texts for what runs beside Qatlas One as separate programs. The allow list does not
  * apply to them, but every license has to be known.
  */
 export function standardTexts(entries, dir = join(LICENSES, "spdx")) {
@@ -429,7 +429,7 @@ export function render(entries, standard = []) {
     ].join("\n\n");
   });
   return [
-    "Third-party software in this image. Buketz itself is licensed under the AGPL-3.0, see LICENSE.",
+    "Third-party software in this image. Qatlas One itself is licensed under the AGPL-3.0, see LICENSE.",
     ...blocks,
     ...standard.map(
       (t) =>

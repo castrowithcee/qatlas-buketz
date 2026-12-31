@@ -12,7 +12,7 @@ import { CopyButton } from "../../copy";
 import { requireInspection } from "../../inspection";
 import { NotShown, ObjectPage } from "../../view";
 
-export const metadata: Metadata = { title: "Datei – Buketz" };
+export const metadata: Metadata = { title: "Datei – Qatlas One" };
 
 export default async function InspectedFilePage({
   params,

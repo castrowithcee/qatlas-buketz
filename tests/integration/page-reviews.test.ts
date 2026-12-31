@@ -534,7 +534,7 @@ describe("when a page is due", () => {
   it("is told to them too when the account is gone for good", async () => {
     const page = await create();
     const gone = randomUUID();
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${gone}', 'Weg', '${gone}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${gone}', 'Weg', '${gone}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${gone}', ${role("member")});
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${teamspace}', '${ws.own}', 'teamspace', '${gone}', ${role("project_viewer")});`);

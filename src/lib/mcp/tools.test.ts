@@ -585,7 +585,7 @@ describe("the chat", () => {
     };
     const { text, next } = await run("get_chat_news", { workspace: a }, given);
     expect(text).toContain("Bot (agent of Anna)");
-    expect(text).toContain(`buketz:agent/${b}`);
+    expect(text).toContain(`qatlas-one:agent/${b}`);
     expect(text).toContain("a.pdf");
     expect(next).toMatch(/confirms them: c1$/);
     const end = await run(

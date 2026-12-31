@@ -94,7 +94,9 @@ export function SignInPreview({
           }
           className="min-h-[40rem]"
           foot={
-            <p className="text-muted text-[0.8125rem]">Anmeldung über Buketz</p>
+            <p className="text-muted text-[0.8125rem]">
+              Anmeldung über Qatlas One
+            </p>
           }
         >
           {["E-Mail", "Passwort"].map((label) => (

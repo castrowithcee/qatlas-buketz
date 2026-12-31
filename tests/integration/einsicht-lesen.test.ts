@@ -226,7 +226,7 @@ beforeAll(async () => {
   setUp();
   const people = `'${ids.owner}', '${partner.accountId}'`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
-  VALUES ('${partner.accountId}', 'Konto partner', 'partner-${partner.accountId}@buketz.test', true);
+  VALUES ('${partner.accountId}', 'Konto partner', 'partner-${partner.accountId}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${partner.accountId}', ${role("owner")});
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${people});
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${people});

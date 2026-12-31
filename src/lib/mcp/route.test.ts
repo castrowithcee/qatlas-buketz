@@ -172,7 +172,7 @@ describe("each version of the protocol", () => {
       const [{ result }] = await messagesOf(started);
       expect(result.protocolVersion).toBe(version);
       expect(result.capabilities).toEqual({ tools: { listChanged: false } });
-      expect(result.instructions).toContain("buketz-data");
+      expect(result.instructions).toContain("qatlas-one-data");
       const noted = await post(
         { method: "notifications/initialized" },
         { version },
@@ -202,7 +202,9 @@ describe("each version of the protocol", () => {
     const response = await post(callTool());
     expect(response.headers.get("content-type")).toContain("application/json");
     const [called] = await messagesOf(response);
-    expect(called.result.content[0].text).toContain("<buketz-instructions-");
+    expect(called.result.content[0].text).toContain(
+      "<qatlas-one-instructions-",
+    );
   });
 
   it("that is unknown is refused with the ones there are", async () => {
@@ -275,7 +277,7 @@ describe("who may call", () => {
     authenticateRequest.mockResolvedValue(null);
     for (const headers of [
       { Authorization: "Bearer wrong" },
-      { Authorization: "", Cookie: "buketz.session_token=x" },
+      { Authorization: "", Cookie: "qatlas-one.session_token=x" },
     ] as Record<string, string>[]) {
       const response = await post(callTool(), { headers });
       expect(response.status).toBe(401);

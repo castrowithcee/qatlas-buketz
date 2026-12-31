@@ -36,7 +36,7 @@ const firstName = `Geräte ${run}`;
 const sql = (query: string) => psql("postgres", query);
 const role = (key: string) =>
   `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
-const email = (n: Name) => `${n}-ui-bases-${run}@buketz.test`;
+const email = (n: Name) => `${n}-ui-bases-${run}@qatlas-one.test`;
 
 const list = (workspace = ws.own, query = "") =>
   `/workspaces/${workspace}/bases${query}`;
@@ -125,7 +125,7 @@ beforeAll(() => {
       .update(token)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   const member = (workspace: string, n: Name, key: string) =>

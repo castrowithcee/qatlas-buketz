@@ -140,7 +140,7 @@ describe("reading a page", () => {
     expect(show({})).toBe("<p>Zu WEB-12</p>");
     expect(show({ as: "markdown" })).toBe("Zu WEB-12\n");
     const publishedFor = {
-      instance: "https://buketz.example",
+      instance: "https://qatlas-one.example",
       notReleased: [],
       bases: [],
     };

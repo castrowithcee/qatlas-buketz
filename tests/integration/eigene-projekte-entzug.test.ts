@@ -212,7 +212,7 @@ beforeAll(async () => {
     );
     await ok(
       call("colleague", "POST", `/tasks/${id}/comments`, {
-        body: `Weiter mit [@Konto member](buketz:account/${ids.member}) und [@Konto friend](buketz:account/${ids.friend})`,
+        body: `Weiter mit [@Konto member](qatlas-one:account/${ids.member}) und [@Konto friend](qatlas-one:account/${ids.friend})`,
       }),
       201,
     );

@@ -9,7 +9,7 @@ const isAccountOpen = vi.fn(async () => false);
 vi.mock("./account-state", () => ({ isAccountOpen, recordSignIn: vi.fn() }));
 const { createAuth } = await import("./server");
 
-const ORIGIN = "http://buketz.test";
+const ORIGIN = "http://qatlas-one.test";
 const SECRET = "s".repeat(40);
 /** The statements sent to the database, which knows only whoever is in accounts. */
 let statements: string[];
@@ -48,13 +48,13 @@ const session = (cookie?: string) =>
   );
 const signed = (token: string, secret: string) => {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  return `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 };
 
 it("asks the database for a session only with a cookie it has signed itself", async () => {
   for (const cookie of [
     undefined,
-    "buketz.session_token=token",
+    "qatlas-one.session_token=token",
     signed("token", "x".repeat(40)),
   ]) {
     const answer = await session(cookie);

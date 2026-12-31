@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import type { Resolved } from "./compare";
 import type { ImportPlace } from "./job";
 
-/** What the links of a collection point at in Buketz, as far as the actor sees it. */
+/** What the links of a collection point at in Qatlas One, as far as the actor sees it. */
 
 /** An issue as an import of tasks names it: github:owner/repository and issue-12, or only 12. */
 const parseIssue = (key: string) => {

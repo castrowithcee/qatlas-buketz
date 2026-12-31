@@ -126,7 +126,7 @@ function makeFile(): Buffer {
   });
   return Buffer.from(
     JSON.stringify({
-      format: "buketz-base",
+      format: "qatlas-one-base",
       formatVersion: 1,
       source: "messung",
       base: { name: "Messung" },
@@ -201,7 +201,7 @@ async function importInto(
     return state;
   };
   const made = ok(
-    await createBaseImport(actor, base, { format: "buketz-base" }),
+    await createBaseImport(actor, base, { format: "qatlas-one-base" }),
     "created",
   ).import;
   const { upload } = ok(await beginBaseUpload(actor, made.id), "begun");
@@ -468,7 +468,7 @@ async function main(): Promise<void> {
     );
   }
   const app = new URL(MEASURE_APP_URL);
-  const storage = await mkdtemp(join(tmpdir(), "buketz-measure-"));
+  const storage = await mkdtemp(join(tmpdir(), "qatlas-one-measure-"));
   Object.assign(process.env, {
     DB_HOST: app.hostname,
     DB_PORT: app.port || "5432",

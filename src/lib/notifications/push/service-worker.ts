@@ -21,7 +21,7 @@ self.addEventListener("push", (event) => {
   // Every push has to show something, also one that cannot be read.
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(text(message?.title) || "Buketz", {
+      self.registration.showNotification(text(message?.title) || "Qatlas One", {
         body: text(message?.body) || "Es gibt etwas Neues.",
         tag: text(message?.id),
         icon: "${ICON_PATHS.small}",

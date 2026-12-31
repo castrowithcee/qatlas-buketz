@@ -44,7 +44,7 @@ export async function GET(
       headers: {
         ...headers,
         "Content-Type": "text/calendar; charset=utf-8",
-        "Content-Disposition": 'inline; filename="buketz.ics"',
+        "Content-Disposition": 'inline; filename="qatlas-one.ics"',
       },
     });
   } catch (error) {

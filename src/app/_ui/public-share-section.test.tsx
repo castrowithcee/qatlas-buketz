@@ -70,7 +70,7 @@ describe("the public link in the sheet of a page", () => {
         share: {
           id: "s",
           version: 1,
-          url: "https://buketz.test/s/abc",
+          url: "https://qatlas-one.test/s/abc",
           searchable: false,
         },
       },
@@ -81,7 +81,7 @@ describe("the public link in the sheet of a page", () => {
       "Jeder mit dem Link liest diese Seite und 2 Unterseiten, dazu 1 Datei, auch ohne Konto. Neue Unterseiten kommen automatisch dazu.",
     );
     await press("Veröffentlichen");
-    screen.getByText("https://buketz.test/s/abc");
+    screen.getByText("https://qatlas-one.test/s/abc");
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Öffentlichen Link kopieren" }),
     );
@@ -109,7 +109,7 @@ describe("the sheet of a public teamspace with its own domain", () => {
   const share = {
     id: "s",
     version: 1,
-    url: "https://buketz.test/s/abc",
+    url: "https://qatlas-one.test/s/abc",
     searchable: false,
   };
   async function showSpace() {
@@ -121,7 +121,7 @@ describe("the sheet of a public teamspace with its own domain", () => {
       ...answer,
       domain: {
         hostname: "hilfe.firma.test",
-        record: { name: "_buketz.hilfe.firma.test", value: "v" },
+        record: { name: "_qatlas-one.hilfe.firma.test", value: "v" },
         state: "verified",
         verifiedAt: null,
         lostAt: null,
@@ -140,7 +140,7 @@ describe("the sheet of a public teamspace with its own domain", () => {
     fireEvent.change(selectOf(screen.getByLabelText("Adresse")), {
       target: { value: "instance" },
     });
-    screen.getByText("https://buketz.test/s/abc");
+    screen.getByText("https://qatlas-one.test/s/abc");
   });
 
   it("names the domain before the share ends", async () => {

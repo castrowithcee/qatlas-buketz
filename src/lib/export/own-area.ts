@@ -33,7 +33,7 @@ const REFERENCES_PAGE = 1000;
  * The personal area of the actor with its projects and bases as a ZIP: the document of the export of a
  * workspace about these places alone, with the contents of their files, the tasks of each project as
  * CSV, each base in the open format for one and as CSV files and the pages of each place as an archive of their own, all
- * of which the imports of Buketz read. With it come the own conversations in the workspace.
+ * of which the imports of Qatlas One read. With it come the own conversations in the workspace.
  *
  * Document, tasks and bases are one state of the database. Each archive of pages is another one, because
  * the first is given up before the files, which can take hours. Rights are looked up as for the

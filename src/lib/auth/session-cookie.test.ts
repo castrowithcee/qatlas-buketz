@@ -7,7 +7,7 @@ vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
 
 const cookie = (token: string, secret = SECRET, name = "session_token") => {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return `buketz.${name}=${encodeURIComponent(`${token}.${signature}`)}`;
+  return `qatlas-one.${name}=${encodeURIComponent(`${token}.${signature}`)}`;
 };
 const hashOf = (value?: string) =>
   signedSessionHash(new Headers(value ? { cookie: value } : {}));
@@ -22,10 +22,10 @@ it("stands for a session whose cookie this app has signed", () => {
 it("is null for everything else", () => {
   for (const value of [
     undefined,
-    "buketz.session_token=",
-    "buketz.session_token=token",
-    "buketz.session_token=token.",
-    "buketz.session_token=token.c2lnbmF0dXJl",
+    "qatlas-one.session_token=",
+    "qatlas-one.session_token=token",
+    "qatlas-one.session_token=token.",
+    "qatlas-one.session_token=token.c2lnbmF0dXJl",
     cookie("one", "x".repeat(40)),
     cookie("one", SECRET, "two_factor"),
   ]) {

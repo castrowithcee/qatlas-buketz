@@ -1095,7 +1095,7 @@ describe("a call", () => {
       for (const hidden of [
         ...[SECRET, base, orders.id, customers.id, elsewhere.id],
         ...[field.secret, field.contact, field.supplier, field.price],
-        ...[customer.rival, "version", "hidden", "buketz.test"],
+        ...[customer.rival, "version", "hidden", "qatlas-one.test"],
       ]) {
         // The list of the customers has their ids.
         if (path.includes(page.customers) && hidden === customer.rival)

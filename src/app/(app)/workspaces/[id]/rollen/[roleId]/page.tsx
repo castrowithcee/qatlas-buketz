@@ -6,7 +6,7 @@ import { requireRoles } from "../load";
 import { RoleForm } from "../role-forms";
 import { CopyRoleButton, RoleMenu } from "../role-list";
 
-export const metadata: Metadata = { title: "Rolle – Buketz" };
+export const metadata: Metadata = { title: "Rolle – Qatlas One" };
 
 export default async function RolePage({
   params,

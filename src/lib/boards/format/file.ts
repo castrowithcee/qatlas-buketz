@@ -58,7 +58,7 @@ export function writeExcalidraw(
   const json = JSON.stringify({
     type: "excalidraw",
     version: 2,
-    source: "buketz",
+    source: "qatlas-one",
     elements: written,
     appState: { viewBackgroundColor, gridSize, gridModeEnabled },
     files: {},

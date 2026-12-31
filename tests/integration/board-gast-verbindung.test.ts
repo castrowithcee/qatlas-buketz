@@ -181,7 +181,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';`);
       .update(value)
       .digest("base64");
     members[who] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[who]}')`;
   });
   admin(
@@ -266,7 +266,7 @@ describe("the routes for guests", () => {
     const pair = cookies[0]!.split(";")[0]!;
     secrets.push(pair.split("=")[1]!);
     cookies.forEach((it, n) => {
-      expect(it).toMatch(/^buketz-gast=[\w-]{43}; /);
+      expect(it).toMatch(/^qatlas-one-gast=[\w-]{43}; /);
       expect(it.startsWith(`${pair}; Path=${paths[n]}; Max-Age=`)).toBe(true);
       expect(it).toContain("; HttpOnly; SameSite=Strict");
     });
@@ -289,7 +289,9 @@ describe("the routes for guests", () => {
     expect(left.status).toBe(204);
     expect(
       left.headers.getSetCookie().map((it) => it.split("; ").slice(0, 3)),
-    ).toEqual(paths.map((it) => ["buketz-gast=", `Path=${it}`, "Max-Age=0"]));
+    ).toEqual(
+      paths.map((it) => ["qatlas-one-gast=", `Path=${it}`, "Max-Age=0"]),
+    );
   });
 
   it("answer the same for a link that is wrong, unknown, over or rests", async () => {
@@ -329,8 +331,8 @@ describe("the routes for guests", () => {
       }
     };
     const guess = randomBytes(32).toString("base64url");
-    await answers({ id: link.id, secret: guess }, `buketz-gast=${guess}`);
-    await answers({ id: "x", secret: link.secret }, "buketz-gast=x");
+    await answers({ id: link.id, secret: guess }, `qatlas-one-gast=${guess}`);
+    await answers({ id: "x", secret: link.secret }, "qatlas-one-gast=x");
     await answers(ended, cookies.ended);
     await answers(expired, cookies.expired);
     await whileOff(() => answers(resting, cookies.resting));
@@ -469,7 +471,7 @@ describe("a guest on the connection", () => {
       ...Object.values(ids),
       ws.own,
       team.project,
-      "@buketz.test",
+      "@qatlas-one.test",
       "Projekt",
       "Privat",
     ]) {
@@ -906,7 +908,7 @@ describe("the limits", () => {
       const tries = Array.from({ length: 50 }, () => {
         const guess = randomBytes(32).toString("base64url");
         const headers = {
-          ...headersOf(`buketz-gast=${guess}`),
+          ...headersOf(`qatlas-one-gast=${guess}`),
           "X-Forwarded-For": address,
         };
         const socket = new WebSocket(url, { headers } as never);
@@ -943,10 +945,10 @@ describe("the limits", () => {
       await Promise.all(
         others
           .slice(from, from + 10)
-          .map((it) => drawing(board, link, `buketz-gast=${it}`)),
+          .map((it) => drawing(board, link, `qatlas-one-gast=${it}`)),
       );
     }
-    const refused = openAsGuest(board.id, link.id, `buketz-gast=${last}`);
+    const refused = openAsGuest(board.id, link.id, `qatlas-one-gast=${last}`);
     await endedWith(refused, COLLAB_CLOSE.full);
     // Another tab of somebody who is there, a guest of another link and a member.
     await drawing(board, link, cookie);

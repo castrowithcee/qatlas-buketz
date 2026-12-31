@@ -18,7 +18,7 @@ import { CommentList } from "../../lists";
 import { commentPart, COMMENTS_PER_PART } from "../../parts";
 import { Facts, NotShown, ObjectPage, Section } from "../../view";
 
-export const metadata: Metadata = { title: "Aufgabe – Buketz" };
+export const metadata: Metadata = { title: "Aufgabe – Qatlas One" };
 
 /** What stands elsewhere on the page. */
 const APART = new Set(["title", "description"]);

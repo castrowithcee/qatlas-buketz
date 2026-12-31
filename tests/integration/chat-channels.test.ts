@@ -138,7 +138,7 @@ async function heard(who: Actor, after: number): Promise<string[]> {
 function newcomer(key: string): string {
   const id = randomUUID();
   passing.push(id);
-  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'x', '${id}@buketz.test', true);
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'x', '${id}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${id}', ${role(key)});`);
   return id;
 }
@@ -150,7 +150,7 @@ beforeAll(() => {
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chat-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chat-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
@@ -1184,7 +1184,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VAL
       expect(await read(as("admin"), { text: "einkauf" })).toEqual(["ben"]);
       // Does not see the group.
       expect(await read(as("anna"), { text: "einkauf" })).toEqual([]);
-      expect(await read(as("anna"), { text: `${run}@buketz` })).toEqual([]);
+      expect(await read(as("anna"), { text: `${run}@qatlas-one` })).toEqual([]);
       expect(await read(as("cara"), { text: "ben" })).toBeUndefined();
     } finally {
       admin(`DELETE FROM app.account_group WHERE id = '${group}';`);

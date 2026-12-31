@@ -15,7 +15,7 @@ import {
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/project";
 import { requireSession } from "@/lib/auth/page";
 
-export const metadata: Metadata = { title: "Aufgabe – Buketz" };
+export const metadata: Metadata = { title: "Aufgabe – Qatlas One" };
 
 // The actions of the page behind. Without them in this page Next.js hands a call on to that page,
 // and its answer empties the hits while the task lies beside them.

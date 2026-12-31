@@ -36,7 +36,7 @@ export const PHONE_TEXTS: Record<PhoneState, string> = {
   no_key:
     "Diese Instanz sendet nichts aufs Handy. Hinweise erscheinen in der App.",
   install_first:
-    "Auf iPhone und iPad füge Buketz zuerst zum Home-Bildschirm hinzu: im Teilen-Menü „Zum Home-Bildschirm“. Öffne dann die App von dort.",
+    "Auf iPhone und iPad füge Qatlas One zuerst zum Home-Bildschirm hinzu: im Teilen-Menü „Zum Home-Bildschirm“. Öffne dann die App von dort.",
   unsupported: "Dieser Browser kann keine Mitteilungen empfangen.",
   denied:
     "Mitteilungen sind für diese Seite im Browser abgelehnt. Erlaube sie in den Einstellungen des Browsers und lade die Seite neu.",

@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth/page";
 import { notificationPage } from "./data";
 import { NotificationList } from "./notification-list";
 
-export const metadata: Metadata = { title: "Hinweise – Buketz" };
+export const metadata: Metadata = { title: "Hinweise – Qatlas One" };
 
 export default async function NotificationsPage({
   searchParams,

@@ -350,7 +350,7 @@ describe("content", () => {
       expect(headers.cookie).toBeUndefined();
       expect(headers.referer).toBeUndefined();
       expect(headers.authorization).toBeUndefined();
-      expect(headers["user-agent"]).not.toMatch(/buketz/i);
+      expect(headers["user-agent"]).not.toMatch(/qatlas-one/i);
     }
     expect(connections).toBe(requests.length);
   });

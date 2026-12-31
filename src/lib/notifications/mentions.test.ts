@@ -5,7 +5,7 @@ import { mentionDirective, mentionMarkdown, mentionedAccount } from "./rules";
 const a = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a01";
 const b = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a02";
 const mention = (id: string, name = "Anna") =>
-  `[@${name}](buketz:account/${id})`;
+  `[@${name}](qatlas-one:account/${id})`;
 
 describe("mentions in Markdown", () => {
   it("are inline links to an account, each account once", () => {
@@ -17,7 +17,7 @@ describe("mentions in Markdown", () => {
   });
 
   it("are of an agent with an address of its own", () => {
-    const text = `${mention(a)} [@Bote](buketz:agent/${b.toUpperCase()}) \`[@x](buketz:agent/${a})\` :mention[y]{account="${a}"}`;
+    const text = `${mention(a)} [@Bote](qatlas-one:agent/${b.toUpperCase()}) \`[@x](qatlas-one:agent/${a})\` :mention[y]{account="${a}"}`;
     expect(findAgentMentions(text)).toEqual([b]);
     expect(findMentions(text)).toEqual([a]);
   });
@@ -47,9 +47,9 @@ describe("mentions in Markdown", () => {
       `!${mention(a)}`,
       `\\${mention(a)}`,
       `<!-- ${mention(a)} -->`,
-      `buketz:account/${a}`,
+      `qatlas-one:account/${a}`,
       mention("anna"),
-      `[@Anna](https://example.com/buketz:account/${a})`,
+      `[@Anna](https://example.com/qatlas-one:account/${a})`,
     ]) {
       expect(findMentions(text), text).toEqual([]);
     }
@@ -72,8 +72,8 @@ describe("mentions in Markdown", () => {
   });
 
   it("know the account of an address", () => {
-    expect(mentionedAccount(`buketz:account/${a.toUpperCase()}`)).toBe(a);
-    expect(mentionedAccount(`buketz:account/${a}/x`)).toBeNull();
+    expect(mentionedAccount(`qatlas-one:account/${a.toUpperCase()}`)).toBe(a);
+    expect(mentionedAccount(`qatlas-one:account/${a}/x`)).toBeNull();
     expect(mentionedAccount(`https://example.com/${a}`)).toBeNull();
   });
 });

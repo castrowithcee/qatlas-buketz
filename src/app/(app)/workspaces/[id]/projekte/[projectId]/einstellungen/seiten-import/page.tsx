@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ImportArea } from "@/app/_ui/page-import/import-area";
 import { requireProject } from "../../project";
 
-export const metadata: Metadata = { title: "Seiten importieren – Buketz" };
+export const metadata: Metadata = { title: "Seiten importieren – Qatlas One" };
 
 export default async function Page({
   params,

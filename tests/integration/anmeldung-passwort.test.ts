@@ -27,7 +27,7 @@ import {
 // What is left of an account after a new password: only what comes after it, and the session it was
 // changed in. A transaction held open puts what happens at the same time into a fixed order.
 const mailpitUrl =
-  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+  process.env.QONE_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const run = randomBytes(4).toString("hex");
 const address = `10.${randomInt(256)}.${randomInt(1, 255)}.7`;
 const totpSecret = randomBytes(16).toString("hex");
@@ -45,7 +45,7 @@ const ids = Object.fromEntries(
 ) as Record<Name, string>;
 const withFactor: Name[] = ["links", "code"];
 const workspaces = { shared: randomUUID(), other: randomUUID() };
-const mailOf = (name: Name) => `passwort-${name}-${run}@buketz.test`;
+const mailOf = (name: Name) => `passwort-${name}-${run}@qatlas-one.test`;
 const sql = (text: string) => psql("postgres", text);
 const sessionsOf = (name: Name) =>
   Number(

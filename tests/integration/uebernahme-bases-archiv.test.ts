@@ -132,7 +132,7 @@ async function read(
   who?: Name,
 ): Promise<Import> {
   const own = await ok<Import>(
-    send("POST", `/bases/${base}/imports`, who, { format: "buketz-base" }),
+    send("POST", `/bases/${base}/imports`, who, { format: "qatlas-one-base" }),
     201,
   );
   await ok(send("POST", `${path(own.id)}/content`, who, archive), 201);
@@ -241,7 +241,7 @@ function archiveOf(
 ): Buffer {
   const contents: Entries = {};
   const document = {
-    ...{ format: "buketz-base", formatVersion: 1 },
+    ...{ format: "qatlas-one-base", formatVersion: 1 },
     ...{ source: `${source}:${run}`, base: { name: source } },
     folders: [
       { id: "inner", name: "Belege", parentId: "outer" },
@@ -610,7 +610,7 @@ describe("who imports", () => {
     expect((await send("GET", `${url}?state=x`)).status).toBe(400);
     const unread = await ok<Import>(
       send("POST", `/bases/${base}/imports`, "manager", {
-        format: "buketz-base",
+        format: "qatlas-one-base",
       }),
       201,
     );
@@ -714,7 +714,8 @@ describe("who imports", () => {
         ["POST", `/bases/${base}/imports`],
         ["GET", `${path(done.id)}/files`],
       ] as const) {
-        const body = method === "POST" ? { format: "buketz-base" } : undefined;
+        const body =
+          method === "POST" ? { format: "qatlas-one-base" } : undefined;
         expect((await send(method, url, who, body)).status, who).toBe(404);
       }
     }

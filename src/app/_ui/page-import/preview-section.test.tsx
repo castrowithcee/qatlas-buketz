@@ -45,7 +45,7 @@ const item = (number: number, parent: number | null): PagePreviewItem =>
         : [],
     outcome: "new",
     changes: [],
-    changedInBuketz: null,
+    changedHere: null,
     isUnfilled: false,
     openLinks:
       number === 1
@@ -70,7 +70,7 @@ describe("the preview of an archive of pages", () => {
     } as never);
     const job = {
       id: "i1",
-      format: "buketz-page",
+      format: "qatlas-one-page",
       skipped: null,
       summary: {
         pages: outcomes,

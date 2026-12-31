@@ -150,7 +150,7 @@ it("puts every folder behind the one above it, and those of a circle at the top"
 
 describe("what an archive tells of its files", () => {
   const document = {
-    ...{ format: "buketz-base", formatVersion: 1, source: "s" },
+    ...{ format: "qatlas-one-base", formatVersion: 1, source: "s" },
     ...{ base: { name: "B" }, tables: [], files: [], folders: [] },
   };
   const folder = { id: "a", name: "A", parentId: null };

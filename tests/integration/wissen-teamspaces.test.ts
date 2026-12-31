@@ -167,7 +167,7 @@ beforeAll(() => {
       .update(sessions[n])
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
   }
   const member = (workspace: string, n: Name, roleSql: string) =>
     `('${workspace}', '${ids[n]}', ${roleSql})`;
@@ -180,7 +180,7 @@ beforeAll(() => {
     `('${ids.manager}', '${name} ${run}', '${limited[name].hash}', '${limited[name].displayPrefix}', ${readOnly}, ${workspaces}, ${places})`;
   const out = admin(
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-teamspaces-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-teamspaces-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
@@ -278,7 +278,7 @@ describe("a teamspace is a place", () => {
         `SELECT (SELECT count(*) FROM app.place WHERE id = '${id}') || ' ' || (SELECT count(*) FROM app.place_member WHERE place_id = '${id}')`,
       );
     const out = admin(
-      `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${solo}', 'solo', 'solo-teamspaces-${run}@buketz.test', true);
+      `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${solo}', 'solo', 'solo-teamspaces-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${solo}', ${role("member")});
 ${teamspaceRow(id, ws.own, `Allein ${run}`)}
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${id}', '${ws.own}', 'teamspace', '${solo}', ${role("project_manager")});`,
@@ -661,7 +661,7 @@ describe("members", () => {
         {
           id: ids.manager,
           name: "manager",
-          email: `manager-teamspaces-${run}@buketz.test`,
+          email: `manager-teamspaces-${run}@qatlas-one.test`,
           role: "Verwalter",
           external: false,
         },
@@ -1118,7 +1118,7 @@ ${add(elsewhere, abroad, ws.other, 7)}`,
       findTeamspaceCandidate(
         as(n),
         main,
-        `${wanted.toLowerCase()}-teamspaces-${run}@buketz.test`,
+        `${wanted.toLowerCase()}-teamspaces-${run}@qatlas-one.test`,
       );
     expect(await find("manager", "guest")).toMatchObject({
       status: "ok",

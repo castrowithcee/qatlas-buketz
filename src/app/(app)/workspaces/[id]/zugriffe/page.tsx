@@ -21,7 +21,7 @@ import { AccessOverview, type ListData } from "./access-view";
 import { PAGE_SIZE } from "./page-size";
 import { readAccessQuery } from "./view";
 
-export const metadata: Metadata = { title: "Zugriffe – Buketz" };
+export const metadata: Metadata = { title: "Zugriffe – Qatlas One" };
 
 export default async function AccessPage({
   params,

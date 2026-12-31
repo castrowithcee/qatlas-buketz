@@ -3,7 +3,7 @@ import { toSearchParams } from "@/app/_ui/display-options";
 import { CleanupPage } from "@/app/_ui/files/cleanup-page";
 import { requireTeamspace } from "../../teamspace";
 
-export const metadata: Metadata = { title: "Aufräumen – Buketz" };
+export const metadata: Metadata = { title: "Aufräumen – Qatlas One" };
 
 export default async function CleanupInTeamspacePage({
   params,

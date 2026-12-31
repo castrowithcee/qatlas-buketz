@@ -9,12 +9,12 @@ import {
 
 const id = (n: number) =>
   `0b0c9a52-6f0e-4f0a-8f5b-${String(n).padStart(12, "0")}`;
-const instance = new URL("https://buketz.test");
+const instance = new URL("https://qatlas-one.test");
 const [WS, KNOWN, SECRET, PROJECT] = [id(1), id(2), id(3), id(4)];
 
 describe("a text", () => {
   const task = (target: string) =>
-    `https://buketz.test/workspaces/${WS}/projekte/${PROJECT}/aufgaben/${target}`;
+    `https://qatlas-one.test/workspaces/${WS}/projekte/${PROJECT}/aufgaben/${target}`;
 
   it("names its references, mentions and own addresses", () => {
     const text = [

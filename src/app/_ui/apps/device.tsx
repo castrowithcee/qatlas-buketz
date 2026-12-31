@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { appIconPath, appManifestPath } from "@/lib/auth/routes";
 
-/** What makes an app one of its own on the home screen of a device, in place of that of Buketz. */
+/** What makes an app one of its own on the home screen of a device, in place of that of Qatlas One. */
 
 /** Without the manifest, whose link needs an attribute that Next.js does not write, see AppManifestLink. */
 export const appDeviceMetadata = (address: string, name: string): Metadata => ({

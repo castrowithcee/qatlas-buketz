@@ -8,7 +8,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // removed with SQL, so the stack stays free of an instance admin for the other test files.
 // The database level (policies, reused connections) is covered by workspaces-db.test.ts.
 const run = randomBytes(4).toString("hex");
-const SESSION_COOKIE = "buketz.session_token";
+const SESSION_COOKIE = "qatlas-one.session_token";
 
 const names = [
   "ia",
@@ -25,7 +25,7 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
   string
 >;
-const email = (n: Name | "nobody") => `${n}-${run}@buketz.test`;
+const email = (n: Name | "nobody") => `${n}-${run}@qatlas-one.test`;
 const wsName = `Acme ${run}`;
 const otherWsName = `Other ${run}`;
 const newWsName = `Neu ${run}`;

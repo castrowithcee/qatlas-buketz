@@ -74,7 +74,7 @@ const role = (key: string) =>
 const as = (n: Name): Actor => ({ accountId: ids[n] });
 const agent: Actor = { accountId: ids.anna, tokenId: token.id };
 const person = (n: Name) => ({ id: ids[n], name: n });
-const mention = (n: Name) => `[@${n}](buketz:account/${ids[n]})`;
+const mention = (n: Name) => `[@${n}](qatlas-one:account/${ids[n]})`;
 
 /** A statement of the runtime role for the actor. */
 const acting = ({ accountId, tokenId = "" }: Actor, statement: string) =>
@@ -177,7 +177,7 @@ beforeAll(() => {
   const inside = (n: Name, at: string, key: string, workspace = ws.own) =>
     `('${at}', '${workspace}', 'project', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatlinks-${run}@buketz.test', true, true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatlinks-${run}@qatlas-one.test', true, true)`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${names.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'ChatLinks 1 ${run}'), ('${ws.other}', 'ChatLinks 2 ${run}');
@@ -399,7 +399,7 @@ describe("a mention", () => {
     const secret = await filled("anna", "private", ["ben", "guest"]);
     expect(await found("anna", open)).toEqual(["anna", "ben", "cara", "owner"]);
     expect(await found("ben", open, "AR")).toEqual(["cara"]);
-    expect(await found("anna", open, "@buketz.test")).toEqual([]);
+    expect(await found("anna", open, "@qatlas-one.test")).toEqual([]);
     expect(await found("ben", secret)).toEqual(["anna", "ben", "guest"]);
     expect(await found("guest", open)).toBeNull();
     expect(await found("owner", secret)).toBeNull();

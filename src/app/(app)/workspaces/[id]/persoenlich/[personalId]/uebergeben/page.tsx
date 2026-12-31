@@ -10,7 +10,7 @@ import { requirePersonal } from "../personal";
 import { BulkHandover } from "./bulk-handover";
 
 export const metadata: Metadata = {
-  title: "Ans Team übergeben – Buketz",
+  title: "Ans Team übergeben – Qatlas One",
 };
 
 export default async function HandoverPage({

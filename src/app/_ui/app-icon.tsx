@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-/** Plain "B" on the accent colour; `inset` keeps it inside the maskable safe zone. */
+/** Plain "1" on the accent colour; `inset` keeps it inside the maskable safe zone. */
 export function renderAppIcon(size: number, inset = 0): ImageResponse {
   return new ImageResponse(
     <div
@@ -16,7 +16,7 @@ export function renderAppIcon(size: number, inset = 0): ImageResponse {
         fontWeight: 700,
       }}
     >
-      B
+      1
     </div>,
     { width: size, height: size },
   );

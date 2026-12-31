@@ -192,7 +192,7 @@ beforeAll(() => {
       .update(token)
       .digest("base64");
     cookies[n] =
-      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
   const role = (key: string) =>
@@ -213,7 +213,7 @@ beforeAll(() => {
   const token = (n: Caller, of: Name, readOnly = false, scope = "NULL") =>
     `('${tokens[n].id}', '${ids[of]}', '${n}', '${tokens[n].hash}', 'p', ${readOnly}, ${scope === "NULL" ? "NULL" : "'{}'"}, ${scope})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-symbole-${run}@buketz.test', true, ${n === "owner"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-symbole-${run}@qatlas-one.test', true, ${n === "owner"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('x', 'x', '${ids.owner}', true);
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Symbole ${run}'), ('${ws.other}', 'Fremd ${run}');

@@ -82,7 +82,7 @@ import { prepareContents } from "./write";
  * comparison with the source. Every entry remembers its next step, so a part that is interrupted or
  * delivered twice neither repeats nor leaves out anything.
  *
- * What is in Buketz already stays as it is, unless it was chosen to be overwritten or waits for the
+ * What is in Qatlas One already stays as it is, unless it was chosen to be overwritten or waits for the
  * content that an interrupted import did not write any more.
  */
 

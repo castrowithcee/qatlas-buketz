@@ -13,7 +13,7 @@ import {
 } from ".";
 import { MAX_BOT_PROOF } from "./challenge";
 
-vi.stubEnv("PUBLIC_URL", "https://buketz.test:8443");
+vi.stubEnv("PUBLIC_URL", "https://qatlas-one.test:8443");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 vi.mock("@/lib/log", async (original) => ({
   ...(await original<object>()),
@@ -33,7 +33,7 @@ let action: string;
 
 /** Answers as Cloudflare documents them. Those to its keys for tests are as it gave them. */
 const good = (more: object = {}) => ({
-  ...{ success: true, "error-codes": [], hostname: "buketz.test", action },
+  ...{ success: true, "error-codes": [], hostname: "qatlas-one.test", action },
   ...{ challenge_ts: "2026-05-01T11:59:00.000Z", cdata: "", metadata: {} },
   ...more,
 });

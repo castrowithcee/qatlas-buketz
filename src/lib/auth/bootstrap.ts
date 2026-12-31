@@ -5,9 +5,9 @@ import { NEW_PASSWORD_PATH } from "./routes";
 import type { Auth, PasswordMailText } from "./server";
 
 export const welcomeMailText: PasswordMailText = (url) => ({
-  subject: "Buketz: Zugang als Instanz-Admin",
+  subject: "Qatlas One: Zugang als Instanz-Admin",
   text:
-    "Für dich wurde ein Buketz-Konto als Instanz-Admin angelegt. Über diesen Link legst du dein Passwort fest:\n\n" +
+    "Für dich wurde ein Qatlas-One-Konto als Instanz-Admin angelegt. Über diesen Link legst du dein Passwort fest:\n\n" +
     `${url}\n\n` +
     "Der Link gilt eine Stunde und nur einmal. Nach der ersten Anmeldung richtest du die Zwei-Faktor-Anmeldung ein.",
 });

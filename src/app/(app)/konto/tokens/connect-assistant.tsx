@@ -11,7 +11,7 @@ export function ConnectAssistant({ origin }: { origin: string }) {
     ReturnType<typeof copyText>
   > | null>(null);
   const address = `${origin}/mcp`;
-  const command = `claude mcp add --transport http buketz ${address} --header "Authorization: Bearer <Token>"`;
+  const command = `claude mcp add --transport http qatlas-one ${address} --header "Authorization: Bearer <Token>"`;
   const entries = [
     ["Adresse", address, "Adresse kopieren", "Adresse kopiert."],
     ["Befehl für Claude Code", command, "Befehl kopieren", "Befehl kopiert."],
@@ -20,7 +20,8 @@ export function ConnectAssistant({ origin }: { origin: string }) {
     <section className="flex flex-col items-start gap-2">
       <h2 className="text-base font-semibold">Assistenten verbinden</h2>
       <p className="text-muted text-sm">
-        Ein Assistent wie Claude arbeitet über MCP in Buketz. Ersetze im Befehl
+        Ein Assistent wie Claude arbeitet über MCP in Qatlas One. Ersetze im
+        Befehl
         {" <Token> "}durch eines deiner Tokens.
       </p>
       {entries.map(([name, value, button, done]) => (

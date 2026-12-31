@@ -8,7 +8,7 @@ import { AppPage } from "@/app/_ui/app-page";
 import { CATALOGS_TITLE, CatalogTabs } from "./catalog-tabs";
 import { ToArea } from "./to-area";
 
-export const metadata: Metadata = { title: "Kataloge – Buketz" };
+export const metadata: Metadata = { title: "Kataloge – Qatlas One" };
 
 export default async function CatalogsPage({
   params,

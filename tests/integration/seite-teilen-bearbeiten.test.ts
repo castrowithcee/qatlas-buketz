@@ -68,7 +68,7 @@ const restricted = createApiTokenValue();
 const sessions = {} as Record<Name, string>;
 let signature: (value: string) => string;
 const cookieOf = (who: Name) =>
-  `buketz.session_token=${encodeURIComponent(`${sessions[who]}.${signature(sessions[who])}`)}`;
+  `qatlas-one.session_token=${encodeURIComponent(`${sessions[who]}.${signature(sessions[who])}`)}`;
 
 type Page = { id: string; version: number };
 const T = `teamspaces/${team.teamspace}`;

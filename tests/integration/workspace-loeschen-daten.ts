@@ -87,14 +87,14 @@ export function setUpDeletion(): void {
       .update(value)
       .digest("base64");
     cookies[who] =
-      `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+      `qatlas-one.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[who]}')`;
   });
   admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${inPerson.map((n) => `('s', 'b', '${ids[n]}', true)`).join(",")};
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${list});
 UPDATE app.workspace_member SET role_id = ${role("owner")} WHERE workspace_id = '${ws.own}' AND user_id = '${ids.colleague}';
-INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${stranger.id}', 'Fremd', '${stranger.id}@buketz.test', true);
+INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${stranger.id}', 'Fremd', '${stranger.id}@qatlas-one.test', true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix)
   VALUES ('${stranger.id}', 'fremd', '${stranger.token.hash}', '${stranger.token.displayPrefix}');
 INSERT INTO app.workspace (id, name) VALUES ('${near.id}', 'Nebenan ${near.id}');

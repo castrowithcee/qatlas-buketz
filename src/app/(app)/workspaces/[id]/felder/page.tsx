@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth/page";
 import { getWorkspaceFields } from "@/lib/fields";
 import { FieldScreen } from "./field-screen";
 
-export const metadata: Metadata = { title: "Felder – Buketz" };
+export const metadata: Metadata = { title: "Felder – Qatlas One" };
 
 export default async function FieldsPage({
   params,

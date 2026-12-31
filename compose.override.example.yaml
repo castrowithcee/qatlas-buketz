@@ -1,9 +1,9 @@
 # Local development. Copy to compose.override.yaml (not versioned); compose picks it up automatically.
 #   cp compose.override.example.yaml compose.override.yaml
 
-# Own project name: compose.yaml sets "buketz", which stacks running a released compose.yaml on the
+# Own project name: compose.yaml sets "qatlas-one", which stacks running a released compose.yaml on the
 # same host also use. Without it, up, the integration test and down -v here would hit those stacks.
-name: buketz-dev
+name: qatlas-one-dev
 
 services:
   migrate:
@@ -51,25 +51,25 @@ services:
   #   labels:
   #     - traefik.enable=true
   #     - traefik.docker.network=proxy
-  #     - traefik.http.routers.buketz-dev-collab.rule=Host(`buketz-dev.localhost`) && PathPrefix(`/collab/`)
-  #     - traefik.http.services.buketz-dev-collab.loadbalancer.server.port=3001
+  #     - traefik.http.routers.qatlas-one-dev-collab.rule=Host(`qatlas-one-dev.localhost`) && PathPrefix(`/collab/`)
+  #     - traefik.http.services.qatlas-one-dev-collab.loadbalancer.server.port=3001
   # app, in addition to what is set above:
   #   networks:
   #     - proxy
   #   labels:
   #     - traefik.enable=true
   #     - traefik.docker.network=proxy
-  #     - traefik.http.routers.buketz-dev.rule=Host(`buketz-dev.localhost`)
-  #     - traefik.http.services.buketz-dev.loadbalancer.server.port=3000
+  #     - traefik.http.routers.qatlas-one-dev.rule=Host(`qatlas-one-dev.localhost`)
+  #     - traefik.http.services.qatlas-one-dev.loadbalancer.server.port=3000
 
   # Optional: HTML files that run with their scripts, on a second domain that has nothing in common with
   # the first one. HTML_PREVIEW_URL in .env is its address then. app, in addition to the above, where the
   # line with ".service=" is needed as soon as a container has two services:
   #   labels:
-  #     - traefik.http.routers.buketz-dev.service=buketz-dev
-  #     - traefik.http.routers.buketz-dev-html.rule=Host(`buketz-html.localhost`)
-  #     - traefik.http.routers.buketz-dev-html.service=buketz-dev-html
-  #     - traefik.http.services.buketz-dev-html.loadbalancer.server.port=3002
+  #     - traefik.http.routers.qatlas-one-dev.service=qatlas-one-dev
+  #     - traefik.http.routers.qatlas-one-dev-html.rule=Host(`qatlas-one-html.localhost`)
+  #     - traefik.http.routers.qatlas-one-dev-html.service=qatlas-one-dev-html
+  #     - traefik.http.services.qatlas-one-dev-html.loadbalancer.server.port=3002
 
 networks:
   mail:

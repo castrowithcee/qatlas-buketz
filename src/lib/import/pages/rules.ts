@@ -35,14 +35,14 @@ export const PAGE_IMPORT_ERRORS = [
 export type PageImportError = (typeof PAGE_IMPORT_ERRORS)[number];
 
 /** What an import holds, told by its content. */
-export const PAGE_IMPORT_FORMATS = ["markdown", "buketz-page"] as const;
+export const PAGE_IMPORT_FORMATS = ["markdown", "qatlas-one-page"] as const;
 export type PageImportFormat = (typeof PAGE_IMPORT_FORMATS)[number];
 
 /** original: a Markdown file that also becomes a file as it is. */
 export const PAGE_IMPORT_KINDS = ["page", "file", "original"] as const;
 export type PageImportKind = (typeof PAGE_IMPORT_KINDS)[number];
 
-/** What can differ between a page or file in Buketz and the source. */
+/** What can differ between a page or file in Qatlas One and the source. */
 export const PAGE_IMPORT_CHANGES = [
   "title",
   "labels",

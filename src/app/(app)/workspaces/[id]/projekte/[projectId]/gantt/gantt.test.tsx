@@ -571,7 +571,7 @@ describe("the Gantt chart", () => {
     expect(within(chart).queryByText("23")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "Tage" }));
     expect(within(chart).getAllByText("23").length).toBeGreaterThan(0);
-    expect(document.cookie).toContain("buketz-gantt-scale=days");
+    expect(document.cookie).toContain("qatlas-one-gantt-scale=days");
   });
 
   it("has the groups of the view with their further pages and new tasks", () => {

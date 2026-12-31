@@ -142,7 +142,7 @@ function Comparison({ reconciliation: r }: { reconciliation: Reconciliation }) {
               Quelle
             </th>
             <th scope="col" className="text-right">
-              Buketz
+              Qatlas One
             </th>
           </tr>
         </thead>
@@ -153,13 +153,13 @@ function Comparison({ reconciliation: r }: { reconciliation: Reconciliation }) {
                 {label}
               </th>
               <td className="text-right">{both.source}</td>
-              <td className="text-right">{both.buketz}</td>
+              <td className="text-right">{both.here}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p>
-        Aufgaben mit Abweichung: {r.tasks.different}. Fehlen in Buketz:{" "}
+        Aufgaben mit Abweichung: {r.tasks.different}. Fehlen in Qatlas One:{" "}
         {r.tasks.missing}. Im Papierkorb: {r.tasks.trashed}. Nicht abbildbare
         Werte: {r.unmapped}.
         {r.comments.deleted > 0 &&

@@ -39,7 +39,7 @@ import {
 
 /**
  * The open format for a base: its tables with fields, options, entries and links, and the files at the
- * entries. Values stay as the source calls them: what they are in Buketz is decided by the mapping,
+ * entries. Values stay as the source calls them: what they are in Qatlas One is decided by the mapping,
  * not here. Without database access.
  *
  * It is either this JSON alone, or a ZIP with it as base.json beside the contents of the files under
@@ -49,7 +49,7 @@ import {
  * name and with the id that it had, and what the account did not see is only a number.
  */
 
-export const BASE_FORMAT = "buketz-base";
+export const BASE_FORMAT = "qatlas-one-base";
 /** Goes up when a property changes its meaning or goes away, not when one is added. */
 export const BASE_FORMAT_VERSION = 1;
 
@@ -120,7 +120,8 @@ const optionSchema = z.object({
   id: idField("Unique within the field."),
   name: nameField("As shown."),
   color: z.enum(COLORS).optional().meta({
-    description: "The color in Buketz. Whoever reads the source translates it.",
+    description:
+      "The color in Qatlas One. Whoever reads the source translates it.",
   }),
   active: z.boolean().optional().meta({
     description:
@@ -367,7 +368,7 @@ function schemasOf(isImport: boolean) {
       .nullable()
       .optional()
       .meta({
-        description: `The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results. Only one of a base of Buketz, as source tells it, is calculated here. Any other one stays text${isImport ? `, and so do those behind the first ${MAX_BASE_FORMULAS} and behind the first ${MAX_FORMULA_CHARACTERS} characters of all of them together` : ""}.`,
+        description: `The formula as the source writes it, in Qatlas One with the ids of the fields. type is that of its result then, and the values are the results. Only one of a base of Qatlas One, as source tells it, is calculated here. Any other one stays text${isImport ? `, and so do those behind the first ${MAX_BASE_FORMULAS} and behind the first ${MAX_FORMULA_CHARACTERS} characters of all of them together` : ""}.`,
       }),
     link: linkSchema
       .nullable()
@@ -494,7 +495,7 @@ function schemasOf(isImport: boolean) {
       .optional()
       .meta({
         description:
-          "In the ZIP, below files/. An archive of Buketz names in missing.json what it could not add there. null for a file without a released version, and in the export of a personal area for one of another place.",
+          "In the ZIP, below files/. An archive of Qatlas One names in missing.json what it could not add there. null for a file without a released version, and in the export of a personal area for one of another place.",
       }),
     address: z
       .string()
@@ -540,11 +541,11 @@ function schemasOf(isImport: boolean) {
       description: "The account whose rights decided about the content.",
     }),
     source: nameField(
-      "Where the base comes from, for example seatable:inventory. The same at every import from there, because the ids only count within it. buketz: with the id of the base is what an export of Buketz says, and that its formulas are in the language of Buketz.",
+      "Where the base comes from, for example seatable:inventory. The same at every import from there, because the ids only count within it. qatlas-one: with the id of the base is what an export of Qatlas One says, and that its formulas are in the language of Qatlas One.",
     ),
     base,
     notIncluded: notIncludedSchema.optional().meta({
-      description: "What is missing in an export of Buketz.",
+      description: "What is missing in an export of Qatlas One.",
     }),
     tables: upTo(table, MAX_BASE_TABLES).meta({
       description: `In their order.${most(`At most ${MAX_BASE_TABLES}.`)}`,
@@ -780,7 +781,7 @@ export const archivedStructureSchema = restSchema
 export type SourceEntry = z.output<typeof archivedEntrySchema>;
 export type SourceValue = z.output<typeof described.value>;
 export type SourceField = z.output<typeof fieldSchema> & {
-  /** Calculated in the source, which is a base of Buketz: its formula is in the language of Buketz. */
+  /** Calculated in the source, which is a base of Qatlas One: its formula is in the language of Qatlas One. */
   ownFormula?: true;
 };
 export type SourceOption = z.output<typeof optionSchema>;
@@ -894,8 +895,8 @@ export const lacksViews = (
       (tables[i]?.views?.length ?? 0),
   );
 
-/** What an export of Buketz names as the source, see src/lib/export/base.ts. */
-const EXPORTED = /^buketz:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** What an export of Qatlas One names as the source, see src/lib/export/base.ts. */
+const EXPORTED = /^qatlas-one:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const isExport = ({ source }: { source: string }) =>
   EXPORTED.test(source);
 

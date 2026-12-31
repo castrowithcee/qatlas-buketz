@@ -190,14 +190,14 @@ beforeAll(() => {
   const signature = createHmac("sha256", secret)
     .update(session)
     .digest("base64");
-  cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+  cookie = `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
   const role = (key: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
   const owner = (p: Project) => (p === "foreign" ? ws.other : ws.own);
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-anhang-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-anhang-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
   VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.both}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Anh 1 ${run}'), ('${ws.other}', 'Anh 2 ${run}');

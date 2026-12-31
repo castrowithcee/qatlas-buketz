@@ -1,6 +1,6 @@
 /**
  * The links of a Markdown file of a collection, and the same text with them as references, images
- * and files of Buketz. Only the parser says what is text: nothing in code or HTML is a link.
+ * and files of Qatlas One. Only the parser says what is text: nothing in code or HTML is a link.
  * Without database access.
  */
 

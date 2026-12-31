@@ -134,7 +134,7 @@ beforeAll(() => {
     key: string,
   ) => `('${id}', '${workspace}', '${kind}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', '${n} ${run}', '${n}-owner-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', '${n} ${run}', '${n}-owner-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Owner 1 ${run}'), ('${ws.other}', 'Owner 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
@@ -166,7 +166,7 @@ afterAll(() => {
   const accounts = list(Object.values(ids));
   admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${accounts}));
-DELETE FROM app.invitation WHERE email LIKE '%-owner-${run}@buketz.test';
+DELETE FROM app.invitation WHERE email LIKE '%-owner-${run}@qatlas-one.test';
 DELETE FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 });
@@ -434,7 +434,7 @@ describe("the owners of a workspace", () => {
     }
     expect(
       await addMember(as("admin"), ws.own, {
-        email: `second-owner-${run}@buketz.test`,
+        email: `second-owner-${run}@qatlas-one.test`,
         roleId: owner,
       }),
     ).toMatchObject({ status: "role_not_assignable" });
@@ -481,7 +481,7 @@ describe("the owners of a workspace", () => {
   });
 
   it("alone touch the invitation of an owner", () => {
-    const email = `invited-owner-${run}@buketz.test`;
+    const email = `invited-owner-${run}@qatlas-one.test`;
     const invite = (key: string) =>
       `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
   VALUES ('${email}', '${randomUUID()}', now() + interval '1 day', '${ws.own}', '${roleId(key)}')
@@ -510,7 +510,7 @@ describe("the owners of a workspace", () => {
       mails.push(`${to} ${text}`);
     };
     const invite = async (n: Name, key: string) => {
-      const email = `open-${key}-owner-${run}@buketz.test`;
+      const email = `open-${key}-owner-${run}@qatlas-one.test`;
       expect(
         await addMember(
           as(n),

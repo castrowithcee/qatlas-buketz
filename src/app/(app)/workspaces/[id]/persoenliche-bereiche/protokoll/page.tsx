@@ -23,7 +23,7 @@ import {
 import { keptText } from "@/lib/inspection/text";
 import { currentActor } from "../../../../own-workspaces";
 
-export const metadata: Metadata = { title: "Protokoll – Buketz" };
+export const metadata: Metadata = { title: "Protokoll – Qatlas One" };
 
 export default async function PersonalAreasLogPage({
   params,

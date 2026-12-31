@@ -114,7 +114,7 @@ const shown = (
 });
 const answerAll = async (input: string) => {
   if (!input.includes("/einbettung")) return answerFetch(input);
-  asked.push(new URL(input, "http://buketz.test"));
+  asked.push(new URL(input, "http://qatlas-one.test"));
   return base
     ? Response.json(base)
     : Response.json({ error: "not_found" }, { status: 404 });

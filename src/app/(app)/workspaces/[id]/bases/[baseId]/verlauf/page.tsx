@@ -17,7 +17,7 @@ import { HistoryFilterForm } from "./history-filter";
 import { HistoryLines } from "./history-lines";
 import { RunningUndos } from "./undo";
 
-export const metadata: Metadata = { title: "Verlauf – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Qatlas One" };
 
 export default async function BaseHistoryPage({
   params,

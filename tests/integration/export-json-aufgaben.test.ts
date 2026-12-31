@@ -88,7 +88,7 @@ COMMIT;`;
     .join(",")};`;
 
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-json-aufgaben-${run}@buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Name ${n}', '${n}-json-aufgaben-${run}@qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'Export Aufgaben ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names.map((n) => `('${ws}', '${ids[n]}', ${role("workspace", n === "owner" ? "owner" : "member")})`).join(",")};
@@ -266,7 +266,7 @@ async function exported(who: Name) {
 function holdsNoSecret(text: string) {
   expect(text).not.toContain(task.trashed);
   expect(text).not.toMatch(/Gelöscht/);
-  expect(text).not.toContain("@buketz.test");
+  expect(text).not.toContain("@qatlas-one.test");
   for (const { id, token, hash } of Object.values(tokens)) {
     for (const secret of [id, token, hash]) expect(text).not.toContain(secret);
   }

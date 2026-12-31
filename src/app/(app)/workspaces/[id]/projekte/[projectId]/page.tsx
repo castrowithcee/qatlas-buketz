@@ -34,7 +34,7 @@ import { loadCalendar, tasksOf } from "./kalender/data";
 import { requireProject } from "./project";
 import { TaskTable, type TableGroup } from "./tabelle/table";
 
-export const metadata: Metadata = { title: "Projekt – Buketz" };
+export const metadata: Metadata = { title: "Projekt – Qatlas One" };
 
 /** The tasks of the project, in the presentation the address or the open view asks for. */
 export default async function ProjectPage({

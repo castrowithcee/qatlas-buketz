@@ -14,7 +14,9 @@ import { GuestLinks } from "./guest-links";
 import { PublicApps } from "./public-apps";
 import { PublicShares } from "./public-shares";
 
-export const metadata: Metadata = { title: "Öffentliche Freigaben – Buketz" };
+export const metadata: Metadata = {
+  title: "Öffentliche Freigaben – Qatlas One",
+};
 
 export default async function PublicSharesPage({
   params,

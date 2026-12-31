@@ -94,7 +94,7 @@ export function setUp(): void {
     `('${workspace}', '${ids[n]}', ${role(key)})`;
   const inWorkspace = names.filter((n) => n !== "stranger" && n !== "outsider");
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-trash-${run}' || '@' || 'buketz.test', true)`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-trash-${run}' || '@' || 'qatlas-one.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Papierkorb 1 ${run}'), ('${ws.other}', 'Papierkorb 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[

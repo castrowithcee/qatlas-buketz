@@ -17,7 +17,7 @@ vi.mock("@/lib/rate-limit/attempts", async (original) => ({
   takeAttempt: async () => attempt,
 }));
 const logged = vi.spyOn(console, "log").mockImplementation(() => {});
-vi.stubEnv("PUBLIC_URL", "https://buketz.test");
+vi.stubEnv("PUBLIC_URL", "https://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
 const { POST: join } = await import("./[linkId]/beitritt/route");
@@ -37,9 +37,9 @@ const look1 = { background: "#ffffff", gridSize: null, gridEnabled: false };
 const SECRET = "geheim";
 const context = { params: Promise.resolve({ linkId }) };
 const ask = (method: string, init: RequestInit = {}) =>
-  new Request("https://buketz.test/g/x", {
+  new Request("https://qatlas-one.test/g/x", {
     method,
-    headers: { cookie: "buketz-gast=sitzung" },
+    headers: { cookie: "qatlas-one-gast=sitzung" },
     ...init,
   });
 const answer = async (response: Promise<Response>) => {
@@ -134,7 +134,7 @@ it("reads no more of an image than it may have, and nothing of who only looks", 
   expect(await send(stream())).toEqual(tooLarge);
   expect(sent).toBeLessThan(GUEST_LIMITS.imageBytes + 500_000);
   const headers = {
-    cookie: "buketz-gast=sitzung",
+    cookie: "qatlas-one-gast=sitzung",
     "content-length": String(GUEST_LIMITS.imageBytes + 1),
   };
   sent = 0;

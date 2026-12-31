@@ -48,7 +48,7 @@ import {
   placeOwnTasks,
 } from "./data";
 
-export const metadata: Metadata = { title: "Meine Aufgaben – Buketz" };
+export const metadata: Metadata = { title: "Meine Aufgaben – Qatlas One" };
 
 /** The tasks assigned to the account, of all projects of the workspace. */
 export default async function MyTasksPage({

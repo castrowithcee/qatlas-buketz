@@ -8,7 +8,9 @@ import { currentActor, ownBases, ownProjects } from "../../../own-workspaces";
 import { OpenOwn } from "./open-own";
 import { SharedAreas } from "./shared-areas";
 
-export const metadata: Metadata = { title: "Persönlicher Bereich – Buketz" };
+export const metadata: Metadata = {
+  title: "Persönlicher Bereich – Qatlas One",
+};
 
 export default async function PersonalEntryPage({
   params,

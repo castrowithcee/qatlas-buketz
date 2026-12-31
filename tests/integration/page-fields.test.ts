@@ -424,7 +424,7 @@ describe("a version of a page", () => {
     const archived = newField("text", "Bald abgelegt");
     const person = newField("person", "Wer");
     const account = randomUUID();
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${account}', 'Kurz', '${account}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${account}', 'Kurz', '${account}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${account}', ${role("member")});`);
     const page = await create(
       {

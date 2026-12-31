@@ -15,7 +15,7 @@ const areaOf = (name: string) => CATALOG_AREAS.find((area) => area === name);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const area = areaOf((await params).bereich);
-  return { title: `${area ? AREAS[area].title : "Kataloge"} – Buketz` };
+  return { title: `${area ? AREAS[area].title : "Kataloge"} – Qatlas One` };
 }
 
 export default async function CatalogAreaPage({ params }: Props) {

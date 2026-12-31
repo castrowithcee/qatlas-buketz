@@ -32,7 +32,7 @@ type Query = {
 const FILTERS: [string, string, Query][] = [
   ["alle", "Alle", {}],
   ["abweichend", "Abweichend", { outcome: "different" }],
-  ["in-buketz", "In Buketz geändert", { finding: "changedInBuketz" }],
+  ["here", "In Qatlas One geändert", { finding: "changedHere" }],
   ["links", "Links ohne Ziel", { finding: "links" }],
   ["hinweise", "Hinweise", { finding: "notes" }],
   ["fehler", "Fehler", { finding: "error" }],
@@ -77,7 +77,7 @@ export async function PreviewSection({
       "droppedFields",
       "outcome",
       "changes",
-      "changedInBuketz",
+      "changedHere",
       "isUnfilled",
       "openLinks",
       "openLinkCount",
@@ -100,7 +100,7 @@ export async function PreviewSection({
   const { summary } = job;
   const sum = (outcome: PreviewOutcome) =>
     summary.pages[outcome] + summary.files[outcome];
-  const isArchive = job.format === "buketz-page";
+  const isArchive = job.format === "qatlas-one-page";
   const depths = shown === "alle" ? depthsOf(items, isArchive) : null;
   // Null at the top of the place. A parent that is gone takes nothing.
   const parent = job.parentId
@@ -146,7 +146,7 @@ export async function PreviewSection({
       </table>
       <Totals
         rows={[
-          ["In Buketz geändert", summary.changedInBuketz],
+          ["In Qatlas One geändert", summary.changedHere],
           ["Leere Seiten, die Inhalt bekommen", summary.unfilled],
           ["Links ohne Ziel", summary.openLinks],
           isArchive
@@ -289,7 +289,7 @@ function Row({
       {item.isUnfilled && (
         <p>Diese leere Seite bekommt ihren Inhalt, ohne Überschreiben.</p>
       )}
-      {item.changedInBuketz && <p>Wurde in Buketz geändert.</p>}
+      {item.changedHere && <p>Wurde in Qatlas One geändert.</p>}
       {item.changes.length > 0 && (
         <ul className="flex flex-col gap-1 [overflow-wrap:anywhere]">
           {item.changes.map((change) => (
@@ -299,7 +299,7 @@ function Row({
                 : change.field === "customFields"
                   ? "Werte von Feldern weichen ab."
                   : `${CHANGE_LABELS[change.field]}: bisher „${valueText(change.field, change.oldValue)}“, neu „${valueText(change.field, change.newValue, item.parent === null ? TOP : "Eine neue Seite aus diesem Import")}“.`}
-              {change.changedInBuketz && " (in Buketz geändert)"}
+              {change.changedHere && " (in Qatlas One geändert)"}
             </li>
           ))}
         </ul>

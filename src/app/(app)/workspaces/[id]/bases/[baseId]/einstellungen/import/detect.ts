@@ -10,14 +10,14 @@ export const isZip = (name: string, head: string) =>
 
 /** By the ending, else by the first character. A ZIP is the archive of a base. */
 export function detectFormat(name: string, head: string): BaseImportFormat {
-  if (isZip(name, head)) return "buketz-base";
-  if (/\.json$/i.test(name)) return "buketz-base";
+  if (isZip(name, head)) return "qatlas-one-base";
+  if (/\.json$/i.test(name)) return "qatlas-one-base";
   if (/\.(csv|tsv)$/i.test(name)) return "csv";
   return head
     .replace(/^\uFEFF/, "")
     .trimStart()
     .startsWith("{")
-    ? "buketz-base"
+    ? "qatlas-one-base"
     : "csv";
 }
 

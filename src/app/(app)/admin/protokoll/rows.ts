@@ -92,7 +92,7 @@ function details({ action, target, details }: AccountEvent): LogDetail[] {
 export function toLogRow(event: AccountEvent): LogRow {
   const byItself =
     event.action === "workspace_purged" || event.action === "version_changed";
-  const who = event.actor?.name ?? (byItself ? "Buketz" : "Unbekannt");
+  const who = event.actor?.name ?? (byItself ? "Qatlas One" : "Unbekannt");
   return {
     id: event.id,
     at: event.createdAt.toISOString(),

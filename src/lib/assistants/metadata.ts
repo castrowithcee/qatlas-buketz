@@ -33,7 +33,7 @@ export function describeResource(): Response {
   return Response.json(
     {
       resource: server.resource,
-      resource_name: "Buketz",
+      resource_name: "Qatlas One",
       authorization_servers: [server.issuer],
       bearer_methods_supported: ["header"],
       scopes_supported: [SCOPE],

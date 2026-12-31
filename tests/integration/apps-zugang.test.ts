@@ -334,7 +334,7 @@ describe("giving access", () => {
       level: "edit",
     }),
     invite: prepareAppGuest(new Headers(), who, base, app, {
-      email: `niemand-${run}@buketz.test`,
+      email: `niemand-${run}@qatlas-one.test`,
     }),
     change: changeAppAccess(who, base, app, grant, {
       version: 1,
@@ -1187,7 +1187,7 @@ COMMIT;`);
     const leaver = { accountId: randomUUID() };
     const join = `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${leaver.accountId}', ${role("member")});`;
     admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
-  VALUES ('${leaver.accountId}', 'Geht', 'geht-${run}@buketz.test', true);
+  VALUES ('${leaver.accountId}', 'Geht', 'geht-${run}@qatlas-one.test', true);
 ${join}`);
     more.push(leaver.accountId);
     const at = await newOwnBase(leaver, "Zurückgelassen");
@@ -1208,7 +1208,7 @@ describe("access", () => {
   it("ends with the membership, the group and the app", async () => {
     const [app, second] = [await newApp(), await newApp()];
     const person = randomUUID();
-    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${person}', 'P', 'p-${run}@buketz.test', true);
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${person}', 'P', 'p-${run}@qatlas-one.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${person}', ${role("guest")});`);
     const group = await newGroup("friend");
     await give(app, { accountId: person }, "edit");
@@ -1275,7 +1275,7 @@ describe("an address that nobody has here", () => {
     );
 
   it("is invited as a guest, who has the app from then on", async () => {
-    const email = `neu-app-${run}@buketz.test`;
+    const email = `neu-app-${run}@qatlas-one.test`;
     const app = await newApp(portal(), { name: `Einladung ${run}` });
     const grant = await invite(app, email, "edit");
     expect(grant).toMatchObject({
@@ -1339,7 +1339,7 @@ describe("an address that nobody has here", () => {
   });
 
   it("is not invited any more once the last access that waited is taken", async () => {
-    const email = `doch-nicht-app-${run}@buketz.test`;
+    const email = `doch-nicht-app-${run}@qatlas-one.test`;
     const [app, second] = [await newApp(), await newApp()];
     const [a, b] = [await invite(app, email), await invite(second, email)];
     await take(app, a);
@@ -1386,7 +1386,7 @@ describe("over the API", () => {
     admin(
       `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids[n]}');`,
     );
-    return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+    return `qatlas-one.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
   }
   const send = (
     cookie: string,
@@ -1504,7 +1504,7 @@ describe("over the API", () => {
       [
         {
           accountId: ids.friend,
-          email: `beides-${run}@buketz.test`,
+          email: `beides-${run}@qatlas-one.test`,
           level: "view",
         },
         400,

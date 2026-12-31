@@ -142,7 +142,7 @@ export function HtmlPreview({
 
 /** Neither a policy nor a header keeps scripts in these browsers from WebRTC and from connecting ahead. */
 const RUN_REACH =
-  "Auf Buketz haben sie dort keinen Zugriff. In Firefox, in Safari und in jedem Browser auf iPhone und iPad können sie aber ins Internet senden, was in der Datei steht oder du in sie eingibst.";
+  "Auf Qatlas One haben sie dort keinen Zugriff. In Firefox, in Safari und in jedem Browser auf iPhone und iPad können sie aber ins Internet senden, was in der Datei steht oder du in sie eingibst.";
 
 /** A file without colours of its own counts on a white page, whatever the theme. */
 const FRAME =

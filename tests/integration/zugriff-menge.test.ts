@@ -174,7 +174,8 @@ beforeAll(() => {
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${Object.entries(accounts)
     .map(
-      ([n, id]) => `('${id}', '${n}', '${n}-menge-${run}@buketz.test', true)`,
+      ([n, id]) =>
+        `('${id}', '${n}', '${n}-menge-${run}@qatlas-one.test', true)`,
     )
     .join(",")};
 INSERT INTO app.workspace (id, name) VALUES

@@ -22,7 +22,7 @@ it("offers Turnstile once there are keys, and saves the choice at once", async (
       {...{ protection: "altcha", hasKeys: false, version: 3, choose }}
     />,
   );
-  expect(radio(/^Buketz/).checked).toBe(true);
+  expect(radio(/^Qatlas One/).checked).toBe(true);
   expect(radio(/^Cloudflare/).disabled).toBe(true);
   expect(screen.getByText(/zuerst die Schlüssel hinterlegen/)).toBeTruthy();
   rerender(
@@ -35,5 +35,5 @@ it("offers Turnstile once there are keys, and saves the choice at once", async (
   expect(choose).toHaveBeenCalledExactlyOnceWith("turnstile", 4);
   expect(screen.getByRole("alert").textContent).toBe("Nein.");
   // As it is stored.
-  expect(radio(/^Buketz/).checked).toBe(true);
+  expect(radio(/^Qatlas One/).checked).toBe(true);
 });

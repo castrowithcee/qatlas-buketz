@@ -178,7 +178,8 @@ describe("NotFoundPage", () => {
       "buketz.unsent:lost:a",
       JSON.stringify([{ label: "Kommentar", text: "Eins" }]),
     );
-    const awaited = "http://buketz.test/workspaces/w/aufgaben?gruppe=status";
+    const awaited =
+      "http://qatlas-one.test/workspaces/w/aufgaben?gruppe=status";
     sessionStorage.setItem("buketz.unsent:lost-at:a", awaited);
     await open("/workspaces/w/projekte/p/aufgaben/one", 404);
     expect(replace).toHaveBeenCalledExactlyOnceWith(awaited);

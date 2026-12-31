@@ -142,7 +142,7 @@ export const invitation = (
   { id = randomUUID(), key = "guest", accepted = false } = {},
 ) =>
   `INSERT INTO app.invitation (id, email, name, token_hash, expires_at, accepted_at, workspace_id, role_id)
-  VALUES ('${id}', '${name.toLowerCase()}-${run}@buketz.test', '${name}', encode(sha256('${id}'::bytea), 'hex'), ${expires},
+  VALUES ('${id}', '${name.toLowerCase()}-${run}@qatlas-one.test', '${name}', encode(sha256('${id}'::bytea), 'hex'), ${expires},
           ${accepted ? "now()" : "NULL"}, '${ws.own}', ${role(key)});`;
 export const invited = {
   open: randomUUID(),
@@ -166,7 +166,7 @@ export function setUp(): void {
   const member = (n: Name, key: string) =>
     `('${ws.own}', '${ids[n]}', ${role(key)})`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
-  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n.toLowerCase()}-zugriff-${run}@buketz.test', true, ${n !== "noTotp"})`).join(",")};
+  ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n.toLowerCase()}-zugriff-${run}@qatlas-one.test', true, ${n !== "noTotp"})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${confirmed.map((n) => `('s', 'b', '${ids[n]}', true)`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
@@ -265,8 +265,8 @@ export function tearDown(): void {
   admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${accounts}) UNION SELECT unnest(ARRAY[${accounts}]));
 DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}', '${ws.large}');
-DELETE FROM app.auth_user WHERE id IN (${accounts}) OR email LIKE 'menge-%-${run}@buketz.test';`);
+DELETE FROM app.auth_user WHERE id IN (${accounts}) OR email LIKE 'menge-%-${run}@qatlas-one.test';`);
 }
 /** Address of an account of the large workspace. */
 export const manyEmail = (n: string) =>
-  `'menge-' || ${n} || '-${run}@buketz.test'`;
+  `'menge-' || ${n} || '-${run}@qatlas-one.test'`;

@@ -48,7 +48,7 @@ export default async function AppLayout({
               ? baseAppsPath(workspaceId, origin.baseId)
               : sharedPagesPath(workspaceId)
         }
-        // Everybody else reaches it in Buketz.
+        // Everybody else reaches it in Qatlas One.
         account={
           onlyApps
             ? { ...account, signOutTo: appAddressPath(address) }
