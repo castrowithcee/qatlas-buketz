@@ -10,6 +10,7 @@ import {
   newPlace,
   place,
   post,
+  secure,
   setUp,
   tearDown,
   ws,
@@ -511,6 +512,7 @@ describe("a list of tasks", () => {
 
   beforeAll(async () => {
     listed = await place("project", "Liste", "member");
+    secure("owner");
     const catalog = `/workspaces/${ws.own}/catalogs`;
     const add = async (name: string, entry: object) =>
       (await post(`${catalog}/${name}`, entry, "owner")).id;
@@ -518,7 +520,7 @@ describe("a list of tasks", () => {
     for (let n = 0; n < 2; n++) {
       twice.push(await add("task-types", { name: "Doppelt" }));
     }
-    label = await add("labels", { name: "Web" });
+    label = await add("labels", { name: "Web", color: "gray" });
     const { data } = await get<{
       data: { id: string; name: string; category: string }[];
     }>(`${catalog}/statuses`, "owner");
