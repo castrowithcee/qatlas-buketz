@@ -31,7 +31,10 @@ export const GET = apiRoute(
       selectFields(fields, PROJECT_FIELDS),
       async (own) => {
         const found = await getProject(auth.actor, projectId);
-        return found && project(toAnswer(found), own);
+        return (
+          found &&
+          project({ ...toAnswer(found), workspaceId: found.workspaceId }, own)
+        );
       },
     );
   },

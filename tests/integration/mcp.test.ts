@@ -181,7 +181,7 @@ describe("each version of the protocol", () => {
       );
       expect(noted.status).toBe(202);
       const listed = await rpc(as("member"), "tools/list", {}, version);
-      expect(messageOf(listed).result.tools).toHaveLength(18);
+      expect(messageOf(listed).result.tools).toHaveLength(19);
       expect(
         await good("member", "get_task", { task: task.open.shortId }, version),
       ).toContain("Zwei Schichten");
@@ -204,6 +204,7 @@ describe("each version of the protocol", () => {
       "list_places",
       "describe_workspace",
       "search",
+      "list_tasks",
       "get_task",
       "get_next_task",
       "read_page",
@@ -327,6 +328,18 @@ describe("what a token sees", () => {
         { places: [project.open] },
         { places: [project.secret] },
         { places: [none] },
+      ],
+      [
+        "list_tasks",
+        { project: project.open },
+        { project: project.secret },
+        { project: none },
+      ],
+      [
+        "list_tasks",
+        { workspace: ws.own },
+        { workspace: ws.other },
+        { workspace: none },
       ],
       [
         "get_next_task",
@@ -475,6 +488,187 @@ UPDATE app.instructions SET text = '${text}' WHERE id = '${project.open}';`,
       ...{ name: "delete_everything", arguments: {} },
     });
     expect(messageOf(unknown).error).toBeDefined();
+  });
+});
+
+describe("a list of tasks", () => {
+  let listed = "";
+  let type = "";
+  let label = "";
+  let field = "";
+  let option = "";
+  let status = { id: "", name: "" };
+  const twice: string[] = [];
+  const made = {} as Record<"bug" | "other" | "sub", Item>;
+
+  /** The short ids of the rows, in their order. */
+  const rows = async (token: Token, input: object) =>
+    [
+      ...split(await good(token, "list_tasks", input)).inside.matchAll(
+        /^ +([A-Z0-9]+-\d+),/gm,
+      ),
+    ].map(([, shortId]) => shortId);
+
+  beforeAll(async () => {
+    listed = await place("project", "Liste", "member");
+    const catalog = `/workspaces/${ws.own}/catalogs`;
+    const add = async (name: string, entry: object) =>
+      (await post(`${catalog}/${name}`, entry, "owner")).id;
+    type = await add("task-types", { name: "Fehler" });
+    for (let n = 0; n < 2; n++) {
+      twice.push(await add("task-types", { name: "Doppelt" }));
+    }
+    label = await add("labels", { name: "Web" });
+    const { data } = await get<{
+      data: { id: string; name: string; category: string }[];
+    }>(`${catalog}/statuses`, "owner");
+    status = data.find(({ category }) => category === "open")!;
+    const fields = `/workspaces/${ws.own}/fields`;
+    field = (
+      await post(fields, { name: "Gerät", type: "single_select" }, "owner")
+    ).id;
+    option = (
+      await post(`${fields}/${field}/options`, { name: "Handy" }, "owner")
+    ).id;
+    await post(`/projects/${listed}/fields`, { fieldId: field });
+
+    const add2 = (body: object) =>
+      post<Item>(`/projects/${listed}/tasks`, body);
+    made.bug = await add2({
+      ...{ title: "Fehler im Formular", description: "Erste\nZweite" },
+      ...{ type, labels: [label], priority: "high", assignee: ids.member },
+      deadline: { date: "2020-01-01" },
+      customFields: { [field]: option },
+    });
+    made.other = await add2({ title: "Ohne alles" });
+    made.sub = await add2({ title: "Darunter" });
+    const answer = await call(
+      "PUT",
+      `/tasks/${made.sub.id}/parent`,
+      "manager",
+      { version: made.sub.version, parent: made.bug.id },
+    );
+    expect(answer.status, await answer.text()).toBe(200);
+  });
+
+  it("is filtered by names and by ids", async () => {
+    const { bug, other, sub } = made;
+    const all = [bug.shortId, other.shortId, sub.shortId];
+    const rest = [other.shortId, sub.shortId];
+    for (const [filter, expected] of [
+      [{}, all],
+      [{ statuses: [status.name.toUpperCase()] }, all],
+      [{ statuses: [status.id] }, all],
+      [{ statusCategories: ["done"] }, []],
+      [{ types: ["fehler"] }, [bug.shortId]],
+      [{ types: [type] }, [bug.shortId]],
+      [{ types: ["none"] }, rest],
+      [{ labels: ["Web"] }, [bug.shortId]],
+      [{ labels: [label] }, [bug.shortId]],
+      [{ priorities: ["high"] }, [bug.shortId]],
+      [{ assignees: ["me"] }, [bug.shortId]],
+      [{ assignees: [ids.member] }, [bug.shortId]],
+      [{ assignees: ["none"] }, rest],
+      [{ agents: ["none"] }, all],
+      [{ agents: ["me"] }, []],
+      [{ deadline: "overdue" }, [bug.shortId]],
+      [{ deadline: "none" }, rest],
+      [{ parent: bug.shortId }, [sub.shortId]],
+      [{ parent: "none" }, [bug.shortId, other.shortId]],
+      [{ blocked: false }, all],
+      [{ blocked: true }, []],
+      [{ customFields: { [field]: option } }, [bug.shortId]],
+      [{ order: "desc" }, [...all].reverse()],
+    ] as const) {
+      expect(
+        await rows("member", { project: listed, ...filter }),
+        JSON.stringify(filter),
+      ).toEqual(expected);
+    }
+    expect(
+      await rows("member", {
+        ...{ workspace: ws.own, types: ["Fehler"], assignees: ["me"] },
+        deadline: "overdue",
+      }),
+    ).toEqual([bug.shortId]);
+  });
+
+  it("tells names, and more only when asked", async () => {
+    const plain = await good("member", "list_tasks", { project: listed });
+    expect(plain).toContain(`Fehler,high,Konto member,2020-01-01`);
+    expect(plain).toContain(status.name);
+    for (const hidden of [status.id, type, ids.member, "Zweite"]) {
+      expect(plain).not.toContain(hidden);
+    }
+    const full = await good("member", "list_tasks", {
+      ...{ project: listed, ids: true },
+      fields: ["description", "labels", "customFields", "parent"],
+    });
+    for (const shown of [
+      ...["Web", "Gerät=Handy", "Zweite", made.bug.shortId],
+      ...[status.id, type, label, ids.member, made.bug.id],
+    ]) {
+      expect(full).toContain(shown);
+    }
+  });
+
+  it("goes on with a cursor without skipping", async () => {
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const text = await good("member", "list_tasks", {
+        ...{ project: listed, limit: 1, cursor },
+      });
+      const { inside, behind } = split(text);
+      seen.push(/^ +([A-Z0-9]+-\d+),/m.exec(inside)![1]!);
+      cursor = /this cursor: (\S+)$/.exec(behind)?.[1];
+    } while (cursor !== undefined && seen.length < 10);
+    expect(seen).toEqual([
+      ...[made.bug.shortId, made.other.shortId, made.sub.shortId],
+    ]);
+  });
+
+  it("names the possible values for a name it cannot take", async () => {
+    for (const [types, shown] of [
+      ["Wunsch", "Fehler"],
+      ["Doppelt", twice[1]!],
+    ] as const) {
+      const { text, isError } = await tool("member", "list_tasks", {
+        ...{ project: listed, types: [types] },
+      });
+      expect(isError).toBe(true);
+      expect(text).toMatch(/^Error invalid_request\./);
+      expect(text).toContain(shown);
+    }
+  });
+
+  it("holds nothing of what is hidden", async () => {
+    for (const token of ["member", "narrow"] as const) {
+      const text = await good(token, "list_tasks", {
+        ...{ workspace: ws.own, fields: ["projects"], limit: 100 },
+      });
+      expect(text).toContain(task.open.shortId);
+      expect(text).not.toMatch(/Geheim|Verdeckt/);
+    }
+    const { text, isError } = await tool("narrow", "list_tasks", {
+      project: listed,
+    });
+    expect(isError).toBe(true);
+    expect(text).toMatch(/^Error not_found\./);
+  });
+
+  it("takes me in the list of the API, which tells the workspace on request", async () => {
+    const { data } = await get<{ data: Item[] }>(
+      `/projects/${listed}/tasks?assignee=me`,
+      "member",
+    );
+    expect(data.map(({ id }) => id)).toEqual([made.bug.id]);
+    expect(
+      await get(`/projects/${listed}?fields=workspaceId`, "member"),
+    ).toEqual({ workspaceId: ws.own });
+    expect(await get(`/projects/${listed}`, "member")).not.toHaveProperty(
+      "workspaceId",
+    );
   });
 });
 

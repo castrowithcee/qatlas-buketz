@@ -59,7 +59,10 @@ export const linksFieldSchema = z
   });
 
 export const projectQuerySchema = z.strictObject({
-  fields: fieldsParam([...PROJECT_FIELDS, "links"], PROJECT_FIELDS),
+  fields: fieldsParam(
+    [...PROJECT_FIELDS, "workspaceId", "links"],
+    PROJECT_FIELDS,
+  ),
 });
 
 export const taskLinkParamsSchema = z.object({
@@ -249,7 +252,12 @@ export const verweiseEndpoints: Endpoint[] = [
     params: projectParamsSchema,
     query: projectQuerySchema,
     responses: {
-      200: projectSchema.extend({ links: linksFieldSchema }).partial(),
+      200: projectSchema
+        .extend({
+          workspaceId: z.uuid().meta({ description: "Only with fields." }),
+          links: linksFieldSchema,
+        })
+        .partial(),
     },
   },
 ];
