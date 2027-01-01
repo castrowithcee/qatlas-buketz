@@ -4,6 +4,9 @@ export async function register(): Promise<void> {
     const { log } = await import("@/lib/log");
     const { refuseTrace } = await import("@/lib/refuse-trace");
     refuseTrace();
+    // A wrong value stops the start and does not wait for the first call of the API.
+    const { readApiConnections } = await import("@/lib/db");
+    readApiConnections();
     const { startPreview } = await import("@/preview");
     startPreview();
     const { startDomainCheck } = await import("@/domain-check/server");

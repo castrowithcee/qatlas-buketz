@@ -547,6 +547,17 @@ describe("the limits", () => {
     expect(status).toBe(429);
   });
 
+  it("let fifty calls of a token at the same time all succeed", async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        tool("member", "get_task", { task: task.open.id }),
+      ),
+    );
+    expect(
+      answers.filter(({ isError }) => isError).map(({ text }) => text),
+    ).toEqual([]);
+  });
+
   it("let a token work that may do only one thing at a time", async () => {
     await good("single", "get_task", { task: task.open.id });
     await good("single", "read_page", { page: page.long.id });
