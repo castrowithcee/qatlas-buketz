@@ -4,9 +4,12 @@ import {
   AGENT_MENTION_PREFIX,
   MENTION_PREFIX,
 } from "@/lib/notifications/rules";
+import { chatMessagePath, chatThreadPath } from "@/lib/auth/routes";
+import { trimEnds } from "@/lib/pages/format/trim-ends";
+import { addressOf } from "./address";
 import type { List } from "./api";
 import { cursor, fitting, limit } from "./list";
-import { id, nameOf, type Author, type Named } from "./params";
+import { columns, id, nameOf, type Author, type Named } from "./params";
 import { defineTool, type Tool } from "./tool";
 import { answer } from "./write-tools";
 
@@ -49,7 +52,7 @@ const writtenBy = (author: ChatAuthor) => ({
 const messageRow = (message: Message) => ({
   ...{ id: message.id, createdAt: message.createdAt },
   ...writtenBy(message.author),
-  text: message.body ?? "(deleted)",
+  text: message.body === null ? "(deleted)" : trimEnds(message.body),
   files: message.files.map(({ name }) => name).join(", ") || null,
   reactions:
     message.reactions
@@ -65,7 +68,7 @@ const getChatNews = defineTool({
   title: "Read what is new for you in the chat",
   effect: "read",
   inChat: true,
-  description: `Tells what concerns you in the chat of a workspace, the oldest first: messages in your conversation with a person, mentions of you and replies in threads you take part in. reason says which. Start without after: it goes on where you have confirmed last. When you have dealt with the entries, call again with the after that the answer named, which confirms them, otherwise they come again. cutOff: only the beginning stands here, read_chat with that thread shows all of it. fromResponsible: the person who answers for you wrote it. ${NOT_YOURS}`,
+  description: `Tells what concerns you in the chat of a workspace, the oldest first: messages in your conversation with a person, mentions of you and replies in threads you take part in. reason says which. Start without after: it goes on where you have confirmed last. When you have dealt with the entries, call again with the after that the answer named, which confirms them, otherwise they come again. cutOff: only the beginning stands here, read_chat with that thread shows all of it. fromResponsible: the person who answers for you wrote it. A column that is missing is empty or false in all entries. ${NOT_YOURS}`,
   input: z.strictObject({
     workspace,
     after: cursor.meta({
@@ -86,19 +89,21 @@ const getChatNews = defineTool({
         data.length === 0
           ? "There is nothing new."
           : encode({
-              news: data.map((entry) => ({
-                ...{ id: entry.id, reason: entry.reason },
-                channelId: entry.channel.id,
-                channelName: entry.channel.name,
-                channelKind: entry.channel.kind,
-                threadId: entry.threadId,
-                createdAt: entry.createdAt,
-                ...writtenBy(entry.author),
-                fromResponsible: entry.fromResponsible,
-                text: entry.text,
-                cutOff: entry.cutOff,
-                files: entry.files.join(", ") || null,
-              })),
+              news: columns(
+                data.map((entry) => ({
+                  ...{ id: entry.id, reason: entry.reason },
+                  channelId: entry.channel.id,
+                  channelName: entry.channel.name,
+                  channelKind: entry.channel.kind,
+                  threadId: entry.threadId,
+                  createdAt: entry.createdAt,
+                  ...writtenBy(entry.author),
+                  fromResponsible: entry.fromResponsible,
+                  text: entry.text,
+                  cutOff: entry.cutOff,
+                  files: entry.files.join(", ") || null,
+                })),
+              ),
             }),
       ({ data, nextCursor, hasMore }) =>
         data.length === 0
@@ -130,9 +135,12 @@ const listChatChannels = defineTool({
         }),
       ({ data }) =>
         encode({
-          channels: data.map(({ id, name, kind, description, canWrite }) => ({
-            ...{ id, name, kind, description: description || null, canWrite },
-          })),
+          channels: columns(
+            data.map(({ id, name, kind, description, canWrite }) => ({
+              ...{ id, name, kind, description: description || null, canWrite },
+            })),
+            ["canWrite"],
+          ),
         }),
     ),
 });
@@ -142,7 +150,7 @@ const readChat = defineTool({
   title: "Read a channel or thread of the chat",
   effect: "read",
   inChat: true,
-  description: `Reads the messages of a channel, the newest first, or with thread one message and the replies to it. replies counts those of a message: read them with its id as thread. search with the kind message finds messages by their text and names the channelId and threadId of each. Of files there is only the name. ${NOT_YOURS}`,
+  description: `Reads the messages of a channel, the newest first, or with thread one message and the replies to it. replies counts those of a message: read them with its id as thread. search with the kind message finds messages by their text and names the channelId and threadId of each. Of files there is only the name. A column that is missing is empty or 0 in all messages. ${NOT_YOURS}`,
   input: z.strictObject({
     workspace,
     channel,
@@ -162,10 +170,12 @@ const readChat = defineTool({
           }),
         ({ data }) =>
           encode({
-            messages: data.map((message) => ({
-              ...messageRow(message),
-              replies: message.thread?.replies ?? 0,
-            })),
+            messages: columns(
+              data.map((message) => ({
+                ...messageRow(message),
+                replies: message.thread?.replies ?? 0,
+              })),
+            ),
           }),
       );
     }
@@ -185,8 +195,8 @@ const readChat = defineTool({
         }),
       ({ data }) =>
         encode({
-          ...(first && { message: messageRow(first.message) }),
-          replies: data.map(messageRow),
+          ...(first && { message: columns([messageRow(first.message)])[0] }),
+          replies: columns(data.map(messageRow)),
         }),
     );
   },
@@ -198,7 +208,7 @@ const writeChatMessage = defineTool({
   effect: "write",
   inChat: true,
   description:
-    "Writes a message in a channel, or with thread a reply to a message. To answer an entry of get_chat_news take its channelId and as thread its threadId, or without one its id. In a conversation answer without thread, unless the entry has a threadId. Everybody who reads the channel sees it, under your name as an agent, so write only what your user wants said there. On thread_needs_person only agents have written there for a while: leave the thread to people.",
+    "Writes a message in a channel, or with thread a reply to a message. To answer an entry of get_chat_news take its channelId and as thread its threadId, or without one its id. In a conversation answer without thread, unless the entry has a threadId. Returns the id and url of the message. Everybody who reads the channel sees it, under your name as an agent, so write only what your user wants said there. On thread_needs_person only agents have written there for a while: leave the thread to people.",
   input: z.strictObject({
     workspace,
     channel,
@@ -222,7 +232,18 @@ const writeChatMessage = defineTool({
             params: { ...params, messageId: thread },
             body,
           });
-    return answer("message", written, ["id", "threadId", "createdAt"]);
+    const threadId = written.threadId as string | null;
+    const url = addressOf(
+      threadId
+        ? chatThreadPath(workspace, channel, threadId, written.id as string)
+        : chatMessagePath(workspace, channel, written.id as string),
+    );
+    return answer("message", { ...written, url }, [
+      "id",
+      "threadId",
+      "createdAt",
+      "url",
+    ]);
   },
 });
 

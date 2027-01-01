@@ -3,10 +3,20 @@ import { z } from "zod";
 import type { ApiErrorBody } from "@/lib/api/errors";
 import { STATUS_CATEGORIES } from "@/lib/catalogs/rules";
 import { PRIORITIES, TASK_SORTS } from "@/lib/tasks/rules";
+import { taskPath } from "@/lib/auth/routes";
+import { trimEnds } from "@/lib/pages/format/trim-ends";
+import { addressOf } from "./address";
 import { ApiRefusal, type Api, type List } from "./api";
 import { catalogsOf } from "./catalogs";
 import { cursor, fitting, limit } from "./list";
-import { nameOf, task, type Author, type Named, type Row } from "./params";
+import {
+  columns,
+  nameOf,
+  task,
+  type Author,
+  type Named,
+  type Row,
+} from "./params";
 import { defineTool } from "./tool";
 
 /** The tasks of a project or a workspace as a table, with names where the API tells ids. */
@@ -152,18 +162,6 @@ async function customValues(
   return parts.join("; ") || null;
 }
 
-/** Columns that are empty in every row are left out. */
-function table(rows: Row[]): Row[] {
-  const used = new Set(
-    rows.flatMap((row) =>
-      Object.keys(row).filter((key) => row[key] !== null && row[key] !== ""),
-    ),
-  );
-  return rows.map((row) =>
-    Object.fromEntries(Object.entries(row).filter(([key]) => used.has(key))),
-  );
-}
-
 const names = (description: string) =>
   z.array(z.string().min(1).max(100)).min(1).max(50).optional().meta({
     description,
@@ -173,7 +171,7 @@ export const listTasks = defineTool({
   name: "list_tasks",
   title: "List tasks",
   effect: "read",
-  description: `Lists the tasks of one project or of a whole workspace as a table, filtered and sorted, with names instead of ids. Give project or workspace. Each row has shortId, title, status, type, priority, assignee, deadline and version, more only with fields. Columns that are empty in all rows are left out. Names of statuses, types and labels work as filters, no need to call describe_workspace first. Open bugs of a project: project, statusCategories ["open"], types ["Bug"]. Use get_task for one task with its comments.`,
+  description: `Lists the tasks of one project or of a whole workspace as a table, filtered and sorted, with names instead of ids. Give project or workspace. Each row has shortId, title, status, type, priority, assignee, deadline and version, more only with fields. Columns that are empty, false or priority none in all rows are left out. With ids and project, taskUrl is the address of each task with its id. Names of statuses, types and labels work as filters, no need to call describe_workspace first. Open bugs of a project: project, statusCategories ["open"], types ["Bug"]. Use get_task for one task with its comments.`,
   input: z.strictObject({
     project: z.uuid().optional().meta({
       description: "Id of the project. Either this or workspace.",
@@ -377,7 +375,9 @@ export const listTasks = defineTool({
         }),
         ...(has("createdOn") && { createdOn: item.createdOn }),
         ...(has("updatedOn") && { updatedOn: item.updatedOn }),
-        ...(has("description") && { description: item.description || null }),
+        ...(has("description") && {
+          description: item.description ? trimEnds(item.description) : null,
+        }),
         ...(ids && {
           id: item.id,
           statusId: item.status,
@@ -396,6 +396,11 @@ export const listTasks = defineTool({
       };
     };
 
+    // One pattern for all rows, and only where the ids are asked for.
+    const taskUrl =
+      ids && project !== undefined
+        ? addressOf(taskPath(await workspaceId(), project, "TASK"))
+        : undefined;
     return fitting<Row>(
       input.limit,
       async (limit): Promise<List<Row>> => {
@@ -416,7 +421,10 @@ export const listTasks = defineTool({
       ({ data }) =>
         data.length === 0
           ? "There are no tasks that fit."
-          : encode({ tasks: table(data) }),
+          : encode({
+              ...(taskUrl && { taskUrl: taskUrl.replace(/TASK$/, "<id>") }),
+              tasks: columns(data),
+            }),
     );
   },
 });

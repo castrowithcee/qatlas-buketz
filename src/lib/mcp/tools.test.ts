@@ -172,7 +172,7 @@ describe("a list", () => {
     expect(limits[0]).toBe(100);
     expect(limits.length).toBeLessThan(4);
     expect(bytesOf(text)).toBeLessThanOrEqual(LIST_BYTES);
-    expect(text).toContain(`results[${limits.at(-1)}]{kind,id,shortId,title,`);
+    expect(text).toContain(`results[${limits.at(-1)}]{id}`);
     expect(next).toContain(`this cursor: after-${limits.at(-1)}`);
   });
 
@@ -230,8 +230,14 @@ describe("a list", () => {
     const one = await run(
       "query_base_entries",
       { base: a, table: b, entry: b },
-      { readEntry: () => ({ id: b, name: "Eins", description: "Text" }) },
+      {
+        readEntry: () => ({
+          ...{ id: b, name: "Eins", description: "Text", workspaceId: a },
+        }),
+      },
     );
+    expect(calls).toEqual(["readEntry"]);
+    expect(one.text).not.toContain("workspaceId");
     expect(one.text).toContain("description: Text");
   });
 });
@@ -389,7 +395,9 @@ describe("a task", () => {
       { task: a },
       {
         readTask: ({ fields }) => {
-          expect(fields).toBe([...SHOWN_TASK_FIELDS, "links"].join());
+          expect(fields).toBe(
+            [...SHOWN_TASK_FIELDS, "workspaceId", "names", "links"].join(),
+          );
           return { id: a, description, assignee: null, blockedBy: [] };
         },
         listComments: ({ order }) => {
@@ -518,11 +526,13 @@ describe("a page", () => {
       {
         readPageContent: missing,
         readSharedPageContent: () => "Geteilt",
-        readSharedPage: () => ({ title: "Plan", updatedOn: "2026-01-01" }),
+        readSharedPage: () => ({
+          ...{ title: "Plan", updatedOn: "2026-01-01", workspaceId: b },
+        }),
       },
     );
     expect(shared).toEqual({
-      head: "page:\n  title: Plan\n  updatedOn: 2026-01-01",
+      head: `page:\n  title: Plan\n  updatedOn: 2026-01-01\n  url: "http://app.test/workspaces/${b}/geteilt/${a}"`,
       text: "Geteilt",
     });
     await expect(
@@ -596,8 +606,8 @@ describe("a description", () => {
       },
     );
     expect(text).toContain(`${a},${b},Holz,true`);
-    expect(text).toContain("Zu,link,task,null");
-    expect(text).toContain(`Von,link,table ${b} of base ${a},null`);
+    expect(text).toContain("Zu,link,task\n");
+    expect(text).toContain(`Von,link,table ${b} of base ${a}\n`);
   });
 });
 
@@ -774,7 +784,7 @@ describe("a section", () => {
     const output = await run(
       "read_page",
       { page: a, section: "s2" },
-      { readPageContent: tagged },
+      { readPageContent: tagged, readPage: () => ({}) },
     );
     expect(output).toEqual({
       ...{ text: "# Zwei", hint: "The revision of the page is 7." },
@@ -888,7 +898,7 @@ describe("the chat", () => {
       run("search", {}, { search: () => list(hits) });
     const where = { channel: { id: b, name: "allgemein" }, threadId: a };
     const { text } = await search([hit("task", null), hit("message", where)]);
-    expect(text).toContain("updatedOn,channelId,threadId}");
+    expect(text).toContain("results[2]{kind,id,channelId,threadId}");
     expect(text).toContain(`${b},${a}`);
     expect((await search([hit("task", null)])).text).not.toContain("channelId");
   });
@@ -906,5 +916,237 @@ describe("the chat", () => {
     expect(idOf("Bearer t", "12345678")).toBe(first);
     expect(idOf("Bearer t", "12345679")).not.toBe(first);
     expect(idOf("Bearer u", "12345678")).not.toBe(first);
+  });
+});
+
+describe("a lean answer", () => {
+  const [ws, project, status, type, person, area] = Array.from(
+    { length: 6 },
+    () => randomUUID(),
+  ) as [string, string, string, string, string, string];
+  const names: Answers = { listComments: () => list([]) };
+  const task = (extra: object = {}) => ({
+    ...{ id: a, shortId: "WEB-12", title: "Anmeldung zeigt falsche Meldung" },
+    ...{ statusCategory: "open", status, priority: "medium", type },
+    ...{ labels: [], assignee: person, agent: null, planned: null },
+    ...{ deadline: { date: "2027-01-15" }, milestone: false },
+    ...{ projects: [{ id: project, name: "Web" }], hiddenProjects: 0 },
+    ...{ description: "", descriptionRevision: 0, customFields: {} },
+    ...{ missingFields: [], blocked: false, blockedBy: [], blocks: [] },
+    ...{ hiddenDependencies: { blockedBy: 0, blocks: 0 }, parent: null },
+    ...{ hiddenParent: false, subtasks: [], hiddenSubtasks: 0, claim: null },
+    ...{ attachments: [], links: [], version: 3 },
+    ...{ createdOn: "2027-01-02", updatedOn: "2027-01-05" },
+    workspaceId: ws,
+    names: {
+      ...{ status: "In Bearbeitung", type: "Fehler", labels: [] },
+      assignee: "Anna Mustermann",
+    },
+    ...extra,
+  });
+  const read = (extra?: object) =>
+    run("get_task", { task: a }, { ...names, readTask: () => task(extra) });
+
+  it("shows a task without description and comments in 600 bytes, with names and address", async () => {
+    vi.stubEnv("PUBLIC_URL", "https://qatlas.example.com");
+    const output = await read().finally(() =>
+      vi.stubEnv("PUBLIC_URL", "http://app.test"),
+    );
+    // The task and its comments, and nothing for names or the address.
+    expect(calls).toEqual(["readTask", "listComments"]);
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThanOrEqual(600);
+    expect(output.text).toBe(
+      [
+        "task:",
+        "  shortId: WEB-12",
+        "  title: Anmeldung zeigt falsche Meldung",
+        "  status: In Bearbeitung",
+        "  priority: medium",
+        "  type: Fehler",
+        "  assignee: Anna Mustermann",
+        "  deadline: 2027-01-15",
+        "  projects: Web",
+        "  descriptionRevision: 0",
+        "  version: 3",
+        "  createdOn: 2027-01-02",
+        "  updatedOn: 2027-01-05",
+        `  url: "https://qatlas.example.com/workspaces/${ws}/projekte/${project}/aufgaben/${a}"`,
+      ].join("\n"),
+    );
+  });
+
+  it("reads the next task in one call, and keeps ids that have no name", async () => {
+    const next = await run(
+      "get_next_task",
+      {},
+      {
+        readNextTask: ({ fields }) => {
+          expect(fields).toContain("workspaceId,names");
+          return {
+            task: task({ names: null, workspaceId: ws }),
+            instructions: [],
+          };
+        },
+      },
+    );
+    expect(calls).toEqual(["readNextTask"]);
+    expect(next.text).toContain(`status: ${status}`);
+    expect(next.text).toContain(`assignee: ${person}`);
+    const unnamed = await read({
+      names: {
+        ...{ status: "Offen", type: null, labels: ["Web", "App"] },
+        assignee: null,
+      },
+    });
+    expect(unnamed.text).toContain(`assignee: ${person}`);
+    expect(unnamed.text).toContain('labels: "Web, App"');
+  });
+
+  it("keeps what is hidden and what is not the normal case", async () => {
+    const { text } = await read({
+      ...{ priority: "none", statusCategory: "done", milestone: true },
+      ...{ hiddenSubtasks: 2, hiddenProjects: 1 },
+      hiddenDependencies: { blockedBy: 1, blocks: 0 },
+      customFields: { [b]: 0, [a]: false },
+    });
+    for (const shown of [
+      ...["statusCategory: done", "milestone: true", "hiddenSubtasks: 2"],
+      ...["hiddenProjects: 1", "blockedBy: 1", `${b}": 0`, `${a}": false`],
+    ]) {
+      expect(text).toContain(shown);
+    }
+    expect(text).not.toMatch(/priority|blocks:|hiddenParent/);
+  });
+
+  const hit = (n: number, workspace = "Acme GmbH") => ({
+    ...{ kind: n % 5 === 4 ? "page" : "task", id: randomUUID() },
+    ...{ shortId: n % 5 === 4 ? null : `WEB-${100 + n}`, parent: null },
+    ...{
+      title: `Anmeldung zeigt falsche Meldung ${n}`,
+      path: null,
+      section: null,
+    },
+    place: { id: project, kind: "project", name: "Website-Relaunch" },
+    workspace: { id: ws, name: workspace },
+    excerpt: {
+      text: `Fall ${n}: Beim Anmelden erscheint eine Meldung, die nichts mit dem Fehler zu tun hat.`,
+    },
+    updatedOn: `2027-01-${String(n + 1).padStart(2, "0")}`,
+  });
+
+  it("names once what 25 hits of one project share, in 5 KB, and keeps what differs", async () => {
+    const hits = Array.from({ length: 25 }, (_, n) => hit(n));
+    const output = await run("search", {}, { search: () => list(hits) });
+    // Every column in every row took 7 KB.
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThan(5_000);
+    expect(output.text).toMatch(/^inAll:\n.*placeKind: project/s);
+    expect(output.text).toContain(
+      "results[25]{kind,id,shortId,title,excerpt,updatedOn}:",
+    );
+    expect(output.text).not.toMatch(/parentId|path|section/);
+    const mixed = await run(
+      "search",
+      {},
+      { search: () => list([hit(0), hit(1, "Andere")]) },
+    );
+    expect(mixed.text).toContain(
+      "{id,shortId,title,workspace,excerpt,updatedOn}",
+    );
+  });
+
+  const place = (fields: object) => ({
+    ...{ title: "Plan", parentId: null, projectId: null, teamspaceId: null },
+    ...{ personalId: null, hasChildren: false, protection: "none" },
+    ...{ version: 1, revision: 0, labels: [], customFields: {}, review: null },
+    ...fields,
+  });
+
+  it("names the address of a page by its place, also of a personal area", async () => {
+    const page = (fields: object) =>
+      run(
+        "read_page",
+        { page: a },
+        {
+          readPageContent: () => "Ende&#x20;",
+          readPage: () => place({ workspaceId: ws, ...fields }),
+        },
+      );
+    const personal = await page({ personalId: area });
+    expect(calls).toEqual(["readPageContent", "readPage"]);
+    expect(personal.head).not.toContain("workspaceId");
+    expect(personal.head).toContain(
+      `url: "http://app.test/workspaces/${ws}/persoenlich/${area}/seiten/${a}"`,
+    );
+    expect(personal.head).toContain("revision: 0");
+    expect(personal.head).not.toMatch(
+      /hasChildren|protection|labels|projectId|teamspaceId|parentId/,
+    );
+    expect(personal.text).toBe("Ende");
+    expect((await page({ teamspaceId: area })).head).toContain(
+      `/workspaces/${ws}/wissen/${area}/seiten/${a}`,
+    );
+    expect((await page({ projectId: project })).head).toContain(
+      `/workspaces/${ws}/projekte/${project}/dokumentation/${a}`,
+    );
+  });
+
+  it("names the address of what it creates by one read, and does without where that fails", async () => {
+    const key = { idempotencyKey: "key-12345" };
+    const at = () => ({ workspaceId: ws });
+    const created = await run(
+      "create_task",
+      { ...key, project, title: "Neu" },
+      { createTask: () => ({ id: b, version: 1 }), readTask: at },
+    );
+    expect(calls).toEqual(["createTask", "readTask"]);
+    expect(created.text).toContain(
+      `url: "http://app.test/workspaces/${ws}/projekte/${project}/aufgaben/${b}"`,
+    );
+    const page = await run(
+      "create_page",
+      { ...key, place: { kind: "teamspace", id: area }, title: "Neu" },
+      {
+        createTeamspacePage: () => ({ id: a, version: 1, revision: 0 }),
+        readPage: at,
+      },
+    );
+    expect(calls).toEqual(["createTeamspacePage", "readPage"]);
+    expect(page.text).toContain(`/wissen/${area}/seiten/${a}`);
+    const input = { ...key, base: a, table: b, values: {} };
+    const createEntry = () => ({ id: a, version: 1, descriptionRevision: 0 });
+    const entry = await run("create_base_entry", input, {
+      createEntry,
+      readEntry: at,
+    });
+    expect(calls).toEqual(["createEntry", "readEntry"]);
+    expect(entry.text).toContain(
+      `/workspaces/${ws}/bases/${a}/tabellen/${b}?eintrag=${a}`,
+    );
+    const unknown = await run("create_base_entry", input, {
+      createEntry,
+      readEntry: missing,
+    });
+    expect(unknown.text).not.toContain("url");
+  });
+
+  it("names the address of a message in a channel and in a thread", async () => {
+    const write = (thread: string | undefined) =>
+      run(
+        "write_chat_message",
+        {
+          ...{ idempotencyKey: "key-12345", workspace: ws, channel: b, thread },
+          text: "Hallo",
+        },
+        {
+          writeChatMessage: () => ({ id: a, threadId: null }),
+          writeChatReply: () => ({ id: a, threadId: type }),
+        },
+      );
+    expect((await write(undefined)).text).toContain(
+      `/workspaces/${ws}/chat/${b}?nachricht=${a}`,
+    );
+    expect((await write(type)).text).toContain(
+      `/workspaces/${ws}/chat/${b}?thread=${type}&nachricht=${a}`,
+    );
   });
 });
