@@ -164,7 +164,7 @@ for (const width of [320, 1280]) {
       await expect(dialog.getByRole("link")).toHaveCount(0);
       if (name === "Claude") {
         await expect(dialog).toContainText(
-          `claude mcp add --transport http qatlas-one ${baseUrl}/mcp`,
+          `claude mcp add --transport http Qatlas_One ${baseUrl}/mcp`,
         );
       }
       await noOverflow(page);

@@ -12,6 +12,7 @@ import {
   newPlace,
   place,
   post,
+  role,
   secure,
   setUp,
   sql,
@@ -44,6 +45,8 @@ const specs = {
   // May manage the catalogs, boss with a second factor and unsecured without one.
   boss: { of: "owner" },
   unsecured: { of: "admin" },
+  // The same as boss, but does not see every place as an owner does.
+  keeper: { of: "leaver" },
 } satisfies Record<string, Spec>;
 type Token = keyof typeof specs;
 const tokens = Object.fromEntries(
@@ -728,11 +731,13 @@ describe("custom fields and labels", () => {
   };
 
   beforeAll(async () => {
-    secure("owner");
+    admin(
+      `UPDATE app.workspace_member SET role_id = ${role("admin")} WHERE workspace_id = '${ws.own}' AND user_id = '${ids.leaver}';`,
+    );
+    secure("owner", "leaver");
     own = await place("project", "Felder", "member");
-    enter("project", own, "owner", "manager");
     readable = await place("project", "Nur lesen");
-    enter("project", readable, "owner", "viewer");
+    enter("project", readable, "leaver", "viewer");
   });
 
   it("creates a choice field with eleven options in one call, to be set at a task", async () => {
@@ -871,13 +876,13 @@ describe("custom fields and labels", () => {
       type: "single_select",
       options: [{ name: "Gleich" }, { name: "gleich" }],
     };
-    expect(await refused("boss", "save_field", input)).toMatch(
+    expect(await refused("keeper", "save_field", input)).toMatch(
       /^Error invalid_request\./,
     );
     const options = [{ name: "A" }, { name: "B" }];
     // The field and its options are written before the project refuses.
     expect(
-      await refused("boss", "save_field", {
+      await refused("keeper", "save_field", {
         ...{ ...input, options },
         project: readable,
         shared: true,
@@ -921,7 +926,7 @@ describe("custom fields and labels", () => {
       type: "text",
       projectId: project.secret,
     });
-    await changed("boss", "save_field", {
+    await changed("keeper", "save_field", {
       workspace: ws.own,
       name: "Unsichtbar",
       type: "text",

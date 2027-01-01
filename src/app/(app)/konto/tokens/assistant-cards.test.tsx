@@ -112,7 +112,7 @@ describe("the dialog", () => {
       );
     });
     expect(writeText).toHaveBeenCalledWith(
-      `claude mcp add --transport http qatlas-one ${address}`,
+      `claude mcp add --transport http Qatlas_One ${address}`,
     );
   });
 
