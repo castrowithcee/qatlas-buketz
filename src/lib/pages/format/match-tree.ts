@@ -9,6 +9,7 @@ import {
   type Mark,
   type UnknownNode,
 } from "./types";
+import { trimBlanks } from "./trim-ends";
 import { isPlaceholder, pageToMarkdown } from "./write";
 
 /** A block with an ID of its own. Cells, title and content of a details block belong to the block around them. */
@@ -166,7 +167,7 @@ function describeOwn(item: Item): string {
   return JSON.stringify([
     describeAttributes(node),
     cells,
-    textsOf(item).map(describeText),
+    textsOf(item).map((nodes) => describeText(nodes, type === "codeBlock")),
   ]);
 }
 
@@ -185,8 +186,27 @@ const describeAttributes = ({ type, attrs = {} }: UnknownNode) => [
     .toSorted(([a], [b]) => (a < b ? -1 : 1)),
 ];
 
-const describeText = (nodes: Inline[]) =>
-  canonicalInline(nodes).map((node) => [
+/** Whitespace and breaks at the end say nothing, and Markdown that a reader got may be without them. */
+function trimmed(nodes: Inline[]): Inline[] {
+  const result = canonicalInline(nodes);
+  for (let last = result.at(-1); last; last = result.at(-1)) {
+    if (last.type === "hardBreak") result.pop();
+    else if (last.type !== "text") break;
+    else if (last.marks?.some((mark) => (mark as Mark).type === "code")) break;
+    else {
+      const text = trimBlanks(last.text);
+      if (text === "") result.pop();
+      else {
+        last.text = text;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+const describeText = (nodes: Inline[], isCode = false) =>
+  (isCode ? canonicalInline(nodes) : trimmed(nodes)).map((node) => [
     describeAttributes(node as UnknownNode),
     node.type === "text" ? node.text : "",
     (node.marks ?? []).map((mark) => markKey(mark as Mark)),

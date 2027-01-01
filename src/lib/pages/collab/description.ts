@@ -24,6 +24,7 @@ import {
 import { loadDoc, readState, StateError } from "./state";
 import { apply, diffText, rebase, withoutShared, type Hunk } from "./text-diff";
 import { isTextOf, writeText } from "./text-output";
+import { trimEnds } from "../format/trim-ends";
 
 /** Only for the conversion, which has to give the same bytes every time. */
 const CLIENT_ID = 1;
@@ -139,7 +140,8 @@ export function prepareDescription({
     if (base.format > FORMAT_VERSION) return failed({ code: "newer_format" });
     const { stored, converted } = toStored(base);
     const baseText = readDescription(stored.updates).text;
-    if (text === baseText) {
+    // Who read it may have got it without the whitespace at the ends.
+    if (trimEnds(text) === trimEnds(baseText)) {
       return { ok: true, converted, change: null, plan: null };
     }
     const blocks = prepareBlocks(stored, text);
