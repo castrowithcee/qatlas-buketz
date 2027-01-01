@@ -778,6 +778,73 @@ describe("many tasks", () => {
   });
 });
 
+describe("fields and labels", () => {
+  const key = { idempotencyKey: "key-12345" };
+
+  it("creates a field with its options in one write, in the workspace of the project", async () => {
+    let body: unknown;
+    const { text } = await run(
+      "save_field",
+      {
+        ...key,
+        ...{ project: b, name: "Area", type: "single_select" },
+        options: [{ name: "Web" }],
+      },
+      {
+        readProject: () => ({ workspaceId: a }),
+        createTaskField: async (_query, _path, request) => {
+          body = await request.json();
+          return { id: b, version: 1, options: [{ id: a, name: "Web" }] };
+        },
+      },
+    );
+    expect(calls).toEqual(["readProject", "createTaskField"]);
+    expect(body).toEqual({
+      ...{ name: "Area", type: "single_select", projectId: b },
+      ...{ addToProject: b, uniqueName: true, options: [{ name: "Web" }] },
+    });
+    expect(text).toContain(`${a},Web`);
+  });
+
+  it("adds options as one atomic group, and passes on why it failed", async () => {
+    const refusal = (code: string) => ({
+      status: 409,
+      body: { error: { code, message: code, next: "Look." } },
+    });
+    await expect(
+      run(
+        "save_field",
+        { ...key, workspace: a, field: b, options: [{ name: "X" }] },
+        {
+          writeBatch: () => ({
+            results: [refusal("group_rolled_back"), refusal("conflict")],
+          }),
+        },
+      ),
+    ).rejects.toMatchObject({ error: { code: "conflict" } });
+    expect(calls).toEqual(["writeBatch"]);
+  });
+
+  it("refuses what would be dropped or lacks the version", async () => {
+    const field = { ...key, workspace: a, field: b };
+    for (const input of [
+      { ...field, name: "X" },
+      { ...field, version: 1 },
+      { ...field, version: 1, name: "X", color: "red" },
+      { ...field, options: [{ name: "X" }], archived: true },
+      { ...key, workspace: a, name: "X" },
+    ]) {
+      await expect(run("save_field", input, {})).rejects.toBeInstanceOf(
+        ApiRefusal,
+      );
+    }
+    await expect(
+      run("save_label", { ...key, workspace: a, label: b, name: "X" }, {}),
+    ).rejects.toBeInstanceOf(ApiRefusal);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("a section", () => {
   it("names the revision of exactly what it shows", async () => {
     const tagged = () => new Response("# Zwei", { headers: { ETag: '"7"' } });

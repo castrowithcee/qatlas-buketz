@@ -27,6 +27,7 @@ import {
 } from "./params";
 import { shownTask } from "./task-view";
 import { defineTool, type Tool } from "./tool";
+import { FIELD_TOOLS } from "./field-tools";
 import { WRITE_TOOLS } from "./write-tools";
 
 /**
@@ -179,12 +180,13 @@ async function readOptions(
   name: "listTaskFieldOptions" | "listFieldOptions",
   params: Record<string, string>,
   fields: Field[],
+  columns = "id,name,active",
 ): Promise<Row[]> {
   const options: Row[] = [];
   for (const { id } of fields.filter(hasOptions)) {
     const own = await lists.read<Named & { active: boolean }>("options", name, {
       params: { ...params, fieldId: id },
-      query: { fields: "id,name,active" },
+      query: { fields: columns },
     });
     options.push(...own.map((option) => ({ fieldId: id, ...option })));
   }
@@ -197,8 +199,15 @@ const describeWorkspace = defineTool({
   effect: "read",
   description:
     "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
-  input: z.strictObject({ workspace: id("Id of the workspace.") }),
-  run: async (api, { workspace }) => {
+  input: z.strictObject({
+    workspace: id("Id of the workspace."),
+    versions: z.boolean().optional().meta({
+      description:
+        "true: also the versions of labels, fields and options, which save_label and save_field need.",
+    }),
+  }),
+  run: async (api, { workspace, versions }) => {
+    const version = versions ? ",version" : "";
     const params = { workspaceId: workspace };
     const lists = wholeLists(api);
     const described: Row = {};
@@ -206,13 +215,13 @@ const describeWorkspace = defineTool({
       described[name] = await lists.read(name, "listCatalog", {
         params: { ...params, catalog },
         query: {
-          fields: `id,name,active${catalog === "statuses" ? ",category" : ""}`,
+          fields: `id,name,active${catalog === "statuses" ? ",category" : ""}${catalog === "labels" ? version : ""}`,
         },
       });
     }
     const taskFields = await lists.read<Field>("taskFields", "listTaskFields", {
       params,
-      query: { fields: "id,name,type,projectId,archived" },
+      query: { fields: `id,name,type,projectId,archived${version}` },
     });
     described.taskFields = taskFields;
     described.taskFieldOptions = await readOptions(
@@ -220,6 +229,7 @@ const describeWorkspace = defineTool({
       "listTaskFieldOptions",
       params,
       taskFields,
+      `id,name,active${version}`,
     );
     return {
       text: encode(
@@ -799,6 +809,7 @@ export const TOOLS: Tool[] = [
   queryBaseEntries,
   ...WRITE_TOOLS,
   saveTasks,
+  ...FIELD_TOOLS,
   ...CHAT_TOOLS,
 ];
 

@@ -183,7 +183,7 @@ describe("each version of the protocol", () => {
       );
       expect(noted.status).toBe(202);
       const listed = await rpc(as("member"), "tools/list", {}, version);
-      expect(messageOf(listed).result.tools).toHaveLength(20);
+      expect(messageOf(listed).result.tools).toHaveLength(22);
       expect(
         await good("member", "get_task", { task: task.open.shortId }, version),
       ).toContain("Zwei Schichten");
@@ -532,7 +532,7 @@ describe("a list of tasks", () => {
     const catalog = `/workspaces/${ws.own}/catalogs`;
     const add = async (name: string, entry: object) =>
       (await post(`${catalog}/${name}`, entry, "owner")).id;
-    type = await add("task-types", { name: "Fehler" });
+    type = await add("task-types", { name: "Störung" });
     for (let n = 0; n < 2; n++) {
       twice.push(await add("task-types", { name: "Doppelt" }));
     }
@@ -578,7 +578,7 @@ describe("a list of tasks", () => {
       [{ statuses: [status.name.toUpperCase()] }, all],
       [{ statuses: [status.id] }, all],
       [{ statusCategories: ["done"] }, []],
-      [{ types: ["fehler"] }, [bug.shortId]],
+      [{ types: ["störung"] }, [bug.shortId]],
       [{ types: [type] }, [bug.shortId]],
       [{ types: ["none"] }, rest],
       [{ labels: ["Web"] }, [bug.shortId]],
@@ -605,7 +605,7 @@ describe("a list of tasks", () => {
     }
     expect(
       await rows("member", {
-        ...{ workspace: ws.own, types: ["Fehler"], assignees: ["me"] },
+        ...{ workspace: ws.own, types: ["Störung"], assignees: ["me"] },
         deadline: "overdue",
       }),
     ).toEqual([bug.shortId]);
@@ -613,7 +613,7 @@ describe("a list of tasks", () => {
 
   it("tells names, and more only when asked", async () => {
     const plain = await good("member", "list_tasks", { project: listed });
-    expect(plain).toContain(`Fehler,high,Konto member,2020-01-01`);
+    expect(plain).toContain(`Störung,high,Konto member,2020-01-01`);
     expect(plain).toContain(status.name);
     for (const hidden of [status.id, type, ids.member, "Zweite"]) {
       expect(plain).not.toContain(hidden);
@@ -648,7 +648,7 @@ describe("a list of tasks", () => {
 
   it("names the possible values for a name it cannot take", async () => {
     for (const [types, shown] of [
-      ["Wunsch", "Fehler"],
+      ["Wunsch", "Störung"],
       ["Doppelt", twice[1]!],
     ] as const) {
       const { text, isError } = await tool("member", "list_tasks", {

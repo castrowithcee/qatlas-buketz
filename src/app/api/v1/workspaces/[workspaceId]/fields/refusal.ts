@@ -15,7 +15,9 @@ export function throwFieldRefusal(
     case "not_found":
       throw errors.notFound();
     case "forbidden":
-      throw errors.forbidden("The account may not manage these fields.");
+      throw errors.forbidden(
+        "The account may not manage these fields. A field of the workspace needs the permission to manage its catalogs, a field of one project the permission to manage that project.",
+      );
     case "totp_required":
       throw errors.totpRequired();
     case "invalid_name":

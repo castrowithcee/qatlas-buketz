@@ -74,6 +74,16 @@ export const POST = apiRoute(
             ...body,
             catalog,
           } as NewCatalogEntry);
+    if (result.status === "exists") {
+      const { id, name, version, active } = result.entry;
+      throw errors.conflict(
+        `A label named '${name}' exists already: id ${id}, version ${version}${active ? "" : ", deactivated"}.`,
+        "name",
+        active
+          ? "Use that label instead of a second one."
+          : "Use that label instead of a second one: reactivate it with active true.",
+      );
+    }
     if (result.status !== "created") return throwRefusal(result.status);
     return Response.json(result.entry, { status: 201 });
   },
