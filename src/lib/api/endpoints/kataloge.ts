@@ -101,7 +101,13 @@ export const catalogContracts = {
     entry: entrySchema.extend({ color: colorField }),
     fields: [...ENTRY_FIELDS, "color"],
     coreFields: [...ENTRY_CORE_FIELDS, "color"],
-    creation: creationSchema.extend({ color: colorField }),
+    creation: creationSchema.extend({
+      color: colorField,
+      uniqueName: z.boolean().optional().meta({
+        description:
+          "true: 409 instead of a second label of this name, inactive ones included.",
+      }),
+    }),
     change: changeSchema({ color: colorField.optional() }),
   },
   "page-types": {
@@ -179,6 +185,7 @@ export const katalogeEndpoints: Endpoint[] = (
       params: workspaceParamsSchema,
       body: creation,
       responses: { 201: entry },
+      ...(catalog === "labels" && { errors: [409] }),
     },
     {
       ...replaced,

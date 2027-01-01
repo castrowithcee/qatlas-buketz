@@ -24,6 +24,7 @@ const descriptionField = z.string().meta({
     "Explains the field, shown at the title of its table column. Up to 2000 characters after trimming, empty without one.",
 });
 const typeField = z.enum(FIELD_TYPES);
+export const MAX_NEW_OPTIONS = 100;
 const colorField = z
   .enum(COLORS)
   .meta({ description: "A named color, its look depends on the theme." });
@@ -90,6 +91,23 @@ export const fieldCreationSchema = z.strictObject({
   projectId: z.uuid().nullable().default(null).meta({
     description:
       "Creates the field for this project only. Without it the field belongs to the workspace.",
+  }),
+  options: z
+    .array(
+      z.strictObject({ name: nameField, color: colorField.default("gray") }),
+    )
+    .max(MAX_NEW_OPTIONS)
+    .optional()
+    .meta({
+      description: `Only for single_select and multi_select: its options in this order, at most ${MAX_NEW_OPTIONS}, no two of one name. Each counts as one change in the limit.`,
+    }),
+  addToProject: z.uuid().optional().meta({
+    description:
+      "Adds the new field to the tasks of this project as the last one, not required and without a default. Needs the permission to manage the project and counts as one change.",
+  }),
+  uniqueName: z.boolean().default(false).meta({
+    description:
+      "true: 409 instead of a second field of this name, archived ones included. Compared are the fields of the workspace and those of projectId, without projectId all that the account sees.",
   }),
 });
 export const fieldParamsSchema = workspaceParamsSchema.extend({
@@ -228,6 +246,16 @@ export const projectFieldChangeSchema = z
     after: afterField,
   })
   .refine(isChange, NO_CHANGE);
+
+export const createdFieldSchema = fieldSchema.extend({
+  options: z
+    .array(optionSchema)
+    .optional()
+    .meta({ description: "Only when options were sent." }),
+  projectField: projectFieldSchema
+    .optional()
+    .meta({ description: "Only when addToProject was sent." }),
+});
 
 export const LOST_VALUE_FIELDS = [
   "target",
@@ -387,10 +415,11 @@ export const felderEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a custom field",
-    description: `${MANAGE} It appears at no task or project until it is added to a project. Pages can have it at once.`,
+    description: `${MANAGE} It appears at no task or project until it is added to a project, which addToProject does in the same call. Pages can have it at once. options and addToProject are done together with the field, all or nothing.`,
     params: workspaceParamsSchema,
     body: fieldCreationSchema,
-    responses: { 201: fieldSchema },
+    responses: { 201: createdFieldSchema },
+    errors: [409],
   },
   {
     method: "PATCH",
@@ -441,6 +470,10 @@ export const felderEndpoints: Endpoint[] = [
     body: optionCreationSchema,
     responses: { 201: optionSchema },
     errors: [409],
+    batch: async () =>
+      (
+        await import("@/app/api/v1/workspaces/[workspaceId]/fields/[fieldId]/options/route")
+      ).POST,
   },
   {
     method: "PATCH",

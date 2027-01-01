@@ -12,6 +12,7 @@ import {
   newPlace,
   place,
   post,
+  role,
   secure,
   setUp,
   sql,
@@ -41,6 +42,11 @@ const specs = {
   commenter: { of: "member", isCommenter: true },
   // Changes three objects a minute.
   limited: { of: "member", changeLimit: 3 },
+  // May manage the catalogs, boss with a second factor and unsecured without one.
+  boss: { of: "owner" },
+  unsecured: { of: "admin" },
+  // The same as boss, but does not see every place as an owner does.
+  keeper: { of: "leaver" },
 } satisfies Record<string, Spec>;
 type Token = keyof typeof specs;
 const tokens = Object.fromEntries(
@@ -650,5 +656,260 @@ describe("many tasks in one call", () => {
     ]);
     expect(await codes("narrow", "secret")).toEqual(["not_found", "not_found"]);
     expect(titled("Recht")).toBe(0);
+  });
+});
+
+describe("custom fields and labels", () => {
+  type Made = {
+    field: { id: string; version: number };
+    options: { id: string; name: string }[];
+  };
+  const areas = Array.from({ length: 11 }, (_, index) => `Area ${index}`);
+  let own = "";
+  let readable = "";
+  const fields = () => `workspace_id = '${ws.own}'`;
+  const named = (name: string) =>
+    count("field_definition", `${fields()} AND lower(name) = lower('${name}')`);
+  const refused = async (token: Token, name: string, input: object) => {
+    const { text, isError } = await change(token, name, input);
+    expect(isError, text).toBe(true);
+    return text;
+  };
+
+  beforeAll(async () => {
+    admin(
+      `UPDATE app.workspace_member SET role_id = ${role("admin")} WHERE workspace_id = '${ws.own}' AND user_id = '${ids.leaver}';`,
+    );
+    secure("owner", "leaver");
+    own = await place("project", "Felder", "member");
+    readable = await place("project", "Nur lesen");
+    enter("project", readable, "leaver", "viewer");
+  });
+
+  it("creates a choice field with eleven options in one call, to be set at a task", async () => {
+    const input = {
+      project: own,
+      name: "Area",
+      type: "single_select",
+      options: areas.map((name) => ({ name })),
+    };
+    const key = randomUUID();
+    const made = (await changed(
+      "boss",
+      "save_field",
+      input,
+      key,
+    )) as unknown as Made;
+    expect(made.options.map(({ name }) => name)).toEqual(areas);
+    expect(await changed("boss", "save_field", input, key)).toEqual(made);
+    expect(named("Area")).toBe(1);
+    expect(count("project_field", `definition_id = '${made.field.id}'`)).toBe(
+      1,
+    );
+    expect(
+      count(
+        "field_definition",
+        `id = '${made.field.id}' AND project_id = '${own}'`,
+      ),
+    ).toBe(1);
+
+    const chosen = made.options[10]!.id;
+    const task = await changed("writer", "create_task", {
+      project: own,
+      title: "Zugeordnet",
+      customFields: { [made.field.id]: chosen },
+    });
+    expect((await read(`/tasks/${task.task!.id}`)).customFields).toMatchObject({
+      [made.field.id]: chosen,
+    });
+  });
+
+  it("names the field that there is instead of making a second one", async () => {
+    const made = (await changed("boss", "save_field", {
+      workspace: ws.own,
+      name: "Bereich",
+      type: "text",
+    })) as unknown as Made;
+    const again = {
+      workspace: ws.own,
+      name: " bereich ",
+      type: "number",
+    };
+    const text = await refused("boss", "save_field", again);
+    expect(text).toMatch(/^Error conflict\./);
+    expect(text).toContain(made.field.id);
+
+    await changed("boss", "save_field", {
+      workspace: ws.own,
+      field: made.field.id,
+      version: made.field.version,
+      archived: true,
+    });
+    expect(await refused("boss", "save_field", again)).toContain("archived");
+    expect(
+      await refused("boss", "save_field", {
+        workspace: ws.own,
+        field: made.field.id,
+        version: made.field.version,
+        name: "Alt",
+      }),
+    ).toMatch(/^Error version_conflict\./);
+    expect(named("Bereich")).toBe(1);
+  });
+
+  it("adds a field of the workspace to a project, and changes its options", async () => {
+    const made = (await changed("boss", "save_field", {
+      workspace: ws.own,
+      name: "Stufe",
+      type: "multi_select",
+      options: [{ name: "Eins", color: "red" }],
+    })) as unknown as Made;
+    const at = { workspace: ws.own, field: made.field.id };
+    expect(count("project_field", `definition_id = '${made.field.id}'`)).toBe(
+      0,
+    );
+    const bound = await changed("boss", "save_field", { ...at, project: own });
+    expect(bound.added!.fieldId).toBe(made.field.id);
+
+    const key = randomUUID();
+    const more = { ...at, options: [{ name: "Zwei" }, { name: "Drei" }] };
+    const added = await changed("boss", "save_field", more, key);
+    expect(await changed("boss", "save_field", more, key)).toEqual(added);
+    const options = () =>
+      count("field_option", `definition_id = '${made.field.id}'`);
+    expect(options()).toBe(3);
+
+    await changed("boss", "save_field", {
+      ...at,
+      option: made.options[0]!.id,
+      version: 1,
+      name: "Erste",
+      color: "blue",
+      active: false,
+    });
+    const versions = await good("boss", "describe_workspace", {
+      workspace: ws.own,
+      versions: true,
+    });
+    expect(versions).toContain(`${made.options[0]!.id},Erste,false,2`);
+  });
+
+  it("creates a field of the workspace for one project with shared", async () => {
+    const made = (await changed("boss", "save_field", {
+      project: own,
+      shared: true,
+      name: "Geteilt",
+      type: "text",
+    })) as unknown as Made;
+    expect(
+      count(
+        "field_definition",
+        `id = '${made.field.id}' AND project_id IS NULL`,
+      ),
+    ).toBe(1);
+    expect(
+      count(
+        "project_field",
+        `definition_id = '${made.field.id}' AND project_id = '${own}'`,
+      ),
+    ).toBe(1);
+  });
+
+  it("leaves nothing behind when a part is refused", async () => {
+    const input = {
+      workspace: ws.own,
+      name: "Halb",
+      type: "single_select",
+      options: [{ name: "Gleich" }, { name: "gleich" }],
+    };
+    expect(await refused("keeper", "save_field", input)).toMatch(
+      /^Error invalid_request\./,
+    );
+    const options = [{ name: "A" }, { name: "B" }];
+    // The field and its options are written before the project refuses.
+    expect(
+      await refused("keeper", "save_field", {
+        ...{ ...input, options },
+        project: readable,
+        shared: true,
+      }),
+    ).toMatch(/^Error forbidden\./);
+    expect(named("Halb")).toBe(0);
+  });
+
+  it("needs the rights of the single calls", async () => {
+    const field = { workspace: ws.own, name: "Recht", type: "text" };
+    const label = { workspace: ws.own, name: "Recht" };
+    for (const [name, input] of [
+      ["save_field", field],
+      ["save_label", label],
+    ] as const) {
+      expect(await refused("reader", name, input)).toMatch(
+        /^Error token_read_only\./,
+      );
+      expect(await refused("writer", name, input)).toMatch(
+        /^Error forbidden\./,
+      );
+      expect(await refused("unsecured", name, input)).toMatch(
+        /^Error totp_required\./,
+      );
+    }
+    // An editor of the project does not manage it.
+    expect(
+      await refused("writer", "save_field", {
+        project: own,
+        name: "Recht",
+        type: "text",
+      }),
+    ).toMatch(/^Error forbidden\./);
+    expect(named("Recht")).toBe(0);
+    expect(count("label", `${fields()} AND name = 'Recht'`)).toBe(0);
+  });
+
+  it("tells nothing of a field of a hidden project", async () => {
+    await post(`/workspaces/${ws.own}/fields`, {
+      name: "Unsichtbar",
+      type: "text",
+      projectId: project.secret,
+    });
+    await changed("keeper", "save_field", {
+      workspace: ws.own,
+      name: "Unsichtbar",
+      type: "text",
+    });
+    expect(named("Unsichtbar")).toBe(2);
+  });
+
+  it("creates and changes a label", async () => {
+    const input = { workspace: ws.own, name: "Dringlich", color: "red" };
+    const key = randomUUID();
+    const made = await changed("boss", "save_label", input, key);
+    expect(await changed("boss", "save_label", input, key)).toEqual(made);
+    const id = String(made.label!.id);
+    const double = await refused("boss", "save_label", {
+      workspace: ws.own,
+      name: "dringlich",
+    });
+    expect(double).toMatch(/^Error conflict\./);
+    expect(double).toContain(id);
+
+    const changedOne = await changed("boss", "save_label", {
+      ...{ workspace: ws.own, label: id, version: made.label!.version },
+      name: "Eilig",
+      color: "blue",
+      active: false,
+    });
+    expect(changedOne.label!.version).toBe(2);
+    expect(
+      await refused("boss", "save_label", {
+        workspace: ws.own,
+        name: "Eilig",
+      }),
+    ).toContain("deactivated");
+    const plainAnswer = await good("boss", "describe_workspace", {
+      workspace: ws.own,
+    });
+    expect(plainAnswer).toContain(`${id},Eilig,false`);
+    expect(plainAnswer).not.toContain(`${id},Eilig,false,2`);
   });
 });
