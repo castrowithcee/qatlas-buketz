@@ -25,18 +25,28 @@ const refuse = (
     possibleValues,
   } as ApiErrorBody["error"]);
 
-/** Reads each catalog at most once, and only when asked for. */
-export function catalogsOf(api: Api, workspaceId: () => Promise<string>) {
+/**
+ * Reads each catalog at most once, and only when asked for. activeOnly: for what can be newly chosen, inactive
+ * entries neither match nor count as possible.
+ */
+export function catalogsOf(
+  api: Api,
+  workspaceId: () => Promise<string>,
+  { activeOnly = false } = {},
+) {
   const read = new Map<CatalogName, Promise<Named[]>>();
   const entries = (catalog: CatalogName): Promise<Named[]> => {
     let found = read.get(catalog);
     if (!found) {
       found = (async () => {
-        const { data } = await api.readAll<Named>("listCatalog", {
-          params: { workspaceId: await workspaceId(), catalog },
-          query: { fields: "id,name" },
-        });
-        return data;
+        const { data } = await api.readAll<Named & { active?: boolean }>(
+          "listCatalog",
+          {
+            params: { workspaceId: await workspaceId(), catalog },
+            query: { fields: activeOnly ? "id,name,active" : "id,name" },
+          },
+        );
+        return data.filter(({ active }) => active !== false);
       })();
       read.set(catalog, found);
     }

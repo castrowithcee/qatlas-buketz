@@ -136,6 +136,11 @@ export const OPERATIONS = {
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
   ),
+  writeBatch: change(
+    "POST",
+    "/api/v1/batch",
+    () => import("@/app/api/v1/batch/route"),
+  ),
   createTask: change(
     "POST",
     "/api/v1/projects/{projectId}/tasks",

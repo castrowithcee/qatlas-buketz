@@ -15,7 +15,7 @@ vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 type Answers = Partial<
   Record<
     OperationName,
-    (query: Record<string, string>, path: string) => unknown
+    (query: Record<string, string>, path: string, request: Request) => unknown
   >
 >;
 const answers = vi.hoisted(() => ({ now: {} as Answers }));
@@ -34,7 +34,11 @@ vi.mock("./operations", async (original) => {
     endpoint.params?.parse(params);
     (endpoint.query ?? z.strictObject({})).parse(query);
     calls.push(name);
-    const answer = answers.now[name as OperationName]!(query, pathname);
+    const answer = await answers.now[name as OperationName]!(
+      query,
+      pathname,
+      request,
+    );
     return answer instanceof Response
       ? answer
       : typeof answer === "string"
@@ -669,6 +673,98 @@ describe("a change", () => {
       ApiRefusal,
     );
     expect(calls).toEqual([]);
+  });
+});
+
+describe("many tasks", () => {
+  type Op = { method: string; path: string; body?: Record<string, unknown> };
+  const types = () =>
+    list([
+      { id: b, name: "Bug", active: true },
+      { id: a, name: "Old", active: false },
+    ]);
+  /** A batch that answers each operation by the task it names. */
+  const batch = (sent: Op[], status = 200) => ({
+    listWorkspaces: () => list([{ id: a, name: "Team" }]),
+    listCatalog: types,
+    writeBatch: async (_: unknown, __: unknown, request: Request) => {
+      const { operations } = (await request.json()) as { operations: Op[] };
+      sent.push(...operations);
+      return {
+        results: operations.map(({ path }, index) =>
+          path === "/api/v1/unsent"
+            ? {
+                status: 400,
+                body: { error: { code: "invalid_request", field: "path" } },
+              }
+            : status === 200
+              ? {
+                  status,
+                  body: { shortId: `WEB-${index + 1}`, version: 2 },
+                }
+              : {
+                  status,
+                  body: { error: { code: "rate_limited", next: "Wait." } },
+                },
+        ),
+      };
+    },
+  });
+  const save = (tasks: object[], given: Answers) =>
+    run(
+      "save_tasks",
+      { tasks, project: a, idempotencyKey: "key-12345" },
+      given,
+    );
+
+  it("refuses one alone and keeps the places of the others", async () => {
+    const sent: Op[] = [];
+    const { text } = await save(
+      [
+        { task: "WEB-1", version: 1, type: "bug" },
+        { task: "WEB-2", version: 1, type: "Old" },
+        { title: "Neu", type: "Bug" },
+        { task: "WEB-4", title: "Ohne Version" },
+      ],
+      batch(sent),
+    );
+    expect(calls).toEqual(["listWorkspaces", "listCatalog", "writeBatch"]);
+    expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "PATCH /api/v1/tasks/WEB-1",
+      "PATCH /api/v1/unsent",
+      `POST /api/v1/projects/${a}/tasks`,
+      "PATCH /api/v1/unsent",
+    ]);
+    expect(sent[0]!.body).toEqual({ version: 1, type: b });
+    expect(text).toContain("There is no type named 'Old'.");
+    expect(text).toContain("possibleValues[1]: Bug");
+    expect(text).toContain("A change needs version.");
+  });
+
+  it("writes nothing when no task can be sent", async () => {
+    await save([{ title: "Neu", type: "Nie" }], batch([]));
+    expect(calls).toEqual(["listWorkspaces", "listCatalog"]);
+  });
+
+  it("answers 25 changes within 1.5 KB, the frame included", async () => {
+    const tasks = Array.from({ length: 25 }, (_, index) => ({
+      ...{ task: `WEBSHO-${10_000 + index}`, version: 100 },
+      priority: "high",
+    }));
+    const output = await save(tasks, batch([]));
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThanOrEqual(
+      1536,
+    );
+    expect(output.text).toContain("tasks[25]{n,task,version}:");
+  });
+
+  it("names what is still open when the limit is reached", async () => {
+    const { text, hint } = await save(
+      [{ title: "Eins" }, { title: "Zwei" }],
+      batch([], 429),
+    );
+    expect(text).toBe("open[2]: 1,2");
+    expect(hint).toContain("same arguments and idempotencyKey");
   });
 });
 
