@@ -60,7 +60,7 @@ describe("the message", () => {
       });
     }
     expect(refusal(taskListQuerySchema, { assignee: "x" }).message).toBe(
-      "Invalid 'assignee.0': Expected none or a UUID.",
+      "Invalid 'assignee.0': Expected me, none or a UUID.",
     );
     expect(refusal(taskListQuerySchema, { order: "up" }).message).toContain(
       '"asc"|"desc"',
