@@ -257,6 +257,16 @@ describe("withActingAccount", () => {
     expect(pools).toEqual([{ max: 10, used: 1 }]);
   });
 
+  it("reads how many connections API clients get", async () => {
+    const { db } = await load();
+    const read = (value?: string) =>
+      db.readApiConnections({ QONE_API_DB_CONNECTIONS: value });
+    expect([read(), read(""), read("40")]).toEqual([5, 5, 40]);
+    for (const value of ["0", "-1", "2.5", "many"]) {
+      expect(() => read(value), value).toThrow("QONE_API_DB_CONNECTIONS");
+    }
+  });
+
   it("gives API clients fewer connections of their own", async () => {
     const { db, pools } = await load();
     await db.query("APP");

@@ -63,9 +63,24 @@ export function getPool(): Pool {
  * Half of what the shared pool has, so that the load of API clients leaves the app its connections
  * and most of the database. Every process of the app adds it to the connections the database allows
  * (100 by default): two of them, the worker and collab stay below 60, with those of snapshot.ts and
- * for people without an account, which collab has too, below 84.
+ * for people without an account, which collab has too, below 84. An operator may raise it, and then
+ * has to raise what the database allows as well.
  */
 const API_CONNECTIONS = 5;
+
+/** Per process of the app, QONE_API_DB_CONNECTIONS. */
+export function readApiConnections(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  // Empty counts as unset: compose passes unset variables as empty strings.
+  const connections = Number(env.QONE_API_DB_CONNECTIONS || API_CONNECTIONS);
+  if (!Number.isInteger(connections) || connections <= 0) {
+    throw new Error(
+      "Environment variable QONE_API_DB_CONNECTIONS must be a whole number from 1",
+    );
+  }
+  return connections;
+}
 let apiPool: Pool | undefined;
 const chosenPool = new AsyncLocalStorage<() => Pool>();
 
@@ -73,7 +88,7 @@ function getApiPool(): Pool {
   if (!apiPool) {
     apiPool = new Pool({
       ...readDbConfig(),
-      max: API_CONNECTIONS,
+      max: readApiConnections(),
       options: "-c jit=off",
     });
     // The next query tells. Without a listener a lost connection would end the process.

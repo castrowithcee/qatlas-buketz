@@ -56,14 +56,14 @@ describe("a setting of the instance", () => {
     const preset = {
       requests: 600,
       changes: 6000,
-      concurrent: 10,
+      concurrent: 50,
       search: 120,
       exports: 30,
       appRequests: 1200,
     };
     for (const value of [
       { ...preset, requests: 1 },
-      { ...preset, concurrent: 101 },
+      { ...preset, concurrent: 1001 },
       { requests: 700 },
       { ...preset, perHour: 1 },
     ]) {

@@ -224,7 +224,7 @@ export function apiRoute<Prepared = undefined>(
         new URL(request.url).pathname,
       )?.endpoint;
       limits = callLimits(auth, endpoint, WRITE_METHODS.has(method));
-      await limits.begin();
+      await limits.begin(request.signal);
       response = await execute(request, auth, limits, endpoint, context);
     } catch (thrown) {
       const error = namedRefusal(thrown);

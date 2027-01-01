@@ -403,8 +403,8 @@ describe("limits", () => {
       [
         ["token:t:requests", 600, 1],
         [`account:${ACCOUNT}:requests`, 1800, 1],
-        ["token:t:concurrent", 10],
-        [`account:${ACCOUNT}:concurrent`, 30],
+        ["token:t:concurrent", 50],
+        [`account:${ACCOUNT}:concurrent`, 150],
       ],
       [[`app:${ACCOUNT}:requests`, 1200, 1]],
     ]);
@@ -423,7 +423,7 @@ describe("limits", () => {
         ["token:t:changes", 6000, 0],
         [`account:${ACCOUNT}:changes`, 18_000, 0],
         ["token:t:concurrent", 2],
-        [`account:${ACCOUNT}:concurrent`, 30],
+        [`account:${ACCOUNT}:concurrent`, 150],
       ],
       [
         ["token:t:changes", 6000, 1],
@@ -476,7 +476,7 @@ describe("limits", () => {
       }),
     );
     expect(headers.get("ratelimit-policy")).toBe(
-      '"requests";q=1800;w=60, "concurrent";q=10;qu="concurrent-requests"',
+      '"requests";q=1800;w=60, "concurrent";q=50;qu="concurrent-requests"',
     );
     expect(headers.get("ratelimit")).toBe(
       '"requests";r=90;t=57, "concurrent";r=8',
@@ -512,13 +512,85 @@ describe("limits", () => {
     refuse(noRequests);
     const get = await refused(`/api/v1/tasks/${ACCOUNT}`, "GET");
     expect(get.next).not.toContain("batch");
-    refuse((key, capacity) => (key === "token:t:concurrent" ? 0 : capacity));
-    expect((await refused("/api/v1/me", "GET")).limit).toEqual({
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  /** Every attempt finds the places of the token taken, and what else is said about the counters. */
+  const taken = async (counters: Counter[], places: Place[] = []) => ({
+    allowed: false,
+    available: counters.map(({ capacity }) => capacity),
+    free: places.map(({ key, capacity }) =>
+      key === "token:t:concurrent" ? 0 : capacity,
+    ),
+    release,
+  });
+
+  it("let a call wait for a place, once counted, and refuse it after ten seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    authenticateRequest.mockResolvedValue(token);
+    const handler = vi.fn(ok);
+    const route = apiRoute({ access: "any" }, handler);
+
+    consumeLimits
+      .mockImplementationOnce(taken)
+      .mockImplementationOnce(taken)
+      .mockImplementationOnce(taken);
+    const waiting = call(route);
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await waiting).status).toBe(200);
+    expect(consumeLimits).toHaveBeenCalledTimes(4);
+    expect(release).toHaveBeenCalledOnce();
+
+    consumeLimits.mockImplementation(taken);
+    let response: Response | undefined;
+    const refused = call(route).then((answer) => (response = answer));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(response).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refused;
+    expect(response!.status).toBe(429);
+    expect(response!.headers.get("retry-after")).toBe("1");
+    expect((await response!.json()).error.limit).toEqual({
       name: "concurrent",
-      value: 10,
+      value: 50,
       retryAfter: 1,
     });
+    expect(handler).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it("stop waiting when the caller goes", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    consumeLimits.mockImplementation(taken);
+    const handler = vi.fn(ok);
+    const gone = new AbortController();
+    const waiting = call(apiRoute({ access: "any" }, handler), {
+      signal: gone.signal,
+    });
+    setTimeout(() => gone.abort(), 20);
+    expect((await waiting).status).toBe(429);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("refuse at once when another limit is used up as well, also while waiting", async () => {
+    // One request a minute, which takes longer than a place.
+    authenticateRequest.mockResolvedValue({
+      ...token,
+      limits: { ...NO_TOKEN_LIMITS, requests: 1 },
+    });
+    const spent = async (counters: Counter[], places: Place[] = []) => ({
+      ...(await taken(counters, places)),
+      available: counters.map(() => 0),
+    });
+    const route = apiRoute({ access: "any" }, ok);
+    const limit = async () =>
+      (await (await call(route)).json()).error.limit.name;
+    consumeLimits.mockImplementation(spent);
+    expect(await limit()).toBe("requests");
+    expect(consumeLimits).toHaveBeenCalledOnce();
+    consumeLimits.mockImplementationOnce(taken);
+    expect(await limit()).toBe("requests");
+    expect(consumeLimits).toHaveBeenCalledTimes(3);
   });
 
   it("give the place back at the end, whatever happened", async () => {
