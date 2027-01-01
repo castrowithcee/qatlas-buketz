@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ApiErrorBody } from "@/lib/api/errors";
 import { IDEMPOTENCY_HEADER } from "@/lib/api/idempotency";
-import { actFor } from "@/lib/api/in-process";
+import { actFor, sendAs, type Sent } from "@/lib/api/in-process";
 import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { OPERATIONS, type Operation, type OperationName } from "./operations";
@@ -18,6 +18,8 @@ type Call = {
   /** Lists are sent comma separated, undefined is left out. */
   query?: Record<string, QueryValue>;
   body?: object;
+  /** Of a batch alone, see sendAs. */
+  sent?: Sent;
 };
 export type List<T = Record<string, unknown>> = {
   data: T[];
@@ -72,7 +74,7 @@ export function createApi(
 ): Api {
   async function send(
     name: OperationName,
-    { params = {}, query = {}, body }: Call = {},
+    { params = {}, query = {}, body, sent }: Call = {},
   ): Promise<Response> {
     const { method, path, load }: Operation = OPERATIONS[name];
     if (method !== "GET" && idempotencyKey === undefined) {
@@ -101,6 +103,7 @@ export function createApi(
       body: body && JSON.stringify(body),
       signal,
     });
+    if (sent) sendAs(inner, sent);
     const response = await route(assistant ? actFor(inner, assistant) : inner, {
       params: Promise.resolve(params),
     });

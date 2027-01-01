@@ -6,6 +6,7 @@ import { bytesOf, MAX_BYTES } from "./answer";
 import { ApiRefusal, type Api, type List } from "./api";
 import { CHAT_TOOLS } from "./chat-tools";
 import { cursor, fitting, limit } from "./list";
+import { saveTasks } from "./task-batch-tool";
 import { listTasks } from "./task-list-tool";
 import {
   filled,
@@ -675,6 +676,7 @@ export const TOOLS: Tool[] = [
   describeBase,
   queryBaseEntries,
   ...WRITE_TOOLS,
+  saveTasks,
   ...CHAT_TOOLS,
 ];
 

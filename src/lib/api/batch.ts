@@ -18,6 +18,7 @@ import {
   runOnce,
   storedKeys,
 } from "./idempotency";
+import { sentBy } from "./in-process";
 import { parseBody } from "./input";
 import { findEndpoint, type FoundEndpoint } from "./registry";
 import { requireTokenRight } from "./token-rights";
@@ -120,6 +121,8 @@ async function runUnit(
   key: string,
   operations: BatchOperation[],
   charge: () => Promise<void>,
+  /** What the stored answer belongs to. */
+  sent = JSON.stringify(operations),
 ): Promise<Result[]> {
   let current = 0;
   let charged = false;
@@ -141,7 +144,7 @@ async function runUnit(
     const response = await runOnce(
       context.auth.actor,
       key,
-      sha256(JSON.stringify(operations)),
+      sha256(sent),
       async () => {
         const results: Result[] = [];
         for (const [index, write] of writes.entries()) {
@@ -220,7 +223,13 @@ export async function runBatch(called: ApiContext): Promise<Response> {
       due -= unit.operations.length;
     };
     results.push(
-      ...(await runUnit(context, unit.key, unit.operations, charge)),
+      ...(await runUnit(
+        context,
+        unit.key,
+        unit.operations,
+        charge,
+        sentBy(request.headers)?.operations[results.length],
+      )),
     );
   }
   return Response.json({ results });
