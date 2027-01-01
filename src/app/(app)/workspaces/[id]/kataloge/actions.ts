@@ -63,6 +63,8 @@ const MESSAGES: Record<Refusal, string> = {
     "Die Checkbox setzt diesen Status. Lege zuerst einen anderen Erledigt-Status fest.",
   last_open:
     "Das ist der letzte aktive offene Status. Lege zuerst einen anderen an oder reaktiviere einen.",
+  // Only the API asks for unique names.
+  exists: "Diesen Namen gibt es schon.",
   version_conflict:
     "Der Eintrag wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
 };

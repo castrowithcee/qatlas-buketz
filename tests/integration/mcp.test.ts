@@ -182,7 +182,7 @@ describe("each version of the protocol", () => {
       );
       expect(noted.status).toBe(202);
       const listed = await rpc(as("member"), "tools/list", {}, version);
-      expect(messageOf(listed).result.tools).toHaveLength(20);
+      expect(messageOf(listed).result.tools).toHaveLength(22);
       expect(
         await good("member", "get_task", { task: task.open.shortId }, version),
       ).toContain("Zwei Schichten");
