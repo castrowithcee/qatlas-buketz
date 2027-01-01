@@ -11,7 +11,7 @@ export function ConnectAssistant({ origin }: { origin: string }) {
     ReturnType<typeof copyText>
   > | null>(null);
   const address = `${origin}/mcp`;
-  const command = `claude mcp add --transport http qatlas-one ${address} --header "Authorization: Bearer <Token>"`;
+  const command = `claude mcp add --transport http Qatlas_One ${address} --header "Authorization: Bearer <Token>"`;
   const entries = [
     ["Adresse", address, "Adresse kopieren", "Adresse kopiert."],
     ["Befehl für Claude Code", command, "Befehl kopieren", "Befehl kopiert."],
