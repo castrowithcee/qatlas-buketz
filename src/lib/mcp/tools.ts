@@ -1,6 +1,5 @@
 import { encode } from "@toon-format/toon";
 import { z } from "zod";
-import { BASE_ENTRY_FIELDS } from "@/lib/api/endpoints/base-entries";
 import { compactEntries } from "@/lib/api/entry-toon";
 import { baseEntryPath, pagePath, sharedPagePath } from "@/lib/auth/routes";
 import { trimEnds } from "@/lib/pages/format/trim-ends";
@@ -754,7 +753,7 @@ const queryBaseEntries = defineTool({
     if (entry !== undefined) {
       const { workspaceId, ...read } = await api.read("readEntry", {
         params: { ...params, entryId: entry },
-        query: { fields: [...BASE_ENTRY_FIELDS, "workspaceId"] },
+        query: { include: "workspaceId" },
       });
       const url =
         typeof workspaceId === "string"

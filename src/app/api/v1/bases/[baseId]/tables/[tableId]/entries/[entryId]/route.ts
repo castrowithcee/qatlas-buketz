@@ -1,6 +1,5 @@
 import {
   baseEntryChangeSchema,
-  BASE_ENTRY_FIELDS,
   baseEntryParamsSchema,
   baseEntryQuerySchema,
   onlyDescribes,
@@ -8,7 +7,7 @@ import {
 } from "@/lib/api/endpoints/base-entries";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
-import { parseQuery, project, selectFields } from "@/lib/api/query";
+import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { baseEntryRefusal } from "@/app/api/v1/bases/answer";
 import { throwBaseTrashRefusal } from "@/app/api/v1/bases/trash";
@@ -29,17 +28,12 @@ export const GET = apiRoute(
       params,
       "parameter",
     );
-    const { fields } = parseQuery(baseEntryQuerySchema, new URL(request.url));
+    const { include } = parseQuery(baseEntryQuerySchema, new URL(request.url));
     const entry = await getBaseEntry(auth.actor, baseId, tableId, entryId);
     if (!entry) throw errors.notFound();
-    if (fields === undefined) return Response.json(entry);
-    const wanted = selectFields(fields, BASE_ENTRY_FIELDS);
-    const base = wanted.includes("workspaceId")
-      ? await getBase(auth.actor, baseId)
-      : null;
-    return Response.json(
-      project({ ...entry, workspaceId: base?.workspaceId }, wanted),
-    );
+    if (include === undefined) return Response.json(entry);
+    const base = await getBase(auth.actor, baseId);
+    return Response.json({ ...entry, workspaceId: base?.workspaceId });
   },
 );
 

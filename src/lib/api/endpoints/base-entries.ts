@@ -9,7 +9,6 @@ import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
-import { fieldsParam } from "../query";
 import { withLinkedTasks } from "../task-ids";
 import { baseFieldTableParamsSchema } from "./base-fields";
 import { fileSchema } from "./dateien";
@@ -189,10 +188,12 @@ export const baseEntrySchema = z.object({
   }),
 });
 
-export const BASE_ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
-// Not strict: the endpoint ignored every parameter before it had this one.
+// Not fields, which would make every property of the answer optional and so break its contract. Not strict either: the
+// endpoint ignored every parameter before it had this one.
 export const baseEntryQuerySchema = z.object({
-  fields: fieldsParam([...BASE_ENTRY_FIELDS, "workspaceId"], BASE_ENTRY_FIELDS),
+  include: z.literal("workspaceId").optional().meta({
+    description: "workspaceId: the answer also names the workspace.",
+  }),
 });
 
 export const baseEntryCreationSchema = z.strictObject({
@@ -347,11 +348,12 @@ export const baseEntryEndpoints: Endpoint[] = [
     params: baseEntryParamsSchema,
     query: baseEntryQuerySchema,
     responses: {
-      200: baseEntrySchema
-        .extend({
-          workspaceId: z.uuid().meta({ description: "Only with fields." }),
-        })
-        .partial(),
+      200: baseEntrySchema.extend({
+        workspaceId: z
+          .uuid()
+          .optional()
+          .meta({ description: "Only with include." }),
+      }),
     },
   },
   linkList("entry", `${ENTRY}/links`, baseEntryParamsSchema),

@@ -821,8 +821,8 @@ describe("what the API names beside a task, a page and an entry", () => {
       "workspaceId",
     );
     expect(
-      await (await apiAs("member", `${ofEntry}?fields=workspaceId`)).json(),
-    ).toEqual({ workspaceId: ws.own });
+      await (await apiAs("member", `${ofEntry}?include=workspaceId`)).json(),
+    ).toMatchObject({ id: data[0].id, workspaceId: ws.own });
   });
 
   it("stays hidden with what a token does not see", async () => {

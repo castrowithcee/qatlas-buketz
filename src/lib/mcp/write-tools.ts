@@ -394,7 +394,7 @@ const createEntry = defineTool({
       () =>
         api.read("readEntry", {
           params: { baseId: base, tableId: table, entryId: id },
-          query: { fields: "workspaceId" },
+          query: { include: "workspaceId" },
         }),
       (workspaceId) => baseEntryPath(workspaceId, base, table, id),
     );
