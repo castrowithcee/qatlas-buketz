@@ -7,7 +7,13 @@ import {
   writeChatMessage,
   writeChatReply,
 } from "@/lib/chat";
-import { databaseSession, isWaiting, psql, psqlSession } from "./stack";
+import {
+  baseUrl,
+  databaseSession,
+  isWaiting,
+  psql,
+  psqlSession,
+} from "./stack";
 
 // A workspace is deleted while the worker does something in its chat. People write through the operations, which run
 // through psql-db.ts. What the worker does is called with SQL here, so that both overlap for sure.
@@ -28,14 +34,18 @@ function made<T extends { status: string }, S extends T["status"]>(
   return result as Extract<T, { status: S }>;
 }
 
-beforeAll(() =>
+beforeAll(() => {
+  // A mention has the links of the message read.
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
-  ('${anna}', 'Anna', '${anna}@qatlas-one.test', true), ('${ben}', 'Ben', '${ben}@qatlas-one.test', true);`),
-);
-afterAll(() =>
+  ('${anna}', 'Anna', '${anna}@qatlas-one.test', true), ('${ben}', 'Ben', '${ben}@qatlas-one.test', true);`);
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
   admin(`DELETE FROM app.workspace WHERE id IN (${workspaces.map((id) => `'${id}'`).join(",")});
-DELETE FROM app.auth_user WHERE id IN ('${anna}', '${ben}');`),
-);
+DELETE FROM app.auth_user WHERE id IN ('${anna}', '${ben}');`);
+});
 
 function workspace(): string {
   const id = randomUUID();
