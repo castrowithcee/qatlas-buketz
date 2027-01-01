@@ -1,4 +1,5 @@
-import { claimNextTask, getNextTask } from "@/lib/agent-work";
+import { claimNextTask, getNextTask, type NextTask } from "@/lib/agent-work";
+import { withContext } from "@/app/api/v1/tasks/context";
 import {
   nextTaskClaimSchema,
   nextTaskQuerySchema,
@@ -24,9 +25,17 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
     );
   }
   const { fields, ...filter } = parseQuery(nextTaskQuerySchema, url);
-  return Response.json(
-    await getNextTask(auth.actor, filter, taskFields(fields)),
+  let instructions: NextTask["instructions"] = [];
+  const task = await withContext(
+    auth.actor,
+    selectFields(fields, TASK_FIELDS),
+    async (own) => {
+      const next = await getNextTask(auth.actor, filter, own as TaskField[]);
+      instructions = next.instructions;
+      return next.task;
+    },
   );
+  return Response.json({ task, instructions });
 });
 
 export const POST = apiRoute({ access: "any" }, async ({ request, auth }) => {

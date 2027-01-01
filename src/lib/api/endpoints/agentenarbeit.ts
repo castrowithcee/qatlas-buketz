@@ -6,9 +6,12 @@ import {
 import { INSTRUCTIONS_MAX_LENGTH } from "@/lib/instructions/text";
 import type { Endpoint } from "../contract";
 import { anyOf } from "../params";
+import { fieldsParam } from "../query";
 import {
   claimSchema,
   taskParamsSchema,
+  TASK_FIELD_NAMES,
+  taskContextShape,
   taskQuerySchema,
   taskSchema,
 } from "./aufgaben";
@@ -41,6 +44,10 @@ export const nextTaskQuerySchema = taskQuerySchema.extend({
   label: anyOf(z.uuid(), FILTERS.label),
   assignee: anyOf(assigneeValue, FILTERS.assignee),
   agent: anyOf(agentValue, FILTERS.agent),
+  fields: fieldsParam(
+    [...TASK_FIELD_NAMES, "workspaceId", "names"],
+    TASK_FIELD_NAMES,
+  ),
 });
 const oneOf = <T extends z.ZodType>(value: T, description: string) =>
   z.array(value).min(1).max(50).optional().meta({ description });
@@ -97,6 +104,7 @@ export const instructionsSchema = z.object({
 
 const nextTaskSchema = z.object({
   task: taskSchema
+    .extend(taskContextShape)
     .partial()
     .nullable()
     .meta({ description: "null when there is nothing to do." }),

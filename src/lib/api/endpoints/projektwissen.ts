@@ -258,7 +258,7 @@ export const pageCreationSchema = z.strictObject({
 export const pageParamsSchema = z.object({ pageId: z.uuid() });
 export const pageQuerySchema = z.strictObject({
   fields: fieldsParam(
-    [...PAGE_RESPONSE_FIELDS, "links", "review"],
+    [...PAGE_RESPONSE_FIELDS, "workspaceId", "links", "review"],
     PAGE_RESPONSE_FIELDS,
   ),
 });
@@ -1261,6 +1261,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     responses: {
       200: pageSchema
         .extend({
+          workspaceId: z.uuid().meta({ description: "Only with fields." }),
           links: linksFieldSchema,
           review: pageReviewSchema.nullable().meta({
             description:

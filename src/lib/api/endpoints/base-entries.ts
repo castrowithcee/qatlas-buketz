@@ -9,6 +9,7 @@ import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
+import { fieldsParam } from "../query";
 import { withLinkedTasks } from "../task-ids";
 import { baseFieldTableParamsSchema } from "./base-fields";
 import { fileSchema } from "./dateien";
@@ -188,6 +189,12 @@ export const baseEntrySchema = z.object({
   }),
 });
 
+export const BASE_ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
+// Not strict: the endpoint ignored every parameter before it had this one.
+export const baseEntryQuerySchema = z.object({
+  fields: fieldsParam([...BASE_ENTRY_FIELDS, "workspaceId"], BASE_ENTRY_FIELDS),
+});
+
 export const baseEntryCreationSchema = z.strictObject({
   values: newValues.default({}).meta({
     description: `Values ${VALUES}. A field that is not named gets its default, null keeps it empty instead. A required one needs a value or a default.`,
@@ -338,7 +345,14 @@ export const baseEntryEndpoints: Endpoint[] = [
     description:
       "For everybody who may see the base, with all of its values and its description.",
     params: baseEntryParamsSchema,
-    responses: { 200: baseEntrySchema },
+    query: baseEntryQuerySchema,
+    responses: {
+      200: baseEntrySchema
+        .extend({
+          workspaceId: z.uuid().meta({ description: "Only with fields." }),
+        })
+        .partial(),
+    },
   },
   linkList("entry", `${ENTRY}/links`, baseEntryParamsSchema),
   {
