@@ -39,6 +39,7 @@ const specs = {
   entries: ["agent", null, 10, null],
   loop: ["agent", 3, null, null],
   single: ["agent", null, null, 1],
+  spent: ["agent", 1, null, 1],
   search1: ["searcher", null, null, null],
   search2: ["searcher", null, null, null],
   search3: ["searcher", null, null, null],
@@ -379,18 +380,45 @@ describe("requests at the same time", () => {
       ).toBe("0");
     }
     occupy(holder, 1);
+    // Taken for good: the call waits and is refused then.
+    const began = Date.now();
     await refused(await get("single"), "concurrent", 1);
+    expect(Date.now() - began).toBeGreaterThanOrEqual(9_000);
     expect((await get("free")).status).toBe(200);
     expect(free(holder)).toBe(1);
     expect((await get("single")).status).toBe(200);
 
     const account = `account:${ids.agent}`;
-    occupy(account, 30);
-    await refused(await get("free"), "concurrent", 30);
+    const most = DEFAULT_LIMIT_VALUES.concurrent * 3;
+    occupy(account, most);
+    await refused(await get("free"), "concurrent", most);
     expect((await send({ Cookie: cookies.agent }, "GET", "me")).status).toBe(
       200,
     );
     free(account);
+  });
+
+  it("wait for a place that another process gives back", async () => {
+    const holder = `token:${tokens.single.id}`;
+    occupy(holder, 1);
+    let answered = false;
+    const calls = Promise.all([get("single"), get("single"), get("single")]);
+    void calls.finally(() => (answered = true));
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(answered).toBe(false);
+    expect(free(holder)).toBe(1);
+    expect((await calls).map(({ status }) => status)).toEqual([200, 200, 200]);
+  });
+
+  it("are refused at once when another limit is used up as well", async () => {
+    const holder = `token:${tokens.spent.id}`;
+    // One request a minute.
+    expect((await get("spent")).status).toBe(200);
+    occupy(holder, 1);
+    const began = Date.now();
+    await refused(await get("spent"), "requests", 1);
+    expect(Date.now() - began).toBeLessThan(8_000);
+    free(holder);
   });
 });
 
@@ -475,7 +503,11 @@ describe("the values of the instance", () => {
     before = sql(
       `SELECT value FROM app.instance_setting WHERE key = '${setting}'`,
     );
-    const value = JSON.stringify({ ...DEFAULT_LIMIT_VALUES, search: 10 });
+    const value = JSON.stringify({
+      ...DEFAULT_LIMIT_VALUES,
+      search: 10,
+      concurrent: 20,
+    });
     sql(`INSERT INTO app.instance_setting (key, value) VALUES ('${setting}', '${value}')
       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = clock_timestamp()`);
     // Every process keeps them for a few seconds.
@@ -496,6 +528,11 @@ describe("the values of the instance", () => {
     );
     // The tests after these ones expect the usual values.
     await new Promise((resolve) => setTimeout(resolve, 6_000));
+  });
+
+  it("reach every token, whose own one stays", async () => {
+    expect(quota(await get("free"), "concurrent")).toBe(20);
+    expect(quota(await get("single"), "concurrent")).toBe(1);
   });
 
   it("allow an account three times what one of its tokens gets", async () => {

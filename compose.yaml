@@ -160,6 +160,7 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       SOURCE_URL: ${SOURCE_URL:-}
+      QONE_API_DB_CONNECTIONS: ${QONE_API_DB_CONNECTIONS:-}
       <<: *storage-env
     volumes:
       - files:/data/files

@@ -2,7 +2,15 @@ import { spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { decode } from "@toon-format/toon";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import {
   changeChatMessage,
@@ -24,6 +32,7 @@ import {
   type ChatInboxItem,
   type ChatInboxPosition,
 } from "@/lib/chat";
+import { DEFAULT_LIMIT_VALUES } from "@/lib/rate-limit/values";
 import type { ChatLevel } from "@/lib/tokens/levels";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
@@ -548,6 +557,36 @@ describe("a call that waits", () => {
 
   it("holds neither a connection to the database nor a place among the calls at the same time", async () => {
     const agents = Array.from({ length: 12 }, () => agentOf());
+    // A value of the instance that fewer waiting calls than those below would use up.
+    const setting = "api.limits";
+    const before = sql(
+      `SELECT value FROM app.instance_setting WHERE key = '${setting}'`,
+    );
+    const value = JSON.stringify({ ...DEFAULT_LIMIT_VALUES, concurrent: 10 });
+    admin(`INSERT INTO app.instance_setting (key, value) VALUES ('${setting}', '${value}')
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = clock_timestamp();`);
+    onTestFinished(async () => {
+      admin(
+        before
+          ? `UPDATE app.instance_setting SET value = '${before}', updated_at = clock_timestamp() WHERE key = '${setting}';`
+          : `DELETE FROM app.instance_setting WHERE key = '${setting}';`,
+      );
+      // Every process keeps them for a few seconds, and the tests after this one expect the usual ones.
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+    });
+    const known = await waitFor(
+      async () => {
+        const response = await fetch(new URL(`/api/v1${INBOX}`, baseUrl), {
+          headers: { Authorization: `Bearer ${agents[0]!.token}` },
+        });
+        await response.arrayBuffer();
+        return response.headers.get("ratelimit-policy") ?? "";
+      },
+      (policy) => policy.includes('"concurrent";q=10;'),
+      30_000,
+      1_000,
+    );
+    expect(known).toContain('"concurrent";q=10;');
     const started = sql("SELECT clock_timestamp()");
     // Together more of one account than could run at the same time. Token by token, as what waits already does not count.
     const waiting: Awaited<ReturnType<typeof waits>>[] = [];
