@@ -454,6 +454,10 @@ export const taskListQuerySchema = listQuery(
   TASK_CORE_FIELDS,
 ).extend({
   ...taskFilterShape,
+  assignee: anyOf(
+    z.union([z.literal("me"), orNone]),
+    "Only tasks assigned to this account: me for the own one, none for those assigned to nobody.",
+  ),
   sort: sortParam,
   order: orderParam,
 });

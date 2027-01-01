@@ -63,6 +63,22 @@ export const OPERATIONS = {
     () =>
       import("@/app/api/v1/workspaces/[workspaceId]/fields/[fieldId]/options/route"),
   ),
+  readProject: get(
+    "/api/v1/projects/{projectId}",
+    () => import("@/app/api/v1/projects/[projectId]/route"),
+  ),
+  listPeople: get(
+    `${WORKSPACE}/people`,
+    () => import("@/app/api/v1/workspaces/[workspaceId]/people/route"),
+  ),
+  listProjectTasks: get(
+    "/api/v1/projects/{projectId}/tasks",
+    () => import("@/app/api/v1/projects/[projectId]/tasks/route"),
+  ),
+  listWorkspaceTasks: get(
+    `${WORKSPACE}/tasks`,
+    () => import("@/app/api/v1/workspaces/[workspaceId]/tasks/route"),
+  ),
   readTask: get(TASK, () => import("@/app/api/v1/tasks/[taskId]/route")),
   listComments: get(
     `${TASK}/comments`,
@@ -119,6 +135,11 @@ export const OPERATIONS = {
     `${TABLE}/entries/{entryId}`,
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
+  ),
+  writeBatch: change(
+    "POST",
+    "/api/v1/batch",
+    () => import("@/app/api/v1/batch/route"),
   ),
   createTask: change(
     "POST",

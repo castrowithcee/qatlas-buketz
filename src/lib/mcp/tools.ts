@@ -6,6 +6,8 @@ import { bytesOf, MAX_BYTES } from "./answer";
 import { ApiRefusal, type Api, type List } from "./api";
 import { CHAT_TOOLS } from "./chat-tools";
 import { cursor, fitting, limit } from "./list";
+import { saveTasks } from "./task-batch-tool";
+import { listTasks } from "./task-list-tool";
 import {
   filled,
   id,
@@ -220,7 +222,7 @@ const search = defineTool({
   title: "Search",
   effect: "read",
   description:
-    'Finds tasks, comments, pages, entries of bases, files, boards, apps and places in all workspaces, the best match first. Without query it lists everything that fits the filters, what changed last first, such as the tasks of a project with kinds ["task"] and its id in places. All words of query have to match, also in other forms and with typos. | between words means one of them, "quotation marks" search an exact sequence, ! before a word excludes it. A short id such as WEB-12 finds that task first. To read a result: get_task for a task, with parentId for a comment, read_page for a page, with section to get only the part where the match is, query_base_entries for an entry, with placeId as base, parentId as table and id as entry. For files, boards and apps there is only what is shown here.',
+    'Finds tasks, comments, pages, entries of bases, files, boards, apps and places in all workspaces, the best match first. Without query it lists everything that fits the filters, what changed last first. For a list of tasks with their status, priority and assignee, filtered and sorted, use list_tasks. All words of query have to match, also in other forms and with typos. | between words means one of them, "quotation marks" search an exact sequence, ! before a word excludes it. A short id such as WEB-12 finds that task first. To read a result: get_task for a task, with parentId for a comment, read_page for a page, with section to get only the part where the match is, query_base_entries for an entry, with placeId as base, parentId as table and id as entry. For files, boards and apps there is only what is shown here.',
   input: z.strictObject({
     query: z.string().max(1000).optional().meta({
       description: "What to search for.",
@@ -667,12 +669,14 @@ export const TOOLS: Tool[] = [
   listPlaces,
   describeWorkspace,
   search,
+  listTasks,
   getTask,
   getNextTask,
   readPage,
   describeBase,
   queryBaseEntries,
   ...WRITE_TOOLS,
+  saveTasks,
   ...CHAT_TOOLS,
 ];
 

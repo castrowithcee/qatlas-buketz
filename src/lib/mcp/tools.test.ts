@@ -13,7 +13,10 @@ vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
 type Answers = Partial<
-  Record<OperationName, (query: Record<string, string>) => unknown>
+  Record<
+    OperationName,
+    (query: Record<string, string>, path: string, request: Request) => unknown
+  >
 >;
 const answers = vi.hoisted(() => ({ now: {} as Answers }));
 const calls: string[] = [];
@@ -31,7 +34,11 @@ vi.mock("./operations", async (original) => {
     endpoint.params?.parse(params);
     (endpoint.query ?? z.strictObject({})).parse(query);
     calls.push(name);
-    const answer = answers.now[name as OperationName]!(query);
+    const answer = await answers.now[name as OperationName]!(
+      query,
+      pathname,
+      request,
+    );
     return answer instanceof Response
       ? answer
       : typeof answer === "string"
@@ -226,6 +233,151 @@ describe("a list", () => {
       { readEntry: () => ({ id: b, name: "Eins", description: "Text" }) },
     );
     expect(one.text).toContain("description: Text");
+  });
+});
+
+describe("list_tasks", () => {
+  const status = randomUUID();
+  const bug = randomUUID();
+  const anna = randomUUID();
+  const project = randomUUID();
+  const workspace = randomUUID();
+  const listed = (n: number, extra: object = {}) => ({
+    ...{ id: randomUUID(), shortId: `WEB-${n}`, version: 3 },
+    title: `Aufgabe ${n} `.padEnd(60, "x"),
+    ...{ status, type: bug, priority: "medium", assignee: anna },
+    deadline: { date: "2027-01-15" },
+    ...extra,
+  });
+  const catalogs: Record<string, { id: string; name: string }[]> = {
+    statuses: [{ id: status, name: "In Bearbeitung" }],
+    "task-types": [
+      { id: bug, name: "Fehler" },
+      { id: a, name: "Doppelt" },
+      { id: b, name: "doppelt" },
+    ],
+    labels: [{ id: b, name: "Web" }],
+  };
+  const given = (tasks: object[], next: string | null = null): Answers => ({
+    readProject: () => ({ workspaceId: workspace }),
+    listCatalog: (_, path) => list(catalogs[path.split("/").at(-1)!]!),
+    listPeople: () => list([{ id: anna, name: "Anna Mustermann" }]),
+    listProjectTasks: () => list(tasks, next),
+    listWorkspaceTasks: () => list(tasks, next),
+  });
+
+  it("fits 25 tasks with long titles in 4 KB, and names the way on", async () => {
+    const tasks = Array.from({ length: 25 }, (_, n) => listed(n + 100));
+    const cursor = Buffer.from(
+      JSON.stringify({ sort: "createdAt", order: "asc", key: null, id: a }),
+    ).toString("base64url");
+    const output = await run("list_tasks", { project }, given(tasks, cursor));
+    const { text } = toAnswer(output).content[0]!;
+    expect(bytesOf(text)).toBeLessThanOrEqual(4096);
+    expect(text).toContain(
+      "tasks[25]{shortId,title,status,type,priority,assignee,deadline,version}:",
+    );
+    expect(text).toContain("In Bearbeitung,Fehler,medium,Anna Mustermann,");
+    expect(text).toContain(`this cursor: ${cursor}`);
+    expect(text).not.toContain(status);
+    expect(calls.filter((name) => name === "listCatalog")).toHaveLength(2);
+    expect(calls).toHaveLength(5);
+  });
+
+  it("takes names and ids as filters and sends ids", async () => {
+    let sent: Record<string, string> = {};
+    const answers: Answers = {
+      ...given([]),
+      listWorkspaceTasks: (query) => {
+        sent = query;
+        return list([]);
+      },
+    };
+    const output = await run(
+      "list_tasks",
+      {
+        ...{ workspace, statuses: ["in bearbeitung"], types: [bug, "none"] },
+        ...{ labels: ["Web"], assignees: ["me", "none"], blocked: false },
+        statusCategories: ["open"],
+      },
+      answers,
+    );
+    expect(sent).toMatchObject({
+      ...{ status, type: `${bug},none`, label: b, assignee: "me,none" },
+      ...{ blocked: "false", statusCategory: "open" },
+    });
+    expect(output.text).toBe("There are no tasks that fit.");
+    expect(calls).not.toContain("readProject");
+  });
+
+  it("refuses unknown and ambiguous names with the possible ones", async () => {
+    await expect(
+      run("list_tasks", { project, types: ["Wunsch"] }, given([])),
+    ).rejects.toMatchObject({
+      error: { possibleValues: ["Fehler", "Doppelt", "doppelt"] },
+    });
+    await expect(
+      run("list_tasks", { project, types: ["Doppelt"] }, given([])),
+    ).rejects.toMatchObject({
+      error: { possibleValues: [`Doppelt (${a})`, `doppelt (${b})`] },
+    });
+    expect(calls).not.toContain("listProjectTasks");
+    await expect(run("list_tasks", {}, given([]))).rejects.toBeInstanceOf(
+      ApiRefusal,
+    );
+    await expect(
+      run("list_tasks", { project, workspace }, given([])),
+    ).rejects.toBeInstanceOf(ApiRefusal);
+  });
+
+  it("adds the asked columns and ids, and names custom values", async () => {
+    const field = randomUUID();
+    const option = randomUUID();
+    const item = listed(1, {
+      ...{ description: "Zeile 1\nZeile 2", labels: [b] },
+      customFields: { [field]: option },
+      ...{ blockedBy: [], hiddenDependencies: { blockedBy: 2, blocks: 0 } },
+    });
+    const output = await run(
+      "list_tasks",
+      {
+        ...{ project, ids: true },
+        fields: ["description", "labels", "customFields", "blockedBy"],
+      },
+      {
+        ...given([item]),
+        listTaskFields: () =>
+          list([{ id: field, name: "Gerät", type: "single_select" }]),
+        listTaskFieldOptions: () => list([{ id: option, name: "Handy" }]),
+      },
+    );
+    expect(output.text).toContain("Web,Gerät=Handy,+2 not visible");
+    expect(output.text).toContain(String.raw`Zeile 1\nZeile 2`);
+    expect(output.text).toContain(status);
+  });
+
+  it("asks for fewer when descriptions are long, and cuts none", async () => {
+    const description = "d".repeat(4_000);
+    const answers: Answers = {
+      ...given([]),
+      listProjectTasks: ({ limit }) =>
+        list(
+          Array.from({ length: Number(limit) }, (_, n) =>
+            listed(n, { description }),
+          ),
+          `after-${limit}`,
+        ),
+    };
+    const { text, next } = await run(
+      "list_tasks",
+      { project, fields: ["description"] },
+      answers,
+    );
+    const count = Number(/^tasks\[(\d+)\]/.exec(text)![1]);
+    expect(count).toBeGreaterThan(2);
+    expect(text.split(description)).toHaveLength(count + 1);
+    expect(bytesOf(text)).toBeLessThanOrEqual(LIST_BYTES);
+    expect(next).toContain(`this cursor: after-${count}`);
   });
 });
 
@@ -521,6 +673,98 @@ describe("a change", () => {
       ApiRefusal,
     );
     expect(calls).toEqual([]);
+  });
+});
+
+describe("many tasks", () => {
+  type Op = { method: string; path: string; body?: Record<string, unknown> };
+  const types = () =>
+    list([
+      { id: b, name: "Bug", active: true },
+      { id: a, name: "Old", active: false },
+    ]);
+  /** A batch that answers each operation by the task it names. */
+  const batch = (sent: Op[], status = 200) => ({
+    listWorkspaces: () => list([{ id: a, name: "Team" }]),
+    listCatalog: types,
+    writeBatch: async (_: unknown, __: unknown, request: Request) => {
+      const { operations } = (await request.json()) as { operations: Op[] };
+      sent.push(...operations);
+      return {
+        results: operations.map(({ path }, index) =>
+          path === "/api/v1/unsent"
+            ? {
+                status: 400,
+                body: { error: { code: "invalid_request", field: "path" } },
+              }
+            : status === 200
+              ? {
+                  status,
+                  body: { shortId: `WEB-${index + 1}`, version: 2 },
+                }
+              : {
+                  status,
+                  body: { error: { code: "rate_limited", next: "Wait." } },
+                },
+        ),
+      };
+    },
+  });
+  const save = (tasks: object[], given: Answers) =>
+    run(
+      "save_tasks",
+      { tasks, project: a, idempotencyKey: "key-12345" },
+      given,
+    );
+
+  it("refuses one alone and keeps the places of the others", async () => {
+    const sent: Op[] = [];
+    const { text } = await save(
+      [
+        { task: "WEB-1", version: 1, type: "bug" },
+        { task: "WEB-2", version: 1, type: "Old" },
+        { title: "Neu", type: "Bug" },
+        { task: "WEB-4", title: "Ohne Version" },
+      ],
+      batch(sent),
+    );
+    expect(calls).toEqual(["listWorkspaces", "listCatalog", "writeBatch"]);
+    expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "PATCH /api/v1/tasks/WEB-1",
+      "PATCH /api/v1/unsent",
+      `POST /api/v1/projects/${a}/tasks`,
+      "PATCH /api/v1/unsent",
+    ]);
+    expect(sent[0]!.body).toEqual({ version: 1, type: b });
+    expect(text).toContain("There is no type named 'Old'.");
+    expect(text).toContain("possibleValues[1]: Bug");
+    expect(text).toContain("A change needs version.");
+  });
+
+  it("writes nothing when no task can be sent", async () => {
+    await save([{ title: "Neu", type: "Nie" }], batch([]));
+    expect(calls).toEqual(["listWorkspaces", "listCatalog"]);
+  });
+
+  it("answers 25 changes within 1.5 KB, the frame included", async () => {
+    const tasks = Array.from({ length: 25 }, (_, index) => ({
+      ...{ task: `WEBSHO-${10_000 + index}`, version: 100 },
+      priority: "high",
+    }));
+    const output = await save(tasks, batch([]));
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThanOrEqual(
+      1536,
+    );
+    expect(output.text).toContain("tasks[25]{n,task,version}:");
+  });
+
+  it("names what is still open when the limit is reached", async () => {
+    const { text, hint } = await save(
+      [{ title: "Eins" }, { title: "Zwei" }],
+      batch([], 429),
+    );
+    expect(text).toBe("open[2]: 1,2");
+    expect(hint).toContain("same arguments and idempotencyKey");
   });
 });
 

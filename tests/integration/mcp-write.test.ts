@@ -5,12 +5,14 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { mcpClient, split } from "./mcp-client";
 import {
   admin,
+  call,
   enter,
   get,
   ids,
   newPlace,
   place,
   post,
+  secure,
   setUp,
   sql,
   tearDown,
@@ -26,6 +28,7 @@ type Spec = {
   readOnly?: true;
   isNarrow?: true;
   isCommenter?: true;
+  changeLimit?: number;
 };
 const specs = {
   writer: { of: "member" },
@@ -36,6 +39,8 @@ const specs = {
   narrow: { of: "manager", isNarrow: true },
   // Comments in projects and sees no base, whatever the account may do.
   commenter: { of: "member", isCommenter: true },
+  // Changes three objects a minute.
+  limited: { of: "member", changeLimit: 3 },
 } satisfies Record<string, Spec>;
 type Token = keyof typeof specs;
 const tokens = Object.fromEntries(
@@ -172,11 +177,11 @@ beforeAll(async () => {
   Object.assign(stock, { secretTable: secret.id, secretName: secret.name });
   Object.assign(entry, { open: open.entry, secret: secret.entry });
 
-  admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, projects_level, knowledge_level, bases_level) VALUES
+  admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, projects_level, knowledge_level, bases_level, change_limit) VALUES
   ${(Object.entries(specs) as [Token, Spec][])
     .map(
-      ([name, { of, readOnly, isNarrow, isCommenter }]) =>
-        `('${ids[of]}', 'mcp ${name}', '${tokens[name].hash}', '${tokens[name].displayPrefix}', ${readOnly ?? false}, ${isNarrow ? `'{}', ARRAY['${project.open}']::uuid[]` : "NULL, NULL"}, ${isCommenter ? "'comment', 'none', 'none'" : "'manage', 'manage', 'manage'"})`,
+      ([name, { of, readOnly, isNarrow, isCommenter, changeLimit }]) =>
+        `('${ids[of]}', 'mcp ${name}', '${tokens[name].hash}', '${tokens[name].displayPrefix}', ${readOnly ?? false}, ${isNarrow ? `'{}', ARRAY['${project.open}']::uuid[]` : "NULL, NULL"}, ${isCommenter ? "'comment', 'none', 'none'" : "'manage', 'manage', 'manage'"}, ${changeLimit ?? "NULL"})`,
     )
     .join(",")};`);
 });
@@ -453,5 +458,197 @@ describe("a change", () => {
     expect(await read(`/tasks/${todo.id}`)).toMatchObject({
       ...{ statusCategory: "done", claim: null },
     });
+  });
+});
+
+describe("many tasks in one call", () => {
+  type Saved = {
+    tasks?: { n: number; task: string; version: number }[];
+    refused?: {
+      n: number;
+      code: string;
+      message: string;
+      currentVersion?: number;
+      possibleValues?: string[];
+    }[];
+    open?: number[];
+  };
+  const names = { type: "Mcp Fehler", label: "Mcp Marke", status: "Mcp offen" };
+  const typed = {} as Record<"type" | "label" | "status", string>;
+  const save = async (
+    token: Token,
+    input: object,
+    key: string = randomUUID(),
+  ) => {
+    const answer = await change(token, "save_tasks", input, key);
+    expect(answer.isError, answer.text).toBe(false);
+    return decode(split(answer.text).inside) as Saved;
+  };
+  const titled = (prefix: string) => count("task", `title LIKE '${prefix} %'`);
+
+  beforeAll(async () => {
+    // Catalogs are the business of the owner, whose account needs two factors for it.
+    secure("owner");
+    const catalogs = `/workspaces/${ws.own}/catalogs`;
+    typed.type = (
+      await post(`${catalogs}/task-types`, { name: names.type }, "owner")
+    ).id;
+    typed.label = (
+      await post(
+        `${catalogs}/labels`,
+        { name: names.label, color: "red" },
+        "owner",
+      )
+    ).id;
+    typed.status = (
+      await post(
+        `${catalogs}/statuses`,
+        {
+          name: names.status,
+          category: "open",
+        },
+        "owner",
+      )
+    ).id;
+  });
+
+  it("creates and changes 25, each with its own values, once", async () => {
+    const creation = {
+      project: project.open,
+      tasks: Array.from({ length: 25 }, (_, index) => ({
+        title: `Viele ${index}`,
+        priority: index % 2 ? "high" : "low",
+        type: names.type,
+        labels: [typed.label],
+        status: names.status,
+      })),
+    };
+    const key = randomUUID();
+    const made = await save("writer", creation, key);
+    expect(made.refused).toBeUndefined();
+    expect(made.tasks).toHaveLength(25);
+    expect(await save("writer", creation, key)).toEqual(made);
+    expect(titled("Viele")).toBe(25);
+
+    const changes = {
+      tasks: made.tasks!.map(({ task, version }, index) => ({
+        ...{ task, version, title: `Viele anders ${index}` },
+        type: typed.type,
+      })),
+    };
+    const next = randomUUID();
+    const answer = await change("writer", "save_tasks", changes, next);
+    expect(answer.isError, answer.text).toBe(false);
+    expect(Buffer.byteLength(answer.text)).toBeLessThanOrEqual(1536);
+    const saved = decode(split(answer.text).inside) as Saved;
+    expect(saved.tasks!.map(({ version }) => version)).toEqual(
+      Array.from({ length: 25 }, () => 2),
+    );
+    expect(await save("writer", changes, next)).toEqual(saved);
+    expect(titled("Viele anders")).toBe(25);
+    const first = await read(`/tasks/${made.tasks![0]!.task}`);
+    expect(first).toMatchObject({ title: "Viele anders 0", version: 2 });
+  });
+
+  it("refuses one and does the others", async () => {
+    const one = await newTask(project.open, "Einzeln eins");
+    const two = await newTask(project.open, "Einzeln zwei");
+    const saved = await save("writer", {
+      tasks: [
+        { task: one.id, version: 1, type: names.type.toUpperCase() },
+        { task: two.id, version: 1, type: "Nie gehört" },
+        { task: one.id, version: 1, priority: "high" },
+        { task: "ZZZZ-999", version: 1, priority: "high" },
+        { task: two.id, version: 1, status: typed.status },
+      ],
+    });
+    expect(saved.tasks!.map(({ n }) => n)).toEqual([1, 5]);
+    expect(saved.refused!.map(({ n, code }) => [n, code])).toEqual([
+      [2, "invalid_request"],
+      [3, "version_conflict"],
+      [4, "not_found"],
+    ]);
+    expect(saved.refused![0]!.possibleValues).toContain(names.type);
+    expect(saved.refused![1]!.currentVersion).toBe(2);
+    expect((await read(`/tasks/${one.id}`)).type).toBe(typed.type);
+  });
+
+  it("keeps the place of each task when a name is found only later or no longer", async () => {
+    const later = "Mcp Später";
+    const tasks = {
+      project: project.open,
+      tasks: [
+        { title: "Platz eins", type: later },
+        { title: "Platz zwei", type: names.type },
+      ],
+    };
+    const key = randomUUID();
+    const first = await save("writer", tasks, key);
+    expect(first.tasks!.map(({ n }) => n)).toEqual([2]);
+
+    const types = `/workspaces/${ws.own}/catalogs/task-types`;
+    await post(types, { name: later }, "owner");
+    const renamed = await call("PATCH", `${types}/${typed.type}`, "owner", {
+      name: "Mcp Anders",
+      version: 1,
+    });
+    expect(renamed.status, await renamed.text()).toBe(200);
+
+    const again = await save("writer", tasks, key);
+    expect(again.tasks).toEqual(first.tasks);
+    expect(again.refused!.map(({ n }) => n)).toEqual([1]);
+    expect(titled("Platz")).toBe(1);
+    const back = await call("PATCH", `${types}/${typed.type}`, "owner", {
+      name: names.type,
+      version: 2,
+    });
+    expect(back.status, await back.text()).toBe(200);
+  });
+
+  it("does the rest later when the limit of changes ends", async () => {
+    const tasks = {
+      project: project.open,
+      tasks: Array.from({ length: 5 }, (_, index) => ({
+        title: `Knapp ${index}`,
+      })),
+    };
+    const key = randomUUID();
+    const first = await save("limited", tasks, key);
+    expect(first.tasks!.map(({ n }) => n)).toEqual([1, 2, 3]);
+    expect(first.open).toEqual([4, 5]);
+    expect(titled("Knapp")).toBe(3);
+
+    const token = sql(
+      `SELECT id FROM app.api_token WHERE token_hash = '${tokens.limited.hash}'`,
+    );
+    sql(
+      `DELETE FROM app.rate_limit_counter WHERE key = 'token:${token}:changes'`,
+    );
+    const second = await save("limited", tasks, key);
+    expect(second.tasks!.map(({ n }) => n)).toEqual([1, 2, 3, 4, 5]);
+    expect(second.tasks!.slice(0, 3)).toEqual(first.tasks);
+    expect(titled("Knapp")).toBe(5);
+  });
+
+  it("has the rights of the single calls", async () => {
+    const input = (target: "open" | "secret") => ({
+      project: project[target],
+      tasks: [
+        { title: "Recht neu" },
+        { task: task[target].id, version: 1, title: "Recht anders" },
+      ],
+    });
+    const codes = async (token: Token, target: "open" | "secret") =>
+      (await save(token, input(target))).refused!.map(({ code }) => code);
+
+    const reader = await change("reader", "save_tasks", input("open"));
+    expect(reader.text).toMatch(/^Error token_read_only\./);
+    expect(await codes("viewer", "open")).toEqual(["forbidden", "forbidden"]);
+    expect(await codes("commenter", "open")).toEqual([
+      "forbidden",
+      "forbidden",
+    ]);
+    expect(await codes("narrow", "secret")).toEqual(["not_found", "not_found"]);
+    expect(titled("Recht")).toBe(0);
   });
 });
