@@ -622,3 +622,40 @@ describe("fields of a project", () => {
     expect(await seen("plain")).toEqual([everyone]);
   });
 });
+
+describe("a new field with options", () => {
+  it("comes with them in one call, and nothing of it stays when one is wrong", async () => {
+    const body = { name: "Mit Werten", type: "single_select" };
+    const made = await create(
+      FIELDS,
+      { ...body, options: [{ name: "Eins" }, { name: "Zwei", color: "red" }] },
+      "admin",
+    );
+    expect(made.options).toMatchObject([
+      { name: "Eins", color: "gray" },
+      { name: "Zwei", color: "red" },
+    ]);
+    const before = state();
+    for (const wrong of [
+      { options: [{ name: "A" }, { name: "B", color: "gold" }] },
+      { options: [{ name: "A" }, { name: "a" }] },
+      { options: [{ name: "A" }, { name: "  " }] },
+      { options: [{ name: "A" }], type: "text" },
+      { options: [{ name: "A" }], addToProject: foreignProject },
+    ]) {
+      await refusal(
+        await send("POST", FIELDS, { ...body, ...wrong }, "admin"),
+        400,
+        "invalid_request",
+      );
+    }
+    await refusal(
+      await send("POST", FIELDS, { ...body, uniqueName: true }, "admin"),
+      409,
+      "conflict",
+    );
+    expect(state()).toBe(before);
+    // Without uniqueName a second field of one name is made as before.
+    await create(FIELDS, body, "admin");
+  });
+});

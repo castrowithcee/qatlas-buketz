@@ -70,6 +70,8 @@ export const MESSAGES: Record<Refusal, string> = {
   type_change: "Den Typ ändert nur die Umwandlung des Feldes.",
   no_options: "Dieses Feld hat keine Optionen. Lade die Seite neu.",
   invalid_after: "Dorthin lässt sich nicht verschieben. Lade die Seite neu.",
+  // Only the API asks for unique names.
+  exists: "Ein Feld mit diesem Namen gibt es schon.",
   version_conflict:
     "Der Eintrag wurde inzwischen geändert. Der aktuelle Stand ist geladen, deine Eingabe bleibt im Formular. Prüfe beides und versuche es erneut.",
 };

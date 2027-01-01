@@ -23,7 +23,9 @@ export function throwRefusal(
     case "not_found":
       throw errors.notFound();
     case "forbidden":
-      throw errors.forbidden("The account may not manage the catalogs.");
+      throw errors.forbidden(
+        "The account may not manage the catalogs. It needs the permission to manage the catalogs of the workspace.",
+      );
     case "totp_required":
       throw errors.totpRequired();
     case "invalid_name":
