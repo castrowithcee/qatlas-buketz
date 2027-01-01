@@ -16,7 +16,7 @@ it("shows and copies the address and the command with a placeholder for the toke
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   render(<ConnectAssistant origin="https://qatlas-one.test" />);
   const command =
-    'claude mcp add --transport http qatlas-one https://qatlas-one.test/mcp --header "Authorization: Bearer <Token>"';
+    'claude mcp add --transport http Qatlas_One https://qatlas-one.test/mcp --header "Authorization: Bearer <Token>"';
   expect(screen.getByText("https://qatlas-one.test/mcp")).toBeTruthy();
   expect(screen.getByText(command)).toBeTruthy();
   for (const [button, copied] of [
