@@ -202,6 +202,40 @@ export const OPERATIONS = {
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
   ),
+  createTaskField: change(
+    "POST",
+    `${WORKSPACE}/fields`,
+    () => import("@/app/api/v1/workspaces/[workspaceId]/fields/route"),
+  ),
+  changeTaskField: change(
+    "PATCH",
+    `${WORKSPACE}/fields/{fieldId}`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/fields/[fieldId]/route"),
+  ),
+  changeTaskFieldOption: change(
+    "PATCH",
+    `${WORKSPACE}/fields/{fieldId}/options/{optionId}`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/fields/[fieldId]/options/[optionId]/route"),
+  ),
+  addProjectField: change(
+    "POST",
+    "/api/v1/projects/{projectId}/fields",
+    () => import("@/app/api/v1/projects/[projectId]/fields/route"),
+  ),
+  createCatalogEntry: change(
+    "POST",
+    `${WORKSPACE}/catalogs/{catalog}`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/catalogs/[catalog]/route"),
+  ),
+  changeCatalogEntry: change(
+    "PATCH",
+    `${WORKSPACE}/catalogs/{catalog}/{entryId}`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/catalogs/[catalog]/[entryId]/route"),
+  ),
   readChatInbox: get(
     `${WORKSPACE}/chat-inbox`,
     () => import("@/app/api/v1/workspaces/[workspaceId]/chat-inbox/route"),
