@@ -370,7 +370,12 @@ export function listTasksPage(
     const matching = await filteredTasksSql(
       client,
       projectId,
-      input.filter,
+      {
+        ...input.filter,
+        assignee: input.filter.assignee?.map((id) =>
+          id === "me" ? actor.accountId : id,
+        ),
+      },
       parameter,
     );
     if (matching.status === "invalid") return matching;
