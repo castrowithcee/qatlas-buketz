@@ -66,6 +66,7 @@ import {
   valuesOf,
 } from "./bases-verlauf-daten";
 import { psql, waitFor } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // The history of the entries of a base. The operations run against the runtime role through psql-db.ts, the worker is the
 // one of the stack.
@@ -850,9 +851,8 @@ describe("other operations", () => {
       type: "text",
     });
     const rule = randomUUID();
-    admin(`INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, action)
-  VALUES ('${rule}', '${ws.own}', '${base}', '${ids.manager}', '${id}', 'entry.created',
-          '{"type": "set_field", "fieldId": "${state}", "value": "neu"}');`);
+    admin(`INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${rule}', '${ws.own}', '${base}', '${ids.manager}', ${ruleValues({ trigger: { type: "entry.created", tableId: id }, action: { type: "set_field", fieldId: state, value: "neu" } })});`);
     const entry = await addEntry(table, { [name]: "a" });
     const shown = async (who: Actor) =>
       (await historyOf(table, entry, who)).map(({ line }) => [

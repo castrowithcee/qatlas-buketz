@@ -1,7 +1,8 @@
-import type { RuleEntry, RunItem } from "@/app/_ui/rules/types";
+import type { RuleEntry, RunItem, WorkflowEntry } from "@/app/_ui/rules/types";
 import type { Actor } from "@/lib/auth/actor";
 import { taskPath } from "@/lib/auth/routes";
 import {
+  isRule,
   listAutomationRuns,
   listAutomations,
   type Automation,
@@ -29,7 +30,12 @@ export const RUN_PAGE = 10;
 /** What the browser gets of a rule: what the window needs, and ready to show. */
 export type RuleItem = StoredRule & RuleEntry;
 
-export type RuleData = { rules: RuleItem[]; choices: RuleChoices };
+export type RuleData = {
+  rules: RuleItem[];
+  /** What is no rule, or has changes that are not published. */
+  workflows: WorkflowEntry[];
+  choices: RuleChoices;
+};
 
 /** The rules of a project with what their window offers. */
 export async function loadRules(
@@ -39,6 +45,7 @@ export async function loadRules(
 ): Promise<RuleData | "not_found" | "forbidden"> {
   const result = await listAutomations(actor, projectId);
   if (result.status !== "ok") return result.status;
+  const stored = result.items.filter(isRule);
   const peopleAt = { placeIds: [projectId] };
   const peopleScope = { kind: "viewers", at: peopleAt } as const;
   const [people, data, lists, custom, projects, webhooks] = await Promise.all([
@@ -46,7 +53,7 @@ export async function loadRules(
     checkPeople(
       actor,
       peopleScope,
-      result.items
+      stored
         .flatMap(({ trigger, action }) => [
           "value" in trigger ? trigger.value : null,
           action.type === "set_field" ? action.value : null,
@@ -97,14 +104,21 @@ export async function loadRules(
   };
   return {
     choices,
-    rules: result.items.map((rule) => ruleItem(rule, context)),
+    rules: stored
+      .filter(({ readOnly }) => !readOnly)
+      .map((rule) => ruleItem(rule, context)),
+    workflows: result.items
+      .filter(({ readOnly }) => readOnly)
+      .map((workflow) => ({
+        ...entryOf(workflow),
+        name: workflow.name,
+        published: workflow.trigger !== null,
+      })),
   };
 }
 
-function ruleItem(
-  rule: Automation,
-  context: Parameters<typeof triggerText>[1],
-): RuleItem {
+/** What a list shows of both. */
+function entryOf(rule: Automation) {
   const { lastRun } = rule;
   return {
     id: rule.id,
@@ -112,14 +126,24 @@ function ruleItem(
     active: rule.active,
     account: rule.account,
     tokenName: rule.tokenName,
-    trigger: rule.trigger,
-    action: rule.action,
-    when: triggerText(rule.trigger, context),
-    then: actionText(rule.action, context),
     halted: rule.pauseReason && pauseText(rule.pauseReason, rule.account.name),
     last: lastRun
       ? `${lastRun.status === "done" ? "Zuletzt ausgeführt" : "Zuletzt fehlgeschlagen"}: ${entryTime(lastRun.finishedAt)}`
       : "Noch nicht ausgeführt",
+  };
+}
+
+function ruleItem(
+  rule: Automation & StoredRule,
+  context: Parameters<typeof triggerText>[1],
+): RuleItem {
+  const { trigger, action } = rule;
+  return {
+    ...entryOf(rule),
+    trigger,
+    action,
+    when: triggerText(trigger, context),
+    then: actionText(action, context),
   };
 }
 

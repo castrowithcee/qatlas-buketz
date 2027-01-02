@@ -11,6 +11,7 @@ import {
   test,
 } from "./fixtures";
 import { chooseOption, choosePerson } from "./choose-option";
+import { RULE_COLUMNS, ruleValues } from "../integration/rule-samples";
 
 function makeManager({ project, userId }: Member) {
   sql(
@@ -140,7 +141,7 @@ test("switches off and on, edits and deletes with the keyboard", async ({
 }) => {
   makeManager(member);
   sql(
-    `INSERT INTO app.automation (workspace_id, place_id, account_id, token_name, trigger_type, action, paused_at, pause_reason) VALUES ('${member.workspace.id}', '${member.project.id}', '${colleague.userId}', 'Nachtlauf', 'task.created', '{"type":"notify","accountId":null}', now(), 'manual');`,
+    `INSERT INTO app.automation (workspace_id, place_id, account_id, token_name, ${RULE_COLUMNS}, paused_at, pause_reason) VALUES ('${member.workspace.id}', '${member.project.id}', '${colleague.userId}', 'Nachtlauf', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })}, now(), 'manual');`,
   );
   await member.signIn();
   await page.goto(rulesPath(member));
@@ -193,7 +194,7 @@ test("switches off and on, edits and deletes with the keyboard", async ({
   await page.keyboard.press("Enter");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Endgültig löschen" })
+    .getByRole("button", { name: "Löschen" })
     .focus();
   await page.keyboard.press("Enter");
   await expect(
@@ -230,7 +231,7 @@ test("says that the field of a rule is gone", async ({ page, member }) => {
   makeManager(member);
   const field = randomUUID();
   sql(
-    `INSERT INTO app.automation (workspace_id, place_id, account_id, trigger_type, trigger_field, action) VALUES ('${member.workspace.id}', '${member.project.id}', '${member.userId}', 'task.field_changed', 'customFields.${field}', '{"type":"notify","accountId":null}');`,
+    `INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS}) VALUES ('${member.workspace.id}', '${member.project.id}', '${member.userId}', ${ruleValues({ trigger: { type: "task.field_changed", field: `customFields.${field}` }, action: { type: "notify", accountId: null } })});`,
   );
   await member.signIn();
   await page.goto(rulesPath(member));

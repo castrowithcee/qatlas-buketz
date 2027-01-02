@@ -10,13 +10,16 @@ import { flatList } from "../property";
 import { SetUpBy } from "../set-up-by";
 import { Sheet } from "../sheet";
 import { RunLog } from "./run-log";
-import type { RuleEntry, RunPage } from "./types";
+import type { RuleEntry, RunPage, WorkflowEntry } from "./types";
 
 const FAILED =
   "Das hat nicht geklappt. Prüfe die Verbindung und versuche es erneut.";
 const TAKEN = "Regel handelt jetzt mit deinen Rechten";
 
-const sentence = ({ when, then }: RuleEntry) => `Wenn ${when}, dann ${then}`;
+const sentence = (rule: RuleEntry | WorkflowEntry) =>
+  "when" in rule
+    ? `Wenn ${rule.when}, dann ${rule.then}`
+    : rule.name || "Workflow ohne Namen";
 
 export type RuleGroup<R> = {
   id: string;
@@ -26,7 +29,9 @@ export type RuleGroup<R> = {
 };
 
 type Open<R> =
-  { kind: "create" } | { kind: "edit" | "log" | "remove"; rule: R };
+  | { kind: "create" }
+  | { kind: "edit"; rule: R }
+  | { kind: "log" | "remove"; rule: R | WorkflowEntry };
 
 export type RuleWindow<R, D> = {
   data: D;
@@ -42,6 +47,7 @@ export type RuleWindow<R, D> = {
 export function RuleList<R extends RuleEntry, D>({
   data,
   groups,
+  workflows,
   intro,
   empty,
   forbidden,
@@ -58,6 +64,7 @@ export function RuleList<R extends RuleEntry, D>({
   /** Null without the right to manage the place. */
   data: D | null;
   groups: (data: D) => RuleGroup<R>[];
+  workflows: (data: D) => WorkflowEntry[];
   intro: string;
   empty: ReactNode;
   forbidden: string;
@@ -71,8 +78,8 @@ export function RuleList<R extends RuleEntry, D>({
   head: (create: () => void) => ReactNode;
   window: (props: RuleWindow<R, D>) => ReactNode;
   /** Null once switched, else why not. */
-  setActive: (rule: R) => Promise<string | null>;
-  remove: (rule: R) => Promise<string | null>;
+  setActive: (rule: R | WorkflowEntry) => Promise<string | null>;
+  remove: (rule: R | WorkflowEntry) => Promise<string | null>;
   loadRuns: (ruleId: string, after: string | null) => Promise<RunPage | null>;
 }) {
   // An open window stays with what it offered when the right goes away.
@@ -100,8 +107,10 @@ export function RuleList<R extends RuleEntry, D>({
     groups(from)
       .flatMap(({ rules }) => rules)
       .find((rule) => rule.id === id);
+  const findAny = (from: D, id: string) =>
+    find(from, id) ?? workflows(from).find((workflow) => workflow.id === id);
 
-  async function toggle(rule: R) {
+  async function toggle(rule: R | WorkflowEntry) {
     if (busy) return;
     setBusy(rule.id);
     const refusal = await setActive(rule).catch(() => FAILED);
@@ -119,41 +128,56 @@ export function RuleList<R extends RuleEntry, D>({
     );
   }
 
-  const row = (rule: R) => (
+  const row = (rule: R | WorkflowEntry) => (
     <li key={rule.id} className="flex items-center gap-2 py-2 sm:gap-3">
-      <Icon name={icon(rule)} className="text-muted size-4 shrink-0" />
+      <Icon
+        name={"when" in rule ? icon(rule) : "zap"}
+        className="text-muted size-4 shrink-0"
+      />
       <div className="flex min-w-0 flex-1 flex-col text-sm wrap-anywhere">
-        <p>
-          <span className="text-muted">Wenn</span>{" "}
-          <span className="font-semibold">{rule.when}</span>
-        </p>
-        <p className="text-muted">Dann {rule.then}</p>
+        {"when" in rule ? (
+          <>
+            <p>
+              <span className="text-muted">Wenn</span>{" "}
+              <span className="font-semibold">{rule.when}</span>
+            </p>
+            <p className="text-muted">Dann {rule.then}</p>
+          </>
+        ) : (
+          <p className="font-semibold">{sentence(rule)}</p>
+        )}
         {rule.halted ? (
           <p className="text-negative">Angehalten: {rule.halted}</p>
         ) : (
           <p className="text-muted">
-            {!rule.active && "Ausgeschaltet. "}
+            {"published" in rule && !rule.published
+              ? "Noch nicht veröffentlicht. "
+              : !rule.active && "Ausgeschaltet. "}
             {rule.last}, handelt für {rule.account.name}
           </p>
         )}
         {rule.tokenName !== null && <SetUpBy {...rule} />}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={rule.active}
-        aria-label={`Regel aktiv: ${sentence(rule)}`}
-        aria-busy={busy === rule.id}
-        onClick={() => void toggle(rule)}
-        className="flex size-[44px] shrink-0 items-center justify-center"
-      >
-        <SwitchMark on={rule.active} />
-      </button>
+      {("when" in rule || rule.published) && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={rule.active}
+          aria-label={`Regel aktiv: ${sentence(rule)}`}
+          aria-busy={busy === rule.id}
+          onClick={() => void toggle(rule)}
+          className="flex size-[44px] shrink-0 items-center justify-center"
+        >
+          <SwitchMark on={rule.active} />
+        </button>
+      )}
       <Menu
         label={`Aktionen für Regel: ${sentence(rule)}`}
         look="quiet"
         items={[
-          { id: "edit", label: "Bearbeiten", icon: "edit" },
+          ...("when" in rule
+            ? [{ id: "edit", label: "Bearbeiten", icon: "edit" } as const]
+            : []),
           { id: "log", label: "Protokoll", icon: "history" },
           {
             id: "remove",
@@ -165,13 +189,14 @@ export function RuleList<R extends RuleEntry, D>({
         ]}
         onSelect={(kind) => {
           tell("");
-          setOpen({ kind: kind as "edit" | "log" | "remove", rule });
+          setOpen({ kind, rule } as Open<R>);
         }}
       />
     </li>
   );
 
   const shown = data && groups(data).filter(({ rules }) => rules.length > 0);
+  const others = data ? workflows(data) : [];
   return (
     <section className="flex flex-col gap-3">
       <h2 className="sr-only">Regeln</h2>
@@ -188,7 +213,7 @@ export function RuleList<R extends RuleEntry, D>({
       {error && <Notice tone="error">{error}</Notice>}
       {!shown ? (
         <Notice tone="error">{forbidden}</Notice>
-      ) : shown.length === 0 ? (
+      ) : shown.length + others.length === 0 ? (
         empty
       ) : (
         shown.map(({ id, heading, rules }) =>
@@ -208,6 +233,21 @@ export function RuleList<R extends RuleEntry, D>({
             </div>
           ),
         )
+      )}
+      {others.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <h3 className="flex gap-2 text-sm font-semibold">
+            Workflows
+            <span className="text-muted font-normal">{others.length}</span>
+          </h3>
+          <p className="text-muted text-sm">
+            Mit mehreren Schritten oder unveröffentlichten Änderungen. Hier
+            lassen sie sich nur ansehen, ein- und ausschalten und löschen.
+          </p>
+          <ul aria-label="Workflows" className={flatList}>
+            {others.map(row)}
+          </ul>
+        </div>
       )}
       {kept &&
         (open?.kind === "create" || open?.kind === "edit") &&
@@ -239,7 +279,7 @@ export function RuleList<R extends RuleEntry, D>({
       )}
       {open?.kind === "remove" && (
         <RemoveRule
-          rule={(kept && find(kept, open.rule.id)) ?? open.rule}
+          rule={(kept && findAny(kept, open.rule.id)) ?? open.rule}
           remove={remove}
           onClose={close}
           onRemoved={() => {
@@ -253,7 +293,7 @@ export function RuleList<R extends RuleEntry, D>({
   );
 }
 
-function RemoveRule<R extends RuleEntry>({
+function RemoveRule<R extends RuleEntry | WorkflowEntry>({
   rule,
   remove,
   onClose,
@@ -283,15 +323,15 @@ function RemoveRule<R extends RuleEntry>({
         <>
           <Button onClick={onClose}>Abbrechen</Button>
           <Button look="danger" onClick={send} disabled={busy}>
-            Endgültig löschen
+            Löschen
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-2 text-sm">
         <p className="wrap-anywhere">
-          Die Regel „{sentence(rule)}“ wird mit Protokoll und wartenden
-          Ausführungen gelöscht. Das lässt sich nicht rückgängig machen.
+          „{sentence(rule)}“ wird mit Protokoll gelöscht. Was noch wartet, wird
+          nicht mehr ausgeführt.
         </p>
         {refusal && <Notice tone="error">{refusal}</Notice>}
       </div>

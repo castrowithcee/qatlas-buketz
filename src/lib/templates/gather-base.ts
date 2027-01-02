@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { listBaseAutomations } from "@/lib/automations";
+import { isRule, listBaseAutomations } from "@/lib/automations";
 import {
   getBase,
   getBaseDiagram,
@@ -263,7 +263,7 @@ export async function gatherBase(
 
     const automations = await listBaseAutomations(actor, baseId);
     const rules = (
-      automations.status === "ok" ? automations.items : []
+      automations.status === "ok" ? automations.items.filter(isRule) : []
     ).flatMap(({ id, trigger, action }) => {
       const rule = { id, trigger, action } as PartBaseRule;
       if (!isFixedBaseRule(rule, compared) && !namesAny(rule, gone)) {

@@ -15,6 +15,7 @@ import { listQuery } from "../query";
 import {
   AUTOMATION_CORE_FIELDS,
   automationSchema,
+  RUNNING_PART,
   RULE_OUTLIVES,
   RUN_CORE_FIELDS,
   runSchema,
@@ -109,19 +110,22 @@ const ruleSchema = automationSchema
   .omit({ projectId: true, trigger: true, action: true, pauseReason: true })
   .extend({
     baseId: z.uuid(),
-    trigger,
-    action: z.union([
-      setField,
-      z.strictObject({
-        ...newTask,
-        projectId: z.uuid().nullable().meta({ description: hidden }),
-      }),
-      ...notify,
-      z.strictObject({
-        ...webhookCall,
-        webhookId: z.uuid().nullable().meta({ description: hidden }),
-      }),
-    ]),
+    trigger: trigger.nullable().meta({ description: RUNNING_PART }),
+    action: z
+      .union([
+        setField,
+        z.strictObject({
+          ...newTask,
+          projectId: z.uuid().nullable().meta({ description: hidden }),
+        }),
+        ...notify,
+        z.strictObject({
+          ...webhookCall,
+          webhookId: z.uuid().nullable().meta({ description: hidden }),
+        }),
+      ])
+      .nullable()
+      .meta({ description: RUNNING_PART }),
     pauseReason: z.enum(BASE_PAUSE_REASONS).nullable().meta({
       description:
         "manual: by a manager, also once one changes a halted rule without switching it on. access_lost: the account may not manage the base any more. field_unavailable: a field that the rule names is deleted or cannot be used like this any more. project_unavailable: the project for the new task is gone, archived or out of reach of the account. webhook_unavailable: the webhook is deleted. base_restricted: the rule changes entries, and its account is not on the list of those who may change the base. Null while active.",
@@ -243,10 +247,11 @@ export const baseAutomationEndpoints: Endpoint[] = [
     path: AUTOMATION,
     right: "automate",
     summary: "Change a rule of a base or switch it off and on",
-    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. ${RULE_OUTLIVES} A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
+    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. ${RULE_OUTLIVES} A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on. A readOnly one answers 409 to a trigger or action.`,
     params: baseAutomationParamsSchema,
     body: baseAutomationChangeSchema,
     responses: { 200: ruleSchema },
+    errors: [409],
     versioned: true,
   },
   {
@@ -254,7 +259,7 @@ export const baseAutomationEndpoints: Endpoint[] = [
     path: AUTOMATION,
     right: "automate",
     summary: "Delete a rule of a base with its log",
-    description: `${RIGHTS} Needs the version in If-Match.`,
+    description: `What still waits is dropped. ${RIGHTS} Needs the version in If-Match.`,
     params: baseAutomationParamsSchema,
     responses: { 204: null },
     versioned: true,

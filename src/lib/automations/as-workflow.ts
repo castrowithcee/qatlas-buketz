@@ -64,25 +64,22 @@ const isOfBase = (trigger: string) =>
 const isOfProject = (trigger: string) =>
   (TRIGGER_TYPES as readonly string[]).includes(trigger);
 
-const TRIGGER = "trigger";
-const ACTION = "action";
-
 /** Without parts that are undefined, which JSON does not have. */
 const given = (settings: Settings): Settings =>
   Object.fromEntries(
     Object.entries(settings).filter(([, value]) => value !== undefined),
   );
 
-function stepOf({
-  trigger,
-  action,
-}: AnyRule): Pick<WorkflowStep, "type" | "settings"> {
+function stepOf(
+  { trigger, action }: AnyRule,
+  triggerId: string,
+): Pick<WorkflowStep, "type" | "settings"> {
   const [object, names]: [string, Record<string, string>] = isOfBase(
     trigger.type,
   )
     ? ["entry", IN_BASE]
     : ["task", IN_PROJECT];
-  const about = `${TRIGGER}.${object}`;
+  const about = `${triggerId}.${object}`;
   switch (action.type) {
     case "set_field":
       return {
@@ -91,7 +88,7 @@ function stepOf({
       };
     case "create_task": {
       const title = action.title.replace(/\{([^{}]*)\}/g, (found, name) =>
-        Object.hasOwn(names, name) ? `{{${TRIGGER}.${names[name]}}}` : found,
+        Object.hasOwn(names, name) ? `{{${triggerId}.${names[name]}}}` : found,
       );
       return {
         type: "task.create",
@@ -104,8 +101,8 @@ function stepOf({
         settings: {
           to:
             "fieldId" in action
-              ? { data: `${TRIGGER}.${VALUES}${action.fieldId}` }
-              : (action.accountId ?? { data: `${TRIGGER}.task.assignee` }),
+              ? { data: `${triggerId}.${VALUES}${action.fieldId}` }
+              : (action.accountId ?? { data: `${triggerId}.task.assignee` }),
           about,
         },
       };
@@ -117,18 +114,32 @@ function stepOf({
   }
 }
 
-export function workflowOfRule(rule: AnyRule): Workflow {
+/** With the ids and positions of `like`, a workflow that is a rule already. */
+export function workflowOfRule(rule: AnyRule, like?: Workflow): Workflow {
   const { type, ...settings } = rule.trigger;
-  const action = stepOf(rule);
+  const former = like && beginning(like);
+  const { id: trigger = "trigger", ...triggerAt } = placeOf(former?.trigger);
+  const { id: next = "action", ...nextAt } = placeOf(former?.next);
+  const action = stepOf(rule, trigger);
   return {
     version: WORKFLOW_FORMAT_VERSION,
     steps: [
-      { id: TRIGGER, type, settings: given(settings) },
-      { id: ACTION, type: action.type, settings: given(action.settings) },
+      { id: trigger, type, settings: given(settings), ...triggerAt },
+      {
+        ...{ id: next, type: action.type, settings: given(action.settings) },
+        ...nextAt,
+      },
     ],
-    connections: [{ from: TRIGGER, outlet: NEXT, to: ACTION }],
+    connections: [{ from: trigger, outlet: NEXT, to: next }],
   };
 }
+
+const placeOf = (
+  step: WorkflowStep | undefined,
+): Partial<Pick<WorkflowStep, "id" | "position">> =>
+  step
+    ? { id: step.id, ...(step.position && { position: step.position }) }
+    : {};
 
 /** The title with placeholders in place of data, null when a rule has none for it or would read the text otherwise. */
 function titleOf(

@@ -214,7 +214,7 @@ async function shapeOf(who: Actor, baseId: string) {
     // Those of a new base were all made at the same time.
     rules: (rules.status === "ok" ? rules.items : [])
       .map(({ trigger, action, active }) => ({ trigger, action, active }))
-      .toSorted((a, b) => (a.trigger.type < b.trigger.type ? -1 : 1)),
+      .toSorted((a, b) => (a.trigger!.type < b.trigger!.type ? -1 : 1)),
   };
   return JSON.parse(
     JSON.stringify(shape).replace(
@@ -583,7 +583,7 @@ describe("a template of a base", () => {
         },
       ],
       rules: before.rules
-        .filter(({ action }) => action.type !== "notify")
+        .filter(({ action }) => action!.type !== "notify")
         .map((rule) => ({
           ...{ ...rule, active: false },
         })),

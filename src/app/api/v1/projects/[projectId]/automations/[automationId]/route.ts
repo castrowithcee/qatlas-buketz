@@ -57,6 +57,18 @@ export const PATCH = apiRoute(
         throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
+      case "read_only":
+        throw errors.conflict(
+          "This is a workflow that is more than a rule, or has changes that are not published. Its trigger and action cannot be changed here.",
+          undefined,
+          "Only switch it with active, or delete it.",
+        );
+      case "unpublished":
+        throw errors.conflict(
+          "The workflow is not published yet, so there is nothing to switch on.",
+          "active",
+          "Publish it first.",
+        );
     }
   },
 );

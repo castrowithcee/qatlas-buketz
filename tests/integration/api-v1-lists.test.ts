@@ -8,6 +8,7 @@ import { expandEntries } from "../expand-entries";
 import { changeCursorAt } from "./change-cursor";
 import { idOf, LEVEL_FIELDS } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
 // of the app. Accounts, sessions, workspaces and tokens are created and removed with SQL, so the
@@ -518,12 +519,12 @@ INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, tab
   VALUES ('${baseWebhook}', '${data[0]!.id}', '${base}', '${ids.u}', 'https://example.com/', '{entry.created}', '{${table}}', 'x', now(), 'manual');
 INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES
   ('${webhook}', '${data[0]!.id}', 'webhook.test', 'failed'), ('${baseWebhook}', '${data[0]!.id}', 'webhook.test', 'failed');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action, paused_at, pause_reason)
-  VALUES ('${automation}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'task.created', '{"type": "notify", "accountId": null}', now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}, paused_at, pause_reason)
+  VALUES ('${automation}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })}, now(), 'manual');
 INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
   VALUES ('${automation}', '${data[0]!.id}', 'task', '${task}', 'day:2090-01-01', now(), 'done', now());
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, action, paused_at, pause_reason)
-  VALUES ('${baseAutomation}', '${data[0]!.id}', '${base}', '${ids.u}', '${table}', 'entry.created', '{"type": "notify", "accountId": "${ids.u}"}', now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}, paused_at, pause_reason)
+  VALUES ('${baseAutomation}', '${data[0]!.id}', '${base}', '${ids.u}', ${ruleValues({ trigger: { type: "entry.created", tableId: table }, action: { type: "notify", accountId: ids.u } })}, now(), 'manual');
 INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
   VALUES ('${baseAutomation}', '${data[0]!.id}', 'base_entry', '${entry}', 'day:2090-01-01', now(), 'done', now());
 INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_subpages, created_by)

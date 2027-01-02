@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callWithValues } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // Who sees the rules of a project in its settings, and whom the server actions of that page obey.
 const run = randomBytes(4).toString("hex");
@@ -65,9 +66,8 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
   ('${project.own}', '${ws.own}', '${ids.manager}', ${role("project_manager")}),
   ('${project.own}', '${ws.own}', '${ids.editor}', ${role("project_editor")}),
   ('${project.other}', '${ws.other}', '${ids.elsewhere}', ${role("project_manager")});
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action) VALUES
-  ('${rule}', '${ws.own}', '${project.own}', '${ids.manager}', 'task.created',
-   '{"type":"notify","accountId":null}');`,
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}) VALUES
+  ('${rule}', '${ws.own}', '${project.own}', '${ids.manager}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })});`,
   );
   expect(out).not.toContain("ERROR");
 });

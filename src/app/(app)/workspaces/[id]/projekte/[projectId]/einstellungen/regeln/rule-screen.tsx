@@ -30,6 +30,7 @@ export function RuleScreen({
     <RuleList
       data={data}
       groups={({ rules }) => [{ id: "rules", rules }]}
+      workflows={({ workflows }) => workflows}
       intro="Regeln anlegen und ändern dürfen nur Verwalter. Eine Regel handelt mit den Rechten der Person, die sie zuletzt geändert hat."
       empty={
         <EmptyState title="Noch keine Regeln">

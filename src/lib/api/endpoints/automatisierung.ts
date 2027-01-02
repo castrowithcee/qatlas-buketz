@@ -226,11 +226,20 @@ const shownAction = z.discriminatedUnion("type", [
   }),
 ]);
 
+export const RUNNING_PART =
+  "Of what is published. Null when nothing is, or when a rule has no such part.";
 export const automationSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
-  trigger: automationTrigger,
-  action: shownAction,
+  name: z
+    .string()
+    .meta({ description: "Of the workflow, empty for most rules." }),
+  readOnly: z.boolean().meta({
+    description:
+      "True for a workflow of the project that is more than a rule or has changes that are not published. Here it can only be switched off and on and deleted.",
+  }),
+  trigger: automationTrigger.nullable().meta({ description: RUNNING_PART }),
+  action: shownAction.nullable().meta({ description: RUNNING_PART }),
   active: z.boolean(),
   pauseReason: z.enum(AUTOMATION_PAUSE_REASONS).nullable().meta({
     description:
@@ -293,6 +302,8 @@ export const runSchema = z.object({
 
 export const AUTOMATION_CORE_FIELDS = [
   "id",
+  "name",
+  "readOnly",
   "trigger",
   "action",
   "active",
@@ -389,10 +400,11 @@ const automationEndpoints: Endpoint[] = [
     path: AUTOMATION,
     right: "automate",
     summary: "Change a rule or switch it off and on",
-    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. ${RULE_OUTLIVES} A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
+    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. ${RULE_OUTLIVES} A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on. A readOnly one answers 409 to a trigger or action.`,
     params: automationParamsSchema,
     body: automationChangeSchema,
     responses: { 200: automationSchema },
+    errors: [409],
     versioned: true,
   },
   {
@@ -400,7 +412,7 @@ const automationEndpoints: Endpoint[] = [
     path: AUTOMATION,
     right: "automate",
     summary: "Delete a rule with its log",
-    description: `${RIGHTS} Needs the version in If-Match.`,
+    description: `What still waits is dropped. ${RIGHTS} Needs the version in If-Match.`,
     params: automationParamsSchema,
     responses: { 204: null },
     versioned: true,

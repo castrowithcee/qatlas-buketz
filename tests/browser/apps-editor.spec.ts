@@ -5,6 +5,7 @@ import { addStore, frame, free, partId, type Store } from "./apps";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 import { chooseOption, typeOption } from "./choose-option";
 import { saveMark } from "./save-mark";
+import { RULE_COLUMNS, ruleValues } from "../integration/rule-samples";
 
 /** Of a row with the gap below it, as long as nothing in it is higher. */
 const ROW = 56;
@@ -288,9 +289,8 @@ test("shows a button in the chosen color the same in the editor and in the app",
   sql(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
   VALUES ('${button}', ${place}, 'Nachbestellung', 'button', 7);
 INSERT INTO app.base_button (field_id, workspace_id, base_id, table_id, label) VALUES ('${button}', ${place}, 'Nachbestellen');
-INSERT INTO app.automation (id, workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
-  VALUES ('${rule}', ${place}, '${member.userId}', 'entry.button_pressed', '${button}',
-  '${JSON.stringify({ type: "create_task", projectId: member.project.id, title: "Nachbestellen" })}');`);
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${rule}', '${member.workspace.id}', '${store.base}', '${member.userId}', ${ruleValues({ trigger: { type: "entry.button_pressed", tableId: store.table.wines, fieldId: button }, action: { type: "create_task", projectId: member.project.id, title: "Nachbestellen" } })});`);
   const { id: entryId } = await store.readEntry(
     "wines",
     "Riesling vom Kalkstein",

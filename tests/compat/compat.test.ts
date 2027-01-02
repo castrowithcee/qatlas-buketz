@@ -46,6 +46,9 @@ import {
   WEBHOOK_EVENTS,
   WEBHOOK_PAYLOAD_VERSION,
 } from "@/lib/webhooks/rules";
+import { WORKFLOW_DIRECTORY } from "@/lib/workflows/areas";
+import { checkWorkflow } from "@/lib/workflows/check";
+import { readWorkflow, WORKFLOW_FORMAT_VERSION } from "@/lib/workflows/schema";
 import {
   parseExceptions,
   readExceptions,
@@ -214,6 +217,21 @@ const FORMATS: Record<string, Format> = {
         status: "ok",
         manifest: withCurrentName(manifest),
       });
+    },
+  },
+  // A workflow, as the database keeps it.
+  workflows: {
+    constant: "WORKFLOW_FORMAT_VERSION",
+    version: WORKFLOW_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const workflow = JSON.parse(sample.toString());
+      expect(workflow.version).toBe(version);
+      const read = readWorkflow(workflow);
+      expect(read).toEqual({ ok: true, workflow });
+      expect(
+        read.ok && checkWorkflow(read.workflow, "project", WORKFLOW_DIRECTORY),
+      ).toEqual([]);
     },
   },
   // The database writes the payload, the integration tests compare a delivered one with these.

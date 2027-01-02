@@ -139,7 +139,7 @@ export function triggerText(
 }
 
 export function actionText(
-  action: BaseAutomation["action"],
+  action: NonNullable<BaseAutomation["action"]>,
   tableId: string,
   context: RuleContext,
 ): string {

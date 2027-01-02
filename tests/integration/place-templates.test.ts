@@ -34,6 +34,7 @@ import {
   waitFor,
 } from "./stack";
 import { withoutBuiltInTemplates } from "./without-built-in-templates";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // Templates of whole projects and teamspaces over HTTP: what a new project has of the original and what stays out, what
 // becomes of entries that are gone, who may do it, that nobody hears of it, and large ones that the worker makes. The
@@ -255,10 +256,10 @@ INSERT INTO app.saved_view (workspace_id, project_id, created_by, shared, name, 
   ('${ws.own}', '${project}', '${ids.member}', false, 'Eigene', 'list', '${view({})}', 3);
 INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret) VALUES
   ('${secret}', '${ws.own}', '${project}', '${ids.member}', 'https://example.org/', '{task.created}', 'geheim');
-INSERT INTO app.automation (workspace_id, place_id, account_id, trigger_type, action, created_at) VALUES
-  ('${ws.own}', '${project}', '${ids.member}', 'task.created', '{"type": "create_task", "projectId": "${project}", "title": "Prüfen {Name}"}', now()),
-  ('${ws.own}', '${project}', '${ids.member}', 'task.created', '{"type": "notify", "accountId": "${ids.colleague}"}', now() + interval '1 second'),
-  ('${ws.own}', '${project}', '${ids.member}', 'task.created', '{"type": "call_webhook", "webhookId": "${secret}"}', now() + interval '2 seconds');`);
+INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS}, created_at) VALUES
+  ('${ws.own}', '${project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "create_task", projectId: project, title: "Prüfen {Name}" } })}, now()),
+  ('${ws.own}', '${project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: ids.colleague } })}, now() + interval '1 second'),
+  ('${ws.own}', '${project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "call_webhook", webhookId: secret } })}, now() + interval '2 seconds');`);
 }, 180_000);
 beforeEach(() => {
   sql(

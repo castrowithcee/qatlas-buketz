@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { listAutomations } from "@/lib/automations";
+import { isRule, listAutomations } from "@/lib/automations";
 import { selectProjectCatalogs } from "@/lib/catalogs/lists";
 import { withActingAccount } from "@/lib/db";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
@@ -334,7 +334,9 @@ export async function gatherPlace(
     throw new ConversionError("conversion_busy");
   }
   if (boards.status !== "ok") return boards;
-  const rules = isProject ? await listAutomations(actor, id) : null;
+  const automations = isProject ? await listAutomations(actor, id) : null;
+  const rules =
+    automations?.status === "ok" ? automations.items.filter(isRule) : [];
   const instructions = isProject
     ? await getInstructions(actor, { kind: "project", id })
     : null;
@@ -347,7 +349,7 @@ export async function gatherPlace(
         project?.views,
         tasks.map((task) => [task.labels, task.type, task.customFields]),
         pages.parts.map(({ labels, fields }) => [labels, fields]),
-        rules?.status === "ok" && rules.items,
+        rules,
       ]),
   );
   const typesLost = typesGone.filter(({ id }) =>
@@ -363,17 +365,15 @@ export async function gatherPlace(
     omitted.push({ kind: "view", name: view.name });
     return [];
   });
-  const keptRules = (rules?.status === "ok" ? rules.items : []).flatMap(
-    ({ trigger, action }) => {
-      const rule = { trigger, action } as PartRule;
-      const kept = isPersonalRule(rule, types)
-        ? null
-        : ruleWithIds(rule, types, ids);
-      if (kept) return [kept];
-      omitted.push({ kind: "rule", name: ruleName(rule) });
-      return [];
-    },
-  );
+  const keptRules = rules.flatMap(({ trigger, action }) => {
+    const rule = { trigger, action } as PartRule;
+    const kept = isPersonalRule(rule, types)
+      ? null
+      : ruleWithIds(rule, types, ids);
+    if (kept) return [kept];
+    omitted.push({ kind: "rule", name: ruleName(rule) });
+    return [];
+  });
   const known = new Set(tasks.map((task) => task.id));
   const { color, webLinks, sharing, historyAccess, hidesShortIds } =
     project?.project ?? {};

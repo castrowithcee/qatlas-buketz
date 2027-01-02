@@ -65,6 +65,7 @@ import {
   psqlSession,
   waitFor,
 } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // What becomes of a personal area after its owner has left the workspace. Every test has its own person
 // who leaves. The operations run against the runtime role through psql-db.ts, what others still reach is
@@ -452,8 +453,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
     const [hook, rule, task] = [randomUUID(), randomUUID(), randomUUID()];
     admin(`INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret)
   VALUES ('${hook}', '${ws.own}', '${gone.project}', '${gone.id}', 'https://example.invalid/', '{task.created}', 'x');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action)
-  VALUES ('${rule}', '${ws.own}', '${gone.project}', '${gone.id}', 'task.created', '{"type": "notify", "accountId": null}');`);
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${rule}', '${ws.own}', '${gone.project}', '${gone.id}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })});`);
     await remove(gone);
     admin(`INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, payload)
   VALUES ('${hook}', '${ws.own}', 'task.created', '{}');

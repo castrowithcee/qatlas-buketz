@@ -43,6 +43,7 @@ const data: RuleData = {
       last: "Noch nicht ausgeführt",
     },
   ],
+  workflows: [],
   choices: {
     fields: ruleFields({
       statuses: [],
@@ -93,6 +94,34 @@ describe("RuleScreen", () => {
     expect(
       screen.getByText("Eingerichtet von Agent ‚Nachtlauf‘ für Tarek"),
     ).toBeTruthy();
+  });
+
+  it("shows what is no rule without a way to change it", async () => {
+    vi.mocked(setRuleActiveAction).mockResolvedValue(null);
+    const entry = {
+      ...{ version: 1, active: true, tokenName: null, halted: null },
+      ...{ account: { id: "me", name: "Jonas" }, last: "Nie" },
+    };
+    render(
+      view({
+        ...data,
+        rules: [],
+        workflows: [
+          { ...entry, id: "a", name: "Nachfassen", published: true },
+          { ...entry, id: "b", active: false, name: "", published: false },
+        ],
+      }),
+    );
+    expect(screen.getByText("Nachfassen")).toBeTruthy();
+    expect(screen.getByText("Workflow ohne Namen")).toBeTruthy();
+    expect(screen.getByText(/Noch nicht veröffentlicht\./)).toBeTruthy();
+    await click(screen.getByRole("switch"));
+    expect(setRuleActiveAction).toHaveBeenCalledWith("p", "a", 1, false);
+    await click(
+      screen.getByRole("button", { name: "Aktionen für Regel: Nachfassen" }),
+    );
+    expect(screen.queryByText("Bearbeiten")).toBeNull();
+    expect(screen.getAllByText("Löschen").length).toBeGreaterThan(0);
   });
 
   it("keeps the input of an open window when the right goes away", async () => {

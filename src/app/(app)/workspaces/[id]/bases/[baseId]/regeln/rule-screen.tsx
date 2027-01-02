@@ -44,6 +44,7 @@ export function RuleScreen({
           rules: rules.filter((rule) => rule.trigger.tableId === id),
         }))
       }
+      workflows={({ workflows }) => workflows}
       intro="Regeln anlegen und ändern dürfen nur Verwalter. Eine Regel handelt mit den Rechten der Person, die sie zuletzt geändert hat."
       empty={
         <EmptyState title="Noch keine Regeln">

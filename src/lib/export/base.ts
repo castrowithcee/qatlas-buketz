@@ -8,7 +8,11 @@ import {
 } from "@/lib/apps";
 import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
-import { listBaseAutomations, type BaseAutomation } from "@/lib/automations";
+import {
+  isRule,
+  listBaseAutomations,
+  type BaseAutomation,
+} from "@/lib/automations";
 import {
   countBaseTrash,
   findSeenTargets,
@@ -126,7 +130,9 @@ export async function readBaseHead(
     name: base.name,
     seesHistory,
     asOf,
-    automations: automations.status === "ok" ? automations.items : null,
+    // shortcut: a workflow that is no rule is left out, until the file has a form for it.
+    automations:
+      automations.status === "ok" ? automations.items.filter(isRule) : null,
     webhooks: webhooks.status === "ok" ? webhooks.items : null,
     document: {
       format: BASE_FORMAT,

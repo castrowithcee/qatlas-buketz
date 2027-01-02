@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "id": "start",
+      "type": "task.created",
+      "settings": {},
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "high",
+      "type": "flow.if",
+      "settings": {
+        "match": "all",
+        "conditions": [
+          {
+            "data": "start.task.priority",
+            "comparison": "eq",
+            "values": ["high"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "follow",
+      "type": "task.create",
+      "settings": {
+        "projectId": "0b6f5c1e-1111-4222-8333-444455556666",
+        "title": "{{start.task.title}} prüfen"
+      }
+    },
+    {
+      "id": "tell",
+      "type": "notification.send",
+      "settings": {
+        "to": { "data": "start.task.assignee" },
+        "about": "follow.task"
+      }
+    }
+  ],
+  "connections": [
+    { "from": "start", "outlet": "next", "to": "high" },
+    { "from": "high", "outlet": "met", "to": "follow" },
+    { "from": "follow", "outlet": "next", "to": "tell" }
+  ]
+}

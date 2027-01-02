@@ -20,6 +20,14 @@ export type RuleEntry = {
   last: string;
 };
 
+/** A workflow that is more than a rule, or not published as it is now: only shown, switched and deleted here. */
+export type WorkflowEntry = Omit<RuleEntry, "when" | "then"> & {
+  /** Empty without one. */
+  name: string;
+  /** Without anything published there is nothing to switch on. */
+  published: boolean;
+};
+
 export type RunItem = {
   id: string;
   time: string;

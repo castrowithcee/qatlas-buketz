@@ -3,13 +3,21 @@ import { WORKFLOW_DIRECTORY } from "@/lib/workflows/areas";
 import { checkForPublishing } from "@/lib/workflows/publishing";
 import { readWorkflow, type Workflow } from "@/lib/workflows/schema";
 import {
+  BASE_ACTIONS,
+  BASE_RULES,
+  BASE_TRIGGERS,
+  PROJECT_ACTIONS,
+  PROJECT_RULES,
+  PROJECT_TRIGGERS,
+  SAMPLE_IDS,
+} from "../../../tests/integration/rule-samples";
+import {
   ruleOfWorkflow,
   workflowOfRule,
   type AnyRule,
   type BaseRule,
-  type ProjectRule,
 } from "./as-workflow";
-import { BASE_TRIGGER_TYPES, TRIGGER_COMPARISONS } from "./base-rules";
+import { BASE_TRIGGER_TYPES } from "./base-rules";
 import {
   ACTION_TYPES,
   SETTABLE_FIELDS,
@@ -17,83 +25,8 @@ import {
   TRIGGER_TYPES,
 } from "./rules";
 
-const A = "0b6f5c1e-1111-4222-8333-444455556666";
-const B = "1c6f5c1e-1111-4222-8333-444455556666";
-
-const PROJECT_TRIGGERS: ProjectRule["trigger"][] = [
-  { type: "task.created" },
-  { type: "task.planned_reached" },
-  { type: "task.deadline_reached" },
-  { type: "task.status_changed" },
-  { type: "task.status_changed", value: A },
-  ...[...TRIGGER_FIELDS, `customFields.${A}`].flatMap((field) =>
-    [{}, { value: null }, { value: A }, { value: false }].map((rest) => ({
-      type: "task.field_changed" as const,
-      field,
-      ...rest,
-    })),
-  ),
-];
-const PROJECT_ACTIONS: ProjectRule["action"][] = [
-  ...[...SETTABLE_FIELDS, `customFields.${A}`].flatMap((field) =>
-    [null, "{{trigger.task.title}}", 0, [], [A, B]].map((value) => ({
-      type: "set_field" as const,
-      field,
-      value,
-    })),
-  ),
-  ...[
-    "Prüfen",
-    "{Name} in {Projekt} am {Datum}, {Name}",
-    "Klammer { allein",
-    "{{Name}} und }{Name}{",
-  ].map((title) => ({ type: "create_task" as const, projectId: A, title })),
-  { type: "create_task", projectId: null, title: "{Name}" },
-  { type: "notify", accountId: null },
-  { type: "notify", accountId: A },
-  { type: "call_webhook", webhookId: A },
-  { type: "call_webhook", webhookId: null },
-];
+const [A, B] = SAMPLE_IDS;
 const at = { tableId: A, fieldId: B };
-const BASE_TRIGGERS: BaseRule["trigger"][] = [
-  { type: "entry.created", tableId: A },
-  { type: "entry.field_changed", ...at },
-  { type: "entry.field_changed", ...at, comparison: "eq", value: null },
-  ...TRIGGER_COMPARISONS.map((comparison) => ({
-    type: "entry.field_changed" as const,
-    ...at,
-    comparison,
-    value: 12,
-  })),
-  { type: "entry.choice_changed", ...at },
-  { type: "entry.choice_changed", ...at, value: A },
-  { type: "entry.date_reached", ...at },
-  { type: "entry.button_pressed", ...at },
-];
-const BASE_ACTIONS: BaseRule["action"][] = [
-  ...[null, "{{trigger.entry.name}}", 12, true, [A]].map((value) => ({
-    type: "set_field" as const,
-    fieldId: B,
-    value,
-  })),
-  {
-    type: "create_task",
-    projectId: A,
-    title: "{Name} in {Tabelle}, {Base} am {Datum}",
-  },
-  { type: "create_task", projectId: null, title: "x" },
-  { type: "notify", accountId: A },
-  { type: "notify", fieldId: B },
-  { type: "call_webhook", webhookId: A },
-  { type: "call_webhook", webhookId: null },
-];
-const PROJECT_RULES = PROJECT_TRIGGERS.flatMap((trigger) =>
-  PROJECT_ACTIONS.map((action): ProjectRule => ({ trigger, action })),
-);
-const BASE_RULES = BASE_TRIGGERS.flatMap((trigger) =>
-  BASE_ACTIONS.map((action): BaseRule => ({ trigger, action })),
-);
-
 const isHidden = ({ action }: AnyRule) =>
   ("projectId" in action && action.projectId === null) ||
   ("webhookId" in action && action.webhookId === null);
@@ -122,6 +55,21 @@ describe("a rule as a workflow", () => {
         checkForPublishing(workflow, place).map(({ code }) => code),
         JSON.stringify(rule),
       ).toEqual(isHidden(rule) ? ["missing_setting"] : []);
+    }
+  });
+
+  it("keeps the ids and positions of a workflow that it changes", () => {
+    const rule = BASE_RULES[0]!;
+    const like = workflowOfRule(rule);
+    like.steps[0]!.id = like.connections[0]!.from = "start";
+    like.steps[1]!.position = { x: 5, y: 5 };
+    for (const other of BASE_RULES) {
+      const workflow = workflowOfRule(other, like);
+      expect(workflow.steps.map(({ id, position }) => [id, position])).toEqual([
+        ["start", undefined],
+        ["action", { x: 5, y: 5 }],
+      ]);
+      expect(ruleOfWorkflow(workflow)).toEqual(other);
     }
   });
 

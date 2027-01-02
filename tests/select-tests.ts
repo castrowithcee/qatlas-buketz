@@ -32,7 +32,8 @@ const AREAS = {
   search: /(^|-)suche(-|$)/,
   calendar: /(^|-)kalender(-|$)/,
   notifications: /(^|-)(hinweise|erwaehnung(en)?|deadline)(-|$)/,
-  automations: /(^|-)(automatisierung|automations|webhooks|regeln)(-|$)/,
+  automations:
+    /(^|-)(automatisierung|automations|webhooks|workflows|regeln)(-|$)/,
   imports: /(^|-)(uebernahme|import)(-|$)/,
   exports: /(^|-)(export|exporte|archiv)(-|$)/,
   templates: /(^|-)(templates?|vorlagen|built-in|begin)(-|$)/,

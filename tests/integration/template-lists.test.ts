@@ -27,6 +27,7 @@ import {
   type Lists,
 } from "./status-lists-data";
 import { withoutBuiltInTemplates } from "./without-built-in-templates";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // Statuses and types in templates of projects. The member manages the originals and saves them, the friend sees none of
 // them, may create projects and nothing else, and makes a project of each template. Lists made here hold Idee, Live (of
@@ -92,9 +93,8 @@ const addView = (project: string, name: string, filters: object) =>
     },
   )}', nextval('app.task_position_seq'));`);
 const addRule = (project: string, from: string, to: string) =>
-  admin(`INSERT INTO app.automation (workspace_id, place_id, account_id, trigger_type, trigger_value, action) VALUES
-  ('${ws.own}', '${project}', '${ids.member}', 'task.status_changed', '"${from}"',
-   '{"type": "set_field", "field": "status", "value": "${to}"}');`);
+  admin(`INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS}) VALUES
+  ('${ws.own}', '${project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.status_changed", value: from }, action: { type: "set_field", field: "status", value: to } })});`);
 const viewsOf = (project: string) =>
   JSON.parse(
     sql(
