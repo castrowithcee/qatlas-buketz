@@ -506,8 +506,6 @@ export function EntryTable({
       setWriting(false);
     }
   }
-  /** The last move of a card that succeeded. */
-  const lastMove = useRef<UndoOffer>(null);
   /** Brings an entry to another place of a board. False when it did not, which then is said. */
   async function move(
     entry: BaseEntry,
@@ -553,7 +551,7 @@ export function EntryTable({
       );
       if ("refused" in answer) refuse(answer.refused);
       else {
-        lastMove.current = offer = answer.offer;
+        offer = answer.offer;
         // It can be moved on before the board is up to date.
         windows.put(answer.entry, to.key);
       }
@@ -563,8 +561,8 @@ export function EntryTable({
     }
     // Also after a refusal, which can come from what somebody else did.
     await windows.refresh();
-    // Only now it stands where the message says. Another one can have been moved meanwhile.
-    if (offer && offer === lastMove.current) offerUndo(offer);
+    // Only now it stands where the message says.
+    if (offer) offerUndo(offer);
     return offer !== null;
   }
   const most = MAX_WRITTEN_ENTRIES.toLocaleString("de-DE");

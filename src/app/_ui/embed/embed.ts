@@ -123,5 +123,5 @@ export async function embedDropped(
     : target
       ? await insert(target, { kind, id }, place as BlockPlace)
       : NO_PLACE;
-  if (refusal) offerUndo({ text: refusal });
+  if (refusal) offerUndo({ text: refusal, failed: true });
 }

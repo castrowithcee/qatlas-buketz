@@ -12,9 +12,9 @@ export const saveMark = (
   state: SaveState = "confirmed",
 ) => scope.locator(`[data-save="${state}"]`);
 
-/** Said for a moment once everything is saved after trouble. */
+/** Said for a moment once everything is saved after trouble, also by a sheet over the page. */
 export const restored = (page: Page) =>
-  page.getByText("Wieder verbunden, alles ist gespeichert.");
+  page.getByText("Wieder verbunden, alles ist gespeichert.").first();
 
 /** For what has to hold on a computer and on a phone. */
 export const SCREENS = [

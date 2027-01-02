@@ -21,7 +21,8 @@ const task = (page: Page, title: string) =>
 const entryAround = (link: Locator) =>
   link.locator("xpath=ancestor::*[@data-drag-item][1]");
 const label = (page: Page) => page.locator("[data-drag-label]");
-const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
+const undo = (page: Page) =>
+  page.getByRole("button", { name: "Rückgängig" }).first();
 
 async function middleOf(element: Locator) {
   const box = (await element.boundingBox())!;

@@ -161,7 +161,9 @@ it("presses the button of the base for its entry", async () => {
   );
   fireEvent.click(pressed());
   fireEvent.click(pressed());
-  await waitFor(() => expect(told()).toBe("Regel ausgeführt"));
+  await waitFor(() =>
+    expect(told()).toBe("„Inventur anstoßen“: Regel ausgeführt"),
+  );
   expect(server.press).toHaveBeenCalledTimes(1);
   expect(server.press).toHaveBeenCalledWith({
     ...{ baseId: "b", tableId: "t", entryId: "e", fieldId: "f" },

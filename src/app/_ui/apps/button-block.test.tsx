@@ -64,7 +64,7 @@ it("presses once while it runs, and tells what became of it", async () => {
   await act(() => vi.advanceTimersByTimeAsync(1_000));
   expect(press).toHaveBeenCalledTimes(1);
   expect(press).toHaveBeenCalledWith("b", "wine-1");
-  expect(told()).toBe("Regel ausgeführt");
+  expect(told()).toBe("„Inventur anstoßen“: Regel ausgeführt");
 });
 
 it("names no entry on a page without a chosen one, also when it is gone", async () => {
@@ -87,7 +87,9 @@ it("names no entry on a page without a chosen one, also when it is gone", async 
   await act(() => vi.advanceTimersByTimeAsync(1_000));
   expect(press).toHaveBeenCalledWith("b", null);
   expect(run).toHaveBeenCalledWith("b", null, "r");
-  expect(told()).toBe("Ausgelöst. Diesen Knopf gibt es nicht mehr.");
+  expect(told()).toBe(
+    "„Inventur anstoßen“: Ausgelöst. Diesen Knopf gibt es nicht mehr.",
+  );
   fireEvent.click(button);
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(told()).toBe("Diesen Knopf gibt es nicht mehr.");
