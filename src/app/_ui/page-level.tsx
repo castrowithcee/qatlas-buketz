@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { Button } from "./button";
@@ -47,20 +48,16 @@ export function LevelRest({
   parent: Pick<TreePage, "title"> | null;
 }) {
   const { items, next, busy, failed } = level;
-  const what = parent ? "Unterseiten" : "Seiten";
+  const t = useTranslations("frame.tree");
+  const what = parent ? "subpages" : "pages";
   return (
     <>
       {items.length === 0 && !failed && (
         <p role="status" className="text-muted px-3 py-2 text-sm">
-          {next === undefined ? "Wird geladen…" : `Keine ${what}.`}
+          {next === undefined ? t("loading") : t(`${what}.none`)}
         </p>
       )}
-      {failed && (
-        <Notice tone="error">
-          Die {what} ließen sich nicht laden. Prüfe die Verbindung und versuche
-          es erneut.
-        </Notice>
-      )}
+      {failed && <Notice tone="error">{t(`${what}.failed`)}</Notice>}
       {(failed || (items.length > 0 && next)) && (
         <Button
           look="quiet"
@@ -68,11 +65,7 @@ export function LevelRest({
           onClick={() => loadMore(id)}
           className="text-sm noscript:hidden"
         >
-          {busy
-            ? "Wird geladen…"
-            : failed
-              ? "Erneut laden"
-              : `Weitere ${what} laden`}
+          {busy ? t("loading") : failed ? t("reload") : t(`${what}.more`)}
           {parent && <span className="sr-only">{` (${parent.title})`}</span>}
         </Button>
       )}

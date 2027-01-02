@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { cache } from "react";
-import { remainingText, type DeletedPlace } from "@/app/_ui/deleted-workspaces";
+import { remaining, type DeletedPlace } from "@/app/_ui/deleted-workspaces";
 import { personalOwner } from "@/app/_ui/personal-text";
 import { listGrantedApps } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
@@ -86,7 +86,7 @@ export const deletedWorkspaces = cache(async (): Promise<DeletedPlace[]> => {
     ({ id, name, restorableUntil }) => ({
       id,
       name,
-      left: remainingText(restorableUntil, now),
+      left: remaining(restorableUntil, now),
     }),
   );
 });

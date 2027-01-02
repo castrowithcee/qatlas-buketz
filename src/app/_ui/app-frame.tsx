@@ -255,9 +255,10 @@ export function AppFrame({
   const isInstance = area === "instance";
   const quickSearch = useQuickSearch(pathname, isInstance);
   const frame = settingsFrame(pathname, workspaces);
-  const areas = frame?.workspaceId
-    ? { ...frame, workspaceId: frame.workspaceId }
-    : null;
+  const areas =
+    frame?.workspaceId && frame.title !== undefined
+      ? { ...frame, workspaceId: frame.workspaceId, title: frame.title }
+      : null;
   // Loading an inspected object again would be noted as if somebody had opened it.
   const isInspected = isInspectionPath(pathname);
   usePlaceChanges(

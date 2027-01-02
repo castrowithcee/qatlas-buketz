@@ -4,15 +4,19 @@ import { useOptimistic, useTransition } from "react";
 import type { Locale } from "@/i18n/locales";
 import { Segmented } from "./choice";
 import { saveLanguageAction } from "./language-actions";
+import { offerUndo } from "./undo";
 
 export function LanguageSwitch({
   label,
   options,
   current,
+  failed,
 }: {
   label: string;
   options: { id: Locale; label: string }[];
   current: Locale;
+  /** Said when the choice could not be kept. */
+  failed: string;
 }) {
   const [chosen, setChosen] = useOptimistic(current);
   const [isSaving, startSaving] = useTransition();
@@ -27,7 +31,8 @@ export function LanguageSwitch({
       onChange={(id) =>
         startSaving(async () => {
           setChosen(id);
-          await saveLanguageAction(id);
+          const isKept = await saveLanguageAction(id).catch(() => false);
+          if (!isKept) offerUndo({ text: failed, failed: true });
         })
       }
     />

@@ -1,19 +1,21 @@
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
+import { dateTimeFormat } from "@/i18n/formats";
+import { SOURCE_LOCALE } from "@/i18n/locales";
 import { Actor, type ShownActor } from "./actor";
 
 /** Of a page, or of a board, where it can be a guest. */
 type Change = { on: string; at: string | null; by: ShownActor | null };
 
 const inUtc = (dateStyle: "long" | "medium") =>
-  new Intl.DateTimeFormat("de-DE", { dateStyle, timeZone: "UTC" });
+  dateTimeFormat(SOURCE_LOCALE, { dateStyle, timeZone: "UTC" });
 const day = inUtc("long");
 const shortDay = inUtc("medium");
-const moment = new Intl.DateTimeFormat("de-DE", {
+const moment = dateTimeFormat(SOURCE_LOCALE, {
   dateStyle: "long",
   timeStyle: "short",
   timeZone: DEFAULT_TIME_ZONE,
 });
-const shortMoment = new Intl.DateTimeFormat("de-DE", {
+const shortMoment = dateTimeFormat(SOURCE_LOCALE, {
   dateStyle: "medium",
   timeZone: DEFAULT_TIME_ZONE,
 });

@@ -147,9 +147,13 @@ function PhoneBarList() {
 
 /** "Leiste anpassen" as a sheet. */
 export function PhoneBarSetup({ onClose }: { onClose: () => void }) {
-  const t = useTranslations("frame.phoneBar");
+  const t = useTranslations("frame");
   return (
-    <Sheet title={t("setUp")} onClose={onClose}>
+    <Sheet
+      title={t("phoneBar.setUp")}
+      closeLabel={t("close")}
+      onClose={onClose}
+    >
       <PhoneBarList />
     </Sheet>
   );

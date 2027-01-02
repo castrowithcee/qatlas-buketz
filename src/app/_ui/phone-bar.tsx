@@ -25,7 +25,7 @@ import {
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
-import { useNavTitles } from "./nav-titles";
+import { useNavTitles, useSettingsTitle } from "./nav-titles";
 import { CountBadge, CountText } from "./nav-count";
 import { PhoneBarSetup, usePhoneBar } from "./phone-bar-setup";
 import { Sheet } from "./sheet";
@@ -134,6 +134,7 @@ function MoreSheet({
   const [isSettingUp, setSettingUp] = useState(false);
   const t = useTranslations("frame");
   const titles = useNavTitles();
+  const settingsTitle = useSettingsTitle();
   const workspaceId = selected?.id ?? null;
   const administration = selected && administrationStart(selected);
   const readable = selected ? readableAreas(selected) : [];
@@ -176,7 +177,12 @@ function MoreSheet({
   // In its place: closing it leaves both.
   if (isSettingUp) return <PhoneBarSetup onClose={onClose} />;
   return (
-    <Sheet title={t("more")} onClose={onClose} footer={null}>
+    <Sheet
+      title={t("more")}
+      closeLabel={t("close")}
+      onClose={onClose}
+      footer={null}
+    >
       <InstanceRow modes={modes} onOpen={onClose} />
       <div>{rest.filter(isOnTop).map(entry)}</div>
       <section>
@@ -209,7 +215,7 @@ function MoreSheet({
           {readable.map((area) =>
             link(
               area.href,
-              area.title,
+              settingsTitle(area.id),
               currentPlace(pathname, area.href) ??
                 (area === currentSetting(readable, pathname)
                   ? "true"

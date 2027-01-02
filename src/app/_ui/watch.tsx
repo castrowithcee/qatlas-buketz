@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import type { WatchedKind, WatchState } from "@/lib/notifications/rules";
 import type { MenuItem } from "./menu";
@@ -9,19 +10,30 @@ export type WatchTarget = { kind: WatchedKind; id: string };
 export type Said = { tone: "info" | "error"; text: string };
 export type Tell = (tone: Said["tone"], text: string) => void;
 
-const SAID = {
+const GERMAN = {
+  watch: "Beobachten",
+  unwatch: "Nicht mehr beobachten",
+  mute: "Stummschalten",
+  unmute: "Stummschaltung aufheben",
   watching: "Du bekommst Hinweise zu Änderungen",
   muted: "Nur noch Erwähnungen und Zuweisungen melden sich",
-  watch: "Du beobachtest das nicht mehr",
-  mute: "Stummschaltung aufgehoben",
+  unwatched: "Du beobachtest das nicht mehr",
+  unmuted: "Stummschaltung aufgehoben",
+  failed: "Das hat nicht geklappt. Versuche es noch einmal.",
 };
-const FAILED = "Das hat nicht geklappt. Versuche es noch einmal.";
+/** What a menu and its answers say about watching. */
+export type WatchTexts = typeof GERMAN;
 
 /**
  * "Beobachten" and "Stummschalten" for a menu. The state is asked for when the menu opens (`load`),
  * not with each row of a list. Until it is there, an entry does what it says.
  */
-export function useWatch(target: WatchTarget | null, tell: Tell) {
+export function useWatch(
+  target: WatchTarget | null,
+  tell: Tell,
+  /** German for a page whose texts are not moved yet. */
+  texts: WatchTexts = GERMAN,
+) {
   const [known, setKnown] = useState<{ id: string; state: WatchState } | null>(
     null,
   );
@@ -32,13 +44,12 @@ export function useWatch(target: WatchTarget | null, tell: Tell) {
     ? [
         {
           id: "watch",
-          label: state === "watching" ? "Nicht mehr beobachten" : "Beobachten",
+          label: state === "watching" ? texts.unwatch : texts.watch,
           icon: "eye",
         },
         {
           id: "mute",
-          label:
-            state === "muted" ? "Stummschaltung aufheben" : "Stummschalten",
+          label: state === "muted" ? texts.unmute : texts.mute,
           icon: state === "muted" ? "bell" : "bellOff",
         },
       ]
@@ -60,9 +71,10 @@ export function useWatch(target: WatchTarget | null, tell: Tell) {
     const next = state === on ? "none" : on;
     asked.current++;
     const done = await setWatchAction(kind, id, next).catch(() => null);
-    if (!done) return tell("error", FAILED);
+    if (!done) return tell("error", texts.failed);
     setKnown({ id, state: done });
-    tell("info", done === "none" ? SAID[chosen] : SAID[done]);
+    const undone = chosen === "watch" ? texts.unwatched : texts.unmuted;
+    tell("info", done === "none" ? undone : texts[done]);
   }
 
   return {
@@ -99,3 +111,11 @@ export const SaidLine = ({ tone, text }: Said) => (
     {text}
   </p>
 );
+
+/** The same in the language of the page. */
+export function useWatchTexts(): WatchTexts {
+  const t = useTranslations("frame.watch");
+  return Object.fromEntries(
+    Object.keys(GERMAN).map((key) => [key, t(key as keyof WatchTexts)]),
+  ) as WatchTexts;
+}

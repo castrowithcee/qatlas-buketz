@@ -3,7 +3,6 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
 } from "@testing-library/react";
@@ -26,6 +25,7 @@ import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
 import { PROPERTY_ASKED } from "./property-ask";
 import { offerUndo, UndoHost } from "./undo";
+import { renderWithTexts as render } from "../../../tests/intl";
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),

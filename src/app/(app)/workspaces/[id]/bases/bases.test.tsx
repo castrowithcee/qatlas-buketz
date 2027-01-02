@@ -2,7 +2,6 @@
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -14,6 +13,7 @@ import { BaseHeader } from "./[baseId]/base-header";
 import { useOfferMainAction } from "./[baseId]/main-action";
 import { TableBar, TableLink } from "./[baseId]/table-bar";
 import { TableSwitcher } from "./[baseId]/table-switcher";
+import { renderWithTexts as render } from "../../../../../../tests/intl";
 
 const tipped = (text: string, root: ParentNode = document) =>
   root.querySelector<HTMLElement>(`[data-tip="${text}"]`);

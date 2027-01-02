@@ -1,10 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { NavAccount } from "./account-menu";
 import { AreaNav } from "./area-nav";
 import { AccountSection, BarFrame, BarLink, SHEET_ROW } from "./bar-frame";
 import { InstanceRow, type Modes } from "./mode-switch";
 import { currentPlace } from "./nav-entries";
+import { useSettingsTitle } from "./nav-titles";
 import { currentSetting, entriesOf, type SettingsGroup } from "./settings-nav";
 import { Sheet } from "./sheet";
 
@@ -23,6 +25,8 @@ export function AreaBar({
   /** Of the notifications, for an account that finds them nowhere else. */
   unread?: number;
 }) {
+  const t = useTranslations("frame");
+  const titleOf = useSettingsTitle();
   const entries = entriesOf(groups);
   const current = currentSetting(entries, pathname);
   return (
@@ -31,7 +35,12 @@ export function AreaBar({
       unread={unread ?? 0}
       isMoreCurrent={!!current && !current.isInBar}
       sheet={(close) => (
-        <Sheet title="Mehr" onClose={close} footer={null}>
+        <Sheet
+          title={t("more")}
+          closeLabel={t("close")}
+          onClose={close}
+          footer={null}
+        >
           <InstanceRow modes={modes} onOpen={close} />
           <AreaNav
             groups={groups}
@@ -53,14 +62,14 @@ export function AreaBar({
         .sort(
           (a, b) => Number(a.isInBar === "last") - Number(b.isInBar === "last"),
         )
-        .map(({ title, href, icon }) => (
+        .map(({ id, href, icon }) => (
           <BarLink
             key={href}
             href={href}
             icon={icon}
             current={currentPlace(pathname, href)}
           >
-            {title}
+            {titleOf(id)}
           </BarLink>
         ))}
     </BarFrame>

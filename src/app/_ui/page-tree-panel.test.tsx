@@ -3,12 +3,12 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTreeButton, PageTreePanel } from "./page-tree-panel";
+import { renderWithTexts as render } from "../../../tests/intl";
 
 const location = vi.hoisted(() => ({
   pathname: "/a",

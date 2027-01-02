@@ -36,6 +36,7 @@ export default async function AppearancePage() {
         <div className="self-start">
           <LanguageSwitch
             label={t("language")}
+            failed={t("saveFailed")}
             current={locale as Locale}
             options={LOCALES.map(({ code, name }) => ({
               id: code,

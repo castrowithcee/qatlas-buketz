@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -51,7 +52,14 @@ import { TemplatePicker } from "./templates/picker";
 import { SaveTemplateSheet } from "./templates/save-sheet";
 import { SAVE_TEMPLATE } from "./templates/words";
 import { offerUndo } from "./undo";
-import { SaidLine, useWatch, withWatch, type Said, type Tell } from "./watch";
+import {
+  SaidLine,
+  useWatch,
+  useWatchTexts,
+  withWatch,
+  type Said,
+  type Tell,
+} from "./watch";
 
 /** The page as it was shown when its menu was used. */
 export type CommandPage = { id: string; title: string; version: number };
@@ -270,6 +278,7 @@ export function PageCommands({
   const [under, setUnder] = useState<CommandPage | null>(null);
   const seesTemplates = useOwnPlaces().templates.has(workspaceId);
   const root = useRef<HTMLDivElement>(null);
+  const t = useTranslations("frame.page");
   const awaited = useRef<{ id: string; until: number } | null>(null);
   const trees = usePageTrees();
 
@@ -417,10 +426,7 @@ export function PageCommands({
   const move: Commands["move"] = async ({ item, list, after, into, zone }) => {
     const page = shownPage(place.id, item);
     if (!page) {
-      return refuse(
-        { id: item },
-        "Diese Seite gibt es hier nicht mehr. Nichts wurde verschoben.",
-      );
+      return refuse({ id: item }, t("gone"));
     }
     const target = zone ? placeOf(zone) : null;
     const now = {
@@ -468,14 +474,12 @@ export function PageCommands({
       list === target.id ? null : (shownPage(target.id, list)?.title ?? "");
     if (zone && target.id !== place.id) {
       return under === null
-        ? `Nach „${zone.name}“ verschieben`
-        : `Nach „${zone.name}“ unter „${under}“ verschieben`;
+        ? t("moveTo", { place: zone.name })
+        : t("moveToUnder", { place: zone.name, page: under });
     }
     // Another position among the same pages, or none.
     if (shownPage(place.id, item)?.level === list) return into ? null : "";
-    return under === null
-      ? "Auf die oberste Ebene verschieben"
-      : `Unter „${under}“ verschieben`;
+    return under === null ? t("moveToTop") : t("moveUnder", { page: under });
   };
 
   const commands: Commands = {
@@ -616,13 +620,14 @@ function exportItems(
     hasChildren: boolean;
   },
   place: PagePlace,
+  t: ReturnType<typeof useTranslations<"frame.page">>,
 ) {
   if (place.kind === "personal") return [];
   const archive = `/api/v1/pages/${id}/export/archive`;
   return [
     {
       id: "export",
-      label: "Als Archiv exportieren",
+      label: t("exportArchive"),
       icon: "download" as const,
       separated: true,
       run: () => download(archive),
@@ -631,7 +636,7 @@ function exportItems(
       ? [
           {
             id: "export-subpages",
-            label: "Mit Unterseiten als Archiv exportieren",
+            label: t("exportSubpages"),
             icon: "download" as const,
             run: () => download(`${archive}?subpages=true`),
           },
@@ -682,6 +687,8 @@ export function PageMenu({
   info?: ReactNode;
 }) {
   const router = useRouter();
+  const t = useTranslations("frame.page");
+  const menu = useTranslations("frame.menu");
   const commands = useContext(Context);
   const share = useContext(ShareContext);
   const templates = useContext(TemplateContext);
@@ -691,6 +698,7 @@ export function PageMenu({
   const watch = useWatch(
     { kind: "page", id: page.id },
     commands?.tell ?? ((tone, text) => setSaid({ tone, text })),
+    useWatchTexts(),
   );
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
@@ -707,12 +715,13 @@ export function PageMenu({
     return [
       {
         id: "rename",
-        label: "Umbenennen",
+        label: menu("rename"),
         icon: "edit" as const,
         run: () => open("rename", page, parent),
       },
       {
         ...SYMBOL,
+        label: menu("symbol"),
         run: () =>
           openSymbol({
             kind: "page",
@@ -723,7 +732,7 @@ export function PageMenu({
       },
       {
         id: "add",
-        label: "Unterseite anlegen",
+        label: t("addSubpage"),
         icon: "plus" as const,
         run: () => addBelow(page),
       },
@@ -731,7 +740,7 @@ export function PageMenu({
         ? [
             {
               id: "add-from-template",
-              label: "Unterseite aus Vorlage",
+              label: t("addFromTemplate"),
               icon: "template" as const,
               run: () => templates.addBelow(page),
             },
@@ -739,7 +748,7 @@ export function PageMenu({
         : []),
       {
         id: "up",
-        label: "Nach oben",
+        label: menu("up"),
         icon: "up" as const,
         separated: true,
         disabled: steps.up === undefined,
@@ -747,34 +756,34 @@ export function PageMenu({
       },
       {
         id: "down",
-        label: "Nach unten",
+        label: menu("down"),
         icon: "down" as const,
         disabled: steps.down === undefined,
         run: () => step(steps.down),
       },
       {
         id: "in",
-        label: "Einrücken",
+        label: t("indent"),
         icon: "indent" as const,
         disabled: steps.previous === undefined,
         run: () => moveTo(page, [...way, steps.previous!]),
       },
       {
         id: "out",
-        label: "Ausrücken",
+        label: t("outdent"),
         icon: "outdent" as const,
         disabled: parent === null,
         run: () => moveTo(page, way.slice(0, -1), parent!.id),
       },
       {
         id: "parent",
-        label: "Umhängen",
+        label: t("reparent"),
         icon: "move" as const,
         run: () => open("parent", page, parent),
       },
       {
         id: "place",
-        label: "An anderen Ort verschieben",
+        label: t("toPlace"),
         icon: "projects" as const,
         run: () => open("place", page, parent),
       },
@@ -782,7 +791,7 @@ export function PageMenu({
         ? [
             {
               id: "team",
-              label: "Ans Team übergeben",
+              label: menu("handover"),
               icon: "users" as const,
               run: () => open("team", page, parent),
             },
@@ -794,7 +803,7 @@ export function PageMenu({
     ? [
         {
           id: "share",
-          label: "Teilen",
+          label: menu("share"),
           icon: "share" as const,
           separated: true,
           run: () => share(page),
@@ -802,13 +811,19 @@ export function PageMenu({
       ]
     : [];
   const templateItems = templates?.save
-    ? [{ ...SAVE_TEMPLATE, run: () => templates.save!(page) }]
+    ? [
+        {
+          ...SAVE_TEMPLATE,
+          label: menu("saveTemplate"),
+          run: () => templates.save!(page),
+        },
+      ]
     : [];
   const lockItems = openLock
     ? [
         {
           id: "lock",
-          label: "Wer darf bearbeiten?",
+          label: t("whoEdits"),
           icon: "lock" as const,
           run: openLock,
         },
@@ -831,7 +846,7 @@ export function PageMenu({
       ? [
           {
             id: "history",
-            label: "Verlauf",
+            label: t("history"),
             icon: "history" as const,
             separated: true,
             run: () => {
@@ -845,7 +860,7 @@ export function PageMenu({
       ? [
           {
             id: "link",
-            label: "Verknüpfen",
+            label: t("link"),
             icon: "link" as const,
             run: askToLink,
           },
@@ -855,7 +870,7 @@ export function PageMenu({
       ? [
           {
             id: "property",
-            label: "Eigenschaft hinzufügen",
+            label: t("addProperty"),
             icon: "tag" as const,
             run: askForProperty,
           },
@@ -880,13 +895,13 @@ export function PageMenu({
           ...lockItems,
           ...shareItems,
           ...templateItems,
-          ...exportItems(page, place),
+          ...exportItems(page, place, t),
           ...viewItems,
           ...(mayChange
             ? [
                 {
                   id: "remove",
-                  label: "Löschen",
+                  label: menu("delete"),
                   icon: "trash" as const,
                   separated: true,
                   danger: true,
@@ -898,7 +913,7 @@ export function PageMenu({
       : [
           ...shareItems,
           ...templateItems,
-          ...exportItems(page, place),
+          ...exportItems(page, place, t),
           ...viewItems,
         ];
   const items = [...actions, ...infoItems];
@@ -906,7 +921,7 @@ export function PageMenu({
   return (
     <span className="contents" onClickCapture={() => setUsed(true)}>
       <Menu
-        label={`Aktionen für ${page.title}`}
+        label={menu("actionsFor", { name: page.title })}
         look="quiet"
         icon="actions"
         // In pixels: with large text it would take the room of the title.

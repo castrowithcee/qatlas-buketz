@@ -362,6 +362,10 @@ test("shows the navigation in the language of the account, on every device of it
   await expect(
     areas(page, "Areas").getByRole("link", { name: "Projects" }),
   ).toBeVisible();
+  // The settings of the account have a navigation of their own.
+  await expect(
+    page.getByRole("link", { name: "Agents and tokens" }).first(),
+  ).toBeVisible();
 
   const context = await browser.newContext({
     baseURL: new URL(page.url()).origin,

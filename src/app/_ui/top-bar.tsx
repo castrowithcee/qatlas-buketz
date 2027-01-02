@@ -24,7 +24,7 @@ import {
   navAreas,
   type NavWorkspace,
 } from "./nav-entries";
-import { useNavTitles } from "./nav-titles";
+import { useNavTitles, useSettingsTitle } from "./nav-titles";
 import { useRestoreWorkspace } from "./restore-workspace";
 import { administrationStart, readableAreas } from "./settings-nav";
 import { SymbolTile } from "./symbol";
@@ -79,7 +79,9 @@ function WorkspaceSwitcher({
             <span className="flex flex-wrap items-center gap-x-2">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="wrap-anywhere">{name}</span>
-                <span className="text-muted text-xs">{left}</span>
+                <span className="text-muted text-xs">
+                  {t(`remaining.${left.unit}`, { count: left.count })}
+                </span>
               </span>
               <span className="text-accent">{t("restore")}</span>
             </span>
@@ -267,6 +269,7 @@ function Gear({
   const router = useRouter();
   const t = useTranslations("frame");
   const start = administrationStart(workspace);
+  const settingsTitle = useSettingsTitle();
   return start ? (
     <Link
       href={start.href}
@@ -283,9 +286,9 @@ function Gear({
       look="quiet"
       icon="settings"
       className={isCurrent ? "bg-active text-fg!" : ""}
-      items={readableAreas(workspace).map(({ href, title, icon }) => ({
+      items={readableAreas(workspace).map(({ href, id, icon }) => ({
         id: href,
-        label: title,
+        label: settingsTitle(id),
         icon,
       }))}
       onSelect={(href) => router.push(href)}
@@ -368,7 +371,7 @@ export function TopBar({
               onRestore={restore.ask}
             />
           ) : (
-            <p className="text-muted px-2 text-sm">Noch kein Workspace.</p>
+            <p className="text-muted px-2 text-sm">{t("noWorkspaceYet")}</p>
           )}
         </div>
         {fold}

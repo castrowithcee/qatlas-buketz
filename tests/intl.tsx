@@ -1,5 +1,6 @@
+import { render, type RenderOptions } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import frame from "@/i18n/messages/de/frame.json";
 
 /** The German texts of the frame, for tests of components that show them. */
@@ -8,3 +9,7 @@ export const WithFrameTexts = ({ children }: { children: ReactNode }) => (
     {children}
   </NextIntlClientProvider>
 );
+
+/** `render` of Testing Library with these texts around. */
+export const renderWithTexts = (ui: ReactElement, options?: RenderOptions) =>
+  render(ui, { wrapper: WithFrameTexts, ...options });

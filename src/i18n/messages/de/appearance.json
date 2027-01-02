@@ -5,5 +5,6 @@
   "incomplete": "{name} (noch unvollständig)",
   "openAs": "Aufgaben und Einträge öffnen als",
   "openAsNote": "Auf dem Handy immer im Vollbild.",
-  "phoneBar": "Leiste auf dem Handy"
+  "phoneBar": "Leiste auf dem Handy",
+  "saveFailed": "Speichern fehlgeschlagen."
 }

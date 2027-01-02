@@ -1,16 +1,11 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_WAIT_MS, QUIET_MS } from "./follow-changes";
 import { PageTree, RevealPage } from "./page-tree";
 import { PAGES_PER_PART } from "./page-tree-part";
 import { pagesChanged } from "./page-tree-store";
+import { renderWithTexts as render } from "../../../tests/intl";
 
 const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
