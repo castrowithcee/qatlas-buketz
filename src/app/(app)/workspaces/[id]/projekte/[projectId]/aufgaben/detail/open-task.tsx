@@ -13,11 +13,14 @@ export async function OpenTask({
   projectId,
   taskId,
   focus,
+  isOver = false,
 }: {
   id: string;
   projectId: string;
   taskId: string;
   focus?: CommentFocus;
+  /** It lies over a view, which a 404 would take away. */
+  isOver?: boolean;
 }) {
   const { actor, project } = await requireProject(id, projectId);
   const data = await loadTaskForm(actor, id, projectId, taskId);
@@ -34,8 +37,9 @@ export async function OpenTask({
           found={false}
           controls={[]}
           trash={trashed && { version: trashed.version }}
+          isOver={isOver}
         >
-          <NoTask />
+          {!isOver && <NoTask />}
         </TaskStand>
       </ShortIdProject>
     );

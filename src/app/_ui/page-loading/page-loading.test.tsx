@@ -14,7 +14,9 @@ import { CONTENT_ID } from "../content-id";
 import type { NavWorkspace } from "../nav-entries";
 import { typedAhead } from "../search/typed-ahead";
 import { TabNav } from "../tab-nav";
+import { knownAs } from "./known-task";
 import { navigationStarts } from "./navigation";
+import { useOpening } from "./opening";
 import { PageLoading } from "./page-loading";
 import { LoadingSpot } from "./spot";
 
@@ -72,6 +74,19 @@ function Page({ path, text, task }: Shown) {
   );
 }
 
+/** Stands for the sheet of a task, which is told what is opening. */
+function Ahead() {
+  const opening = useOpening();
+  return (
+    opening && (
+      <aside>
+        {opening.known?.title}
+        <button onClick={opening.giveUp}>Give up</button>
+      </aside>
+    )
+  );
+}
+
 /** Like the router of Next.js: it holds its state above everything and waits for the next one in a transition. */
 function App() {
   const [state, setState] = useState<Shown | Promise<Shown>>({
@@ -88,17 +103,19 @@ function App() {
         accountId="account"
         workspaceId={W}
         workspaces={workspaces}
-      />
-      <TabNav
-        label="Areas"
-        items={["", "/dateien"].map((area) => ({
-          title: area || "/",
-          href: project(P) + area,
-        }))}
-      />
-      <LoadingSpot level="place" />
-      <Page {...page} />
-      <input />
+      >
+        <TabNav
+          label="Areas"
+          items={["", "/dateien"].map((area) => ({
+            title: area || "/",
+            href: project(P) + area,
+          }))}
+        />
+        <LoadingSpot level="place" />
+        <Page {...page} />
+        <Ahead />
+        <input />
+      </PageLoading>
     </div>
   );
 }
@@ -325,6 +342,83 @@ it("follows a link in the copy, and a task only once its view is there", async (
   await waitFor(() =>
     expect(router.push).toHaveBeenLastCalledWith(task, { scroll: false }),
   );
+});
+
+describe("a task that was not open before", () => {
+  const task = (id: string) => `${project(P)}/aufgaben/${id}`;
+  const list = { path: project(P), text: "Old page" };
+  const ahead = () => document.querySelector("aside");
+
+  beforeEach(async () => {
+    await waitFor(() => expect(main()).toBe("Old page"));
+    const link = document.createElement("a");
+    link.href = task(Q);
+    link.dataset.knownTask = knownAs({ title: "Known" })["data-known-task"];
+    document.querySelector("main")!.after(link);
+  });
+
+  it("is told with what its link knows until it is there", async () => {
+    const { resolve } = go(task(Q));
+    await waitFor(() => expect(ahead()?.textContent).toContain("Known"));
+    expect(form()).toBeNull();
+    resolve({ ...list, path: task(Q), task: "Arrived" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")?.textContent).toContain(
+        "Arrived",
+      ),
+    );
+    expect(ahead()).toBeNull();
+  });
+
+  it("is not told when it is there at once", async () => {
+    const seen: boolean[] = [];
+    const watching = new MutationObserver(() => seen.push(ahead() !== null));
+    watching.observe(document.body, { childList: true, subtree: true });
+    go(task(Q)).resolve({ ...list, path: task(Q), task: "Arrived" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
+    await pause(120);
+    watching.disconnect();
+    expect(seen).not.toContain(true);
+  });
+
+  it("makes way for another one that is chosen meanwhile", async () => {
+    go(task(Q));
+    await waitFor(() => expect(ahead()?.textContent).toContain("Known"));
+    go(task(P));
+    await waitFor(() => expect(ahead()?.textContent).toBe("Give up"));
+  });
+
+  it("is given up without asking the server", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    go(task(Q));
+    await waitFor(() => expect(ahead()).not.toBeNull());
+    fireEvent.click(ahead()!.querySelector("button")!);
+    await waitFor(() => expect(ahead()).toBeNull());
+    expect(replaceState).toHaveBeenCalledExactlyOnceWith(
+      null,
+      "",
+      window.location.href,
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+    replaceState.mockRestore();
+  });
+
+  it("goes together with the open one, and that one alone without it", async () => {
+    go(task(P)).resolve({ ...list, path: task(P), task: "First" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
+    go(task(Q));
+    await waitFor(() => expect(ahead()).not.toBeNull());
+    const { resolve } = go(project(P), "traverse");
+    await pause(60);
+    expect(ahead()).not.toBeNull();
+    resolve(list);
+    await waitFor(() => expect(document.querySelector("dialog")).toBeNull());
+    expect(ahead()).toBeNull();
+  });
 });
 
 describe("a task over its view", () => {

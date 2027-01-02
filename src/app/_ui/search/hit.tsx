@@ -24,6 +24,7 @@ import { buttonClass } from "../button";
 import { dayOf, timeOf } from "../chat/message-rows";
 import { Chip } from "../chip";
 import { Icon, type IconName } from "../icons";
+import { knownAs } from "../page-loading/known-task";
 import { InlineSign, SymbolTile, useShownSymbol } from "../symbol";
 import { SHARED_NAME, utcDay } from "./address";
 import { Marked } from "./marked";
@@ -326,7 +327,13 @@ export function HitLink({
   }
   // Not prefetched: every letter typed would ask for a page of new ones.
   return (
-    <Link href={path} prefetch={false} {...rest}>
+    <Link
+      href={path}
+      prefetch={false}
+      {...((hit.kind === "task" || hit.kind === "comment") &&
+        knownAs({ title: hit.title, shortId: hit.shortId }))}
+      {...rest}
+    >
       {children}
     </Link>
   );

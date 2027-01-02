@@ -21,7 +21,13 @@ import {
   SubtaskTree,
 } from "./subtask-tree";
 import { TaskCheck } from "./task-check";
-import { checkedStatus, StatusFact, statusOf, TaskFacts } from "./task-facts";
+import {
+  checkedStatus,
+  knownListTask,
+  StatusFact,
+  statusOf,
+  TaskFacts,
+} from "./task-facts";
 import { TaskItemMenu } from "./task-item-menu";
 import { menuTaskOf } from "./task-menus";
 import { RowFacts, RowFold } from "./task-row-parts";
@@ -93,6 +99,7 @@ export function TaskRow({
                     projectIdOf(place, task),
                     task.id,
                   )}
+                  {...knownListTask(place, task, source)}
                   // It covers the row, also of somebody who cannot move the task.
                   draggable={false}
                   className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"

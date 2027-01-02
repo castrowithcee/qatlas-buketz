@@ -88,6 +88,31 @@ const write = (value: string) => {
 };
 
 describe("TaskStand", () => {
+  it("says in a sheet that there is no task, and shows it once it is restored", () => {
+    const place = { accountId: "a", projectId: "p", taskId: "t", controls: [] };
+    const missing = (trash: { version: number } | null) => (
+      <TaskStand {...place} found={false} trash={trash} isOver>
+        {false}
+      </TaskStand>
+    );
+    const { unmount } = render(missing(null));
+    expect(screen.getByRole("alert").textContent).toBe("Nicht mehr verfügbar");
+    unmount();
+
+    const { rerender } = render(missing({ version: 4 }));
+    expect(screen.getByText("Diese Aufgabe wurde gelöscht.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Wiederherstellen" }),
+    ).toBeTruthy();
+    rerender(missing(null));
+    expect(screen.getByRole("alert").textContent).toBe("Nicht mehr verfügbar");
+    rerender(stand("found"));
+    expect(
+      screen.getByRole("heading", { name: "Titel von anderen" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Diese Aufgabe wurde gelöscht.")).toBeNull();
+  });
+
   it("keeps the last whole state when the deletion comes in the middle of a refresh", () => {
     const { rerender } = render(stand("found"));
     write("Halb fertig");

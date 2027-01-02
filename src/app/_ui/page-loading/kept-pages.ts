@@ -124,9 +124,9 @@ function keep(
 export const isListening = () =>
   followed !== null && isStreamConnected(followed);
 
-/** What was kept of exactly this address, such as a task. */
+/** What was kept of exactly this address, such as a task. The search also leads to other workspaces. */
 export const findItem = (address: string): KeptPage | undefined =>
-  isListening()
+  isListening() && address.startsWith(`/workspaces/${followed}/`)
     ? pages.find((page) => page.address === address && !isOld(page))
     : undefined;
 

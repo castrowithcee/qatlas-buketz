@@ -12,10 +12,13 @@ export const noteHearing = (page: Page) =>
     };
   });
 
+/** A link counts as hydrated before the whole page does, and only then is a navigation heard. */
+export const hearing = (page: Page) =>
+  page.waitForFunction(() => "hears" in window);
+
 /** What the app asks the router for, as a button of it does. */
 export async function push(page: Page, path: string) {
-  // A link counts as hydrated before the whole page does, and only then is a navigation heard.
-  await page.waitForFunction(() => "hears" in window);
+  await hearing(page);
   await page.evaluate((path) => {
     const { next } = window as unknown as {
       next: { router: { push: (path: string) => void } };

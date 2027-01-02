@@ -269,6 +269,14 @@
     "browseChannels": "Browse channels",
     "channels": "Channels",
     "notificationSettings": "Notification settings",
+    "task": {
+      "loading": "Task is loading",
+      "status": "Status",
+      "assignee": "Assignee",
+      "deadline": "Deadline",
+      "overdue": "{date}, overdue",
+      "priority": "Priority"
+    },
     "tabs": {
       "overview": "Overview",
       "pages": "Pages",

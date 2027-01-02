@@ -12,6 +12,7 @@ import {
   type TouchEvent,
 } from "react";
 import { MenuPopover, type MenuItem } from "@/app/_ui/menu";
+import { tellKnown } from "@/app/_ui/page-loading/known-task";
 import { StatusSign, type StatusMark } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
 import type { Color } from "@/lib/catalogs/rules";
@@ -262,7 +263,9 @@ export function MonthDays({
           }
           const task = known.tasks.find((one) => `task:${one.id}` === id)!;
           const address = taskPath(workspaceId, task.projectId, task.id);
-          if (!isHere(address)) router.push(address);
+          if (isHere(address)) return;
+          tellKnown(address, { title: task.title });
+          router.push(address);
         }}
       />
     </Context>

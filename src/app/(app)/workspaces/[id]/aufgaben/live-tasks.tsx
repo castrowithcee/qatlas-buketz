@@ -23,6 +23,7 @@ import {
 import { Notice } from "@/app/_ui/form";
 import { ItemSheet } from "@/app/_ui/item-view";
 import { AccessLost, ConnectionBanner, takeLost } from "@/app/_ui/live-place";
+import { useOpening, type Opening } from "@/app/_ui/page-loading/opening";
 import { ConnectionTold } from "@/app/_ui/save-state";
 import {
   dropPageData,
@@ -36,6 +37,7 @@ import { RescuedTextSheet } from "@/app/_ui/rescued-text";
 import { projectKey, unsentBelow } from "@/app/_ui/use-save";
 import { projectPath } from "@/lib/auth/routes";
 import type { MyTaskProject } from "@/lib/tasks/mine";
+import { TaskBones } from "../projekte/[projectId]/aufgaben/detail/task-bones";
 import { PaneHead } from "../projekte/[projectId]/aufgaben/detail/task-pane";
 import { isTaskId } from "../projekte/[projectId]/aufgaben/detail/task-id";
 import { useTaskWay } from "../projekte/[projectId]/aufgaben/detail/use-task-way";
@@ -71,28 +73,37 @@ export function LostTask({ projectId }: { projectId: string }) {
 }
 
 const TASK_ADDRESS =
-  /^\/workspaces\/([^/]+)\/projekte\/[^/]+\/aufgaben\/([^/]+)$/;
+  /^\/workspaces\/([^/]+)\/projekte\/([^/]+)\/aufgaben\/([^/]+)$/;
 
 /** The task opened from the view behind it; closing goes back in the history. */
 function TaskSheet({
   workspaceId,
   only,
   project,
+  isOpen,
+  opening,
   children,
 }: {
-  /** Of the open task. */
+  /** Of the shown task. */
   workspaceId: string;
   /** The workspace whose tasks the view behind catches, undefined for all. */
   only: string | undefined;
   project: PaneProject | undefined;
+  /** Else there is only the one that is opening. */
+  isOpen: boolean;
+  opening: Opening | null;
   children: ReactNode;
 }) {
-  const close = useTaskWay(({ pathname, search }) => {
-    const [, inWorkspace, taskId] = TASK_ADDRESS.exec(pathname) ?? [];
-    return isTaskId(taskId ?? "") && (!only || only === inWorkspace)
-      ? pathname + search
-      : null;
-  });
+  const close = useTaskWay(
+    ({ pathname, search }) => {
+      const [, inWorkspace, , taskId] = TASK_ADDRESS.exec(pathname) ?? [];
+      return isTaskId(taskId ?? "") && (!only || only === inWorkspace)
+        ? pathname + search
+        : null;
+    },
+    isOpen,
+    opening?.giveUp,
+  );
   return (
     <ItemSheet
       title="Aufgabe"
@@ -106,7 +117,8 @@ function TaskSheet({
           />
         )
       }
-      onClose={close}
+      onClose={isOpen ? close : opening!.giveUp}
+      ahead={opening ? <TaskBones known={opening.known} /> : undefined}
     >
       {children}
     </ItemSheet>
@@ -148,6 +160,9 @@ export function LiveTasks({
   const workspaceId = only ?? (isOpen ? segments.at(-5)! : null);
   const opened = useRef(openProject);
   const project = projects.find(({ id }) => id === openProject);
+  const opening = useOpening();
+  const [, openingIn, openingProject] =
+    TASK_ADDRESS.exec(opening?.pathname ?? "") ?? [];
   const inPersonalArea = Boolean(project?.personalAreaId);
   const concernsOpen = useRef<(change: Change) => boolean>(() => false);
   useLayoutEffect(() => {
@@ -249,8 +264,18 @@ export function LiveTasks({
         <RescuedTextSheet />
         <LostBefore accountId={accountId} />
         {clearing ? <p role="status">Wird aktualisiert …</p> : children}
-        {isOpen && (
-          <TaskSheet workspaceId={workspaceId!} only={only} project={project}>
+        {(isOpen || opening) && (
+          <TaskSheet
+            workspaceId={openingIn ?? workspaceId!}
+            only={only}
+            project={
+              opening
+                ? projects.find(({ id }) => id === openingProject)
+                : project
+            }
+            isOpen={isOpen}
+            opening={opening}
+          >
             {task}
           </TaskSheet>
         )}

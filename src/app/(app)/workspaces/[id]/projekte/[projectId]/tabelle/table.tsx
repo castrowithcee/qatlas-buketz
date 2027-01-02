@@ -37,7 +37,7 @@ import {
 import { TaskDragArea } from "../aufgaben/project-move";
 import { ProjectMoves } from "../aufgaben/project-moves";
 import { StatusChangeProvider } from "../aufgaben/status-change";
-import { checkedStatus, statusOf } from "../aufgaben/task-facts";
+import { checkedStatus, knownTask, statusOf } from "../aufgaben/task-facts";
 import { TaskItemMenu } from "../aufgaben/task-item-menu";
 import { menuTaskOf, TaskMenus } from "../aufgaben/task-menus";
 import { TaskSwipe } from "../aufgaben/task-swipe";
@@ -283,6 +283,7 @@ function TaskRow({
               task.id,
             )}
             scroll={false}
+            {...knownTask(place, task, source)}
             data-cell={`${row}:titel`}
             className={`${nameLook} max-md:after:outline-accent focus-visible:-outline-offset-2 max-md:outline-none max-md:after:absolute max-md:after:inset-0 max-md:focus-visible:after:outline-2 max-md:focus-visible:after:-outline-offset-2`}
           >

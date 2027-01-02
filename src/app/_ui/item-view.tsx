@@ -5,7 +5,9 @@ import {
   createContext,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -62,6 +64,7 @@ function ItemFrame({
   head,
   close,
   className,
+  ahead,
   children,
 }: {
   isWhole: boolean;
@@ -74,11 +77,21 @@ function ItemFrame({
   close: ReactNode;
   /** Of the content. */
   className: string;
+  ahead?: ReactNode;
   children: ReactNode;
 }) {
   const [before, setBefore] = useState<HTMLElement | null>(null);
   const [after, setAfter] = useState<HTMLElement | null>(null);
   const places = useMemo(() => ({ before, after }), [before, after]);
+  const content = useRef<HTMLDivElement>(null);
+  const isAhead = ahead !== undefined;
+  useLayoutEffect(() => {
+    // What is hidden loses the focus, and without it Escape closes nothing.
+    if (isAhead && content.current!.contains(document.activeElement)) {
+      content.current!.closest("dialog")?.focus();
+    }
+  }, [isAhead]);
+  const room = `flex flex-1 flex-col gap-4 px-(--inset) py-2 pb-[max(1rem,env(safe-area-inset-bottom))] has-data-pinned:pb-0 ${isWhole ? "*:mx-auto *:w-full *:max-w-[67.5rem]" : ""} ${className}`;
   return (
     <>
       <header
@@ -88,15 +101,18 @@ function ItemFrame({
         {isWhole && close}
         {head}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <div ref={setBefore} className="contents" />
+          <div ref={setBefore} hidden={isAhead} className="contents" />
           <OpenAsMenu current={current} onChoose={onChoose} />
-          <div ref={setAfter} className="contents" />
+          <div ref={setAfter} hidden={isAhead} className="contents" />
           {!isWhole && close}
         </div>
       </header>
-      <div
-        className={`flex flex-1 flex-col gap-4 px-(--inset) py-2 pb-[max(1rem,env(safe-area-inset-bottom))] has-data-pinned:pb-0 ${isWhole ? "*:mx-auto *:w-full *:max-w-[67.5rem]" : ""} ${className}`}
-      >
+      {isAhead && (
+        <div aria-busy="true" className={room}>
+          {ahead}
+        </div>
+      )}
+      <div ref={content} hidden={isAhead} className={room}>
         <HeadContext value={places}>{children}</HeadContext>
       </div>
     </>
@@ -126,6 +142,7 @@ export function ItemSheet({
   title,
   head,
   onClose,
+  ahead,
   children,
 }: {
   /** Names the dialog. */
@@ -133,6 +150,8 @@ export function ItemSheet({
   /** What the item belongs to. */
   head: ReactNode;
   onClose: () => void;
+  /** Stands for another item that is still loading. The content stays as it is, out of sight. */
+  ahead?: ReactNode;
   children: ReactNode;
 }) {
   const { openAs, choose } = useOpenAs();
@@ -181,6 +200,7 @@ export function ItemSheet({
             />
           }
           className="min-h-0 overflow-y-auto overscroll-contain has-data-pinned:scroll-pb-(--pinned-bar)"
+          ahead={ahead}
         >
           {children}
         </ItemFrame>

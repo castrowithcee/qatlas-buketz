@@ -1,5 +1,5 @@
 import { FieldDescription } from "@/app/_ui/field-description";
-import { propertyName, propertyRow } from "@/app/_ui/property";
+import { itemValues, propertyName, propertyRow } from "@/app/_ui/property";
 import { timeZones } from "../time-zones";
 import { deadlineText, displayValue, isEmpty, labelOf } from "../values";
 import type { TaskContext } from "./context";
@@ -49,10 +49,7 @@ export async function DetailsSection(context: TaskContext) {
       ? (displayValue(deadline, values) ?? undefined)
       : undefined;
   return (
-    <section
-      aria-label="Angaben"
-      className="item-wide:border-line item-wide:rounded-content item-wide:col-start-2 item-wide:row-span-2 item-wide:row-start-1 item-wide:self-start item-wide:border item-wide:px-4 item-wide:py-2 @container flex flex-col"
-    >
+    <section aria-label="Angaben" className={itemValues}>
       {editable.length > 0 && (
         <ValueList
           task={editedTask(context, editable)}

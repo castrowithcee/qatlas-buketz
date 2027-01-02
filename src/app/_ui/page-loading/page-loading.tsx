@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
@@ -32,7 +33,9 @@ import {
   useForgetPages,
   type KeptPage,
 } from "./kept-pages";
+import { readKnown } from "./known-task";
 import { onNavigation } from "./navigation";
+import { OpeningContext, type Opening } from "./opening";
 import { useScrollBack } from "./scroll-back";
 import { shapeOf } from "./shapes";
 import { OUT_OF_REACH } from "./bones";
@@ -45,7 +48,8 @@ const TASK = /\/projekte\/[^/]+\/aufgaben\/[^/]+$/;
 
 /**
  * Shows the form of the next page as soon as the router leaves for it, or how it was left if this tab had it before,
- * until the router shows the page itself. Once in the frame of the app, before all of its content.
+ * until the router shows the page itself. Once in the frame of the app, around all of its content, which learns from it
+ * of a task that opens over the page.
  *
  * `settled` is set within the transition of the router, so both appear together, whatever the navigation ends with:
  * the page, another one after a redirect, an error, or the page that was shown anyway. When it is given up for
@@ -56,6 +60,7 @@ export function PageLoading({
   accountId,
   workspaceId,
   workspaces,
+  children,
 }: {
   /** Path and query of the shown page. */
   address: string;
@@ -63,6 +68,7 @@ export function PageLoading({
   /** The one whose changes the frame follows. */
   workspaceId: string | undefined;
   workspaces: readonly NavWorkspace[];
+  children: ReactNode;
 }) {
   const t = useTranslations("frame.loading");
   const router = useRouter();
@@ -73,8 +79,10 @@ export function PageLoading({
     turn: number;
     choice: Choice | null;
     earlier: (Visit & { spot: Spot }) | null;
-    /** A task that opens over the shown page. */
+    /** How a task that opens over the shown page was left. */
     item: KeptPage | null;
+    /** The same task when nothing was kept of it. */
+    opening: Omit<Opening, "giveUp"> | null;
   } | null>(null);
   /** The last navigation whose page is not only there but also open. */
   const [opened, setOpened] = useState(0);
@@ -134,8 +142,27 @@ export function PageLoading({
         (isOver &&
           findItem(pageAddress(target.pathname, target.searchParams))) ||
         null;
+      const known = readKnown(target.pathname);
+      const opening =
+        isOver && !item && target.pathname !== pathname
+          ? { pathname: target.pathname, known }
+          : null;
+      // Closed before it was there, a task goes together with the one it would have taken the place of.
+      const isClosing =
+        isInHistory && here !== pathname && target.pathname === here;
       // As a transition it waits for a page that is there and only being drawn, but not for an answer.
-      startTransition(() => setStarted({ turn, choice, earlier, item }));
+      startTransition(() =>
+        setStarted((before) => ({
+          turn,
+          choice,
+          earlier,
+          item,
+          opening:
+            isClosing && before && before.turn > settled
+              ? before.opening
+              : opening,
+        })),
+      );
     },
   );
   useEffect(() => {
@@ -174,6 +201,13 @@ export function PageLoading({
     started?.item && started.turn > opened && kept.includes(started.item)
       ? started.item
       : null;
+
+  const opening = isPending && started.opening;
+  function giveUp() {
+    setStarted(null);
+    // The router drops what it waits for and stays where it is, without asking the server.
+    window.history.replaceState(null, "", window.location.href);
+  }
 
   /** Hiding the old page takes the focus. When that page is what is shown in the end, it gets it back. */
   const focused = useRef<Element | null>(null);
@@ -231,6 +265,9 @@ export function PageLoading({
           />,
           (earlier ?? shown).spot.element,
         )}
+      <OpeningContext value={opening ? { ...opening, giveUp } : null}>
+        {children}
+      </OpeningContext>
     </>
   );
 }

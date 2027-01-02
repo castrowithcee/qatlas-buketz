@@ -83,5 +83,5 @@ export default async function TaskInPane({
   const address = await params;
   // Such as aufgaben/neu: TaskPane loads it as a whole page.
   if (!isTaskId(address.taskId)) return null;
-  return <OpenTask {...address} />;
+  return <OpenTask {...address} isOver />;
 }

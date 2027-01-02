@@ -269,6 +269,14 @@
     "browseChannels": "Channels durchsuchen",
     "channels": "Channels",
     "notificationSettings": "Hinweise einstellen",
+    "task": {
+      "loading": "Aufgabe wird geladen",
+      "status": "Status",
+      "assignee": "Zuständig",
+      "deadline": "Deadline",
+      "overdue": "{date}, überfällig",
+      "priority": "Priorität"
+    },
     "tabs": {
       "overview": "Übersicht",
       "pages": "Seiten",
