@@ -186,7 +186,7 @@ function MoreSheet({
       <InstanceRow modes={modes} onOpen={onClose} />
       <div>{rest.filter(isOnTop).map(entry)}</div>
       <section>
-        <h3 className={SHEET_HEADING}>Workspace</h3>
+        <h3 className={SHEET_HEADING}>{t("workspace")}</h3>
         {!selected && (
           <p className="text-muted px-3 text-sm">{t("noWorkspaceYet")}</p>
         )}

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { getLocale, getTranslations } from "next-intl/server";
-import { LOCALES, SOURCE_LOCALE, TRANSLATION_COMPLETE } from "@/i18n/locales";
+import { TRANSLATION_COMPLETE } from "@/i18n/completeness";
+import { LOCALES, SOURCE_LOCALE } from "@/i18n/locales";
 import type { Locale } from "@/i18n/locales";
 import { requireSession } from "@/lib/auth/page";
 import { AppPage } from "@/app/_ui/app-page";

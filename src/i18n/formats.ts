@@ -15,6 +15,9 @@ export const numberFormat = (
   options?: Intl.NumberFormatOptions,
 ) => new Intl.NumberFormat(TAGS[locale], options);
 
+export const lowerCase = (locale: Locale) => (text: string) =>
+  text.toLocaleLowerCase(TAGS[locale]);
+
 export const collator = (locale: Locale, options?: Intl.CollatorOptions) =>
   new Intl.Collator(TAGS[locale], options);
 

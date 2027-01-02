@@ -142,6 +142,14 @@ Everybody else joins by invitation. An owner invites people into the workspace, 
 accounts and creates workspaces. An admin of the instance does not see what is in a workspace without being a
 member of it.
 
+## Language
+
+`QONE_DEFAULT_LANGUAGE` in `.env` is the language for people who have chosen none and whose browser asks for none of
+the app: `de` (default) or `en`. It takes effect only once the English translation is complete. Until then everyone
+without a choice of their own sees German. Each person chooses under “Darstellung” in their account. Your
+`compose.yaml` has to pass the variable to the service `app`. If it comes from an earlier version,
+[update](backup-and-restore.md#update) it.
+
 ## Small servers: without the virus scan
 
 ClamAV checks every uploaded file before others see it. It needs 3 to 4 GB of memory. To run without it, set this in

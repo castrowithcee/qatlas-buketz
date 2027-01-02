@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
-import { formatTag } from "@/i18n/formats";
+import { lowerCase } from "@/i18n/formats";
 import { Icon } from "./icons";
 import { useScript } from "./use-script";
 
@@ -26,11 +26,11 @@ export function Filtered<Row extends { name: string }>({
   const [typed, setTyped] = useState("");
   const hasScript = useScript();
   const t = useTranslations("frame.list");
-  const tag = formatTag(useLocale());
+  const lower = lowerCase(useLocale());
   const isOffered = rows.length >= FILTER_FROM || typed !== "";
-  const wanted = typed.trim().toLocaleLowerCase(tag);
+  const wanted = lower(typed.trim());
   const shown = rows.filter(
-    (row) => row.name.toLocaleLowerCase(tag).includes(wanted) || keep?.(row),
+    (row) => lower(row.name).includes(wanted) || keep?.(row),
   );
   return (
     <>

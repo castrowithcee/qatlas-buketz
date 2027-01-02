@@ -192,7 +192,10 @@
     "moveToTop": "Auf die oberste Ebene verschieben",
     "moveUnder": "Unter „{page}“ verschieben"
   },
+  "workspace": "Workspace",
   "tree": {
+    "lastEdited": "Zuletzt bearbeitet:",
+    "addIn": "Unterseite in {title} anlegen",
     "subpagesOf": "Unterseiten von {title}",
     "loading": "Wird geladen…",
     "reload": "Erneut laden",

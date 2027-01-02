@@ -203,7 +203,7 @@ function PageNode({
             )}
             {overview && page.lastChange && (
               <span className="text-muted w-60 shrink-0 text-sm max-lg:hidden">
-                <span className="sr-only">Zuletzt bearbeitet: </span>
+                <span className="sr-only">{t("lastEdited")} </span>
                 <ShortLastChange {...page.lastChange} />
               </span>
             )}
@@ -220,7 +220,7 @@ function PageNode({
                   workspaceId={workspaceId}
                   place={place}
                   parentId={page.id}
-                  label={`Unterseite in ${page.title} anlegen`}
+                  label={t("addIn", { title: page.title })}
                   onRefused={(message) => tell?.("error", message)}
                 />
               )}

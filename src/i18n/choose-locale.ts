@@ -1,9 +1,5 @@
-import {
-  isLocale,
-  SOURCE_LOCALE,
-  TRANSLATION_COMPLETE,
-  type Locale,
-} from "./locales";
+import { TRANSLATION_COMPLETE } from "./completeness";
+import { isLocale, SOURCE_LOCALE, type Locale } from "./locales";
 
 /** The supported language the browser asks for most, by its primary subtag. */
 export function browserLocale(acceptLanguage: string | null): Locale | null {

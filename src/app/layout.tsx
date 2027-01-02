@@ -10,6 +10,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Qatlas One",
   description:
+    // eslint-disable-next-line qatlas/translated-text -- link previews and search engines get the English of the product.
     "Mobile-first project management with custom fields, files and chat.",
   appleWebApp: {
     capable: true,

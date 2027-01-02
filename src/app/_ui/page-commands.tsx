@@ -589,7 +589,7 @@ export function PageCommands({
         <TemplatePicker
           workspaceId={workspaceId}
           kind="page"
-          title="Unterseite aus Vorlage"
+          title={t("addFromTemplate")}
           onUse={addFromTemplate}
           onClose={() => setUnder(null)}
         />

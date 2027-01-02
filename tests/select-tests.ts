@@ -75,6 +75,8 @@ const RULES: [RegExp, Area[] | "all"][] = [
     [],
   ],
   [/^src\/.*\.test\.tsx?$/, []],
+  // The rule of lint, the glossary and the list of what is not translated yet.
+  [/^(eslint-rules\/|src\/i18n\/([^/]+\.md|not-translated\.json)$)/, []],
   [/^tests\/integration-seconds\.json$/, []],
 
   // Signing in, permissions and access.
