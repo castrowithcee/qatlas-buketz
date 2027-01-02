@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   type TableState,
 } from "@/app/(app)/workspaces/[id]/bases/actions";
 import { baseFieldsPath, basePath, baseTablePath } from "@/lib/auth/routes";
+import type Texts from "@/i18n/messages/de/frame.json";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   BASE_NAME_MAX_LENGTH,
@@ -18,6 +20,9 @@ import { Notice, TextArea } from "./form";
 import type { MenuItem } from "./menu";
 import type { NavTable } from "./nav-entries";
 import { Rename } from "./rename";
+
+/** The texts of the row menus. */
+export type MenuTexts = ReturnType<typeof useTranslations<"frame.menu">>;
 
 type Target = { baseId: string; table: NavTable };
 /** `at`: the address of a new table, renamed once it is open. */
@@ -45,8 +50,10 @@ export function tableItems(
   index: number,
   count: number,
   more: MenuItem[] = [],
+  /** Without it in German, for a page whose texts are not moved yet. */
+  t?: MenuTexts,
 ): MenuItem[] {
-  return [
+  const items: MenuItem[] = [
     { id: "rename", label: "Umbenennen", icon: "edit" },
     { id: "describe", label: "Beschreibung bearbeiten", icon: "text" },
     { id: "duplicate", label: "Duplizieren", icon: "copy" },
@@ -60,6 +67,13 @@ export function tableItems(
     ...more,
     DELETE_TABLE,
   ];
+  if (!t) return items;
+  const own = new Set(more.map(({ id }) => id));
+  return items.map((item) =>
+    own.has(item.id)
+      ? item
+      : { ...item, label: t(item.id as keyof (typeof Texts)["menu"]) },
+  );
 }
 
 /**
@@ -79,6 +93,7 @@ export function useTableActions({
   view?: "entries" | "fields";
 }) {
   const router = useRouter();
+  const t = useTranslations("frame.menu");
   const [deleting, setDeleting] = useState<Target | null>(null);
   const busy = useRef(false);
   const [renaming, setRenaming] = useState<Renaming | null>(() =>
@@ -131,7 +146,7 @@ export function useTableActions({
         tell(state.tone, state.message);
       }
     } catch {
-      tell("error", "Ändern fehlgeschlagen.");
+      tell("error", t("changeFailed"));
     }
   }
 
@@ -157,7 +172,7 @@ export function useTableActions({
       if (onPage) handedOver = next;
       router.push(at);
     } catch {
-      tell("error", "Anlegen fehlgeschlagen.");
+      tell("error", t("createFailed"));
     } finally {
       busy.current = false;
     }
@@ -181,7 +196,8 @@ export function useTableActions({
       return (
         <Rename
           name={target.table.name}
-          label="Name der Tabelle"
+          label={t("tableName")}
+          failed={t("saveFailed")}
           maxLength={BASE_NAME_MAX_LENGTH}
           save={async (name) => {
             const state = await send(target, "rename", { name });

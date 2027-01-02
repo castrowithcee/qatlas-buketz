@@ -161,6 +161,7 @@ services:
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       SOURCE_URL: ${SOURCE_URL:-}
       QONE_API_DB_CONNECTIONS: ${QONE_API_DB_CONNECTIONS:-}
+      QONE_DEFAULT_LANGUAGE: ${QONE_DEFAULT_LANGUAGE:-}
       <<: *storage-env
     volumes:
       - files:/data/files

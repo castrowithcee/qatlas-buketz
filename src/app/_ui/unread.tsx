@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { MAX_UNREAD_COUNT } from "@/lib/notifications/rules";
@@ -94,12 +95,17 @@ export function UnreadBadge({ count }: { count: number }) {
 
 /** The same for a screen reader, behind the name of the link. */
 export function UnreadText({ count }: { count: number }) {
-  if (count === 0) return null;
+  return count === 0 ? null : <UnreadWords count={count} />;
+}
+
+/** On its own, so that a list with nothing unread needs no texts. */
+function UnreadWords({ count }: { count: number }) {
+  const t = useTranslations("frame");
   return (
     <span className="sr-only">
       {count > atMost
-        ? `, mehr als ${atMost} ungelesen`
-        : `, ${count} ungelesen`}
+        ? t("unreadMore", { count: atMost })
+        : t("unread", { count })}
     </span>
   );
 }
