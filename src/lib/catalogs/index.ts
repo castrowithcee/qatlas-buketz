@@ -32,13 +32,24 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Page types are deprecated, only src/lib/pages/page-types.ts still changes one. */
 type StoredCatalog = Catalog | "page-types";
 
-/** Table and own columns per catalog. The table name is also the object type of its changes. */
-const DEFINITIONS: Record<StoredCatalog, { table: string; columns: string }> = {
+/**
+ * Table and own columns per catalog. The table name is also the object type of its changes. With a function for
+ * the first list of a workspace its entries are in lists, and order and minimum stock are those of the list.
+ */
+const DEFINITIONS: Record<
+  StoredCatalog,
+  { table: string; columns: string; firstList?: string }
+> = {
   statuses: {
     table: "task_status",
     columns: ', c.category, c.is_default_done AS "isDefaultDone", c.color',
+    firstList: "app.first_status_list",
   },
-  "task-types": { table: "task_type", columns: "" },
+  "task-types": {
+    table: "task_type",
+    columns: "",
+    firstList: "app.first_type_list",
+  },
   labels: { table: "label", columns: ", c.color" },
   "page-types": { table: "page_type", columns: "" },
   "project-statuses": { table: "project_status", columns: ", c.color" },
@@ -51,22 +62,27 @@ export type CatalogEntry = {
   version: number;
   /** Statuses only. */
   category?: StatusCategory;
-  /** Statuses only: the one status of the workspace that the checkbox of a task sets. */
+  /** Statuses only: the one status of its list that the checkbox of a task sets. */
   isDefaultDone?: boolean;
   /** Statuses, labels and project statuses only. */
   color?: Color;
 };
 
-type EntryRow = CatalogEntry & { position: string };
+/** The owner is what the entry is ordered in: its list, or the workspace for a catalog without lists. */
+type EntryRow = CatalogEntry & { position: string; ownerId: string };
 
 function toEntry(row: EntryRow): CatalogEntry {
-  const entry: CatalogEntry & { position?: string } = { ...row };
+  const entry: CatalogEntry & Partial<EntryRow> = { ...row };
   delete entry.position;
+  delete entry.ownerId;
   return entry;
 }
 
+const ownerColumn = (catalog: StoredCatalog) =>
+  DEFINITIONS[catalog].firstList ? "list_id" : "workspace_id";
+
 const entryColumns = (catalog: StoredCatalog) =>
-  `c.id, c.name, c.active, c.version, c.position::text AS position${DEFINITIONS[catalog].columns}`;
+  `c.id, c.name, c.active, c.version, c.position::text AS position, c.${ownerColumn(catalog)} AS "ownerId"${DEFINITIONS[catalog].columns}`;
 
 async function selectEntries(
   client: PoolClient,
@@ -268,7 +284,7 @@ export type CreateEntryResult =
   /** With uniqueName alone. */
   | { status: "exists"; entry: CatalogEntry };
 
-/** Adds an active entry at the end of its catalog. */
+/** Adds an active entry at the end of its catalog, in the first list of the workspace where there are lists. */
 export async function createCatalogEntry(
   actor: Actor,
   workspaceId: string,
@@ -276,7 +292,7 @@ export async function createCatalogEntry(
 ): Promise<CreateEntryResult> {
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
-  const { table } = DEFINITIONS[input.catalog];
+  const { table, firstList } = DEFINITIONS[input.catalog];
   const own: [string, string][] = [];
   if (input.catalog === "statuses") own.push(["category", input.category]);
   if ("color" in input && input.color) own.push(["color", input.color]);
@@ -299,7 +315,7 @@ export async function createCatalogEntry(
     await client.query(
       `INSERT INTO ${table} (id, workspace_id, name, position${own.map(([column]) => `, ${column}`).join("")})
        SELECT $1::uuid, $2::uuid, $3::text, COALESCE(max(position), 0) + 1${own.map((_, i) => `, $${i + 4}::text`).join("")}
-         FROM ${table} WHERE workspace_id = $2`,
+         FROM ${table} WHERE ${ownerColumn(input.catalog)} = ${firstList ? `${firstList}($2)` : "$2"}`,
       [id, workspaceId, name, ...own.map(([, value]) => value)],
     );
     const entry = await selectEntry(client, workspaceId, input.catalog, id);
@@ -333,7 +349,7 @@ export type ChangeEntryResult =
         | "invalid_default"
         /** The default has to move to another status before. */
         | "default_done"
-        /** No other active status of the category open is left. */
+        /** No other active status of the category open is left in the list. */
         | "last_open";
     }
   | VersionConflict;
@@ -374,7 +390,7 @@ export async function changeCatalogEntry(
       if (before.isDefaultDone) return { status: "default_done" as const };
       if (
         before.category === "open" &&
-        !(await hasOtherActiveOpenStatus(client, workspaceId, entryId))
+        !(await hasOtherActiveOpenStatus(client, before.ownerId, entryId))
       ) {
         return { status: "last_open" as const };
       }
@@ -383,7 +399,11 @@ export async function changeCatalogEntry(
     if (change.after !== undefined) {
       const moved = await positionBehind(
         client,
-        { table, ownerColumn: "workspace_id", ownerId: workspaceId },
+        {
+          table,
+          ownerColumn: ownerColumn(catalog),
+          ownerId: before.ownerId,
+        },
         entryId,
         change.after,
       );
@@ -394,7 +414,9 @@ export async function changeCatalogEntry(
     const changed: { id: string; version: number }[] = [];
     const own: [string, unknown][] = [];
     if (change.isDefaultDone && !before.isDefaultDone) {
-      changed.push(...(await clearDefaultDone(client, workspaceId)));
+      changed.push(
+        ...(await clearDefaultDone(client, workspaceId, before.ownerId)),
+      );
       own.push(["is_default_done", true]);
     }
     if (change.color && catalog !== "page-types" && hasColor(catalog)) {
@@ -420,14 +442,14 @@ export async function changeCatalogEntry(
 
 async function hasOtherActiveOpenStatus(
   client: PoolClient,
-  workspaceId: string,
+  listId: string,
   statusId: string,
 ): Promise<boolean> {
   const result = await client.query<{ found: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM task_status
-                     WHERE workspace_id = $1 AND id <> $2
+                     WHERE list_id = $1 AND id <> $2
                        AND category = 'open' AND active) AS found`,
-    [workspaceId, statusId],
+    [listId, statusId],
   );
   return result.rows[0]!.found;
 }
@@ -435,10 +457,11 @@ async function hasOtherActiveOpenStatus(
 async function clearDefaultDone(
   client: PoolClient,
   workspaceId: string,
+  listId: string,
 ): Promise<{ id: string; version: number }[]> {
   const current = await client.query<{ id: string }>(
-    "SELECT id FROM task_status WHERE workspace_id = $1 AND is_default_done",
-    [workspaceId],
+    "SELECT id FROM task_status WHERE list_id = $1 AND is_default_done",
+    [listId],
   );
   const ids = current.rows.map(({ id }) => id);
   const cleared: { id: string; version: number }[] = [];
