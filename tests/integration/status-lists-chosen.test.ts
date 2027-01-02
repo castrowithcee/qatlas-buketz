@@ -332,6 +332,13 @@ INSERT INTO app.task (id, workspace_id, title, status_id)
     expect(answer).toMatchObject({
       preview: { used: [{ name: "Live", tasks: 5000 }] },
     });
+    // Whether someone outside the project may see its list depends on its tasks.
+    const since = performance.now();
+    const { data } = await ok<{ data: { listId: string }[] }>(
+      call("guest", "GET", `${catalog("statuses")}?limit=100`),
+    );
+    expect(performance.now() - since).toBeLessThan(5_000);
+    expect(data.map(({ listId }) => listId)).not.toContain(own.status);
   }, 90_000);
 });
 
