@@ -3,10 +3,10 @@ import { z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
 import { appVersion } from "@/lib/health/version";
 import { errorFields, log } from "@/lib/log";
-import type { ChatLevel } from "@/lib/tokens/levels";
 import { toAnswer, toFailure, toRefusal, type ToolAnswer } from "./answer";
 import { ApiRefusal, createApi } from "./api";
-import { toolsFor } from "./tools";
+import { missingFor, type Access } from "./rights";
+import { TOOLS, toolsFor } from "./tools";
 import type { Tool } from "./tool";
 
 /** Assistants give up after 60 seconds. */
@@ -87,11 +87,20 @@ export async function runTool(
   }
 }
 
-/** A server for one HTTP request. The tools act with its token, or for the assistant that was let in. */
+const refusalOf = ({ name }: Tool, missing: string) =>
+  toFailure(
+    `Error token_rights. ${name} needs ${missing}. Your person can change that in Qatlas One under "Agents und Tokens". Do not repeat the call until then.`,
+  );
+
+/**
+ * A server for one HTTP request. The tools act with its token, or for the assistant that was let in. Of those that the
+ * access does not reach it knows only the ones in called, to say what is missing instead of calling them unknown.
+ */
 export function mcpServerFor(
   request: Request,
   onCall: () => void,
-  chat: ChatLevel,
+  access: Access,
+  called: ReadonlySet<string>,
   assistant?: Actor,
 ): McpServer {
   const server = new McpServer(
@@ -101,7 +110,7 @@ export function mcpServerFor(
       capabilities: { tools: { listChanged: false } },
     },
   );
-  for (const tool of toolsFor(chat)) {
+  for (const tool of toolsFor(access)) {
     server.registerTool(
       tool.name,
       {
@@ -111,6 +120,16 @@ export function mcpServerFor(
         annotations: annotationsOf(tool),
       },
       (input) => runTool(tool, input, request, onCall, assistant),
+    );
+  }
+  for (const tool of TOOLS.filter(({ name }) => called.has(name))) {
+    const missing = missingFor(tool, access);
+    if (missing === null) continue;
+    server.registerTool(
+      tool.name,
+      // Whatever the arguments are, the answer is what is missing.
+      { title: tool.title, inputSchema: z.looseObject({}) },
+      () => refusalOf(tool, missing),
     );
   }
   return server;
