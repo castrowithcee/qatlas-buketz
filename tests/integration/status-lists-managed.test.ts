@@ -576,8 +576,8 @@ INSERT INTO app.task (id, workspace_id, title, status_id, type_id)
     const body = { statusListId: first().status, typeListId: first().type };
     const start = performance.now();
     await ok(use("member", project, body));
-    // One by one it would take minutes.
-    expect(performance.now() - start).toBeLessThan(30_000);
+    // One by one it would take minutes, and comparing every task with every other one up to half a minute.
+    expect(performance.now() - start).toBeLessThan(20_000);
     expect(
       sql(`SELECT count(*), count(*) FILTER (WHERE s.name = 'Erledigt' AND t.type_id IS NULL AND t.version = 2),
                   sum((SELECT count(*) FROM app.task_history h WHERE h.task_id = t.id AND h.field IN ('status', 'type')))
