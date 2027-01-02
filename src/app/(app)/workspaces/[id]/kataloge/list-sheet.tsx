@@ -10,6 +10,7 @@ import type { ListedCatalog } from "@/lib/catalogs/rules";
 import {
   changeCatalogEntryAction,
   createCatalogEntryAction,
+  deleteCatalogEntryAction,
   editForProjectAction,
 } from "./actions";
 import { CatalogTable, type CatalogActions } from "./catalog-table";
@@ -36,13 +37,13 @@ const WORDS: Record<
     title: "Status",
     one: "Status",
     edit: "Status bearbeiten",
-    kept: "Ein Status wird nicht gelöscht, sondern deaktiviert: Er steht dann nicht mehr zur Auswahl. Aufgaben, die ihn haben, behalten ihn.",
+    kept: "Löschen nimmt einen Status ganz weg. Aufgaben, die ihn noch haben, bekommen einen Ersatz derselben Kategorie oder behalten ihn, ohne dass er weiter zur Auswahl steht.",
   },
   "task-types": {
     title: "Aufgabentypen",
     one: "Aufgabentyp",
     edit: "Typen bearbeiten",
-    kept: "Ein Typ wird nicht gelöscht, sondern deaktiviert: Er steht dann nicht mehr zur Auswahl. Aufgaben, die ihn haben, behalten ihn.",
+    kept: "Löschen nimmt einen Typ ganz weg. Aufgaben, die ihn noch haben, bekommen einen Ersatz oder behalten ihn, ohne dass er weiter zur Auswahl steht.",
   },
 };
 export const editLabel = (catalog: ListedCatalog) => WORDS[catalog].edit;
@@ -67,31 +68,37 @@ export function useListActions(
     new Promise<Scope | null>((resolve) => setAnswer(() => resolve)).finally(
       () => setAnswer(undefined),
     );
+  /** Says in the form whom the change is for. Null: there was no answer. */
+  async function address(form: FormData): Promise<Scope | null> {
+    form.set("listId", list.id);
+    if (list.isOwn || !project || isForAll) return "all";
+    const scope = list.all ? await ask() : "project";
+    if (scope === "all") setAllOf(list.id);
+    if (scope === "project") {
+      form.set("projectId", project.id);
+      if (taskId) form.set("taskId", taskId);
+    }
+    return scope;
+  }
   async function send(
     form: FormData,
     direct: (form: FormData) => Outcome,
   ): Outcome {
-    form.set("listId", list.id);
-    if (list.isOwn || !project || isForAll) return direct(form);
-    const scope = list.all ? await ask() : "project";
+    const scope = await address(form);
     if (scope === null) {
       return form.has("entryId")
         ? undefined
         : { message: "Nichts hinzugefügt." };
     }
-    if (scope === "all") {
-      setAllOf(list.id);
-      return direct(form);
-    }
-    form.set("projectId", project.id);
-    if (taskId) form.set("taskId", taskId);
-    return editForProjectAction(form);
+    return scope === "all" ? direct(form) : editForProjectAction(form);
   }
 
   return {
     actions: {
       create: (form) => send(form, createCatalogEntryAction),
       change: (form) => send(form, changeCatalogEntryAction),
+      remove: async (form) =>
+        (await address(form)) ? deleteCatalogEntryAction(form) : undefined,
     },
     question: answer && project && (
       <ScopeSheet project={project.name} onAnswer={answer} />

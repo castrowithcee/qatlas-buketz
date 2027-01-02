@@ -8,6 +8,7 @@ import { ValueList } from "./value-list";
 vi.mock("../../../../kataloge/actions", () => ({
   createCatalogEntryAction: vi.fn(),
   changeCatalogEntryAction: vi.fn(),
+  deleteCatalogEntryAction: vi.fn(),
   editForProjectAction: vi.fn(),
 }));
 vi.mock("../actions", () => ({ saveValueAction: vi.fn() }));

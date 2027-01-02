@@ -22,6 +22,7 @@ import { ToArea } from "./to-area";
 vi.mock("./actions", () => ({
   createCatalogEntryAction: vi.fn(),
   changeCatalogEntryAction: vi.fn(),
+  deleteCatalogEntryAction: vi.fn(),
   createSynonymAction: vi.fn(),
   changeSynonymAction: vi.fn(),
   deleteSynonymAction: vi.fn(),

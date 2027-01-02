@@ -18,6 +18,11 @@ import {
   type NewCatalogEntry,
 } from "@/lib/catalogs";
 import {
+  deleteCatalogEntry,
+  previewEntryDeletion,
+  type EntryDeletionPreview,
+} from "@/lib/catalogs/delete-entry";
+import {
   editForProject,
   type EditForProjectResult,
 } from "@/lib/catalogs/edit-for-project";
@@ -29,7 +34,7 @@ import {
   type CreateSynonymResult,
   type DeleteSynonymResult,
 } from "@/lib/search/synonyms";
-import type { Outcome } from "@/app/_ui/entry-table";
+import type { Outcome, Refusal } from "@/app/_ui/entry-table";
 
 type NewListedEntry = Extract<NewCatalogEntry, { catalog: ListedCatalog }>;
 
@@ -53,8 +58,13 @@ async function actor() {
   return current;
 }
 
-type Refusal = Exclude<EditForProjectResult["status"], "created" | "changed">;
-const MESSAGES: Record<Refusal, string> = {
+const DONE = ["created", "changed", "deleted", "deactivated"] as const;
+type Done = (typeof DONE)[number];
+
+const MESSAGES: Record<
+  Exclude<EditForProjectResult["status"], Done>,
+  string
+> = {
   not_found: "Diesen Eintrag gibt es nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
@@ -72,6 +82,8 @@ const MESSAGES: Record<Refusal, string> = {
   // Says nothing about the project that it may be.
   not_at_task:
     "Diese Änderung lässt sich an dieser Aufgabe nicht auf das Projekt beschränken. Nichts wurde geändert.",
+  invalid_replacement:
+    "Dadurch lässt sich der Eintrag nicht ersetzen. Wähle einen anderen.",
   // Only the API asks for unique names.
   exists: "Diesen Namen gibt es schon.",
   version_conflict:
@@ -153,8 +165,46 @@ export async function editForProjectAction(form: FormData): Outcome {
   return answer(result, MESSAGES);
 }
 
-const DONE = ["created", "changed", "deleted"] as const;
-type Done = (typeof DONE)[number];
+/** used: nothing happened yet, tasks have it. isKept: something still has or names it, so it is only inactive. */
+export type Removal =
+  Refusal | { used: EntryDeletionPreview } | { isKept: true } | void;
+
+/**
+ * Deletes a status or type, with a `projectId` in the form for that project alone as above. One that tasks have only
+ * once it is `confirmed`, with what they get instead: an id, "none" for no type or nothing, which keeps it there.
+ */
+export async function deleteCatalogEntryAction(
+  form: FormData,
+): Promise<Removal> {
+  const who = await actor();
+  const catalog = choice(form, "catalog", LISTED_CATALOGS);
+  const workspaceId = field(form, "workspaceId");
+  const entryId = field(form, "entryId");
+  const projectId = field(form, "projectId") || undefined;
+  if (!form.has("confirmed")) {
+    const found = await previewEntryDeletion(
+      ...([who, workspaceId, catalog, entryId] as const),
+      projectId,
+    );
+    if (found.status !== "ok") return answer(found, MESSAGES);
+    if (found.preview.tasks > 0) return { used: found.preview };
+  }
+  const replaceWith = field(form, "replaceWith") || undefined;
+  const deletion = {
+    version: Number(field(form, "version")),
+    replaceWith: replaceWith === "none" ? null : replaceWith,
+  };
+  const result = projectId
+    ? await editForProject(who, projectId, catalog, {
+        listId: field(form, "listId"),
+        taskId: field(form, "taskId") || undefined,
+        edit: { entryId, deletion },
+      })
+    : await deleteCatalogEntry(who, workspaceId, catalog, entryId, deletion);
+  const refusal = answer(result, MESSAGES);
+  if (refusal) return refusal;
+  if (result.status === "deactivated") return { isKept: true };
+}
 
 /** What the page gets for the result of a change; a lost object is not reloaded. */
 function answer<S extends string>(

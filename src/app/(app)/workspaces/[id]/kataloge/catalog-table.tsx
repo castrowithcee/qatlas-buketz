@@ -4,6 +4,7 @@ import type { CatalogEntry } from "@/lib/catalogs";
 import {
   ENTRY_NAME_MAX_LENGTH,
   hasColor,
+  LISTED_CATALOGS,
   STATUS_CATEGORIES,
   type Catalog,
 } from "@/lib/catalogs/rules";
@@ -11,17 +12,26 @@ import { Select } from "@/app/_ui/choice";
 import { COLOR_OPTIONS, ColorDot, ColorSelect } from "@/app/_ui/color";
 import { EntryTable, NewEntryRow, type Outcome } from "@/app/_ui/entry-table";
 import { statusMark, StatusSign } from "@/app/_ui/status";
-import { changeCatalogEntryAction, createCatalogEntryAction } from "./actions";
+import {
+  changeCatalogEntryAction,
+  createCatalogEntryAction,
+  deleteCatalogEntryAction,
+  type Removal,
+} from "./actions";
+import { useEntryDeletion } from "./delete-entry";
 import { CATEGORY_LABELS } from "./labels";
 
 /** Where the changes go; the forms name the catalog and the entry or what is new. */
 export type CatalogActions = {
   create: (form: FormData) => Outcome;
   change: (form: FormData) => Outcome;
+  /** Of statuses and types. */
+  remove: (form: FormData) => Promise<Removal>;
 };
 const ACTIONS: CatalogActions = {
   create: createCatalogEntryAction,
   change: changeCatalogEntryAction,
+  remove: deleteCatalogEntryAction,
 };
 
 /** One catalog in the table of entries, or one list of it. */
@@ -61,8 +71,10 @@ export function CatalogTable({
     actions.change(
       form({ ...values, entryId: entry.id, version: String(version) }),
     );
+  const { remove, sheet } = useEntryDeletion(entries, actions.remove);
+  const isListed = LISTED_CATALOGS.some((listed) => listed === catalog);
 
-  return (
+  const table = (
     <EntryTable<CatalogEntry>
       label={title}
       nameTitle={nameTitle}
@@ -98,6 +110,13 @@ export function CatalogTable({
         rename: (entry, name, version) => change(entry, { name }, version),
         move: (entry, after) => change(entry, { after: after ?? "" }),
         setActive: (entry, active) => change(entry, { active: String(active) }),
+        remove: isListed
+          ? (entry) =>
+              remove(
+                entry,
+                form({ entryId: entry.id, version: String(entry.version) }),
+              )
+          : undefined,
         actions: (entry) => [
           ...(hasColor(catalog)
             ? COLOR_OPTIONS.map(({ id, name }) => ({
@@ -152,5 +171,11 @@ export function CatalogTable({
         )
       }
     />
+  );
+  return (
+    <>
+      {table}
+      {sheet}
+    </>
   );
 }

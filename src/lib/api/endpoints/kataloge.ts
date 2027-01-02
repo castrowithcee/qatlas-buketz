@@ -4,6 +4,7 @@ import {
   LISTED_CATALOGS,
   STATUS_CATEGORIES,
   type Catalog,
+  type ListedCatalog,
 } from "@/lib/catalogs/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
@@ -164,6 +165,34 @@ export const catalogContracts = {
 
 export const catalogEntryParamsSchema = workspaceParamsSchema.extend({
   entryId: z.uuid(),
+});
+
+/** What takes the place of a deleted entry. */
+export const entryDeletionQueries = {
+  statuses: z.strictObject({
+    replaceWith: z.uuid().optional().meta({
+      description:
+        "Another active status of the same category and list. Every task that has the deleted one gets it instead, also in the trash and where the account does not see it.",
+    }),
+  }),
+  "task-types": z.strictObject({
+    replaceWith: z
+      .union([z.uuid(), z.literal("none")])
+      .optional()
+      .meta({
+        description:
+          "Another active type of the same list, or none for no type. Every task that has the deleted one gets it instead, also in the trash and where the account does not see it.",
+      }),
+  }),
+} satisfies Record<ListedCatalog, z.ZodType>;
+const deletedEntrySchema = z.object({
+  deleted: z.boolean().meta({
+    description:
+      "false: something still has or names the entry, so it was deactivated and stays readable there.",
+  }),
+  version: z.int().nullable().meta({
+    description: "Of a deactivated entry, needed to change it. Otherwise null.",
+  }),
 });
 
 export const LIST_FIELDS = [
@@ -399,7 +428,7 @@ const entryEndpoints: Endpoint[] = (
       path: `${path}/{entryId}`,
       summary: `Change a ${one}`,
       description:
-        `${instead}Renames, moves, deactivates or reactivates, needs the same as adding. A single entry cannot be deleted. Returns the changed entry with its new version.` +
+        `${instead}Renames, moves, deactivates or reactivates, needs the same as adding.${isListed ? "" : " An entry cannot be deleted."} Returns the changed entry with its new version.` +
         (catalog === "statuses"
           ? " 409 conflict: the last active status of the category open in a list and the status the checkbox sets cannot be deactivated."
           : ""),
@@ -411,8 +440,29 @@ const entryEndpoints: Endpoint[] = (
   ];
 });
 
+const deletionEndpoints = LISTED_CATALOGS.map((catalog): Endpoint => {
+  const { one } = catalogContracts[catalog];
+  return {
+    method: "DELETE",
+    path: `/api/v1/workspaces/{workspaceId}/catalogs/${catalog}/{entryId}`,
+    right: "delete",
+    summary: `Delete a ${one}`,
+    description: `${MANAGES_LIST} One that nothing has or names is gone for good. With replaceWith its tasks get that one before, which is in their history, but no webhook, rule or notification is set off, and saved views that name the deleted one name the other. What a task still has, or what a rule or an import that is not done still names, is only deactivated: it stays readable there and cannot be chosen anymore. That can also be in a project you do not see. The history of a task goes on naming a deleted ${one} by its id. Needs the version in If-Match.${
+      catalog === "statuses"
+        ? " 409 conflict: the last active status of the category open in a list and the status the checkbox sets cannot be deleted."
+        : ""
+    }`,
+    params: catalogEntryParamsSchema,
+    query: entryDeletionQueries[catalog],
+    responses: { 200: deletedEntrySchema },
+    ...(catalog === "statuses" && { errors: [409] }),
+    versioned: true,
+  };
+});
+
 export const katalogeEndpoints: Endpoint[] = [
   ...entryEndpoints,
+  ...deletionEndpoints,
   ...listEndpoints,
   ...projectEndpoints,
 ];

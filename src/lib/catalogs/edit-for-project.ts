@@ -3,6 +3,11 @@ import type { Actor } from "@/lib/auth/actor";
 import { withSharedTransaction } from "@/lib/db";
 import { managementDenied } from "@/lib/fields/definitions";
 import {
+  deleteCatalogEntry,
+  type DeleteEntryResult,
+  type EntryDeletion,
+} from "./delete-entry";
+import {
   changeCatalogEntry,
   createCatalogEntry,
   lockCatalog,
@@ -21,11 +26,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type ProjectEdit =
   | { add: Extract<NewCatalogEntry, { catalog: ListedCatalog }> }
   /** Ids and version as in the list of the workspace. */
-  | { entryId: string; change: CatalogEntryChange };
+  | { entryId: string; change: CatalogEntryChange }
+  | { entryId: string; deletion: EntryDeletion };
 
 export type EditForProjectResult =
   | CreateEntryResult
   | ChangeEntryResult
+  | DeleteEntryResult
   | {
       status:
         /** The project uses another list by now. */
@@ -67,6 +74,13 @@ export async function editForProject(
   }
 }
 
+const DONE: EditForProjectResult["status"][] = [
+  "created",
+  "changed",
+  "deleted",
+  "deactivated",
+];
+
 async function editInCopy(
   client: PoolClient,
   actor: Actor,
@@ -102,7 +116,8 @@ async function editInCopy(
       : { rows: [] };
     if (!rows[0]) return { status: "not_found" };
     const currentVersion = rows[0].version;
-    if (currentVersion !== edit.change.version) {
+    const { version } = "change" in edit ? edit.change : edit.deletion;
+    if (currentVersion !== version) {
       return { status: "version_conflict", currentVersion };
     }
   }
@@ -127,9 +142,7 @@ async function editInCopy(
           ...{ from: shared.id, to: copyId },
           ...edit,
         });
-  if (result.status !== "created" && result.status !== "changed") {
-    throw new Refused(result);
-  }
+  if (!DONE.includes(result.status)) throw new Refused(result);
   if (taskId !== undefined) {
     const { rows } = await client.query<{ id: string }>(
       `SELECT ${lists}_id AS id FROM app.task_lists(ARRAY[$1::uuid])`,
@@ -140,7 +153,7 @@ async function editInCopy(
   return result;
 }
 
-/** The same change for the copies of the entry and of the one it goes behind. */
+/** The same change for the copies of the entry and of the one it goes behind or gives way to. */
 async function changeCopy(
   client: PoolClient,
   actor: Actor,
@@ -149,12 +162,12 @@ async function changeCopy(
   {
     from,
     to,
-    entryId,
-    change,
-  }: { from: string; to: string; entryId: string; change: CatalogEntryChange },
-): Promise<ChangeEntryResult> {
+    ...edit
+  }: { from: string; to: string } & Extract<ProjectEdit, { entryId: string }>,
+): Promise<ChangeEntryResult | DeleteEntryResult> {
   const { entries } = KINDS[catalog];
-  const { after } = change;
+  const other =
+    "change" in edit ? edit.change.after : edit.deletion.replaceWith;
   // A copy has the place and name of its original.
   const { rows } = await client.query<{
     original: string;
@@ -164,16 +177,21 @@ async function changeCopy(
     `SELECT o.id AS original, c.id, c.version FROM ${entries} o
        JOIN ${entries} c ON c.list_id = $2 AND c.position = o.position AND c.name = o.name
       WHERE o.list_id = $1 AND o.id = ANY ($3::uuid[])`,
-    [from, to, [entryId, after].filter((id) => id && UUID.test(id))],
+    [from, to, [edit.entryId, other].filter((id) => id && UUID.test(id))],
   );
   const copyOf = (id: string) =>
     rows.find(({ original }) => original === id.toLowerCase());
-  const copy = copyOf(entryId);
+  const copy = copyOf(edit.entryId);
   if (!copy) return { status: "not_found" };
-  return changeCatalogEntry(actor, workspaceId, catalog, copy.id, {
-    ...change,
-    version: copy.version,
-    // One that is not in the list has no copy and is refused there.
-    ...(after && { after: copyOf(after)?.id ?? after }),
-  });
+  const { version } = copy;
+  // One that is not in the list has no copy and is refused there.
+  const its = other && (copyOf(other)?.id ?? other);
+  const at = [actor, workspaceId, catalog, copy.id] as const;
+  return "change" in edit
+    ? changeCatalogEntry(...at, {
+        ...edit.change,
+        version,
+        ...(its && { after: its }),
+      })
+    : deleteCatalogEntry(...at, { version, replaceWith: its });
 }

@@ -19,7 +19,11 @@ import { Menu } from "@/app/_ui/menu";
 import { findOptions, SEARCH_FROM } from "@/app/_ui/option";
 import { Sheet } from "@/app/_ui/sheet";
 import { makeDefaultListAction } from "../projekte/[projectId]/einstellungen/list-actions";
-import { createCatalogEntryAction, changeCatalogEntryAction } from "./actions";
+import {
+  createCatalogEntryAction,
+  changeCatalogEntryAction,
+  deleteCatalogEntryAction,
+} from "./actions";
 import { CatalogTable } from "./catalog-table";
 import { DeleteListSheet } from "./delete-list-sheet";
 import { createListAction, renameListAction } from "./list-actions";
@@ -127,6 +131,7 @@ export function ListsSection({
           return createCatalogEntryAction(form);
         },
         change: changeCatalogEntryAction,
+        remove: deleteCatalogEntryAction,
       }}
     />
   );

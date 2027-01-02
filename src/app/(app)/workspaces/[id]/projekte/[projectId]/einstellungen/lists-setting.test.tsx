@@ -31,6 +31,7 @@ vi.mock("../../../kataloge/list-actions", () => ({
 vi.mock("../../../kataloge/actions", () => ({
   createCatalogEntryAction: vi.fn(),
   changeCatalogEntryAction: vi.fn(),
+  deleteCatalogEntryAction: vi.fn(),
   editForProjectAction: vi.fn(),
 }));
 

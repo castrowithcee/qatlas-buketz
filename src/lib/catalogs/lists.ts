@@ -109,10 +109,10 @@ export function listEntryLists(
 }
 
 /** What the database did, also to projects that the actor does not see. */
-type Done = { lists: string[]; tasks: string[]; views: string[] };
+export type Done = { lists: string[]; tasks: string[]; views: string[] };
 
 /** Call it last, see recordChange. */
-const recordLists = (
+export const recordLists = (
   client: PoolClient,
   workspaceId: string,
   catalog: ListedCatalog,

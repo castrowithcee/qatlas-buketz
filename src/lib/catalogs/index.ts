@@ -25,8 +25,8 @@ export * from "./rules";
  * The catalogs of a workspace: task statuses, task types, labels of tasks and pages, and project statuses.
  * Every member reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Statuses and types are in
  * lists, see lists.ts, and those of a list that one project has for itself are up to whoever manages that project.
- * Entries are deactivated, never deleted: an inactive one stays readable where it is used and must not be offered for
- * new objects.
+ * An inactive entry stays readable where it is used and must not be offered for new objects. Only statuses and types can
+ * be deleted, see delete-entry.ts, all others are deactivated.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,7 +77,7 @@ export type CatalogEntry = {
 /** The owner is what the entry is ordered in: its list, or the workspace for a catalog without lists. */
 type EntryRow = CatalogEntry & { position: string; ownerId: string };
 
-function toEntry(row: EntryRow): CatalogEntry {
+export function toEntry(row: EntryRow): CatalogEntry {
   const entry: CatalogEntry & Partial<EntryRow> = { ...row };
   delete entry.position;
   delete entry.ownerId;
@@ -243,7 +243,7 @@ export const areActive = async (
 ): Promise<boolean> =>
   (await selectActive(client, catalog, workspaceId, ids)).size === ids.length;
 
-async function selectEntry(
+export async function selectEntry(
   client: PoolClient,
   workspaceId: string,
   catalog: StoredCatalog,
@@ -288,7 +288,7 @@ export async function isMember(
 }
 
 /** Whose the entries of an owner are: of one project alone, or null. Undefined for a list that the actor does not see. */
-async function selectHome(
+export async function selectHome(
   client: PoolClient,
   workspaceId: string,
   catalog: StoredCatalog,
@@ -525,7 +525,7 @@ export async function changeCatalogEntry(
   });
 }
 
-async function hasOtherActiveOpenStatus(
+export async function hasOtherActiveOpenStatus(
   client: PoolClient,
   listId: string,
   statusId: string,
