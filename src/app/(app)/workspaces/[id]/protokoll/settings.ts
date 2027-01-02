@@ -292,6 +292,7 @@ const WORDS: Record<string, [string, Format]> = {
   options: ["Optionen", names],
   inactiveOptions: ["Deaktivierte Optionen", names],
   optionColor: ["Farbe der Optionen", word],
+  optionIcon: ["Symbol der Optionen", word],
   target: ["Gilt für", from({ task: "Aufgaben", project: "Projekt" })],
   required: ["Pflichtfeld", yesNo],
   alwaysShown: ["Leer anzeigen", yesNo],
