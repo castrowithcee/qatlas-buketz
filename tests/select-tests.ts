@@ -75,6 +75,11 @@ const RULES: [RegExp, Area[] | "all"][] = [
     [],
   ],
   [/^src\/.*\.test\.tsx?$/, []],
+  // Measures on request, no check runs it.
+  [
+    /^\.github\/(workflows\/click-times\.yml|scripts\/measure-click-times\.sh)$/,
+    [],
+  ],
   [/^tests\/integration-seconds\.json$/, []],
 
   // Signing in, permissions and access.
