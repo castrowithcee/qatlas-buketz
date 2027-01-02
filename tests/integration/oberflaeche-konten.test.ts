@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callByName, type Entered } from "./forms";
 import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import { visible } from "./visible";
 
 // The account pages of the administration with their server actions, used the way a browser
 // without JavaScript uses them, and the reset mail from Mailpit (QONE_MAILPIT_URL).
@@ -451,7 +452,7 @@ describe("the log", () => {
     const on = (day: string, extra = "") =>
       page(`${LOG}?von=${day}&bis=${day}${extra}`);
     expect(await on("2020-03-16")).toContain(entry);
-    expect(await on("2020-03-15")).toContain("Nichts gefunden");
+    expect(visible(await on("2020-03-15"))).toContain("Nichts gefunden");
     expect(await on("2020-03-16", "&art=locked")).not.toContain(entry);
 
     expect(await page(`${LOG}?art=locked`)).not.toContain(entry);

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // Rows, quick add and status change of the task list, sent as a browser without JavaScript does.
 // Data is created and removed with SQL.
@@ -408,7 +409,9 @@ describe("readers and commenters", () => {
         { intent: "remove-section", ...own },
       ];
       for (const entered of attempts) {
-        expect(await arrange(entered, form, who)).not.toContain("verschoben.");
+        expect(visible(await arrange(entered, form, who))).not.toContain(
+          "verschoben.",
+        );
       }
     }
     expect(state()).toBe(before);

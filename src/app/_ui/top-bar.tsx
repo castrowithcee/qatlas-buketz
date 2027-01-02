@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -23,6 +24,7 @@ import {
   navAreas,
   type NavWorkspace,
 } from "./nav-entries";
+import { useNavTitles, useSettingsTitle } from "./nav-titles";
 import { useRestoreWorkspace } from "./restore-workspace";
 import { administrationStart, readableAreas } from "./settings-nav";
 import { SymbolTile } from "./symbol";
@@ -51,10 +53,11 @@ function WorkspaceSwitcher({
 }) {
   const router = useRouter();
   const openSymbol = useSymbolWindow();
-  const own = "Dieser Workspace";
+  const t = useTranslations("frame");
+  const own = t("thisWorkspace");
   return (
     <Menu
-      label="Workspace wechseln"
+      label={t("switchWorkspace")}
       look="quiet"
       className="text-fg! min-w-0 justify-start! px-2! text-left text-sm font-semibold"
       items={[
@@ -70,15 +73,17 @@ function WorkspaceSwitcher({
         })),
         ...deleted.map(({ id, name, left }, at) => ({
           id: `${RESTORE}${id}`,
-          group: "Gelöscht",
+          group: t("deleted"),
           separated: at === 0,
           label: (
             <span className="flex flex-wrap items-center gap-x-2">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="wrap-anywhere">{name}</span>
-                <span className="text-muted text-xs">{left}</span>
+                <span className="text-muted text-xs">
+                  {t(`remaining.${left.unit}`, { count: left.count })}
+                </span>
               </span>
-              <span className="text-accent">Zurückholen</span>
+              <span className="text-accent">{t("restore")}</span>
             </span>
           ),
         })),
@@ -89,7 +94,7 @@ function WorkspaceSwitcher({
                 ? [
                     {
                       id: workspaceMembersPath(selected.id),
-                      label: "Personen einladen",
+                      label: t("invitePeople"),
                       icon: "userPlus" as const,
                       group: own,
                     },
@@ -102,7 +107,7 @@ function WorkspaceSwitcher({
           ? [
               {
                 id: ADMIN_PATH,
-                label: "Workspace anlegen",
+                label: t("createWorkspace"),
                 icon: "plus" as const,
                 separated: true,
               },
@@ -127,7 +132,7 @@ function WorkspaceSwitcher({
       }}
     >
       <span className="min-w-0 truncate" data-tip={selected?.name}>
-        {selected?.name ?? "Kein Workspace"}
+        {selected?.name ?? t("noWorkspace")}
       </span>
       <Icon name="chevronsUpDown" className="text-muted size-3.5" />
     </Menu>
@@ -153,6 +158,8 @@ function Areas({
   initialCount: number | null;
 }) {
   const router = useRouter();
+  const t = useTranslations("frame");
+  const titles = useNavTitles();
   const workspaceId = workspace?.id ?? null;
   const areas = navAreas(workspaceId).map((area) => {
     const overview = area.href(workspaceId);
@@ -164,6 +171,7 @@ function Areas({
     );
     return {
       ...area,
+      title: titles.title(area),
       current,
       overview,
       // The open one leads to its overview.
@@ -178,7 +186,7 @@ function Areas({
   return (
     <nav
       ref={ref}
-      aria-label="Bereiche"
+      aria-label={t("areas")}
       className="relative flex min-w-0 items-center gap-0.5 overflow-hidden"
     >
       {areas.map(({ area, title, icon, current, page, overview }, at) => (
@@ -201,7 +209,7 @@ function Areas({
         className={`bg-ground flex shrink-0 ${isComplete ? AWAY : "sticky right-0"}`}
       >
         <Menu
-          label="Weitere Bereiche"
+          label={t("moreAreas")}
           look="quiet"
           className="text-sm"
           items={areas
@@ -213,7 +221,7 @@ function Areas({
             router.push(page);
           }}
         >
-          Mehr
+          {t("more")}
           <Icon name="chevron" className="size-3" />
         </Menu>
       </span>
@@ -225,16 +233,17 @@ const SQUARE = `${buttonClass("quiet", "square")} aria-[current]:bg-active aria-
 
 /** The notifications, with the number of the unread ones. */
 function Bell({ pathname, unread }: { pathname: string; unread: number }) {
+  const t = useTranslations("frame.nav.notifications");
   return (
     <Link
       href={NOTIFICATIONS_PATH}
       aria-current={currentPlace(pathname, NOTIFICATIONS_PATH)}
-      data-tip="Hinweise"
+      data-tip={t("title")}
       className={SQUARE}
     >
       <Icon name="bell" className="size-[18px]" />
       <span className="sr-only">
-        Hinweise
+        {t("title")}
         <UnreadText count={unread} />
       </span>
       {unread > 0 && (
@@ -258,26 +267,28 @@ function Gear({
   isCurrent: boolean;
 }) {
   const router = useRouter();
+  const t = useTranslations("frame");
   const start = administrationStart(workspace);
+  const settingsTitle = useSettingsTitle();
   return start ? (
     <Link
       href={start.href}
-      aria-label="Verwaltung"
+      aria-label={t("administration")}
       aria-current={isCurrent ? "true" : undefined}
-      data-tip="Verwaltung"
+      data-tip={t("administration")}
       className={SQUARE}
     >
       <Icon name="settings" className="size-[18px]" />
     </Link>
   ) : (
     <Menu
-      label="Workspace ansehen"
+      label={t("viewWorkspace")}
       look="quiet"
       icon="settings"
       className={isCurrent ? "bg-active text-fg!" : ""}
-      items={readableAreas(workspace).map(({ href, title, icon }) => ({
+      items={readableAreas(workspace).map(({ href, id, icon }) => ({
         id: href,
-        label: title,
+        label: settingsTitle(id),
         icon,
       }))}
       onSelect={(href) => router.push(href)}
@@ -327,6 +338,7 @@ export function TopBar({
   onChoose: (workspaceId: string) => void;
 }) {
   const restore = useRestoreWorkspace();
+  const t = useTranslations("frame");
   // Nothing of a workspace concerns them, and the notifications are in the menu of the account.
   const isOperator = account.admin && workspaces.length === 0;
   return (
@@ -339,7 +351,7 @@ export function TopBar({
       <div className="flex w-(--sidebar) max-w-[50vw] min-w-0 items-center gap-1 pr-2 pl-3">
         <Link
           href={home}
-          aria-label="Qatlas One, zum Anfang"
+          aria-label={t("home")}
           className="rounded-control min-h-target flex w-8 shrink-0 items-center justify-center"
         >
           <Logo />
@@ -359,7 +371,7 @@ export function TopBar({
               onRestore={restore.ask}
             />
           ) : (
-            <p className="text-muted px-2 text-sm">Noch kein Workspace.</p>
+            <p className="text-muted px-2 text-sm">{t("noWorkspaceYet")}</p>
           )}
         </div>
         {fold}

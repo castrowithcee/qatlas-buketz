@@ -19,6 +19,7 @@ import {
   type Name,
 } from "./persoenlicher-bereich-daten";
 import { baseUrl, compose } from "./stack";
+import { visible } from "./visible";
 
 // The pages of a personal area with their server actions, used the way a browser without
 // JavaScript uses them.
@@ -103,8 +104,8 @@ describe("the personal area", () => {
     const page = await html(area);
     expect(page).toContain("Diesen Bereich siehst nur du und wen du einlädst.");
     expect(page).toContain("Was gilt hier?");
-    expect(page).toContain("Anlegen");
-    expect(page).not.toContain("Seiten importieren");
+    expect(visible(page)).toContain("Anlegen");
+    expect(visible(page)).not.toContain("Seiten importieren");
     expect(page).toContain(`href="${area}/dateien"`);
     expect(await html(`${area}/dateien`)).toContain("Noch keine Dateien");
   });
@@ -213,7 +214,7 @@ describe("the personal area", () => {
       for (const who of ["member", "friend"] as const) {
         const page = await html(area, who);
         expect(page, who).toContain("nur lesbar");
-        expect(page, who).not.toContain("Anlegen");
+        expect(visible(page), who).not.toContain("Anlegen");
       }
       // The address of the former form only leads on.
       expect((await get(`${area}/seiten/neu`, "member")).status).toBe(307);

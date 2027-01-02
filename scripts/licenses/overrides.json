@@ -47,6 +47,14 @@
     "reason": "Part of the Next.js repository without a license file; license.md of the next package.",
     "texts": ["packages/next.txt"]
   },
+  "@schummar/icu-type-parser": {
+    "reason": "No license file in the tarball; LICENSE of github.com/schummar/schummar-translate.",
+    "texts": ["packages/schummar-translate.txt"]
+  },
+  "@swc/counter": {
+    "reason": "No license file in the tarball; text of the license that its package.json names.",
+    "texts": ["spdx/Apache-2.0.txt"]
+  },
   "@excalidraw/excalidraw": {
     "reason": "No license file in the tarball; LICENSE of github.com/excalidraw/excalidraw.",
     "texts": ["packages/excalidraw.txt"]

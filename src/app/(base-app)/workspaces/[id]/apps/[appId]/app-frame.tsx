@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { FrameMessages } from "@/i18n/frame-messages";
 import type { OpenApp } from "@/lib/apps";
 import { AppHead } from "./app-head";
 import { AppShell, barPages } from "./app-shell";
@@ -29,16 +30,18 @@ export function AppFrame({
   return (
     <AppShell
       head={
-        <AppHead
-          name={app.name}
-          icon={app.icon}
-          color={app.color}
-          leaveTo={leaveTo}
-          account={account}
-          pages={barPages(app.pages, pathOf)}
-          seenAs={seenAs}
-          editPath={editPath}
-        />
+        <FrameMessages>
+          <AppHead
+            name={app.name}
+            icon={app.icon}
+            color={app.color}
+            leaveTo={leaveTo}
+            account={account}
+            pages={barPages(app.pages, pathOf)}
+            seenAs={seenAs}
+            editPath={editPath}
+          />
+        </FrameMessages>
       }
       below={below}
     >
