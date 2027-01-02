@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { mcpClient, split } from "./mcp-client";
+import { mcpClient, messageOf, rpc, split } from "./mcp-client";
 import {
   admin,
   call,
@@ -52,7 +52,7 @@ type Token = keyof typeof specs;
 const tokens = Object.fromEntries(
   Object.keys(specs).map((name) => [name, createApiTokenValue()]),
 ) as Record<Token, ReturnType<typeof createApiTokenValue>>;
-const { tool, good } = mcpClient(tokens);
+const { as, tool, good } = mcpClient(tokens);
 
 type Item = { id: string; shortId: string; version: number };
 type Target = "open" | "secret" | "unknown";
@@ -138,6 +138,10 @@ function inputs(target: Target): [name: string, input: object][] {
         values: { [field]: "Anders" },
       },
     ],
+    [
+      "save_base_entries",
+      { ...table, entries: [{ values: { [field]: "Viele" } }] },
+    ],
   ];
 }
 
@@ -199,7 +203,7 @@ describe("who may change", () => {
     for (const [name, input] of [...inputs("open"), next]) {
       const { text, isError } = await change("reader", name, input);
       expect(isError, name).toBe(true);
-      expect(text, name).toMatch(/^Error token_read_only\./);
+      expect(text, name).toMatch(/^Error token_rights\./);
     }
   });
 
@@ -222,15 +226,43 @@ describe("who may change", () => {
         continue;
       }
       expect(isError, name).toBe(true);
-      expect(text, name).toMatch(
-        name.endsWith("base_entry")
-          ? /^Error not_found\./
-          : /^Error forbidden\./,
-      );
+      expect(text, name).toMatch(/^Error token_rights\./);
     }
     expect(
       (await tool("commenter", "describe_base", { base: stock.base })).text,
-    ).toMatch(/^Error not_found\./);
+    ).toMatch(
+      /^Error token_rights\. describe_base needs the level read in bases\./,
+    );
+  });
+
+  it("is told by the list, which follows the token from the next call on", async () => {
+    const listed = async (token: Token) =>
+      messageOf(await rpc(as(token), "tools/list")).result.tools as {
+        name: string;
+        annotations: { readOnlyHint: boolean };
+      }[];
+    const reading = await listed("reader");
+    expect(reading.every((it) => it.annotations.readOnlyHint)).toBe(true);
+    const names = async () => (await listed("commenter")).map((it) => it.name);
+    expect(await names()).toContain("comment_task");
+    expect(await names()).not.toContain("create_task");
+    expect(await names()).not.toContain("describe_base");
+
+    const levelOfProjects = (level: "read" | "comment") =>
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.member}', true);
+UPDATE app.api_token SET projects_level = '${level}', read_only = ${level === "read"} WHERE token_hash = '${tokens.commenter.hash}';
+COMMIT;`);
+    levelOfProjects("read");
+    expect(await names()).not.toContain("comment_task");
+    const { text } = await change("commenter", "comment_task", {
+      task: task.open.id,
+      body: "Zu spät",
+    });
+    expect(text).toMatch(
+      /^Error token_rights\. comment_task needs the level comment in projects\./,
+    );
+    levelOfProjects("comment");
   });
 
   it("learns nothing of what is hidden", async () => {
@@ -430,6 +462,68 @@ describe("a change", () => {
         ...{ ...table, fields: [stock.name] },
       }),
     ).toContain("version");
+  });
+
+  it("of many entries writes the good ones once and says why the others are not", async () => {
+    const table = { base: stock.base, table: stock.table };
+    const before = count("base_entry", `table_id = '${stock.table}'`);
+    type Saved = {
+      written: number;
+      entries?: { n: number; id: string; version: number }[];
+      refused?: { n: number; code: string; field?: string }[];
+    };
+    const save = async (entries: object[], key: string = randomUUID()) => {
+      const text = await change(
+        "writer",
+        "save_base_entries",
+        { ...table, entries },
+        key,
+      );
+      expect(text.isError, text.text).toBe(false);
+      return {
+        ...(decode(split(text.text).inside) as Saved),
+        text: split(text.text).inside,
+      };
+    };
+    const boards = Array.from({ length: 50 }, (_, index) => ({
+      values: { [stock.name]: `Brett ${index}` },
+    }));
+    const key = randomUUID();
+    const made = await save(boards, key);
+    expect(made.written).toBe(50);
+    expect(made.entries!.map(({ n }) => n)).toEqual(
+      boards.map((_, index) => index + 1),
+    );
+    expect((await save(boards, key)).text).toBe(made.text);
+    expect(count("base_entry", `table_id = '${stock.table}'`)).toBe(
+      before + 50,
+    );
+
+    const [first, second] = made.entries!;
+    const mixed = await save([
+      {
+        entry: first!.id,
+        version: first!.version,
+        values: { [stock.name]: "Bohle" },
+      },
+      { values: { [randomUUID()]: "x" } },
+      { entry: second!.id, values: { [stock.name]: "Ohne Version" } },
+      { entry: randomUUID(), version: 1, values: { [stock.name]: "Fremd" } },
+      { description: { text: "x", revision: 1 } },
+      { entry: "Brett 1", version: 1, values: { [stock.name]: "Name" } },
+      { values: { [stock.name]: "Latte" }, description: "Lang" },
+    ]);
+    expect(mixed.entries!.map(({ n }) => n)).toEqual([1, 7]);
+    expect(mixed.refused!.map(({ n }) => n)).toEqual([2, 3, 4, 5, 6]);
+    const stale = await save([
+      {
+        entry: first!.id,
+        version: first!.version,
+        values: { [stock.name]: "Alt" },
+      },
+    ]);
+    expect(stale.written).toBe(0);
+    expect(stale.refused).toMatchObject([{ n: 1, code: "version_conflict" }]);
   });
 
   it("changes nothing when a text comes back without the whitespace at its end", async () => {
@@ -690,6 +784,23 @@ describe("many tasks in one call", () => {
     expect(titled("Knapp")).toBe(5);
   });
 
+  it("writes none of many entries when the limit of changes does not take them all", async () => {
+    const write = () =>
+      change("limited", "save_base_entries", {
+        ...{ base: stock.base, table: stock.table },
+        entries: Array.from({ length: 3 }, () => ({
+          values: { [stock.name]: "Knapp" },
+        })),
+      });
+    // Takes what the tests before have left of the limit.
+    await write();
+    const before = count("base_entry", `table_id = '${stock.table}'`);
+    const { text, isError } = await write();
+    expect(isError, text).toBe(true);
+    expect(text).toMatch(/^Error rate_limited\./);
+    expect(count("base_entry", `table_id = '${stock.table}'`)).toBe(before);
+  });
+
   it("has the rights of the single calls", async () => {
     const input = (target: "open" | "secret") => ({
       project: project[target],
@@ -702,12 +813,10 @@ describe("many tasks in one call", () => {
       (await save(token, input(target))).refused!.map(({ code }) => code);
 
     const reader = await change("reader", "save_tasks", input("open"));
-    expect(reader.text).toMatch(/^Error token_read_only\./);
+    expect(reader.text).toMatch(/^Error token_rights\./);
     expect(await codes("viewer", "open")).toEqual(["forbidden", "forbidden"]);
-    expect(await codes("commenter", "open")).toEqual([
-      "forbidden",
-      "forbidden",
-    ]);
+    const commenter = await change("commenter", "save_tasks", input("open"));
+    expect(commenter.text).toMatch(/^Error token_rights\./);
     expect(await codes("narrow", "secret")).toEqual(["not_found", "not_found"]);
     expect(titled("Recht")).toBe(0);
   });
@@ -899,7 +1008,7 @@ describe("custom fields and labels", () => {
       ["save_label", label],
     ] as const) {
       expect(await refused("reader", name, input)).toMatch(
-        /^Error token_read_only\./,
+        /^Error token_rights\./,
       );
       expect(await refused("writer", name, input)).toMatch(
         /^Error forbidden\./,

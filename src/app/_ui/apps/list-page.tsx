@@ -44,7 +44,7 @@ const MAX_SEARCH = 200;
 const BESIDE = {
   frame:
     "@min-[44rem]:grid @min-[44rem]:grid-cols-[minmax(11rem,16.25rem)_minmax(32rem,1fr)] @min-[44rem]:items-start @min-[44rem]:gap-4 @min-[60rem]:gap-6",
-  list: "@min-[44rem]:sticky @min-[44rem]:top-4 @min-[44rem]:flex @min-[44rem]:max-h-[max(20rem,calc(100dvh-10rem))]",
+  list: "@min-[44rem]:sticky @min-[44rem]:top-[calc(var(--top-bar)+1rem)] @min-[44rem]:flex @min-[44rem]:max-h-[max(20rem,calc(100dvh-var(--top-bar)-10rem))]",
   card: "@min-[44rem]:border-line @min-[44rem]:rounded-content @min-[44rem]:bg-bg @min-[44rem]:border @min-[44rem]:p-3.5 @min-[60rem]:p-5",
 };
 

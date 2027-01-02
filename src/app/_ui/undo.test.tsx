@@ -27,6 +27,13 @@ const offer = (name: string, undo = ok(`„${name}“ ist wieder da.`)) => {
   act(() => offerUndo({ text: `„${name}“ gelöscht.`, undo }));
   return undo;
 };
+const point = (at: Element, clientX: number) =>
+  fireEvent(
+    at,
+    new PointerEvent("pointermove", {
+      ...{ bubbles: true, pointerType: "mouse", clientX },
+    }),
+  );
 const card = (part: string) =>
   screen.getByText(new RegExp(part)).parentElement as HTMLElement;
 
@@ -84,15 +91,11 @@ it("waits while the pointer or the focus is on it", () => {
   render(<UndoHost />);
   offer("Eins");
   pass(2000);
-  const point = (at: Element, pointerType = "mouse") =>
-    fireEvent(
-      at,
-      new PointerEvent("pointermove", { bubbles: true, pointerType }),
-    );
-  point(buttons()[0]!);
+  point(document.body, 1);
+  point(buttons()[0]!, 2);
   pass(NOTICE_MS);
   expect(text()).toContain("Eins");
-  point(document.body);
+  point(document.body, 3);
   act(() => {
     fireEvent.keyDown(document.body, { key: "F8" });
   });
@@ -106,6 +109,15 @@ it("waits while the pointer or the focus is on it", () => {
   expect(text()).toBe("");
 });
 
+it("does not wait for a pointer at rest when something scrolls below it", () => {
+  render(<UndoHost />);
+  point(document.body, 1);
+  offer("Eins");
+  point(buttons()[0]!, 1);
+  pass(NOTICE_MS);
+  expect(text()).toBe("");
+});
+
 it("waits for neither a finger nor a focus that no key has set", () => {
   render(<UndoHost />);
   act(() => offerUndo({ text: "Gelöscht.", undo: ok(""), focus: true }));
@@ -113,10 +125,8 @@ it("waits for neither a finger nor a focus that no key has set", () => {
   act(() => buttons()[0]!.blur());
   act(() => buttons()[0]!.focus());
   fireEvent.touchStart(buttons()[0]!);
-  fireEvent(
-    buttons()[0]!,
-    new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
-  );
+  point(document.body, 1);
+  point(buttons()[0]!, 2);
   pass(NOTICE_MS);
   expect(text()).toBe("");
 });
@@ -165,4 +175,26 @@ it("withdraws and replaces by key without touching others", () => {
   act(() => dismissNotice("rule"));
   expect(text()).not.toContain("Fertig.");
   expect(text()).toContain("Eins");
+});
+
+it("shows a message only in the sheet on top, then behind it again", () => {
+  const view = (isOpen: boolean) => (
+    <>
+      <UndoHost />
+      {isOpen && (
+        <section aria-label="Blatt">
+          <UndoHost inSheet />
+        </section>
+      )}
+    </>
+  );
+  const { rerender } = render(view(true));
+  offer("Eins");
+  expect(buttons()).toHaveLength(1);
+  const sheet = within(screen.getByRole("region", { name: "Blatt" }));
+  expect(sheet.getByRole("button", { name: "Rückgängig" })).toBe(buttons()[0]);
+  rerender(view(false));
+  expect(buttons()).toHaveLength(1);
+  rerender(view(true));
+  expect(buttons()).toHaveLength(1);
 });

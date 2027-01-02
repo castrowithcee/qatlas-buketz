@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Heading } from "@/lib/pages/format/html";
+import { coveredTop } from "./covered-top";
 
 /** With fewer there is nothing to choose from. */
 const MIN_HEADINGS = 3;
@@ -61,7 +62,7 @@ function currentOf(headings: Heading[]): string {
   }
   // Where a jump stops, and some room for a scroll that ends a little short.
   const margin = getComputedStyle(shown[0]!.element).scrollMarginTop;
-  const edge = (parseFloat(margin) || 0) + 24;
+  const edge = coveredTop() + (parseFloat(margin) || 0) + 24;
   const passed = shown.findLast(
     ({ element }) => element.getBoundingClientRect().top <= edge,
   );

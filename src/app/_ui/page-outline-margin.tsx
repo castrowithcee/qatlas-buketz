@@ -107,7 +107,7 @@ export function OutlineMargin({
         <nav
           aria-label="Inhaltsverzeichnis"
           // The height is what is left of the window below the head of a page.
-          className={`sticky top-0 z-20 max-h-full ${isColumn ? "h-dvh" : "h-[calc(100dvh-10rem)]"}`}
+          className={`sticky top-(--top-bar) z-20 max-h-full ${isColumn ? "h-[calc(100dvh-var(--top-bar))]" : "h-[calc(100dvh-var(--top-bar)-10rem)]"}`}
         >
           <div
             ref={area}

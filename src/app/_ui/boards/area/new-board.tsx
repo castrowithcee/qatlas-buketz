@@ -28,8 +28,40 @@ export function NewAreaBoard({
   /** A phone shows the sign alone. */
   compact?: boolean;
 }) {
-  const router = useRouter();
   const [isAsking, setAsking] = useState(false);
+  return (
+    <>
+      <Button
+        look="primary"
+        icon="plus"
+        compact={compact}
+        label={compact ? "Board anlegen" : undefined}
+        aria-haspopup="dialog"
+        onClick={() => setAsking(true)}
+      >
+        {label}
+      </Button>
+      {isAsking && (
+        <NewBoardSheet
+          workspaceId={workspaceId}
+          places={places}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export function NewBoardSheet({
+  workspaceId,
+  places,
+  onClose,
+}: {
+  workspaceId: string;
+  places: NamedPlace[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
   const [error, setError] = useState<string>();
 
   async function create(form: FormData) {
@@ -53,49 +85,32 @@ export function NewAreaBoard({
     }
     const href = boardPath(workspaceId, null, id);
     rememberOpened(href);
-    setAsking(false);
+    onClose();
     router.push(href);
   }
 
   return (
-    <>
-      <Button
-        look="primary"
-        icon="plus"
-        compact={compact}
-        label={compact ? "Board anlegen" : undefined}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setError(undefined);
-          setAsking(true);
-        }}
-      >
-        {label}
-      </Button>
-      {isAsking && (
-        <FormSheet
-          title="Board anlegen"
-          submit="Anlegen"
-          error={error}
-          onClose={() => setAsking(false)}
-          onSend={create}
-        >
-          <PlacePicker
-            label="Ort"
-            name="place"
-            empty="Ort wählen"
-            places={places}
-            defaultValue={places.length === 1 ? places[0]!.id : ""}
-            autoFocus
-          />
-          <Field
-            label="Aus einer .excalidraw-Datei (freiwillig)"
-            type="file"
-            name="file"
-            accept={BOARD_FILE_TYPES}
-          />
-        </FormSheet>
-      )}
-    </>
+    <FormSheet
+      title="Board anlegen"
+      submit="Anlegen"
+      error={error}
+      onClose={onClose}
+      onSend={create}
+    >
+      <PlacePicker
+        label="Ort"
+        name="place"
+        empty="Ort wählen"
+        places={places}
+        defaultValue={places.length === 1 ? places[0]!.id : ""}
+        autoFocus
+      />
+      <Field
+        label="Aus einer .excalidraw-Datei (freiwillig)"
+        type="file"
+        name="file"
+        accept={BOARD_FILE_TYPES}
+      />
+    </FormSheet>
   );
 }

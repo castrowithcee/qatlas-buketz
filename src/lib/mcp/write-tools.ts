@@ -9,7 +9,8 @@ import { PRIORITIES } from "@/lib/tasks/rules";
 import { addressAfter } from "./address";
 import type { Output } from "./answer";
 import { ApiRefusal } from "./api";
-import { filled, id, task, taskFilters, type Row } from "./params";
+import { filled, id, task, taskFilters, type Named, type Row } from "./params";
+import { SAID } from "./schema";
 import { defineTool, type Tool } from "./tool";
 
 /**
@@ -30,7 +31,7 @@ const unlessNone = (row: Row, name: string): Row => ({
   [name]: row[name] || null,
 });
 
-const version = z.int().min(1).meta({
+export const version = z.int().min(1).meta({
   description:
     "The version you read, so that what others changed meanwhile is not overwritten.",
 });
@@ -47,10 +48,13 @@ const revisedText = (description: string, from: string) =>
 
 const day =
   'A day {"date": "2026-03-31"} or a point in time {"at": "2026-03-31T14:00:00Z", "timeZone": "Europe/Berlin"}, null for none.';
-const fieldValues = (description: string) =>
-  z.record(z.uuid(), valueField).optional().meta({ description });
+export const fieldValues = (description: string) =>
+  z
+    .record(z.uuid(), valueField)
+    .optional()
+    .meta({ description, ...SAID });
 
-const FIELD_VALUES =
+export const FIELD_VALUES =
   "Values of custom fields by field id, see describe_workspace: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids.";
 
 const title = z.string().min(1);
@@ -71,7 +75,7 @@ const taskContent = {
   }),
   assignee: z.uuid().nullable().optional().meta({
     description:
-      "Account id of a member who may edit the task, as list_tasks with ids names it. null for nobody.",
+      "Account id of a member who may edit the task, see find_people. null for nobody.",
   }),
   agent: z
     .union([z.literal("me"), z.uuid()])
@@ -83,10 +87,10 @@ const taskContent = {
     }),
   planned: plannedField
     .optional()
-    .meta({ description: `When the work is planned. ${day}` }),
+    .meta({ description: `When the work is planned. ${day}`, ...SAID }),
   deadline: deadlineField
     .optional()
-    .meta({ description: `When it has to be done. ${day}` }),
+    .meta({ description: `When it has to be done. ${day}`, ...SAID }),
   customFields: fieldValues(
     `${FIELD_VALUES} null empties a field, fields not named stay.`,
   ),
@@ -98,6 +102,7 @@ const taskAnswer = (row: Row) =>
     "version",
     "descriptionRevision",
     "openSubtasks",
+    "projects",
     "url",
   ]);
 
@@ -105,10 +110,17 @@ const createTask = defineTool({
   name: "create_task",
   title: "Create a task",
   effect: "write",
+  needs: { projects: "edit" },
   description:
-    "Creates a task in a project. Returns its id, short id, version and url. Look for it with search first if it may exist already.",
+    "Creates a task in a project, or a subtask with parent. Returns its id, short id, version and url. Look for it with search first if it may exist already.",
   input: z.strictObject({
-    project: id("Id of the project, see list_places."),
+    project: id(
+      "Id of the project, see list_places. Not with parent.",
+    ).optional(),
+    parent: task.optional().meta({
+      description:
+        "Makes it a subtask of this task, in the projects of that one.",
+    }),
     title: title.meta({ description: "One line." }),
     description: z.string().optional().meta({ description: "Markdown." }),
     status: z.uuid().optional().meta({
@@ -117,21 +129,40 @@ const createTask = defineTool({
     }),
     ...taskContent,
   }),
-  run: async (api, { project, ...body }) => {
-    const created = await api.read("createTask", {
-      params: { projectId: project },
-      body,
-    });
+  run: async (api, { project, parent, ...body }) => {
+    if ((project === undefined) === (parent === undefined)) {
+      throw new ApiRefusal(400, {
+        code: "invalid_request",
+        message: "Exactly one of project and parent is needed.",
+        next: "Send project for a task, parent for a subtask.",
+      });
+    }
+    const created =
+      parent === undefined
+        ? await api.read("createTask", {
+            params: { projectId: project! },
+            body,
+          })
+        : await api.read("createSubtask", {
+            params: { taskId: parent },
+            body,
+          });
     const id = created.id as string;
+    const projects = (created.projects ?? []) as Named[];
     const url = await addressAfter(
       () =>
         api.read("readTask", {
           params: { taskId: id },
           query: { fields: "workspaceId" },
         }),
-      (workspaceId) => taskPath(workspaceId, project, id),
+      (workspaceId) => taskPath(workspaceId, project ?? projects[0]!.id, id),
     );
-    return taskAnswer({ ...created, url });
+    return taskAnswer({
+      ...created,
+      url,
+      // A subtask goes where its parent is, which the caller did not say.
+      projects: parent && projects.map(({ name }) => name).join(", "),
+    });
   },
 });
 
@@ -139,6 +170,7 @@ const updateTask = defineTool({
   name: "update_task",
   title: "Change a task",
   effect: "destructive",
+  needs: { projects: "edit" },
   description:
     "Changes a task. Only what you send changes. Read it with get_task first. To finish a task set a status whose category is done, see describe_workspace; a discarded one has the category discarded. On a version_conflict read the task again, then change it with the new version and a new idempotencyKey.",
   input: z.strictObject({
@@ -151,25 +183,27 @@ const updateTask = defineTool({
     }),
     ...taskContent,
   }),
-  run: async (api, { task, description, ...change }) =>
-    taskAnswer(
-      await api.read("changeTask", {
-        params: { taskId: task },
-        body: {
-          ...change,
-          ...(description && {
-            description: description.text,
-            descriptionRevision: description.revision,
-          }),
-        },
-      }),
-    ),
+  run: async (api, { task, description, ...change }) => {
+    const changed = await api.read("changeTask", {
+      params: { taskId: task },
+      body: {
+        ...change,
+        ...(description && {
+          description: description.text,
+          descriptionRevision: description.revision,
+        }),
+      },
+    });
+    // Its projects are nothing this tool changes.
+    return taskAnswer({ ...changed, projects: null });
+  },
 });
 
 const commentTask = defineTool({
   name: "comment_task",
   title: "Comment on a task",
   effect: "write",
+  needs: { projects: "comment" },
   description:
     "Adds a comment to a task, such as what you did or what you ask. Others are notified.",
   input: z.strictObject({
@@ -191,6 +225,7 @@ const claimTask = defineTool({
   name: "claim_task",
   title: "Claim a task to work on it",
   effect: "write",
+  needs: { projects: "edit" },
   description:
     "Marks a task as worked on by you, so that no other agent takes it. With task: this one. Without task: the most urgent open one that nothing blocks and nobody has claimed, chosen among those the filters let through, in one step. The claim ends after minutes, so claim for as long as you need, and release_task when you stop early. Claiming changes neither status nor version of the task.",
   input: z.strictObject({
@@ -259,6 +294,7 @@ const releaseTask = defineTool({
   name: "release_task",
   title: "Release a claimed task",
   effect: "destructive",
+  needs: { projects: "edit" },
   description:
     "Ends your claim of a task, when you have finished or will not go on. The task and its status stay.",
   input: z.strictObject({ task }),
@@ -287,6 +323,7 @@ const createPage = defineTool({
   name: "create_page",
   title: "Create a page",
   effect: "write",
+  needs: { projects: "edit", knowledge: "edit" },
   description:
     "Creates a page in a project, a teamspace or a personal area. Returns its id, version, revision and url. notes tell what of the Markdown the page does not hold as written.",
   input: z.strictObject({
@@ -333,6 +370,7 @@ const updatePage = defineTool({
   name: "update_page",
   title: "Change the content of a page",
   effect: "destructive",
+  needs: { projects: "edit", knowledge: "edit" },
   description:
     "Replaces the content of a page, or with section only that section. Read it with read_page first and change that Markdown. What others wrote since your revision is kept, merged names the blocks that hold both changes: read them again. On block_conflict or revision_expired nothing changed: read again, then change with the new revision and a new idempotencyKey. It cannot change the title, nor a page that is only shared with you.",
   input: z.strictObject({
@@ -377,6 +415,7 @@ const createEntry = defineTool({
   name: "create_base_entry",
   title: "Create an entry of a table",
   effect: "write",
+  needs: { bases: "edit" },
   description:
     "Creates an entry in a table of a base, behind all others. Call describe_base first for the ids of fields and options. Returns its id, version and url.",
   input: z.strictObject({
@@ -411,6 +450,7 @@ const updateEntry = defineTool({
   name: "update_base_entry",
   title: "Change an entry of a table",
   effect: "destructive",
+  needs: { bases: "edit" },
   description:
     "Changes values or the description of an entry. Read it with query_base_entries first. On a version_conflict somebody changed the same field meanwhile: read the entry again, then change it with the new version and a new idempotencyKey.",
   input: z.strictObject({

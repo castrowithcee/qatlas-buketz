@@ -82,7 +82,7 @@ export default async function TaskHistoryPage({
     <div
       data-flush
       // As high as the window below the head of the project.
-      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)]"
+      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-var(--top-bar)-8rem)]"
     >
       <HistoryView
         object={{

@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl, filesScanned } from "../integration/stack";
-import {
-  expect,
-  goTo,
-  hydrated,
-  reload,
-  sql,
-  test,
-  type Member,
-} from "./fixtures";
+import { expect, hydrated, reload, sql, test, type Member } from "./fixtures";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
@@ -41,13 +33,19 @@ const addPage = (page: Page, place: string, title: string, content: string) =>
 const stored = (page: Page, id: string) => async () =>
   (await page.request.get(`/api/v1/pages/${id}/content`)).text();
 
-/** A teamspace of the member, whose pages stand in the sidebar on every view. */
-async function addTeam(page: Page, member: Member) {
+/** A teamspace of the member, whose pages stand in the sidebar while the knowledge is open. */
+function addTeamspace({ workspace, userId }: Member, name: string) {
   const id = randomUUID();
-  const { workspace, userId } = member;
-  sql(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${id}', '${workspace.id}', 'Team');
+  sql(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${id}', '${workspace.id}', '${name}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${id}', '${workspace.id}', 'teamspace', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));`);
+  return id;
+}
+
+/** "Team" with two pages. */
+async function addTeam(page: Page, member: Member) {
+  const { workspace } = member;
+  const id = addTeamspace(member, "Team");
   const place = `teamspaces/${id}`;
   const plan = await addPage(page, place, "Plan", "Eins.\n\nZwei.");
   await addPage(page, place, "Urlaub", "Frei.");
@@ -61,13 +59,30 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 async function inTree(page: Page, title: string) {
   const sidebar = page.getByRole("group", { name: "Seitenleiste" });
   const fold = sidebar.getByRole("button", { name: "Seiten von Team" });
-  await hydrated(fold);
-  if ((await fold.getAttribute("aria-expanded")) === "false") {
-    await fold.click();
-  }
   const link = sidebar.getByRole("link", { name: title, exact: true });
-  await expect(link).toBeVisible();
+  await hydrated(fold);
+  // The tree of the open page folds out by itself, maybe just before the click.
+  await expect(async () => {
+    if ((await fold.getAttribute("aria-expanded")) === "false") {
+      await fold.click();
+    }
+    await expect(link).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   return link;
+}
+
+/** Picks up what lies around `content`. */
+async function pickUp(page: Page, content: Locator) {
+  await hydrated(content);
+  await content.scrollIntoViewIfNeeded();
+  const entry = content.locator("xpath=ancestor::*[@data-drag-item][1]");
+  // A row of the tree is picked up at its handle, anything else anywhere.
+  const handle = entry.locator("[data-drag-handle]").first();
+  const grip = (await handle.count()) > 0 ? handle : content;
+  const from = (await grip.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  return entry;
 }
 
 /** Takes what lies around `content` and holds it over the target, `part` of its height down. */
@@ -77,22 +92,34 @@ async function dragOver(
   target: Locator,
   part = 0.5,
 ) {
-  await hydrated(content);
   await target.scrollIntoViewIfNeeded();
-  await content.scrollIntoViewIfNeeded();
-  const entry = content.locator("xpath=ancestor::*[@data-drag-item][1]");
-  // A row of the tree is picked up at its handle, anything else anywhere.
-  const handle = entry.locator("[data-drag-handle]").first();
-  const grip = (await handle.count()) > 0 ? handle : content;
-  const from = (await grip.boundingBox())!;
+  const entry = await pickUp(page, content);
+  await moveOver(page, target, part);
+  await expect(entry).toHaveCSS("opacity", "0.5");
+}
+
+/** Over the area of the knowledge, whose tree then comes, and on to the page in it. */
+async function dragIntoTree(page: Page, content: Locator, title: string) {
+  await pickUp(page, content);
+  await moveOver(
+    page,
+    page
+      .getByRole("navigation", { name: "Bereiche", exact: true })
+      .getByRole("link", { name: "Wissen", exact: true }),
+  );
+  const link = page
+    .getByRole("group", { name: "Seitenleiste" })
+    .getByRole("link", { name: title, exact: true });
+  await expect(link).toBeVisible();
+  await moveOver(page, link);
+}
+
+async function moveOver(page: Page, target: Locator, part = 0.5) {
   const to = (await target.boundingBox())!;
   const x = to.x + Math.min(to.width / 2, 60);
   const y = to.y + to.height * part;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
   await page.mouse.move(x, y + 3, { steps: 8 });
   await page.mouse.move(x, y, { steps: 2 });
-  await expect(entry).toHaveCSS("opacity", "0.5");
 }
 
 test("puts a page from the tree between two blocks and takes it back", async ({
@@ -142,7 +169,7 @@ test("shows a board and a file on the page whose row they are dropped on", async
   member,
 }) => {
   await member.signIn();
-  const { plan } = await addTeam(page, member);
+  const { plan, path } = await addTeam(page, member);
   const { workspace, project } = member;
   await post(page, `/projects/${project.id}/boards`, { name: "Ablauf" });
   await post(
@@ -153,9 +180,13 @@ test("shows a board and a file on the page whose row they are dropped on", async
   await filesScanned(workspace.id);
   const main = page.getByRole("main");
 
-  await page.goto(`/workspaces/${workspace.id}/boards`);
+  // Unfolded there, the tree stays so while the app is not loaded anew.
+  await page.goto(path);
+  await inTree(page, "Plan");
+  const areas = page.getByRole("navigation", { name: "Bereiche", exact: true });
+  await areas.getByRole("link", { name: "Boards", exact: true }).click();
   const board = main.getByRole("link", { name: "Ablauf" });
-  await dragOver(page, board, await inTree(page, "Plan"));
+  await dragIntoTree(page, board, "Plan");
   await expect(label(page)).toHaveText("In „Plan“ einbetten");
   await page.mouse.up();
   await expect(
@@ -168,9 +199,17 @@ test("shows a board and a file on the page whose row they are dropped on", async
   ).toBeVisible();
   expect(await stored(page, plan)()).not.toContain("::board");
 
-  await goTo(page, `${project.path}/dateien`);
+  await areas.getByRole("link", { name: "Projekte", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Seitenleiste" })
+    .getByRole("link", { name: project.name, exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Projektbereiche" })
+    .getByRole("link", { name: "Dateien" })
+    .click();
   const file = main.getByRole("link", { name: "notiz.txt" });
-  await dragOver(page, file, await inTree(page, "Plan"));
+  await dragIntoTree(page, file, "Plan");
   await expect(label(page)).toHaveText("In „Plan“ einbetten");
   await page.mouse.up();
   await expect(
@@ -226,12 +265,14 @@ test("offers no place on a page that can only be read", async ({
 }) => {
   await member.signIn();
   await addTeam(page, member);
-  const { project } = member;
-  const place = `projects/${project.id}`;
+  const archive = addTeamspace(member, "Archiv");
+  const place = `teamspaces/${archive}`;
   const id = await addPage(page, place, "Nur lesen", "Eins.\n\nZwei.");
   const before = await stored(page, id)();
-  member.mayEdit(false);
-  const path = `${project.path}/dokumentation/${id}`;
+  sql(
+    `UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer') WHERE place_id = '${archive}';`,
+  );
+  const path = `/workspaces/${member.workspace.id}/wissen/${archive}/seiten/${id}`;
   await page.goto(path);
   const line = page.getByRole("main").getByText("Eins.", { exact: true });
   await expect(line).toBeVisible();

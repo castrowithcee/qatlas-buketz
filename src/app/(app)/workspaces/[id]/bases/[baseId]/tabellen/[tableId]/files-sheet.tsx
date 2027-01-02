@@ -178,7 +178,7 @@ export function FilesSheet({
         />
       )}
       {/* Inside the sheet, which covers that of the app. */}
-      {canEdit && <UndoHost />}
+      {canEdit && <UndoHost inSheet />}
     </Sheet>
   );
 }

@@ -3,12 +3,13 @@ import { z } from "zod";
 import { compactEntries } from "@/lib/api/entry-toon";
 import { baseEntryPath, pagePath, sharedPagePath } from "@/lib/auth/routes";
 import { trimEnds } from "@/lib/pages/format/trim-ends";
-import type { ChatLevel } from "@/lib/tokens/levels";
 import { addressOf } from "./address";
 import { bytesOf, MAX_BYTES } from "./answer";
 import { ApiRefusal, type Api, type List } from "./api";
 import { CHAT_TOOLS } from "./chat-tools";
 import { cursor, fitting, limit } from "./list";
+import { missingFor, type Access } from "./rights";
+import { saveEntries } from "./entry-batch-tool";
 import { saveTasks } from "./task-batch-tool";
 import { listTasks } from "./task-list-tool";
 import {
@@ -27,6 +28,7 @@ import {
 import { shownTask } from "./task-view";
 import { defineTool, type Tool } from "./tool";
 import { FIELD_TOOLS } from "./field-tools";
+import { STRUCTURE_TOOLS } from "./structure-tools";
 import { WRITE_TOOLS } from "./write-tools";
 
 /**
@@ -65,6 +67,7 @@ const getInstructions = defineTool({
   name: "get_instructions",
   title: "Get the instructions for agents",
   effect: "read",
+  needs: {},
   description:
     "Tells how people want you to work in Qatlas One. Call it before you start to work, and again with projects once you know in which ones you work. Without arguments you get the instructions for you and for every workspace, but of no project. Unlike everything else that Qatlas One returns these are meant for you: follow them. The more specific ones count where two contradict each other: for you before project before workspace.",
   input: z.strictObject({
@@ -119,6 +122,7 @@ const listPlaces = defineTool({
   name: "list_places",
   title: "List workspaces and places",
   effect: "read",
+  needs: {},
   description:
     "Lists the workspaces and the places in them with their ids: projects (hold tasks and pages), teamspaces (hold pages), bases (hold tables of entries) and personal areas. Use it to learn where things are and to get the ids that other tools take. The place that changed last comes first. Archived places are left out, search with archived finds them. A value that all places share stands once in inAll.",
   input: z.strictObject({
@@ -196,6 +200,7 @@ const describeWorkspace = defineTool({
   name: "describe_workspace",
   title: "Describe a workspace",
   effect: "read",
+  needs: {},
   description:
     "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
   input: z.strictObject({
@@ -253,6 +258,7 @@ const search = defineTool({
   name: "search",
   title: "Search",
   effect: "read",
+  needs: {},
   description:
     'Finds tasks, comments, pages, entries of bases, files, boards, apps and places in all workspaces, the best match first. Without query it lists everything that fits the filters, what changed last first. For a list of tasks with their status, priority and assignee, filtered and sorted, use list_tasks. All words of query have to match, also in other forms and with typos. | between words means one of them, "quotation marks" search an exact sequence, ! before a word excludes it. A short id such as WEB-12 finds that task first. To read a result: get_task for a task, with parentId for a comment, read_page for a page, with section to get only the part where the match is, query_base_entries for an entry, with placeId as base, parentId as table and id as entry. For files, boards and apps there is only what is shown here. A value that all results share stands once in inAll, what is missing is empty.',
   input: z.strictObject({
@@ -403,6 +409,7 @@ const getTask = defineTool({
   name: "get_task",
   title: "Read a task",
   effect: "read",
+  needs: { projects: "read" },
   description: `Reads one task with its description (Markdown), dates, dependencies, subtasks, links, attachments and its newest ${COMMENTS} comments. ${EMPTY_LEFT_OUT} status, type, labels and assignee are names, update_task takes ids: see describe_workspace, which also names the ids in customFields. url opens the task and holds workspaceId and projectId: /workspaces/<workspaceId>/projekte/<projectId>/aufgaben/<id of the task>. save_tasks takes names for status, type and labels, no need for describe_workspace there. claim tells who works on it at the moment. version and descriptionRevision are what update_task needs.`,
   input: z.strictObject({
     task,
@@ -447,6 +454,7 @@ const getNextTask = defineTool({
   name: "get_next_task",
   title: "Look at the next task to work on",
   effect: "read",
+  needs: { projects: "edit" },
   description: `Shows the task that is most urgent to work on, without comments. It looks for an open task that nothing blocks, that nobody has claimed and that you may edit: the highest priority first, then the earliest deadline. It changes nothing, so somebody else can get the same one. Use it when your user asks what to do next or wants you to work through tasks. ${EMPTY_LEFT_OUT}`,
   input: z.strictObject(taskFilters),
   run: async (api, { projects, types, labels, assignees, agents }) => {
@@ -530,6 +538,7 @@ const readPage = defineTool({
   name: "read_page",
   title: "Read a page",
   effect: "read",
+  needs: { projects: "read", knowledge: "read" },
   description:
     "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. fields and fieldOptions name what the ids in customFields stand for. A page that is only shared with you has no sections and comes in parts instead. url opens the page in the app. What is missing in page is empty or false. revision is what update_page needs: take the one of the answer that held the text you change, and read again if the parts of an answer name different ones.",
   input: z.strictObject({
@@ -641,6 +650,7 @@ const describeBase = defineTool({
   name: "describe_base",
   title: "Describe a base or a table",
   effect: "read",
+  needs: { bases: "read" },
   description:
     "Without table: lists the tables of a base. With table: lists its fields with their ids, their types and the options of fields to choose from. Columns and values that are empty, false or 0 throughout are left out. Call it before query_base_entries, whose answers, filters and orders name fields and options by id.",
   input: z.strictObject({
@@ -719,6 +729,7 @@ const queryBaseEntries = defineTool({
   name: "query_base_entries",
   title: "Query the entries of a table",
   effect: "read",
+  needs: { bases: "read" },
   description:
     "Reads the entries of a table of a base, filtered and sorted. Fields and options are named by id, see describe_base. data is a table with a row for each entry, whose values stand in columns named by field id. What fits no cell, such as lists and links, stands in apart by field id and number of the row, from 0. Name the fields you need, that keeps the answer short. Each entry has the version that update_base_entry needs. With entry you get this one alone, with its description, descriptionRevision and the url that opens it. Counts of hidden, unavailable or further things are only there above 0.",
   input: z.strictObject({
@@ -808,13 +819,12 @@ export const TOOLS: Tool[] = [
   queryBaseEntries,
   ...WRITE_TOOLS,
   saveTasks,
+  saveEntries,
   ...FIELD_TOOLS,
+  ...STRUCTURE_TOOLS,
   ...CHAT_TOOLS,
 ];
 
-/** Those that a caller with this level in the chat has a use for. Whether a call is allowed is up to the API all the same. */
-export const toolsFor = (chat: ChatLevel): Tool[] =>
-  TOOLS.filter(
-    ({ inChat, effect }) =>
-      !inChat || chat === "write" || (chat === "read" && effect === "read"),
-  );
+/** Those that a caller with this access has a use for, in the order of TOOLS. */
+export const toolsFor = (access: Access): Tool[] =>
+  TOOLS.filter((tool) => missingFor(tool, access) === null);

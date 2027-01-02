@@ -107,14 +107,14 @@ const SHAPE = {
   // Centred, and on a phone all of the window.
   sheet:
     "backdrop:bg-scrim md:rounded-sheet m-0 h-dvh max-h-none w-full max-w-none shadow-lg [--inset:1.25rem] max-md:pt-[env(safe-area-inset-top)] md:m-auto md:h-fit md:max-h-[88dvh] md:max-w-md",
-  // Flush within the content area of AppFrame, which has a margin of 0.5rem.
-  side: "border-line rounded-r-content fixed top-2 right-2 bottom-2 left-auto z-30 m-0 h-[calc(100dvh-1rem)] max-h-none w-(--panel-width) max-w-full border pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] [--inset:1.25rem]",
+  // Flush within the content area of AppFrame, below its bar and with its margin of 0.5rem.
+  side: "border-line rounded-r-content fixed top-(--top-bar) right-2 bottom-2 left-auto z-30 m-0 h-[calc(100dvh-var(--top-bar)-0.5rem)] max-h-none w-(--panel-width) max-w-full border pr-[env(safe-area-inset-right)] [--inset:1.25rem]",
   popup:
     "border-line rounded-sheet backdrop:bg-scrim m-auto h-[min(88dvh,53.75rem)] max-h-none w-[min(51.25rem,calc(100vw-3rem))] max-w-none border shadow-lg [--inset:2.25rem]",
   // The content area below the head of its place, with its border of 1px. It lies in front of the
   // hidden view and behind everything that floats.
   whole:
-    "rounded-content pointer-events-auto sticky inset-x-auto top-[calc(0.5rem+1px+var(--place-head,0px))] z-1 m-0 h-[calc(100dvh-1rem-2px-var(--place-head,0px))] max-h-none w-full max-w-none pr-[env(safe-area-inset-right)] [--inset:1.5rem]",
+    "rounded-content pointer-events-auto sticky inset-x-auto top-[calc(var(--top-bar)+1px+var(--place-head,0px))] z-1 m-0 h-[calc(100dvh-var(--top-bar)-0.5rem-2px-var(--place-head,0px))] max-h-none w-full max-w-none pr-[env(safe-area-inset-right)] [--inset:1.5rem]",
 };
 
 /**
@@ -149,11 +149,7 @@ export function ItemSheet({
   return (
     // As large as the content area: the dialog sticks to the window in it.
     <div
-      className={
-        isWhole
-          ? "pointer-events-none absolute inset-0 left-[var(--content-left,0px)]"
-          : "contents"
-      }
+      className={isWhole ? "pointer-events-none absolute inset-0" : "contents"}
     >
       <dialog
         ref={ref}
@@ -189,7 +185,7 @@ export function ItemSheet({
           {children}
         </ItemFrame>
         {/* Those of the app lie behind it. */}
-        {isModal && <UndoHost />}
+        {isModal && <UndoHost inSheet />}
         {isModal && connection && <ConnectionBanner connection={connection} />}
       </dialog>
     </div>
@@ -225,7 +221,7 @@ export function ItemPage({
       data-in-view={inView ? "" : undefined}
       data-flush
       // As high as the window below the head of its place.
-      className="flex min-w-0 flex-1 flex-col [--inset:1rem] md:min-h-[calc(100dvh-1rem-2px-var(--place-head,7.5rem))] md:[--inset:1.5rem]"
+      className="flex min-w-0 flex-1 flex-col [--inset:1rem] md:min-h-[calc(100dvh-var(--top-bar)-0.5rem-2px-var(--place-head,7.5rem))] md:[--inset:1.5rem]"
     >
       <ItemFrame
         isWhole
