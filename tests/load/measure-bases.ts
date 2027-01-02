@@ -27,7 +27,7 @@ const ENTRIES = Number(process.env.MEASURE_ENTRIES ?? 100_000);
 const fillSql = (tasks: number) => `
 BEGIN;
 CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
-  AS $$ SELECT md5(kind || n)::uuid $$;
+  AS $$ SELECT overlay(overlay(md5(kind || n) placing '4' from 13) placing '8' from 17)::uuid $$;
 INSERT INTO app.base (id, workspace_id, name) VALUES (pg_temp.id('base', 1), pg_temp.id('workspace', 1), 'Lagerbestand');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT pg_temp.id('base', 1), pg_temp.id('workspace', 1), 'base', pg_temp.id('account', a), r.id

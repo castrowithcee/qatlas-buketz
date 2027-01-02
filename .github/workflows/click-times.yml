@@ -1,0 +1,104 @@
+# Measures how long clicks take, on request. One runner, so that two builds can be compared. The measuring
+# script and the data always come from the ref the workflow runs on, the app from the measured builds.
+name: Click times
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to measure
+        type: string
+        default: main
+      compare:
+        description: Second branch, tag or commit to compare with, optional
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CLICK_TIMES_RESULTS: ${{ github.workspace }}/click-times.jsonl
+      COMPARE: ${{ inputs.compare }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+          path: builds/base
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.compare != ''
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.compare }}
+          path: builds/compare
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      - name: Bundle the filling of the database
+        run: npx esbuild tests/load/measure.ts --bundle --platform=node --external:pg-native --outfile="$RUNNER_TEMP/fill/fill.js"
+
+      - name: Build the images
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          for build in base compare; do
+            [ -d "builds/$build" ] || continue
+            ref="$REF"
+            if [ "$build" = compare ]; then ref="$COMPARE"; fi
+            upper="${build^^}"
+            echo "CLICK_TIMES_BUILD_$upper=$(printf %s "$ref" | tr -d '\r\n') ($(git -C "builds/$build" rev-parse --short HEAD))" >> "$GITHUB_ENV"
+            (
+              cd "builds/$build"
+              GITHUB_ENV="$RUNNER_TEMP/$build.env" .github/scripts/prepare-stack.sh
+              # The same passwords for both, so that a filled database serves the second build.
+              [ "$build" = base ] || cp ../base/secrets.env .
+              set -a
+              . "$RUNNER_TEMP/$build.env"
+              set +a
+              export QONE_VERSION="click-$build"
+              "$GITHUB_WORKSPACE/.github/scripts/pull-images.sh"
+              docker compose build
+            )
+          done
+          df -h /
+
+      # The small data first: it is there soon, and it shows whether the measurement works at all.
+      - name: Measure with few data
+        id: few
+        run: |
+          failed=0
+          for build in base compare; do
+            [ -d "builds/$build" ] || continue
+            .github/scripts/measure-click-times.sh "$build" few || failed=1
+          done
+          exit "$failed"
+      - name: Report the small data
+        if: ${{ !cancelled() && steps.few.outcome != 'skipped' }}
+        run: node tests/load/click-times.ts report
+
+      - name: Measure with large data
+        id: large
+        if: ${{ !cancelled() && steps.few.outcome != 'skipped' }}
+        run: |
+          failed=0
+          for build in base compare; do
+            [ -d "builds/$build" ] || continue
+            .github/scripts/measure-click-times.sh "$build" large || failed=1
+          done
+          exit "$failed"
+      - name: Report everything
+        if: ${{ !cancelled() && steps.large.outcome != 'skipped' }}
+        run: node tests/load/click-times.ts report
