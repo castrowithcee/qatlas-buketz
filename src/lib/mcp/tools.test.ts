@@ -1113,7 +1113,8 @@ describe("a lean answer", () => {
     ...{ missingFields: [], blocked: false, blockedBy: [], blocks: [] },
     ...{ hiddenDependencies: { blockedBy: 0, blocks: 0 }, parent: null },
     ...{ hiddenParent: false, subtasks: [], hiddenSubtasks: 0, claim: null },
-    ...{ attachments: [], links: [], version: 3 },
+    ...{ attachments: [], version: 3 },
+    links: { items: [], hidden: 0, nextCursor: null },
     ...{ createdOn: "2027-01-02", updatedOn: "2027-01-05" },
     workspaceId: ws,
     names: {
@@ -1178,6 +1179,14 @@ describe("a lean answer", () => {
     });
     expect(unnamed.text).toContain(`assignee: ${person}`);
     expect(unnamed.text).toContain('labels: "Web, App"');
+  });
+
+  it("keeps of the links what says something", async () => {
+    const { text } = await read({
+      links: { items: [], hidden: 2, nextCursor: null },
+    });
+    expect(text).toContain("links:\n    hidden: 2\n");
+    expect(text).not.toContain("items");
   });
 
   it("keeps what is hidden and what is not the normal case", async () => {
