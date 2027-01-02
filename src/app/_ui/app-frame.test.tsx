@@ -26,6 +26,7 @@ import { QUIET_MS } from "./follow-changes";
 import type { NavWorkspace } from "./nav-entries";
 import { readSymbolAction } from "./symbol-actions";
 import { notificationsRead } from "./unread";
+import { WithFrameTexts } from "@/i18n/test-texts";
 
 const location = vi.hoisted(() => ({ pathname: "/", query: "" }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -187,7 +188,7 @@ function show(
       <input aria-label="Eingabe" />
     </AppFrame>
   );
-  const view = render(frame());
+  const view = render(frame(), { wrapper: WithFrameTexts });
   const sidebar = within(screen.getByRole("group", { name: "Seitenleiste" }));
   return Object.assign(sidebar, {
     goTo(next: string) {
@@ -1079,14 +1080,16 @@ describe("AppFrame", () => {
   it("leaves what only works with a script out of the server render", () => {
     location.pathname = "/";
     const html = renderToString(
-      <AppFrame
-        workspaces={[{ ...workspaces[0]!, canCreate: true }]}
-        account={{ id: "me", name: "Mira", admin: false }}
-        symbols={{}}
-        prefs={devicePrefs(() => undefined)}
-      >
-        {null}
-      </AppFrame>,
+      <WithFrameTexts>
+        <AppFrame
+          workspaces={[{ ...workspaces[0]!, canCreate: true }]}
+          account={{ id: "me", name: "Mira", admin: false }}
+          symbols={{}}
+          prefs={devicePrefs(() => undefined)}
+        >
+          {null}
+        </AppFrame>
+      </WithFrameTexts>,
     );
     expect(html).not.toContain("Aktionen für");
     expect(html).not.toContain("Neues Projekt anlegen");
@@ -1237,6 +1240,7 @@ describe("the lists of an area", () => {
           </ul>
         </DragArea>
       </AppFrame>,
+      { wrapper: WithFrameTexts },
     );
     location.pathname = "/workspaces/w/projekte";
     const tab = areas().getByRole("link", { name: "Wissen" });

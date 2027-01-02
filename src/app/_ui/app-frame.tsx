@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -147,6 +148,7 @@ function useAreas({
   selected: NavWorkspace | undefined;
   pathname: string;
 }) {
+  const t = useTranslations("frame");
   const search = useSearchParams().toString();
   const address = search ? `${pathname}?${search}` : pathname;
   const isSettings = (path: string) => settingsFrame(path, workspaces) !== null;
@@ -199,7 +201,7 @@ function useAreas({
         admin && opened === null && last.area === "instance"
           ? instancePage
           : appPage,
-      title: area === "instance" ? "Zurück zur Instanz" : "Zurück zur App",
+      title: t(area === "instance" ? "backToInstance" : "backToApp"),
     },
   };
 }
@@ -232,6 +234,7 @@ export function AppFrame({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations("frame");
   const unread = useUnreadCount(pathname);
   const { selected, choose } = useWorkspace(
     workspaces,
@@ -256,9 +259,10 @@ export function AppFrame({
   const isInstance = area === "instance";
   const quickSearch = useQuickSearch(pathname, isInstance);
   const frame = settingsFrame(pathname, workspaces);
-  const areas = frame?.workspaceId
-    ? { ...frame, workspaceId: frame.workspaceId }
-    : null;
+  const areas =
+    frame?.workspaceId && frame.title !== undefined
+      ? { ...frame, workspaceId: frame.workspaceId, title: frame.title }
+      : null;
   // Loading an inspected object again would be noted as if somebody had opened it.
   const isInspected = isInspectionPath(pathname);
   usePlaceChanges(
@@ -280,7 +284,7 @@ export function AppFrame({
       router.push(workspaceHome(workspaces.find((one) => one.id === id)!));
     },
   };
-  const foldLabel = `Seitenleiste ${collapsed ? "ausklappen" : "einklappen"}`;
+  const foldLabel = t(collapsed ? "expandSidebar" : "collapseSidebar");
   const instance = {
     account,
     pathname,
@@ -298,7 +302,7 @@ export function AppFrame({
             href={`#${CONTENT_ID}`}
             className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-40 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
           >
-            Zum Inhalt springen
+            {t("skipToContent")}
           </a>
           <TopBar
             {...shared}
@@ -316,7 +320,7 @@ export function AppFrame({
                 look="quiet"
                 icon="panelLeft"
                 label={foldLabel}
-                data-tip={`${foldLabel} (Strg+B)`}
+                data-tip={t("foldTip", { label: foldLabel })}
                 aria-keyshortcuts="Control+B Meta+B"
                 onClick={toggle}
               />
@@ -327,12 +331,12 @@ export function AppFrame({
               ref={nav}
               data-app-nav
               data-instance={isInstance || undefined}
-              aria-label="Hauptnavigation"
+              aria-label={t("mainNav")}
               className={`border-line md:bg-ground z-10 order-last max-md:fixed max-md:right-[max(0.75rem,env(safe-area-inset-right))] max-md:bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] max-md:left-[max(0.75rem,env(safe-area-inset-left))] max-md:z-20 md:sticky md:top-(--top-bar) md:bottom-0 md:order-none md:h-[calc(100dvh-var(--top-bar))] md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:pb-[env(safe-area-inset-bottom)] md:pl-[env(safe-area-inset-left)] ${collapsed ? "md:hidden" : "md:flex"}`}
             >
               <div
                 role="group"
-                aria-label="Seitenleiste"
+                aria-label={t("sidebar")}
                 className="hidden min-h-0 flex-1 flex-col md:flex"
               >
                 {areas ? (

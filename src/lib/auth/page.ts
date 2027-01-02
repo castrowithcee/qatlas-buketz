@@ -6,10 +6,13 @@ import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "./routes";
 
 /** Page-side guards for server components; the proxy check alone is not relied upon. */
 
-const currentSession = cache(async () => getSessionFor(await headers()));
+/** Null without a session, for what also stands before the sign-in. */
+export const optionalSession = cache(async () =>
+  getSessionFor(await headers()),
+);
 
 export async function requireSession(): Promise<Session> {
-  const session = await currentSession();
+  const session = await optionalSession();
   if (!session) redirect(SIGN_IN_PATH);
   return session;
 }

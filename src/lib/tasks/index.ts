@@ -100,7 +100,7 @@ export * from "./hierarchy";
 export * from "./mine";
 export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
-export { selectLists, type ListOwner } from "./lists";
+export { selectAllInTaskLists, selectLists, type ListOwner } from "./lists";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export type { IncompleteTask, TaskRequirements } from "./requirements";

@@ -110,6 +110,7 @@ function idsMadeBy(part: Part): string[] {
 function checkPlace({ kind, title, place }: PlacePart) {
   // A member could not add what the workspace lacks, so it would be missing then.
   expect(place.catalogs).toEqual({
+    lists: null,
     ...{ statuses: [], labels: [], taskTypes: [], fields: [] },
   });
   expect(place.files).toEqual([]);

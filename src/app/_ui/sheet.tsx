@@ -103,6 +103,7 @@ export function Sheet({
   head,
   onClose,
   footer,
+  closeLabel = "Schließen",
   wide = false,
   full = false,
   children,
@@ -113,6 +114,8 @@ export function Sheet({
   onClose: () => void;
   /** null: no footer. */
   footer?: ReactNode;
+  /** For a sheet whose texts are in the language of the page. */
+  closeLabel?: string;
   /** A dialog that shows content, such as a preview, instead of a few inputs. "extra" has room for two columns. */
   wide?: boolean | "extra";
   /** Takes the whole screen of a phone. */
@@ -145,7 +148,7 @@ export function Sheet({
           <Button
             look="quiet"
             icon="close"
-            label="Schließen"
+            label={closeLabel}
             onClick={onClose}
           />
         </div>

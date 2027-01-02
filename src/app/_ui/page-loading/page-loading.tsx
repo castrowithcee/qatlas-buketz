@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { PLACE_CONTENT } from "../app-page";
 import { pathnameOf } from "../app-return";
@@ -63,6 +64,7 @@ export function PageLoading({
   workspaceId: string | undefined;
   workspaces: readonly NavWorkspace[];
 }) {
+  const t = useTranslations("frame.loading");
   const router = useRouter();
   const pathname = pathnameOf(address);
   const turns = useRef(0);
@@ -197,7 +199,7 @@ export function PageLoading({
   return (
     <>
       <p aria-live="polite" className="sr-only">
-        {(shown || (item && isPending)) && "Seite wird geladen"}
+        {(shown || (item && isPending)) && t("page")}
       </p>
       {item && (
         <KeptItemView

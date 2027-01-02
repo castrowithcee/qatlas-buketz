@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { chatBrowsePath, chatPath, chatThreadsPath } from "@/lib/auth/routes";
 import {
   CHAT_CONTENT,
@@ -11,12 +12,13 @@ import type { ContentProps } from "./shapes";
 
 /** The pages of the chat. Where its list of channels is shown already, that stays and can be seen through this. */
 export function ChatBones({ pathname, level }: ContentProps) {
+  const t = useTranslations("frame.loading");
   const [, , workspaceId = ""] = pathname.split("/");
   const start = chatPath(workspaceId);
   const isStart = pathname === start;
   const title = {
-    [chatThreadsPath(workspaceId)]: "Threads",
-    [chatBrowsePath(workspaceId)]: "Channels durchsuchen",
+    [chatThreadsPath(workspaceId)]: t("threads"),
+    [chatBrowsePath(workspaceId)]: t("browseChannels"),
   }[pathname];
   return (
     <div className={`${CHAT_GRID} min-h-0 flex-1`}>
@@ -27,7 +29,7 @@ export function ChatBones({ pathname, level }: ContentProps) {
           back={
             isStart
               ? undefined
-              : { href: start, label: "Channels", prefetch: false }
+              : { href: start, label: t("channels"), prefetch: false }
           }
           menu={!title && <span className="size-target shrink-0" />}
         />

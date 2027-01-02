@@ -1,0 +1,283 @@
+{
+  "nav": {
+    "search": {
+      "title": "Search"
+    },
+    "notifications": {
+      "title": "Notifications"
+    },
+    "tasks": {
+      "title": "My tasks",
+      "short": "Tasks"
+    },
+    "chat": {
+      "title": "Chat"
+    },
+    "projects": {
+      "title": "Projects"
+    },
+    "knowledge": {
+      "title": "Knowledge"
+    },
+    "bases": {
+      "title": "Bases"
+    },
+    "boards": {
+      "title": "Boards"
+    },
+    "files": {
+      "title": "Files"
+    },
+    "personal": {
+      "title": "Personal area",
+      "short": "Personal"
+    },
+    "trash": {
+      "title": "Trash"
+    }
+  },
+  "add": {
+    "project": "Create a new project",
+    "teamspace": "Create a new teamspace",
+    "base": "Create a new base",
+    "board": "Create a new board",
+    "folder": "Create a new folder"
+  },
+  "searchKey": "Ctrl K",
+  "skipToContent": "Skip to content",
+  "mainNav": "Main navigation",
+  "sidebar": "Sidebar",
+  "expandSidebar": "Expand sidebar",
+  "collapseSidebar": "Collapse sidebar",
+  "foldTip": "{label} (Ctrl+B)",
+  "backToInstance": "Back to the instance",
+  "backToApp": "Back to the app",
+  "home": "Qatlas One, to the start",
+  "areas": "Areas",
+  "moreAreas": "More areas",
+  "more": "More",
+  "menuBar": "Menu bar",
+  "administration": "Administration",
+  "viewWorkspace": "View workspace",
+  "switchWorkspace": "Switch workspace",
+  "thisWorkspace": "This workspace",
+  "noWorkspace": "No workspace",
+  "noWorkspaceYet": "No workspace yet.",
+  "deleted": "Deleted",
+  "restore": "Restore",
+  "invitePeople": "Invite people",
+  "createWorkspace": "Create workspace",
+  "account": "Account",
+  "accountSettings": "Personal settings",
+  "instanceAdministration": "Instance administration",
+  "instanceAdmin": "You are an instance admin",
+  "oneTrouble": "One problem",
+  "troubleAndAdmin": "One problem, you are an instance admin",
+  "trouble": ", problem",
+  "work": "Work",
+  "appearance": "Appearance",
+  "theme": {
+    "label": "Color scheme",
+    "system": "Same as system",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "unread": ", {count} unread",
+  "unreadMore": ", more than {count} unread",
+  "openTasks": ", {count} open",
+  "signOut": {
+    "action": "Sign out",
+    "askTitle": "Sign out anyway?",
+    "cancel": "Cancel",
+    "confirm": "Sign out and delete text",
+    "warning": "This device holds text from pages or task descriptions that is not saved yet. Signing out deletes it. Open the page or task once more while connected, then it will be saved."
+  },
+  "phoneBar": {
+    "setUp": "Customize bar",
+    "explained": "Up to {max, plural, one {# area} other {# areas}}, in your order. Everything else is under “More”.",
+    "last": "At least one area stays in the bar.",
+    "full": "{max, plural, one {# area fits} other {# areas fit}} into the bar. Take one out first.",
+    "moved": "{label} is at position {position} of {count}.",
+    "added": "{label} is now in the bar.",
+    "removed": "{label} is no longer in the bar.",
+    "forward": "Move {label} forward",
+    "back": "Move {label} back",
+    "inBar": "{label} in the bar"
+  },
+  "close": "Close",
+  "readOnly": "Read only",
+  "settingsAreas": "Settings areas",
+  "sidebarWidth": "Sidebar width",
+  "deletedWorkspaces": "Deleted workspaces",
+  "restoreNamed": "Restore: {name}",
+  "remaining": {
+    "days": "{count, plural, one {# day} other {# days}} left",
+    "hours": "{count, plural, one {# hour} other {# hours}} left"
+  },
+  "list": {
+    "archived": "{name} (archived)",
+    "firstProject": "Create first project",
+    "noProjects": "No projects.",
+    "sharedWithMe": "Shared with me",
+    "firstTeamspace": "Create first teamspace",
+    "knowledgeIn": "Knowledge in {name}",
+    "pagesOf": "Pages of {name}",
+    "addPageIn": "Add page in {name}",
+    "firstBase": "Create first base",
+    "basesIn": "Bases in {name}",
+    "tablesOf": "Tables of {name}",
+    "addTableIn": "Add table in {name}",
+    "table": "Table {name}",
+    "loadFailed": "The list could not be loaded.",
+    "reload": "Reload",
+    "loading": "Loading.",
+    "noBoards": "No boards.",
+    "firstBoard": "Create first board",
+    "boardsIn": "Boards in {name}",
+    "noFolders": "No folders.",
+    "firstFolder": "Create first folder",
+    "foldersIn": "Folders in {name}",
+    "folderIn": "{name} in {place}",
+    "filter": "Filter {title}",
+    "nothingFound": "Nothing found."
+  },
+  "menu": {
+    "actionsFor": "Actions for {name}",
+    "rename": "Rename",
+    "symbol": "Change symbol",
+    "archive": "Archive",
+    "publish": "Public link",
+    "delete": "Delete",
+    "share": "Share",
+    "invite": "Invite people",
+    "settings": "Settings",
+    "people": "People",
+    "instructions": "Instructions",
+    "export": "Export",
+    "import": "Import",
+    "importPages": "Import pages",
+    "embed": "Embed in page",
+    "handover": "Hand over to the team",
+    "copyLink": "Copy link",
+    "saveTemplate": "Save as template",
+    "describe": "Edit description",
+    "duplicate": "Duplicate",
+    "up": "Move up",
+    "down": "Move down",
+    "createFailed": "Creating failed.",
+    "archiveFailed": "Archiving failed.",
+    "changeFailed": "Changing failed.",
+    "saveFailed": "Saving failed.",
+    "projectName": "Name of the project",
+    "teamspaceName": "Name of the teamspace",
+    "baseName": "Name of the base",
+    "tableName": "Name of the table"
+  },
+  "page": {
+    "addSubpage": "Add subpage",
+    "addFromTemplate": "Subpage from template",
+    "indent": "Indent",
+    "outdent": "Outdent",
+    "reparent": "Change parent page",
+    "toPlace": "Move to another place",
+    "whoEdits": "Who may edit?",
+    "history": "History",
+    "link": "Link",
+    "addProperty": "Add property",
+    "exportArchive": "Export as archive",
+    "exportSubpages": "Export with subpages as archive",
+    "gone": "This page is not here any more. Nothing was moved.",
+    "moveTo": "Move to “{place}”",
+    "moveToUnder": "Move to “{place}” below “{page}”",
+    "moveToTop": "Move to the top level",
+    "moveUnder": "Move below “{page}”"
+  },
+  "workspace": "Workspace",
+  "tree": {
+    "lastEdited": "Last edited:",
+    "addIn": "Add a subpage to {title}",
+    "subpagesOf": "Subpages of {title}",
+    "loading": "Loading…",
+    "reload": "Reload",
+    "pages": {
+      "label": "Pages",
+      "none": "No pages.",
+      "failed": "The pages could not be loaded. Check the connection and try again.",
+      "more": "Load more pages"
+    },
+    "subpages": {
+      "none": "No subpages.",
+      "failed": "The subpages could not be loaded. Check the connection and try again.",
+      "more": "Load more subpages"
+    }
+  },
+  "watch": {
+    "watch": "Watch",
+    "unwatch": "Stop watching",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "watching": "You get notifications about changes",
+    "muted": "Only mentions and assignments notify you now",
+    "unwatched": "You no longer watch this",
+    "unmuted": "Unmuted",
+    "failed": "That did not work. Try again."
+  },
+  "publicMark": {
+    "label": "Publicly readable",
+    "open": "Publicly readable, open share"
+  },
+  "personal": {
+    "own": "Personal",
+    "of": "Personal of {name}"
+  },
+  "settingsGroups": {
+    "peopleAccess": "People and access",
+    "settings": "Settings"
+  },
+  "settingsNav": {
+    "overview": "Overview",
+    "log": "Log",
+    "members": "Members",
+    "groups": "Groups",
+    "roles": "Roles",
+    "access": "Access",
+    "agents": "Agents",
+    "publicShares": "Public shares",
+    "personalAreas": "Personal areas",
+    "general": "General",
+    "fieldsCatalogs": "Fields and catalogs",
+    "instructions": "Instructions",
+    "templates": "Templates",
+    "bots": "Bot protection",
+    "export": "Export",
+    "workspaces": "Workspaces",
+    "accounts": "Accounts",
+    "storage": "Storage",
+    "signInProtection": "Sign-in protection",
+    "virusScan": "Virus scan",
+    "settings": "Settings",
+    "profile": "Profile",
+    "security": "Security",
+    "agentsTokens": "Agents and tokens",
+    "calendar": "Calendar",
+    "appearance": "Appearance"
+  },
+  "loading": {
+    "page": "Page is loading",
+    "archived": "Archived",
+    "threads": "Threads",
+    "browseChannels": "Browse channels",
+    "channels": "Channels",
+    "notificationSettings": "Notification settings",
+    "tabs": {
+      "overview": "Overview",
+      "pages": "Pages",
+      "settings": "Settings",
+      "tables": "Tables",
+      "relations": "Relations",
+      "apps": "Apps",
+      "rules": "Rules",
+      "usedIn": "Used in"
+    }
+  }
+}

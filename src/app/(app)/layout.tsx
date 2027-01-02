@@ -11,6 +11,7 @@ import { PublicMarksProvider } from "@/app/_ui/public-mark";
 import { savePhoneBarAction } from "@/app/_ui/phone-bar-actions";
 import { PhoneBarProvider } from "@/app/_ui/phone-bar-setup";
 import { ShortIdCodes } from "@/app/_ui/short-id";
+import { FrameMessages } from "@/i18n/frame-messages";
 import { hiddenShortIdCodes } from "@/lib/projects/code";
 import { getFrameChoices } from "@/lib/accounts/frame-choices";
 import { readAuthEnv } from "@/lib/auth/config";
@@ -41,92 +42,94 @@ export default async function AppLayout({
       deletedWorkspaces(),
       actor ? listPlaceSymbols(actor) : {},
       getInstanceAdminStatus(user.id),
-      getFrameChoices({ accountId: user.id }),
+      getFrameChoices(user.id),
       cookies(),
     ]);
   return (
-    <PublicMarksProvider
-      marks={{
-        teamspaces: workspaces.flatMap((it) => it.publicMarks.teamspaces),
-        pages: workspaces.flatMap((it) => it.publicMarks.pages),
-      }}
-    >
-      <PhoneBarProvider initial={choices.phoneBar} save={savePhoneBarAction}>
-        <AppFrame
-          account={{
-            id: user.id,
-            name: user.name || user.email,
-            admin,
-            hasTotp: totp,
-          }}
-          address={admin ? readAuthEnv().publicUrl.host : undefined}
-          prefs={devicePrefs((name) => jar.get(name)?.value)}
-          symbols={symbols}
-          deleted={deleted}
-          workspaces={workspaces.map(
-            ({
-              id,
-              name,
-              canManageMembers,
-              canManageSettings,
-              canManageCatalogs,
-              canCreate,
-              canCreateTeamspace,
-              canCreateBase,
-              canRename,
-              canInspect,
-              hasPersonal,
-              hasShared,
-              personalPlaces,
-              ownPlaces,
-              projects,
-              teamspaces,
-              bases,
-              canManageGroups,
-              canManageRoles,
-              canViewUsage,
-              canViewAudit,
-              seesTemplates,
-            }) => ({
-              id,
-              name,
-              canManageMembers,
-              canManageSettings,
-              canManageCatalogs,
-              canCreate,
-              canCreateTeamspace,
-              canCreateBase,
-              canRename,
-              canInspect,
-              hasPersonal,
-              hasShared,
-              personalPlaces,
-              ownPlaces,
-              projects,
-              teamspaces,
-              bases,
-              canManageGroups,
-              canManageRoles,
-              canViewUsage,
-              canViewAudit,
-              seesTemplates,
-            }),
-          )}
-        >
-          <PushSync accountId={user.id} />
-          <ShortIdCodes
-            hidden={hiddenShortIdCodes(
-              workspaces.flatMap((it) => it.shortIdProjects),
+    <FrameMessages>
+      <PublicMarksProvider
+        marks={{
+          teamspaces: workspaces.flatMap((it) => it.publicMarks.teamspaces),
+          pages: workspaces.flatMap((it) => it.publicMarks.pages),
+        }}
+      >
+        <PhoneBarProvider initial={choices.phoneBar} save={savePhoneBarAction}>
+          <AppFrame
+            account={{
+              id: user.id,
+              name: user.name || user.email,
+              admin,
+              hasTotp: totp,
+            }}
+            address={admin ? readAuthEnv().publicUrl.host : undefined}
+            prefs={devicePrefs((name) => jar.get(name)?.value)}
+            symbols={symbols}
+            deleted={deleted}
+            workspaces={workspaces.map(
+              ({
+                id,
+                name,
+                canManageMembers,
+                canManageSettings,
+                canManageCatalogs,
+                canCreate,
+                canCreateTeamspace,
+                canCreateBase,
+                canRename,
+                canInspect,
+                hasPersonal,
+                hasShared,
+                personalPlaces,
+                ownPlaces,
+                projects,
+                teamspaces,
+                bases,
+                canManageGroups,
+                canManageRoles,
+                canViewUsage,
+                canViewAudit,
+                seesTemplates,
+              }) => ({
+                id,
+                name,
+                canManageMembers,
+                canManageSettings,
+                canManageCatalogs,
+                canCreate,
+                canCreateTeamspace,
+                canCreateBase,
+                canRename,
+                canInspect,
+                hasPersonal,
+                hasShared,
+                personalPlaces,
+                ownPlaces,
+                projects,
+                teamspaces,
+                bases,
+                canManageGroups,
+                canManageRoles,
+                canViewUsage,
+                canViewAudit,
+                seesTemplates,
+              }),
             )}
           >
-            <OpenAsProvider initial={choices.openAs} save={saveOpenAsAction}>
-              <PeopleProvider accountId={user.id} find={findPeopleAction}>
-                {children}
-              </PeopleProvider>
-            </OpenAsProvider>
-          </ShortIdCodes>
-        </AppFrame>
-      </PhoneBarProvider>
-    </PublicMarksProvider>
+            <PushSync accountId={user.id} />
+            <ShortIdCodes
+              hidden={hiddenShortIdCodes(
+                workspaces.flatMap((it) => it.shortIdProjects),
+              )}
+            >
+              <OpenAsProvider initial={choices.openAs} save={saveOpenAsAction}>
+                <PeopleProvider accountId={user.id} find={findPeopleAction}>
+                  {children}
+                </PeopleProvider>
+              </OpenAsProvider>
+            </ShortIdCodes>
+          </AppFrame>
+        </PhoneBarProvider>
+      </PublicMarksProvider>
+    </FrameMessages>
   );
 }

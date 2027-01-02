@@ -8,6 +8,7 @@ import {
   type Fields,
 } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // The page tree of teamspaces and projects, used the way a browser without JavaScript uses it, and
 // the calls the tree and the buttons for a new page make. Everything belongs to this run and is
@@ -197,7 +198,7 @@ describe("the page tree", () => {
     );
     expect(listed).toHaveLength(PART);
     expect(listed[0]).toBe(inProject(pages.inProject));
-    expect(shown).toContain("Weitere Seiten laden");
+    expect(visible(shown)).toContain("Weitere Seiten laden");
   });
 
   it("shows the pages beside an open one of a project, not of a teamspace", async () => {
@@ -785,7 +786,7 @@ describe("access", () => {
       expect(main(seen)).not.toContain("anlegen");
       expect(seen).not.toContain("data-page-commands");
       if (!path.includes("/seiten/") && !path.includes("/dokumentation/")) {
-        expect(seen).not.toContain("Aktionen für");
+        expect(visible(seen)).not.toContain("Aktionen für");
       }
     }
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { createContext, useContext, type ReactNode } from "react";
 import { publicThrough, type PublicMarks } from "@/lib/shares/public-tree";
 import { Icon } from "./icons";
@@ -21,23 +22,21 @@ export const usePublicMarks = () => useContext(Context);
 
 /** The globe of what everybody can read. With `onOpen` it leads to the share. */
 export function PublicMark({ onOpen }: { onOpen?: () => void }) {
+  const t = useTranslations("frame.publicMark");
   return onOpen ? (
     <button
       type="button"
-      aria-label="Öffentlich lesbar, Freigabe öffnen"
-      data-tip="Öffentlich lesbar"
+      aria-label={t("open")}
+      data-tip={t("label")}
       onClick={onOpen}
       className="rounded-control text-muted hover:bg-hover hover:text-fg inline-flex size-[26px] shrink-0 items-center justify-center pointer-coarse:size-[44px]"
     >
       <Icon name="globe" className="size-4" />
     </button>
   ) : (
-    <span
-      data-tip="Öffentlich lesbar"
-      className="text-muted inline-flex shrink-0"
-    >
+    <span data-tip={t("label")} className="text-muted inline-flex shrink-0">
       <Icon name="globe" className="size-3.5" />
-      <span className="sr-only">Öffentlich lesbar</span>
+      <span className="sr-only">{t("label")}</span>
     </span>
   );
 }

@@ -179,7 +179,7 @@ for (const width of WIDTHS) {
         page.getByRole("heading", { level: 1, name: "Meine Aufgaben" }),
       ).toBeInViewport();
       await expect(formOf(page)).toHaveCount(0);
-      await page.unrouteAll();
+      await first.end(/\/aufgaben$/);
 
       // Otherwise the router may still have the page before, and shows that at once.
       await page.reload();
@@ -242,7 +242,7 @@ for (const width of WIDTHS) {
             expect.soft(at?.x, name).toBeCloseTo(before!.x, 0);
             expect.soft(at?.y, name).toBeCloseTo(before!.y, 0);
           }
-          await page.unrouteAll();
+          await pages.end(new RegExp(`${path}$`));
         });
       }
     });
@@ -265,7 +265,7 @@ for (const width of WIDTHS) {
       await push(page, member.project.path);
       await expect(formOf(page)).toHaveCount(0);
       first.release();
-      await page.unrouteAll();
+      await first.end(new RegExp(`${member.project.path}$`));
 
       const second = await holdPages(page);
       await push(page, "/suche");
@@ -289,7 +289,7 @@ for (const width of WIDTHS) {
     });
 
     test("tells nothing of a place that is gone or not open to the account", async ({
-      page,
+      context,
       member,
     }) => {
       const { project, workspace } = member;
@@ -302,6 +302,7 @@ for (const width of WIDTHS) {
       );
       await member.signIn();
       for (const { path } of [closed, gone]) {
+        const page = await context.newPage();
         await page.goto(project.path);
         await hydrated(areaOf(page, "Dateien"));
         const pages = await holdPages(page);
@@ -315,7 +316,7 @@ for (const width of WIDTHS) {
         ).toBeVisible();
         await expect(formOf(page)).toHaveCount(0);
         expect(await page.content()).not.toContain(secret);
-        await page.unrouteAll();
+        await page.close();
       }
     });
 
@@ -340,15 +341,15 @@ for (const width of WIDTHS) {
   });
 }
 
-test("does not move its forms where less motion is asked for", async ({
-  page,
-  member,
-}) => {
-  await member.signIn();
-  for (const [reducedMotion, name] of [
-    ["no-preference", "bone"],
-    ["reduce", "none"],
-  ] as const) {
+for (const [reducedMotion, name] of [
+  ["no-preference", "bone"],
+  ["reduce", "none"],
+] as const) {
+  test(`draws its forms with ${reducedMotion} for motion`, async ({
+    page,
+    member,
+  }) => {
+    await member.signIn();
     await page.emulateMedia({ reducedMotion });
     await page.goto(member.project.path);
     await hydrated(areaOf(page, "Dateien"));
@@ -360,6 +361,5 @@ test("does not move its forms where less motion is asked for", async ({
     );
     pages.release();
     await expect(formOf(page)).toHaveCount(0);
-    await page.unrouteAll();
-  }
-});
+  });
+}

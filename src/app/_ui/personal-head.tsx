@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { Chip } from "./chip";
 import { Icon } from "./icons";
 import { AreaRules } from "./inspection/area-rules";
@@ -35,8 +36,9 @@ export function PersonalChip(owner: PersonalOwner) {
 }
 
 /** The same where a row has no room for words. */
-export function PersonalMark(owner: PersonalOwner) {
-  const text = personalText(owner);
+export function PersonalMark({ own, ownerName }: PersonalOwner) {
+  const t = useTranslations("frame.personal");
+  const text = own ? t("own") : t("of", { name: ownerName });
   return (
     <span data-tip={text} className="text-muted inline-flex shrink-0">
       <Icon name="lock" className="size-3.5" />

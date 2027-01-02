@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithTexts } from "@/i18n/test-texts";
 import {
   startTransition,
   use,
@@ -121,7 +122,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
   vi.stubGlobal("EventSource", FakeSource);
   address.pathname = project(P);
-  render(<App />);
+  renderWithTexts(<App />);
 });
 afterEach(() => {
   cleanup();

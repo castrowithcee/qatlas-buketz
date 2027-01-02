@@ -75,7 +75,10 @@ export function isPersonalRule(
   }
 }
 
-/** ids: the entries and fields of today for those of the template. What is missing there does not exist any more. */
+/**
+ * ids: of the entries and fields that shall be named for those that are, when a template is saved and when it is used.
+ * What is missing there does not exist.
+ */
 export function viewWithIds(
   options: StoredViewOptions,
   types: Types,
@@ -100,7 +103,8 @@ export function viewWithIds(
     );
     const kept = known.filter((value) => value !== undefined);
     if (next === null || kept.length < known.length) return null;
-    filters[next] = kept;
+    // Two can have become the same one.
+    filters[next] = [...new Set(kept)];
   }
   const group = keyOf(options.group);
   const sort = keyOf(options.sort);

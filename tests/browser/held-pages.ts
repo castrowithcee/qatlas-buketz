@@ -1,8 +1,8 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
 
 /** Before a page is opened in which `push` is used. */
 export const noteHearing = (page: Page) =>
-  page.addInitScript(() => {
+  page.context().addInitScript(() => {
     const add = window.addEventListener.bind(window);
     window.addEventListener = (...args: Parameters<typeof add>) => {
       if (args[0] === "qatlas-one:navigation") {
@@ -31,6 +31,8 @@ export const formOf = (page: Page) => page.locator("[data-loading-spot] > div");
 export async function holdPages(page: Page) {
   let isHeld = true;
   let count = 0;
+  const asked: Request[] = [];
+  page.on("request", (request) => asked.push(request));
   const { promise, resolve } = Promise.withResolvers<void>();
   await page.route(
     (url) => url.searchParams.has("_rsc"),
@@ -48,6 +50,16 @@ export async function holdPages(page: Page) {
     release: () => {
       isHeld = false;
       resolve();
+    },
+    /** Waits for the answers, because WebKit lets one that is still coming in cut off what the test opens next. */
+    end: async (url: RegExp) => {
+      await expect(page).toHaveURL(url);
+      await Promise.all(
+        asked
+          .filter((one) => one.url().includes("_rsc="))
+          .map(async (one) => (await one.response())?.finished()),
+      ).catch(() => {});
+      await page.unrouteAll();
     },
   };
 }

@@ -1,0 +1,283 @@
+{
+  "nav": {
+    "search": {
+      "title": "Suchen"
+    },
+    "notifications": {
+      "title": "Hinweise"
+    },
+    "tasks": {
+      "title": "Meine Aufgaben",
+      "short": "Aufgaben"
+    },
+    "chat": {
+      "title": "Chat"
+    },
+    "projects": {
+      "title": "Projekte"
+    },
+    "knowledge": {
+      "title": "Wissen"
+    },
+    "bases": {
+      "title": "Bases"
+    },
+    "boards": {
+      "title": "Boards"
+    },
+    "files": {
+      "title": "Dateien"
+    },
+    "personal": {
+      "title": "Persönlicher Bereich",
+      "short": "Persönlich"
+    },
+    "trash": {
+      "title": "Papierkorb"
+    }
+  },
+  "add": {
+    "project": "Neues Projekt anlegen",
+    "teamspace": "Neuen Teamspace anlegen",
+    "base": "Neue Base anlegen",
+    "board": "Neues Board anlegen",
+    "folder": "Neuen Ordner anlegen"
+  },
+  "searchKey": "Strg K",
+  "skipToContent": "Zum Inhalt springen",
+  "mainNav": "Hauptnavigation",
+  "sidebar": "Seitenleiste",
+  "expandSidebar": "Seitenleiste ausklappen",
+  "collapseSidebar": "Seitenleiste einklappen",
+  "foldTip": "{label} (Strg+B)",
+  "backToInstance": "Zurück zur Instanz",
+  "backToApp": "Zurück zur App",
+  "home": "Qatlas One, zum Anfang",
+  "areas": "Bereiche",
+  "moreAreas": "Weitere Bereiche",
+  "more": "Mehr",
+  "menuBar": "Menüleiste",
+  "administration": "Verwaltung",
+  "viewWorkspace": "Workspace ansehen",
+  "switchWorkspace": "Workspace wechseln",
+  "thisWorkspace": "Dieser Workspace",
+  "noWorkspace": "Kein Workspace",
+  "noWorkspaceYet": "Noch kein Workspace.",
+  "deleted": "Gelöscht",
+  "restore": "Zurückholen",
+  "invitePeople": "Personen einladen",
+  "createWorkspace": "Workspace anlegen",
+  "account": "Konto",
+  "accountSettings": "Persönliche Einstellungen",
+  "instanceAdministration": "Instanzverwaltung",
+  "instanceAdmin": "Du bist Instanz-Admin",
+  "oneTrouble": "Eine Störung",
+  "troubleAndAdmin": "Eine Störung, du bist Instanz-Admin",
+  "trouble": ", Störung",
+  "work": "Arbeiten",
+  "appearance": "Darstellung",
+  "theme": {
+    "label": "Farbschema",
+    "system": "Wie das System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "unread": ", {count} ungelesen",
+  "unreadMore": ", mehr als {count} ungelesen",
+  "openTasks": ", {count} offen",
+  "signOut": {
+    "action": "Abmelden",
+    "askTitle": "Trotzdem abmelden?",
+    "cancel": "Abbrechen",
+    "confirm": "Abmelden und Text löschen",
+    "warning": "Auf diesem Gerät liegt Text aus Seiten oder Beschreibungen von Aufgaben, der noch nicht gespeichert ist. Beim Abmelden wird er gelöscht. Öffne die Seite oder Aufgabe mit Verbindung noch einmal, dann wird er gespeichert."
+  },
+  "phoneBar": {
+    "setUp": "Leiste anpassen",
+    "explained": "Bis zu {max, plural, one {# Bereich} other {# Bereiche}}, in deiner Reihenfolge. Alles andere steht unter „Mehr“.",
+    "last": "Mindestens ein Bereich bleibt in der Leiste.",
+    "full": "Es {max, plural, one {passt # Bereich} other {passen # Bereiche}} in die Leiste. Nimm zuerst einen heraus.",
+    "moved": "{label} steht an Stelle {position} von {count}.",
+    "added": "{label} ist jetzt in der Leiste.",
+    "removed": "{label} ist nicht mehr in der Leiste.",
+    "forward": "{label} nach vorn",
+    "back": "{label} nach hinten",
+    "inBar": "{label} in der Leiste"
+  },
+  "close": "Schließen",
+  "readOnly": "Nur lesen",
+  "settingsAreas": "Bereiche der Einstellungen",
+  "sidebarWidth": "Breite der Seitenleiste",
+  "deletedWorkspaces": "Gelöschte Workspaces",
+  "restoreNamed": "Zurückholen: {name}",
+  "remaining": {
+    "days": "noch {count, plural, one {# Tag} other {# Tage}}",
+    "hours": "noch {count, plural, one {# Stunde} other {# Stunden}}"
+  },
+  "list": {
+    "archived": "{name} (archiviert)",
+    "firstProject": "Erstes Projekt anlegen",
+    "noProjects": "Keine Projekte.",
+    "sharedWithMe": "Mit mir geteilt",
+    "firstTeamspace": "Ersten Teamspace anlegen",
+    "knowledgeIn": "Wissen in {name}",
+    "pagesOf": "Seiten von {name}",
+    "addPageIn": "Seite in {name} anlegen",
+    "firstBase": "Erste Base anlegen",
+    "basesIn": "Bases in {name}",
+    "tablesOf": "Tabellen von {name}",
+    "addTableIn": "Tabelle in {name} anlegen",
+    "table": "Tabelle {name}",
+    "loadFailed": "Die Liste konnte nicht geladen werden.",
+    "reload": "Erneut laden",
+    "loading": "Wird geladen.",
+    "noBoards": "Keine Boards.",
+    "firstBoard": "Erstes Board anlegen",
+    "boardsIn": "Boards in {name}",
+    "noFolders": "Keine Ordner.",
+    "firstFolder": "Ersten Ordner anlegen",
+    "foldersIn": "Ordner in {name}",
+    "folderIn": "{name} in {place}",
+    "filter": "{title} filtern",
+    "nothingFound": "Nichts gefunden."
+  },
+  "menu": {
+    "actionsFor": "Aktionen für {name}",
+    "rename": "Umbenennen",
+    "symbol": "Symbol ändern",
+    "archive": "Archivieren",
+    "publish": "Öffentlicher Link",
+    "delete": "Löschen",
+    "share": "Teilen",
+    "invite": "Personen einladen",
+    "settings": "Einstellungen",
+    "people": "Personen",
+    "instructions": "Anweisungen",
+    "export": "Exportieren",
+    "import": "Importieren",
+    "importPages": "Seiten importieren",
+    "embed": "In Seite einbetten",
+    "handover": "Ans Team übergeben",
+    "copyLink": "Link kopieren",
+    "saveTemplate": "Als Vorlage speichern",
+    "describe": "Beschreibung bearbeiten",
+    "duplicate": "Duplizieren",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "createFailed": "Anlegen fehlgeschlagen.",
+    "archiveFailed": "Archivieren fehlgeschlagen.",
+    "changeFailed": "Ändern fehlgeschlagen.",
+    "saveFailed": "Speichern fehlgeschlagen.",
+    "projectName": "Name des Projekts",
+    "teamspaceName": "Name des Teamspace",
+    "baseName": "Name der Base",
+    "tableName": "Name der Tabelle"
+  },
+  "page": {
+    "addSubpage": "Unterseite anlegen",
+    "addFromTemplate": "Unterseite aus Vorlage",
+    "indent": "Einrücken",
+    "outdent": "Ausrücken",
+    "reparent": "Umhängen",
+    "toPlace": "An anderen Ort verschieben",
+    "whoEdits": "Wer darf bearbeiten?",
+    "history": "Verlauf",
+    "link": "Verknüpfen",
+    "addProperty": "Eigenschaft hinzufügen",
+    "exportArchive": "Als Archiv exportieren",
+    "exportSubpages": "Mit Unterseiten als Archiv exportieren",
+    "gone": "Diese Seite gibt es hier nicht mehr. Nichts wurde verschoben.",
+    "moveTo": "Nach „{place}“ verschieben",
+    "moveToUnder": "Nach „{place}“ unter „{page}“ verschieben",
+    "moveToTop": "Auf die oberste Ebene verschieben",
+    "moveUnder": "Unter „{page}“ verschieben"
+  },
+  "workspace": "Workspace",
+  "tree": {
+    "lastEdited": "Zuletzt bearbeitet:",
+    "addIn": "Unterseite in {title} anlegen",
+    "subpagesOf": "Unterseiten von {title}",
+    "loading": "Wird geladen…",
+    "reload": "Erneut laden",
+    "pages": {
+      "label": "Seiten",
+      "none": "Keine Seiten.",
+      "failed": "Die Seiten ließen sich nicht laden. Prüfe die Verbindung und versuche es erneut.",
+      "more": "Weitere Seiten laden"
+    },
+    "subpages": {
+      "none": "Keine Unterseiten.",
+      "failed": "Die Unterseiten ließen sich nicht laden. Prüfe die Verbindung und versuche es erneut.",
+      "more": "Weitere Unterseiten laden"
+    }
+  },
+  "watch": {
+    "watch": "Beobachten",
+    "unwatch": "Nicht mehr beobachten",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "watching": "Du bekommst Hinweise zu Änderungen",
+    "muted": "Nur noch Erwähnungen und Zuweisungen melden sich",
+    "unwatched": "Du beobachtest das nicht mehr",
+    "unmuted": "Stummschaltung aufgehoben",
+    "failed": "Das hat nicht geklappt. Versuche es noch einmal."
+  },
+  "publicMark": {
+    "label": "Öffentlich lesbar",
+    "open": "Öffentlich lesbar, Freigabe öffnen"
+  },
+  "personal": {
+    "own": "Persönlich",
+    "of": "Persönlich von {name}"
+  },
+  "settingsGroups": {
+    "peopleAccess": "Personen und Zugriff",
+    "settings": "Einstellungen"
+  },
+  "settingsNav": {
+    "overview": "Übersicht",
+    "log": "Protokoll",
+    "members": "Mitglieder",
+    "groups": "Gruppen",
+    "roles": "Rollen",
+    "access": "Zugriffe",
+    "agents": "Agents",
+    "publicShares": "Öffentliche Freigaben",
+    "personalAreas": "Persönliche Bereiche",
+    "general": "Allgemein",
+    "fieldsCatalogs": "Felder und Kataloge",
+    "instructions": "Anweisungen",
+    "templates": "Vorlagen",
+    "bots": "Schutz vor Bots",
+    "export": "Export",
+    "workspaces": "Workspaces",
+    "accounts": "Konten",
+    "storage": "Speicher",
+    "signInProtection": "Schutz der Anmeldung",
+    "virusScan": "Virenscan",
+    "settings": "Einstellungen",
+    "profile": "Profil",
+    "security": "Sicherheit",
+    "agentsTokens": "Agents und Tokens",
+    "calendar": "Kalender",
+    "appearance": "Darstellung"
+  },
+  "loading": {
+    "page": "Seite wird geladen",
+    "archived": "Archiviert",
+    "threads": "Threads",
+    "browseChannels": "Channels durchsuchen",
+    "channels": "Channels",
+    "notificationSettings": "Hinweise einstellen",
+    "tabs": {
+      "overview": "Übersicht",
+      "pages": "Seiten",
+      "settings": "Einstellungen",
+      "tables": "Tabellen",
+      "relations": "Beziehungen",
+      "apps": "Apps",
+      "rules": "Regeln",
+      "usedIn": "Verwendet in"
+    }
+  }
+}
