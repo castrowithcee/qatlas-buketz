@@ -344,6 +344,24 @@ body {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  /* Used by a pointer, see focus-look.ts: only the frame of a field gets darker. */
+  [data-pointer]
+    :is(
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="file"]
+      ),
+      textarea,
+      select,
+      [role="combobox"],
+      [contenteditable]
+    ):focus {
+    border-color: var(--muted) !important;
+    /* Shows where the system replaces the colours. */
+    outline-color: transparent;
+  }
 
   * {
     scrollbar-width: thin;

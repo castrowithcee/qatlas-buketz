@@ -46,6 +46,8 @@ export default async function RootLayout({
       lang="de"
       className={sans.variable}
       data-theme={theme === "system" ? undefined : theme}
+      // focus-look.ts may have set an attribute before React takes over.
+      suppressHydrationWarning
     >
       <body className="min-h-dvh font-sans antialiased">
         <ThemeSync />

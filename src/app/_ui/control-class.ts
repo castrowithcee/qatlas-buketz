@@ -5,3 +5,7 @@ export const controlClass =
 /** Look of a textarea whose text is saved without a button, see `.quiet-text`. */
 export const quietTextClass =
   "quiet-text text-fg min-h-24 w-full min-w-0 px-[0.6875rem] py-1 text-sm";
+
+/** Beside `controlClass`, for a field whose list or calendar is open. */
+export const openFieldClass =
+  "in-data-pointer:aria-expanded:border-muted not-in-data-pointer:aria-expanded:border-accent not-in-data-pointer:aria-expanded:ring-accent not-in-data-pointer:aria-expanded:ring-1";
