@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import {
-  startTransition,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -132,8 +131,8 @@ export function PageLoading({
         (isOver &&
           findItem(pageAddress(target.pathname, target.searchParams))) ||
         null;
-      // As a transition it waits for a page that is there and only being drawn, but not for an answer.
-      startTransition(() => setStarted({ turn, choice, earlier, item }));
+      // Not as a transition: React would draw it together with the page that is still being asked for, and wait for that.
+      setStarted({ turn, choice, earlier, item });
     },
   );
   useEffect(() => {
