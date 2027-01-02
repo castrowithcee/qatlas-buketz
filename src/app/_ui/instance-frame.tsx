@@ -1,12 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { AccountMenu, type NavAccount } from "./account-menu";
+import type { NavAccount } from "./account-menu";
 import { AreaBar } from "./area-bar";
 import { AreaNav } from "./area-nav";
 import { Icon } from "./icons";
 import type { Modes } from "./mode-switch";
 import { INSTANCE_GROUPS } from "./settings-nav";
+import { BackRow } from "./settings-sidebar";
 
 const TITLE = "Instanzverwaltung";
 const GROUPS = INSTANCE_GROUPS.map((entries) => ({ entries }));
@@ -29,41 +29,32 @@ type Props = {
 
 /** Takes the place of the sidebar for whoever runs the instance. */
 export function InstanceSidebar({
-  account,
   pathname,
   address,
-  unread,
-  collapse,
-}: Props & {
+  work,
+}: Pick<Props, "pathname"> & {
   /** Where the instance is reached. */
   address: string;
-  /** The button that folds the sidebar. */
-  collapse: ReactNode;
+  /** Where working was left, for an account with a workspace. */
+  work: string | undefined;
 }) {
   return (
     <>
-      <div className="flex items-center gap-2 p-2 pb-0">
-        <span className="flex min-w-0 flex-1 items-center gap-2 pl-2">
-          <InstanceMark />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">
-              {TITLE}
-            </span>
-            <span
-              className="text-faint block truncate text-xs"
-              data-tip={address}
-            >
-              {address}
-            </span>
+      {work && <BackRow back={{ href: work, title: "Zurück zur App" }} />}
+      <div className="flex items-center gap-2 px-4 pt-2">
+        <InstanceMark />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{TITLE}</span>
+          <span
+            className="text-faint block truncate text-xs"
+            data-tip={address}
+          >
+            {address}
           </span>
         </span>
-        {collapse}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2 pt-3">
         <AreaNav groups={GROUPS} pathname={pathname} />
-      </div>
-      <div className="border-line border-t p-2">
-        <AccountMenu account={account} unread={unread} />
       </div>
     </>
   );

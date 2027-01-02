@@ -8,7 +8,9 @@ import { offerUndo } from "@/app/_ui/undo";
 import { NO_ANSWER } from "../../projekte/[projectId]/aufgaben/detail/use-send";
 
 /** Deletes the examples or keeps them, and says what came of it. */
-export type EndExamples = (deletes: boolean) => Promise<string>;
+export type EndExamples = (
+  deletes: boolean,
+) => Promise<{ ok: boolean; message: string }>;
 
 /** Says that a base from a template has example entries, for who may delete them. */
 export function ExamplesNotice({ end }: { end: EndExamples }) {
@@ -29,7 +31,11 @@ export function ExamplesNotice({ end }: { end: EndExamples }) {
     wasUsed.current = true;
     setDeletes(next);
     startTransition(async () => {
-      offerUndo({ text: await end(next).catch(() => NO_ANSWER) });
+      const answer = await end(next).catch(() => ({
+        ok: false,
+        message: NO_ANSWER,
+      }));
+      offerUndo({ text: answer.message, failed: !answer.ok });
     });
   }
   return (

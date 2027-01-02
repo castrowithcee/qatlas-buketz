@@ -209,7 +209,10 @@ describe("changing when a project begins and ends", () => {
       targetDate: "2027-01-10",
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+      // Each change keeps its own way back, the newest comes first.
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Rückgängig" })[0]!,
+      );
     });
     expect(change).toHaveBeenLastCalledWith("a", 4, {
       startDate: "2027-01-05",

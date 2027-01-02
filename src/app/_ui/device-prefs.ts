@@ -7,12 +7,11 @@ export const WORKSPACE_COOKIE = "qatlas-one-workspace";
 export const SIDEBAR_WIDTH_COOKIE = "qatlas-one-sidebar-width";
 export const SIDEBAR_COLLAPSED_COOKIE = "qatlas-one-sidebar-collapsed";
 
-/** Which groups of the sidebar are folded. */
-export const SIDEBAR_CLOSED_COOKIES = {
-  projects: "qatlas-one-projects-closed",
-  teamspaces: "qatlas-one-teamspaces-closed",
-  bases: "qatlas-one-bases-closed",
-} as const;
+/** The area whose content the sidebar lists. */
+export const AREA_COOKIE = "qatlas-one-area";
+
+/** How many areas had room in the head of the frame, which only the browser can measure. */
+export const AREAS_SHOWN_COOKIE = "qatlas-one-areas-shown";
 
 /** Whether the page tree beside a page is folded. */
 export const PAGE_TREE_CLOSED_COOKIE = "qatlas-one-page-tree-closed";
@@ -38,7 +37,10 @@ export type DevicePrefs = {
   workspaceId: string | null;
   width: number;
   collapsed: boolean;
-  closed: Record<keyof typeof SIDEBAR_CLOSED_COOKIES, boolean>;
+  /** Only counts if there is an area of that name. */
+  area: string | null;
+  /** Null when all of them had room. */
+  areasShown: number | null;
 };
 
 /** The workspace last chosen on this device if the account still has it, else its first. */
@@ -51,6 +53,7 @@ export function devicePrefs(
   read: (cookie: string) => string | undefined,
 ): DevicePrefs {
   const width = read(SIDEBAR_WIDTH_COOKIE);
+  const areasShown = read(AREAS_SHOWN_COOKIE);
   return {
     workspaceId: read(WORKSPACE_COOKIE) ?? null,
     width:
@@ -58,11 +61,9 @@ export function devicePrefs(
         ? clampWidth(Number(width))
         : SIDEBAR_WIDTH.initial,
     collapsed: read(SIDEBAR_COLLAPSED_COOKIE) === "1",
-    closed: {
-      projects: read(SIDEBAR_CLOSED_COOKIES.projects) === "1",
-      teamspaces: read(SIDEBAR_CLOSED_COOKIES.teamspaces) === "1",
-      bases: read(SIDEBAR_CLOSED_COOKIES.bases) === "1",
-    },
+    area: read(AREA_COOKIE) ?? null,
+    areasShown:
+      areasShown && /^\d{1,2}$/.test(areasShown) ? Number(areasShown) : null,
   };
 }
 

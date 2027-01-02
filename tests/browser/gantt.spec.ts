@@ -56,7 +56,8 @@ async function pull(page: Page, element: Locator, days: number) {
 }
 const part = (bar: Locator, name: "start" | "end" | "link") =>
   bar.locator(`[data-gantt-part="${name}"]`);
-const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
+const undo = (page: Page) =>
+  page.getByRole("button", { name: "Rückgängig" }).first();
 
 test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 1280, height: 900 } });

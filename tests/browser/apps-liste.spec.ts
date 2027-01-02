@@ -32,7 +32,7 @@ const search = (page: Page) =>
 const stock = (within: Page | Locator) =>
   within.getByRole("spinbutton", { name: "Bestand" });
 const undo = (within: Page | Locator) =>
-  within.getByRole("button", { name: "Rückgängig" });
+  within.getByRole("button", { name: "Rückgängig" }).first();
 /** The address of the page with the wines. */
 const winesOf = (app: { path: string; pages: { id: string }[] }) =>
   `${app.path}/${app.pages[1]!.id}`;

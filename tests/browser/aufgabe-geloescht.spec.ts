@@ -296,5 +296,7 @@ test("closes the sheet of a task that one deletes oneself", async ({
     .click();
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`${member.project.path}$`));
-  await expect(page.getByText("Aufgabe gelöscht.")).toBeVisible();
+  await expect(page.getByText(`„${title}“ gelöscht.`)).toBeVisible();
+  await page.keyboard.press("F8");
+  await expect(page.getByRole("button", { name: "Rückgängig" })).toBeFocused();
 });

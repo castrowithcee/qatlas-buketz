@@ -67,7 +67,7 @@ export function NewPageFieldSheet({
             "Der Server hat nicht geantwortet. Prüfe die Verbindung und versuche es erneut.",
         }));
         if (answer.status === "refused") return setError(answer.message);
-        if (answer.note) offerUndo({ text: answer.note });
+        if (answer.note) offerUndo({ text: answer.note, failed: true });
         onCreated(answer.field);
       }}
     >
