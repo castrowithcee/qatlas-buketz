@@ -56,9 +56,10 @@ describe("MentionTextarea", () => {
   it("offers people after @ and writes the chosen mention with the keyboard", async () => {
     render(<Field search={vi.fn(async () => [anna, ben])} />);
     await type("Hallo @");
+    // Each behind the initials of the picture.
     expect(options().map((option) => option.textContent)).toEqual([
-      "Anna",
-      "Ben",
+      "AAnna",
+      "BBen",
     ]);
     expect(screen.getByRole("status").textContent).toBe(
       "2 Personen zur Auswahl",
@@ -82,7 +83,7 @@ describe("MentionTextarea", () => {
     );
     await type("@");
     expect(search).toHaveBeenLastCalledWith("", []);
-    expect(options()[0]!.textContent).toBe("AnnaVertrieb");
+    expect(options()[0]!.textContent).toBe("AAnnaVertrieb");
     press("Enter");
     expect(field().value).toBe(`${mention(anna)} `);
     await type("@");
@@ -125,7 +126,7 @@ describe("MentionTextarea", () => {
     await type("@A");
     await type("@B");
     await act(async () => early([anna]));
-    expect(options().map((option) => option.textContent)).toEqual(["Ben"]);
+    expect(options().map((option) => option.textContent)).toEqual(["BBen"]);
   });
 });
 

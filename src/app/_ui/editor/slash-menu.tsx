@@ -3,6 +3,7 @@
 import type { Editor } from "@tiptap/core";
 import { useLayoutEffect, useRef } from "react";
 import { Icon } from "../icons";
+import { choiceItem } from "../menu";
 import { placeBox } from "../place-box";
 import {
   chooseSlashBlock,
@@ -58,7 +59,7 @@ export function SlashMenu({ editor }: { editor: Editor }) {
         aria-selected={at === menu.index}
         onMouseMove={() => pointToSlashBlock(editor.view, at)}
         onClick={() => chooseSlashBlock(editor.view, at)}
-        className="aria-selected:bg-active min-h-target rounded-control aria-selected:outline-accent flex cursor-pointer items-center gap-3 px-3 text-sm -outline-offset-2 aria-selected:outline-2"
+        className={choiceItem}
       >
         <Icon name={icon} />
         <span className="min-w-0 break-words">{label}</span>

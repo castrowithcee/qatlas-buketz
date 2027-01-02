@@ -137,7 +137,10 @@ export default async function WorkspaceAgentsPage({
                 icon={<Avatar name={agent.name} agent />}
                 title={agent.name}
               >
-                <span>Für {agent.account.name}</span>
+                <span className="flex items-center gap-2">
+                  Für <Avatar name={agent.account.name} id={agent.account.id} />
+                  <span className="min-w-0">{agent.account.name}</span>
+                </span>
               </SettingsRow>
             ))}
           </SettingsList>
