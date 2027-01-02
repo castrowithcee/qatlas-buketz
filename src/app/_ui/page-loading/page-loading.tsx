@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -63,8 +64,8 @@ export function PageLoading({
             document.querySelector("[data-single-page]") !== null,
           )
         : null;
-    // Not as a transition: React would draw it together with the page that is still being asked for, and wait for that.
-    setStarted({ turn, choice });
+    // As a transition it waits for a page that is there and only being drawn, but not for an answer.
+    startTransition(() => setStarted({ turn, choice }));
   });
   useEffect(() => {
     let waiting: ReturnType<typeof setTimeout> | undefined;

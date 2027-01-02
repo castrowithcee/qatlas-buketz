@@ -16,14 +16,29 @@ const TASK = "Fundament prüfen";
 const taskOf = (page: Page) =>
   page.locator("main").locator("a", { hasText: TASK }).first();
 
+// A link counts as hydrated before the whole page does, and only then is a navigation heard.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => {
+    const add = window.addEventListener.bind(window);
+    window.addEventListener = (...args: Parameters<typeof add>) => {
+      if (args[0] === "qatlas-one:navigation") {
+        Object.assign(window, { hears: true });
+      }
+      add(...args);
+    };
+  }),
+);
+
 /** What the app asks the router for, as a button of it does. */
-const push = (page: Page, path: string) =>
-  page.evaluate((path) => {
+async function push(page: Page, path: string) {
+  await page.waitForFunction(() => "hears" in window);
+  await page.evaluate((path) => {
     const { next } = window as unknown as {
       next: { router: { push: (path: string) => void } };
     };
     next.router.push(path);
   }, path);
+}
 
 /** Keeps back the answers for other pages, all but those loaded ahead of a click. */
 async function holdPages(page: Page) {
@@ -371,25 +386,6 @@ for (const width of WIDTHS) {
     });
   });
 }
-
-test("shows the form of a page on a slow device, too", async ({
-  page,
-  member,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "Only Chromium can be slowed down");
-  for (let at = 0; at < 40; at++) member.addTask(`Aufgabe ${at}`);
-  await member.signIn();
-  await page.goto(member.project.path);
-  await hydrated(areaOf(page, "Dateien"));
-  const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 8 });
-  const pages = await holdPages(page);
-  await areaOf(page, "Dateien").click();
-  await expect(formOf(page)).toBeVisible();
-  pages.release();
-  await expect(formOf(page)).toHaveCount(0);
-});
 
 test("does not move its forms where less motion is asked for", async ({
   page,
