@@ -30,6 +30,7 @@ export type ShownField = {
     id: string;
     name: string;
     color: Color;
+    icon: string | null;
     active: boolean;
     version: number;
   }[];

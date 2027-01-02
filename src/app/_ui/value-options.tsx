@@ -2,8 +2,8 @@ import type { StatusCategory } from "@/lib/catalogs";
 import type { Color } from "@/lib/catalogs/rules";
 import { Avatar } from "./actor";
 import { Chip, type ChipTone } from "./chip";
-import { ColorDot } from "./color";
 import type { Option } from "./option";
+import { OptionSign } from "./option-sign";
 import { Status, statusMark } from "./status";
 
 /** A value that can be chosen, with what decides on its look. */
@@ -20,9 +20,12 @@ export type ValueChoice = {
   tone?: ChipTone;
 };
 
+/** An option of a field also names its symbol, under one of the two names. */
+type Offered = ValueChoice & { icon?: string | null; symbol?: string | null };
+
 /** The choices as entries of a `Select` that look like the value they set. `all`: with those that are not offered. */
 export const valueOptions = (
-  offered: readonly ValueChoice[],
+  offered: readonly Offered[],
   all = offered,
 ): Option[] =>
   offered.map((choice) => ({
@@ -31,7 +34,7 @@ export const valueOptions = (
     look: lookOf(choice, all),
   }));
 
-function lookOf(choice: ValueChoice, all: readonly ValueChoice[]) {
+function lookOf(choice: Offered, all: readonly ValueChoice[]) {
   const { id, name, color, tone } = choice;
   const category = choice.category as StatusCategory | undefined;
   if (category) {
@@ -46,7 +49,13 @@ function lookOf(choice: ValueChoice, all: readonly ValueChoice[]) {
     );
   }
   if (tone) return <Chip tone={tone}>{name}</Chip>;
-  return color && <ColorChip color={color}>{name}</ColorChip>;
+  return (
+    color && (
+      <ColorChip color={color} icon={choice.icon ?? choice.symbol}>
+        {name}
+      </ColorChip>
+    )
+  );
 }
 
 export const personOptions = (
@@ -61,15 +70,17 @@ export const personOptions = (
 /** An option of a field or a label as its value. */
 export function ColorChip({
   color,
+  icon,
   children,
 }: {
   color: string;
+  icon?: string | null;
   children: string;
 }) {
   return (
     <Chip>
-      <span className="mr-1 flex scale-75">
-        <ColorDot color={color} />
+      <span className={`mr-1 flex ${icon ? "" : "scale-75"}`}>
+        <OptionSign color={color} icon={icon} />
       </span>
       <span className="min-w-0 wrap-anywhere">{children}</span>
     </Chip>

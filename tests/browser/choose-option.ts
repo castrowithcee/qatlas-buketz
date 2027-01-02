@@ -100,3 +100,30 @@ export async function addPerson(button: Locator, typed: string) {
   await keyboard.press("Enter");
   await expect(list).toBeHidden();
 }
+
+const fieldList = (button: Locator) =>
+  button.page().getByRole("listbox", { name: "Feld hinzufügen" });
+
+/** Brings an empty field of a task to light, from the list below its button "Feld". */
+export async function addTaskValue(button: Locator, name: string) {
+  await button.click();
+  await expect(fieldList(button)).toBeVisible();
+  const search = button
+    .page()
+    .getByRole("searchbox", { name: "Feld hinzufügen durchsuchen" });
+  if (await search.isVisible()) await search.fill(name);
+  await fieldList(button).getByRole("option", { name, exact: true }).click();
+}
+
+/** The same with nothing but a keyboard. `typed` has to find that one first. */
+export async function typeTaskValue(button: Locator, typed: string) {
+  await button.focus();
+  const { keyboard } = button.page();
+  await keyboard.press("Enter");
+  await expect(fieldList(button)).toBeVisible();
+  // Letters typed before that go to the button and are lost.
+  await expect(button).not.toBeFocused();
+  await keyboard.type(typed);
+  await keyboard.press("Enter");
+  await expect(fieldList(button)).toBeHidden();
+}

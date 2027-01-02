@@ -1,4 +1,7 @@
 import { Fragment } from "react";
+import { namedChoices } from "@/app/_ui/named-choices";
+import { ChosenChips } from "@/app/_ui/page-choice";
+import { hasOptions } from "@/lib/fields/value";
 import { Avatar } from "@/app/_ui/actor";
 import { formatFieldValue } from "@/app/_ui/field-value";
 import { Icon } from "@/app/_ui/icons";
@@ -101,6 +104,18 @@ export function Cell({ column, ...shown }: Shown & { column: string }) {
   if (text === null) return <Empty />;
   if (column === "status") return <Status {...statusOf(task, source)} />;
   const field = fieldOfColumn(column, source);
+  if (field && hasOptions(field.type)) {
+    const value = task.customFields[field.fieldId];
+    return (
+      <span className="flex flex-wrap gap-1">
+        <ChosenChips
+          choices={namedChoices(field.options)}
+          ids={[value].flat().map(String)}
+          none=""
+        />
+      </span>
+    );
+  }
   const person =
     column === "zustaendig"
       ? task.assignee

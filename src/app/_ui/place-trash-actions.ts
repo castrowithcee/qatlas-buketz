@@ -31,7 +31,7 @@ const placeSchema = z.object({
 });
 const restorationSchema = placeSchema.extend({ version: z.int().positive() });
 const deletionSchema = restorationSchema.extend({
-  name: z.string(),
+  seen: z.string(),
   leaves: z.boolean(),
 });
 
@@ -78,7 +78,7 @@ export type DeletionRefusal = {
   status: "refused";
   message: string;
   /** What another attempt has to be based on. */
-  now?: { name: string; version: number };
+  now?: { name: string; version: number; preview: DeletionPreview };
 };
 export type DeletionPreview = {
   status: "ok";
@@ -88,6 +88,8 @@ export type DeletionPreview = {
   guestLinks: number;
   /** Null: without an end. */
   until: string | null;
+  /** Sent back with the confirmation: nothing is deleted once more or less would go. */
+  seen: string;
 };
 
 const refused = (
@@ -104,9 +106,27 @@ const REFUSALS = {
     "Dafür fehlt dir die Berechtigung. Löschen kann nur, wer den Ort verwaltet.",
 };
 
-/** As it is read: a line break or a second space in a name is not shown. */
-const asRead = (name: string) =>
-  name.normalize("NFC").trim().replace(/\s+/g, " ");
+/** What the sheet says about a place. */
+async function readPreview(
+  kind: TeamPlaceKind,
+  actor: Actor,
+  id: string,
+): Promise<DeletionPreview | DeletionRefusal> {
+  const result = await previewPlaceDeletion(kind, actor, id);
+  if (result.status !== "ok") return refused(REFUSALS[result.status]);
+  const { status, restorableUntil, shownOn, ...contents } = result;
+  const goes = {
+    contents,
+    shownOn,
+    guestLinks: await countGuestLinks(actor, id),
+  };
+  return {
+    status,
+    ...goes,
+    until: restorableUntil && entryTime(restorableUntil),
+    seen: JSON.stringify(goes),
+  };
+}
 
 export async function previewPlaceDeletionAction(
   input: z.input<typeof placeSchema>,
@@ -115,23 +135,10 @@ export async function previewPlaceDeletionAction(
   if (!actor) return refused(SIGNED_OUT);
   const parsed = placeSchema.safeParse(input);
   if (!parsed.success) return refused(INVALID);
-  const result = await previewPlaceDeletion(
-    parsed.data.kind,
-    actor,
-    parsed.data.id,
-  );
-  if (result.status !== "ok") return refused(REFUSALS[result.status]);
-  const { status, restorableUntil, shownOn, ...contents } = result;
-  return {
-    status,
-    contents,
-    shownOn,
-    guestLinks: await countGuestLinks(actor, parsed.data.id),
-    until: restorableUntil && entryTime(restorableUntil),
-  };
+  return readPreview(parsed.data.kind, actor, parsed.data.id);
 }
 
-/** Puts a place into the trash after its name was typed. */
+/** Puts a place into the trash as it was shown in the question. */
 export async function deletePlaceAction(
   input: z.input<typeof deletionSchema>,
 ): Promise<
@@ -142,21 +149,19 @@ export async function deletePlaceAction(
   if (!actor) return refused(SIGNED_OUT);
   const parsed = deletionSchema.safeParse(input);
   if (!parsed.success) return refused(INVALID);
-  const { kind, id, version, name, leaves } = parsed.data;
+  const { kind, id, version, seen, leaves } = parsed.data;
   const place = await KINDS[kind].read(actor, id);
   if (!place) return refused(REFUSALS.not_found);
-  // What a changed place is called now has to be shown first.
-  if (place.version === version && asRead(name) !== asRead(place.name)) {
-    return refused(
-      `Der Name stimmt nicht. Nichts wurde gelöscht. Gib „${place.name}“ genau so ein.`,
-    );
-  }
-  const result = await deletePlace(kind, actor, id, version);
-  if (result.status === "version_conflict") {
+  const preview = await readPreview(kind, actor, id);
+  if (preview.status === "refused") return preview;
+  const result =
+    preview.seen === seen && (await deletePlace(kind, actor, id, version));
+  if (!result || result.status === "version_conflict") {
     refresh();
     return refused(
-      `Hier wurde inzwischen etwas geändert. Nichts wurde gelöscht. Der Name ist jetzt „${place.name}“. Prüfe die Angaben und bestätige erneut.`,
-      { name: place.name, version: result.currentVersion },
+      "Hier wurde inzwischen etwas geändert. Nichts wurde gelöscht. Prüfe die Angaben und bestätige erneut.",
+      // The version that had this name, should it have changed just now.
+      { name: place.name, version: place.version, preview },
     );
   }
   if (result.status === "locked" || result.status === "restricted") {

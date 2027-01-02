@@ -328,7 +328,7 @@ describe("the definitions of the tools", () => {
   });
 
   /** An assistant that loads them all pays for them in every conversation. Raise these only for what a tool has to say. */
-  const MOST = { ofOne: 4_600, ofAll: 55_800 };
+  const MOST = { ofOne: 4_600, ofAll: 57_500 };
 
   it("stay small", async () => {
     const [{ result }] = await messagesOf(await post(LIST));

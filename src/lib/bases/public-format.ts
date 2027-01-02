@@ -19,7 +19,11 @@ const cellSchema = z.union([
   z.strictObject({ text: z.string(), href: z.string() }),
   z.strictObject({
     options: z.array(
-      z.strictObject({ name: z.string(), color: z.enum(COLORS) }),
+      z.strictObject({
+        name: z.string(),
+        color: z.enum(COLORS),
+        icon: z.string().optional(),
+      }),
     ),
   }),
   /** Empty. */

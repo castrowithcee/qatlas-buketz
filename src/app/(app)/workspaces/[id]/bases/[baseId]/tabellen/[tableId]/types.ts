@@ -11,7 +11,9 @@ export type ShownAs = {
   type: BaseFieldType;
   format: NumberFormat | null;
   /** The inactive ones too, values can still name them. */
-  options: Pick<BaseFieldOption, "id" | "name" | "color" | "active">[];
+  options: (Pick<BaseFieldOption, "id" | "name" | "color" | "active"> & {
+    icon?: string | null;
+  })[];
 };
 
 export type EntryField = ShownAs & {

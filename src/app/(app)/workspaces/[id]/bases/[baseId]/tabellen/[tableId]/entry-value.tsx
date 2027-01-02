@@ -1,5 +1,5 @@
 import { Chip } from "@/app/_ui/chip";
-import { ColorDot } from "@/app/_ui/color";
+import { OptionSign } from "@/app/_ui/option-sign";
 import { Icon } from "@/app/_ui/icons";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import { valueTexts } from "./entry-text";
@@ -50,12 +50,12 @@ export function Chips({
       className={`flex flex-wrap items-center gap-1 ${short ? "max-h-[calc(var(--line)-1px)] overflow-hidden" : ""}`}
     >
       {shown.map((name, index) => {
-        const color = colors?.[index]?.color;
+        const option = colors?.[index];
         return (
           <Chip key={index}>
-            {color && (
-              <span className="mr-1 flex scale-75">
-                <ColorDot color={color} />
+            {option && (
+              <span className={`mr-1 flex ${option.icon ? "" : "scale-75"}`}>
+                <OptionSign color={option.color} icon={option.icon} />
               </span>
             )}
             <span

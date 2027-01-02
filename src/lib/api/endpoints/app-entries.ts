@@ -137,7 +137,10 @@ export const appEntriesQuery = ({
 };
 
 const person = z.object({ id: z.uuid(), name: z.string() });
-const option = person.extend({ color: z.string() });
+const option = person.extend({
+  color: z.string(),
+  icon: z.string().optional(),
+});
 const file = z.object({
   id: z.uuid(),
   name: z.string(),

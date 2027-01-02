@@ -3,7 +3,8 @@
 import Link from "next/link";
 import type { PagePlace, PageView } from "@/lib/pages";
 import { SEARCH_PATH } from "@/lib/auth/routes";
-import { ChosenChips, ChosenProperty, namedChoices } from "./page-choice";
+import { namedChoices } from "./named-choices";
+import { ChosenChips, ChosenProperty } from "./page-choice";
 import { savePageLabelsAction } from "./page-label-actions";
 import { PropertyLine, type PropertyState } from "./page-property";
 import { reloadPlace } from "./page-tree-store";

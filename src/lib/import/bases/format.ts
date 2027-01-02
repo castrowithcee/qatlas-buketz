@@ -123,6 +123,10 @@ const optionSchema = z.object({
     description:
       "The color in Qatlas One. Whoever reads the source translates it.",
   }),
+  icon: z.string().max(60).optional().meta({
+    description:
+      "Name of a symbol of Qatlas One beside the color. One it does not have is left out.",
+  }),
   active: z.boolean().optional().meta({
     description:
       "false: kept for old values and no longer offered. Without it true.",

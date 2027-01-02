@@ -1,4 +1,4 @@
-import { listOf, chooseOption } from "./choose-option";
+import { addTaskValue, chooseOption, listOf } from "./choose-option";
 import {
   expect,
   goTo,
@@ -54,10 +54,9 @@ for (const { screen, size } of SCREENS) {
     await goTo(page, address);
     const add = page
       .getByRole("main")
-      .getByRole("button", { name: "Angabe", exact: true });
+      .getByRole("button", { name: "Feld", exact: true });
     await hydrated(add);
-    await add.click();
-    await page.getByRole("menuitem", { name: "Agent", exact: true }).click();
+    await addTaskValue(add, "Agent");
     const field = page.locator('[data-control="agent"]');
     const line = field.getByRole("button", { name: /^Agent/ });
     const list = await listOf(line);

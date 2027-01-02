@@ -30,6 +30,7 @@ export async function fieldTargets({
             id: field.id,
             name: field.name,
             type: field.type,
+            own: field.projectId !== null,
           })),
       };
     }),

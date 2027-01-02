@@ -97,7 +97,7 @@ export type PartCatalogs = {
     type: FieldType;
     /** Of the project alone, so a new project gets one of its own. */
     isOwn: boolean;
-    options: (Named & { color: Color })[];
+    options: (Named & { color: Color; icon?: string })[];
   })[];
 };
 export type PartView = {
@@ -151,7 +151,7 @@ export type PartBaseField = Named & {
   required: boolean;
   defaultValue: FieldValue;
   format?: NumberFormat;
-  options?: (Named & { color: Color; active: boolean })[];
+  options?: (Named & { color: Color; icon?: string; active: boolean })[];
   link?: Pick<BaseFieldLink, "kind" | "multiple"> & {
     /** Null unless it links to entries. */
     tableId: string | null;

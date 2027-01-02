@@ -129,9 +129,9 @@ INSERT INTO app.field_definition (id, workspace_id, project_id, name, type, arch
   ('${field.choice}', '${ws.own}', '${project.open}', 'Auswahl', 'single_select', false),
   ('${field.old}', '${ws.own}', NULL, 'Früher', 'number', true),
   ('${field.hidden}', '${ws.own}', '${project.hidden}', 'Verborgenes Feld', 'text', false);
-INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position, active) VALUES
-  ('${option.off}', '${ws.own}', '${field.choice}', 'Aus', 'gray', 2, false),
-  ('${option.on}', '${ws.own}', '${field.choice}', 'An', 'green', 1, true);
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, icon, position, active) VALUES
+  ('${option.off}', '${ws.own}', '${field.choice}', 'Aus', 'gray', NULL, 2, false),
+  ('${option.on}', '${ws.own}', '${field.choice}', 'An', 'green', 'wine', 1, true);
 INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, required, position, default_value) VALUES
   ('${ws.own}', '${project.open}', '${field.who}', 'task', true, 1, '"${ids.member}"'),
   ('${ws.own}', '${project.open}', '${field.choice}', 'project', false, 2, NULL);
@@ -295,8 +295,20 @@ describe("the content", () => {
       type: "single_select",
       archived: false,
       options: [
-        { id: option.on, name: "An", color: "green", active: true },
-        { id: option.off, name: "Aus", color: "gray", active: false },
+        {
+          id: option.on,
+          name: "An",
+          color: "green",
+          icon: "wine",
+          active: true,
+        },
+        {
+          id: option.off,
+          name: "Aus",
+          color: "gray",
+          icon: null,
+          active: false,
+        },
       ],
     });
     expect(

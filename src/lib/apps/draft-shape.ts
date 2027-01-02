@@ -9,6 +9,7 @@ import {
   type ChartOptions,
 } from "@/lib/bases/view-options";
 import { holdsNoValue } from "@/lib/fields/value";
+import type { AppOption } from "./entries";
 import {
   isChangeable,
   notAsked,
@@ -253,7 +254,7 @@ export function drawnBlock(
 
 /** Looks up the options and accounts that the ids of values stand for. */
 export type Names = {
-  options: ReadonlyMap<string, { id: string; name: string; color: string }>;
+  options: ReadonlyMap<string, AppOption>;
   accounts: ReadonlyMap<string, string>;
 };
 
