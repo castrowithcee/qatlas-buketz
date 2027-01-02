@@ -3,7 +3,12 @@
 import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { useId, useRef, useState } from "react";
 import { buttonClass } from "@/app/_ui/button";
-import { followRun, NO_ANSWER, NO_RULE } from "@/app/_ui/button-run";
+import {
+  followRun,
+  isFailedRun,
+  NO_ANSWER,
+  NO_RULE,
+} from "@/app/_ui/button-run";
 import { propertyName, propertyRow } from "@/app/_ui/property";
 import { offerUndo } from "@/app/_ui/undo";
 import type { BaseEntry } from "@/lib/bases";
@@ -13,8 +18,6 @@ import { useSource } from "./source";
 import type { EntryField } from "./types";
 
 const NO_RIGHT = "Zum Drücken musst du diese Base bearbeiten dürfen.";
-
-const say = (text: string) => offerUndo({ text });
 
 /** The button of an entry: sets off its rule and tells what became of it. */
 export function ButtonCell({
@@ -34,6 +37,9 @@ export function ButtonCell({
   const running = useRef(false);
   const reasonId = useId();
   const blocked = !canEdit ? NO_RIGHT : !field.usable ? NO_RULE : null;
+
+  const say = (text: string, failed = false) =>
+    offerUndo({ text, failed, key: `rule:${reasonId}` });
 
   async function press() {
     if (blocked) return say(blocked);
@@ -57,11 +63,15 @@ export function ButtonCell({
               : pressed.status === "forbidden"
                 ? NO_RIGHT
                 : BASE_PROTECTED[pressed.status],
+          true,
         );
       }
-      say(await followRun(() => buttonRunAction(button, pressed.runId)));
+      const outcome = await followRun(() =>
+        buttonRunAction(button, pressed.runId),
+      );
+      say(`„${field.name}“: ${outcome}`, isFailedRun(outcome));
     } catch {
-      say(NO_ANSWER);
+      say(NO_ANSWER, true);
     } finally {
       running.current = false;
       setBusy(false);

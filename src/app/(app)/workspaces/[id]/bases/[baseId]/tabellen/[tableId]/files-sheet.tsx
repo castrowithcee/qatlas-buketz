@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { fileSize } from "@/app/_ui/files/size";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
-import { UndoBar } from "@/app/_ui/undo";
+import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import { FilePicker } from "@/app/_ui/uploads/file-picker";
 import { ScanChip } from "@/app/_ui/uploads/scan-note";
 import { UploadList } from "@/app/_ui/uploads/upload-list";
@@ -75,12 +75,6 @@ export function FilesSheet({
   const ids = list.map(({ id }) => id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<{
-    text: string;
-    before: string[];
-    after: string[];
-    done?: boolean;
-  } | null>(null);
   const uploads = useUploads(uploadScope);
   const open = uploads.filter(
     (one) => one.status !== "done" || !ids.includes(one.stored?.id ?? ""),
@@ -91,12 +85,6 @@ export function FilesSheet({
       if (!open.includes(one)) removeUpload(uploadScope, one.key);
     }
   });
-  // Its button goes with the file, so the focus moves to the way back.
-  const undo = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (removed && !removed.done) undo.current?.focus();
-  }, [removed]);
-
   async function send(next: string[], seen: string[]) {
     setBusy(true);
     setError(null);
@@ -107,9 +95,19 @@ export function FilesSheet({
   }
   async function remove(id: string, name: string) {
     const after = ids.filter((one) => one !== id);
-    if (await send(after, ids)) {
-      setRemoved({ text: `„${name}“ entfernt.`, before: ids, after });
-    }
+    if (!(await send(after, ids))) return;
+    offerUndo({
+      text: `„${name}“ entfernt.`,
+      // Its button goes with the file, so the focus moves to the way back.
+      focus: true,
+      undo: async () => {
+        const message = await change(ids, after);
+        return {
+          ok: message === null,
+          message: message ?? `„${name}“ wieder hinzugefügt.`,
+        };
+      },
+    });
   }
 
   return (
@@ -179,28 +177,8 @@ export function FilesSheet({
           }}
         />
       )}
-      {canEdit && (
-        <UndoBar
-          text={removed?.text ?? null}
-          failed={false}
-          busy={busy}
-          undoRef={undo}
-          onUndo={
-            removed && !removed.done
-              ? async () => {
-                  if (await send(removed.before, removed.after)) {
-                    setRemoved({
-                      ...removed,
-                      text: "Wieder hinzugefügt.",
-                      done: true,
-                    });
-                  }
-                }
-              : undefined
-          }
-          onClose={() => setRemoved(null)}
-        />
-      )}
+      {/* Inside the sheet, which covers that of the app. */}
+      {canEdit && <UndoHost inSheet />}
     </Sheet>
   );
 }

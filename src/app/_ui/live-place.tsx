@@ -30,6 +30,7 @@ import {
 } from "./own-text";
 import { pagesChanged } from "./page-tree-store";
 import { RescuedTextSheet } from "./rescued-text";
+import { ConnectionTold, RESTORED_TEXT, useRestored } from "./save-state";
 import { projectKey } from "./use-save";
 
 /**
@@ -164,28 +165,43 @@ export function LivePlace({
   if (connection === "lost") return <AccessLost texts={texts} />;
   return (
     <IsRefreshing value={isRefreshing}>
-      <RescuedTextSheet />
-      {children}
+      <ConnectionTold value={connection}>
+        <RescuedTextSheet />
+        {children}
+      </ConnectionTold>
       <ConnectionBanner connection={connection} />
     </IsRefreshing>
   );
 }
 
-/** Says when a page cannot be kept up to date. */
+/** Says when a page cannot be kept up to date, and for a moment that it can again. */
 export function ConnectionBanner({ connection }: { connection: Connection }) {
-  // Stays above the navigation bar of small screens and hides nothing at the end of the page.
+  const { restored } = useRestored(
+    connection === "offline",
+    connection === "ok",
+  );
+  // Fixed at the top: it moves nothing of the page.
   return (
-    <div className="pointer-events-none sticky bottom-[calc(max(var(--phone-room),4.5rem)+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(max(env(safe-area-inset-top),var(--top-bar))+0.5rem)] z-40 flex flex-col items-center gap-2 px-4">
       <div role="status">
         {connection === "offline" && (
-          <p className={BANNER}>
+          <p className={`${BANNER} bg-notice-soft text-notice`}>
             <Icon name="warning" />
             Keine Verbindung. Stand eventuell veraltet.
           </p>
         )}
+        {restored && (
+          <p className={`${BANNER} bg-surface text-positive`}>
+            <Icon name="check" />
+            {RESTORED_TEXT}
+          </p>
+        )}
       </div>
       {connection === "signed_out" && (
-        <p role="alert" className={BANNER}>
+        <p
+          role="alert"
+          className={`${BANNER} bg-surface text-fg pointer-events-auto`}
+        >
           <Icon name="warning" />
           <span>
             Du bist abgemeldet.{" "}
@@ -216,7 +232,7 @@ export function FollowPages({ workspaceId }: { workspaceId: string }) {
 }
 
 const BANNER =
-  "border-control bg-surface text-fg rounded-box pointer-events-auto flex items-center gap-2 border p-3 text-sm shadow-lg";
+  "border-control rounded-box flex items-center gap-2 border p-3 text-sm shadow-lg";
 
 /** Covers the whole app until the page is loaded anew. */
 export function AccessLost({

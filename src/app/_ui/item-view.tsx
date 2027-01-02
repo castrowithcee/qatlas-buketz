@@ -15,7 +15,10 @@ import type { OpenAs } from "@/lib/accounts/open-as-rules";
 import { Button, buttonClass } from "./button";
 import { Icon } from "./icons";
 import { OpenAsMenu, useOpenAs } from "./open-as";
+import { ConnectionBanner } from "./live-place";
+import { ConnectionTold } from "./save-state";
 import { closeRequests, useDialog } from "./sheet";
+import { UndoHost } from "./undo";
 import { useMedia } from "./use-media";
 
 // The breakpoints of the md: and lg: classes.
@@ -139,6 +142,7 @@ export function ItemSheet({
     isPhone || (openAs === "side" && !isWide) ? ("sheet" as const) : openAs;
   const isWhole = shape === "whole";
   const isModal = shape === "sheet" || shape === "popup";
+  const connection = useContext(ConnectionTold);
   const ref = useDialog(isModal);
   const titleId = useId();
   const requests = closeRequests(onClose);
@@ -180,6 +184,9 @@ export function ItemSheet({
         >
           {children}
         </ItemFrame>
+        {/* Those of the app lie behind it. */}
+        {isModal && <UndoHost inSheet />}
+        {isModal && connection && <ConnectionBanner connection={connection} />}
       </dialog>
     </div>
   );

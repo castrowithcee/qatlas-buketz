@@ -249,9 +249,6 @@ export function SubtaskList({
               {add.answer?.status === "refused" && (
                 <Notice tone="error">{add.answer.message}</Notice>
               )}
-              {add.answer?.status === "added" && (
-                <Notice>„{add.answer.title}“ angelegt.</Notice>
-              )}
             </div>
           </div>
         )}

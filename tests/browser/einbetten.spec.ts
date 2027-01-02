@@ -7,7 +7,7 @@ const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
 const label = (page: Page) => page.locator("[data-drag-label]");
 const undo = (page: Page) =>
-  page.getByRole("button", { name: "Rückgängig", exact: true });
+  page.getByRole("button", { name: "Rückgängig", exact: true }).first();
 
 async function post(page: Page, path: string, data: object) {
   const response = await page.request.post(`/api/v1${path}`, {

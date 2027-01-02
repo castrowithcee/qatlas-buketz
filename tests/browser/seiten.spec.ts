@@ -119,7 +119,7 @@ test("deletes an open page with its subpage and takes it back", async ({
   await expect(page.locator("body")).not.toBeFocused();
   await expect(work.getByText("Diese Seite wurde gelöscht.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Rückgängig" }).tap();
+  await page.getByRole("button", { name: "Rückgängig" }).first().tap();
   await expect(page.getByText("„Oben“ ist wiederhergestellt.")).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Oben", exact: true }),

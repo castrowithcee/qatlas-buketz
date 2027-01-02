@@ -118,8 +118,8 @@ function WorkspaceSwitcher({
             name: selected!.name,
           });
         } else if (id === COPY.id) {
-          void copyLink(workspaceProjectsPath(selected!.id)).then(({ text }) =>
-            offerUndo({ text }),
+          void copyLink(workspaceProjectsPath(selected!.id)).then(
+            ({ tone, text }) => offerUndo({ text, failed: tone === "error" }),
           );
         } else if (id.startsWith(RESTORE)) {
           onRestore?.(deleted.find((one) => RESTORE + one.id === id)!);
