@@ -181,6 +181,14 @@ const FORMATS: Record<string, Format> = {
           expect(checkPage(part.page)).toMatchObject({ ok: true });
         }
         const stored = rows.find(({ id }: PartRow) => id === part.id);
+        if (version < 2 && part.kind === "project") {
+          const { catalogs, ...place } = JSON.parse(stored.content);
+          const lists = null;
+          stored.content = JSON.stringify({
+            ...place,
+            catalogs: { lists, ...catalogs },
+          });
+        }
         // Whatever the order of its keys.
         const parsed = (row: PartRow) => ({
           ...row,
@@ -417,6 +425,16 @@ describe("samples of the formats", () => {
     const same = (file: string) => file === "a/v1";
     expect(altered(published, same, [])).toEqual(["a/v2"]);
     expect(altered(published, same, [{ sample: "a/v2" }])).toEqual([]);
+  });
+});
+
+describe("the export of a workspace with lists of statuses and types", () => {
+  it("is still read", () => {
+    const name = `lists-v${WORKSPACE_EXPORT_FORMAT_VERSION}.json`;
+    FORMATS["workspace-export"]!.read(
+      readFileSync(`${root}/tests/compat/workspace-export/${name}`),
+      WORKSPACE_EXPORT_FORMAT_VERSION,
+    );
   });
 });
 

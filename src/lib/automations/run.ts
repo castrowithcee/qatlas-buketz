@@ -4,6 +4,7 @@ import { changeBaseEntry, type WriteBaseEntryResult } from "@/lib/bases";
 import { query, withSharedTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { changeTask, createTask, type ChangeTaskResult } from "@/lib/tasks";
+import { selectInTaskLists } from "@/lib/tasks/lists";
 import type { BaseAutomationAction, BaseFailureReason } from "./base-rules";
 import {
   customFieldId,
@@ -117,7 +118,18 @@ async function act(
       );
       if (!locked.rows[0]) throw new Refused("not_editable");
       const { version } = locked.rows[0];
-      const { field, value } = action;
+      const { field } = action;
+      let { value } = action;
+      // The rule names an entry of the list of its project, the task may have other lists.
+      if ((field === "status" || field === "type") && value !== null) {
+        value = await selectInTaskLists(
+          client,
+          objectId,
+          field,
+          value as string,
+        );
+        if (value === null) throw new Refused("value_unavailable");
+      }
       const id = customFieldId(field);
       const changed = await changeTask(actor, objectId, {
         ...(id === null
