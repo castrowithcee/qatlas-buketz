@@ -35,7 +35,7 @@ export function PlacePage({
 }) {
   return (
     // A single page brings its own line with the way to it, see PageHead.
-    <main className="flex w-full min-w-0 flex-col has-[[data-fill]]:h-[calc(100dvh-var(--phone-bar,3.5rem)-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] has-[[data-fill]]:min-h-112 md:has-[[data-fill]]:h-[calc(100dvh-var(--top-bar)-0.5rem-2px)] has-[[data-single-page]]:[&>[data-place-head]]:hidden">
+    <main className="flex w-full min-w-0 flex-col has-[[data-fill]]:h-[calc(100dvh-var(--phone-room)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] has-[[data-fill]]:min-h-112 md:has-[[data-fill]]:h-[calc(100dvh-var(--top-bar)-0.5rem-2px)] has-[[data-single-page]]:[&>[data-place-head]]:hidden">
       <PlaceHead>
         <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
         {tabs ?? <div className="border-line border-b" />}

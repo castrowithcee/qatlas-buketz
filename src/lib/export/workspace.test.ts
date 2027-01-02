@@ -192,6 +192,8 @@ vi.mock("@/lib/catalogs", async () => ({
         : /labels|project-/.test(catalog)
           ? { color: "red" }
           : {}),
+      ...(/statuses|task-types/.test(catalog) &&
+        !catalog.startsWith("project-") && { listId: id(10) }),
     }),
 }));
 vi.mock("@/lib/fields", () => ({

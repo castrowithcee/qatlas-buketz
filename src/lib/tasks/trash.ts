@@ -10,7 +10,7 @@ import { seesTimes } from "./filter";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
 import { selectTask, type Task } from "./index";
-import { fitTasks } from "./lists";
+import { fitTasks, holdLists } from "./lists";
 import { describeNewReaders, type NewReader } from "./projects";
 import {
   recordDeletedTasks,
@@ -560,6 +560,7 @@ export async function restoreTask(
       if (below.status !== "ok") return below;
       const { ids } = below;
       const all = [found.id, ...ids];
+      if (projectId && UUID.test(projectId)) await holdLists(client, projectId);
       let moved: Relocation | null = null;
       if (projectId !== undefined) {
         const target = await selectRelocation(

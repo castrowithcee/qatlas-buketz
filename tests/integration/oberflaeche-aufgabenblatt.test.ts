@@ -238,6 +238,70 @@ ROLLBACK;`,
   });
 });
 
+describe("what the bar of a phone holds", () => {
+  const choose = (who: Name, areas: unknown) =>
+    callWithValues("savePhoneBarAction", taskPath, cookies[who], [areas]);
+  const kept = (who: Name) =>
+    psql(
+      "postgres",
+      `SELECT array_to_string(areas, ',') FROM app.account_phone_bar WHERE account_id = '${ids[who]}'`,
+    );
+  /** The links of the bar in the first answer of a page, before any script runs. */
+  const served = async (who: Name) => {
+    const html = await (await get(projectPath, who)).text();
+    const bar = /aria-label="Menüleiste".*?<\/ul>/s.exec(html)?.[0] ?? "";
+    return [...bar.matchAll(/href="([^"]+)"/g)].map(([, href]) =>
+      href!.split("/").at(-1),
+    );
+  };
+  const byDefault = ["aufgaben", "projekte", "wissen", "chat", "bases"];
+
+  it("is the default at first, and what it chose from the next page on", async () => {
+    expect(await served("member")).toEqual(byDefault);
+    await choose("member", ["boards", "tasks"]);
+    expect(kept("member")).toBe("boards,tasks");
+    expect(await served("member")).toEqual(["boards", "aufgaben"]);
+    expect(kept("second")).toBe("");
+    expect(await served("second")).toEqual(byDefault);
+  });
+
+  it("is only what can be", async () => {
+    await choose("member", ["files"]);
+    for (const areas of [
+      [],
+      ["files", "files"],
+      ["trash"],
+      ["tasks", "projects", "knowledge", "chat", "bases", "boards"],
+      "boards",
+      null,
+    ]) {
+      await choose("member", areas);
+      expect(kept("member")).toBe("files");
+    }
+  });
+
+  it("skips a kept name that is no longer known", async () => {
+    await choose("member", ["files"]);
+    psql(
+      "postgres",
+      `UPDATE app.account_phone_bar SET areas = '{gone,boards}' WHERE account_id = '${ids.member}'`,
+    );
+    expect(await served("member")).toEqual(["boards"]);
+  });
+
+  it("goes with the account", async () => {
+    await choose("second", ["boards"]);
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+UPDATE app.auth_user SET locked_at = now(), deleted_at = now() WHERE id = '${ids.second}';
+SELECT 'left: ' || count(*) FROM app.account_phone_bar WHERE account_id = '${ids.second}';
+ROLLBACK;`,
+    );
+    expect(out).toContain("left: 0");
+  });
+});
+
 describe("a deleted task", () => {
   const trash = (ago: string) =>
     psql(

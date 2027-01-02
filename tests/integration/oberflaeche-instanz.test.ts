@@ -134,8 +134,8 @@ describe("the start of an instance admin", () => {
   it("is the workspace with one, with the way to the instance", async () => {
     expect(await leads("/", "working")).toBe(projectsOf(ws.own));
     const html = await page(projectsOf(ws.own), "working");
+    // Its address comes with the opened menu.
     expect(html).toContain(ENTRY);
-    expect(html).toContain(`href="${OVERVIEW}"`);
   });
 
   it("leads on to the second factor where it is missing", async () => {

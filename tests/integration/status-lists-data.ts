@@ -11,7 +11,7 @@ import {
   type Name,
 } from "./persoenlicher-bereich-daten";
 
-// Lists of statuses and types for tests, made with SQL, as no operation does it yet.
+// Lists of statuses and types for tests, made with SQL. For the operations see status-lists-managed.test.ts.
 
 export type Lists = { status: string; type: string };
 

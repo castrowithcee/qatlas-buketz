@@ -205,7 +205,7 @@ export function NewComment({
         }
       }}
       // Last and at the bottom: of the window, above the bar of a phone, or of the sheet around it.
-      className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] z-10 order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-(--inset) in-[dialog]:px-(--inset) in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 [@media(max-height:26rem)]:static"
+      className="bg-bg border-line sticky bottom-[calc(var(--phone-room)+env(safe-area-inset-bottom))] z-10 order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-(--inset) in-[dialog]:px-(--inset) in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 [@media(max-height:26rem)]:static"
     >
       <Hidden fields={{ ...place.target, draft: save.value.draft || draft }} />
       <SaveBar

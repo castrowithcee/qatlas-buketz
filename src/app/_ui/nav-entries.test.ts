@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  barChoice,
+  barEntries,
   currentEntry,
   navAreas,
   navEntries,
@@ -107,6 +109,7 @@ describe("the chat", () => {
       "Projekte",
       "Wissen",
       "Chat",
+      "Bases",
     ]);
     const entry = navEntries("w").find(({ title }) => title === "Chat")!;
     expect(currentEntry(entry, "w", "/workspaces/w/chat/c")).toBe("true");
@@ -131,5 +134,31 @@ describe("the areas", () => {
       "Projekte",
       "Wissen",
     ]);
+  });
+});
+
+describe("the bar of a phone", () => {
+  const byDefault = ["tasks", "projects", "knowledge", "chat", "bases"];
+  const inBar = (...args: Parameters<typeof barEntries>) =>
+    barEntries(...args).map((entry) => entry.barName);
+
+  it("is the default without a choice, and with one of unknown names alone", () => {
+    expect(barChoice([])).toEqual(byDefault);
+    expect(barChoice(["gone"])).toEqual(byDefault);
+    expect(barChoice(["gone", "boards", "search"])).toEqual([
+      "boards",
+      "search",
+    ]);
+  });
+
+  it("closes up where the account has none of a chosen area", () => {
+    const kept = ["boards", "personal", "files"];
+    expect(inBar(kept, "w", true)).toEqual(kept);
+    expect(inBar(kept, "w")).toEqual(["boards", "files"]);
+  });
+
+  it("is never empty", () => {
+    expect(inBar(["personal"], "w")).toEqual(byDefault);
+    expect(inBar(["boards"], null)).toEqual(["projects", "knowledge"]);
   });
 });

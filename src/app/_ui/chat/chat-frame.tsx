@@ -83,7 +83,7 @@ export function ChatFrame({
     <Opened value={opened}>
       <main
         ref={main}
-        className="bg-bg md:rounded-content grid h-[calc(100dvh-var(--phone-bar,3.5rem)-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-60 w-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] data-typing:fixed data-typing:inset-x-0 data-typing:top-(--seen-top) data-typing:z-20 data-typing:h-(--seen-height)! data-typing:min-h-0 data-typing:pt-[env(safe-area-inset-top)] md:h-[calc(100dvh-var(--top-bar)-0.5rem-2px)] md:grid-cols-[15.75rem_minmax(0,1fr)]"
+        className="bg-bg md:rounded-content grid h-[calc(100dvh-var(--phone-room)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-60 w-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] data-typing:fixed data-typing:inset-x-0 data-typing:top-(--seen-top) data-typing:z-20 data-typing:h-(--seen-height)! data-typing:min-h-0 data-typing:pt-[env(safe-area-inset-top)] md:h-[calc(100dvh-var(--top-bar)-0.5rem-2px)] md:grid-cols-[15.75rem_minmax(0,1fr)]"
       >
         <ChannelNav
           workspaceId={workspaceId}

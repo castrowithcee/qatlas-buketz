@@ -95,17 +95,13 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "how the tasks of a project are arranged, not a setting",
     "project_section",
   ),
-  ...because(
-    "comes with the workspace, and no operation changes one yet",
-    "status_list type_list",
-  ),
 };
 
 // The tables whose columns are settings. A source names the columns it tells of, in UPDATE OF or, where it reads
 // transition tables, in its arguments. Whoever adds a column adds it there, or names here why it is no setting.
 const SETTING_TABLES =
   `workspace workspace_setting audit_alert_mute workspace_bot_protection symbol project teamspace base
-  base_app_bot_protection instructions webhook automation task_status task_type label page_type project_status
+  base_app_bot_protection instructions webhook automation status_list type_list task_status task_type label page_type project_status
   search_synonym field_definition field_option project_field template built_in_template_off`.split(
     /\s+/,
   );
@@ -152,10 +148,16 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "status_id lead_id start_date target_date color description web_links",
   ),
   ...columns(
-    "come with the project, and no operation changes them yet",
+    "follows from the list",
     "project",
-    "status_list_id status_list_owner_id type_list_id type_list_owner_id",
+    "status_list_owner_id type_list_owner_id",
   ),
+  ...columns(
+    KEPT,
+    "status_list",
+    "id workspace_id owner_id created_at version",
+  ),
+  ...columns(KEPT, "type_list", "id workspace_id owner_id created_at version"),
   ...columns(
     KEPT,
     "teamspace",

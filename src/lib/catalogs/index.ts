@@ -4,11 +4,12 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { managementDenied } from "@/lib/fields/definitions";
 import {
   clientWorkspaceAdministrationDenied,
   type AdministrationDenied,
 } from "@/lib/permissions";
-import { recordChange } from "@/lib/sync";
+import { recordChanges } from "@/lib/sync";
 import {
   CATALOGS,
   hasColor,
@@ -22,9 +23,10 @@ export * from "./rules";
 
 /**
  * The catalogs of a workspace: task statuses, task types, labels of tasks and pages, and project statuses.
- * Every member reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Entries are
- * deactivated, never deleted: an inactive one stays readable where it is used and must not be
- * offered for new objects.
+ * Every member reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Statuses and types are in
+ * lists, see lists.ts, and those of a list that one project has for itself are up to whoever manages that project.
+ * Entries are deactivated, never deleted: an inactive one stays readable where it is used and must not be offered for
+ * new objects.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,22 +35,24 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type StoredCatalog = Catalog | "page-types";
 
 /**
- * Table and own columns per catalog. The table name is also the object type of its changes. With a function for
- * the first list of a workspace its entries are in lists, and order and minimum stock are those of the list.
+ * Table and own columns per catalog. The table name is also the object type of its changes. With a table of lists its
+ * entries are in these, and order and minimum stock are those of the list. Its name with first_ is also that of the
+ * function for the first list of a workspace.
  */
 const DEFINITIONS: Record<
   StoredCatalog,
-  { table: string; columns: string; firstList?: string }
+  { table: string; columns: string; lists?: "status_list" | "type_list" }
 > = {
   statuses: {
     table: "task_status",
-    columns: ', c.category, c.is_default_done AS "isDefaultDone", c.color',
-    firstList: "app.first_status_list",
+    columns:
+      ', c.list_id AS "listId", c.category, c.is_default_done AS "isDefaultDone", c.color',
+    lists: "status_list",
   },
   "task-types": {
     table: "task_type",
-    columns: "",
-    firstList: "app.first_type_list",
+    columns: ', c.list_id AS "listId"',
+    lists: "type_list",
   },
   labels: { table: "label", columns: ", c.color" },
   "page-types": { table: "page_type", columns: "" },
@@ -66,7 +70,7 @@ export type CatalogEntry = {
   isDefaultDone?: boolean;
   /** Statuses, labels and project statuses only. */
   color?: Color;
-  /** Statuses and task types only, and only from getWorkspaceCatalogs: the list they are in. */
+  /** Statuses and task types only: the list they are in. */
   listId?: string;
 };
 
@@ -81,11 +85,24 @@ function toEntry(row: EntryRow): CatalogEntry {
 }
 
 const ownerColumn = (catalog: StoredCatalog) =>
-  DEFINITIONS[catalog].firstList ? "list_id" : "workspace_id";
+  DEFINITIONS[catalog].lists ? "list_id" : "workspace_id";
+
+/**
+ * SQL for a text that orders the lists: those of the workspace from the first on, those of single projects, and last any
+ * that the actor does not see although it sees the entries, see app.sees_lists_of.
+ */
+const listKey = (catalog: StoredCatalog, entry: string) => {
+  const { lists } = DEFINITIONS[catalog];
+  return lists
+    ? `COALESCE((SELECT (l.project_id IS NOT NULL)::int || to_char(l.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') || l.id
+                   FROM ${lists} l WHERE l.id = ${entry}.list_id), '2' || ${entry}.list_id) COLLATE "C"`
+    : "''";
+};
 
 const entryColumns = (catalog: StoredCatalog) =>
   `c.id, c.name, c.active, c.version, c.position::text AS position, c.${ownerColumn(catalog)} AS "ownerId"${DEFINITIONS[catalog].columns}`;
 
+/** List by list, and in the order of each. Of a cursor whose entry is gone with its list everything follows. */
 async function selectEntries(
   client: PoolClient,
   workspaceId: string,
@@ -95,10 +112,12 @@ async function selectEntries(
 ): Promise<EntryRow[]> {
   const result = await client.query<EntryRow>(
     `SELECT ${entryColumns(catalog)}
-       FROM ${DEFINITIONS[catalog].table} c
+       FROM ${DEFINITIONS[catalog].table} c CROSS JOIN LATERAL (SELECT ${listKey(catalog, "c")} AS list) k
       WHERE c.workspace_id = $1
-        AND ($2::numeric IS NULL OR (c.position, c.id) > ($2::numeric, $3::uuid))
-      ORDER BY c.position, c.id
+        AND ($2::numeric IS NULL OR (k.list, c.position, c.id) > (
+          COALESCE((SELECT ${listKey(catalog, "a")} FROM ${DEFINITIONS[catalog].table} a WHERE a.id = $3), ''),
+          $2::numeric, $3::uuid))
+      ORDER BY k.list, c.position, c.id
       LIMIT $4`,
     [workspaceId, after?.position ?? null, after?.id ?? null, limit],
   );
@@ -124,13 +143,8 @@ export function listCatalogPage(
   catalog: Catalog,
   input: { limit: number; after: CatalogPageCursor | null },
 ): Promise<CatalogPage | null> {
-  if (!UUID.test(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    const member = await client.query<{ allowed: boolean }>(
-      "SELECT app.is_workspace_member($1) AS allowed",
-      [workspaceId],
-    );
-    if (!member.rows[0]?.allowed) return null;
+    if (!(await isMember(client, workspaceId))) return null;
     // One extra row tells whether another page follows.
     const rows = await selectEntries(
       client,
@@ -187,24 +201,22 @@ export function getWorkspaceCatalogs(
         null,
         null,
       );
-      catalogs[catalog] = rows.map((row) => ({
-        ...toEntry(row),
-        ...(DEFINITIONS[catalog].firstList && { listId: row.ownerId }),
-      }));
+      catalogs[catalog] = rows.map(toEntry);
     }
     return { workspaceName: name, catalogs, denied };
   });
 }
 
 /**
- * Serializes changes to one catalog of a workspace: minimum stock and order are judged by rows
+ * Serializes changes to one catalog of a workspace and its lists: minimum stock and order are judged by rows
  * other than the changed one.
  */
-async function lockCatalog(
+export async function lockCatalog(
   client: PoolClient,
   workspaceId: string,
-  table: string,
+  catalog: StoredCatalog,
 ): Promise<void> {
+  const { table } = DEFINITIONS[catalog];
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     `${table}:${workspaceId}`,
   ]);
@@ -246,22 +258,50 @@ async function selectEntry(
   return result.rows[0] ?? null;
 }
 
-async function recordEntries(
+/** Those of a list that one project has for itself are told there alone. */
+export const recordEntries = (
+  client: PoolClient,
+  { workspaceId, projectId }: { workspaceId: string; projectId: string | null },
+  catalog: StoredCatalog,
+  entries: { id: string; version: number }[],
+  kind: "upsert" | "delete" = "upsert",
+): Promise<void> =>
+  recordChanges(
+    client,
+    {
+      ...{ workspaceId, projectId, kind },
+      objectType: DEFINITIONS[catalog].table,
+    },
+    entries,
+  );
+
+export async function isMember(
   client: PoolClient,
   workspaceId: string,
-  table: string,
-  entries: { id: string; version: number }[],
-): Promise<void> {
-  for (const { id, version } of entries) {
-    await recordChange(client, {
-      workspaceId,
-      projectId: null,
-      objectType: table,
-      objectId: id,
-      kind: "upsert",
-      version,
-    });
-  }
+): Promise<boolean> {
+  if (!UUID.test(workspaceId)) return false;
+  const { rows } = await client.query<{ allowed: boolean }>(
+    "SELECT app.is_workspace_member($1) AS allowed",
+    [workspaceId],
+  );
+  return rows[0]!.allowed;
+}
+
+/** Whose the entries of an owner are: of one project alone, or null. Undefined for a list that the actor does not see. */
+async function selectHome(
+  client: PoolClient,
+  workspaceId: string,
+  catalog: StoredCatalog,
+  ownerId: string,
+): Promise<string | null | undefined> {
+  const { lists } = DEFINITIONS[catalog];
+  if (!lists) return null;
+  if (!UUID.test(ownerId)) return undefined;
+  const { rows } = await client.query<{ projectId: string | null }>(
+    `SELECT project_id AS "projectId" FROM ${lists} WHERE id = $1 AND workspace_id = $2`,
+    [ownerId, workspaceId],
+  );
+  return rows[0]?.projectId;
 }
 
 /** What only one catalog knows comes with it; the category of a status never changes. */
@@ -272,6 +312,8 @@ export type NewCatalogEntry =
       category: StatusCategory;
       /** Left out, the database picks one for the stage. */
       color?: Color;
+      /** Left out, the first list of the workspace. */
+      listId?: string;
     }
   | {
       catalog: "labels";
@@ -281,15 +323,27 @@ export type NewCatalogEntry =
       uniqueName?: boolean;
     }
   | { catalog: "project-statuses"; name: string; color: Color }
-  | { catalog: "task-types"; name: string };
+  | { catalog: "task-types"; name: string; listId?: string };
+
+const firstList = async (
+  client: PoolClient,
+  workspaceId: string,
+  lists: "status_list" | "type_list",
+): Promise<string> =>
+  (
+    await client.query<{ id: string }>(`SELECT app.first_${lists}($1) AS id`, [
+      workspaceId,
+    ])
+  ).rows[0]!.id;
 
 export type CreateEntryResult =
   | { status: "created"; entry: CatalogEntry }
-  | { status: AdministrationDenied | "invalid_name" }
+  /** invalid_list: none of this catalog that the actor sees. */
+  | { status: AdministrationDenied | "invalid_name" | "invalid_list" }
   /** With uniqueName alone. */
   | { status: "exists"; entry: CatalogEntry };
 
-/** Adds an active entry at the end of its catalog, in the first list of the workspace where there are lists. */
+/** Adds an active entry at the end of its catalog or list. */
 export async function createCatalogEntry(
   actor: Actor,
   workspaceId: string,
@@ -297,34 +351,49 @@ export async function createCatalogEntry(
 ): Promise<CreateEntryResult> {
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
-  const { table, firstList } = DEFINITIONS[input.catalog];
+  const { table, lists } = DEFINITIONS[input.catalog];
+  const listId = "listId" in input ? input.listId : undefined;
   const own: [string, string][] = [];
   if (input.catalog === "statuses") own.push(["category", input.category]);
   if ("color" in input && input.color) own.push(["color", input.color]);
   return withActingAccount(actor, async (client) => {
-    const denied = await clientWorkspaceAdministrationDenied(
+    if (!(await isMember(client, workspaceId))) {
+      return { status: "not_found" as const };
+    }
+    // In front, because a list can become that of a project meanwhile.
+    await lockCatalog(client, workspaceId, input.catalog);
+    const projectId =
+      listId === undefined
+        ? null
+        : await selectHome(client, workspaceId, input.catalog, listId);
+    if (projectId === undefined) return { status: "invalid_list" as const };
+    const denied = await managementDenied(
       client,
       actor,
       workspaceId,
-      "workspace_catalog.manage",
+      projectId,
     );
     if (denied) return { status: denied };
-    await lockCatalog(client, workspaceId, table);
     if ("uniqueName" in input && input.uniqueName) {
       const same = (
         await selectEntries(client, workspaceId, input.catalog, null, null)
       ).find((entry) => entry.name.toLowerCase() === name.toLowerCase());
       if (same) return { status: "exists" as const, entry: toEntry(same) };
     }
+    const ownerId = lists
+      ? (listId ?? (await firstList(client, workspaceId, lists)))
+      : workspaceId;
     const id = randomUUID();
     await client.query(
-      `INSERT INTO ${table} (id, workspace_id, name, position${own.map(([column]) => `, ${column}`).join("")})
-       SELECT $1::uuid, $2::uuid, $3::text, COALESCE(max(position), 0) + 1${own.map((_, i) => `, $${i + 4}::text`).join("")}
-         FROM ${table} WHERE ${ownerColumn(input.catalog)} = ${firstList ? `${firstList}($2)` : "$2"}`,
-      [id, workspaceId, name, ...own.map(([, value]) => value)],
+      `INSERT INTO ${table} (id, workspace_id${lists ? ", list_id" : ""}, name, position${own.map(([column]) => `, ${column}`).join("")})
+       SELECT $1::uuid, $2::uuid${lists ? ", $4::uuid" : ""}, $3::text, COALESCE(max(position), 0) + 1${own.map((_, i) => `, $${i + 5}::text`).join("")}
+         FROM ${table} WHERE ${ownerColumn(input.catalog)} = $4::uuid`,
+      [id, workspaceId, name, ownerId, ...own.map(([, value]) => value)],
     );
     const entry = await selectEntry(client, workspaceId, input.catalog, id);
-    await recordEntries(client, workspaceId, table, [entry!]);
+    await recordEntries(client, { workspaceId, projectId }, input.catalog, [
+      entry!,
+    ]);
     return { status: "created" as const, entry: toEntry(entry!) };
   });
 }
@@ -373,15 +442,23 @@ export async function changeCatalogEntry(
   if (!UUID.test(entryId)) return { status: "not_found" };
   const { table } = DEFINITIONS[catalog];
   return withActingAccount(actor, async (client) => {
-    const denied = await clientWorkspaceAdministrationDenied(
+    if (!(await isMember(client, workspaceId))) {
+      return { status: "not_found" as const };
+    }
+    await lockCatalog(client, workspaceId, catalog);
+    const before = await selectEntry(client, workspaceId, catalog, entryId);
+    const projectId = before
+      ? await selectHome(client, workspaceId, catalog, before.ownerId)
+      : null;
+    // Seen at a task alone, whose project stays unknown.
+    if (projectId === undefined) return { status: "forbidden" as const };
+    const denied = await managementDenied(
       client,
       actor,
       workspaceId,
-      "workspace_catalog.manage",
+      projectId,
     );
     if (denied) return { status: denied };
-    await lockCatalog(client, workspaceId, table);
-    const before = await selectEntry(client, workspaceId, catalog, entryId);
     if (!before) return { status: "not_found" as const };
     const conflict = await lockVersion(client, table, entryId, change.version);
     if (conflict) return conflict;
@@ -440,7 +517,10 @@ export async function changeCatalogEntry(
       ],
     );
     const entry = await selectEntry(client, workspaceId, catalog, entryId);
-    await recordEntries(client, workspaceId, table, [...changed, entry!]);
+    await recordEntries(client, { workspaceId, projectId }, catalog, [
+      ...changed,
+      entry!,
+    ]);
     return { status: "changed" as const, entry: toEntry(entry!) };
   });
 }

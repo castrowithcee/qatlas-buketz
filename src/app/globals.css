@@ -288,10 +288,28 @@ body {
     }
   }
 
-  /* The sticky bottom navigation must not hide a focused element. */
+  /*
+   * What the floating bar of a phone takes at the bottom, above the safe area: its height, and the
+   * gaps below and above it. Content scrolls up by that much, and what sticks stays above it.
+   */
+  :root {
+    --phone-room: 0px;
+  }
   @media (max-width: 47.99rem) {
     html:has([data-app-nav]) {
-      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+      --phone-room: calc(var(--phone-bar, 4rem) + 1.125rem);
+      /* The bar must not hide a focused element. */
+      scroll-padding-bottom: calc(
+        var(--phone-room) + env(safe-area-inset-bottom)
+      );
+    }
+    /* In a conversation the field to write in is at the bottom, and there is no bar. */
+    html:has([data-conversation]) {
+      --phone-room: 0px;
+
+      & [data-app-nav] {
+        display: none;
+      }
     }
   }
 
@@ -306,7 +324,8 @@ body {
   @media (max-width: 47.99rem) {
     html:has([data-app-nav]):has(main [data-pinned]) {
       scroll-padding-bottom: calc(
-        var(--pinned-bar, 5rem) + 5rem + env(safe-area-inset-bottom)
+        var(--pinned-bar, 5rem) + var(--phone-room) +
+          env(safe-area-inset-bottom)
       );
     }
   }

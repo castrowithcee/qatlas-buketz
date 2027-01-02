@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import {
@@ -13,9 +14,10 @@ import {
 import type { DeletedPlace } from "./deleted-workspaces";
 import { DeletedWorkspaceList } from "./restore-workspace";
 import { Icon } from "./icons";
-import type { Modes } from "./mode-switch";
+import { InstanceRow, type Modes } from "./mode-switch";
 import {
   currentEntry,
+  barEntries,
   currentPlace,
   navEntries,
   type NavCounts,
@@ -23,6 +25,7 @@ import {
   type NavWorkspace,
 } from "./nav-entries";
 import { CountBadge, CountText } from "./nav-count";
+import { PhoneBarSetup, usePhoneBar } from "./phone-bar-setup";
 import { Sheet } from "./sheet";
 import { SymbolTile } from "./symbol";
 import {
@@ -41,45 +44,66 @@ type Props = {
   onChoose: (workspaceId: string) => void;
 };
 
-/** The bar of whoever works in a workspace. */
+/** The bar of whoever works in a workspace, with the areas that the account has chosen. */
 export function PhoneBar({ modes, ...props }: Props & { modes: Modes | null }) {
   const { selected, pathname, counts } = props;
   const workspaceId = selected?.id ?? null;
+  const { chosen } = usePhoneBar();
+  const inBar = barEntries(chosen, workspaceId, selected?.hasPersonal);
+  const rest = navEntries(workspaceId, selected?.hasPersonal).filter(
+    (entry) => !inBar.includes(entry),
+  );
+  const isCurrent = (entry: NavEntry) =>
+    currentEntry(entry, workspaceId, pathname, selected?.personalPlaces);
   return (
     <BarFrame
       modes={modes}
-      unread={counts.unread}
+      // What is new and has no place in the bar.
+      unread={rest.reduce(
+        (sum, { count }) =>
+          sum + (count && count !== "openTasks" ? counts[count] : 0),
+        0,
+      )}
       isMoreCurrent={
-        !!selected && !!currentSetting(readableAreas(selected), pathname)
+        rest.some(isCurrent) ||
+        (!!selected && !!currentSetting(readableAreas(selected), pathname))
       }
-      sheet={(close) => <MoreSheet {...props} onClose={close} />}
+      sheet={(close) => (
+        <MoreSheet {...props} modes={modes} rest={rest} onClose={close} />
+      )}
     >
-      {navEntries(workspaceId)
-        .filter((entry) => entry.bar !== undefined)
-        .sort((a, b) => a.bar! - b.bar!)
-        .map((entry) => (
-          <BarLink
-            key={entry.title}
-            href={entry.href(workspaceId)}
-            icon={entry.icon}
-            current={currentEntry(
-              entry,
-              workspaceId,
-              pathname,
-              selected?.personalPlaces,
-            )}
-            badge={<CountBadge of={entry} counts={counts} />}
-          >
-            {entry.short && (
-              <span className="sr-only">
-                {entry.title.slice(0, -entry.short.length)}
-              </span>
-            )}
-            {entry.short ?? entry.title}
-            <CountText of={entry} counts={counts} />
-          </BarLink>
-        ))}
+      {inBar.map((entry) => (
+        <BarLink
+          key={entry.title}
+          href={entry.href(workspaceId)}
+          icon={entry.icon}
+          current={isCurrent(entry)}
+          badge={<CountBadge of={entry} counts={counts} />}
+        >
+          <BarTitle entry={entry} />
+          <CountText of={entry} counts={counts} />
+        </BarLink>
+      ))}
     </BarFrame>
+  );
+}
+
+/** The short title, read out as the whole one. */
+function BarTitle({ entry: { title, short } }: { entry: NavEntry }) {
+  if (!short) return title;
+  if (title.endsWith(short)) {
+    return (
+      <>
+        <span className="sr-only">{title.slice(0, -short.length)}</span>
+        {short}
+      </>
+    );
+  }
+  return (
+    <>
+      <span aria-hidden="true">{short}</span>
+      <span className="sr-only">{title}</span>
+    </>
   );
 }
 
@@ -94,13 +118,18 @@ function MoreSheet({
   counts,
   onChoose,
   onClose,
-}: Props & { onClose: () => void }) {
+  modes,
+  rest,
+}: Props & {
+  modes: Modes | null;
+  /** The entries without a place in the bar. */
+  rest: NavEntry[];
+  onClose: () => void;
+}) {
+  const [isSettingUp, setSettingUp] = useState(false);
   const workspaceId = selected?.id ?? null;
   const administration = selected && administrationStart(selected);
   const readable = selected ? readableAreas(selected) : [];
-  const rest = navEntries(workspaceId, selected?.hasPersonal).filter(
-    (entry) => entry.bar === undefined,
-  );
   const entry = (item: NavEntry) => (
     <Link
       key={item.title}
@@ -137,8 +166,11 @@ function MoreSheet({
       {title}
     </Link>
   );
+  // In its place: closing it leaves both.
+  if (isSettingUp) return <PhoneBarSetup onClose={onClose} />;
   return (
     <Sheet title="Mehr" onClose={onClose} footer={null}>
+      <InstanceRow modes={modes} onOpen={onClose} />
       <div>{rest.filter(isOnTop).map(entry)}</div>
       <section>
         <h3 className={SHEET_HEADING}>Workspace</h3>
@@ -180,7 +212,15 @@ function MoreSheet({
           {administration && link(administration.href, "Verwaltung")}
         </div>
       )}
-      <AccountSection account={account} pathname={pathname} onClose={onClose} />
+      <AccountSection account={account} pathname={pathname} onClose={onClose}>
+        <button
+          type="button"
+          className={SHEET_ROW}
+          onClick={() => setSettingUp(true)}
+        >
+          Leiste anpassen
+        </button>
+      </AccountSection>
     </Sheet>
   );
 }

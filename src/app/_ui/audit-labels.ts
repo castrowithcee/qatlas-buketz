@@ -134,6 +134,18 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
     "einen Aufgabentyp",
     "Aufgabentypen",
   ),
+  status_list: label(
+    "Statusliste",
+    "die Statusliste",
+    "eine Statusliste",
+    "Statuslisten",
+  ),
+  type_list: label(
+    "Typenliste",
+    "die Typenliste",
+    "eine Typenliste",
+    "Typenlisten",
+  ),
   label: label("Etikett", "das Etikett", "ein Etikett", "Etiketten"),
   page_type: label(
     "Seitentyp",

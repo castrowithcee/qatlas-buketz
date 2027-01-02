@@ -196,13 +196,61 @@ async function readOptions(
   return options;
 }
 
+const LISTED = {
+  taskStatuses: "statusLists",
+  taskTypes: "typeLists",
+} as const;
+
+type EntryList = { id: string; name: string; projects: string[] };
+
+/**
+ * Where a workspace has several lists of statuses or types: these with the projects that use them, and on each entry
+ * the number of its list. With one list the entries come as without lists.
+ */
+async function byList(
+  lists: ReturnType<typeof wholeLists>,
+  params: { workspaceId: string; catalog: string },
+  name: keyof typeof LISTED,
+  entries: Row[],
+): Promise<Row> {
+  const used = [...new Set(entries.map(({ listId }) => listId))];
+  if (used.length < 2) {
+    const alone = entries.map((entry) => ({
+      ...entry,
+      listId: undefined,
+      isDefaultDone: undefined,
+    }));
+    return { [name]: alone };
+  }
+  const all = await lists.read<EntryList>(LISTED[name], "listEntryLists", {
+    params,
+    query: { fields: "id,name,projects" },
+  });
+  // One of a hidden project that applies to a task the caller sees is not among them.
+  const ids: unknown[] = all.map(({ id }) => id);
+  ids.push(...used.filter((id) => !ids.includes(id)));
+  return {
+    [LISTED[name]]: ids.map((id, index) => ({
+      list: index + 1,
+      name: all[index]?.name ?? null,
+      // Every project uses one list, so those of the first one need no naming.
+      projects:
+        index === 0 ? "all others" : (all[index]?.projects.join(" ") ?? null),
+    })),
+    [name]: entries.map(({ listId, ...entry }) => ({
+      list: ids.indexOf(listId) + 1,
+      ...entry,
+    })),
+  };
+}
+
 const describeWorkspace = defineTool({
   name: "describe_workspace",
   title: "Describe a workspace",
   effect: "read",
   needs: {},
   description:
-    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
+    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. Where projects use different lists of statuses or types, statusLists and typeLists say which, and a task takes only entries of its list. Its checkbox sets isDefaultDone. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
   input: z.strictObject({
     workspace: id("Id of the workspace."),
     versions: z.boolean().optional().meta({
@@ -216,12 +264,20 @@ const describeWorkspace = defineTool({
     const lists = wholeLists(api);
     const described: Row = {};
     for (const [name, catalog] of Object.entries(CATALOGS)) {
-      described[name] = await lists.read(name, "listCatalog", {
-        params: { ...params, catalog },
+      const own = { ...params, catalog };
+      const listed = name in LISTED;
+      const entries = await lists.read<Row>(name, "listCatalog", {
+        params: own,
         query: {
-          fields: `id,name,active${catalog === "statuses" ? ",category" : ""}${catalog === "labels" ? version : ""}`,
+          fields: `id,name,active${catalog === "statuses" ? ",category,isDefaultDone" : ""}${listed ? ",listId" : version}`,
         },
       });
+      Object.assign(
+        described,
+        listed
+          ? await byList(lists, own, name as keyof typeof LISTED, entries)
+          : { [name]: entries },
+      );
     }
     const taskFields = await lists.read<Field>("taskFields", "listTaskFields", {
       params,

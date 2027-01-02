@@ -8,6 +8,13 @@ export const CATALOGS = [
 ] as const;
 export type Catalog = (typeof CATALOGS)[number];
 
+/** The catalogs whose entries are in lists, of which every project uses one. */
+export const LISTED_CATALOGS = [
+  "statuses",
+  "task-types",
+] as const satisfies Catalog[];
+export type ListedCatalog = (typeof LISTED_CATALOGS)[number];
+
 export const STATUS_CATEGORIES = ["open", "done", "discarded"] as const;
 export type StatusCategory = (typeof STATUS_CATEGORIES)[number];
 

@@ -141,9 +141,10 @@ jobs:
       - name: Build and pull the images
         shell: bash .github/scripts/logged-step.sh build-and-pull-the-images {0}
         run: |
-          docker compose pull -q --ignore-buildable &
+          .github/scripts/pull-images.sh > "$RUNNER_TEMP/pull.log" 2>&1 &
           docker compose build
-          wait $!
+          # Its reason belongs to the end, behind everything that the build says.
+          wait $! || { cat "$RUNNER_TEMP/pull.log"; exit 1; }
           docker compose config --images | sort -u | xargs docker save -o "$RUNNER_TEMP/images.tar"
 
       # A cache instead of an artifact, which anybody could download. If it is gone, the jobs below
