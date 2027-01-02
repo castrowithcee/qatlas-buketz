@@ -66,7 +66,7 @@ export function OptionList({
       textValue={option.name}
       isDisabled={option.disabled}
       onPress={() => onPick(option.id)}
-      className={`${menuItem} data-focused:bg-hover cursor-pointer data-disabled:cursor-default data-disabled:opacity-60`}
+      className={`${menuItem} data-focused:bg-hover cursor-pointer -outline-offset-2 data-disabled:cursor-default data-disabled:opacity-60 forced-colors:data-focused:outline-2`}
     >
       {({ isSelected }) => (
         <>

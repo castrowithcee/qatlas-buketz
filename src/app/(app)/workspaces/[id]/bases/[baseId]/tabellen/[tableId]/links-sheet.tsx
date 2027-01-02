@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
+import { activeChoice, menuItem } from "@/app/_ui/menu";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
 import type { BaseEntry } from "@/lib/bases";
@@ -247,7 +248,7 @@ function LinksSheet({
   }
 
   const look = (key: string) =>
-    `min-h-target flex cursor-pointer items-center gap-2 rounded-control px-2 py-1 ${key === activeId ? "bg-active outline-2 -outline-offset-2 outline-current" : "hover:bg-hover"}`;
+    `${menuItem} cursor-pointer -outline-offset-2 outline-current ${key === activeId ? activeChoice : ""}`;
 
   return (
     <Sheet title={title} onClose={onClose}>

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { markReadAction } from "@/app/(app)/hinweise/actions";
-import { Actor, actorLabel } from "@/app/_ui/actor";
+import { Actor, Avatar, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
 import { MarkdownField } from "@/app/_ui/editor/markdown-field";
 import { Notice } from "@/app/_ui/form";
@@ -261,6 +261,7 @@ function Comment({
       <div className="flex flex-wrap items-center gap-x-2">
         {item.author.type === "import" ? (
           <>
+            <Avatar name={item.author.name} />
             <span className="min-w-0 break-words">{item.author.name}</span>
             <span className="text-muted">
               {`importiert durch ${actorLabel(item.author.importedBy)}`}

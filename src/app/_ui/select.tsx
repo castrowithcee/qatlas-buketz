@@ -11,7 +11,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { CARRIER_CLASS, leadToFirst, useDrawn, useShownFocus } from "./carrier";
-import { controlClass } from "./control-class";
+import { controlClass, openFieldClass } from "./control-class";
 import { FieldError } from "./field-error";
 import { Icon } from "./icons";
 import { nextOption, OptionLook, SEARCH_FROM, type Option } from "./option";
@@ -204,7 +204,7 @@ export function Select({
               else setOpen("");
               wasOpen.current = false;
             }}
-            className={`${controlClass} hover:border-muted aria-expanded:border-accent aria-expanded:ring-accent flex items-center gap-2 text-left disabled:opacity-60 aria-expanded:ring-1 pointer-coarse:text-base`}
+            className={`${controlClass} ${openFieldClass} hover:border-muted flex items-center gap-2 text-left disabled:opacity-60 pointer-coarse:text-base`}
           >
             {chosen ? <OptionLook option={chosen} isLine /> : null}
             <Icon name="chevron" className="text-muted ml-auto size-3" />

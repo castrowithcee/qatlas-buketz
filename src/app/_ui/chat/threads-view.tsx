@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { chatPath, chatThreadPath } from "@/lib/auth/routes";
 import { isConversationKind } from "@/lib/chat/rules";
-import { actorLabel } from "../actor";
+import { Actor } from "../actor";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
 import { Notice } from "../form";
@@ -151,7 +151,7 @@ function ThreadLink({
         )}
       </span>
       <span className={`min-w-0 ${unread > 0 ? "font-semibold" : ""}`}>
-        {actorLabel(message.author)}
+        <Actor actor={message.author} />
       </span>
       <span
         className={`line-clamp-2 min-w-0 wrap-anywhere ${message.body === null ? "text-muted text-sm italic" : ""}`}

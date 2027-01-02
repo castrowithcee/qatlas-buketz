@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { TargetHit } from "@/lib/links/targets";
 import { KIND_NAMES, RESTRICTED_NOTE } from "../link-targets";
+import { choiceItem } from "../menu";
 import { placeBox } from "../place-box";
 import { Named } from "../symbol";
 import { insertReference, referenceQuery, type FindTargets } from "./reference";
@@ -173,29 +174,31 @@ export function ReferenceMenu({
                 aria-selected={index === active}
                 onMouseMove={() => setActive(index)}
                 onClick={() => choose(hit)}
-                className="aria-selected:bg-active min-h-target rounded-control aria-selected:outline-accent flex cursor-pointer flex-col justify-center px-3 py-1 text-sm wrap-anywhere -outline-offset-2 aria-selected:outline-2"
+                className={choiceItem}
               >
-                {hit.kind === "task" ? (
-                  <span>
-                    <ShortId id={hit.shortId} />
-                    {hit.title}
+                <span className="flex min-w-0 flex-col wrap-anywhere">
+                  {hit.kind === "task" ? (
+                    <span>
+                      <ShortId id={hit.shortId} />
+                      {hit.title}
+                    </span>
+                  ) : (
+                    <Named
+                      kind={hit.kind}
+                      id={hit.id}
+                      symbol={hit.symbol}
+                      name={hit.title}
+                    />
+                  )}
+                  <span className="text-muted text-[0.8125rem]">
+                    {KIND_NAMES[hit.kind]} in {hit.place}
                   </span>
-                ) : (
-                  <Named
-                    kind={hit.kind}
-                    id={hit.id}
-                    symbol={hit.symbol}
-                    name={hit.title}
-                  />
-                )}
-                <span className="text-muted text-[0.8125rem]">
-                  {KIND_NAMES[hit.kind]} in {hit.place}
+                  {hit.restricted && (
+                    <span className="text-notice text-[0.8125rem]">
+                      {RESTRICTED_NOTE}
+                    </span>
+                  )}
                 </span>
-                {hit.restricted && (
-                  <span className="text-notice text-[0.8125rem]">
-                    {RESTRICTED_NOTE}
-                  </span>
-                )}
               </div>
             ))}
           </div>

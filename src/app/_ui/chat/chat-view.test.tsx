@@ -518,7 +518,7 @@ describe("writing", () => {
     field().setSelectionRange(9, 9);
     fireEvent.select(field());
     await wait(200);
-    expect(screen.getByRole("option").textContent).toBe("Anna Muster");
+    expect(screen.getByRole("option", { name: "Anna Muster" })).toBeTruthy();
     fireEvent.keyDown(field(), { key: "Enter" });
     expect(field().value).toBe("Hallo @Anna Muster ");
     expect(server.count()).toBe(1);

@@ -54,7 +54,7 @@ const AREAS = {
     /^(seitenleiste|leiste|new-section|instanz-wechsel|iphone|chat-phone|hinweise|hinweise-handy|meine-aufgaben|menue-tastatur|gesten|suche|workspace-overview|workspace-begin|einstellungen|konto|fehlerseite|oberflaeche-rahmen)$/,
   // One test of each kind of screen, for components that all of them use.
   components:
-    /^(aufgabe|aufgabe-beschreibung|aufgabe-darstellung|ansichten|tabelle|bases|bases-ansichten|bases-eintrag|apps-editor|seiten|seite-schreiben|page-fields|dateien|boards-bereich|chat|kalender|meine-aufgaben|mitglieder|regeln|einstellungen|seitenleiste|iphone|gesten|ziehen|menue-tastatur|block-\w+|date-field|field-error|own-controls|people-menu|personen-auswahl|select-list|tooltips|quiet-text|hinweise-handy|fehlerseite|oberflaeche-.+)$/,
+    /^(aufgabe|aufgabe-beschreibung|aufgabe-darstellung|ansichten|tabelle|bases|bases-ansichten|bases-eintrag|apps-editor|seiten|seite-schreiben|page-fields|dateien|boards-bereich|chat|kalender|meine-aufgaben|mitglieder|regeln|einstellungen|seitenleiste|iphone|gesten|ziehen|menue-tastatur|block-\w+|date-field|field-error|focus-look|own-controls|people-menu|personen-auswahl|select-list|tooltips|quiet-text|hinweise-handy|fehlerseite|oberflaeche-.+)$/,
   live: /^(sync|strom-grenze|wissen-(gemeinsam|anwesenheit)|aufgaben-(gemeinsam|beschreibung-gemeinsam)|board-(gemeinsam|verbindung|gast-verbindung)|chat-stream|workspace-loeschen-live)(-|$)/,
   previews:
     /^(wissen-(links|linkvorschau)|link-einfuegen|chat-links|kalender-andere|uebersicht-version)$/,
