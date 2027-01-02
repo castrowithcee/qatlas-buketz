@@ -22,7 +22,13 @@ import { dayText, numberText, periodText } from "./value-text";
 export const MAX_PUBLIC_ENTRIES = 500;
 const MAX_TEXT = 2_000;
 
-type Option = { id: string; fieldId: string; name: string; color: Color };
+type Option = {
+  id: string;
+  fieldId: string;
+  name: string;
+  color: Color;
+  icon: string | null;
+};
 
 /** The fields of a table and what its formulas read. Null when the account does not see it. */
 export async function loadPublicSource(
@@ -52,7 +58,7 @@ export async function loadPublicSource(
 const loadOptions = (actor: Actor, fieldIds: string[]): Promise<Option[]> =>
   withActingAccount(actor, async (client) => {
     const { rows } = await client.query<Option>(
-      `SELECT id, field_id AS "fieldId", name, color FROM base_field_option
+      `SELECT id, field_id AS "fieldId", name, color, icon FROM base_field_option
         WHERE field_id = ANY ($1::uuid[]) ORDER BY position, id`,
       [fieldIds],
     );
@@ -86,7 +92,11 @@ function cellOf(
     const chosen = [value].flat().flatMap((id) => {
       const option = options.get(String(id));
       return option?.fieldId === field.id
-        ? { name: option.name, color: option.color }
+        ? {
+            name: option.name,
+            color: option.color,
+            ...(option.icon && { icon: option.icon }),
+          }
         : [];
     });
     return chosen.length > 0 ? { options: chosen } : null;

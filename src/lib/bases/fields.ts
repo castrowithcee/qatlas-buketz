@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { normalizeEntryName } from "@/lib/catalogs/rules";
+import { normalizeEntryName, rotatingColor } from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -14,6 +14,7 @@ import {
   type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
+import { isOptionIcon, type NewFieldOption } from "@/lib/fields/new-options";
 import type { FormulaType } from "@/lib/formulas";
 import type { NamedKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
@@ -32,6 +33,7 @@ import {
   type InvalidFormula,
   type UnfitFormat,
 } from "./formula-store";
+import { insertBaseFieldOptions } from "./options";
 import { normalizeBaseDescription, type LookupAggregation } from "./rules";
 import { changingBase, lockWritableBase, UUID, type Refused } from "./shared";
 
@@ -408,7 +410,10 @@ type Invalid =
         | "invalid_description"
         | "invalid_format"
         /** A label for another type than a button, or one that is empty or too long. */
-        | "invalid_label";
+        | "invalid_label"
+        /** Of an option that comes with the field. */
+        | "invalid_icon"
+        | "no_options";
     }
   /** A computed field is neither required nor has a default. */
   | { status: "computed_type" }
@@ -630,9 +635,9 @@ export async function copyFields(
     [fromTableId, toTableId, fieldIds],
   );
   await client.query(
-    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active)
+    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, icon, position, active)
      SELECT ($4::jsonb ->> o.id::text)::uuid, o.workspace_id, o.base_id, $2::uuid,
-            ($3::jsonb ->> o.field_id::text)::uuid, o.name, o.color, o.position, o.active
+            ($3::jsonb ->> o.field_id::text)::uuid, o.name, o.color, o.icon, o.position, o.active
        FROM base_field_option o WHERE o.table_id = $1 AND $4::jsonb ->> o.id::text IS NOT NULL`,
     [fromTableId, toTableId, fieldIds, optionIds],
   );
@@ -784,6 +789,8 @@ export async function createBaseField(
     label?: string;
     required?: boolean;
     defaultValue?: FieldValue;
+    /** Of a select field, added with it. */
+    options?: NewFieldOption[];
   },
 ): Promise<CreateBaseFieldResult> {
   const name = normalizeEntryName(input.name);
@@ -823,6 +830,23 @@ export async function createBaseField(
   const otherSide = toEntries?.otherSide;
   const otherName = otherSide ? normalizeEntryName(otherSide.name) : null;
   if (otherSide && otherName === null) return { status: "invalid_other_name" };
+  const options: Parameters<typeof insertBaseFieldOptions>[4] = [];
+  const taken = new Set<string>();
+  for (const [at, option] of (input.options ?? []).entries()) {
+    const optionName = normalizeEntryName(option.name);
+    if (optionName === null || taken.has(optionName.toLowerCase())) {
+      return { status: "invalid_name" };
+    }
+    if (!isOptionIcon(option.icon)) return { status: "invalid_icon" };
+    taken.add(optionName.toLowerCase());
+    options.push({
+      name: optionName,
+      color: option.color ?? rotatingColor(at),
+      icon: option.icon,
+      active: true,
+    });
+  }
+  if (options.length > 0 && !hasOptions(type)) return { status: "no_options" };
   return changingBase<CreateBaseFieldResult>(actor, async (client) => {
     // Also for a link, whose table nobody deletes meanwhile.
     if (input.formula !== undefined || input.lookup || link) {
@@ -884,6 +908,15 @@ export async function createBaseField(
       },
       id,
     );
+    if (options.length > 0) {
+      await insertBaseFieldOptions(
+        client,
+        base.workspaceId,
+        baseId,
+        { id, tableId },
+        options,
+      );
+    }
     if (label !== null) {
       await client.query(
         `INSERT INTO base_button (field_id, workspace_id, base_id, table_id, label)

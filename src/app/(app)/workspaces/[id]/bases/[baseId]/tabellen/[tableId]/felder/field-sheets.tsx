@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Check, Select } from "@/app/_ui/choice";
-import { FieldOptions } from "@/app/_ui/field-admin";
 import { FieldInput } from "@/app/_ui/field-input";
+import { typeSign } from "@/app/_ui/field-table";
 import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
+import { NewFieldValues, SavedFieldValues } from "@/app/_ui/field-values";
 import { Field, Notice, TextArea } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Sheet } from "@/app/_ui/sheet";
@@ -190,6 +191,7 @@ export function CreateFieldSheet({
       options={BASE_FIELD_TYPES.map((id) => ({
         id,
         name: BASE_FIELD_TYPE_LABELS[id],
+        sign: typeSign(id),
       }))}
     />
   );
@@ -277,6 +279,7 @@ export function CreateFieldSheet({
         }
         maxLength={BASE_DESCRIPTION_MAX_LENGTH}
       />
+      {hasOptions(type) && <NewFieldValues />}
       {type === "number" && <FormatInputs format={null} />}
       {type === "button" && <LabelInput />}
       <ValueInputs baseId={place.baseId} type={type} people={people} />
@@ -352,6 +355,11 @@ function EditFormulaSheet({ place, field, part, onClose }: EditProps) {
       onSaved={onClose}
     />
   );
+}
+
+function withHidden(form: FormData, hidden: Record<string, string>) {
+  for (const [name, value] of Object.entries(hidden)) form.set(name, value);
+  return form;
 }
 
 function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
@@ -439,12 +447,11 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
       </form>
       {field.type === "button" && <ButtonRule place={place} field={field} />}
       {hasOptions(field.type) && (
-        <FieldOptions
-          fieldName={field.name}
-          options={field.options}
-          hidden={hidden}
-          createAction={createBaseOptionAction}
-          changeAction={changeBaseOptionAction}
+        <SavedFieldValues
+          label="Werte"
+          values={field.options}
+          create={(form) => createBaseOptionAction(withHidden(form, hidden))}
+          change={(form) => changeBaseOptionAction(withHidden(form, hidden))}
         />
       )}
     </Sheet>

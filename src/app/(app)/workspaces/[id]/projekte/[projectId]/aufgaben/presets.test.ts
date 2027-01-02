@@ -7,6 +7,7 @@ const entry = (id: string, active = true) => ({
   id,
   name: id,
   color: "gray" as const,
+  icon: null,
   active,
   version: 1,
 });

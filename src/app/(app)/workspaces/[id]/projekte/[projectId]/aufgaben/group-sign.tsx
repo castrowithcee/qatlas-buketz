@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { OptionSign } from "@/app/_ui/option-sign";
 import { Avatar } from "@/app/_ui/actor";
 import { fieldOf } from "@/app/_ui/display-options";
 import { Status, statusLook } from "@/app/_ui/status";
@@ -20,8 +21,10 @@ export function signOf(
     return <Sign kind="project" id={value} color={color} />;
   }
   if (by === "agent") return <Avatar name="" agent />;
-  return by === "zustaendig" ||
-    fieldOf(source.fields, by)?.type === "person" ? (
+  const field = fieldOf(source.fields, by);
+  const option = field?.options.find(({ id }) => id === value);
+  if (option) return <OptionSign color={option.color} icon={option.icon} />;
+  return by === "zustaendig" || field?.type === "person" ? (
     <Avatar name={name} id={value} />
   ) : null;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { typeSign } from "@/app/_ui/field-table";
 import { useActionState } from "react";
 import { CONVERSIONS } from "@/lib/fields/conversion-rules";
 import type { ConversionPreview, LostValue, NameCursor } from "@/lib/fields";
@@ -76,6 +77,7 @@ export function ConvertFieldForm({
             options={targets.map((id) => ({
               id,
               name: FIELD_TYPE_LABELS[id],
+              sign: typeSign(id),
             }))}
           />
           <ActionButton

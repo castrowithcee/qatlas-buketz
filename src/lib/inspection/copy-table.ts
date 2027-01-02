@@ -34,6 +34,7 @@ import {
   type TablePlan,
 } from "@/lib/import/bases/mapping";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
+import { knownSymbol } from "@/lib/symbols/library";
 import { hideOtherPrivatePlaces } from "./access";
 import { Copying, Refused, refusalOf, type CopyInspectedResult } from "./copy";
 import {
@@ -286,6 +287,7 @@ async function writeTable(
         await createBaseFieldOption(actor, baseId, table.id, fieldId, {
           name: option.name,
           color: option.color ?? "gray",
+          icon: knownSymbol(option.icon ?? null),
         }),
         "created",
       );

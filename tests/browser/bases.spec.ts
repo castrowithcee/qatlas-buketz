@@ -135,9 +135,11 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
   }
   const kinds = page.getByRole("dialog", { name: "Feld Art" });
   for (const option of ["Werkzeug", "Möbel"]) {
-    await kinds.getByLabel("Neue Option").fill(option);
-    await button(kinds, "Option anlegen").click();
-    await expect(kinds.getByText(`„${option}“ angelegt.`)).toBeVisible();
+    await kinds.getByLabel("Werte", { exact: true }).fill(option);
+    await page.keyboard.press("Enter");
+    await expect(
+      kinds.getByRole("textbox", { name: `Name von ${option}` }),
+    ).toHaveValue(option);
   }
   await button(kinds, "Schließen").click();
   await expect(kinds).toBeHidden();

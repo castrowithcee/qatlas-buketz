@@ -54,7 +54,10 @@ export type AppEditorOptions = {
       /** Of a lookup or a formula what its values are shown as, null when that is hidden or not the case. */
       reads: BaseFieldType | null;
       /** To choose from, for a lookup those of the field it reads. Never values of entries. */
-      options: Pick<BaseFieldOption, "id" | "name" | "color" | "active">[];
+      options: Pick<
+        BaseFieldOption,
+        "id" | "name" | "color" | "icon" | "active"
+      >[];
     }[];
     /** The shared ones alone, others cannot be shown. */
     views: {
@@ -142,8 +145,8 @@ async function valuesOf(actor: Actor, baseId: string, field: BaseField) {
         : null;
   return {
     reads,
-    options: options.map(({ id, name, color, active }) => ({
-      ...{ id, name, color, active },
+    options: options.map(({ id, name, color, icon, active }) => ({
+      ...{ id, name, color, icon, active },
     })),
   };
 }

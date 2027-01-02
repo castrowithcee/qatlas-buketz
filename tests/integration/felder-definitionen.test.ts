@@ -395,6 +395,7 @@ describe("definitions and options", () => {
       id: b!.id,
       name: "B",
       color: "gray",
+      icon: null,
       active: true,
       version: 1,
     });
@@ -657,5 +658,56 @@ describe("a new field with options", () => {
     expect(state()).toBe(before);
     // Without uniqueName a second field of one name is made as before.
     await create(FIELDS, body, "admin");
+  });
+
+  it("options take an icon of the library, change it and lose it", async () => {
+    const body = { name: "Mit Symbolen", type: "single_select" };
+    const made = await create(
+      FIELDS,
+      { ...body, options: [{ name: "Eins", icon: "wine" }, { name: "Zwei" }] },
+      "admin",
+    );
+    expect(made.options).toMatchObject([
+      { name: "Eins", icon: "wine" },
+      { name: "Zwei", icon: null },
+    ]);
+    const url = optionsOf(made);
+    const added = await create(url, { name: "Drei", icon: "rocket" }, "admin");
+    expect(added.icon).toBe("rocket");
+    // A change of something else keeps the icon.
+    const renamed = await change(url, added, { name: "Vier" }, "admin");
+    expect(renamed.icon).toBe("rocket");
+    const changed = await change(url, renamed, { icon: "wine" }, "admin");
+    expect(changed.icon).toBe("wine");
+    expect(
+      (await change(url, changed, { icon: null }, "admin")).icon,
+    ).toBeNull();
+    expect((await list(url)).map(({ icon }) => icon)).toEqual([
+      "wine",
+      null,
+      null,
+    ]);
+
+    const before = state();
+    const first = (await list(url))[0]!;
+    for (const response of [
+      await send("POST", url, { name: "X", icon: "no-such-icon" }, "admin"),
+      await send(
+        "PATCH",
+        `${url}/${first.id}`,
+        { version: 1, icon: "" },
+        "admin",
+      ),
+      await send(
+        "POST",
+        FIELDS,
+        { ...body, options: [{ name: "A", icon: "no-such-icon" }] },
+        "admin",
+      ),
+    ]) {
+      const error = await refusal(response, 400, "invalid_request");
+      expect(error.field).toBe("icon");
+    }
+    expect(state()).toBe(before);
   });
 });

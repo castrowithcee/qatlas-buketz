@@ -26,7 +26,12 @@ export type ConditionField = {
   kind: "text" | "number" | "date" | "choice";
   /** In the order they are offered, the first one is preset. */
   comparisons: Comparison[];
-  options: { value: ConditionValue; name: string; color?: string }[];
+  options: {
+    value: ConditionValue;
+    name: string;
+    color?: string;
+    icon?: string | null;
+  }[];
   /** The options are the accounts whose names are known, apart from the one for oneself. All others are searched. */
   people?: Omit<PeopleChoice, "known">;
 };

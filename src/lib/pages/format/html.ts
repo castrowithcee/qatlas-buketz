@@ -342,17 +342,21 @@ function symbolOf(
     return picture(symbolImagePath(symbol.imageId), "symbol");
   }
   if (!symbol?.icon) return undefined;
-  return el(
+  return symbolIcon(symbol.icon, symbol.color);
+}
+
+/** One icon of the symbol library, as `withSymbols` of the interface completes it. */
+const symbolIcon = (icon: string, color?: string | null): Element =>
+  el(
     "svg",
     {
       dataPart: "symbol",
       viewBox: "0 0 24 24",
       ariaHidden: "true",
-      dataColor: symbol.color ?? undefined,
+      dataColor: color ?? undefined,
     },
-    [el("use", { href: `#symbol-${symbol.icon}` })],
+    [el("use", { href: `#symbol-${icon}` })],
   );
-}
 
 const reference = (node: Node, options: HtmlOptions) => {
   // A bookmark has the same two attributes.
@@ -512,8 +516,11 @@ function cellContent(cell: Cell): ElementContent[] {
     return [el("span", { dataBlock: WITHHELD }, [text(cell.withheld)])];
   }
   if ("options" in cell) {
-    return cell.options.map(({ name, color }) =>
-      el("span", { dataOption: color }, [text(name)]),
+    return cell.options.map(({ name, color, icon }) =>
+      el("span", { dataOption: color }, [
+        ...(icon ? [symbolIcon(icon)] : []),
+        text(name),
+      ]),
     );
   }
   return [

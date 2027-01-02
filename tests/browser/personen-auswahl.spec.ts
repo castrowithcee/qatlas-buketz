@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { listOf, personIn, typePerson } from "./choose-option";
+import { listOf, personIn, typePerson, typeTaskValue } from "./choose-option";
 import { expect, hydrated, reload, sql, test } from "./fixtures";
 import { saveMark, SCREENS } from "./save-mark";
 
@@ -14,12 +14,9 @@ for (const { screen, size } of SCREENS) {
     await member.signIn();
     await page.goto(address);
     const main = page.getByRole("main");
-    const add = main.getByRole("button", { name: "Angabe", exact: true });
+    const add = main.getByRole("button", { name: "Feld", exact: true });
     await hydrated(add);
-    await add.focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { name: "Zuständig" }).focus();
-    await page.keyboard.press("Enter");
+    await typeTaskValue(add, "Zust");
     const person = main.locator('[data-tip="Zuständig ändern"]');
     const list = await listOf(person);
     await expect(list.getByRole("searchbox")).toBeFocused();

@@ -23,7 +23,6 @@ import { normalizeEntryName } from "@/lib/catalogs/rules";
 import {
   bindField,
   createField,
-  createOption,
   hasOptions,
   listFieldsPage,
   type FieldType,
@@ -128,7 +127,10 @@ export const POST = apiRoute(
       request,
     );
     if (options) checkOptions(body.type, options);
-    const result = await createField(auth.actor, workspaceId, body);
+    const result = await createField(auth.actor, workspaceId, {
+      ...body,
+      options,
+    });
     if (result.status === "exists") {
       const { id, name, version, archived } = result.field;
       throw errors.conflict(
@@ -140,26 +142,15 @@ export const POST = apiRoute(
       );
     }
     if (result.status === "created") {
-      // Every refusal below is thrown, which takes back the field as well.
+      // The refusal below is thrown, which takes back the field as well.
       const { field } = result;
-      const made = [];
-      for (const option of options ?? []) {
-        const added = await createOption(
-          auth.actor,
-          workspaceId,
-          field.id,
-          option,
-        );
-        if (added.status !== "created") return throwFieldRefusal(added.status);
-        made.push(added.option);
-      }
       const projectField =
         addToProject &&
         (await addToNewField(auth.actor, addToProject, field.id));
       return Response.json(
         {
           ...field,
-          ...(options && { options: made }),
+          ...(options && { options: result.options }),
           ...(projectField && { projectField }),
         },
         { status: 201 },

@@ -97,6 +97,39 @@ describe("a field added at a task", () => {
     ).toBe("Eins,Zwei");
   });
 
+  it("is created with options that name color and icon, or neither", async () => {
+    const result = await add("member", {
+      name: "Bereich",
+      type: "multi_select",
+      options: [
+        { name: "Garten", color: "teal", icon: "wine" },
+        "Haus",
+        { name: "Haus", icon: "rocket" },
+        { name: "Hof", icon: null },
+        { name: "  " },
+      ],
+    });
+    if (result.status !== "added") throw new Error(result.status);
+    expect(
+      sql(
+        `SELECT string_agg(name || ':' || color || ':' || COALESCE(icon, '-'), ',' ORDER BY position)
+           FROM app.field_option WHERE definition_id = '${result.fieldId}'`,
+      ),
+    ).toBe("Garten:teal:wine,Haus:orange:-,Hof:yellow:-");
+  });
+
+  it("is refused with an icon that is none, without a trace", async () => {
+    const before = count();
+    expect(
+      await add("member", {
+        name: "X",
+        type: "single_select",
+        options: [{ name: "A" }, { name: "B", icon: "no-such-icon" }],
+      }),
+    ).toEqual({ status: "invalid_icon" });
+    expect(count()).toBe(before);
+  });
+
   it("is taken over from the workspace, once", async () => {
     expect(await add("member", { fieldId: shared })).toEqual({
       status: "added",

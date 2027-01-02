@@ -120,7 +120,7 @@ test("loads a board only near the view, and shows those of a task on a phone", a
     await page.goto(task);
   }).toPass();
   const links = page.locator("[data-links=task]");
-  await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
+  await page.getByRole("button", { name: "Weiteres", exact: true }).click();
   await page.getByRole("menuitem", { name: "Verknüpfung" }).click();
   await expect(
     links.getByRole("heading", { name: "Verknüpfte Inhalte" }),

@@ -1431,6 +1431,22 @@ body {
       border-radius: 50%;
       background: var(--option);
     }
+
+    & > [data-part="symbol"] {
+      display: inline-block;
+      width: 0.875rem;
+      height: 0.875rem;
+      margin-inline-end: 0.3em;
+      vertical-align: -0.125rem;
+      fill: none;
+      stroke: var(--option);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    &:has(> [data-part="symbol"])::before {
+      content: none;
+    }
   }
   .page-content [data-option="gray"] {
     --option: var(--label-gray);

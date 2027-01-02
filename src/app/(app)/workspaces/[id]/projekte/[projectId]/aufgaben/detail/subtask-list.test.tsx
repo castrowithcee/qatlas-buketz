@@ -7,17 +7,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { addSubtaskAction, type AddSubtaskAnswer } from "../subtask-actions";
 import { subtaskProgress } from "../subtask-info";
 import { SubtaskList } from "./subtask-list";
 
 vi.mock("../actions", () => ({ setStatusAction: vi.fn() }));
 vi.mock("../dependency-actions", () => ({ searchTasksAction: vi.fn() }));
 vi.mock("../subtask-actions", () => ({
-  addSubtaskAction: vi.fn(async (_previous: unknown, form: FormData) =>
-    form.get("title") === "Nein"
-      ? { status: "refused", title: "Nein", message: "Abgelehnt." }
-      : { status: "added", taskId: "n", title: form.get("title") },
-  ),
+  addSubtaskAction: vi.fn(),
   changeParentAction: vi.fn(),
 }));
 
@@ -58,15 +55,6 @@ const show = (canEdit: boolean, done = false) =>
       canEdit={canEdit}
     />,
   );
-const add = async (title: string) => {
-  const input = screen.getByLabelText<HTMLInputElement>("Neue Unteraufgabe");
-  fireEvent.change(input, { target: { value: title } });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
-  });
-  return input;
-};
-
 describe("SubtaskList", () => {
   it("counts hidden tasks in the progress and shows a reader no input", () => {
     expect(subtaskProgress(counts)).toBe("3 von 5");
@@ -88,10 +76,46 @@ describe("SubtaskList", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
   });
 
-  it("empties the field once added and keeps the title when refused", async () => {
+  it("empties the field at once and adds what is typed meanwhile", async () => {
     show(true);
-    expect((await add("Silikon")).value).toBe("");
-    expect((await add("Nein")).value).toBe("Nein");
-    expect(screen.getByRole("alert").textContent).toContain("Abgelehnt.");
+    const input = screen.getByLabelText<HTMLInputElement>("Neue Unteraufgabe");
+    const answers: ((said: AddSubtaskAnswer) => void)[] = [];
+    vi.mocked(addSubtaskAction).mockImplementation(
+      () => new Promise((done) => answers.push(done)),
+    );
+    for (const title of ["Eins", "Zwei", "Drei"]) {
+      fireEvent.change(input, { target: { value: title } });
+      fireEvent.submit(input.form!);
+      expect(input.value).toBe("");
+    }
+    fireEvent.change(input, { target: { value: "Vier" } });
+    const refuse = (title: string) => ({
+      ...{ status: "refused" as const, title, message: "Abgelehnt." },
+    });
+    await act(async () => answers[0]!(refuse("Eins")));
+    await act(async () =>
+      answers[1]!({ status: "added", taskId: "n", title: "Zwei" }),
+    );
+    await act(async () => answers[2]!(refuse("Drei")));
+    // None is lost: neither what is typed nor what was refused.
+    expect(input.value).toBe("Vier");
+    const told = () =>
+      screen.queryAllByRole("alert").map(({ textContent }) => textContent);
+    expect(told()).toEqual([
+      "„Eins“ nicht angelegt. Abgelehnt.",
+      "„Drei“ nicht angelegt. Abgelehnt.",
+    ]);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "„Eins“ erneut anlegen" }),
+    );
+    expect(vi.mocked(addSubtaskAction).mock.lastCall![1].get("title")).toBe(
+      "Eins",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "„Drei“ verwerfen" }));
+    await act(async () =>
+      answers[3]!({ status: "added", taskId: "m", title: "Eins" }),
+    );
+    expect(told()).toEqual([]);
   });
 });

@@ -46,7 +46,7 @@ test("attaches a PDF and previews it from this instance alone", async ({
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   await expect(
-    sheet.getByRole("button", { name: "Hinzufügen", exact: true }),
+    sheet.getByRole("button", { name: "Weiteres", exact: true }),
   ).toBeVisible();
   await sheet.getByLabel("Dateien zum Hochladen").setInputFiles({
     name: "plan.pdf",
@@ -94,7 +94,7 @@ test("shows an attached image and the app icon without the image optimizer", asy
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   await expect(
-    sheet.getByRole("button", { name: "Hinzufügen", exact: true }),
+    sheet.getByRole("button", { name: "Weiteres", exact: true }),
   ).toBeVisible();
   await sheet.getByLabel("Dateien zum Hochladen").setInputFiles({
     name: "symbol.png",

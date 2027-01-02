@@ -279,6 +279,96 @@ describe("fields", () => {
   });
 });
 
+describe("icons of options", () => {
+  it("are set, changed, removed and copied, and only those of the library", async () => {
+    const { base, table } = await setup();
+    const field = await addField(base, table, "Bereich", "single_select");
+    const create = (name: string, icon?: string | null) =>
+      createBaseFieldOption(manager, base, table, field.id, { name, icon });
+    const first = await create("Eins", "wine");
+    const second = await create("Zwei");
+    if (first.status !== "created" || second.status !== "created") {
+      throw new Error("not created");
+    }
+    expect([first.option.icon, second.option.icon]).toEqual(["wine", null]);
+    // Without a color the options get one in turn.
+    expect([first.option.color, second.option.color]).toEqual([
+      "red",
+      "orange",
+    ]);
+    expect(await create("Drei", "no-such-icon")).toEqual({
+      status: "invalid_icon",
+    });
+    const change = (
+      version: number,
+      more: { name?: string; icon?: string | null },
+    ) =>
+      changeBaseFieldOption(manager, base, table, field.id, second.option.id, {
+        version,
+        ...more,
+      });
+    expect(await change(1, { icon: "" })).toEqual({ status: "invalid_icon" });
+    expect(await change(1, { icon: "rocket" })).toMatchObject({
+      option: { icon: "rocket" },
+    });
+    expect(await change(2, { name: "Zwo" })).toMatchObject({
+      option: { icon: "rocket" },
+    });
+
+    const copy = await duplicateBaseTable(manager, base, table, { name: "K" });
+    if (copy.status !== "created") throw new Error(copy.status);
+    const [, copied] = (await fieldsOf(base, copy.table.id))!;
+    const icons = async () =>
+      (await listBaseFieldOptions(manager, base, copy.table.id, copied!.id, {
+        limit: 10,
+        after: null,
+      }))!.items.map(({ icon }) => icon);
+    expect(await icons()).toEqual(["wine", "rocket"]);
+
+    expect(await change(3, { icon: null })).toMatchObject({
+      option: { icon: null },
+    });
+  });
+});
+
+describe("a field with options", () => {
+  it("is created in one step, or not at all", async () => {
+    const { base, table } = await setup();
+    const create = (
+      options: { name: string; icon?: string }[],
+      type: "single_select" | "text" = "single_select",
+    ) => createBaseField(manager, base, table, { name: "Area", type, options });
+
+    expect(await create([{ name: "A" }, { name: "a" }])).toMatchObject({
+      status: "invalid_name",
+    });
+    expect(await create([{ name: " " }])).toMatchObject({
+      status: "invalid_name",
+    });
+    expect(await create([{ name: "A", icon: "nope" }])).toMatchObject({
+      status: "invalid_icon",
+    });
+    expect(await create([{ name: "A" }], "text")).toMatchObject({
+      status: "no_options",
+    });
+    expect(await fieldsOf(base, table)).toHaveLength(1);
+
+    const made = await create([{ name: "A", icon: "wine" }, { name: "B" }]);
+    if (made.status !== "created") throw new Error(made.status);
+    const page = await listBaseFieldOptions(
+      manager,
+      base,
+      table,
+      made.field.id,
+      { limit: 10, after: null },
+    );
+    expect(page!.items.map(({ name, icon }) => [name, icon])).toEqual([
+      ["A", "wine"],
+      ["B", null],
+    ]);
+  });
+});
+
 describe("access", () => {
   it("is refused to everybody without the right, by every operation", async () => {
     const { base, table } = await setup();

@@ -16,6 +16,7 @@ import {
 import type { FieldFormState } from "@/app/_ui/field-admin";
 import type { ConversionState } from "@/app/_ui/field-conversion";
 import { createField, FIELD_TYPES } from "@/lib/fields";
+import { formOptions } from "@/app/_ui/new-options-schema";
 
 const FORBIDDEN =
   "Dafür fehlt dir die Berechtigung. Wende dich an einen Admin des Workspace.";
@@ -24,6 +25,7 @@ export async function createFieldAction(form: FormData): Outcome {
   const result = await createField(await actor(), field(form, "workspaceId"), {
     name: field(form, "name"),
     type: choice(form, "type", FIELD_TYPES),
+    options: formOptions(form),
     projectId: null,
   });
   if (result.status !== "created") {
