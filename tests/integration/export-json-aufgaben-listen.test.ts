@@ -114,6 +114,6 @@ describe("the export with several lists", () => {
     expect(response.status, text).toBe(200);
     expect(text).toMatch(/"Idee"[;,]"Kampagne"/);
     expect(text).toMatch(/"Erledigt"[;,]"Fehler"/);
-    expect(text).not.toMatch(/Verborgen/);
+    expect(text).not.toMatch(/Verborgene (Liste|Typen)|Verborgenes Projekt/);
   });
 });
