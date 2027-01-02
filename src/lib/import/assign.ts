@@ -5,7 +5,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { getProjectFields } from "@/lib/fields";
-import { listProjectPeople } from "@/lib/tasks";
+import { listProjectPeople, selectLists } from "@/lib/tasks";
 import { lockImport, selectImportState, type ImportState } from "./index";
 import type { LinkedTask } from "./links";
 import {
@@ -33,14 +33,23 @@ export async function loadTargets(
 ): Promise<Targets | null> {
   const workspace = await getWorkspaceCatalogs(actor, workspaceId);
   const people = await listProjectPeople(actor, projectId);
-  if (!workspace || !people) return null;
+  const lists = await withActingAccount(actor, (client) =>
+    selectLists(client, { projectId }),
+  );
+  if (!workspace || !people || !lists) return null;
   const { catalogs } = workspace;
   const active = <T extends { active: boolean }>(entries: T[]) =>
     entries.filter((entry) => entry.active);
+  const statuses = active(catalogs.statuses);
+  const types = active(catalogs["task-types"]);
   const fields = await getProjectFields(actor, projectId, "task");
   return {
-    status: active(catalogs.statuses),
-    type: active(catalogs["task-types"]),
+    status: statuses.filter(({ listId }) => listId === lists.status),
+    type: types.filter(({ listId }) => listId === lists.type),
+    unlisted: [
+      ...statuses.filter(({ listId }) => listId !== lists.status),
+      ...types.filter(({ listId }) => listId !== lists.type),
+    ],
     label: active(catalogs.labels),
     person: people.filter(({ assignable }) => assignable),
     field: fields

@@ -209,8 +209,8 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
       id: "status",
       name: "Status",
       options: namedEntries(source.statuses).map((choice, at) => {
-        const { category, active, color } = source.statuses[at]!;
-        return { ...choice, category, active, color };
+        const { category, active, color, listId } = source.statuses[at]!;
+        return { ...choice, category, active, color, listId };
       }),
     },
     {

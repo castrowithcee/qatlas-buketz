@@ -11,8 +11,9 @@ export type ValueChoice = {
   id: string;
   name: string;
   active?: boolean;
-  /** Of a status. */
+  /** Of a status, as the list it is in. */
   category?: string | null;
+  listId?: string;
   /** Of a status or an option of a field. */
   color?: string | null;
   /** Of a priority. */
