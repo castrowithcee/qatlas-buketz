@@ -80,6 +80,7 @@ export function TreeRow({
   return (
     <div
       data-drag-row
+      data-drag-card={draggable || undefined}
       {...(zone && dropZone(zone))}
       className={`group flex items-center ${overview ? "border-rule hover:bg-raise min-h-[2.625rem] border-t pointer-coarse:min-h-[3.125rem]" : "hover:bg-hover has-[[aria-current]]:bg-active rounded-control"}`}
     >

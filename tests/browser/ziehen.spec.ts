@@ -1,13 +1,17 @@
+import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { baseUrl } from "../integration/stack";
+import { baseUrl, psql } from "../integration/stack";
 import {
   addPage,
   choosePlace,
   expect,
+  goTo,
   hydrated,
   newPageButton,
   openBeside,
+  sql,
   test,
+  type Member,
 } from "./fixtures";
 
 const sidebarOf = (page: Page) =>
@@ -43,6 +47,20 @@ async function dragOver(
   await page.mouse.down();
   await page.mouse.move(to.x, to.y + 4, { steps: 8 });
   await page.mouse.move(to.x, to.y, { steps: 2 });
+}
+
+/** Adds a section to the project and returns what of the list a task is dropped on. */
+function addSection(
+  page: Page,
+  { project, workspace }: Member,
+  name: string,
+  position: number,
+) {
+  const id = randomUUID();
+  sql(
+    `INSERT INTO app.project_section (id, workspace_id, project_id, name, position) VALUES ('${id}', '${workspace.id}', '${project.id}', '${name}', ${position});`,
+  );
+  return page.locator(`[data-drag-list="${id}"]`);
 }
 
 /** Adds a page to the project in a window of its own. */
@@ -119,8 +137,7 @@ for (const [name, query] of [
     await page.goto(member.project.path + query);
     const first = task(page, `Erste ${run}`);
     await hydrated(first);
-    // A card of the board is taken anywhere, a row of the table at its handle.
-    await dragOver(page, first, rowOf(page, goal), name === "Tabelle");
+    await dragOver(page, first, rowOf(page, goal), false);
     await expect(label(page)).toHaveText(`Nach „${goal}“ verschieben`);
     await page.mouse.up();
     await expect(first).toHaveCount(0);
@@ -142,6 +159,85 @@ for (const [name, query] of [
     await expect(task(page, `Zweite ${run}`)).toBeVisible();
   });
 }
+
+test("moves a task to a section by its title and by the free end of its row", async ({
+  page,
+  member,
+}) => {
+  const run = member.workspace.name;
+  const title = `Zeile ${run}`;
+  const address = member.addTask(title);
+  const first = addSection(page, member, "Einkauf", 1);
+  const second = addSection(page, member, "Versand", 2);
+  await member.signIn();
+  await page.goto(member.project.path);
+  const link = task(page, title);
+  await hydrated(link);
+
+  await dragOver(page, link.getByText(title), first, false);
+  await page.mouse.up();
+  await expect(first.getByRole("link", { name: title })).toBeVisible();
+  await expect(page).toHaveURL(`${baseUrl}${member.project.path}`);
+
+  const row = (await page
+    .locator("[data-task-row]")
+    .filter({ has: link })
+    .boundingBox())!;
+  const to = await middleOf(second);
+  // Left of the button of its menu.
+  await page.mouse.move(row.x + row.width - 80, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y + 4, { steps: 8 });
+  await page.mouse.move(to.x, to.y, { steps: 2 });
+  await page.mouse.up();
+  await expect(second.getByRole("link", { name: title })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Nummer .* kopieren$/ }).click();
+  await page.getByRole("button", { name: `Aktionen für ${title}` }).click();
+  await expect(
+    page.getByRole("menu", { name: `Aktionen für ${title}` }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(`${baseUrl}${member.project.path}`);
+
+  await link.click();
+  await expect(page).toHaveURL(`${baseUrl}${address}`);
+
+  await goTo(page, member.project.path);
+  const check = page.getByRole("checkbox", { name: `Erledigt: ${title}` });
+  await hydrated(check);
+  await check.click();
+  await expect
+    .poll(() =>
+      psql(
+        "postgres",
+        `SELECT s.category FROM app.task t JOIN app.task_status s ON s.id = t.status_id WHERE t.workspace_id = '${member.workspace.id}'`,
+      ),
+    )
+    .toBe("done");
+});
+
+test("leaves a task where it is for somebody who only reads", async ({
+  page,
+  member,
+}) => {
+  const title = `Zeile ${member.workspace.name}`;
+  member.addTask(title);
+  const section = addSection(page, member, "Einkauf", 1);
+  member.mayEdit(false);
+  await member.signIn();
+  await page.goto(member.project.path);
+  const link = task(page, title);
+  await hydrated(link);
+  const from = await middleOf(link.getByText(title));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 60, { steps: 8 });
+  await expect(page.locator("[data-drag-line]")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(link).toBeVisible();
+  await expect(section.getByRole("link")).toHaveCount(0);
+});
 
 test("asks which of its projects a task from Meine Aufgaben leaves", async ({
   page,
