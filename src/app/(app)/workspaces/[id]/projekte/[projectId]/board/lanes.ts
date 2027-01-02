@@ -1,6 +1,8 @@
-import type { StatusCategory } from "@/lib/catalogs";
+import { STATUS_CATEGORIES, type StatusCategory } from "@/lib/catalogs/rules";
 import type { ListGroup } from "../aufgaben/list-data";
 import {
+  CATEGORY_NAMES,
+  hiddenCategories,
   hiddenStatuses,
   statusGroups,
   type ViewOptions,
@@ -11,9 +13,9 @@ import {
 export type Lane = {
   key: string;
   name: string;
-  /** Of the status the column stands for. */
+  /** Of the status the column stands for, or the category itself. */
   category?: StatusCategory;
-  /** The ids of all statuses whose tasks are in it, while the columns are statuses. */
+  /** The ids of all statuses whose tasks are in it, while the columns are statuses or categories. */
   statuses?: string[];
   /** Whether tasks can be added and moved here. A deactivated status only keeps those it has. */
   open: boolean;
@@ -34,6 +36,31 @@ export function boardLanes(
   source: ViewSource,
   groups: ListGroup[],
 ): Lane[] {
+  if (options.columns === "kategorie") {
+    const hidden = hiddenCategories(options, source);
+    return STATUS_CATEGORIES.flatMap((category): Lane[] => {
+      const show = hidden.find(({ id }) => id === category)?.query;
+      const group =
+        groups.find(
+          ({ key, count }) =>
+            key === category && (show === undefined || count > 0),
+        ) ?? null;
+      if (!group && show === undefined) return [];
+      return [
+        {
+          key: category,
+          name: CATEGORY_NAMES[category],
+          category,
+          statuses: source.statuses.flatMap((status) =>
+            status.category === category ? [status.id] : [],
+          ),
+          open: true,
+          group,
+          show,
+        },
+      ];
+    });
+  }
   if (options.columns !== "status") {
     return groups.map((group) => ({
       key: group.key,

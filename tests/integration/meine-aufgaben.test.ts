@@ -192,6 +192,39 @@ describe("the own tasks of a workspace", () => {
     expect(await listProjectPeople(actor("me"), project.hidden)).toBeNull();
   });
 
+  it("are counted by the category of their status, hidden projects left out", async () => {
+    const byCategory = async (filter: WorkspaceTaskFilter = mine) => {
+      const counted = await countWorkspaceTaskGroups(actor("me"), ws.own, {
+        filter,
+        groupBy: "statusCategory",
+      });
+      return counted.status === "ok" ? counted.groups : counted.status;
+    };
+    const move = (moved: Title[], category: string) => {
+      const out = psql(
+        "postgres",
+        `UPDATE app.task SET status_id = (SELECT id FROM app.task_status
+           WHERE workspace_id = '${ws.own}' AND category = '${category}' ORDER BY position LIMIT 1)
+          WHERE workspace_id = '${ws.own}' AND title IN (${moved.map((title) => `'${title}'`).join(",")})`,
+      );
+      expect(out).not.toContain("ERROR");
+    };
+    try {
+      move(["both", "later", "hidden"], "done");
+      move(["open"], "discarded");
+      expect(await byCategory()).toEqual([
+        { value: "discarded", count: 1 },
+        { value: "done", count: 2 },
+        { value: "open", count: 3 },
+      ]);
+      expect(await byCategory({ ...mine, project: [project.hidden] })).toEqual(
+        [],
+      );
+    } finally {
+      move(["both", "later", "hidden", "open"], "open");
+    }
+  });
+
   it("are nothing for another account or workspace", async () => {
     expect(await found("other")).toEqual([]);
     expect(await found("stranger")).toBe("not_found");
@@ -371,7 +404,7 @@ describe("the views of the own tasks", () => {
       name: "Agent",
       given: false,
       presentation: "board",
-      options: { ...body.options, group: "keine", sort: "deadline" },
+      options: { ...body.options, group: "kategorie", sort: "deadline" },
       version: 1,
     });
     expect(

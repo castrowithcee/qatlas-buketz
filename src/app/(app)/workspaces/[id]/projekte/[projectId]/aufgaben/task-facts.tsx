@@ -15,9 +15,10 @@ import type { ViewSource } from "./view-options";
 /** What every view shows of a task beside its title. */
 
 type Props = { task: ListTask; source: ViewSource };
+type WithStatus = Pick<ListTask, "status" | "statusCategory">;
 
 export const statusOf = (
-  task: ListTask,
+  task: WithStatus,
   { statuses }: ViewSource,
 ): StatusChoice => ({
   id: task.status,
@@ -46,10 +47,8 @@ export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
   );
 
 /** The status that checking a task off sets, or that opens it again. */
-export const checkedStatus = (
-  task: Pick<ListTask, "status" | "statusCategory">,
-  { statuses }: ViewSource,
-) => checkedStatusOf(statuses, task);
+export const checkedStatus = (task: WithStatus, { statuses }: ViewSource) =>
+  checkedStatusOf(statuses, task);
 
 /** A short sign; its full meaning is read aloud and shown on hover. */
 function Sign({
@@ -99,7 +98,13 @@ export function ProjectNames({
 const WIDE = "max-md:hidden";
 
 /** The status of a task in a row, where neither its group nor its checkbox say it. */
-export function StatusFact({ task, source }: Props) {
+export function StatusFact({
+  task,
+  source,
+}: {
+  task: WithStatus;
+  source: ViewSource;
+}) {
   const status = statusOf(task, source);
   return (
     <Sign full={`Status: ${status.name}`}>

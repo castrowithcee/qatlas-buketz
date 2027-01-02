@@ -1,18 +1,24 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Notice } from "@/app/_ui/form";
 import { laneId } from "@/app/_ui/lane";
+import type { StatusCategory } from "@/lib/catalogs/rules";
 import { focusMoved } from "../aufgaben/arrange";
 import { TaskDragArea } from "../aufgaben/project-move";
 import { useSetStatus, useStatusChange } from "../aufgaben/status-change";
-import { statusFor } from "../aufgaben/task-lists";
-import type { ViewSource } from "../aufgaben/view-options";
+import { statusFor, statusForCategory } from "../aufgaben/task-lists";
+import { CATEGORY_NAMES, type ViewSource } from "../aufgaben/view-options";
 
-/** The columns by status: a task dropped on one gets the status that stands for it in the own list of the task. */
+/**
+ * The columns by status or category: a task dropped on one gets the status that stands for it in the own list of the
+ * task.
+ */
 export function StatusLanes({
   tasks,
   lanes,
   statuses,
+  byCategory,
   className,
   children,
 }: {
@@ -21,15 +27,28 @@ export function StatusLanes({
   /** The ids of the statuses in each column. */
   lanes: Record<string, string[]>;
   statuses: ViewSource["statuses"];
+  /** The key of each column is a category. */
+  byCategory: boolean;
   className: string;
   children: ReactNode;
 }) {
   const { state, action, pending, projectId } = useStatusChange();
   const setStatus = useSetStatus();
+  const [refused, setRefused] = useState<string | null>(null);
   function drop(item: string, lane: string) {
     const { title, version, status: before } = tasks[item]!;
+    setRefused(null);
     if (lanes[lane]?.includes(before)) return;
-    const status = statusFor(statuses, before, lane);
+    const category = lane as StatusCategory;
+    const status = byCategory
+      ? statusForCategory(statuses, before, category)
+      : statusFor(statuses, before, lane);
+    if (byCategory && !status) {
+      setRefused(
+        `„${title}“ bleibt, wo die Aufgabe ist: Ihre Statusliste hat keinen aktiven Status der Kategorie „${CATEGORY_NAMES[category]}“.`,
+      );
+      return;
+    }
     // One that is not known here is left to the server to refuse.
     const id = status?.id ?? lane;
     if (id === before) return;
@@ -65,6 +84,11 @@ export function StatusLanes({
       <p role="status" className="sr-only">
         {pending ? "Wird gespeichert." : state?.ok ? state.message : ""}
       </p>
+      {refused && (
+        <div className="sticky top-(--top-bar) z-10">
+          <Notice tone="error">{refused}</Notice>
+        </div>
+      )}
       <TaskDragArea
         onDrop={({ item, list }) => drop(item, list)}
         className={className}
