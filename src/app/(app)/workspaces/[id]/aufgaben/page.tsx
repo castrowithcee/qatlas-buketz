@@ -6,6 +6,7 @@ import { buttonClass } from "@/app/_ui/button";
 import { GANTT_SCALE_COOKIE } from "@/app/_ui/device-prefs";
 import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
+import { ignoredNotes } from "@/app/_ui/saved-view";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
@@ -22,6 +23,10 @@ import {
 } from "../projekte/[projectId]/aufgaben/list-data";
 import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
 import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
+import {
+  filterGroups,
+  unknownFilters,
+} from "../projekte/[projectId]/aufgaben/view-options";
 import { Board } from "../projekte/[projectId]/board/board";
 import { boardLanes } from "../projekte/[projectId]/board/lanes";
 import {
@@ -102,6 +107,7 @@ export default async function MyTasksPage({
     options,
     items: items.map(({ item }) => item),
     unavailable: false,
+    ignored: ignoredNotes(unknownFilters(query, source), filterGroups(source)),
     canShare: false,
     allTasks: false,
   };

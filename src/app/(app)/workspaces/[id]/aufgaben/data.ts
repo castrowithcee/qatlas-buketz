@@ -20,6 +20,7 @@ import {
   NO_TASKS,
   withGroupPeople,
   withTaskPeople,
+  withTypeLists,
   type ListGroup,
   type ListTask,
 } from "../projekte/[projectId]/aufgaben/list-data";
@@ -207,7 +208,9 @@ export async function loadMyTaskGroups(
   );
   return (
     loaded && {
-      groups: loaded,
+      groups: extra.includes("type")
+        ? await withTypeLists(actor, loaded)
+        : loaded,
       source: await withTaskPeople(
         actor,
         workspaceId,

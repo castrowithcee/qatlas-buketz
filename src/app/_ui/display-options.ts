@@ -102,7 +102,13 @@ export type DisplayField = Pick<
   "fieldId" | "name" | "description" | "type" | "archived" | "options"
 >;
 
-type CatalogLike = { id: string; name: string; active: boolean };
+type CatalogLike = {
+  id: string;
+  name: string;
+  active: boolean;
+  /** All that it stands for, itself included. */
+  ids?: string[];
+};
 
 const FIELD_PREFIX = "feld.";
 export const NO_GROUP = "keine";
@@ -298,11 +304,15 @@ function readWidths(
   return Object.keys(widths).length > 0 ? widths : undefined;
 }
 
+/** The option that this value means, which can stand for others. */
+export const optionOf = ({ options }: FilterGroup, raw: string) =>
+  options.find(({ id, ids = [id] }) =>
+    [raw, raw.toLowerCase()].some((value) => ids.includes(value)),
+  );
+
 /** The value as it is written in the address; null when it cannot be chosen. */
 function readValue(group: FilterGroup, raw: string): string | null {
-  const known = group.options.find(
-    ({ id }) => id === raw || id === raw.toLowerCase(),
-  );
+  const known = optionOf(group, raw);
   if (known) return known.id;
   if (!group.input) return null;
   if (group.input === "number" && raw.trim() === "") return null;
@@ -515,6 +525,8 @@ export function customFieldFilter(
 export type GroupEntry = {
   value: string | boolean | null;
   name: string;
+  /** All values that fall into it, where its own is not the only one. */
+  values?: (string | boolean | null)[];
   /** Only listed while the group holds something. */
   retired?: boolean;
 };
@@ -523,6 +535,7 @@ export const catalogGroups = (entries: CatalogLike[]): GroupEntry[] =>
   namedEntries(entries).map(({ id, name }, at) => ({
     value: id,
     name,
+    values: entries[at]!.ids,
     retired: !entries[at]!.active,
   }));
 export const choiceGroups = (
@@ -566,6 +579,14 @@ export const isPersonField = (fields: DisplayField[], key: string) =>
 export const narrowTo = <T>(accepted: T[] | undefined, one: T) =>
   accepted && !accepted.includes(one) ? null : [one];
 
+/** The same for a group of several values, which it can exclude in part. */
+export function narrowToAny<T>(accepted: T[] | undefined, values: T[]) {
+  const left = accepted
+    ? values.filter((value) => accepted.includes(value))
+    : values;
+  return left.length > 0 ? left : null;
+}
+
 export type DisplayGroup<Filter> = {
   /** Stable within one grouping. */
   key: string;
@@ -582,15 +603,25 @@ export function countedGroups<Filter>(
   entries: GroupEntry[],
   counts: { value: GroupEntry["value"]; count: number }[],
   /** The filter narrowed to one group; null when the filter excludes the whole group. */
-  narrowed: (value: GroupEntry["value"]) => Filter | null,
+  narrowed: (
+    value: GroupEntry["value"],
+    values: GroupEntry["value"][],
+  ) => Filter | null,
 ): DisplayGroup<Filter>[] {
+  const valuesOf = ({ value, values = [value] }: GroupEntry) => values;
   // Such as somebody who left the project and is still named in it.
   const unknown = counts
-    .filter(({ value }) => !entries.some((entry) => entry.value === value))
+    .filter(
+      ({ value }) => !entries.some((entry) => valuesOf(entry).includes(value)),
+    )
     .map(({ value }): GroupEntry => ({ value, name: "Unbekannt" }));
-  return [...entries, ...unknown].flatMap(({ value, name, retired }) => {
-    const filter = narrowed(value);
-    const count = counts.find((c) => c.value === value)?.count ?? 0;
+  return [...entries, ...unknown].flatMap((entry) => {
+    const { value, name, retired } = entry;
+    const values = valuesOf(entry);
+    const filter = narrowed(value, values);
+    const count = counts
+      .filter((c) => values.includes(c.value))
+      .reduce((sum, c) => sum + c.count, 0);
     if (!filter || (retired && count === 0)) return [];
     const key = value === null ? NO_VALUE : String(value);
     return [{ key, name, value, filter, count }];

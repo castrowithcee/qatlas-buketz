@@ -393,11 +393,12 @@ describe("the menu of a day", () => {
   });
 
   it("asks for the project over several of them, the day is filled in", async () => {
-    actions.myTaskFormAction.mockResolvedValue({
+    actions.myTaskFormAction.mockImplementation(async (_, __, presets) => ({
       status: "ok",
       options: { required: [], priorities: [] },
       sections: [],
-    });
+      presets,
+    }));
     render(view(month({}), { mine: true }));
     await act(async () => {
       fireEvent.click(

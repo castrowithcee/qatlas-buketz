@@ -8,6 +8,7 @@ import { Sign as SymbolSign } from "@/app/_ui/symbol";
 import type { ListTask } from "./list-data";
 import { subtaskProgress } from "./subtask-info";
 import type { StatusChoice } from "./status-menu";
+import { checkedStatusOf } from "./task-lists";
 import { deadlineText, PRIORITY_LABELS, shortDate } from "./values";
 import type { ViewSource } from "./view-options";
 
@@ -26,16 +27,18 @@ export const statusOf = (
   color: statuses.find(({ id }) => id === task.status)?.color,
 });
 
-/** The statuses a task can get. */
+/** The statuses of every list. Inactive ones only tell which list a task is in. */
 export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
-  statuses.flatMap(({ id, name, active, category, color }) =>
-    active && category
+  statuses.flatMap(({ id, name, active, category, color, listId }) =>
+    category
       ? [
           {
             id,
             name,
+            active,
             category,
             color,
+            listId,
             mark: statusMark(statuses, id, category),
           },
         ]
@@ -44,14 +47,9 @@ export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
 
 /** The status that checking a task off sets, or that opens it again. */
 export const checkedStatus = (
-  task: Pick<ListTask, "statusCategory">,
+  task: Pick<ListTask, "status" | "statusCategory">,
   { statuses }: ViewSource,
-) =>
-  statuses.find((status) =>
-    task.statusCategory === "done"
-      ? status.active && status.category === "open"
-      : status.isDefaultDone,
-  );
+) => checkedStatusOf(statuses, task);
 
 /** A short sign; its full meaning is read aloud and shown on hover. */
 function Sign({

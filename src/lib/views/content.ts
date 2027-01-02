@@ -6,12 +6,14 @@ import {
 } from "@/app/(app)/workspaces/[id]/projekte/view-options";
 import {
   columnChoices,
+  filterGroups,
   readView,
   viewQuery,
   type ViewOptions,
   type ViewSource,
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
-import type { DisplayOptions } from "@/app/_ui/display-options";
+import { optionOf, type DisplayOptions } from "@/app/_ui/display-options";
+import type { FilterGroup } from "@/app/_ui/filter";
 import type { StoredProjectViewOptions, StoredViewOptions } from "./rules";
 
 /** A part of the stored options that is no longer offered to this actor: ids only. */
@@ -22,6 +24,7 @@ function ignoredParts(
   stored: Omit<StoredViewOptions, "columns">,
   options: DisplayOptions,
   columns: { id: string }[],
+  groups: FilterGroup[],
 ): IgnoredPart[] {
   const ignored: IgnoredPart[] = [];
   if (options.group !== stored.group) {
@@ -34,8 +37,13 @@ function ignoredParts(
     const kept = Object.hasOwn(options.filters, key)
       ? options.filters[key]!
       : [];
+    const group = groups.find(({ id }) => id === key);
     for (const value of values) {
-      if (!kept.includes(value) && !kept.includes(value.toLowerCase())) {
+      // An option can stand for the value of another list.
+      const meant = group && optionOf(group, value)?.id;
+      if (
+        ![value, value.toLowerCase(), meant].some((one) => kept.includes(one!))
+      ) {
         ignored.push({ key, value });
       }
     }
@@ -62,7 +70,12 @@ export function resolveOptions(
   source: ViewSource,
 ): { options: ViewOptions; query: string; ignored: IgnoredPart[] } {
   const options = readView(new URLSearchParams(viewQuery(stored)), source);
-  const ignored = ignoredParts(stored, options, columnChoices(source));
+  const ignored = ignoredParts(
+    stored,
+    options,
+    columnChoices(source),
+    filterGroups(source),
+  );
   return { options, query: viewQuery(options), ignored };
 }
 
@@ -75,6 +88,6 @@ export function resolveProjectOptions(
     new URLSearchParams(projectViewQuery(stored)),
     source,
   );
-  const { columns } = projectDisplay(source);
-  return { options, ignored: ignoredParts(stored, options, columns) };
+  const { columns, filters } = projectDisplay(source);
+  return { options, ignored: ignoredParts(stored, options, columns, filters) };
 }

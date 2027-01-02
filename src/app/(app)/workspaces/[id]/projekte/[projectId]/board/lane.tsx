@@ -5,6 +5,7 @@ import type { ListGroup } from "../aufgaben/list-data";
 import { moveChoices } from "../aufgaben/move-target";
 import { NewTaskLink, type NewTaskTarget } from "../aufgaben/new-task";
 import { canEditAny, projectOf, type TaskPlace } from "../aufgaben/place";
+import { saysStatus } from "../aufgaben/task-lists";
 import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
 import { TaskCard } from "./card";
 import type { Lane } from "./lanes";
@@ -43,7 +44,7 @@ export function BoardLane({
   /** Shows the tasks of a column that hides them. */
   showHref: string;
 }) {
-  const { key, name, category, open, group } = lane;
+  const { key, name, category, open, group, show } = lane;
   const canDrop = canEditAny(place) && open && columns !== "projekt";
   return (
     <BoardColumn
@@ -70,7 +71,7 @@ export function BoardLane({
           : null
       }
       above={
-        !group && (
+        (!group || show !== undefined) && (
           <p className="text-muted flex flex-wrap items-center gap-x-2 px-2 text-sm">
             {HIDDEN[category ?? "open"]}
             <Link
@@ -96,7 +97,11 @@ export function BoardLane({
             place={place}
             task={task}
             source={source}
-            columns={columns}
+            showsStatus={
+              columns === "status"
+                ? !saysStatus(source.statuses, key, task.status)
+                : undefined
+            }
             project={columns === "projekt" ? key : undefined}
             moves={
               canEdit && columns === "abschnitt"
