@@ -25,6 +25,9 @@ vi.mock("./list-actions", () => ({
   previewListAction: vi.fn(),
   switchListAction: vi.fn(),
 }));
+vi.mock("../../../kataloge/list-actions", () => ({
+  deleteListAction: vi.fn(),
+}));
 vi.mock("../../../kataloge/actions", () => ({
   createCatalogEntryAction: vi.fn(),
   changeCatalogEntryAction: vi.fn(),

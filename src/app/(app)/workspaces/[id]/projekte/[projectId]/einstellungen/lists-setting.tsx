@@ -14,6 +14,7 @@ import {
   ListSheet,
   type ManagedList,
 } from "../../../kataloge/list-sheet";
+import { DeleteListSheet } from "../../../kataloge/delete-list-sheet";
 import { addOwnListAction, makeDefaultListAction } from "./list-actions";
 import { SwitchListSheet } from "./switch-list-sheet";
 
@@ -42,6 +43,8 @@ export function ListSetting({
   const [open, setOpen] = useState<"edit" | "default">();
   /** The list whose preview is shown. */
   const [next, setNext] = useState<string>();
+  /** An own list that the project left behind. */
+  const [gone, setGone] = useState<ListChoice>();
   const [error, setError] = useState<string>();
   const [isAdding, startAdding] = useTransition();
   const used = choices.find((choice) => choice.id === list.id);
@@ -59,8 +62,20 @@ export function ListSetting({
     });
   }
 
+  const unused = choices.filter(
+    (choice) => choice.isOwn && choice.id !== list.id,
+  );
+  for (const choice of unused) {
+    items.push({
+      ...{ id: `delete:${choice.id}`, icon: "trash", danger: true },
+      label: `Ungenutzte eigene Liste „${choice.name}“ löschen`,
+    });
+  }
+
   function onSelect(item: string) {
     setError(undefined);
+    const left = unused.find((choice) => item === `delete:${choice.id}`);
+    if (left) return setGone(left);
     if (item !== "own") return setOpen(item as "edit" | "default");
     if (isAdding) return;
     startAdding(async () => {
@@ -127,6 +142,19 @@ export function ListSetting({
           }
           onClose={() => setOpen(undefined)}
         />
+      )}
+      {gone && (
+        <DeleteListSheet
+          workspaceId={workspaceId}
+          catalog={catalog}
+          list={gone}
+          onClose={() => setGone(undefined)}
+        >
+          <p>
+            Das Projekt nutzt diese Liste nicht. Sie wird mit ihren Einträgen
+            gelöscht.
+          </p>
+        </DeleteListSheet>
       )}
       {next !== undefined && (
         <SwitchListSheet
