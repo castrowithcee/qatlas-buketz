@@ -49,6 +49,7 @@ beforeEach(() => {
     shownOn: null,
     guestLinks: 0,
     until: "23.01.27, 10:00",
+    seen: "as shown",
   });
   vi.mocked(deletePlaceAction).mockResolvedValue({
     status: "deleted",
@@ -80,9 +81,10 @@ async function ask(kind: DeletablePlace["kind"] = "project", archived = false) {
   await settled();
 }
 const dialog = () => screen.getByRole("dialog");
-async function confirm(label: string, name: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value: name } });
-  fireEvent.submit(dialog().querySelector("form")!);
+/** With the button of the sheet, which sends its form. */
+async function confirm() {
+  const buttons = screen.getAllByRole("button", { name: "Löschen" });
+  fireEvent.click(buttons.find((button) => dialog().contains(button))!);
   await settled();
 }
 
@@ -111,6 +113,7 @@ it("says what goes, what stays and until when it can come back", async () => {
     },
     guestLinks: 1,
     until: null,
+    seen: "",
   });
   await ask("base", true);
   expect(dialog().textContent).toContain(
@@ -125,14 +128,29 @@ it("says what goes, what stays and until when it can come back", async () => {
   expect(dialog().textContent).not.toContain("Archivieren");
 });
 
+it("asks for no name and keeps the first focus off the button that deletes", async () => {
+  vi.mocked(previewPlaceDeletionAction).mockResolvedValue({
+    status: "ok",
+    contents: EMPTY,
+    shownOn: null,
+    guestLinks: 0,
+    until: null,
+    seen: "",
+  });
+  await ask("base");
+  expect(dialog().textContent).toContain("Die Base ist leer.");
+  expect(dialog().querySelector("input")).toBeNull();
+  expect(document.activeElement).toBe(dialog());
+});
+
 it("leaves the deleted place, with a way back", async () => {
   await ask();
-  await confirm("Gib zur Bestätigung „Dach“ ein", "Dach");
+  await confirm();
   expect(deletePlaceAction).toHaveBeenCalledExactlyOnceWith({
     kind: "project",
     id: "p",
     version: 3,
-    name: "Dach",
+    seen: "as shown",
     leaves: true,
   });
   expect(leavePlace).toHaveBeenCalledExactlyOnceWith("p");
@@ -159,7 +177,7 @@ it("leaves the deleted place, with a way back", async () => {
 it("stays where it is after deleting another place", async () => {
   next.pathname = "/workspaces/w/projekte";
   await ask();
-  await confirm("Gib zur Bestätigung „Dach“ ein", "Dach");
+  await confirm();
   expect(vi.mocked(deletePlaceAction).mock.calls[0]![0].leaves).toBe(false);
   expect(leavePlace).not.toHaveBeenCalled();
   expect(next.router.replace).not.toHaveBeenCalled();
@@ -169,17 +187,32 @@ it("stays open after a refusal and bases the next try on what is stored now", as
   vi.mocked(deletePlaceAction).mockResolvedValueOnce({
     status: "refused",
     message: "Hier wurde inzwischen etwas geändert.",
-    now: { name: "Dach 2", version: 5 },
+    now: {
+      name: "Dach 2",
+      version: 5,
+      preview: {
+        status: "ok",
+        contents: { ...EMPTY, pages: 7 },
+        shownOn: null,
+        guestLinks: 0,
+        until: null,
+        seen: "as it is now",
+      },
+    },
   });
   await ask();
-  await confirm("Gib zur Bestätigung „Dach“ ein", "Dach");
+  await confirm();
   expect(settle).toHaveBeenCalledExactlyOnceWith(false);
   expect(next.router.replace).not.toHaveBeenCalled();
   expect(screen.getByRole("alert").textContent).toContain("geändert");
-  await confirm("Gib zur Bestätigung „Dach 2“ ein", "Dach 2");
+  expect(
+    screen.getByRole("dialog", { name: "Projekt „Dach 2“ löschen?" })
+      .textContent,
+  ).toContain("Das Projekt enthält 7 Seiten.");
+  await confirm();
   expect(vi.mocked(deletePlaceAction).mock.calls[1]![0]).toMatchObject({
     version: 5,
-    name: "Dach 2",
+    seen: "as it is now",
   });
 });
 

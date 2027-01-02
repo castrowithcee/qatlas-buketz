@@ -8,7 +8,6 @@ import { shownOnLines } from "./base-trash-text";
 import { Button } from "./button";
 import { CONTENT_ID } from "./content-id";
 import { leavePlace } from "./follow-changes";
-import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
 import { EndingGuestLinks } from "./ending-guest-links";
 import {
@@ -77,8 +76,8 @@ function contentsText(kind: TeamPlaceKind, contents: PlaceContents): string {
 }
 
 /**
- * Asks for the name of a place and deletes it, with a message that brings it back. Render it where
- * it stays when the row of the place goes.
+ * Says what goes with a place and deletes it, with a message that brings it back. Render it where it
+ * stays when the row of the place goes.
  */
 export function DeletePlaceSheet({
   place,
@@ -112,8 +111,7 @@ export function DeletePlaceSheet({
     };
   }, [kind, id]);
 
-  async function send(form: FormData) {
-    // The enter key sends without the button, too.
+  async function send() {
     if (!preview) return;
     setError(undefined);
     const leaves = pathname.split("/").includes(id);
@@ -122,13 +120,16 @@ export function DeletePlaceSheet({
       kind,
       id,
       version: asked.version,
-      name: String(form.get("name")),
+      seen: preview.seen,
       leaves,
     }).catch(() => NO_ANSWER);
     if (answer.status === "refused") {
       settle?.(false);
       setError(answer.message);
-      if (answer.now) setAsked(answer.now);
+      if (answer.now) {
+        setAsked(answer.now);
+        setPreview(answer.now.preview);
+      }
       return;
     }
     const { message, version, href } = answer;
@@ -190,16 +191,6 @@ export function DeletePlaceSheet({
           </>
         )}
       </div>
-      {preview && (
-        <Field
-          label={`Gib zur Bestätigung „${asked.name}“ ein`}
-          name="name"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          required
-        />
-      )}
     </FormSheet>
   );
 }
