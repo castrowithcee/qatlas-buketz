@@ -249,6 +249,10 @@ export const projectFieldCreationSchema = z.strictObject({
   defaultValue: valueField
     .default(null)
     .meta({ description: defaultDescription }),
+  after: afterField.meta({
+    description:
+      "Puts it directly behind the binding with this id, null at the front. Without it at the end.",
+  }),
 });
 export const projectFieldParamsSchema = projectParamsSchema.extend({
   projectFieldId: z.uuid(),
@@ -264,6 +268,8 @@ export const projectFieldChangeSchema = z
     after: afterField,
   })
   .refine(isChange, NO_CHANGE);
+
+export const removalSchema = z.strictObject({ version: versionField });
 
 export const createdFieldSchema = fieldSchema.extend({
   options: z
@@ -388,6 +394,52 @@ export const convertedSchema = z.object({
   emptied: countField("Values that were emptied."),
 });
 
+export const promotionPreviewSchema = z.object({
+  field: fieldSchema,
+  existingField: fieldSchema.nullable().meta({
+    description:
+      "The unarchived field of the workspace that has the name already, whatever the case: the promotion answers 409 then. null when nothing is in the way.",
+  }),
+});
+export const promotionSchema = z.strictObject({ version: versionField });
+export const detachmentSchema = z.strictObject({
+  version: versionField,
+  projectId: z
+    .uuid()
+    .meta({ description: "The project that gets a field of its own." }),
+});
+export const detachedSchema = z.object({
+  field: fieldSchema.meta({ description: "The new field of the project." }),
+  projectField: projectFieldSchema.meta({
+    description: "The binding, with its former id and the new fieldId.",
+  }),
+});
+
+export const removedSchema = z.object({
+  archived: z.boolean().meta({
+    description:
+      "true for a field of this project alone: it was archived and kept its binding. PATCH the field with archived false to undo.",
+  }),
+  field: fieldSchema.meta({ description: "The field as it is now." }),
+  restore: z
+    .object({
+      fieldId: z.uuid(),
+      required: z.boolean(),
+      alwaysShown: z.boolean(),
+      defaultValue: valueField.meta({
+        description: "null also when the former one is not valid any more.",
+      }),
+      after: z.uuid().nullable().meta({
+        description: "The binding it stood behind, null at the front.",
+      }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "For a field of the workspace: send it to POST on the fields of the project to undo. null when archived.",
+    }),
+});
+
 const pairs = (possible: boolean) =>
   FIELD_TYPES.map((from) => ({
     from,
@@ -417,6 +469,8 @@ const OPTIONS = `${FIELDS}/{fieldId}/options`;
 const PROJECT_FIELDS = "/api/v1/projects/{projectId}/fields";
 const MANAGE =
   "A field of the workspace needs the permission to manage its catalogs and an account with two-factor authentication, a field of one project the permission to manage that project.";
+const PROMOTE =
+  "Needs the permission to manage the project of the field as well as the one to manage the catalogs of the workspace, and an account with two-factor authentication.";
 
 export const felderEndpoints: Endpoint[] = [
   {
@@ -471,6 +525,38 @@ export const felderEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: `${FIELDS}/{fieldId}/promotion`,
+    summary:
+      "Check whether a field of a project can become one of the workspace",
+    description: `Changes nothing. ${PROMOTE} Names the field of the workspace that has the name already. Fields of other projects are not told of and not in the way.`,
+    params: fieldParamsSchema,
+    responses: { 200: promotionPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${FIELDS}/{fieldId}/promotion`,
+    summary: "Make a field of a project one of the workspace",
+    description: `${PROMOTE} Every project can use the field then, and every member of the workspace sees its name and options. Its id, options, values, uses and default values stay, also at pages that have left the project. 409 when the workspace has an unarchived field of this name, when the field is archived or when it belongs to the workspace already. Returns the field with its new version.`,
+    params: fieldParamsSchema,
+    body: promotionSchema,
+    responses: { 200: fieldSchema },
+    versioned: true,
+  },
+  {
+    method: "POST",
+    path: `${FIELDS}/{fieldId}/detachment`,
+    summary:
+      "Give a project a field of its own in place of one of the workspace",
+    description:
+      "Needs the permission to manage the project. Only for a field of the workspace that the tasks of the project use, others answer 409. Creates a field of the project with the same name, description, type and options, all with new ids. It takes over the use in the project with its settings, order and default value, and the values of the tasks, also in the trash and where the account does not see them. A task that is in other projects too keeps the value of the former field besides. The saved views and the automations of the project name the new field from then on. The field of the workspace does not change, nor do its values at projects and pages, nor anything outside of the project, such as the views across projects. Versions of the tasks go up, their history has no entry. 403 when automations of the project name the field and the token has no right to change webhooks and automations, nothing is changed then. version is that of the field of the workspace.",
+    params: fieldParamsSchema,
+    body: detachmentSchema,
+    responses: { 200: detachedSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
     path: OPTIONS,
     summary: "The options of a custom field",
     description:
@@ -518,7 +604,7 @@ export const felderEndpoints: Endpoint[] = [
     path: PROJECT_FIELDS,
     summary: "Add a custom field to a project",
     description:
-      "Needs the permission to manage the project. The field is the last in the order. 409 when it is archived or already there for this target.",
+      "Needs the permission to manage the project. Without after the field is the last in the order. 409 when it is archived or already there for this target.",
     params: projectParamsSchema,
     body: projectFieldCreationSchema,
     responses: { 201: projectFieldSchema },
@@ -533,6 +619,17 @@ export const felderEndpoints: Endpoint[] = [
     params: projectFieldParamsSchema,
     body: projectFieldChangeSchema,
     responses: { 200: projectFieldSchema },
+    versioned: true,
+  },
+  {
+    method: "POST",
+    path: `${PROJECT_FIELDS}/{projectFieldId}/removal`,
+    summary: "Take a custom field from the tasks of a project",
+    description:
+      "Needs the permission to manage the project. All values stay. A field of the workspace loses its use in the project and answers what restores it. A value of it that only projects in personal areas use from then on is hidden from everybody else until a project of the team uses the field again. A field of this project alone is archived instead. Automations of the project that name the field stay. version is that of the binding. 409 for a binding of the project itself and for an archived field.",
+    params: projectFieldParamsSchema,
+    body: removalSchema,
+    responses: { 200: removedSchema },
     versioned: true,
   },
 ];

@@ -179,6 +179,11 @@ for (const width of WIDTHS) {
       await expect(formOf(page)).toHaveCount(0);
       await page.unrouteAll();
 
+      // Otherwise the router may still have the page before, and shows that at once.
+      await page.reload();
+      await hydrated(
+        barOf(page).getByRole("link", { name: /^Meine Aufgaben/ }),
+      );
       const second = await holdPages(page);
       await page.goBack();
       await expect(formOf(page)).toBeVisible();

@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, type ComponentProps } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { flushSync } from "react-dom";
 import { FieldDescription } from "@/app/_ui/field-description";
 import { NoScriptSubmit } from "@/app/_ui/form";
@@ -35,6 +42,7 @@ export function ValueForm({
   statuses,
   collapsed,
   late,
+  manage,
 }: {
   task: EditedTask;
   control: Control;
@@ -42,6 +50,8 @@ export function ValueForm({
   /** Hidden, but still there without JavaScript, which could not add it. */
   collapsed: boolean;
   late?: string;
+  /** For who may change the values of this choice field. */
+  manage?: ManageValues;
 }) {
   const router = useRouter();
   const fill = useFillSheet();
@@ -54,6 +64,18 @@ export function ValueForm({
   const choice = isChoice(control);
   const isText = control.kind === "text";
   const name = labelOf(control);
+  /** A value that was just added, chosen once the server has sent it with the others. */
+  const [added, setAdded] = useState<string>();
+  const chooseAdded = useEffectEvent((id: string) => {
+    setAdded(undefined);
+    place.choose({
+      [control.name]: chosenAfter(control, place.value[control.name] ?? [], id),
+    });
+  });
+  const hasArrived = control.choices?.some(({ id }) => id === added);
+  useEffect(() => {
+    if (added && hasArrived) queueMicrotask(() => chooseAdded(added));
+  }, [added, hasArrived]);
 
   function openInput() {
     // At once, because phones open the keyboard only while the tap is handled.
@@ -158,8 +180,18 @@ export function ValueForm({
             trigger.current!.lastElementChild!.getBoundingClientRect()
           }
           onClose={closeList}
+          manage={manage}
           onPick={(id) => {
             if (id === NEW_AGENT) return router.push(TOKENS_PATH);
+            if (id === EDIT_VALUES) {
+              closeList();
+              return manage!.edit();
+            }
+            if (id.startsWith(CREATE_VALUE)) {
+              closeList();
+              void manage!.create(id.slice(CREATE_VALUE.length)).then(setAdded);
+              return;
+            }
             place.choose({
               [control.name]: chosenAfter(
                 control,
@@ -177,18 +209,50 @@ export function ValueForm({
 
 const EMPTY: Option = { id: "", name: "Leer" };
 
+export type ManageValues = {
+  /** All names of the field, also of inactive values. */
+  taken: string[];
+  /** The id of the new value, nothing when it was refused. */
+  create: (name: string) => Promise<string | undefined>;
+  edit: () => void;
+};
+
+const CREATE_VALUE = "create:";
+const EDIT_VALUES = "edit-values";
+
+function valueEntries({ taken }: ManageValues, query: string): Option[] {
+  const name = query.trim();
+  const isNew =
+    name !== "" &&
+    !taken.some((one) => one.toLowerCase() === name.toLowerCase());
+  return [
+    ...(isNew
+      ? [
+          {
+            id: CREATE_VALUE + name,
+            name: `„${name}“ anlegen`,
+            sign: <Icon name="plus" />,
+          },
+        ]
+      : []),
+    { id: EDIT_VALUES, name: "Werte bearbeiten", sign: <Icon name="edit" /> },
+  ];
+}
+
 /** The list to choose the value of a control from. */
 export function ChoiceList({
   control,
   statuses,
   chosen,
+  manage,
   ...list
 }: Omit<
   ComponentProps<typeof OptionPopover>,
-  "options" | "multiple" | "typed" | "lookup"
+  "options" | "multiple" | "typed" | "lookup" | "extra"
 > & {
   control: Control;
   statuses: StatusEntry[];
+  manage?: ManageValues;
 }) {
   const { kind, people, choices } = control;
   // A single choice without a value has the entry that stands for none.
@@ -206,6 +270,7 @@ export function ChoiceList({
       options={choiceOptions(control, statuses, chosen)}
       chosen={ids}
       multiple={kind === "choices"}
+      extra={manage && ((query) => valueEntries(manage, query))}
     />
   );
 }

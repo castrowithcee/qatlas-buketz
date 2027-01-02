@@ -64,6 +64,8 @@ export const POST = apiRoute(
           "fieldId",
           "Bring the field back with archived: false or choose another one.",
         );
+      case "invalid_after":
+        return throwFieldRefusal(result.status);
       case "already_bound":
         throw errors.conflict(
           "The project already uses this field for this target.",
