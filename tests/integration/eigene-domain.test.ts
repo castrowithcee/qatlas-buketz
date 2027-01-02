@@ -219,6 +219,8 @@ describe("the proof", () => {
         () => mailsTo("owner"),
         (count) => count > 0,
         60_000,
+        // Long enough for a second one to arrive as well.
+        2_000,
       ),
     ).toBe(1);
     expect(await mailsTo("member")).toBe(0);

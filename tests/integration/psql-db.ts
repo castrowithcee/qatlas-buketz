@@ -1,13 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
+import type { Socket } from "node:net";
 import type { Actor } from "@/lib/auth/actor";
 import { actingStatements } from "@/lib/db/acting";
 import { namedStorageLimit } from "@/lib/db/storage-limit";
-import { psqlConnection } from "./stack";
+import { psqlConnection, RESET_SESSION } from "./stack";
 
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
-// domain operations run their queries through one psql session of buketz_app per transaction.
+// domain operations run their queries through a psql session of buketz_app for each transaction.
 // Row level security, triggers and the role are the real ones. Only what the operations use is
 // supported: what gives rows returns them, other statements only their number.
 
@@ -51,12 +52,25 @@ const withDates = (row: Record<string, unknown>) =>
     ]),
   );
 
+/** Sessions between two transactions. Starting a process in the container takes longer than most transactions. */
+const idle: Session[] = [];
+const openSession = () => idle.pop() ?? new Session();
+
 class Session {
   private proc: ChildProcess = psqlConnection();
   private buffer = "";
   private waiting: (() => void) | undefined;
+  private isClosed = false;
 
   constructor() {
+    this.proc.once("close", () => {
+      this.isClosed = true;
+      this.waiting?.();
+    });
+    // One that waits for the next transaction does not hold up the end of the test file.
+    this.proc.unref();
+    (this.proc.stdin as Socket).unref();
+    (this.proc.stdout as Socket).unref();
     this.proc.stdout!.setEncoding("utf8");
     this.proc.stdout!.on("data", (chunk: string) => {
       this.buffer += chunk;
@@ -75,6 +89,7 @@ class Session {
         this.buffer = this.buffer.slice(at + sentinel.length);
         return out;
       }
+      if (this.isClosed) throw new Error("The session of psql has ended");
       await new Promise<void>((resolve) => {
         this.waiting = resolve;
       });
@@ -131,8 +146,14 @@ class Session {
     return { rows: [], rowCount: Number(out.trim().split("\n").pop()) };
   }
 
-  end(): void {
-    this.proc.stdin!.end();
+  /** For the next one, which finds it like a new one. */
+  async end(): Promise<void> {
+    try {
+      await this.ask(`${RESET_SESSION.join(";\n")};`);
+      idle.push(this);
+    } catch {
+      // A test has ended it.
+    }
   }
 }
 
@@ -142,7 +163,7 @@ export async function withTransaction<T>(
   fn: (client: Session) => Promise<T>,
   statements: ReturnType<typeof actingStatements> = [],
 ): Promise<T> {
-  const session = new Session();
+  const session = openSession();
   try {
     await session.run("BEGIN;");
     for (const { text, values } of statements) {
@@ -157,7 +178,7 @@ export async function withTransaction<T>(
       throw namedStorageLimit(error);
     }
   } finally {
-    session.end();
+    await session.end();
   }
 }
 
@@ -177,11 +198,11 @@ export const withSharedTransaction = <T>(
 
 /** Without an account and in a transaction of its own. */
 export async function query(text: string, values?: unknown[]) {
-  const session = new Session();
+  const session = openSession();
   try {
     return await session.query(text, values);
   } finally {
-    session.end();
+    await session.end();
   }
 }
 
@@ -200,7 +221,7 @@ export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();
  */
 export const getPool = () => ({
   connect: async () => {
-    const session = new Session();
+    const session = openSession();
     return {
       query: async (text: string, values: readonly unknown[] = []) => {
         const sent = values.map((value) =>

@@ -244,6 +244,7 @@ describe("a workspace whose time is over", () => {
     await waitFor(
       async () => {
         const last = before;
+        await new Promise((resolve) => setTimeout(resolve, 500));
         before = look();
         return JSON.stringify(before) === JSON.stringify(last);
       },
