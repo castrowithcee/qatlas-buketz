@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAutomation } from "@/lib/automations";
 import { statusMark } from "@/lib/catalogs/rules";
 import {
@@ -40,12 +40,22 @@ import {
   withOwnLists,
   type Lists,
 } from "./status-lists-data";
+import { baseUrl } from "./stack";
 
 // Whatever writes a status or type at a task takes one of the lists that apply to it, and a task that comes under other
 // lists follows them. The first lists of the workspace hold Offen, In Arbeit, In Prüfung, Erledigt and Verworfen, and
 // Aufgabe and Fehler. Those made here hold Idee, Live (of the checkbox), Erledigt and Verworfen, and Kampagne and Fehler.
 
-beforeAll(setUp);
+// The operations that no request reaches run here, against the runtime role.
+vi.mock("@/lib/db", async () => import("./psql-db"));
+
+const origin = new URL(baseUrl).origin;
+
+beforeAll(() => {
+  vi.stubEnv("PUBLIC_URL", origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+  setUp();
+});
 afterAll(tearDown);
 
 const UNKNOWN = {
@@ -453,7 +463,11 @@ describe("a task that comes under other lists", () => {
   it("follows them out of a personal area and back, also for who only reads it in the team", async () => {
     const own = await personalProject("Entwurf");
     const lists = withOwnLists(own.id);
-    const shared = newProject("Im Team");
+    const shared = newProject("Im Team", {
+      member: "project_manager",
+      friend: "project_manager",
+      colleague: "project_editor",
+    });
     const task = await newTask(own.id);
     give(task, lists, "Live", "Fehler");
     await share(task, shared);
@@ -519,7 +533,9 @@ describe("the sign of a status", () => {
 
     const other = await newTask(project);
     await ok(
-      change(other, { description: `Siehe :ref[x]{task="${task.id}"}.` }),
+      change(other, {
+        description: `Siehe ${origin}/workspaces/${ws.own}/projekte/${project}/aufgaben/${task.id}`,
+      }),
     );
     const overview = await getLinkOverview(actor("member"), "task", task.id);
     const { id, category } = overview!.entries[0]!.status!;
