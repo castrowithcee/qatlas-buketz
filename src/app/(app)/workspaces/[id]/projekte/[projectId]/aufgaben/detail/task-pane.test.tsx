@@ -34,9 +34,15 @@ const reload = vi.fn();
 function show(task: string[], children: string[] = []) {
   next.task = task;
   next.children = children;
-  vi.stubGlobal("location", { href: "http://localhost/p", reload });
+  const [inSlot, taskId] = task.slice(-2);
+  vi.stubGlobal("location", {
+    href: "http://localhost/p",
+    pathname: inSlot === "(.)aufgaben" ? `/p/aufgaben/${taskId}` : "/p",
+    reload,
+  });
   render(
     <>
+      <a href={`/p/aufgaben/${one}`}>Erste</a>
       <a href={`/p/aufgaben/${two}`}>Zweite</a>
       <TaskPane projectHref="/p" id="p" name="Umbau" color={null}>
         Inhalt der Aufgabe
@@ -73,6 +79,15 @@ describe("TaskPane", () => {
     expect(next.replace).toHaveBeenCalledWith(`/p/aufgaben/${two}`, {
       scroll: false,
     });
+  });
+
+  it("leaves the open task alone when it is chosen again", () => {
+    show(["(__SLOT__)", "(.)aufgaben", one]);
+    const isFollowed = fireEvent.click(screen.getByText("Erste"));
+    expect(isFollowed).toBe(false);
+    expect(next.replace).not.toHaveBeenCalled();
+    expect(next.push).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Aufgabe" })).toBeTruthy();
   });
 
   it("opens another one that is chosen before the way back is done", () => {

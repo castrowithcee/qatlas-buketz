@@ -55,6 +55,7 @@ export function TaskRow({
       <RowFold>
         <div
           data-task-row
+          data-drag-card={canDrag || undefined}
           className="hover:bg-raise relative flex min-h-[2.625rem] items-center gap-2.5 py-1 pl-2 max-md:min-h-[3.25rem] max-md:pl-0"
         >
           {canDrag && (
@@ -84,6 +85,8 @@ export function TaskRow({
                     projectIdOf(place, task),
                     task.id,
                   )}
+                  // It covers the row, also of somebody who cannot move the task.
+                  draggable={false}
                   className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
                 >
                   <span

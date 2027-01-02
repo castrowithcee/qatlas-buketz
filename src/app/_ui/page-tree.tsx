@@ -80,6 +80,7 @@ export function TreeRow({
   return (
     <div
       data-drag-row
+      data-drag-card={draggable || undefined}
       {...(zone && dropZone(zone))}
       className={`group flex items-center ${overview ? "border-rule hover:bg-raise min-h-[2.625rem] border-t pointer-coarse:min-h-[3.125rem]" : "hover:bg-hover has-[[aria-current]]:bg-active rounded-control"}`}
     >
@@ -112,6 +113,7 @@ export function TreeRow({
           href={href}
           // A level may hold hundreds of them.
           prefetch={false}
+          draggable={draggable ? false : undefined}
           aria-current={current}
           data-tip={name}
           className={`in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm ${overview ? "font-[550]" : "aria-[current]:font-semibold"}`}
