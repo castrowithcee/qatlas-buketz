@@ -163,7 +163,6 @@ const isOpen = (name: string) =>
   null;
 const enterText = (input: HTMLElement, value: string) =>
   fireEvent.change(input, { target: { value } });
-const menu = (name: string) => screen.getByRole("menu", { name, hidden: true });
 /** Picks an empty own field below "Feld". */
 async function addField(name: string) {
   fireEvent.click(button("Feld")!);
@@ -650,10 +649,11 @@ describe("an empty value", () => {
     expect(isCollapsed("status")).toBe(false);
     expect(isCollapsed("priority")).toBe(true);
     expect(isCollapsed("field.1")).toBe(true);
-    expect(menu("Angabe hinzufügen").textContent).toBe("Priorität");
     await addField("Aufwand");
     expect(isCollapsed("field.1")).toBe(false);
     expect(document.activeElement).toBe(field("field.1"));
+    await addField("Priorität");
+    expect(isCollapsed("priority")).toBe(false);
     expect(button("Feld")).toBeNull();
     fireEvent.keyDown(field("field.1"), { key: "Escape" });
     expect(isCollapsed("field.1")).toBe(false);

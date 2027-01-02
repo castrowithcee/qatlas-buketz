@@ -53,7 +53,7 @@ const made: Control = {
 const project: FieldTargetProject = {
   id: "p",
   name: "Umbau",
-  adoptable: [{ id: "9", name: "Kunde", type: "text" }],
+  adoptable: [{ id: "9", name: "Kunde", type: "text", own: false }],
 };
 const list = (controls: Control[], adding: FieldTargetProject[] = []) => (
   <ValueList
@@ -92,11 +92,38 @@ describe("the menu of the own fields", () => {
     expect(names()).toEqual(["Notiz"]);
   });
 
+  it("lists the values of the app, then fields of the workspace and of the project", async () => {
+    const priority: Control = {
+      name: "priority",
+      label: "Priorität",
+      kind: "line",
+    };
+    const own = { ...note, field: { ...note.field!, own: true } };
+    render(
+      <ValueList
+        task={{ ...task, values: { ...task.values, priority: [] } }}
+        controls={[own, made, priority]}
+        statuses={[]}
+        timeZones={[]}
+        adding={[project]}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Angabe" })).toBeNull();
+    await openMenu();
+    expect(names()).toEqual([
+      "Priorität",
+      "Aufwand",
+      "KundeNeu im Projekt",
+      "Notiz",
+      "Neues Feld",
+    ]);
+  });
+
   it("takes a field over and puts the focus into it once it is there", async () => {
     server.add.mockResolvedValue({ status: "added", name: "field.2" });
     const view = render(list([note], [project]));
     await openMenu();
-    expect(names()).toEqual(["Notiz", "KundeText", "Neues Feld"]);
+    expect(names()).toEqual(["Notiz", "KundeNeu im Projekt", "Neues Feld"]);
     choose(/Kunde/);
     await waitFor(() =>
       expect(server.add).toHaveBeenCalledWith("p", "t", { fieldId: "9" }),

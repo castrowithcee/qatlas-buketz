@@ -1,5 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
-import { listOf, typeOption } from "./choose-option";
+import {
+  addTaskValue,
+  listOf,
+  typeOption,
+  typeTaskValue,
+} from "./choose-option";
 import { expect, hydrated, reload, sql, test } from "./fixtures";
 import { saveMark } from "./save-mark";
 
@@ -248,10 +253,9 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
   member.addLabel("Dach");
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const add = sheet.getByRole("button", { name: "Angabe", exact: true });
+  const add = sheet.getByRole("button", { name: "Feld", exact: true });
   await hydrated(add);
-  await add.click();
-  await page.getByRole("menuitem", { name: "Etiketten" }).click();
+  await addTaskValue(add, "Etiketten");
 
   const menu = await listOf(sheet.locator('[data-tip="Etiketten ändern"]'));
   await expect(menu).toBeVisible();
@@ -303,7 +307,7 @@ test("keeps what stands below the description in its place while its editor open
   expect(await below.boundingBox()).toEqual(before);
 });
 
-test("adds a subtask and a file through the one button, by keyboard", async ({
+test("types subtasks one after the other and adds a file, by keyboard", async ({
   page,
   member,
 }) => {
@@ -311,37 +315,35 @@ test("adds a subtask and a file through the one button, by keyboard", async ({
   member.addTask(title);
   await member.signIn();
   const sheet = await openSheet(page, member.project.path, title);
-  const add = sheet.getByRole("button", { name: "Hinzufügen", exact: true });
+  const add = sheet.getByRole("button", { name: "Weiteres", exact: true });
   const heading = (name: string) => sheet.getByRole("heading", { name });
   await expect(add).toBeVisible();
   await expect(heading("Unteraufgaben")).toHaveCount(0);
   await expect(heading("Anhänge")).toHaveCount(0);
 
   const entry = (name: string) => page.getByRole("menuitem", { name });
-  await add.focus();
-  await page.keyboard.press("Enter");
-  await expect(entry("Unteraufgabe")).toBeFocused();
-  await page.keyboard.press("Enter");
   const field = sheet.getByRole("textbox", { name: "Neue Unteraufgabe" });
+  await hydrated(field);
+  await field.focus();
+  for (const name of ["Regal", "Leiter", "Farbe"]) {
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+  }
+  for (const name of ["Regal", "Leiter", "Farbe"]) {
+    await expect(sheet.getByRole("link", { name })).toBeVisible();
+  }
   await expect(field).toBeFocused();
-  // Left empty, it goes again, and the task stays open.
-  await page.keyboard.press("Escape");
-  await expect(field).toHaveCount(0);
-  await expect(sheet).toBeVisible();
-  await expect(add).toBeFocused();
-
-  await page.keyboard.press("Enter");
-  await expect(entry("Unteraufgabe")).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(field).toBeFocused();
-  await page.keyboard.type("Regal");
-  await page.keyboard.press("Enter");
-  await expect(sheet.getByRole("link", { name: "Regal" })).toBeVisible();
+  await expect(field).toHaveValue("");
   await expect(heading("Unteraufgaben")).toBeVisible();
+  // Escape takes back what is typed, and the task stays open.
+  await page.keyboard.type("Doch nicht");
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue("");
+  await expect(sheet).toBeVisible();
 
   await add.focus();
   await page.keyboard.press("Enter");
-  await expect(entry("Unteraufgabe")).toBeFocused();
+  await expect(entry("Verknüpfung")).toBeFocused();
   await page.keyboard.press("End");
   await expect(entry("Datei")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -365,24 +367,16 @@ for (const width of [375, 1280]) {
     await member.signIn();
     const sheet = await openSheet(page, member.project.path, title);
     const add = sheet.getByRole("button", { name: "Feld", exact: true });
-    const option = (name: string) =>
-      sheet.getByRole("option", { name, exact: true });
     const focused = page.locator(":focus");
     await hydrated(add);
 
-    await add.focus();
-    await page.keyboard.press("Enter");
-    await expect(option("Notiz")).toBeFocused();
-    await page.keyboard.press("Enter");
+    await typeTaskValue(add, "Notiz");
     await expect(focused).toHaveAccessibleName("Notiz");
     await page.keyboard.type("Keller");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(saved(sheet)).toBeAttached();
 
-    await add.focus();
-    await page.keyboard.press("Enter");
-    await expect(option("Neues Feld")).toBeFocused();
-    await page.keyboard.press("Enter");
+    await typeTaskValue(add, "Neues");
     const dialog = page.getByRole("dialog", { name: "Neues Feld" });
     await dialog.getByRole("textbox", { name: "Name" }).fill("Aufwand");
     await typeOption(dialog.getByRole("combobox", { name: "Art" }), "Zahl");
@@ -420,12 +414,7 @@ test("creates a choice field with eleven values without a mouse", async ({
   const sheet = await openSheet(page, member.project.path, title);
   const add = sheet.getByRole("button", { name: "Feld", exact: true });
   await hydrated(add);
-  await add.focus();
-  await page.keyboard.press("Enter");
-  await expect(
-    sheet.getByRole("option", { name: "Neues Feld", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
+  await typeTaskValue(add, "Neues");
 
   const dialog = page.getByRole("dialog", { name: "Neues Feld" });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Area");

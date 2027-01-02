@@ -17,11 +17,9 @@ import { Menu } from "./menu";
 import { sectionHeading } from "./section";
 
 /** What can be added to an object. The last two are asked by its menu of actions, not offered here. */
-export type Part =
-  "subtask" | "link" | "dependency" | "file" | "parent" | "project";
+export type Part = "link" | "dependency" | "file" | "parent" | "project";
 
 const MENU: { id: Part; label: string; icon: IconName }[] = [
-  { id: "subtask", label: "Unteraufgabe", icon: "tasks" },
   { id: "link", label: "Verknüpfung", icon: "link" },
   { id: "dependency", label: "Abhängigkeit", icon: "forward" },
   { id: "file", label: "Datei", icon: "file" },
@@ -33,7 +31,7 @@ const Offer = createContext<
   ((part: Part, open: () => void) => () => void) | null
 >(null);
 
-/** Around one object, so that its "Hinzufügen" opens the sections of this one only. */
+/** Around one object, so that its `AddMenu` opens the sections of this one only. */
 export function AddScope({ children }: { children: ReactNode }) {
   const [offers, setOffers] = useState<Offers>({});
   const offer = useCallback((part: Part, open: () => void) => {
@@ -123,22 +121,22 @@ export function PartHeading({
   );
 }
 
-/** The one "Hinzufügen" below the sections, with what the account may add. */
-export function AddMenu() {
+/** The one button below the sections, with what the account may add. */
+export function AddMenu({ label = "Hinzufügen" }: { label?: string }) {
   const offers = useOffered();
   const items = MENU.filter(({ id }) => offers[id]);
   if (items.length === 0) return null;
   return (
     <div className="noscript:hidden">
       <Menu
-        label="Hinzufügen"
+        label={label}
         look="quiet"
         icon="plus"
         className="-ml-3"
         items={items}
         onSelect={(id) => offers[id as Part]?.()}
       >
-        Hinzufügen
+        {label}
       </Menu>
     </div>
   );

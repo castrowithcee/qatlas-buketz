@@ -278,7 +278,7 @@ test("attaches a file from the device dropped anywhere on a task", async ({
       .getByRole("link", { name, exact: true });
   const drop = async (target: Locator, name: string) => {
     await expect(
-      page.getByRole("button", { name: "Hinzufügen", exact: true }).first(),
+      page.getByRole("button", { name: "Weiteres", exact: true }).first(),
     ).toBeVisible();
     // The mark goes by itself when nothing follows, so it is asked for again.
     await expect(async () => {

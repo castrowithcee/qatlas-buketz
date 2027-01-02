@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Menu } from "@/app/_ui/menu";
 import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
@@ -13,8 +12,7 @@ import { ValueForm } from "./value-form";
 import type { StatusEntry } from "./value-text";
 
 /**
- * The values of a task, each saved on its own. Empty ones are offered below "Angabe", own fields
- * below "Feld". A field
+ * The values of a task, each saved on its own. Empty ones are offered below "Feld". A field
  * that others archive or take out of the project stays in its place while something entered in it is
  * not saved.
  */
@@ -65,7 +63,6 @@ export function ValueList({
       !seen.includes(control.name) &&
       !isUnsent(control),
   );
-  const builtIn = collapsed.filter((control) => !control.field);
   // A field that was just added comes with the answer of the server, and opens then.
   const [added, setAdded] = useState<string>();
   const arrived = open.some(({ name }) => name === added) ? added : undefined;
@@ -116,24 +113,10 @@ export function ValueList({
       {lost
         .filter(({ name }) => !known.some((entry) => entry.name === name))
         .map(lostField)}
-      {builtIn.length > 0 && (
-        <div className="noscript:hidden">
-          <Menu
-            label="Angabe hinzufügen"
-            look="quiet"
-            icon="plus"
-            className="-ml-3"
-            items={builtIn.map(({ name, label }) => ({ id: name, label }))}
-            onSelect={fill}
-          >
-            Angabe
-          </Menu>
-        </div>
-      )}
       <FieldMenu
         taskId={task.taskId}
         projectId={task.projectId}
-        empty={collapsed.filter((control) => control.field)}
+        empty={collapsed}
         projects={adding}
         onFill={fill}
         onAdded={setAdded}

@@ -14,13 +14,14 @@ import type { Option } from "@/app/_ui/option";
 import { OptionPopover } from "@/app/_ui/option-popover";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
 import { hasOptions, type FieldType } from "@/lib/fields/value";
+import type { Control } from "../values";
 import { addTaskFieldAction, type NewTaskField } from "./field-menu-actions";
 
 export type FieldTargetProject = {
   id: string;
   name: string;
   /** Fields that the project does not use yet and could take over. */
-  adoptable: { id: string; name: string; type: FieldType }[];
+  adoptable: { id: string; name: string; type: FieldType; own: boolean }[];
 };
 
 const TYPES = Object.entries(FIELD_TYPE_LABELS).map(([id, name]) => ({
@@ -29,9 +30,15 @@ const TYPES = Object.entries(FIELD_TYPE_LABELS).map(([id, name]) => ({
   sign: typeSign(id as FieldType),
 }));
 
+const GROUPS = {
+  builtIn: "Angaben",
+  workspace: "Felder des Workspace",
+  project: "Felder des Projekts",
+};
+
 /**
- * "Feld": the own fields that are still empty at the task and, for who manages a project of it, the
- * ways to take over or make another one.
+ * "Feld": everything about the task that is still empty and, for who manages a project of it, the
+ * ways to take over or make another field.
  */
 export function FieldMenu({
   taskId,
@@ -43,8 +50,8 @@ export function FieldMenu({
 }: {
   taskId: string;
   projectId: string;
-  /** Empty fields of the task, by the name of their control. */
-  empty: { name: string; label: string }[];
+  /** What is empty at the task. */
+  empty: Pick<Control, "name" | "label" | "field">[];
   /** Those the actor manages. */
   projects: FieldTargetProject[];
   onFill: (name: string) => void;
@@ -56,6 +63,8 @@ export function FieldMenu({
   const [error, setError] = useState<string>();
   if (empty.length === 0 && projects.length === 0) return null;
   const several = projects.length > 1;
+  const groupOf = (isOwn?: boolean) =>
+    isOwn ? GROUPS.project : GROUPS.workspace;
   const adoptable = projects.flatMap(({ id, name, adoptable }) =>
     adoptable.map((field) => ({
       projectId: id,
@@ -63,18 +72,25 @@ export function FieldMenu({
       option: {
         id: `adopt:${id}:${field.id}`,
         name: field.name,
-        detail: FIELD_TYPE_LABELS[field.type],
-        group: several ? `Übernehmen in ${name}` : "Ins Projekt übernehmen",
+        sign: typeSign(field.type),
+        detail: several ? `Neu in ${name}` : "Neu im Projekt",
+        group: groupOf(field.own),
       },
     })),
   );
-  const options: Option[] = [
-    ...empty.map(({ name, label }) => ({
+  const fields: Option[] = [
+    ...empty.map(({ name, label, field }) => ({
       id: name,
       name: label,
-      ...(projects.length > 0 && { group: "Leere Felder" }),
+      sign: field && typeSign(field.type),
+      group: field ? groupOf(field.own) : GROUPS.builtIn,
     })),
     ...adoptable.map(({ option }) => option),
+  ];
+  const options: Option[] = [
+    ...Object.values(GROUPS).flatMap((group) =>
+      fields.filter((option) => option.group === group),
+    ),
     ...(projects.length > 0
       ? [{ id: "new", name: "Neues Feld", sign: <Icon name="plus" /> }]
       : []),
