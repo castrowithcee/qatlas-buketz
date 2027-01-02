@@ -21,6 +21,7 @@ import {
 } from "./fixtures";
 import { chooseOption } from "./choose-option";
 import { saveMark } from "./save-mark";
+import { RULE_COLUMNS, ruleValues } from "../integration/rule-samples";
 
 const NOTE = "Inventur angestoßen";
 
@@ -32,12 +33,12 @@ const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 function addStockTaking({ workspace, userId }: Member, store: Store) {
   const [note, button] = [randomUUID(), randomUUID()];
   const place = `'${workspace.id}', '${store.base}', '${store.table.wines}'`;
-  const action = { type: "set_field", fieldId: note, value: NOTE };
+  const action = { type: "set_field" as const, fieldId: note, value: NOTE };
   sql(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES
   ('${note}', ${place}, 'Vermerk', 'text', 7), ('${button}', ${place}, 'Inventur', 'button', 8);
 INSERT INTO app.base_button (field_id, workspace_id, base_id, table_id, label) VALUES ('${button}', ${place}, 'Inventur anstoßen');
-INSERT INTO app.automation (workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
-  VALUES (${place}, '${userId}', 'entry.button_pressed', '${button}', '${JSON.stringify(action)}');`);
+INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${workspace.id}', '${store.base}', '${userId}', ${ruleValues({ trigger: { type: "entry.button_pressed", tableId: store.table.wines, fieldId: button }, action: action })});`);
   return { note };
 }
 

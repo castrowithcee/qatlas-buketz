@@ -27,6 +27,7 @@ import {
   type Lists,
 } from "./status-lists-data";
 import { withoutBuiltInTemplates } from "./without-built-in-templates";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // Statuses and types in templates of projects. The member manages the originals and saves them, the friend sees none of
 // them, may create projects and nothing else, and makes a project of each template. Lists made here hold Idee, Live (of
@@ -92,9 +93,8 @@ const addView = (project: string, name: string, filters: object) =>
     },
   )}', nextval('app.task_position_seq'));`);
 const addRule = (project: string, from: string, to: string) =>
-  admin(`INSERT INTO app.automation (workspace_id, place_id, account_id, trigger_type, trigger_value, action) VALUES
-  ('${ws.own}', '${project}', '${ids.member}', 'task.status_changed', '"${from}"',
-   '{"type": "set_field", "field": "status", "value": "${to}"}');`);
+  admin(`INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS}) VALUES
+  ('${ws.own}', '${project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.status_changed", value: from }, action: { type: "set_field", field: "status", value: to } })});`);
 const viewsOf = (project: string) =>
   JSON.parse(
     sql(
@@ -297,15 +297,21 @@ describe("a template of a project with statuses and types of other lists", () =>
 });
 
 describe("a template from before there were lists", () => {
-  /** As it was then: only what something in it names. */
-  const makeOld = (template: Doc, types: string[], statuses: string[]) => {
+  /** As it was then: only what something in it names, and rules in the place of workflows. */
+  const makeOld = (
+    template: Doc,
+    types: string[],
+    statuses: string[],
+    rules: object[] = [],
+  ) => {
     const some = (key: string, names: string[]) =>
       `(SELECT COALESCE(json_agg(e), '[]') FROM json_array_elements(content #> '{catalogs,${key}}') e
          WHERE e ->> 'name' = ANY ('{${names.join(",")}}'))`;
     admin(`UPDATE app.template SET format = 1 WHERE id = '${template.id}';
 UPDATE app.template_part SET format = 1 WHERE template_id = '${template.id}';
 UPDATE app.template_part SET content = (content::jsonb || jsonb_build_object('catalogs', json_build_object(
-    'statuses', ${some("statuses", statuses)}, 'taskTypes', ${some("taskTypes", types)}, 'labels', '[]'::json, 'fields', '[]'::json)))::json
+    'statuses', ${some("statuses", statuses)}, 'taskTypes', ${some("taskTypes", types)}, 'labels', '[]'::json, 'fields', '[]'::json),
+    'project', (content::jsonb -> 'project') - 'workflows' || '${JSON.stringify({ rules })}'))::json
   WHERE template_id = '${template.id}' AND kind = 'project';`);
   };
   const project = async (name: string) => {
@@ -324,7 +330,18 @@ UPDATE app.template_part SET content = (content::jsonb || jsonb_build_object('ca
       status: [entry("status", own.status, "Erledigt")],
     });
     const template = await save(origin);
-    makeOld(template, ["Fehler"], ["Erledigt"]);
+    const finished = entry("status", own.status, "Erledigt");
+    makeOld(
+      template,
+      ["Fehler"],
+      ["Erledigt"],
+      [
+        {
+          trigger: { type: "task.status_changed", value: finished },
+          action: { type: "set_field", field: "status", value: finished },
+        },
+      ],
+    );
     const { id, omitted } = await make(template, "Wie früher");
     expect(omitted).toEqual([]);
     expect(usedLists(id)).toEqual(first());
@@ -332,6 +349,8 @@ UPDATE app.template_part SET content = (content::jsonb || jsonb_build_object('ca
     expect(viewsOf(id)).toEqual({
       Fertig: { status: [entry("status", first().status, "Erledigt")] },
     });
+    const now = entry("status", first().status, "Erledigt");
+    expect(rulesOf(id)).toBe(`${now} ${now}`);
   });
 
   it("uses another one that has it, or else the first with what it lacks", async () => {

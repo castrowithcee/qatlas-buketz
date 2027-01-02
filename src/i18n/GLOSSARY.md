@@ -31,6 +31,8 @@ Fixed terms of the app. Use the same word for the same thing in every text.
 | Personen, Mitglieder   | People, Members     |
 | Gruppe, Rolle, Zugriff | Group, Role, Access |
 | Protokoll              | Log                 |
+| Workflow, Schritt      | Workflow, Step      |
+| Auslöser, Ausgang      | Trigger, Outlet     |
 | Anmelden, Abmelden     | Sign in, Sign out   |
 | Konto                  | Account             |
 | Instanz                | Instance            |

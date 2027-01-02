@@ -1,0 +1,354 @@
+{
+  "areas": {
+    "flow": "Flow",
+    "tasks": "Projects and tasks",
+    "bases": "Bases",
+    "notifications": "Notifications",
+    "webhooks": "Webhooks"
+  },
+  "types": {
+    "text": "Text",
+    "number": "Number",
+    "boolean": "Yes or no",
+    "date": "Date",
+    "person": "Person",
+    "option": "Option",
+    "value": "Value of a field",
+    "task": "Task",
+    "project": "Project",
+    "entry": "Entry",
+    "table": "Table",
+    "base": "Base"
+  },
+  "fields": {
+    "task": {
+      "title": "Title",
+      "status": "Status",
+      "type": "Type",
+      "priority": "Priority",
+      "milestone": "Milestone",
+      "labels": "Labels",
+      "assignee": "Assignee",
+      "agent": "Agent",
+      "planned": "Planned date",
+      "deadline": "Deadline"
+    },
+    "project": {
+      "name": "Name of the project"
+    },
+    "entry": {
+      "name": "Name of the entry"
+    },
+    "table": {
+      "name": "Name of the table"
+    },
+    "base": {
+      "name": "Name of the base"
+    }
+  },
+  "data": {
+    "task": "Task",
+    "project": "Project",
+    "day": "Day",
+    "entry": "Entry",
+    "table": "Table",
+    "base": "Base",
+    "item": "Current entry"
+  },
+  "outlets": {
+    "next": "Next",
+    "met": "Applies",
+    "otherwise": "Otherwise",
+    "each": "For each entry",
+    "done": "Afterwards"
+  },
+  "choices": {
+    "match": {
+      "all": "All of them apply",
+      "any": "At least one applies"
+    },
+    "comparison": {
+      "eq": "is",
+      "ne": "is not",
+      "lt": "less than",
+      "lte": "at most",
+      "gt": "greater than",
+      "gte": "at least",
+      "contains": "contains"
+    },
+    "unit": {
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days",
+      "weeks": "Weeks"
+    }
+  },
+  "kinds": {
+    "text": "A text. '{{step.data}}' puts in data of an earlier step, such as '{{trigger.task.title}}'.",
+    "choice": "One of the values listed.",
+    "id": "The id of the object that of names.",
+    "field": "One of names, or byId followed by the id of a field. of is the setting that the field belongs to. Without of it is a field of the place of the workflow. fits tells which fields can be named: watched has a stored value, settable can be changed, choice has options, date holds a date, button is a button.",
+    "value": "A value as the field takes it that of or field names. null stands for no value. In place of a fixed value '{\"data\": \"step.data\"}' or '{\"text\": \"Text with {{step.data}}\"}'.",
+    "person": "The id of an account, or '{\"data\": \"step.data\"}' with a person.",
+    "data": "Data of an earlier step as step.data, such as trigger.task, or one of its fields, such as trigger.task.title. A custom field follows with byId and its id. objects lists the objects that fit, empty means any. With list it is a list. The step has to come before on every way.",
+    "conditions": "A list of '{data, comparison, values}'. data is a value of an earlier step. comparison is eq, ne, lt, lte, gt, gte or contains. With eq and contains one of the values is enough, with ne it must be none of them. The others take exactly one. null stands for empty with eq and ne.",
+    "cases": "A list of '{outlet, values}'. outlet is a name of your own for the way out, values are those that lead there. The first one that fits counts.",
+    "time": "A duration as '{amount, unit}' with minutes, hours, days or weeks, or '{\"data\": \"step.data\"}' with a date."
+  },
+  "steps": {
+    "flow": {
+      "if": {
+        "label": "If",
+        "help": "Takes one of two ways, depending on conditions.",
+        "settings": {
+          "match": {
+            "label": "When"
+          },
+          "conditions": {
+            "label": "Conditions"
+          }
+        }
+      },
+      "switch": {
+        "label": "Several ways",
+        "help": "Takes one of several ways, depending on a value.",
+        "settings": {
+          "data": {
+            "label": "By"
+          },
+          "cases": {
+            "label": "Ways"
+          }
+        }
+      },
+      "each": {
+        "label": "For each entry",
+        "help": "Takes the outlet each once for every entry of a list, and then the outlet done once.",
+        "settings": {
+          "list": {
+            "label": "List"
+          }
+        }
+      },
+      "wait": {
+        "label": "Wait",
+        "help": "Goes on after a duration or on a date.",
+        "settings": {
+          "time": {
+            "label": "Until"
+          }
+        }
+      }
+    },
+    "task": {
+      "created": {
+        "label": "Task created",
+        "help": "A task is created in this project. Adding an existing one does not count."
+      },
+      "status_changed": {
+        "label": "Status changed",
+        "help": "The status of a task of this project changes.",
+        "settings": {
+          "value": {
+            "label": "New status",
+            "help": "Without it every change counts."
+          }
+        }
+      },
+      "field_changed": {
+        "label": "Field of a task changed",
+        "help": "A field of a task of this project changes. Creating the task does not count.",
+        "settings": {
+          "field": {
+            "label": "Field"
+          },
+          "value": {
+            "label": "New value",
+            "help": "Without it every change counts, with null only one that empties the field. For labels and several options it is a single one of them, which has to be new."
+          }
+        }
+      },
+      "planned_reached": {
+        "label": "Planned date of a task reached",
+        "help": "The planned date of an open task of this project has come, a day without a time at its beginning."
+      },
+      "deadline_reached": {
+        "label": "Deadline of a task reached",
+        "help": "The deadline of an open task of this project has come, a day without a time at its beginning."
+      },
+      "set_field": {
+        "label": "Set a field of a task",
+        "help": "Changes a field of a task.",
+        "settings": {
+          "task": {
+            "label": "Task"
+          },
+          "field": {
+            "label": "Field"
+          },
+          "value": {
+            "label": "Value",
+            "help": "Labels replace those of the task."
+          }
+        }
+      },
+      "create": {
+        "label": "Create a task",
+        "help": "Creates a task in a project.",
+        "settings": {
+          "projectId": {
+            "label": "Project"
+          },
+          "title": {
+            "label": "Title"
+          }
+        }
+      }
+    },
+    "entry": {
+      "created": {
+        "label": "Entry created",
+        "help": "An entry is created in the table.",
+        "settings": {
+          "tableId": {
+            "label": "Table"
+          }
+        }
+      },
+      "field_changed": {
+        "label": "Field of an entry changed",
+        "help": "A field of an entry of the table changes. Creating the entry does not count.",
+        "settings": {
+          "tableId": {
+            "label": "Table"
+          },
+          "fieldId": {
+            "label": "Field"
+          },
+          "comparison": {
+            "label": "Comparison",
+            "help": "How the new value has to be to the given one, eq without it. The others are for numbers and dates alone."
+          },
+          "value": {
+            "label": "Value",
+            "help": "Only a change counts after which the field is like that and was not before. Without it every change counts, with null one that empties the field."
+          }
+        }
+      },
+      "choice_changed": {
+        "label": "Option of an entry changed",
+        "help": "A field with options changes in an entry of the table.",
+        "settings": {
+          "tableId": {
+            "label": "Table"
+          },
+          "fieldId": {
+            "label": "Field"
+          },
+          "value": {
+            "label": "New option",
+            "help": "Without it every change counts, with null only one that empties the field."
+          }
+        }
+      },
+      "date_reached": {
+        "label": "Date of an entry reached",
+        "help": "The day in a field of an entry has come, at its beginning in the time zone of the base.",
+        "settings": {
+          "tableId": {
+            "label": "Table"
+          },
+          "fieldId": {
+            "label": "Field"
+          }
+        }
+      },
+      "button_pressed": {
+        "label": "Button pressed",
+        "help": "Somebody presses the button of an entry. A button starts one workflow at most.",
+        "settings": {
+          "tableId": {
+            "label": "Table"
+          },
+          "fieldId": {
+            "label": "Button"
+          }
+        }
+      },
+      "set_field": {
+        "label": "Set a field of an entry",
+        "help": "Changes a field of an entry.",
+        "settings": {
+          "entry": {
+            "label": "Entry"
+          },
+          "fieldId": {
+            "label": "Field",
+            "help": "No link, no file and no field that is filled by itself."
+          },
+          "value": {
+            "label": "Value"
+          }
+        }
+      }
+    },
+    "notification": {
+      "send": {
+        "label": "Send a notification",
+        "help": "Points a person to a task or an entry.",
+        "settings": {
+          "to": {
+            "label": "To"
+          },
+          "about": {
+            "label": "About"
+          }
+        }
+      }
+    },
+    "webhook": {
+      "call": {
+        "label": "Call a webhook",
+        "help": "Calls a webhook of this place with a task or an entry.",
+        "settings": {
+          "webhookId": {
+            "label": "Webhook"
+          },
+          "about": {
+            "label": "About"
+          }
+        }
+      }
+    }
+  },
+  "findings": {
+    "no_trigger": "A trigger is missing at the beginning.",
+    "several_triggers": "A workflow has only one trigger. Remove this one or the other.",
+    "trigger_not_first": "A trigger always comes first. Remove the connection that leads to it.",
+    "no_action": "A step is missing after the trigger.",
+    "unknown_step": "There is no step “{value}”.",
+    "wrong_place": "This step is not available here.",
+    "circle": "This step leads back to itself. Use “For each entry” to repeat something.",
+    "unreachable": "No way leads from the trigger to this step.",
+    "unknown_outlet": "This step has no outlet “{value}”. There are: {outlets}.",
+    "missing_setting": "“{setting}” is missing.",
+    "unknown_setting": "This step has no setting “{value}”.",
+    "invalid_setting": "“{setting}” is incomplete or has the wrong form.",
+    "unknown_data": "“{setting}” names “{value}”. There is no such data.",
+    "unavailable_data": "“{setting}” names “{value}”. That step does not come before on every way.",
+    "unfit_data": "“{setting}” names “{value}”. That data does not fit here.",
+    "not_runnable": "This step cannot be carried out yet. So far only a trigger followed by one simple action can be published."
+  },
+  "trash": {
+    "title": "Workflows",
+    "list": "Deleted workflows",
+    "none": "No deleted workflows.",
+    "older": "Load older deleted workflows",
+    "gone": "The workflow cannot be restored any more. The time is over, or it has been restored already.",
+    "full": "The project has as many workflows as it takes. Delete one first.",
+    "buttonTaken": "The button has another workflow. Delete that one first.",
+    "refused": "You lack the permission for that.",
+    "signedOut": "You are not signed in any more. Sign in in a new tab and try again.",
+    "unnamed": "Workflow"
+  }
+}

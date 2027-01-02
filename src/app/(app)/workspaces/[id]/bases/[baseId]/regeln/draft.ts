@@ -51,7 +51,10 @@ export type RuleChoices = RuleContext & {
   taken: Record<string, string>;
 };
 
-export type StoredRule = Pick<BaseAutomation, "trigger" | "action">;
+export type StoredRule = {
+  trigger: NonNullable<BaseAutomation["trigger"]>;
+  action: NonNullable<BaseAutomation["action"]>;
+};
 
 export type DraftError = { part: "trigger" | "action"; message: string };
 

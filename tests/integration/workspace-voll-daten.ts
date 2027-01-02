@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createStorageKey } from "@/lib/storage/key";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // A workspace that has a row in every table that can belong to one, for the test of its deletion for good. Whoever
 // adds a table adds its row here.
@@ -286,7 +287,8 @@ INSERT INTO app.public_share (id, workspace_id, place_id, token) VALUES ('${id("
 INSERT INTO app.public_domain (id, workspace_id, share_id, hostname, proof, verified_at, seen_at, checked_at) VALUES ('${id("domain")}', '${ws}', '${id("public share")}', 'd-${ws}.example.com', 'proof-0123456789-abcdefghij', now(), now(), now());
 INSERT INTO app.public_base (id, workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by) VALUES
   ('${id("public base")}', '${ws}', '${id("public share")}', '${id("teamspace")}', '${id("page")}', '${id("base")}', '${id("table")}', '{}', '', '${owner}');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action) VALUES ('${id("automation")}', '${ws}', '${id("project")}', '${member}', 'task.created', '{"type": "notify"}');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}) VALUES ('${id("automation")}', '${ws}', '${id("project")}', '${member}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })});
+INSERT INTO app.automation_version (automation_id, workspace_id, number, document) SELECT id, workspace_id, 2, published FROM app.automation WHERE id = '${id("automation")}';
 INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at) VALUES ('${id("automation")}', '${ws}', 'task', '${id("task")}', 'day:2026-01-01', now(), 'done', now());
 INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret) VALUES ('${id("webhook")}', '${ws}', '${id("project")}', '${member}', 'https://example.org/', '{task.created}', '${id("webhook")}');
 INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${id("webhook")}', '${ws}', 'task.created', 'delivered');

@@ -44,7 +44,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
     `task_description_change task_description_head task_description_state task_version task_version_actor task_history
      page_head page_change page_content page_state page_version page_version_actor board_head board_change board_content
      board_state board_version board_version_actor base_app_version base_history_line base_history_part
-     base_history_conversion instructions_version`,
+     base_history_conversion instructions_version automation_version`,
   ),
   ...because(
     "derived from what is told itself",
@@ -184,11 +184,24 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ),
   ...columns("told as cause with paused_at", "webhook", "pause_reason"),
   ...columns("delivery", "webhook", "failures retry_at busy_by busy_until"),
-  ...columns(KEPT, "automation", "id workspace_id place_id created_at version"),
+  ...columns(
+    KEPT,
+    "automation",
+    "id workspace_id place_id created_at version published_number",
+  ),
   ...columns("told as cause with paused_at", "automation", "pause_reason"),
   ...columns("told as the actor", "webhook", "token_id token_name"),
-  ...columns("told as the actor", "automation", "token_id token_name"),
-  ...columns("follows from the rule", "automation", "watches active_since"),
+  ...columns(
+    "told as the actor",
+    "automation",
+    "token_id token_name published_at published_by published_by_token published_token_name deleted_by deleted_by_token deleted_token_name",
+  ),
+  ...columns("has no effect", "automation", "name draft"),
+  ...columns(
+    "follows from what is published",
+    "automation",
+    "watches active_since table_id trigger_type trigger_field trigger_value trigger_comparison action",
+  ),
   ...columns(KEPT, "task_status", "id workspace_id list_id created_at version"),
   ...columns(KEPT, "task_type", "id workspace_id list_id created_at version"),
   ...columns(KEPT, "label", "id workspace_id created_at version"),

@@ -75,7 +75,7 @@ describe("the rights of a token", () => {
   it("are asked by everything about webhooks and by every change of a rule", () => {
     const automates = ({ method, path }: Endpoint) =>
       path.includes("/webhooks") ||
-      (path.includes("/automations") && method !== "GET");
+      (/\/(automations|workflows)(\/|$)/.test(path) && method !== "GET");
     expect(endpoints.filter((e) => e.right === "automate").map(called)).toEqual(
       endpoints.filter(automates).map(called),
     );

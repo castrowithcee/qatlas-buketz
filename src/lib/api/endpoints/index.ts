@@ -36,6 +36,7 @@ import { uebergabeEndpoints } from "./uebergabe";
 import { protokollEndpoints } from "./protokoll";
 import { peopleEndpoints } from "./people";
 import { templatesEndpoints } from "./templates";
+import { workflowsEndpoints } from "./workflows";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
 export const endpoints = collectEndpoints([
@@ -76,4 +77,5 @@ export const endpoints = collectEndpoints([
   protokollEndpoints,
   peopleEndpoints,
   templatesEndpoints,
+  workflowsEndpoints,
 ]);

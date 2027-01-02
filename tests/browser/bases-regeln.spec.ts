@@ -12,6 +12,7 @@ import {
   test,
 } from "./fixtures";
 import { chooseOption } from "./choose-option";
+import { RULE_COLUMNS, ruleValues } from "../integration/rule-samples";
 
 /** A base the account manages, with the wines of the design: a name and the stock. */
 function addWines({ workspace, userId }: Member) {
@@ -38,15 +39,15 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
     addButton(project: string) {
       const id = randomUUID();
       const action = {
-        type: "create_task",
+        type: "create_task" as const,
         projectId: project,
         title: "{Name} nachbestellen",
       };
       sql(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
   VALUES ('${id}', ${place}, 'Nachbestellung', 'button', 3);
 INSERT INTO app.base_button (field_id, workspace_id, base_id, table_id, label) VALUES ('${id}', ${place}, 'Nachbestellen');
-INSERT INTO app.automation (workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
-  VALUES (${place}, '${userId}', 'entry.button_pressed', '${id}', '${JSON.stringify(action)}');`);
+INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${workspace.id}', '${base}', '${userId}', ${ruleValues({ trigger: { type: "entry.button_pressed", tableId: table!, fieldId: id }, action: action })});`);
       return id;
     },
     /** As an agent would, through the API. */

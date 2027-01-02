@@ -1,0 +1,354 @@
+{
+  "areas": {
+    "flow": "Ablauf",
+    "tasks": "Projekte und Aufgaben",
+    "bases": "Bases",
+    "notifications": "Hinweise",
+    "webhooks": "Webhooks"
+  },
+  "types": {
+    "text": "Text",
+    "number": "Zahl",
+    "boolean": "Ja oder Nein",
+    "date": "Datum",
+    "person": "Person",
+    "option": "Auswahl",
+    "value": "Wert eines Felds",
+    "task": "Aufgabe",
+    "project": "Projekt",
+    "entry": "Eintrag",
+    "table": "Tabelle",
+    "base": "Base"
+  },
+  "fields": {
+    "task": {
+      "title": "Titel",
+      "status": "Status",
+      "type": "Typ",
+      "priority": "Priorität",
+      "milestone": "Meilenstein",
+      "labels": "Etiketten",
+      "assignee": "Zuständig",
+      "agent": "Agent",
+      "planned": "Termin",
+      "deadline": "Deadline"
+    },
+    "project": {
+      "name": "Name des Projekts"
+    },
+    "entry": {
+      "name": "Name des Eintrags"
+    },
+    "table": {
+      "name": "Name der Tabelle"
+    },
+    "base": {
+      "name": "Name der Base"
+    }
+  },
+  "data": {
+    "task": "Aufgabe",
+    "project": "Projekt",
+    "day": "Tag",
+    "entry": "Eintrag",
+    "table": "Tabelle",
+    "base": "Base",
+    "item": "Aktueller Eintrag"
+  },
+  "outlets": {
+    "next": "Weiter",
+    "met": "Trifft zu",
+    "otherwise": "Sonst",
+    "each": "Je Eintrag",
+    "done": "Danach"
+  },
+  "choices": {
+    "match": {
+      "all": "Alle treffen zu",
+      "any": "Mindestens eine trifft zu"
+    },
+    "comparison": {
+      "eq": "ist",
+      "ne": "ist nicht",
+      "lt": "kleiner als",
+      "lte": "höchstens",
+      "gt": "größer als",
+      "gte": "mindestens",
+      "contains": "enthält"
+    },
+    "unit": {
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage",
+      "weeks": "Wochen"
+    }
+  },
+  "kinds": {
+    "text": "Ein Text. '{{schritt.daten}}' fügt Daten eines früheren Schritts ein, etwa '{{trigger.task.title}}'.",
+    "choice": "Einer der genannten Werte.",
+    "id": "Die ID des Objekts, das of nennt.",
+    "field": "Einer der Namen aus names, oder byId und danach die ID eines Felds. of nennt die Angabe, zu der das Feld gehört. Ohne of ist es ein Feld am Ort des Workflows. fits sagt, welche Felder gehen: watched hat einen gespeicherten Wert, settable lässt sich ändern, choice hat Optionen, date enthält ein Datum, button ist ein Knopf.",
+    "value": "Ein Wert, wie ihn das Feld annimmt, das of oder field nennt. null steht für kein Wert. Statt eines festen Werts geht '{\"data\": \"schritt.daten\"}' oder '{\"text\": \"Text mit {{schritt.daten}}\"}'.",
+    "person": "Die ID eines Kontos oder '{\"data\": \"schritt.daten\"}' mit einer Person.",
+    "data": "Daten eines früheren Schritts als schritt.daten, etwa trigger.task, oder eines ihrer Felder, etwa trigger.task.title. Ein eigenes Feld steht mit byId und seiner ID dahinter. objects nennt, welche Objekte gehen, leer heißt jedes. Mit list ist es eine Liste. Der Schritt muss auf jedem Weg davor liegen.",
+    "conditions": "Eine Liste aus '{data, comparison, values}'. data ist ein Wert eines früheren Schritts. comparison ist eq, ne, lt, lte, gt, gte oder contains. Bei eq und contains genügt einer der Werte, bei ne darf es keiner sein. Die übrigen nehmen genau einen. null steht bei eq und ne für leer.",
+    "cases": "Eine Liste aus '{outlet, values}'. outlet ist ein eigener Name für den Ausgang, values sind die Werte, die dorthin führen. Der erste passende zählt.",
+    "time": "Eine Dauer als '{amount, unit}' mit minutes, hours, days oder weeks, oder '{\"data\": \"schritt.daten\"}' mit einem Datum."
+  },
+  "steps": {
+    "flow": {
+      "if": {
+        "label": "Falls",
+        "help": "Geht je nach Bedingung einen von zwei Wegen.",
+        "settings": {
+          "match": {
+            "label": "Wann"
+          },
+          "conditions": {
+            "label": "Bedingungen"
+          }
+        }
+      },
+      "switch": {
+        "label": "Mehrere Wege",
+        "help": "Geht je nach Wert einen von mehreren Wegen.",
+        "settings": {
+          "data": {
+            "label": "Nach"
+          },
+          "cases": {
+            "label": "Wege"
+          }
+        }
+      },
+      "each": {
+        "label": "Für jeden Eintrag",
+        "help": "Geht den Weg „Je Eintrag“ einmal für jeden Eintrag einer Liste und danach einmal den Weg „Danach“.",
+        "settings": {
+          "list": {
+            "label": "Liste"
+          }
+        }
+      },
+      "wait": {
+        "label": "Warten",
+        "help": "Geht nach einer Dauer oder an einem Datum weiter.",
+        "settings": {
+          "time": {
+            "label": "Bis"
+          }
+        }
+      }
+    },
+    "task": {
+      "created": {
+        "label": "Aufgabe angelegt",
+        "help": "Eine Aufgabe entsteht in diesem Projekt. Eine vorhandene aufzunehmen zählt nicht."
+      },
+      "status_changed": {
+        "label": "Status geändert",
+        "help": "Der Status einer Aufgabe dieses Projekts ändert sich.",
+        "settings": {
+          "value": {
+            "label": "Neuer Status",
+            "help": "Ohne Angabe zählt jede Änderung."
+          }
+        }
+      },
+      "field_changed": {
+        "label": "Feld einer Aufgabe geändert",
+        "help": "Ein Feld einer Aufgabe dieses Projekts ändert sich. Das Anlegen zählt nicht.",
+        "settings": {
+          "field": {
+            "label": "Feld"
+          },
+          "value": {
+            "label": "Neuer Wert",
+            "help": "Ohne Angabe zählt jede Änderung, mit null nur eine, die das Feld leert. Bei Etiketten und mehreren Optionen ist es eine einzelne, die neu dazukommt."
+          }
+        }
+      },
+      "planned_reached": {
+        "label": "Termin einer Aufgabe erreicht",
+        "help": "Der Termin einer offenen Aufgabe dieses Projekts ist da, ein Tag ohne Uhrzeit mit seinem Beginn."
+      },
+      "deadline_reached": {
+        "label": "Deadline einer Aufgabe erreicht",
+        "help": "Die Deadline einer offenen Aufgabe dieses Projekts ist da, ein Tag ohne Uhrzeit mit seinem Beginn."
+      },
+      "set_field": {
+        "label": "Feld einer Aufgabe setzen",
+        "help": "Ändert ein Feld einer Aufgabe.",
+        "settings": {
+          "task": {
+            "label": "Aufgabe"
+          },
+          "field": {
+            "label": "Feld"
+          },
+          "value": {
+            "label": "Wert",
+            "help": "Etiketten ersetzen die der Aufgabe."
+          }
+        }
+      },
+      "create": {
+        "label": "Aufgabe anlegen",
+        "help": "Legt eine Aufgabe in einem Projekt an.",
+        "settings": {
+          "projectId": {
+            "label": "Projekt"
+          },
+          "title": {
+            "label": "Titel"
+          }
+        }
+      }
+    },
+    "entry": {
+      "created": {
+        "label": "Eintrag angelegt",
+        "help": "Ein Eintrag entsteht in der Tabelle.",
+        "settings": {
+          "tableId": {
+            "label": "Tabelle"
+          }
+        }
+      },
+      "field_changed": {
+        "label": "Feld eines Eintrags geändert",
+        "help": "Ein Feld eines Eintrags der Tabelle ändert sich. Das Anlegen zählt nicht.",
+        "settings": {
+          "tableId": {
+            "label": "Tabelle"
+          },
+          "fieldId": {
+            "label": "Feld"
+          },
+          "comparison": {
+            "label": "Vergleich",
+            "help": "Wie der neue Wert zum genannten steht, ohne Angabe eq. Die übrigen gehen nur bei Zahl und Datum."
+          },
+          "value": {
+            "label": "Wert",
+            "help": "Es zählt nur eine Änderung, nach der das Feld so ist und vorher nicht war. Ohne Angabe zählt jede, mit null eine, die das Feld leert."
+          }
+        }
+      },
+      "choice_changed": {
+        "label": "Auswahl eines Eintrags gewechselt",
+        "help": "Ein Feld mit Optionen wechselt in einem Eintrag der Tabelle.",
+        "settings": {
+          "tableId": {
+            "label": "Tabelle"
+          },
+          "fieldId": {
+            "label": "Feld"
+          },
+          "value": {
+            "label": "Neue Option",
+            "help": "Ohne Angabe zählt jede Änderung, mit null nur eine, die das Feld leert."
+          }
+        }
+      },
+      "date_reached": {
+        "label": "Datum eines Eintrags erreicht",
+        "help": "Der Tag in einem Feld eines Eintrags ist da, mit seinem Beginn in der Zeitzone der Base.",
+        "settings": {
+          "tableId": {
+            "label": "Tabelle"
+          },
+          "fieldId": {
+            "label": "Feld"
+          }
+        }
+      },
+      "button_pressed": {
+        "label": "Knopf gedrückt",
+        "help": "Jemand drückt den Knopf eines Eintrags. Ein Knopf startet höchstens einen Workflow.",
+        "settings": {
+          "tableId": {
+            "label": "Tabelle"
+          },
+          "fieldId": {
+            "label": "Knopf"
+          }
+        }
+      },
+      "set_field": {
+        "label": "Feld eines Eintrags setzen",
+        "help": "Ändert ein Feld eines Eintrags.",
+        "settings": {
+          "entry": {
+            "label": "Eintrag"
+          },
+          "fieldId": {
+            "label": "Feld",
+            "help": "Keine Verknüpfung, keine Datei und kein Feld, das sich selbst füllt."
+          },
+          "value": {
+            "label": "Wert"
+          }
+        }
+      }
+    },
+    "notification": {
+      "send": {
+        "label": "Hinweis senden",
+        "help": "Weist eine Person auf eine Aufgabe oder einen Eintrag hin.",
+        "settings": {
+          "to": {
+            "label": "An"
+          },
+          "about": {
+            "label": "Worum es geht"
+          }
+        }
+      }
+    },
+    "webhook": {
+      "call": {
+        "label": "Webhook aufrufen",
+        "help": "Ruft einen Webhook dieses Orts mit einer Aufgabe oder einem Eintrag auf.",
+        "settings": {
+          "webhookId": {
+            "label": "Webhook"
+          },
+          "about": {
+            "label": "Worum es geht"
+          }
+        }
+      }
+    }
+  },
+  "findings": {
+    "no_trigger": "Es fehlt ein Auslöser am Anfang.",
+    "several_triggers": "Ein Workflow hat nur einen Auslöser. Entferne diesen oder den anderen.",
+    "trigger_not_first": "Ein Auslöser steht immer am Anfang. Trenne die Verbindung, die zu ihm führt.",
+    "no_action": "Nach dem Auslöser fehlt ein Schritt.",
+    "unknown_step": "Einen Schritt „{value}“ gibt es nicht.",
+    "wrong_place": "Diesen Schritt gibt es hier nicht.",
+    "circle": "Dieser Schritt führt zu sich selbst zurück. Für Wiederholungen gibt es „Für jeden Eintrag“.",
+    "unreachable": "Zu diesem Schritt führt kein Weg vom Auslöser.",
+    "unknown_outlet": "Einen Ausgang „{value}“ hat dieser Schritt nicht. Es gibt: {outlets}.",
+    "missing_setting": "„{setting}“ fehlt.",
+    "unknown_setting": "Eine Angabe „{value}“ gibt es bei diesem Schritt nicht.",
+    "invalid_setting": "„{setting}“ ist unvollständig oder hat eine falsche Form.",
+    "unknown_data": "„{setting}“ nennt „{value}“. Diese Daten gibt es nicht.",
+    "unavailable_data": "„{setting}“ nennt „{value}“. Der Schritt dazu liegt nicht auf jedem Weg davor.",
+    "unfit_data": "„{setting}“ nennt „{value}“. Diese Daten passen hier nicht.",
+    "not_runnable": "Dieser Schritt lässt sich noch nicht ausführen. Veröffentlichen geht bisher nur mit einem Auslöser und einer einfachen Aktion danach."
+  },
+  "trash": {
+    "title": "Workflows",
+    "list": "Gelöschte Workflows",
+    "none": "Keine gelöschten Workflows.",
+    "older": "Ältere gelöschte Workflows laden",
+    "gone": "Der Workflow lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder er wurde bereits wiederhergestellt.",
+    "full": "Das Projekt hat schon so viele Workflows wie möglich. Lösche zuerst einen.",
+    "buttonTaken": "Der Knopf hat einen anderen Workflow. Lösche zuerst diesen.",
+    "refused": "Dafür fehlt dir die Berechtigung.",
+    "signedOut": "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es erneut.",
+    "unnamed": "Workflow"
+  }
+}

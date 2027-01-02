@@ -68,6 +68,9 @@ vi.stubEnv("PUBLIC_URL", "https://qatlas-one.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 afterAll(() => vi.unstubAllEnvs());
 vi.mock("@/lib/bases/formula-live", () => ({ startReading: () => ({}) }));
+vi.mock("@/lib/workflows/operations", () => ({
+  listStoredWorkflows: async () => null,
+}));
 vi.mock("@/lib/automations", () => ({
   listBaseAutomations: async () => ({ status: "forbidden" }),
 }));

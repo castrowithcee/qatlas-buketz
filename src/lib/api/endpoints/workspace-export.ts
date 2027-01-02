@@ -417,6 +417,20 @@ const templateFieldValue = z.object({
   type: z.enum(FIELD_TYPES),
   value: valueField,
 });
+const workflowDocument = z.record(z.string(), z.unknown()).nullable().meta({
+  description:
+    "The steps and connections, as GET /api/v1/workflows/{id} has them.",
+});
+const templateWorkflow = {
+  name: z.string().meta({ description: "Empty for one without." }),
+  published: workflowDocument,
+  draft: workflowDocument,
+};
+const RULES_OF =
+  "The published ones of workflows that are a trigger and a single action, in the form of the rules in the API.";
+const WORKFLOWS_SINCE =
+  "What is published and what was being changed, null for none. Missing in files of older versions.";
+
 const exportedTemplatePlaceSchema = z.object({
   title: z.string(),
   symbol: symbolField,
@@ -494,12 +508,18 @@ const exportedTemplatePlaceSchema = z.object({
           options: z.record(z.string(), z.unknown()),
         }),
       ),
-      rules: z.array(
-        z.object({
-          trigger: z.record(z.string(), z.unknown()),
-          action: z.record(z.string(), z.unknown()),
-        }),
-      ),
+      rules: z
+        .array(
+          z.object({
+            trigger: z.record(z.string(), z.unknown()),
+            action: z.record(z.string(), z.unknown()),
+          }),
+        )
+        .meta({ description: RULES_OF }),
+      workflows: z
+        .array(z.object(templateWorkflow))
+        .optional()
+        .meta({ description: WORKFLOWS_SINCE }),
     })
     .nullable()
     .meta({ description: "null for a teamspace." }),
@@ -595,8 +615,18 @@ const exportedTemplateBaseSchema = z.object({
       }),
     )
     .meta({
-      description:
-        "Empty for a token that does not have the level manage for bases.",
+      description: `${RULES_OF} Empty for a token that does not have the level manage for bases.`,
+    }),
+  workflows: z
+    .array(
+      z.object({
+        id: z.uuid().meta({ description: "Buttons of the apps name it." }),
+        ...templateWorkflow,
+      }),
+    )
+    .optional()
+    .meta({
+      description: `${WORKFLOWS_SINCE} Empty for a token that does not have the level manage for bases.`,
     }),
 });
 const exportedTemplateAppSchema = z.object({

@@ -7,11 +7,11 @@ import {
   type IgnoredBasePart,
 } from "@/lib/bases/view-options";
 import type { BaseField } from "@/lib/bases/fields";
-import type { PartBaseField, PartBaseRule, PartBaseTable } from "./parts";
+import type { PartBaseField, PartBaseTable } from "./parts";
 import { idsIn } from "./shared";
 
 /**
- * What becomes of the fields, views and rules of a base in a template and in what is made of it. Without database access.
+ * What becomes of the fields and views of a base in a template and in what is made of it. Without database access.
  */
 
 /** Everything in the value that has another id now, in formulas and as a key as well. */
@@ -129,29 +129,3 @@ export const dependsOn = (
   { filter, sort, group, chart }: BaseViewOptions,
   fields: ReadonlySet<string>,
 ) => namesAny([filter, sort, group, chart], fields);
-
-/** Which people or days a rule names, it is for them alone. Webhooks stay with the original. */
-export function isFixedBaseRule(
-  { trigger, action }: { trigger: PartBaseRule["trigger"]; action: object },
-  fields: ComparedFields,
-): boolean {
-  const isFixed = (fieldId: string, value: unknown) => {
-    const as = fields.get(fieldId);
-    return value != null && !!as && (isPerson(as) || isDay(as));
-  };
-  if ("value" in trigger && isFixed(trigger.fieldId, trigger.value)) {
-    return true;
-  }
-  const does = action as PartBaseRule["action"];
-  switch (does.type) {
-    case "set_field":
-      return isFixed(does.fieldId, does.value);
-    case "notify":
-      return "accountId" in does;
-    // Null for a project that the actor does not see.
-    case "create_task":
-      return (does.projectId as string | null) === null;
-    case "call_webhook":
-      return true;
-  }
-}

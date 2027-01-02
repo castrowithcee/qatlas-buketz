@@ -1,6 +1,5 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { listAutomations } from "@/lib/automations";
 import { selectProjectCatalogs } from "@/lib/catalogs/lists";
 import { withActingAccount } from "@/lib/db";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
@@ -9,6 +8,7 @@ import { getInstructions } from "@/lib/instructions";
 import { ConversionError } from "@/lib/pages/collab";
 import { getSymbolForExport } from "@/lib/symbols";
 import { CURRENT_DESCRIPTION_SQL } from "@/lib/tasks/description-sql";
+import { listStoredWorkflows } from "@/lib/workflows/operations";
 import {
   gatherBoards,
   gatherPages,
@@ -20,7 +20,6 @@ import type {
   Part,
   PartCatalogs,
   PartField,
-  PartRule,
   PartView,
   PlaceContent,
   PlacePart,
@@ -33,13 +32,13 @@ import {
   type TemplatePart,
 } from "./rules";
 import { idsIn } from "./shared";
+import { viewWithIds, viewWithoutPeople } from "./views";
 import {
-  isPersonalRule,
-  ruleName,
-  ruleWithIds,
-  viewWithIds,
-  viewWithoutPeople,
-} from "./views-and-rules";
+  carriedWorkflow,
+  carryBoth,
+  kindOfType,
+  selectForeign,
+} from "./workflows";
 
 /**
  * Reads a whole project or teamspace as the actor sees it now, as parts that still have the ids of the originals. What
@@ -334,21 +333,25 @@ export async function gatherPlace(
     throw new ConversionError("conversion_busy");
   }
   if (boards.status !== "ok") return boards;
-  const rules = isProject ? await listAutomations(actor, id) : null;
+  const stored = isProject
+    ? ((await listStoredWorkflows(actor, { kind: "project", id })) ?? [])
+    : [];
   const instructions = isProject
     ? await getInstructions(actor, { kind: "project", id })
     : null;
 
-  const { catalogs, types, ids, typesGone } = await withActingAccount(
+  const { catalogs, types, ids, typesGone, foreign } = await withActingAccount(
     actor,
-    (client) =>
-      selectCatalogs(client, id, [
+    async (client) => ({
+      foreign: await selectForeign(client, { kind: "project", id }, stored),
+      ...(await selectCatalogs(client, id, [
         project && [project.project.customFields, project.bindings],
         project?.views,
         tasks.map((task) => [task.labels, task.type, task.customFields]),
         pages.parts.map(({ labels, fields }) => [labels, fields]),
-        rules?.status === "ok" && rules.items,
-      ]),
+        stored,
+      ])),
+    }),
   );
   const typesLost = typesGone.filter(({ id }) =>
     tasks.some(({ type }) => type === id),
@@ -363,16 +366,17 @@ export async function gatherPlace(
     omitted.push({ kind: "view", name: view.name });
     return [];
   });
-  const keptRules = (rules?.status === "ok" ? rules.items : []).flatMap(
-    ({ trigger, action }) => {
-      const rule = { trigger, action } as PartRule;
-      const kept = isPersonalRule(rule, types)
-        ? null
-        : ruleWithIds(rule, types, ids);
-      if (kept) return [kept];
-      omitted.push({ kind: "rule", name: ruleName(rule) });
-      return [];
-    },
+  const workflows = stored.flatMap(
+    (workflow) =>
+      carryBoth(
+        workflow,
+        (one) =>
+          carriedWorkflow(one, {
+            idOf: (it) => ids.get(it) ?? (foreign.has(it) ? it : undefined),
+            kindOf: (field) => kindOfType(types.get(field)),
+          }),
+        omitted,
+      ) ?? [],
   );
   const known = new Set(tasks.map((task) => task.id));
   const { color, webLinks, sharing, historyAccess, hidesShortIds } =
@@ -396,7 +400,7 @@ export async function gatherPlace(
         })),
         values: kept(project.project.customFields, types),
         views,
-        rules: keptRules,
+        workflows,
       },
     },
   };

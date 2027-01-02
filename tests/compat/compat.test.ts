@@ -9,6 +9,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
+import { workflowOfRule } from "@/lib/automations/as-workflow";
 import { appViewsSchema, APP_FORMAT_VERSION, readApp } from "@/lib/apps/format";
 import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
@@ -37,6 +38,7 @@ import {
   readParts,
   TEMPLATE_FORMAT_VERSION,
   toRow,
+  type PartRule,
   type PartRow,
 } from "@/lib/templates/parts";
 import {
@@ -46,6 +48,9 @@ import {
   WEBHOOK_EVENTS,
   WEBHOOK_PAYLOAD_VERSION,
 } from "@/lib/webhooks/rules";
+import { WORKFLOW_DIRECTORY } from "@/lib/workflows/areas";
+import { checkWorkflow } from "@/lib/workflows/check";
+import { readWorkflow, WORKFLOW_FORMAT_VERSION } from "@/lib/workflows/schema";
 import {
   parseExceptions,
   readExceptions,
@@ -189,6 +194,23 @@ const FORMATS: Record<string, Format> = {
             catalogs: { lists, ...catalogs },
           });
         }
+        if (version < 3 && ["project", "base"].includes(part.kind)) {
+          // With the rules as workflows.
+          const content = JSON.parse(stored.content);
+          const owner = content.project ?? content;
+          const { rules, ...rest } = owner;
+          const workflows = rules.map(
+            ({ trigger, action, ...rule }: PartRule) => ({
+              ...{ ...rule, name: "", draft: null },
+              published: workflowOfRule({ trigger, action }),
+            }),
+          );
+          stored.content = JSON.stringify(
+            content.project
+              ? { ...content, project: { ...rest, workflows } }
+              : { ...rest, workflows },
+          );
+        }
         // Whatever the order of its keys.
         const parsed = (row: PartRow) => ({
           ...row,
@@ -214,6 +236,21 @@ const FORMATS: Record<string, Format> = {
         status: "ok",
         manifest: withCurrentName(manifest),
       });
+    },
+  },
+  // A workflow, as the database keeps it.
+  workflows: {
+    constant: "WORKFLOW_FORMAT_VERSION",
+    version: WORKFLOW_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const workflow = JSON.parse(sample.toString());
+      expect(workflow.version).toBe(version);
+      const read = readWorkflow(workflow);
+      expect(read).toEqual({ ok: true, workflow });
+      expect(
+        read.ok && checkWorkflow(read.workflow, "project", WORKFLOW_DIRECTORY),
+      ).toEqual([]);
     },
   },
   // The database writes the payload, the integration tests compare a delivered one with these.

@@ -3,6 +3,7 @@ import type { AppGap, AppIssue } from "@/lib/apps/format";
 import { StorageLimitError } from "@/lib/db/storage-limit";
 import type { FormulaError } from "@/lib/formulas";
 import type { ShortIdMatch } from "@/lib/tasks";
+import type { Finding } from "@/lib/workflows/check";
 import {
   DELETE_RIGHT_STATE,
   TOKEN_RIGHT_SWITCHES,
@@ -50,12 +51,15 @@ type ApiErrorDetails = {
   formulaErrors?: FormulaError[];
   appIssues?: AppIssue[];
   appGaps?: AppGap[];
+  workflowFindings?: WorkflowFinding[];
   entry?: AppEntry;
   lines?: number;
   messages?: number;
   /** An answer with these is not stored either, because it holds titles. */
   matches?: MatchedTask[];
 };
+
+type WorkflowFinding = Finding & { message: string };
 
 /** One of the tasks that a short id can mean. */
 type MatchedTask = Pick<
@@ -125,6 +129,9 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
         : { formulaErrors: init.formulaErrors }),
       ...(init.appIssues === undefined ? {} : { appIssues: init.appIssues }),
       ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
+      ...(init.workflowFindings === undefined
+        ? {}
+        : { workflowFindings: init.workflowFindings }),
       ...(init.entry === undefined ? {} : { entry: init.entry }),
       ...(init.lines === undefined ? {} : { lines: init.lines }),
       ...(init.messages === undefined ? {} : { messages: init.messages }),
@@ -289,6 +296,18 @@ export const errors = {
       code: "token_required",
       message: "This operation is for agents and needs an API token.",
       next: "Send the token of an agent as 'Authorization: Bearer <token>'.",
+    }),
+  workflowIncomplete: (findings: WorkflowFinding[]) =>
+    new ApiError({
+      status: 422,
+      code: "workflow_incomplete",
+      message: `The workflow cannot be published: ${findings
+        .map(({ stepId, message }) =>
+          stepId === null ? message : `Step '${stepId}': ${message}`,
+        )
+        .join(" ")}`,
+      next: "Change the document as workflowFindings say and publish it again.",
+      workflowFindings: findings,
     }),
   /** taskId: null when the account does not see it. */
   taskExists: (taskId: string | null) =>

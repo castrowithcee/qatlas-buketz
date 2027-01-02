@@ -53,6 +53,7 @@ import {
 } from "./persoenlicher-bereich-daten";
 import { got, type Table } from "./bases-papierkorb-daten";
 import { baseUrl } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // A base of the team that is linked with one in a personal area. Whoever sees the base of the team alone
 // learns that something is hidden, but not how much, not what formulas and lookups make of it, and nothing
@@ -535,9 +536,8 @@ describe("a link that is set in the personal area", () => {
   it("tells the others neither how often nor by whom", async () => {
     // Nor does it set off a rule or a webhook there, which would count the links.
     const [rule, hook] = [randomUUID(), randomUUID()];
-    admin(`INSERT INTO app.automation (id, workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
-  VALUES ('${rule}', '${ws.own}', '${orders.base}', '${orders.id}', '${ids.colleague}', 'entry.field_changed', '${both}',
-          '{"type": "notify", "accountId": "${ids.colleague}"}');
+    admin(`INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${rule}', '${ws.own}', '${orders.base}', '${ids.colleague}', ${ruleValues({ trigger: { type: "entry.field_changed", tableId: orders.id, fieldId: both }, action: { type: "notify", accountId: ids.colleague } })});
 INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, secret)
   VALUES ('${hook}', '${ws.own}', '${orders.base}', '${ids.colleague}', 'https://example.invalid/', '{entry.changed}', 'x');`);
     expect(

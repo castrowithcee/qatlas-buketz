@@ -8,6 +8,14 @@ import {
 import { editForProject } from "@/lib/catalogs/edit-for-project";
 import { listNamedHistory } from "@/lib/tasks";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { workflowOfRule } from "@/lib/automations/as-workflow";
+import {
+  changeWorkflow,
+  createWorkflow,
+  deleteWorkflow,
+  publishWorkflow,
+  type WorkflowState,
+} from "@/lib/workflows/operations";
 import {
   acting,
   actor,
@@ -173,6 +181,54 @@ describe("a status that no task has", () => {
       `UPDATE app.task_import SET status = 'executed', expires_at = NULL WHERE id = '${load}';`,
     );
     expect((await remove("admin", named)).status).toBe("deleted");
+  });
+
+  it("stays while a workflow names it, as a draft, published or in the trash, but not for what was published before", async () => {
+    const { shared, project } = start();
+    const place = { kind: "project", id: project } as const;
+    const member = actor("member");
+    const naming = (value: string) =>
+      workflowOfRule({
+        trigger: { type: "task.status_changed", value },
+        action: { type: "set_field", field: "priority", value: "high" },
+      });
+    const done = async (
+      result: Promise<{ status: string; workflow?: WorkflowState }>,
+    ) => {
+      const answer = await result;
+      if (!answer.workflow) throw new Error(JSON.stringify(answer));
+      return answer.workflow;
+    };
+    const publish = ({ id, version }: WorkflowState) =>
+      done(publishWorkflow(member, place, id, version));
+    const names = ["Entwurf", "Gilt", "Galt", "Weggelegt"];
+    const [drafted, valid, former, trashed] = names.map((name) =>
+      addStatus(shared.status, name),
+    ) as [string, string, string, string];
+    const draft = (value: string) =>
+      done(createWorkflow(member, place, { document: naming(value) }));
+    const first = await publish(await draft(former));
+    const second = await publish(
+      await done(
+        changeWorkflow(member, place, first.id, {
+          ...{ document: naming(valid), version: first.version },
+        }),
+      ),
+    );
+    await done(
+      changeWorkflow(member, place, second.id, {
+        ...{ document: naming(drafted), version: second.version },
+      }),
+    );
+    const away = await draft(trashed);
+    expect(
+      await deleteWorkflow(member, place, away.id, away.version),
+    ).toMatchObject({ status: "deleted" });
+
+    for (const one of [drafted, valid, trashed]) {
+      expect((await remove("admin", one)).status).toBe("deactivated");
+    }
+    expect((await remove("admin", former)).status).toBe("deleted");
   });
 });
 

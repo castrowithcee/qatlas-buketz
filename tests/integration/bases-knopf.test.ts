@@ -356,7 +356,7 @@ describe("a button", () => {
       }),
     );
     admin(
-      `UPDATE app.automation SET action = jsonb_set(action, '{projectId}', '"${projects.hidden}"') WHERE id = '${own.id}'`,
+      `UPDATE app.automation SET published = jsonb_set(published, '{steps,1,settings,projectId}', '"${projects.hidden}"') WHERE id = '${own.id}'`,
     );
     expect(await readButton(button.id)).toMatchObject({ usable: false });
     await refusal(await press(entry.id, button.id), 409, "button_unavailable");

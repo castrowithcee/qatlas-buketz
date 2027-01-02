@@ -17,6 +17,7 @@ import {
   type Name,
 } from "./dateiablage-daten";
 import { psqlConnection, psqlSession } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // Files that may not be needed any more: what keeps one, wherever it stands, who learns what of it, and
 // what a confirmation may delete. The operations run against the runtime role through psql-db.ts, the
@@ -456,8 +457,8 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     "set by a rule",
     "content",
     (id) =>
-      `INSERT INTO app.automation (workspace_id, place_id, account_id, trigger_type, action)
-         VALUES (${W}, '${project}', '${ids.manager}', 'task.created', '{"type": "set_field", "field": "x", "value": "/dateien/${id}"}');`,
+      `INSERT INTO app.automation (workspace_id, place_id, account_id, ${RULE_COLUMNS})
+         VALUES (${W}, '${project}', '${ids.manager}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "set_field", field: `customFields.${randomUUID()}`, value: `/dateien/${id}` } })});`,
     { kind: "project", title: "A" },
   ],
 ];

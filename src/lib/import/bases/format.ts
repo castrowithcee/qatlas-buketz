@@ -235,6 +235,22 @@ const automationSchema = z.object({
     "What it does, likewise. projectId and webhookId are null when the account did not see them.",
   ),
 });
+const workflowDocument = z.record(z.string(), z.unknown()).nullable().meta({
+  description:
+    "Its steps and connections, in the form of the workflows in the API. projectId and webhookId are null when the account did not see them.",
+});
+const workflowSchema = automationSchema
+  .omit({ trigger: true, action: true })
+  .extend({
+    id: longId("Unique among the workflows. A rule has the same one."),
+    name: z.string().meta({ description: "Empty for one without." }),
+    account: personSchema.nullable().meta({
+      description:
+        "For whom it acts, of one that was never published who created it.",
+    }),
+    published: workflowDocument,
+    draft: workflowDocument,
+  });
 const webhookSchema = z.object({
   id: longId("Unique among the webhooks."),
   origin: z.string().meta({
@@ -559,7 +575,14 @@ function schemasOf(isImport: boolean) {
       .nullable()
       .optional()
       .meta({
-        description: `The rules of the base, the oldest first. null unless the account manages the base. ${NOT_IMPORTED}`,
+        description: `The rules of the base, the oldest first: of its workflows those that are a trigger and a single action, as they are published. null unless the account manages the base. ${NOT_IMPORTED}`,
+      }),
+    workflows: z
+      .array(workflowSchema)
+      .nullable()
+      .optional()
+      .meta({
+        description: `All workflows of the base with what is published and what is being changed, null for none, the oldest first. null unless the account manages the base. ${NOT_IMPORTED}`,
       }),
     webhooks: z
       .array(webhookSchema)
@@ -744,6 +767,7 @@ const restSchema = described.document
     exportedBy: true,
     notIncluded: true,
     automations: true,
+    workflows: true,
     webhooks: true,
     apps: true,
     folders: true,
@@ -839,6 +863,7 @@ const NOT_TAKEN: Record<string, Record<string, boolean>> = {
     exportedBy: false,
     notIncluded: false,
     automations: true,
+    workflows: true,
     webhooks: true,
     apps: true,
     folders: true,

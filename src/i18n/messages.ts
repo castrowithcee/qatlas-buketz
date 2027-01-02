@@ -1,7 +1,7 @@
 import { FALLBACK_LOCALE, type Locale } from "./locales";
 
 /** The areas of text, one file each. A page hands the browser only those it shows. */
-export const MESSAGE_AREAS = ["frame", "appearance"] as const;
+export const MESSAGE_AREAS = ["frame", "appearance", "workflows"] as const;
 export type MessageArea = (typeof MESSAGE_AREAS)[number];
 
 export type Messages = { [key: string]: string | Messages };

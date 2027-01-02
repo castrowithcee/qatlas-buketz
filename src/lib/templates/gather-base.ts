@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { listBaseAutomations } from "@/lib/automations";
 import {
   getBase,
   getBaseDiagram,
@@ -15,11 +14,11 @@ import { entryField, withLanes } from "@/lib/bases/view-options";
 import { withSharedTransaction } from "@/lib/db";
 import { hasOptions } from "@/lib/fields/value";
 import { getSymbolForExport } from "@/lib/symbols";
+import { listStoredWorkflows } from "@/lib/workflows/operations";
 import {
   asText,
   comparedFields,
   dependsOn,
-  isFixedBaseRule,
   namesAny,
   omittedField,
   omittedView,
@@ -35,16 +34,21 @@ import type {
   BasePart,
   EntriesPart,
   PartBaseField,
-  PartBaseRule,
+  PartBaseWorkflow,
   PartBaseTable,
 } from "./parts";
 import { TEMPLATE_MAX_FIELDS, type Omitted } from "./rules";
 import { UUID } from "./shared";
-import { ruleName } from "./views-and-rules";
+import {
+  carriedWorkflow,
+  carryBoth,
+  kindOfType,
+  selectForeign,
+} from "./workflows";
 
 /**
- * Reads the structure of a whole base as the actor sees it now, whose tables, fields, options, views and rules get ids
- * of the template, its apps, see gather-apps.ts, and on demand its entries, see gather-entries.ts. People, rights,
+ * Reads the structure of a whole base as the actor sees it now, whose tables, fields, options, views and workflows get
+ * ids of the template, its apps, see gather-apps.ts, and on demand its entries, see gather-entries.ts. People, rights,
  * protection, history, webhooks, public shares, personal views and what is in the trash stay out. A field that depends
  * on something that the actor does not see, or that is deleted, comes as a text.
  */
@@ -261,18 +265,39 @@ export async function gatherBase(
       });
     }
 
-    const automations = await listBaseAutomations(actor, baseId);
-    const rules = (
-      automations.status === "ok" ? automations.items : []
-    ).flatMap(({ id, trigger, action }) => {
-      const rule = { id, trigger, action } as PartBaseRule;
-      if (!isFixedBaseRule(rule, compared) && !namesAny(rule, gone)) {
-        ids.set(id, randomUUID());
-        return [rule];
-      }
-      omitted.push({ kind: "rule", name: ruleName(rule) });
-      return [];
-    });
+    const storedWorkflows =
+      (await listStoredWorkflows(actor, { kind: "base", id: baseId })) ?? [];
+    const foreign = await selectForeign(
+      client,
+      { kind: "base", id: baseId },
+      storedWorkflows,
+    );
+    const workflows = storedWorkflows.flatMap(
+      ({ id, ...workflow }): PartBaseWorkflow[] => {
+        const kept = carryBoth(
+          workflow,
+          (one) =>
+            namesAny(one, gone)
+              ? null
+              : carriedWorkflow(one, {
+                  // All ids in the part are replaced at once below.
+                  idOf: (it) =>
+                    ids.has(it) || foreign.has(it) ? it : undefined,
+                  kindOf: (field) =>
+                    inside.has(field)
+                      ? "entry"
+                      : kindOfType(compared.get(field)?.type),
+                  isTaken: (entry) => ids.has(entry),
+                }),
+          omitted,
+        );
+        if (!kept) return [];
+        const own = randomUUID();
+        // Only what is published can stand behind a button of an app.
+        if (kept.published) ids.set(id, own);
+        return [{ id: own, ...kept }];
+      },
+    );
     const apps = await gatherApps(client, baseId, {
       ...{ ids, gone, fields: compared, inside },
     });
@@ -290,7 +315,7 @@ export async function gatherBase(
       base: withIds(
         {
           ...{ description: base.description, timeZone: base.timeZone },
-          ...{ tables, rules },
+          ...{ tables, workflows },
           diagram: (diagram?.positions ?? []).filter(({ node }) =>
             UUID.test(node)
               ? own.has(node) || linked.has(node)

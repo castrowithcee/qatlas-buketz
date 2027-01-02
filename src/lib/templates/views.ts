@@ -1,10 +1,8 @@
-import { customFieldId } from "@/lib/automations/rules";
 import type { FieldType } from "@/lib/fields/value";
 import type { StoredViewOptions } from "@/lib/views/rules";
-import type { PartRule } from "./parts";
 
 /**
- * What becomes of the saved views and rules of a project in a template and in what is made of it. They must never do
+ * What becomes of the saved views of a project in a template and in what is made of it. They must never do
  * something else than they did, so each of these returns null for one that would. Without database access.
  */
 
@@ -43,36 +41,6 @@ export function viewWithoutPeople(
   return filters.some(([, values]) => values.length === 0)
     ? null
     : { ...options, filters: Object.fromEntries(filters) };
-}
-
-/** Which people or days a rule names, it is for them alone. Webhooks stay with the original. */
-export function isPersonalRule(
-  { trigger, action }: PartRule,
-  types: Types,
-): boolean {
-  const isPersonal = (field: string, value: unknown) => {
-    if (value === undefined || value === null) return false;
-    if (["assignee", "agent"].includes(field)) return true;
-    const type = types.get(customFieldId(field) ?? "");
-    return type === "person" || type === "date";
-  };
-  if (
-    trigger.type === "task.field_changed" &&
-    isPersonal(trigger.field, trigger.value)
-  ) {
-    return true;
-  }
-  switch (action.type) {
-    case "set_field":
-      return isPersonal(action.field, action.value);
-    case "notify":
-      return action.accountId !== null;
-    // Null for a project that the actor does not see.
-    case "create_task":
-      return (action.projectId as string | null) === null;
-    case "call_webhook":
-      return true;
-  }
 }
 
 /**
@@ -125,58 +93,3 @@ export function viewWithIds(
     }),
   };
 }
-
-export function ruleWithIds(
-  { trigger, action }: PartRule,
-  types: Types,
-  ids: Ids,
-): PartRule | null {
-  let isComplete = true;
-  const idOf = (id: string) => {
-    const next = ids.get(id.toLowerCase());
-    isComplete &&= next !== undefined;
-    return next ?? id;
-  };
-  const nameOf = (field: string) => {
-    const id = customFieldId(field);
-    return id === null ? field : `customFields.${idOf(id)}`;
-  };
-  const valueOf = (field: string, value: unknown): unknown => {
-    const type = types.get(customFieldId(field) ?? "");
-    const isEntry =
-      ["status", "type", "labels"].includes(field) ||
-      type === "single_select" ||
-      type === "multi_select";
-    if (!isEntry) return value;
-    if (Array.isArray(value)) return value.map((id) => idOf(String(id)));
-    return typeof value === "string" ? idOf(value) : value;
-  };
-  const next: PartRule = {
-    trigger:
-      trigger.type === "task.status_changed"
-        ? { ...trigger, value: valueOf("status", trigger.value) }
-        : trigger.type === "task.field_changed"
-          ? {
-              ...trigger,
-              field: nameOf(trigger.field),
-              value: valueOf(trigger.field, trigger.value),
-            }
-          : trigger,
-    action:
-      action.type === "set_field"
-        ? {
-            ...action,
-            field: nameOf(action.field),
-            value: valueOf(action.field, action.value),
-          }
-        : action,
-  };
-  return isComplete ? next : null;
-}
-
-/** Rules have no name of their own. */
-export const ruleName = ({
-  trigger,
-  action,
-}: Record<"trigger" | "action", { type: string }>): string =>
-  `${trigger.type}, ${action.type}`;

@@ -861,15 +861,21 @@ describe("a button", () => {
     } finally {
       set("paused_at = NULL, pause_reason = NULL");
     }
-    const moved = (to: string) =>
+    const before = sql(
+      `SELECT published FROM app.automation WHERE id = '${rule.press}'`,
+    );
+    const publish = (workflow: string) =>
       admin(
-        `UPDATE app.automation SET trigger_type = '${to}', trigger_field = ${to === "entry.created" ? "NULL" : `'${field.button}'`} WHERE id = '${rule.press}';`,
+        `UPDATE app.automation SET published = '${workflow.replaceAll("'", "''")}' WHERE id = '${rule.press}';`,
       );
-    moved("entry.created");
+    const other = JSON.parse(before);
+    other.steps[0].type = "entry.created";
+    delete other.steps[0].settings.fieldId;
+    publish(JSON.stringify(other));
     try {
       expect(await press(guest, order.mine)).toEqual(NOT_FOUND);
     } finally {
-      moved("entry.button_pressed");
+      publish(before);
     }
   });
 });

@@ -36,8 +36,14 @@ import {
   type BaseFieldChange,
   type BaseView,
 } from "@/lib/bases";
+import { listTemplatesForExport } from "@/lib/templates/export";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { got } from "./bases-papierkorb-daten";
+import {
+  createWorkflow,
+  listStoredWorkflows,
+} from "@/lib/workflows/operations";
+import type { Workflow } from "@/lib/workflows/schema";
 import {
   actor,
   admin,
@@ -214,7 +220,7 @@ async function shapeOf(who: Actor, baseId: string) {
     // Those of a new base were all made at the same time.
     rules: (rules.status === "ok" ? rules.items : [])
       .map(({ trigger, action, active }) => ({ trigger, action, active }))
-      .toSorted((a, b) => (a.trigger.type < b.trigger.type ? -1 : 1)),
+      .toSorted((a, b) => (a.trigger!.type < b.trigger!.type ? -1 : 1)),
   };
   return JSON.parse(
     JSON.stringify(shape).replace(
@@ -583,7 +589,7 @@ describe("a template of a base", () => {
         },
       ],
       rules: before.rules
-        .filter(({ action }) => action.type !== "notify")
+        .filter(({ action }) => action!.type !== "notify")
         .map((rule) => ({
           ...{ ...rule, active: false },
         })),
@@ -650,6 +656,117 @@ describe("a template of a base", () => {
     };
     expect(await shown("Offene")).toEqual(["Dach", "Kleines"]);
     expect(await shown("Teure Ware")).toEqual(["Dach"]);
+  }, 120_000);
+
+  it("takes a draft of several steps along, but none for a certain person", async () => {
+    const at = await idsOf(member, sales);
+    const option = sql(
+      `SELECT id FROM app.base_field_option WHERE field_id = '${at["Aufträge.Status"]}' ORDER BY position LIMIT 1`,
+    );
+    const draft = (to: unknown): Workflow => ({
+      version: 1,
+      steps: [
+        {
+          id: "start",
+          type: "entry.field_changed",
+          settings: {
+            ...{ tableId: orders.id, fieldId: at["Aufträge.Betrag"] },
+            ...{ comparison: "gt", value: 100 },
+          },
+        },
+        {
+          id: "open",
+          type: "flow.if",
+          settings: {
+            match: "any",
+            conditions: [
+              {
+                data: `start.entry.values.${at["Aufträge.Status"]}`,
+                ...{ comparison: "eq", values: [option] },
+              },
+            ],
+          },
+        },
+        {
+          id: "reset",
+          type: "entry.set_field",
+          settings: {
+            ...{ entry: "start.entry", fieldId: at["Aufträge.Betrag"] },
+            value: { data: `start.entry.values.${at["Aufträge.Betrag"]}` },
+          },
+        },
+        {
+          id: "order",
+          type: "task.create",
+          settings: {
+            projectId: team.project,
+            title: `{{start.entry.name}} {{start.entry.values.${at["Aufträge.Betrag"]}}}`,
+          },
+        },
+        {
+          id: "tell",
+          type: "notification.send",
+          settings: { to, about: "order.task" },
+        },
+      ],
+      connections: [
+        { from: "start", outlet: "next", to: "open" },
+        { from: "open", outlet: "otherwise", to: "reset" },
+        { from: "reset", outlet: "next", to: "order" },
+        { from: "order", outlet: "next", to: "tell" },
+      ],
+    });
+    const place = { kind: "base", id: sales } as const;
+    const kept = draft({ data: "order.task.assignee" });
+    for (const [name, document] of [
+      ["Großaufträge", kept],
+      ["Für Erika", draft(ids.colleague)],
+    ] as const) {
+      got(await createWorkflow(member, place, { name, document }), "created");
+    }
+    try {
+      const template = await saved(sales);
+      expect(template.omitted).toContainEqual({
+        ...{ kind: "workflow_draft", name: "Für Erika" },
+      });
+      const { items } = await listTemplatesForExport(member, ws.own, null);
+      const { rules, workflows } = items[0]!.base!;
+      expect(rules.map((rule) => Object.keys(rule).sort())).toEqual(
+        Array(2).fill(["action", "id", "trigger"]),
+      );
+      expect(workflows.map(({ id }) => id)).toEqual(
+        expect.arrayContaining(rules.map(({ id }) => id)),
+      );
+      expect(workflows[2]).toMatchObject({ name: "Großaufträge" });
+      const { id, omitted } = await made(template.id, "Mit Entwurf");
+      expect(omitted).toEqual([]);
+      const now = await idsOf(member, id);
+      const moved = new Map(
+        Object.entries(at).map(([name, was]) => [was, now[name]!]),
+      );
+      moved.set(
+        option,
+        sql(
+          `SELECT id FROM app.base_field_option WHERE field_id = '${now["Aufträge.Status"]}' ORDER BY position LIMIT 1`,
+        ),
+      );
+      const found = (await listStoredWorkflows(member, { kind: "base", id }))!;
+      expect(found.filter(({ name }) => name !== "")).toMatchObject([
+        {
+          ...{ name: "Großaufträge", active: false, published: null },
+          draft: JSON.parse(
+            JSON.stringify(kept).replace(
+              /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g,
+              (it) => moved.get(it) ?? it,
+            ),
+          ),
+        },
+      ]);
+    } finally {
+      admin(
+        `DELETE FROM app.automation WHERE place_id = '${sales}' AND name <> '';`,
+      );
+    }
   }, 120_000);
 
   it("turns links into a base that whoever makes it may not change into texts", async () => {

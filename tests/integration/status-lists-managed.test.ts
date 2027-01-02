@@ -26,6 +26,7 @@ import {
   withOwnLists,
   type Lists,
 } from "./status-lists-data";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // The lists of statuses and types over the API: making, assigning and deleting them. What a new workspace has and what
 // newLists makes is told in status-lists-writes.test.ts. The admin has a second factor and sees no project that it is
@@ -390,9 +391,8 @@ describe("a list of one project", () => {
       201,
     );
     const rule = randomUUID();
-    admin(`INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, trigger_value, action)
-  VALUES ('${rule}', '${ws.own}', '${project}', '${ids.member}', 'task.status_changed', '"${live}"',
-          '{"type": "set_field", "field": "status", "value": "${entry("status", shared.status, "Idee")}"}');`);
+    admin(`INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${rule}', '${ws.own}', '${project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.status_changed", value: live }, action: { type: "set_field", field: "status", value: entry("status", shared.status, "Idee") } })});`);
     const load = randomUUID();
     admin(`INSERT INTO app.task_import (id, workspace_id, project_id, created_by, source, format_version, task_count, comment_count, status, mapping)
   VALUES ('${load}', '${ws.own}', '${project}', '${ids.member}', 'alt', 1, 1, 0, 'previewed',

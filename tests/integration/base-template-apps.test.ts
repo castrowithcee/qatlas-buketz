@@ -153,7 +153,7 @@ async function idsOf(who: Actor, base: string) {
     for (const entry of entries.items) found[`${entry.name}`] = entry.id;
   }
   const rules = got(await listBaseAutomations(who, base), "ok");
-  for (const rule of rules.items) found[rule.action.type] = rule.id;
+  for (const rule of rules.items) found[rule.action!.type] = rule.id;
   return found;
 }
 const appsOf = async (who: Actor, base: string) =>

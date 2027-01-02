@@ -30,6 +30,7 @@ import {
   tokenActor,
   whileDeleted,
 } from "./workspace-loeschen-daten";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // Deleting a workspace and taking it back: who may, who reaches what of it before, while and after it, and
 // what the worker leaves alone. The operations run against the runtime role through psql-db.ts, the rest is
@@ -539,8 +540,8 @@ describe("the worker and a deleted workspace", () => {
     setRole("member", "project_manager", team.project);
     admin(`INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret)
   VALUES ('${hook}', '${ws.own}', '${team.project}', '${ids.member}', 'https://example.invalid/', '{task.created}', 'x');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action)
-  VALUES ('${rule}', '${ws.own}', '${team.project}', '${ids.member}', 'task.created', '{"type": "notify", "accountId": null}');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS})
+  VALUES ('${rule}', '${ws.own}', '${team.project}', '${ids.member}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })});
 UPDATE app.task SET assignee_id = '${ids.member}', deadline_date = CURRENT_DATE WHERE id IN ('${team.task}', '${near.task}');`);
     const reminded = () =>
       asWorker(`DELETE FROM app.deadline_told WHERE account_id = '${ids.member}';

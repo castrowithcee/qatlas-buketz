@@ -13,6 +13,8 @@ import {
   restoreTask,
 } from "@/lib/tasks";
 import { loadTaskForm } from "../../aufgaben/data";
+import { getTranslations } from "next-intl/server";
+import { restoreWorkflow } from "@/lib/workflows/operations";
 import type { CommentTarget as TaskTarget } from "../../aufgaben/comment-actions";
 import { entryTime } from "../../aufgaben/detail/entry-time";
 import { isTaskId } from "../../aufgaben/detail/task-id";
@@ -21,6 +23,7 @@ import {
   fileTrashPage,
   pageTrashPage,
   trashPage,
+  workflowTrashPage,
 } from "./trash-data";
 import type { TrashAnswer } from "./trash-list";
 
@@ -251,6 +254,52 @@ export async function restoreBoardFromListAction(
 export async function olderBoardTrashAction(projectId: string, after: string) {
   const who = await sessionActor();
   return who && boardTrashPage(who, String(projectId), String(after));
+}
+
+export async function restoreWorkflowAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("workflowId") ?? "");
+  const place = {
+    kind: "project" as const,
+    id: String(form.get("projectId") ?? ""),
+  };
+  const before = previous?.gone ?? [];
+  const t = await getTranslations("workflows.trash");
+  const refused = (message: string, gone = before): TrashAnswer => ({
+    status: "refused",
+    message,
+    id,
+    gone,
+  });
+  const who = await sessionActor();
+  if (!who) return refused(t("signedOut"));
+  const result = await restoreWorkflow(who, place, id);
+  refresh();
+  switch (result.status) {
+    case "restored": {
+      const title = result.workflow.name || t("unnamed");
+      return { status: "restored", title, id, gone: [...before, id] };
+    }
+    case "limit_reached":
+      return refused(t("full"));
+    case "button_taken":
+      return refused(t("buttonTaken"));
+    case "not_found":
+      return refused(t("gone"), [...before, id]);
+    default:
+      return refused(t("refused"));
+  }
+}
+
+/** The workflows deleted before those shown; null when they cannot be read. */
+export async function olderWorkflowTrashAction(
+  projectId: string,
+  after: string,
+) {
+  const who = await sessionActor();
+  return who && workflowTrashPage(who, String(projectId), String(after));
 }
 
 export async function restoreFileAction(

@@ -1,33 +1,31 @@
-import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { changingBase, type Protected } from "@/lib/bases/shared";
+import type { Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { clientHasPlacePermission, clientMayAutomate } from "@/lib/permissions";
 import { holdLists } from "@/lib/tasks/lists";
 import { shortIdSql } from "@/lib/tasks/short-id";
 import { instant, micros, personSql } from "@/lib/tasks/sql";
+import { deleteWorkflow } from "@/lib/workflows/operations";
+import type { Workflow } from "@/lib/workflows/schema";
+import {
+  insertWorkflow,
+  isFull,
+  refuseWorkflows,
+  selectPlace,
+  updateWorkflow,
+  writingWorkflow,
+  type WorkflowRefusal,
+} from "@/lib/workflows/write";
+import { ruleOfWorkflow, workflowOfRule, type AnyRule } from "./as-workflow";
 import type {
   BaseAutomationAction,
   BaseAutomationRunReason,
   BaseAutomationTrigger,
   BasePauseReason,
 } from "./base-rules";
-import {
-  checkAction,
-  checkReach,
-  checkTrigger,
-  invalid,
-  type InvalidAutomation,
-  type Place,
-  type StoredTrigger,
-} from "./check";
-import {
-  checkBaseAction,
-  checkBaseReach,
-  checkBaseTrigger,
-} from "./check-base";
+import type { InvalidAutomation } from "./check";
+import { checkRule } from "./check-rule";
 import {
   isId,
   MAX_AUTOMATIONS,
@@ -45,7 +43,8 @@ export * from "./buttons";
 export { carryOutNextRun } from "./run";
 
 /**
- * Rules of a project or a base: when this happens, do that. Everything here needs project.manage, and whatever
+ * Rules of a project or a base: when this happens, do that. Each is a workflow of two steps, see lib/workflows, and
+ * any other workflow of the place is listed here to be read alone. Everything here needs project.manage, and whatever
  * changes a rule needs the right to automate of a token as well. Nobody else learns that there are rules, which is why
  * they are not in the sequence of changes.
  *
@@ -57,6 +56,10 @@ export { carryOutNextRun } from "./run";
 
 type Rule = {
   id: string;
+  /** Of the workflow, empty for most rules. */
+  name: string;
+  /** It is more than a rule or has changes that are not published: here it is only switched and deleted. */
+  readOnly: boolean;
   active: boolean;
   pausedAt: string | null;
   /** The account it acts for. */
@@ -70,17 +73,25 @@ type Rule = {
 };
 export type Automation = Rule & {
   projectId: string;
-  trigger: AutomationTrigger;
-  action: VisibleAction;
+  /** Null before it is published, or when it is none of a rule. */
+  trigger: AutomationTrigger | null;
+  action: VisibleAction | null;
   /** Null while it is active. */
   pauseReason: AutomationPauseReason | null;
 };
 export type BaseAutomation = Rule & {
   baseId: string;
-  trigger: BaseAutomationTrigger;
-  action: Exclude<BaseAutomationAction, HidingAction> | HiddenPart;
+  trigger: BaseAutomationTrigger | null;
+  action: Exclude<BaseAutomationAction, HidingAction> | HiddenPart | null;
   pauseReason: BasePauseReason | null;
 };
+/** Whether what runs is a rule, with both of its parts. */
+export const isRule = <A extends Automation | BaseAutomation>(
+  automation: A,
+): automation is A & {
+  trigger: NonNullable<A["trigger"]>;
+  action: NonNullable<A["action"]>;
+} => automation.trigger !== null && automation.action !== null;
 
 /** The action, with null for a project or webhook the actor does not see. */
 type VisibleAction = Exclude<AutomationAction, HidingAction> | HiddenPart;
@@ -144,93 +155,43 @@ type Shown<R extends OneOf> = {
   /** Only names the type. */
   rule?: R;
 };
-type Kind<R extends OneOf, Trigger, Action> = Shown<R> & {
-  checkTrigger: (
-    client: PoolClient,
-    place: Place,
-    trigger: Trigger,
-  ) => Promise<{ ok: StoredTrigger } | InvalidAutomation>;
-  checkAction: (
-    client: PoolClient,
-    place: Place,
-    trigger: StoredTrigger,
-    action: Action,
-  ) => Promise<{ ok: Action } | InvalidAutomation>;
-  checkReach: (
-    client: PoolClient,
-    place: Place,
-    trigger: StoredTrigger,
-    action: Action,
-  ) => Promise<InvalidAutomation | null>;
-};
-
 const TRIGGER_VALUE_SQL =
   "CASE WHEN a.trigger_value IS NULL THEN '{}' ELSE jsonb_build_object('value', a.trigger_value) END";
-const PROJECT: Kind<Automation, AutomationTrigger, AutomationAction> = {
+const PROJECT: Shown<Automation> = {
   place: "project",
   columns: `a.place_id AS "projectId",
-  jsonb_build_object('type', a.trigger_type)
+  CASE WHEN a.trigger_type IS NOT NULL THEN jsonb_build_object('type', a.trigger_type)
     || CASE WHEN a.trigger_field IS NULL THEN '{}' ELSE jsonb_build_object('field', a.trigger_field) END
-    || ${TRIGGER_VALUE_SQL} AS trigger`,
+    || ${TRIGGER_VALUE_SQL} END AS trigger`,
   object: `(SELECT json_build_object('type', r.object_type, 'id', t.id, 'shortId', ${shortIdSql("t.id")}, 'title', t.title)
      FROM task t WHERE t.id = r.object_id AND r.object_type = 'task')`,
-  checkTrigger,
-  checkAction,
-  checkReach,
 };
-const BASE: Kind<BaseAutomation, BaseAutomationTrigger, BaseAutomationAction> =
-  {
-    place: "base",
-    columns: `a.place_id AS "baseId",
-  jsonb_build_object('type', a.trigger_type, 'tableId', a.table_id)
+const BASE: Shown<BaseAutomation> = {
+  place: "base",
+  columns: `a.place_id AS "baseId",
+  CASE WHEN a.trigger_type IS NOT NULL THEN jsonb_build_object('type', a.trigger_type, 'tableId', a.table_id)
     || CASE WHEN a.trigger_field IS NULL THEN '{}' ELSE jsonb_build_object('fieldId', a.trigger_field) END
     || CASE WHEN a.trigger_comparison IS NULL OR a.trigger_type <> 'entry.field_changed' THEN '{}'
             ELSE jsonb_build_object('comparison', a.trigger_comparison) END
-    || ${TRIGGER_VALUE_SQL} AS trigger`,
-    object: `(SELECT json_build_object('type', r.object_type, 'id', e.id, 'tableId', e.table_id, 'title', COALESCE((
+    || ${TRIGGER_VALUE_SQL} END AS trigger`,
+  object: `(SELECT json_build_object('type', r.object_type, 'id', e.id, 'tableId', e.table_id, 'title', COALESCE((
               SELECT app.base_entry_name(f.id, f.type, e.doc) #>> '{}' FROM base_field f
                WHERE f.table_id = e.table_id ORDER BY f.position, f.id LIMIT 1), ''))
      FROM base_entry e WHERE e.id = r.object_id AND r.object_type = 'base_entry')`,
-    run: `${personSql("r.pressed_by")} AS "pressedBy", r.pressed_token_name AS "pressedByToken",`,
-    checkTrigger: checkBaseTrigger,
-    checkAction: checkBaseAction,
-    checkReach: checkBaseReach,
-  };
+  run: `${personSql("r.pressed_by")} AS "pressedBy", r.pressed_token_name AS "pressedByToken",`,
+};
 
-const ruleColumns = (kind: Shown<OneOf>) => `a.id, ${kind.columns},
-  ${ACTION_SQL} AS action, a.paused_at IS NULL AS active, a.pause_reason AS "pauseReason",
+const ruleColumns = (kind: Shown<OneOf>) => `a.id, a.name, ${kind.columns},
+  ${ACTION_SQL} AS action, a.action IS NULL OR a.draft IS NOT NULL AS "readOnly", a.paused_at IS NULL AS active, a.pause_reason AS "pauseReason",
   ${instant("a.paused_at")} AS "pausedAt", ${personSql("a.account_id")} AS account, a.token_name AS "tokenName",
   (SELECT json_build_object('status', r.status, 'finishedAt', ${instant("r.finished_at")})
      FROM automation_run r WHERE r.automation_id = a.id AND r.status IN ('done', 'failed')
     ORDER BY r.seq DESC LIMIT 1) AS "lastRun",
   ${instant("a.created_at")} AS "createdAt", a.version`;
 
-export type AutomationRefusal = { status: "not_found" | "forbidden" };
+export type AutomationRefusal = WorkflowRefusal;
 type WriteRefusal<R extends OneOf> =
   AutomationRefusal | (R extends BaseAutomation ? Protected : never);
-
-/** Why the actor may not read or change the rules of the place, null when it may. */
-async function refusal(
-  client: PoolClient,
-  { place }: Shown<OneOf>,
-  placeId: string,
-  access: "read" | "write",
-): Promise<AutomationRefusal | null> {
-  const may = (permission: "project.view" | "project.manage") =>
-    clientHasPlacePermission(client, place, placeId, permission);
-  if (!(await may("project.view"))) return { status: "not_found" };
-  if (
-    !(await may("project.manage")) ||
-    (access === "write" && !(await clientMayAutomate(client)))
-  ) {
-    return { status: "forbidden" };
-  }
-  // Before what the rule names is checked, which would only tell that the rule cannot act.
-  if (access === "write" && place === "base") {
-    await client.query("SELECT app.check_base_writable($1)", [placeId]);
-  }
-  return null;
-}
 
 const selectAutomation = async <R extends OneOf>(
   client: PoolClient,
@@ -246,17 +207,6 @@ const selectAutomation = async <R extends OneOf>(
         )
       ).rows[0]
     : undefined) ?? null;
-
-const selectPlace = async (
-  client: PoolClient,
-  placeId: string,
-): Promise<Place> =>
-  (
-    await client.query<Place>(
-      `SELECT id AS "placeId", workspace_id AS "workspaceId" FROM place WHERE id = $1`,
-      [placeId],
-    )
-  ).rows[0]!;
 
 /** The time of creation in microseconds and the id of the last rule of a page. */
 export type AutomationCursor = { key: string; id: string };
@@ -274,7 +224,7 @@ function list<R extends OneOf>(
   },
 ): Promise<ListAutomationsResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, kind, placeId, "read");
+    const refused = await refuseWorkflows(client, kind.place, placeId, "read");
     if (refused) return refused;
     const key = micros("a.created_at");
     // One extra row tells whether another page follows.
@@ -316,7 +266,7 @@ function get<R extends OneOf>(
   automationId: string,
 ): Promise<GetAutomationResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, kind, placeId, "read");
+    const refused = await refuseWorkflows(client, kind.place, placeId, "read");
     if (refused) return refused;
     const automation = await selectAutomation(
       client,
@@ -334,24 +284,10 @@ function get<R extends OneOf>(
 const writing = <R extends OneOf, T>(
   actor: Actor,
   work: (client: PoolClient) => Promise<T>,
-) => changingBase(actor, work) as Promise<T | WriteRefusal<R>>;
-
-/** Turns a second rule for a button, which the database refuses, into an answer about the trigger. */
-async function unlessTaken<R extends OneOf, T>(
-  actor: Actor,
-  work: (client: PoolClient) => Promise<T>,
-): Promise<T | InvalidAutomation | WriteRefusal<R>> {
-  try {
-    return await writing<R, T>(actor, work);
-  } catch (error) {
-    const { code, constraint } = error as {
-      code?: string;
-      constraint?: string;
-    };
-    if (code !== "23505" || constraint !== "automation_button_idx") throw error;
-    return invalid("trigger", "The button has a rule already.");
-  }
-}
+) =>
+  writingWorkflow(actor, work) as Promise<
+    T | InvalidAutomation | WriteRefusal<R>
+  >;
 
 export type CreateAutomationResult<R extends OneOf = Automation> =
   | { status: "created"; automation: R }
@@ -360,67 +296,30 @@ export type CreateAutomationResult<R extends OneOf = Automation> =
   | { status: "limit_reached" };
 
 /** Adds an active rule that acts for the acting account. */
-function create<R extends OneOf, Trigger, Action>(
-  kind: Kind<R, Trigger, Action>,
+function create<R extends OneOf>(
+  kind: Shown<R>,
   actor: Actor,
   placeId: string,
-  input: { trigger: Trigger; action: Action },
+  input: AnyRule,
 ): Promise<CreateAutomationResult<R>> {
-  return unlessTaken<R, CreateAutomationResult<R>>(actor, async (client) => {
-    const refused = await refusal(client, kind, placeId, "write");
+  return writing<R, CreateAutomationResult<R>>(actor, async (client) => {
+    const refused = await refuseWorkflows(client, kind.place, placeId, "write");
     if (refused) return refused;
     // The rule is there then when a list that it names gives way to a copy.
     await holdLists(client, placeId);
     const place = await selectPlace(client, placeId);
-    const trigger = await kind.checkTrigger(client, place, input.trigger);
-    if ("status" in trigger) return trigger;
-    const action = await kind.checkAction(
-      client,
-      place,
-      trigger.ok,
-      input.action,
-    );
-    if ("status" in action) return action;
-    const unreachable = await kind.checkReach(
-      client,
-      place,
-      trigger.ok,
-      action.ok,
-    );
-    if (unreachable) return unreachable;
-    // One after the other, so that two cannot both pass the limit.
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-      [`automations:${place.placeId}`],
-    );
-    const existing = await client.query<{ count: number }>(
-      "SELECT count(*)::integer AS count FROM automation WHERE place_id = $1",
-      [placeId],
-    );
-    if (existing.rows[0]!.count >= MAX_AUTOMATIONS) {
-      return { status: "limit_reached" as const };
-    }
-    const id = randomUUID();
-    await client.query(
-      `INSERT INTO automation
-         (id, workspace_id, place_id, account_id, table_id, trigger_type, trigger_field, trigger_comparison,
-          trigger_value, action)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        id,
-        place.workspaceId,
-        place.placeId,
-        actor.accountId,
-        trigger.ok.tableId,
-        trigger.ok.type,
-        trigger.ok.field,
-        trigger.ok.comparison,
-        trigger.ok.value,
-        JSON.stringify(action.ok),
-      ],
-    );
+    const rule = await checkRule(client, place, input, {
+      trigger: true,
+      action: true,
+      reach: true,
+    });
+    if ("status" in rule) return rule;
+    if (await isFull(client, placeId)) return { status: "limit_reached" };
+    const id = await insertWorkflow(client, actor, place, {
+      published: workflowOfRule(rule.ok),
+    });
     const automation = (await selectAutomation(client, kind, placeId, id))!;
-    return { status: "created" as const, automation };
+    return { status: "created", automation };
   });
 }
 
@@ -428,7 +327,11 @@ export type ChangeAutomationResult<R extends OneOf = Automation> =
   | { status: "changed"; automation: R }
   | WriteRefusal<R>
   | InvalidAutomation
-  | VersionConflict;
+  | VersionConflict
+  /** Its trigger and action are only changed as a workflow. */
+  | { status: "read_only" }
+  /** There is nothing yet to switch on. */
+  | { status: "unpublished" };
 
 /**
  * Changes what is given: trigger, action, or active to switch the rule off and on. From then on it acts
@@ -439,23 +342,18 @@ export type ChangeAutomationResult<R extends OneOf = Automation> =
  * With a token the action that stays is checked like a new one, unless the rule is only switched off: somebody who may
  * do more can have chosen it.
  */
-function change<R extends OneOf, Trigger, Action>(
-  kind: Kind<R, Trigger, Action>,
+function change<R extends OneOf>(
+  kind: Shown<R>,
   actor: Actor,
   placeId: string,
   automationId: string,
-  change: {
-    trigger?: Trigger;
-    action?: Action;
-    active?: boolean;
-    version: number;
-  },
+  change: Partial<AnyRule> & { active?: boolean; version: number },
 ): Promise<ChangeAutomationResult<R>> {
-  return unlessTaken<R, ChangeAutomationResult<R>>(actor, async (client) => {
-    const refused = await refusal(client, kind, placeId, "write");
+  return writing<R, ChangeAutomationResult<R>>(actor, async (client) => {
+    const refused = await refuseWorkflows(client, kind.place, placeId, "write");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
-      return { status: "not_found" as const };
+      return { status: "not_found" };
     }
     // Before the rule is locked, as app.delete_entry_list does.
     await holdLists(client, placeId);
@@ -466,114 +364,74 @@ function change<R extends OneOf, Trigger, Action>(
       change.version,
     );
     if (conflict) return conflict;
-    const place = await selectPlace(client, placeId);
-    const before = (
+    const { published, hasDraft, ...before } = (
       await client.query<{
-        trigger: StoredTrigger;
-        action: Action;
+        published: Workflow | null;
+        hasDraft: boolean;
         active: boolean;
       }>(
-        `SELECT json_build_object('type', trigger_type, 'tableId', table_id, 'field', trigger_field,
-                                  'comparison', trigger_comparison, 'value', trigger_value::text) AS trigger,
-                action, paused_at IS NULL AS active FROM automation WHERE id = $1`,
+        `SELECT published, draft IS NOT NULL AS "hasDraft", paused_at IS NULL AS active
+           FROM automation WHERE id = $1`,
         [automationId],
       )
     ).rows[0]!;
-    const checked = change.trigger
-      ? await kind.checkTrigger(client, place, change.trigger)
-      : { ok: before.trigger };
-    if ("status" in checked) return checked;
-    const trigger = checked.ok;
+    const rule = published && ruleOfWorkflow(published);
+    const isNew = change.trigger !== undefined || change.action !== undefined;
+    if (isNew && (!rule || hasDraft)) return { status: "read_only" };
     const active = change.active ?? before.active;
-    const isChecked =
-      change.action !== undefined ||
-      (actor.tokenId !== undefined && (active || change.trigger !== undefined));
-    const action = isChecked
-      ? await kind.checkAction(
-          client,
-          place,
-          trigger,
-          change.action ?? before.action,
-        )
-      : { ok: before.action };
-    if ("status" in action) return action;
-    if (active) {
-      const unreachable = await kind.checkReach(
+    if (active && !published) return { status: "unpublished" };
+    let next: Workflow | undefined;
+    if (rule) {
+      const place = await selectPlace(client, placeId);
+      const checked = await checkRule(
         client,
         place,
-        trigger,
-        action.ok,
+        {
+          trigger: change.trigger ?? rule.trigger,
+          action: change.action ?? rule.action,
+        } as AnyRule,
+        {
+          trigger: change.trigger !== undefined,
+          action:
+            change.action !== undefined ||
+            (actor.tokenId !== undefined && (active || isNew)),
+          reach: active,
+        },
       );
-      if (unreachable) return unreachable;
+      if ("status" in checked) return checked;
+      // A draft that waits stays where only the switch is used.
+      if (isNew) next = workflowOfRule(checked.ok, published);
     }
-    const { rows } = await client.query<{ version: number }>(
-      `UPDATE automation a
-          SET account_id = $2, trigger_type = $3, table_id = $4, trigger_field = $5, trigger_comparison = $6,
-              trigger_value = $7::jsonb, action = $8::jsonb,
-              paused_at = CASE WHEN NOT $9 THEN COALESCE(a.paused_at, now()) END,
-              pause_reason = CASE WHEN NOT $9 THEN 'manual' END,
-              active_since = CASE WHEN a.paused_at IS NULL
-                AND (a.account_id, a.trigger_type, a.table_id, a.trigger_field, a.trigger_comparison, a.trigger_value)
-                    IS NOT DISTINCT FROM ($2::uuid, $3::text, $4::uuid, $5::text, $6::text, $7::jsonb)
-                THEN a.active_since ELSE now() END
-        WHERE a.id = $1
-       RETURNING a.version`,
-      [
-        automationId,
-        actor.accountId,
-        trigger.type,
-        trigger.tableId,
-        trigger.field,
-        trigger.comparison,
-        trigger.value,
-        JSON.stringify(action.ok),
-        active,
-      ],
-    );
-    if (rows[0]!.version !== change.version) {
-      await client.query(
-        `UPDATE automation_run SET status = 'canceled', reason = $2, finished_at = now()
-          WHERE automation_id = $1 AND status = 'waiting'`,
-        [automationId, active ? "changed" : "paused"],
-      );
-    }
-    const automation = (await selectAutomation(
+    await updateWorkflow(client, actor, automationId, {
+      published: next,
+      active,
+    });
+    const automation = await selectAutomation(
       client,
       kind,
       placeId,
       automationId,
-    ))!;
-    return { status: "changed" as const, automation };
+    );
+    return { status: "changed", automation: automation! };
   });
 }
 
 export type RemoveAutomationResult<R extends OneOf = Automation> =
   { status: "removed" } | WriteRefusal<R> | VersionConflict;
 
-/** Deletes a rule with its log and everything that still waits. */
-function remove<R extends OneOf>(
+/** Puts a rule with its log into the trash and drops everything that still waits. */
+async function remove<R extends OneOf>(
   kind: Shown<R>,
   actor: Actor,
   placeId: string,
   automationId: string,
   version: number,
 ): Promise<RemoveAutomationResult<R>> {
-  return writing<R, RemoveAutomationResult<R>>(actor, async (client) => {
-    const refused = await refusal(client, kind, placeId, "write");
-    if (refused) return refused;
-    if (!(await selectAutomation(client, kind, placeId, automationId))) {
-      return { status: "not_found" as const };
-    }
-    const conflict = await lockVersion(
-      client,
-      "automation",
-      automationId,
-      version,
-    );
-    if (conflict) return conflict;
-    await client.query("DELETE FROM automation WHERE id = $1", [automationId]);
-    return { status: "removed" as const };
-  });
+  const place = { kind: kind.place, id: placeId };
+  const result = await deleteWorkflow(actor, place, automationId, version);
+  return (
+    result.status === "deleted" ? { status: "removed" } : result
+  ) as RemoveAutomationResult<R>;
 }
 
 export type AutomationRunCursor = { seq: string };
@@ -590,7 +448,7 @@ function listRuns<R extends Run>(
   input: { limit: number; after: AutomationRunCursor | null },
 ): Promise<ListAutomationRunsResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, kind, placeId, "read");
+    const refused = await refuseWorkflows(client, kind.place, placeId, "read");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
@@ -616,9 +474,12 @@ function listRuns<R extends Run>(
 }
 
 type Page = { limit: number; after: AutomationCursor | null };
-type Change<Trigger, Action> = Parameters<
-  typeof change<OneOf, Trigger, Action>
->[4];
+type Change<Trigger, Action> = {
+  trigger?: Trigger;
+  action?: Action;
+  active?: boolean;
+  version: number;
+};
 
 export const listAutomations = (
   actor: Actor,
@@ -637,7 +498,14 @@ export const changeAutomation = (
   projectId: string,
   id: string,
   input: Change<AutomationTrigger, AutomationAction>,
-) => change(PROJECT, actor, projectId, id, input);
+) =>
+  change(
+    PROJECT,
+    actor,
+    projectId,
+    id,
+    input as Partial<AnyRule> & Change<never, never>,
+  );
 export const removeAutomation = (
   actor: Actor,
   projectId: string,
@@ -668,7 +536,14 @@ export const changeBaseAutomation = (
   baseId: string,
   id: string,
   input: Change<BaseAutomationTrigger, BaseAutomationAction>,
-) => change(BASE, actor, baseId, id, input);
+) =>
+  change(
+    BASE,
+    actor,
+    baseId,
+    id,
+    input as Partial<AnyRule> & Change<never, never>,
+  );
 export const removeBaseAutomation = (
   actor: Actor,
   baseId: string,
@@ -692,8 +567,12 @@ export async function raiseDueAutomations(
   await query("SELECT app.raise_due_automations($1)", [at]);
 }
 
+/** In the trash per transaction, each with its log. */
+const PURGE_BATCH = 10;
+
 /**
- * Once an hour: the log ends after 30 days, and rules that cannot act any more are paused. A day to come that a
+ * Once an hour: the log ends after 30 days, and rules that cannot act any more are paused. What was in the trash for as
+ * long as its workspace keeps it is deleted. A day to come that a
  * rule has set is kept until it is over, so that it sets off none then.
  */
 export async function tendAutomations(): Promise<void> {
@@ -702,4 +581,12 @@ export async function tendAutomations(): Promise<void> {
       WHERE created_at <= now() - interval '30 days' AND happened_at <= now() - interval '4 days'`,
   );
   await query("SELECT app.tend_automations()");
+  let more = true;
+  while (more) {
+    const { rows } = await query<{ more: boolean }>(
+      "SELECT app.purge_automations($1) AS more",
+      [PURGE_BATCH],
+    );
+    more = rows[0]!.more;
+  }
 }

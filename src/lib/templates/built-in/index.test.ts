@@ -82,7 +82,7 @@ function checkContent(part: Part) {
 function idsMadeBy(part: Part): string[] {
   switch (part.kind) {
     case "base": {
-      const { tables, rules } = part.base;
+      const { tables, workflows } = part.base;
       return [
         ...tables.flatMap(({ id, fields, views }) => [
           id,
@@ -92,7 +92,7 @@ function idsMadeBy(part: Part): string[] {
           ]),
           ...views.map((view) => view.id),
         ]),
-        ...rules.map(({ id }) => id),
+        ...workflows.map(({ id }) => id),
       ];
     }
     case "base_entries":

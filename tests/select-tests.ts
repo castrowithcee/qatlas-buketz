@@ -32,7 +32,8 @@ const AREAS = {
   search: /(^|-)suche(-|$)/,
   calendar: /(^|-)kalender(-|$)/,
   notifications: /(^|-)(hinweise|erwaehnung(en)?|deadline)(-|$)/,
-  automations: /(^|-)(automatisierung|automations|webhooks|regeln)(-|$)/,
+  automations:
+    /(^|-)(automatisierung|automations|webhooks|workflows|regeln)(-|$)/,
   imports: /(^|-)(uebernahme|import)(-|$)/,
   exports: /(^|-)(export|exporte|archiv)(-|$)/,
   templates: /(^|-)(templates?|vorlagen|built-in|begin)(-|$)/,
@@ -120,9 +121,18 @@ const RULES: [RegExp, Area[] | "all"][] = [
     "all",
   ],
 
+  // What an area brings to workflows.
+  [/^src\/lib\/tasks\/workflow\.ts$/, ["tasks", "automations"]],
+  [/^src\/lib\/bases\/workflow\.ts$/, ["bases", "automations"]],
+  [/^src\/lib\/notifications\/workflow\.ts$/, ["notifications", "automations"]],
   [/^src\/app\/_ui\/page-loading\//, ["frame", "components"]],
 
   // A module belongs to its own area, whatever its files are called.
+  [/^src\/lib\/workflows\//, ["automations", "templates", "exports"]],
+  [
+    /^src\/(app\/api\/v1\/(.*\/)?workflow(s|-directory)|lib\/api\/endpoints\/workflows)(\/|\.)/,
+    ["automations"],
+  ],
   [/^src\/lib\/pages\/collab\//, ["pages", "live"]],
   [/^src\/lib\/(pages|diff)\//, ["pages"]],
   [/^src\/lib\/tasks\//, ["tasks"]],

@@ -121,6 +121,7 @@ export const EXCEPTION_TEXTS: Record<BaseException, string> = {
 /** What the format knows and no import takes over, by its name in the file. */
 export const NOT_IMPORTED_TEXTS: Record<string, string> = {
   automations: "Regeln",
+  workflows: "Workflows",
   webhooks: "Webhooks",
   apps: "Apps",
   "tables.comments": "Kommentare",

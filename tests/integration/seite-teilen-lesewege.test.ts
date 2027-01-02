@@ -80,6 +80,7 @@ import {
   type Name,
 } from "./persoenlicher-bereich-daten";
 import { baseUrl, compose, filesScanned, waitFor } from "./stack";
+import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
 // A shared page tells nothing of its place, on no way that reads. Everything around it carries a
 // name of its own, and neither these names nor the ids behind them may reach whoever has only the
@@ -293,6 +294,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   automationId: (path) => [
     path.includes("/bases/") ? other.baseAutomation : other.automation,
   ],
+  workflowId: () => [other.automation, other.baseAutomation],
   importId: (path) => [
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,
   ],
@@ -502,12 +504,12 @@ INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, 
   VALUES ('${other.webhook}', '${ws.own}', '${T.project}', '${ids.owner}', 'https://example.invalid/', '{task.created}', 'x', now(), 'manual');
 INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, secret, paused_at, pause_reason)
   VALUES ('${other.baseWebhook}', '${ws.own}', '${T.base}', '${ids.owner}', 'https://example.invalid/', '{entry.created}', 'x', now(), 'manual');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action, paused_at, pause_reason)
-  VALUES ('${other.automation}', '${ws.own}', '${T.project}', '${ids.owner}', 'task.created', '{"type": "notify", "accountId": null}', now(), 'manual');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, action, paused_at, pause_reason)
-  VALUES ('${other.baseAutomation}', '${ws.own}', '${T.base}', '${ids.owner}', '${other.table}', 'entry.created', '{"type": "notify", "accountId": "${ids.owner}"}', now(), 'manual');
-INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, trigger_field, action, paused_at, pause_reason)
-  VALUES ('${other.buttonRule}', '${ws.own}', '${T.base}', '${ids.owner}', '${other.table}', 'entry.button_pressed', '${other.button}', '{"type": "notify", "accountId": "${ids.owner}"}', now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}, paused_at, pause_reason)
+  VALUES ('${other.automation}', '${ws.own}', '${T.project}', '${ids.owner}', ${ruleValues({ trigger: { type: "task.created" }, action: { type: "notify", accountId: null } })}, now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}, paused_at, pause_reason)
+  VALUES ('${other.baseAutomation}', '${ws.own}', '${T.base}', '${ids.owner}', ${ruleValues({ trigger: { type: "entry.created", tableId: other.table }, action: { type: "notify", accountId: ids.owner } })}, now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUMNS}, paused_at, pause_reason)
+  VALUES ('${other.buttonRule}', '${ws.own}', '${T.base}', '${ids.owner}', ${ruleValues({ trigger: { type: "entry.button_pressed", tableId: other.table, fieldId: other.button }, action: { type: "notify", accountId: ids.owner } })}, now(), 'manual');
 INSERT INTO app.automation_run (id, automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at, pressers)
   VALUES ('${other.buttonRun}', '${other.buttonRule}', '${ws.own}', 'base_entry', '${other.entry}', 'event:${randomUUID()}', now(), 'done', now(), '{${ids.owner}}');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, source, format_version, task_count, comment_count, status)

@@ -476,6 +476,12 @@ describe("a field of the workspace", () => {
     expect(ruleNow()).toEqual({
       ...{ ...before, version: 2, trigger_field: field, watches: field },
       trigger_value: inOne.options[0],
+      published: JSON.parse(
+        JSON.stringify(before.published)
+          .replaceAll(shared, inOne.id)
+          .replaceAll(red, inOne.options[0]!)
+          .replaceAll(blue, inOne.options[1]!),
+      ),
       action: { type: "set_field", field, value: [inOne.options[1]] },
     });
     expect(loggedSince(ws.own, logged)).toMatchObject([

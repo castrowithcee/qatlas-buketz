@@ -18,6 +18,12 @@ const FORBIDDEN =
 const GONE = "Diese Regel gibt es nicht mehr. Gespeichert ist nichts.";
 const CONFLICT =
   "Die Regel wurde inzwischen geändert. Nichts wurde überschrieben.";
+/** Somebody made more of the rule than this window shows. */
+const WORKFLOW = {
+  read_only:
+    "Das ist inzwischen ein Workflow, der sich hier nicht ändern lässt. Gespeichert ist nichts.",
+  unpublished: "Der Workflow ist noch nicht veröffentlicht.",
+};
 
 const invalid = ({ field }: InvalidAutomation) =>
   field === "trigger"
@@ -61,6 +67,9 @@ export async function saveRuleAction(
       return refused(FORBIDDEN);
     case "not_found":
       return refused(GONE);
+    case "read_only":
+    case "unpublished":
+      return refused(WORKFLOW[result.status]);
   }
 }
 
@@ -89,6 +98,7 @@ export async function setRuleActiveAction(
     version_conflict: CONFLICT,
     forbidden: FORBIDDEN,
     not_found: GONE,
+    ...WORKFLOW,
   }[result.status];
 }
 

@@ -40,7 +40,8 @@ export const TEMPLATE_USE_FAILURES = [
 export type TemplateUseFailure = (typeof TEMPLATE_USE_FAILURES)[number];
 
 /**
- * What did not come along, by its name. A rule has none, so that is its trigger and its action. field_as_text: a field of
+ * What did not come along, by its name. A rule without one is told by its trigger and its action, any other workflow
+ * without one by an empty name. workflow_draft: only what of it was not published yet. field_as_text: a field of
  * a base that came as an empty text, because the account may not have what it links to or reads. That and a view of a
  * base are told with their table, a page of an app with that one, and a block with both and its type.
  */
@@ -52,6 +53,8 @@ export const OMITTED_KINDS = [
   "option",
   "view",
   "rule",
+  "workflow",
+  "workflow_draft",
   "instructions",
   "field_as_text",
   "app",
