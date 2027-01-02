@@ -11,7 +11,8 @@ import {
   TextSetting,
 } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
-import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { getWorkspaceCatalogs, LISTED_CATALOGS } from "@/lib/catalogs";
+import { getListChoices } from "@/lib/catalogs/lists";
 import { getPeople } from "@/lib/people";
 import {
   PROJECT_CODE_MAX_LENGTH,
@@ -22,9 +23,11 @@ import { getPlaceChat } from "@/lib/chat";
 import { targetsInTexts } from "@/lib/pages/content-titles";
 import { readProjectTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../aufgaben/markdown";
+import { entriesOfList } from "../aufgaben/task-lists";
 import { requireProject } from "../project";
 import { DescriptionSetting } from "./description-setting";
 import { HISTORY_ACCESS_NAMES } from "./history-access-names";
+import { ListSetting } from "./lists-setting";
 import { SHARING_NAMES } from "./sharing-names";
 
 export const metadata: Metadata = { title: "Einstellungen – Qatlas One" };
@@ -72,10 +75,11 @@ export default async function ProjectSettingsPage({
       </section>
     );
   }
-  const [workspace, leads, chat] = await Promise.all([
+  const [workspace, leads, chat, choices] = await Promise.all([
     getWorkspaceCatalogs(actor, id),
     getPeople(actor, id, project.leadId ? [project.leadId] : []),
     getPlaceChat(actor, { kind: "project", id: projectId }),
+    getListChoices(actor, projectId),
   ]);
   const place = {
     accountId: actor.accountId,
@@ -143,6 +147,35 @@ export default async function ProjectSettingsPage({
         </SettingRow>
         {progress}
       </section>
+      {workspace && choices && (
+        <section className="flex flex-col gap-3">
+          <h2 className={heading}>Status und Typen der Aufgaben</h2>
+          {LISTED_CATALOGS.map((catalog) => {
+            const { used, lists } = choices[catalog];
+            const isOwn = lists.some(({ id, isOwn }) => id === used && isOwn);
+            const canManageWorkspace = workspace.denied === null;
+            const at = { id: projectId, name: project.name };
+            return (
+              <ListSetting
+                key={catalog}
+                workspaceId={id}
+                project={at}
+                choices={lists}
+                canManageWorkspace={canManageWorkspace}
+                list={{
+                  ...{ catalog, id: used, isOwn, project: at },
+                  all: !isOwn && canManageWorkspace,
+                  entries: entriesOfList(workspace.catalogs[catalog], used),
+                }}
+              />
+            );
+          })}
+          <p className="text-muted text-[0.8125rem]">
+            Ein Projekt nutzt eine Liste des Workspace oder führt eine eigene.
+            Vor einem Wechsel siehst du, was aus den Aufgaben wird.
+          </p>
+        </section>
+      )}
       <section className="flex flex-col gap-3">
         <h2 className={heading}>Nummern der Aufgaben</h2>
         <TextSetting

@@ -23,6 +23,8 @@ const CREATE_REFUSALS = {
   not_found: "Du gehörst nicht mehr zu diesem Workspace.",
   forbidden: "Du darfst hier kein eigenes Projekt anlegen.",
   invalid_name: "Gib einen Namen mit höchstens 100 Zeichen ein.",
+  // Only the API names a list.
+  invalid_list: "Diese Liste gibt es nicht mehr.",
 } as const;
 
 /** A new project in the own area, which arises with it when there is none. */

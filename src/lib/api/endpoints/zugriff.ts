@@ -472,6 +472,13 @@ export const projectCreationSchema = z
         description:
           "The group responsible for the project, whose leads manage it. Needs a session, a token answers 403 token_not_allowed.",
       }),
+    statusListId: z.uuid().optional().meta({
+      description:
+        "The list of the workspace with the statuses of its tasks, without it the default one.",
+    }),
+    typeListId: z.uuid().optional().meta({
+      description: "The same for the types of its tasks.",
+    }),
   })
   .refine(
     ({ personal, responsibleGroup }) => !personal || !responsibleGroup,

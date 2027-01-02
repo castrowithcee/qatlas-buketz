@@ -4,13 +4,19 @@ import Link from "next/link";
 import { useState } from "react";
 import { TOTP_SETUP_PATH, type CatalogArea } from "@/lib/auth/routes";
 import type { CatalogEntry, WorkspaceCatalogs } from "@/lib/catalogs";
-import type { Catalog } from "@/lib/catalogs/rules";
+import type { EntryList } from "@/lib/catalogs/lists";
+import {
+  LISTED_CATALOGS,
+  type Catalog,
+  type ListedCatalog,
+} from "@/lib/catalogs/rules";
 import type { Synonym } from "@/lib/search/synonyms";
 import { AppPage } from "@/app/_ui/app-page";
 import { Button } from "@/app/_ui/button";
 import { AREAS } from "./areas";
 import { CatalogTable } from "./catalog-table";
 import { CATALOGS_TITLE, CatalogTabs } from "./catalog-tabs";
+import { ListsSection, type ListProject } from "./lists-section";
 import { SynonymTable } from "./synonym-table";
 
 /** Heading of a catalog and of the column of its names. */
@@ -33,6 +39,8 @@ export function CatalogScreen({
   denied,
   catalogs,
   synonyms,
+  lists,
+  projects = [],
 }: {
   area: CatalogArea;
   workspaceId: string;
@@ -40,8 +48,12 @@ export function CatalogScreen({
   /** Those of the area. */
   catalogs: Partial<Record<Catalog, CatalogEntry[]>>;
   synonyms: Synonym[];
+  /** Of statuses and types, where the area shows these. */
+  lists?: Partial<Record<ListedCatalog, EntryList[]>>;
+  /** Those that the actor sees, for the lists. */
+  projects?: ListProject[];
 }) {
-  /** The list that has the row or sheet of a new entry open. */
+  /** The catalog or list that has the row or sheet of a new entry open. */
   const [adding, setAdding] = useState<string>();
   const close = () => setAdding(undefined);
   const canManage = denied === null;
@@ -91,6 +103,24 @@ export function CatalogScreen({
       ) : (
         shown.map((catalog) => {
           const [heading, nameTitle] = TITLES[catalog];
+          const listed = LISTED_CATALOGS.find((name) => name === catalog);
+          if (listed) {
+            return (
+              <ListsSection
+                key={catalog}
+                workspaceId={workspaceId}
+                catalog={listed}
+                title={heading}
+                nameTitle={nameTitle}
+                lists={lists?.[listed] ?? []}
+                entries={catalogs[catalog] ?? []}
+                projects={projects}
+                canManage={canManage}
+                adding={adding}
+                onAdding={setAdding}
+              />
+            );
+          }
           const table = (
             <CatalogTable
               workspaceId={workspaceId}

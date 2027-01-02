@@ -129,3 +129,53 @@ COMMIT;`);
  WHERE t.id = '${tasks[3]}';`),
   ).toBe("t");
 }, 180_000);
+
+it("marks the oldest list as the default one, and the former version goes on without a word on it", () => {
+  migrate(named("task_lists") + 1, named("default_status_list"));
+  const [workspace, younger] = [randomUUID(), randomUUID()];
+  asSuperuser(`INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'Several');
+INSERT INTO app.status_list (id, workspace_id, name, created_at) VALUES ('${younger}', '${workspace}', 'Younger', now() + interval '1 day');`);
+  const before = asSuperuser(
+    `SELECT app.first_status_list('${workspace}'), app.first_type_list('${workspace}')`,
+  );
+  const versions = () =>
+    asSuperuser(`SELECT sum(version) FROM app.status_list;
+SELECT sum(version) FROM app.type_list; SELECT sum(version) FROM app.project;`);
+  const untouched = versions();
+
+  const late = (name: string) =>
+    `INSERT INTO app.workspace (name) VALUES ('${name}');
+INSERT INTO app.project (workspace_id, name) VALUES ('${workspace}', '${name}');`;
+  migrate(named("default_status_list"), named("default_status_list") + 1);
+  expect(versions()).toBe(untouched);
+  asSuperuser(late("Between"));
+  migrate(named("default_type_list"), files.length);
+
+  const withoutOne = () =>
+    asSuperuser(`SELECT count(*) FROM app.workspace w
+ WHERE (SELECT count(*) FROM app.status_list l WHERE l.workspace_id = w.id AND l.is_default) <> 1
+    OR (SELECT count(*) FROM app.type_list l WHERE l.workspace_id = w.id AND l.is_default) <> 1;`);
+  expect(withoutOne()).toBe("0");
+  expect(
+    asSuperuser(`SELECT (SELECT id FROM app.status_list WHERE workspace_id = '${workspace}' AND is_default),
+                        (SELECT id FROM app.type_list WHERE workspace_id = '${workspace}' AND is_default)`),
+  ).toBe(before);
+
+  // What the former version writes names no default list, also where it deletes the one there is.
+  asSuperuser(`${late("Afterwards")}
+INSERT INTO app.status_list (workspace_id, name, created_at) VALUES ('${workspace}', 'Oldest', now() - interval '1 year');`);
+  expect(withoutOne()).toBe("0");
+  expect(
+    asSuperuser(
+      `SELECT app.first_status_list('${workspace}'), app.first_type_list('${workspace}')`,
+    ),
+  ).toBe(before);
+  asSuperuser(`UPDATE app.project SET status_list_id = '${younger}' WHERE workspace_id = '${workspace}';
+DELETE FROM app.status_list WHERE workspace_id = '${workspace}' AND is_default;`);
+  expect(withoutOne()).toBe("0");
+  expect(
+    asSuperuser(
+      `SELECT name FROM app.status_list WHERE workspace_id = '${workspace}' AND is_default`,
+    ),
+  ).toBe("Oldest");
+}, 180_000);

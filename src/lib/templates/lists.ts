@@ -67,7 +67,7 @@ export const findListed = (
   );
 
 /**
- * The list of the workspace to use, null when none fits. lists: of the workspace, the first one in front. used: ids that
+ * The list of the workspace to use, null when none fits. lists: of the workspace, the default one in front. used: ids that
  * the template names.
  */
 export function chooseList(
@@ -94,7 +94,7 @@ export function chooseList(
   );
 }
 
-/** What an own list of the new project begins with: that of the template, or the first one with what it lacks. */
+/** What an own list of the new project begins with: that of the template, or the default one with what it lacks. */
 export function ownList(
   { original, entries }: SavedList,
   first: ListWithEntries,
@@ -137,7 +137,7 @@ export async function giveLists(
       if (id !== null) ids.set(entry.id, made.get(id) ?? id);
     }
     if (chosen) {
-      // A new project has the first ones.
+      // A new project has the default ones.
       if (chosen !== lists[0]) taken[catalog] = chosen.id;
       continue;
     }

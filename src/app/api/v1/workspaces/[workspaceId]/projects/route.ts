@@ -93,14 +93,20 @@ export const POST = apiRoute(
       params,
       "parameter",
     );
-    const { name, personal, responsibleGroup } = await parseBody(
-      projectCreationSchema,
-      request,
-    );
+    const { name, personal, responsibleGroup, statusListId, typeListId } =
+      await parseBody(projectCreationSchema, request);
     refuseTokenForGroup(auth.actor, responsibleGroup);
+    const lists = { statuses: statusListId, "task-types": typeListId };
     const result = personal
-      ? await createOwnProject(auth.actor, workspaceId, name)
-      : await createProject(auth.actor, workspaceId, name, responsibleGroup);
+      ? await createOwnProject(auth.actor, workspaceId, name, lists)
+      : await createProject(
+          auth.actor,
+          workspaceId,
+          name,
+          responsibleGroup,
+          undefined,
+          lists,
+        );
     switch (result.status) {
       case "created":
         return Response.json(toAnswer(result.project), { status: 201 });
@@ -117,6 +123,14 @@ export const POST = apiRoute(
           "The name is empty or longer than 100 characters.",
           "name",
         );
+      case "invalid_list": {
+        const field =
+          result.catalog === "statuses" ? "statusListId" : "typeListId";
+        throw errors.invalidRequest(
+          `'${field}' must name a list of the workspace.`,
+          field,
+        );
+      }
       default:
         return throwResponsibleGroupRefusal(
           "project",

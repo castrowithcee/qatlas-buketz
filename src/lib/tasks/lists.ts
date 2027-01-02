@@ -150,6 +150,55 @@ export async function getTypeLists(
   return Object.fromEntries(rows.map(({ task, list }) => [task, list]));
 }
 
+/** The list of statuses or of types that applies to a task, and where its entries can be changed. */
+export type TaskList = {
+  id: string;
+  /** Whether a project has it for itself. */
+  isOwn: boolean;
+};
+export type TaskLists = Record<ListedField, TaskList> & {
+  /**
+   * The project whose lists these are, as far as the actor manages it: an own list is changed there, and one of the
+   * workspace can become its own. Null also when it may be one that the actor does not see.
+   */
+  manages: { id: string; name: string } | null;
+};
+
+/** What an open task needs to know of its lists; null when the actor does not see it. */
+export async function getTaskLists(
+  actor: Actor,
+  taskId: string,
+): Promise<TaskLists | null> {
+  if (!UUID.test(taskId)) return null;
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ lists: TaskLists }>(
+      // A list that the actor does not see is the own one of a project. The order is that of app.task_homes, and only
+      // the project of origin is certain while further ones are hidden.
+      `SELECT json_build_object(
+                'status', json_build_object('id', l.status_list_id, 'isOwn', s.id IS NULL OR s.project_id IS NOT NULL),
+                'type', json_build_object('id', l.type_list_id, 'isOwn', y.id IS NULL OR y.project_id IS NOT NULL),
+                'manages', CASE WHEN h.is_certain AND h.fits AND app.has_place_permission(h.id, 'project.manage')
+                                THEN json_build_object('id', h.id, 'name', h.name) END) AS lists
+         FROM app.task_lists(ARRAY[$1::uuid]) l
+         LEFT JOIN status_list s ON s.id = l.status_list_id
+         LEFT JOIN type_list y ON y.id = l.type_list_id
+         LEFT JOIN LATERAL (
+           SELECT p.id, p.name,
+                  n.task_id IS NOT NULL OR p.id IN (s.project_id, y.project_id)
+                    OR app.count_hidden_projects(tp.task_id) = 0 AS is_certain,
+                  p.status_list_id = l.status_list_id AND p.type_list_id = l.type_list_id AS fits
+             FROM task_project tp
+             JOIN project p ON p.id = tp.project_id
+             LEFT JOIN task_number n ON n.task_id = tp.task_id AND n.project_id = tp.project_id AND n.is_origin
+            WHERE tp.task_id = $1
+            ORDER BY p.id IN (s.project_id, y.project_id) IS NOT TRUE, n.task_id IS NULL, tp.created_at, tp.project_id
+            LIMIT 1) h ON true`,
+      [taskId],
+    ),
+  );
+  return rows[0]?.lists ?? null;
+}
+
 /**
  * The statuses and types that stand for these in the lists of the project, see app.status_in_list. Null where none is
  * named, nothing stands for it or the actor does not see the project.

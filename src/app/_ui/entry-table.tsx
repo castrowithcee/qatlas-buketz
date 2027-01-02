@@ -46,6 +46,7 @@ export function EntryTable<Row extends TableEntry>({
   actions,
   move,
   setActive,
+  remove,
   footer,
   changeable = () => true,
   filter,
@@ -74,6 +75,7 @@ export function EntryTable<Row extends TableEntry>({
   /** Behind the entry `after`, null for the front. */
   move?: (row: Row, after: string | null) => Outcome;
   setActive?: (row: Row, active: boolean) => Outcome;
+  remove?: (row: Row) => Outcome;
   /** Below the rows, such as a `NewEntryRow`. */
   footer?: ReactNode;
   /** The rows that `rename` and `setActive` are for. */
@@ -110,7 +112,7 @@ export function EntryTable<Row extends TableEntry>({
     pinned.current = { version: row.version, current: undefined };
     setRenaming({ id: row.id, name: row.name });
   }
-  const hasMenu = Boolean(rename || actions || move || setActive);
+  const hasMenu = Boolean(rename || actions || move || setActive || remove);
 
   const report = (id: string, message: string) =>
     setErrors((all) => ({ ...all, [id]: message }));
@@ -161,6 +163,15 @@ export function EntryTable<Row extends TableEntry>({
         label: active ? words.off : words.on,
         separated: true,
         run: () => setActive(row, !active),
+      });
+    }
+    if (remove) {
+      items.push({
+        id: "delete",
+        label: "Löschen",
+        icon: "trash",
+        danger: true,
+        run: () => remove(row),
       });
     }
     return items;
@@ -398,6 +409,7 @@ export function NewEntryRow({
             element.focus();
           }}
           name="name"
+          data-autofocus
           aria-label="Name des neuen Eintrags"
           placeholder="Name"
           autoComplete="off"

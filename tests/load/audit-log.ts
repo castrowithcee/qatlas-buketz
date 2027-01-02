@@ -92,8 +92,12 @@ function data(): string[] {
     `INSERT INTO app.place (id, workspace_id, kind)
        SELECT ${id("'project' || p")}, ${ws}, 'project' FROM ${projects}
        UNION ALL SELECT '${BASE}', ${ws}, 'base'`,
-    `INSERT INTO app.project (id, workspace_id, name)
-       SELECT ${id("'project' || p")}, ${ws}, 'Projekt ' || p FROM ${projects}`,
+    // With the lists that the workspace got from its trigger.
+    `INSERT INTO app.project (id, workspace_id, name, code, status_list_id, status_list_owner_id, type_list_id,
+                              type_list_owner_id)
+       SELECT ${id("'project' || p")}, ${ws}, 'Projekt ' || p, 'P' || p, s.id, s.owner_id, t.id, t.owner_id
+         FROM ${projects}, app.status_list s, app.type_list t`,
+    "INSERT INTO app.project_code (project_id, code, workspace_id) SELECT id, code, workspace_id FROM app.project",
     `INSERT INTO app.base (id, workspace_id, name) VALUES ('${BASE}', ${ws}, 'Base')`,
     `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
        SELECT ${id("'project1'")}, ${ws}, 'project', '${ADMIN.accountId}', r.id FROM app.role r
