@@ -120,6 +120,15 @@ const stateOf = (id: string) =>
     (SELECT string_agg(o::text, ';' ORDER BY o.id) FROM app.field_option o WHERE o.definition_id = '${id}'),
     (SELECT string_agg(b::text, ';' ORDER BY b.id) FROM app.project_field b WHERE b.definition_id = '${id}'),
     (SELECT string_agg(v::text, ';' ORDER BY v.id) FROM app.field_value v WHERE v.definition_id = '${id}'))`);
+/** The last place in the sequence of changes, and the versions of a task told since then in the workspace. */
+const cursor = () =>
+  sql(
+    `SELECT COALESCE(max(seq), 0) FROM app.change WHERE workspace_id = '${ws.own}'`,
+  );
+const toldSince = (from: string, taskId: string) =>
+  sql(
+    `SELECT string_agg(DISTINCT version::text, ',') FROM app.change WHERE workspace_id = '${ws.own}' AND seq > ${from} AND object_type = 'task' AND object_id = '${taskId}'`,
+  );
 const historyOf = (taskId: string) =>
   sql(`SELECT count(*) FROM app.task_history WHERE task_id = '${taskId}'`);
 
@@ -794,9 +803,47 @@ describe("taking a field from the tasks of a project", () => {
     expect((await taskOf(task.id, "member")).customFields).toEqual({});
     // Also from its owner, as long as the team has the task.
     expect((await taskOf(task.id)).customFields).toEqual({});
+    const hidden = versionOf("task", task.id);
+    const from = cursor();
     await bind(project, shared);
-    expect((await taskOf(task.id, "member")).customFields).toEqual({
-      [shared]: "x",
+    expect(await taskOf(task.id, "member")).toMatchObject({
+      ...{ version: hidden + 1, customFields: { [shared]: "x" } },
     });
+    // Open pages and sync clients learn of it.
+    expect(toldSince(from, task.id)).toBe(`${hidden + 1}`);
+  });
+
+  it("hides a first value that is written at the same moment", async () => {
+    const project = await place("project", "Entfernen gleichzeitig", "member");
+    const { id: mine } = await post<{ id: string }>(
+      `/workspaces/${ws.own}/projects`,
+      { name: "Eigener Bereich daneben", personal: true },
+    );
+    const shared = newField("Daneben", "text");
+    const bound = await bind(project, shared);
+    await bind(mine, shared);
+    const task = await newTask(project);
+    await addTo(mine, task.id);
+    const writer = databaseSession();
+    try {
+      await writer.run(
+        `BEGIN; SELECT 1 FROM app.task WHERE id = '${task.id}' FOR UPDATE;
+SELECT app.hold_field_types(ARRAY['${shared}'::uuid]);
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, text_value)
+  VALUES ('${ws.own}', '${shared}', 'text', '${task.id}', 'x');`,
+      );
+      // Neither sees what the other has not stored yet.
+      const answer = removal(project, bound);
+      await writer.run(`SELECT pg_sleep(0.5); COMMIT;`);
+      await ok(await answer);
+    } finally {
+      await writer.end();
+    }
+    expect(
+      sql(
+        `SELECT private_in FROM app.field_value WHERE definition_id = '${shared}' AND task_id = '${task.id}'`,
+      ),
+    ).toBe(`{${mine}}`);
+    expect((await taskOf(task.id, "member")).customFields).toEqual({});
   });
 });
