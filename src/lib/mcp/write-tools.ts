@@ -10,6 +10,7 @@ import { addressAfter } from "./address";
 import type { Output } from "./answer";
 import { ApiRefusal } from "./api";
 import { filled, id, task, taskFilters, type Row } from "./params";
+import { SAID } from "./schema";
 import { defineTool, type Tool } from "./tool";
 
 /**
@@ -48,7 +49,10 @@ const revisedText = (description: string, from: string) =>
 const day =
   'A day {"date": "2026-03-31"} or a point in time {"at": "2026-03-31T14:00:00Z", "timeZone": "Europe/Berlin"}, null for none.';
 const fieldValues = (description: string) =>
-  z.record(z.uuid(), valueField).optional().meta({ description });
+  z
+    .record(z.uuid(), valueField)
+    .optional()
+    .meta({ description, ...SAID });
 
 const FIELD_VALUES =
   "Values of custom fields by field id, see describe_workspace: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids.";
@@ -83,10 +87,10 @@ const taskContent = {
     }),
   planned: plannedField
     .optional()
-    .meta({ description: `When the work is planned. ${day}` }),
+    .meta({ description: `When the work is planned. ${day}`, ...SAID }),
   deadline: deadlineField
     .optional()
-    .meta({ description: `When it has to be done. ${day}` }),
+    .meta({ description: `When it has to be done. ${day}`, ...SAID }),
   customFields: fieldValues(
     `${FIELD_VALUES} null empties a field, fields not named stay.`,
   ),

@@ -8,6 +8,7 @@ import { ApiRefusal, createApi } from "./api";
 import type { OperationName } from "./operations";
 import { annotationsOf, inputOf, INSTRUCTIONS, runTool } from "./server";
 import { missingFor, type Access } from "./rights";
+import { shownSchema } from "./schema";
 import { SHOWN_TASK_FIELDS, TOOLS, toolsFor } from "./tools";
 
 vi.stubEnv("PUBLIC_URL", "http://app.test");
@@ -206,10 +207,7 @@ describe("the tools", () => {
         destructiveHint: tool.effect === "destructive",
         ...{ idempotentHint: true, openWorldHint: false },
       });
-      const { properties, additionalProperties } = z.toJSONSchema(
-        inputOf(tool),
-        { io: "input" },
-      );
+      const { properties, additionalProperties } = shownSchema(inputOf(tool));
       expect(additionalProperties).toBe(false);
       for (const [name, property] of Object.entries(properties!)) {
         const { description } = property as { description?: string };
@@ -988,7 +986,7 @@ describe("the chat", () => {
       const given = toolsFor(accessOf("manage", { chat: level }));
       const described = given
         .map((tool) =>
-          JSON.stringify([tool.description, z.toJSONSchema(inputOf(tool))]),
+          JSON.stringify([tool.description, shownSchema(inputOf(tool))]),
         )
         .join();
       for (const { name } of TOOLS.filter((tool) => !given.includes(tool))) {
