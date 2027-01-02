@@ -4,7 +4,7 @@ import type { SavedViewAnswer, SavedViewRequest } from "@/app/_ui/saved-view";
 import { answerViewRequest } from "@/app/_ui/saved-view-answer";
 import { changeMyView, createMyView, removeMyView } from "@/lib/views/my-tasks";
 import { PRESENTATIONS } from "@/lib/views/rules";
-import type { Section } from "@/lib/tasks";
+import { getInProjectLists, type Section } from "@/lib/tasks";
 import {
   quickAddAction,
   type QuickAddState,
@@ -17,6 +17,7 @@ import {
   allSections,
   withPeopleOf,
 } from "../projekte/[projectId]/aufgaben/list-data";
+import type { Presets } from "../projekte/[projectId]/aufgaben/presets";
 import type { QuickAddOptions } from "../projekte/[projectId]/aufgaben/values";
 import { readProject } from "../projekte/[projectId]/project";
 import { readView } from "../projekte/[projectId]/aufgaben/view-options";
@@ -62,7 +63,12 @@ export async function myViewAction(
 }
 
 export type MyTaskForm =
-  | { status: "ok"; options: QuickAddOptions; sections: Section[] }
+  | {
+      status: "ok";
+      options: QuickAddOptions;
+      sections: Section[];
+      presets: Presets;
+    }
   /** Also for a project the account does not see. */
   | { status: "refused" };
 
@@ -70,6 +76,8 @@ export type MyTaskForm =
 export async function myTaskFormAction(
   workspaceId: string,
   projectId: string,
+  /** What a group or filter over several projects names; its status and type can be of another list. */
+  presets: Presets = {},
 ): Promise<MyTaskForm> {
   const actor = await sessionActor();
   const data = await loadTaskForm(
@@ -83,7 +91,14 @@ export async function myTaskFormAction(
   if (!sections) return { status: "refused" };
   // The task goes to the account, so there is nobody to choose.
   const options = { ...data.quickAdd, assignees: undefined };
-  return { status: "ok", options, sections };
+  const found = await getInProjectLists(actor, String(projectId), presets);
+  const own = { ...presets };
+  for (const name of ["status", "type"] as const) {
+    if (!(name in own)) continue;
+    if (found[name]) own[name] = found[name];
+    else delete own[name];
+  }
+  return { status: "ok", options, sections, presets: own };
 }
 
 /** Like quickAddAction, which checks the project, for a task assigned to the account. */

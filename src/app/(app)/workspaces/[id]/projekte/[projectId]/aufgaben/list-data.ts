@@ -4,6 +4,7 @@ import { loadGroups } from "@/app/_ui/load-groups";
 import { withFilterPeople, withNamedPeople } from "@/app/_ui/named-people";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { getProjectCatalogs } from "@/lib/catalogs/lists";
 import {
   getProjectFields,
   type FieldValue,
@@ -13,6 +14,7 @@ import { checkPeople } from "@/lib/people";
 import {
   countTaskGroups,
   getTaskView,
+  getTypeLists,
   listOutsidePeople,
   listViewAgents,
   listSections,
@@ -62,6 +64,8 @@ export type ListTask = Pick<
   | "openSubtasks"
 > & {
   placementVersion: number;
+  /** The list of its types, read where a view offers to set one. */
+  typeList?: string;
   /** Read on a page over several projects. */
   projects?: Task["projects"];
   /** The visible tasks below those of the list, where it folds them out. */
@@ -116,15 +120,17 @@ async function readViewSource(
 } | null> {
   const view = await getTaskView(actor, projectId, null);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
-  const sections = data && (await allSections(actor, projectId));
+  const own = data && (await getProjectCatalogs(actor, projectId));
+  const sections = own && (await allSections(actor, projectId));
   const outside = sections && (await listOutsidePeople(actor, projectId));
-  if (!view || !data || !sections || !outside) return null;
+  if (!view || !data || !own || !sections || !outside) return null;
   const fields = await getProjectFields(actor, projectId, "task");
   const agents = await listViewAgents(actor, projectId);
   const source: ViewSource = {
     me: actor.accountId,
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
+    lists: { status: own.statuses.listId, type: own.taskTypes.listId },
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
     people: outside,
@@ -147,6 +153,7 @@ async function readViewSource(
         task: null,
         statuses: source.statuses,
         types: source.types,
+        lists: source.lists,
         labels: source.labels,
         people: await defaultPeople(actor, projectId, fields),
         peopleAt: { placeIds: [projectId] },
@@ -155,6 +162,21 @@ async function readViewSource(
       })
     : null;
   return { source, quickAdd, sections };
+}
+
+/** The tasks of the groups with the lists of their types, all read at once. */
+export async function withTypeLists(
+  actor: Actor,
+  groups: ListGroup[],
+): Promise<ListGroup[]> {
+  const lists = await getTypeLists(
+    actor,
+    groups.flatMap(({ tasks }) => tasks.map(({ id }) => id)),
+  );
+  return groups.map((group) => ({
+    ...group,
+    tasks: group.tasks.map((task) => ({ ...task, typeList: lists[task.id] })),
+  }));
 }
 
 /** The source with those by whom the address or the saved views filter. It has to come before these are read. */
@@ -286,7 +308,9 @@ export async function loadTaskGroups(
   );
   return (
     loaded && {
-      groups: loaded,
+      groups: extra.includes("type")
+        ? await withTypeLists(actor, loaded)
+        : loaded,
       source: await withTaskPeople(
         actor,
         workspaceId,

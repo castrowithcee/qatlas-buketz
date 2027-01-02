@@ -50,6 +50,7 @@ import {
   type AgentEntry,
   type Choice,
 } from "./values";
+import type { ListIds } from "./task-lists";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
@@ -62,6 +63,8 @@ export type ViewSource = {
   me: string;
   statuses: CatalogEntry[];
   types: CatalogEntry[];
+  /** On the page of a project: its lists, for new tasks. */
+  lists?: ListIds;
   labels: CatalogEntry[];
   sections: Choice[];
   /** Those whose names are known: whom the filters choose by, whom the shown tasks name, and `outside`. */

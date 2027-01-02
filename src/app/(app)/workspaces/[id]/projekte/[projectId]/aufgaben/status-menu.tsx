@@ -7,4 +7,5 @@ export type StatusChoice = {
   category: StatusCategory;
   mark: StatusMark;
   color?: Color;
+  listId?: string;
 };

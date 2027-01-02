@@ -33,6 +33,7 @@ import type { MoveChoice } from "./move-target";
 import { useProjectMove } from "./project-move";
 import { useSchedule } from "./schedule-context";
 import { useSetStatus } from "./status-change";
+import { statusesBeside } from "./task-lists";
 import type { StatusChoice } from "./status-menu";
 import { addSubtaskAction } from "./subtask-actions";
 import {
@@ -472,7 +473,7 @@ export function TaskItemMenu({
       : [];
   const items: MenuItem[] =
     level === "status"
-      ? statuses.map(({ id, ...status }) => ({
+      ? statusesBeside(statuses, task.status).map(({ id, ...status }) => ({
           id,
           label: <Status {...status} />,
           text: status.name,
