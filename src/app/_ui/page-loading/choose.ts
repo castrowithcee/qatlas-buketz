@@ -1,7 +1,7 @@
 import { isInspectionPath } from "@/lib/auth/routes";
 import { within } from "../nav-entries";
 import { askedView, type AnyPresentation } from "../presentations";
-import { placeOf } from "./place-frame";
+import { ID, placeOf } from "./place-frame";
 import { shapeOf } from "./shapes";
 import { firstViewOf, type Spot } from "./spot";
 
@@ -11,6 +11,18 @@ export type Choice = {
   presentation: AnyPresentation | undefined;
   params: URLSearchParams;
 };
+
+const TASK = new RegExp(`/projekte/${ID}/aufgaben/${ID}$`, "i");
+
+/** Whether the router opens the task at `pathname` over the shown page, which stays behind it. */
+export function opensOver(pathname: string, here: string): boolean {
+  const project = TASK.test(pathname) && placeOf(pathname)?.path;
+  if (!project) return false;
+  const mine = project.replace(/\/projekte\/.*/, "/aufgaben");
+  // Neither the form for a new task nor the history of one is a view, see TaskPane.
+  const isView = TASK.test(here) || !within(here, `${project}/aufgaben`);
+  return here === mine || (within(here, project) && isView);
+}
 
 /**
  * Where the form of the page at `target` appears, and in which presentation. Null: what is shown stays, because it is

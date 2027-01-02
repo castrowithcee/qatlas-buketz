@@ -8,7 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTENT_ID } from "../content-id";
 import type { NavWorkspace } from "../nav-entries";
 import { typedAhead } from "../search/typed-ahead";
@@ -23,7 +23,7 @@ const Q = "33333333-3333-4333-8333-333333333333";
 const project = (id: string) => `/workspaces/${W}/projekte/${id}`;
 
 const address = vi.hoisted(() => ({ pathname: "" }));
-const router = vi.hoisted(() => ({ push: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => address.pathname,
   useRouter: () => router,
@@ -49,14 +49,26 @@ const workspaces = [
   { id: W, projects: [{ id: Q, name: "Neubau", archived: false }] },
 ] as unknown as NavWorkspace[];
 
-type Shown = { path: string; text: string };
+type Shown = { path: string; text: string; task?: string };
 type Answer = { resolve: (page: Shown) => void };
 let setPage: Dispatch<SetStateAction<Shown | Promise<Shown>>>;
 
 const taken: (string | undefined)[] = [];
-function Page({ path, text }: Shown) {
+function Page({ path, text, task }: Shown) {
   useLayoutEffect(() => void taken.push(typedAhead(path)?.text), [path]);
-  return <main>{text}</main>;
+  return (
+    <>
+      <main>{text}</main>
+      {task && (
+        <dialog open data-open-as="popup">
+          <header>
+            <button data-edge-back>Close</button>
+          </header>
+          <p>{task}</p>
+        </dialog>
+      )}
+    </>
+  );
 }
 
 /** Like the router of Next.js: it holds its state above everything and waits for the next one in a transition. */
@@ -115,6 +127,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   router.push.mockClear();
+  router.replace.mockClear();
 });
 
 it("shows the form until the answer is there, with the name that the sidebar knows", async () => {
@@ -311,4 +324,74 @@ it("follows a link in the copy, and a task only once its view is there", async (
   await waitFor(() =>
     expect(router.push).toHaveBeenLastCalledWith(task, { scroll: false }),
   );
+});
+
+describe("a task over its view", () => {
+  const task = `${project(P)}/aufgaben/${Q}`;
+  const list = { path: project(P), text: "Old page" };
+  const copy = () => document.querySelector("[data-kept-item]");
+
+  async function closeTask() {
+    await waitFor(() => expect(main()).toBe("Old page"));
+    await pause(0);
+    go(task).resolve({ ...list, path: task, task: "First" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
+    go(project(P), "traverse").resolve(list);
+    await waitFor(() => expect(document.querySelector("dialog")).toBeNull());
+  }
+
+  it("is shown as it was left, and its copy goes once the real one is there", async () => {
+    await closeTask();
+    const field = document.querySelector("input")!;
+    field.focus();
+    const { resolve } = go(task);
+    await waitFor(() => expect(copy()?.textContent).toContain("First"));
+    expect(copy()!.querySelector("p")!.closest("[inert]")).not.toBeNull();
+    expect(form()).toBeNull();
+    expect(document.activeElement).toBe(field);
+    resolve({ ...list, path: task, task: "Second" });
+    await waitFor(() => expect(copy()).toBeNull());
+    expect(document.querySelector("dialog")!.textContent).toContain("Second");
+  });
+
+  it("leads back to the view when it is closed before that", async () => {
+    await closeTask();
+    const closings = [
+      () => fireEvent.keyDown(document.body, { key: "Escape" }),
+      () => fireEvent.click(copy()!.querySelector("[data-edge-back]")!),
+      () => fireEvent.click(copy()!),
+    ];
+    for (const [at, close] of closings.entries()) {
+      go(task);
+      await waitFor(() => expect(copy()).not.toBeNull());
+      close();
+      expect(router.replace).toHaveBeenCalledTimes(at + 1);
+      expect(router.replace).toHaveBeenLastCalledWith(project(P), {
+        scroll: false,
+      });
+      go(project(P)).resolve(list);
+      await waitFor(() => expect(copy()).toBeNull());
+    }
+  });
+
+  it("makes way for another one, whose own way closes both", async () => {
+    await closeTask();
+    const other = `${project(P)}/aufgaben/${P}`;
+    go(other).resolve({ ...list, path: other, task: "Other" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
+    const closed = vi.fn();
+    document
+      .querySelector("[data-edge-back]")!
+      .addEventListener("click", closed);
+    HTMLDialogElement.prototype.showModal ??= () => {};
+    go(task);
+    await waitFor(() => expect(copy()?.textContent).toContain("First"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(closed).toHaveBeenCalledOnce();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { globSync } from "node:fs";
-import { choose } from "./choose";
+import { choose, opensOver } from "./choose";
 import { shapeOf } from "./shapes";
 import type { Spot, Views } from "./spot";
 
@@ -169,4 +169,21 @@ it("shows nothing for a task, an inspected object and a page without a form", ()
   }
   // Back from a task that lay over the view.
   expect(chosen(project, project, spots)).toBeNull();
+});
+
+it("knows over which views a task opens", () => {
+  const task = `${project}/aufgaben/${T}`;
+  for (const [here, isOver] of [
+    [project, true],
+    [`${project}/dokumentation`, true],
+    [`${project}/aufgaben/${Q}`, true],
+    [`${workspace}/aufgaben`, true],
+    [`${project}/aufgaben/neu`, false],
+    [`${project}/aufgaben/${Q}/verlauf`, false],
+    [`${workspace}/projekte/${Q}`, false],
+    [`${workspace}/projekte`, false],
+  ] as const) {
+    expect(opensOver(task, here), here).toBe(isOver);
+  }
+  expect(opensOver(`${project}/aufgaben/neu`, project)).toBe(false);
 });

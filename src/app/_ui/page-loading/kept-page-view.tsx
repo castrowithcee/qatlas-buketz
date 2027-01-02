@@ -1,24 +1,25 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   type MouseEvent,
   type RefObject,
 } from "react";
 import { isPlainClick } from "../item-view";
-import { ConnectionBanner } from "../live-place";
-import { SLOW_AFTER_MS } from "../save-state";
 import { OUT_OF_REACH } from "./bones";
-import { isListening, type KeptPage } from "./kept-pages";
+import type { KeptPage } from "./kept-pages";
+import { LateNotice } from "./late-notice";
+
+/** What a click is for in a part that is out of reach. */
+export function hitIn(part: HTMLElement, { clientX, clientY }: MouseEvent) {
+  part.inert = false;
+  const hit = document.elementFromPoint(clientX, clientY);
+  part.inert = true;
+  return hit;
+}
 
 /** The link that a click in the copy is for, unless something else lies over it. */
-function linkAt(copy: HTMLElement, { clientX, clientY }: MouseEvent) {
-  copy.inert = false;
-  const hit = document
-    .elementFromPoint(clientX, clientY)
-    ?.closest("a, button, input, label, [role]");
-  copy.inert = true;
+function linkAt(copy: HTMLElement, event: MouseEvent) {
+  const hit = hitIn(copy, event)?.closest("a, button, input, label, [role]");
   return hit instanceof HTMLAnchorElement &&
     hit.origin === window.location.origin &&
     !hit.target &&
@@ -44,15 +45,6 @@ export function KeptPageView({
     copy.current!.replaceChildren(page.content.cloneNode(true));
   }, [page]);
 
-  const [late, setLate] = useState<"ok" | "offline" | null>(null);
-  useEffect(() => {
-    const timer = setTimeout(
-      () => setLate(isListening() ? "ok" : "offline"),
-      SLOW_AFTER_MS,
-    );
-    return () => clearTimeout(timer);
-  }, []);
-
   return (
     <div
       ref={ref}
@@ -65,7 +57,7 @@ export function KeptPageView({
       className={`flex flex-col ${top ? "overflow-y-hidden [--top-bar:0px]" : "overflow-y-clip"}`}
     >
       <div ref={copy} {...OUT_OF_REACH} className="shrink-0 md:pb-2" />
-      {late && <ConnectionBanner connection={late} isSlow />}
+      <LateNotice />
     </div>
   );
 }

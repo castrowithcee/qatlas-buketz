@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTENT_ID } from "../content-id";
 import {
   findPage,
+  keepItem,
   keepPage,
   keptPages,
   MAX_ELEMENTS,
@@ -131,6 +132,27 @@ describe("forgetting", () => {
     expect(keptPages().map(({ address }) => address)).toEqual([
       `${project(2)}?darstellung=kanban`,
     ]);
+  });
+
+  it("drops a task with its deletion in any of its projects, and with another way to show tasks", () => {
+    const task = (n: number) => `${project(3)}/aufgaben/${uuid(n)}`;
+    const open = (n: number, shape: string) => {
+      document.body.innerHTML = `<div id="${CONTENT_ID}"><main></main><dialog data-open-as="${shape}">Task</dialog></div>`;
+      keepItem(task(n));
+    };
+    open(7, "side");
+    open(8, "side");
+    stream.listener.changed({
+      kind: "delete",
+      type: "task",
+      id: uuid(7),
+      projectId: uuid(9),
+    });
+    expect(isKept(task(7))).toBe(false);
+    expect(isKept(task(8))).toBe(true);
+    open(7, "popup");
+    expect(isKept(task(8))).toBe(false);
+    expect(isKept(project(1))).toBe(true);
   });
 
   it("shows nothing while the tab does not hear of losses, and nothing after the session", () => {

@@ -75,6 +75,53 @@ test("shows a project as it was left, then what changed there, and follows its l
   await expect(page).toHaveURL(new RegExp(`${project.path}/aufgaben/`));
 });
 
+test("shows a task as it was left, and closes it before its answer", async ({
+  page,
+  member,
+}) => {
+  const { project } = member;
+  const path = member.addTask(TASK);
+  await member.signIn();
+  await leaveProject(page, member);
+  const link = page.getByRole("main").getByRole("link", { name: TASK });
+  const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
+  const copy = page.locator("[data-kept-item]");
+  // WebKit gives a link that is clicked no focus.
+  await link.press("Enter");
+  await expect(sheet).toContainText(TASK);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(link).toBeFocused();
+
+  const first = await holdPages(page);
+  await link.press("Enter");
+  await expect(copy.getByText(TASK).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(copy).toHaveCount(0);
+  await expect(link).toBeVisible();
+  first.release();
+  // Long enough for the answer of the task that nobody waits for any more.
+  await page.waitForTimeout(1_000);
+  await expect(page.locator("dialog[data-open-as]")).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`${project.path}$`));
+  await page.unrouteAll();
+
+  const second = await holdPages(page);
+  await link.press("Enter");
+  await expect(copy.getByText(TASK).first()).toBeVisible();
+  member.renameTask(TASK, "Fundament gießen");
+  second.release();
+  await expect(sheet).toContainText("Fundament gießen");
+  await expect(copy).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: /^Fundament/ }),
+  ).toBeFocused();
+});
+
 test("goes back to where a project was left", async ({ page, member }) => {
   member.addTask(TASK);
   for (let at = 0; at < 40; at++) member.addTask(`Aufgabe ${at}`);

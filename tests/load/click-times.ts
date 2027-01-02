@@ -19,6 +19,8 @@ const REPEATS = Number(process.env.CLICK_TIMES_REPEATS ?? 10);
 const DELAYS = [0, 100];
 const TARGETS = { reaction: 100, content: 300 };
 const LIMIT_MS = 30_000;
+/** By then the stream of changes has begun, and the one refresh that follows is over. */
+const SETTLED_MS = 1_500;
 const ROWS = 25;
 
 type Size = "few" | "large";
@@ -228,11 +230,9 @@ function flows(ids: ReturnType<typeof seed>): Flow[] {
         [flow.link, flow.done.path!],
         [link(flow.start), flow.start],
       ] as const) {
-        await clickable(page, selector);
-        await page.locator(selector).filter({ visible: true }).first().click();
+        await (await clickable(page, selector)).click();
         await page.waitForURL((url) => url.pathname === path);
-        // The stream of changes has begun, and with it the one refresh that follows.
-        await page.waitForTimeout(1_500);
+        await page.waitForTimeout(SETTLED_MS);
       }
     },
   });
@@ -245,6 +245,12 @@ function flows(ids: ReturnType<typeof seed>): Flow[] {
       selector: "a[href]",
       href: `^${project}/aufgaben/${uuid}`,
     },
+  };
+  const openTask: Flow = {
+    name: "Task",
+    start: project,
+    link: `main a[href^="${project}/aufgaben/"]:not([href$="/neu"])`,
+    done: { scope: "dialog[open]", heading: true },
   };
   const openPage: Flow = {
     name: "Wiki page",
@@ -262,11 +268,18 @@ function flows(ids: ReturnType<typeof seed>): Flow[] {
     }),
     openProject,
     again(openProject),
+    openTask,
     {
-      name: "Task",
-      start: project,
-      link: `main a[href^="${project}/aufgaben/"]:not([href$="/neu"])`,
-      done: { scope: "dialog[open]", heading: true },
+      ...openTask,
+      name: "Task again",
+      prepare: async (page) => {
+        await (await clickable(page, openTask.link)).click();
+        const close = page.locator("dialog[open] [data-edge-back]");
+        await close.waitFor();
+        await page.waitForTimeout(SETTLED_MS);
+        await close.click();
+        await close.waitFor({ state: "detached" });
+      },
     },
     openPage,
     again(openPage),
