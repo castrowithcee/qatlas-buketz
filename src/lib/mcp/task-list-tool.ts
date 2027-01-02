@@ -171,6 +171,7 @@ export const listTasks = defineTool({
   name: "list_tasks",
   title: "List tasks",
   effect: "read",
+  needs: { projects: "read" },
   description: `Lists the tasks of one project or of a whole workspace as a table, filtered and sorted, with names instead of ids. Give project or workspace. Each row has shortId, title, status, type, priority, assignee, deadline and version, more only with fields. Columns that are empty, false or priority none in all rows are left out. With ids and project, taskUrl is the address of each task with its id. Names of statuses, types and labels work as filters, no need to call describe_workspace first. Open bugs of a project: project, statusCategories ["open"], types ["Bug"]. Use get_task for one task with its comments.`,
   input: z.strictObject({
     project: z.uuid().optional().meta({

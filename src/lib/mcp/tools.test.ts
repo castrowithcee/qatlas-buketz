@@ -7,6 +7,7 @@ import { bytesOf, LIST_BYTES, toAnswer, type Output } from "./answer";
 import { ApiRefusal, createApi } from "./api";
 import type { OperationName } from "./operations";
 import { annotationsOf, inputOf, INSTRUCTIONS, runTool } from "./server";
+import { missingFor, type Access } from "./rights";
 import { SHOWN_TASK_FIELDS, TOOLS, toolsFor } from "./tools";
 
 vi.stubEnv("PUBLIC_URL", "http://app.test");
@@ -86,6 +87,112 @@ const missing = () =>
   );
 const a = randomUUID();
 const b = randomUUID();
+
+function accessOf(
+  level: Access["levels"]["projects"],
+  more: Partial<Access> = {},
+): Access {
+  return {
+    levels: { projects: level, knowledge: level, bases: level },
+    chat: "none",
+    rights: { delete: true, export: true, import: true, automate: true },
+    readOnly: level === "none" || level === "read",
+    ...more,
+  };
+}
+const namesFor = (access: Access) => toolsFor(access).map(({ name }) => name);
+const only = (area: keyof Access["levels"], level: "read" | "edit") => {
+  const levels = {
+    projects: "none",
+    knowledge: "none",
+    bases: "none",
+  } as const;
+  return accessOf(level, { levels: { ...levels, [area]: level } });
+};
+
+describe("the rights of a tool", () => {
+  const FOR_ALL = [
+    "get_instructions",
+    "list_places",
+    "describe_workspace",
+    "search",
+  ];
+  const READ_PROJECTS = ["list_tasks", "get_task", "read_page"];
+
+  it("are stated by every tool, and reading ones ask for no more than reading", () => {
+    for (const tool of TOOLS) {
+      expect(tool.needs, tool.name).toBeTypeOf("object");
+      const { chat, right, ...levels } = tool.needs;
+      expect(right, tool.name).toBeUndefined();
+      if (tool.effect === "read") {
+        // The next task is one that the caller may edit.
+        const most = tool.name === "get_next_task" ? "edit" : "read";
+        for (const level of Object.values(levels)) expect(level).toBe(most);
+        if (chat) expect(chat).toBe("read");
+      } else {
+        expect(chat ?? Object.keys(levels).length, tool.name).toBeTruthy();
+      }
+    }
+  });
+
+  it("show only what reads to a token that only reads, by area", () => {
+    const reading = toolsFor(accessOf("read"));
+    expect(reading.every(({ effect }) => effect === "read")).toBe(true);
+    expect(namesFor(only("projects", "read"))).toEqual([
+      ...FOR_ALL,
+      ...READ_PROJECTS,
+    ]);
+    expect(namesFor(only("knowledge", "read"))).toEqual([
+      ...FOR_ALL,
+      "read_page",
+    ]);
+    expect(namesFor(only("bases", "read"))).toEqual([
+      ...FOR_ALL,
+      "describe_base",
+      "query_base_entries",
+    ]);
+  });
+
+  it("go by the level, and what several areas serve needs one of them", () => {
+    const commenting = namesFor(accessOf("comment"));
+    expect(commenting).toContain("comment_task");
+    expect(commenting).toContain("save_label");
+    for (const name of ["create_task", "claim_task", "get_next_task"]) {
+      expect(commenting).not.toContain(name);
+    }
+    const knowledge = namesFor(only("knowledge", "edit"));
+    expect(knowledge).toContain("create_page");
+    expect(knowledge).toContain("save_field");
+    expect(knowledge).not.toContain("create_task");
+    expect(knowledge).not.toContain("create_base_entry");
+    const all = TOOLS.filter(({ needs }) => !needs.chat);
+    expect(toolsFor(accessOf("manage"))).toEqual(all);
+  });
+
+  it("leave a token from before the levels reading everything and writing nothing", () => {
+    const before = accessOf("manage", { readOnly: true });
+    expect(namesFor(before)).toEqual(
+      TOOLS.filter(({ needs, effect }) => !needs.chat && effect === "read").map(
+        ({ name }) => name,
+      ),
+    );
+  });
+
+  it("name the extra right that is off", () => {
+    const tool = {
+      ...toolOf("update_task"),
+      needs: { projects: "edit", right: "delete" } as const,
+    };
+    const rights = { ...accessOf("edit").rights, delete: false };
+    expect(missingFor(tool, accessOf("edit"))).toBeNull();
+    expect(missingFor(tool, accessOf("edit", { rights }))).toBe(
+      "the extra right delete",
+    );
+    expect(missingFor(tool, accessOf("read"))).toBe(
+      "the level edit in projects",
+    );
+  });
+});
 
 describe("the tools", () => {
   it("are described in full, with what they do", () => {
@@ -1034,7 +1141,7 @@ describe("the chat", () => {
 
   it("is described without naming a tool that the level does not give", () => {
     for (const level of ["none", "read"] as const) {
-      const given = toolsFor(level);
+      const given = toolsFor(accessOf("manage", { chat: level }));
       const described = given
         .map((tool) =>
           JSON.stringify([tool.description, z.toJSONSchema(inputOf(tool))]),

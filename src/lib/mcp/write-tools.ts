@@ -106,6 +106,7 @@ const createTask = defineTool({
   name: "create_task",
   title: "Create a task",
   effect: "write",
+  needs: { projects: "edit" },
   description:
     "Creates a task in a project. Returns its id, short id, version and url. Look for it with search first if it may exist already.",
   input: z.strictObject({
@@ -140,6 +141,7 @@ const updateTask = defineTool({
   name: "update_task",
   title: "Change a task",
   effect: "destructive",
+  needs: { projects: "edit" },
   description:
     "Changes a task. Only what you send changes. Read it with get_task first. To finish a task set a status whose category is done, see describe_workspace; a discarded one has the category discarded. On a version_conflict read the task again, then change it with the new version and a new idempotencyKey.",
   input: z.strictObject({
@@ -171,6 +173,7 @@ const commentTask = defineTool({
   name: "comment_task",
   title: "Comment on a task",
   effect: "write",
+  needs: { projects: "comment" },
   description:
     "Adds a comment to a task, such as what you did or what you ask. Others are notified.",
   input: z.strictObject({
@@ -192,6 +195,7 @@ const claimTask = defineTool({
   name: "claim_task",
   title: "Claim a task to work on it",
   effect: "write",
+  needs: { projects: "edit" },
   description:
     "Marks a task as worked on by you, so that no other agent takes it. With task: this one. Without task: the most urgent open one that nothing blocks and nobody has claimed, chosen among those the filters let through, in one step. The claim ends after minutes, so claim for as long as you need, and release_task when you stop early. Claiming changes neither status nor version of the task.",
   input: z.strictObject({
@@ -260,6 +264,7 @@ const releaseTask = defineTool({
   name: "release_task",
   title: "Release a claimed task",
   effect: "destructive",
+  needs: { projects: "edit" },
   description:
     "Ends your claim of a task, when you have finished or will not go on. The task and its status stay.",
   input: z.strictObject({ task }),
@@ -288,6 +293,7 @@ const createPage = defineTool({
   name: "create_page",
   title: "Create a page",
   effect: "write",
+  needs: { projects: "edit", knowledge: "edit" },
   description:
     "Creates a page in a project, a teamspace or a personal area. Returns its id, version, revision and url. notes tell what of the Markdown the page does not hold as written.",
   input: z.strictObject({
@@ -334,6 +340,7 @@ const updatePage = defineTool({
   name: "update_page",
   title: "Change the content of a page",
   effect: "destructive",
+  needs: { projects: "edit", knowledge: "edit" },
   description:
     "Replaces the content of a page, or with section only that section. Read it with read_page first and change that Markdown. What others wrote since your revision is kept, merged names the blocks that hold both changes: read them again. On block_conflict or revision_expired nothing changed: read again, then change with the new revision and a new idempotencyKey. It cannot change the title, nor a page that is only shared with you.",
   input: z.strictObject({
@@ -378,6 +385,7 @@ const createEntry = defineTool({
   name: "create_base_entry",
   title: "Create an entry of a table",
   effect: "write",
+  needs: { bases: "edit" },
   description:
     "Creates an entry in a table of a base, behind all others. Call describe_base first for the ids of fields and options. Returns its id, version and url.",
   input: z.strictObject({
@@ -412,6 +420,7 @@ const updateEntry = defineTool({
   name: "update_base_entry",
   title: "Change an entry of a table",
   effect: "destructive",
+  needs: { bases: "edit" },
   description:
     "Changes values or the description of an entry. Read it with query_base_entries first. On a version_conflict somebody changed the same field meanwhile: read the entry again, then change it with the new version and a new idempotencyKey.",
   input: z.strictObject({

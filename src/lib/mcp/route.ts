@@ -21,7 +21,12 @@ import { withApiPool } from "@/lib/db";
 import { errorFields, type LogFields } from "@/lib/log";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
-import { bearerCredential, hasBearerCredential } from "@/lib/tokens";
+import {
+  bearerCredential,
+  getActingToken,
+  hasBearerCredential,
+} from "@/lib/tokens";
+import type { TokenLevels } from "@/lib/tokens/levels";
 import { mcpServerFor } from "./server";
 
 /**
@@ -68,8 +73,17 @@ function isForeign(headers: Headers): boolean {
   return hosts.split(",").some((host) => hostName(host.trim()) !== own);
 }
 
-/** How many messages a body holds, and how many of them call a tool. One that cannot be read counts as well. */
-function messagesIn(body: Buffer): { count: number; toolCalls: number } {
+const NO_LEVELS: TokenLevels = {
+  projects: "none",
+  knowledge: "none",
+  bases: "none",
+};
+
+/**
+ * How many messages a body holds, how many of them call a tool and which ones. One that cannot be read counts as well.
+ * No names beside a tools/list, which would show a tool that only stands there to be refused.
+ */
+function messagesIn(body: Buffer) {
   let sent: unknown;
   try {
     sent = JSON.parse(body.toString());
@@ -77,22 +91,29 @@ function messagesIn(body: Buffer): { count: number; toolCalls: number } {
     // The library answers it.
   }
   const messages: unknown[] = Array.isArray(sent) ? sent : [sent];
+  const sentAs = messages as ({
+    method?: unknown;
+    params?: { name?: unknown };
+  } | null)[];
+  const calls = sentAs.filter((message) => message?.method === "tools/call");
+  const isListed = sentAs.some((message) => message?.method === "tools/list");
   return {
     count: Math.max(1, messages.length),
-    toolCalls: messages.filter(
-      (message) =>
-        (message as { method?: unknown } | null)?.method === "tools/call",
-    ).length,
+    toolCalls: calls.length,
+    called: new Set(
+      isListed ? [] : calls.map((message) => String(message!.params?.name)),
+    ),
   };
 }
 
 /** Null without a valid Bearer credential. A session is no way in, not even beside one. */
-async function authenticate(
-  headers: Headers,
-): Promise<{ auth: ApiAuth; assistant?: Actor } | null> {
+async function authenticate(headers: Headers): Promise<{
+  auth: Extract<ApiAuth, { via: "token" }>;
+  assistant?: Actor;
+} | null> {
   if (!hasBearerCredential(headers)) return null;
   const token = await authenticateRequest(headers);
-  if (token) return { auth: token };
+  if (token?.via === "token") return { auth: token };
   const found = await authenticateAssistant(bearerCredential(headers));
   return found && { auth: { via: "token", ...found }, assistant: found.actor };
 }
@@ -119,15 +140,23 @@ async function serve(request: Request): Promise<Response> {
       "Send less at once.",
     );
   }
-  const { count, toolCalls } = messagesIn(body);
+  const { count, toolCalls, called } = messagesIn(body);
   await countRequests(auth, count - toolCalls);
-  const chat = auth.via === "token" ? auth.chat : "none";
+  // Asked for each request, so that a change in the app counts from the next one on.
+  const token = await getActingToken(auth.actor);
+  const access = {
+    levels: token?.levels ?? NO_LEVELS,
+    chat: auth.chat,
+    rights: auth.rights,
+    readOnly: auth.readOnly,
+  };
   let apiCalls = 0;
   const { url, method, headers, signal } = request;
   const hasBody = method !== "GET" && method !== "HEAD";
   const response = await createMcpHandler(
-    () => mcpServerFor(request, () => apiCalls++, chat, assistant),
-    // Nothing here changes while a connection is open.
+    () => mcpServerFor(request, () => apiCalls++, access, called, assistant),
+    // No list_changed: it would take a stream per assistant held open and word of every change of a token to
+    // every process of the app. The list is filtered on each request instead.
     { maxSubscriptions: 0 },
   ).fetch(
     new Request(url, {
