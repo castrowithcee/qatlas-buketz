@@ -15,12 +15,14 @@ export type StatusMark = "open" | "active" | "review" | "done" | "discarded";
 
 /**
  * The sign of a status. The catalog only knows open, done and discarded, so the stages of the open
- * ones follow their order: the first is open, the last of three or more is in review, the others
- * are in progress. Only active statuses make up the stages; an inactive one is in progress.
+ * ones follow their order in the list of the status: the first is open, the last of three or more is
+ * in review, the others are in progress. Only active statuses make up the stages; an inactive one is
+ * in progress. Statuses without a listId count as one list.
  */
 export function statusMark(
   statuses: readonly {
     id: string;
+    listId?: string;
     active?: boolean;
     category?: string | null;
   }[],
@@ -28,13 +30,28 @@ export function statusMark(
   category: StatusCategory,
 ): StatusMark {
   if (category !== "open") return category;
+  const list = statuses.find((status) => status.id === id)?.listId;
   const open = statuses.filter(
-    (status) => status.category === "open" && status.active !== false,
+    (status) =>
+      status.category === "open" &&
+      status.active !== false &&
+      status.listId === list,
   );
   const at = open.findIndex((status) => status.id === id);
   if (at === 0) return "open";
   return at >= 2 && at === open.length - 1 ? "review" : "active";
 }
+
+/** Why an entry of another list is refused, with those that can be chosen. Says nothing about whose the list is. */
+export const notInList = (
+  field: "status" | "type",
+  choices: readonly { id: string; name: string }[],
+): string =>
+  `Not in the list of ${field === "status" ? "statuses" : "task types"} that applies here. ${
+    choices.length > 0
+      ? `Choose one of: ${choices.map(({ id, name }) => `${name} (${id})`).join(", ")}.`
+      : "It has no active entry."
+  }`;
 
 /** Names, not values: how a color looks is up to the theme. */
 export const COLORS = [

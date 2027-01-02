@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStorageKey } from "@/lib/storage";
 import {
   callByName,
+  idOf,
+  invokeForm,
   callWithValues,
   formOf,
   postForm,
@@ -95,6 +97,13 @@ const act = (
   who: Name = "manager",
 ) =>
   callByName(name, fieldsPage(), cookies[who], Object.entries(sent) as Fields);
+
+/** The same for an action of an option, which only takes the form. */
+const actOption = (
+  name: string,
+  sent: Record<string, string>,
+  who: Name = "manager",
+) => invokeForm(fieldsPage(), cookies[who], idOf(name), Object.entries(sent));
 
 const version = (kind: "base_table" | "base_field", id: string) =>
   sql(`SELECT version FROM app.${kind} WHERE id = '${id}'`);
@@ -544,7 +553,7 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
 
     const art = fieldId("Art");
     const option = { ...place, fieldId: art };
-    await act("createBaseOptionAction", {
+    await actOption("createBaseOptionAction", {
       ...option,
       name: "Werkzeug",
       color: "blue",
@@ -552,11 +561,11 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
     const optionId = sql(
       `SELECT id FROM app.base_field_option WHERE field_id = '${art}'`,
     );
-    await act("changeBaseOptionAction", {
+    await actOption("changeBaseOptionAction", {
       ...option,
       optionId,
       version: "1",
-      intent: "deactivate",
+      active: "false",
     });
     expect(
       sql(`SELECT active FROM app.base_field_option WHERE id = '${optionId}'`),
@@ -596,8 +605,8 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
         await create({ name: "Fremd", type: "text" }, who),
         await change(art, { command: "save", name: "Fremd" }, who),
         await change(art, { command: "up" }, who),
-        await act("createBaseOptionAction", option, who),
-        await act(
+        await actOption("createBaseOptionAction", option, who),
+        await actOption(
           "changeBaseOptionAction",
           { ...option, optionId, version: "2" },
           who,
@@ -620,11 +629,11 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
         workspaceId: ws.other,
       }),
       await create({ name: "Fremd", type: "text", tableId: otherTable }),
-      await act("createBaseOptionAction", {
+      await actOption("createBaseOptionAction", {
         ...option,
         fieldId: otherField,
       }),
-      await act("changeBaseOptionAction", {
+      await actOption("changeBaseOptionAction", {
         ...option,
         fieldId: fieldId("Preis"),
         optionId,

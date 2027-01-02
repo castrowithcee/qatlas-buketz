@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
-import { ChosenChips, namedChoices } from "@/app/_ui/page-choice";
+import { namedChoices } from "@/app/_ui/named-choices";
+import { ChosenChips } from "@/app/_ui/page-choice";
 import { hasOptions } from "@/lib/fields/value";
 import { Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";

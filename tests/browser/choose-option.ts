@@ -121,6 +121,8 @@ export async function typeTaskValue(button: Locator, typed: string) {
   const { keyboard } = button.page();
   await keyboard.press("Enter");
   await expect(fieldList(button)).toBeVisible();
+  // Letters typed before that go to the button and are lost.
+  await expect(button).not.toBeFocused();
   await keyboard.type(typed);
   await keyboard.press("Enter");
   await expect(fieldList(button)).toBeHidden();

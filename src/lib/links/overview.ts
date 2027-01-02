@@ -54,7 +54,7 @@ export type LinkOverview = {
   /** Whether the actor may edit the object itself. */
   editable: boolean;
   /** All statuses of the workspace, for the signs of those of the tasks. */
-  statuses: (TaskStatus & { active: boolean })[];
+  statuses: (TaskStatus & { active: boolean; listId: string })[];
 };
 
 /** As many links as one object shows. */
@@ -136,7 +136,7 @@ export function getLinkOverview(
         ? []
         : (
             await client.query<LinkOverview["statuses"][number]>(
-              `SELECT id, name, category, color, active FROM task_status
+              `SELECT id, name, category, color, active, list_id AS "listId" FROM task_status
                 WHERE workspace_id = (SELECT workspace_id FROM task WHERE id = $1)
                 ORDER BY position, id`,
               [tasks.rows[0]!.taskId],

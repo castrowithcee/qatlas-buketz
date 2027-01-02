@@ -36,6 +36,7 @@ import { saveDescription, saveSoon } from "./description-version";
 import { filteredTasksSql, seesTimes, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
+import { firstOpenStatusSql, refuseEntry, type ListOwner } from "./lists";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
 import { recordNamedTasks, recordTask } from "./record";
 import {
@@ -94,6 +95,7 @@ export * from "./hierarchy";
 export * from "./mine";
 export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
+export { selectLists, type ListOwner } from "./lists";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export type { IncompleteTask, TaskRequirements } from "./requirements";
@@ -515,22 +517,23 @@ export function checkContent(input: Content): Content | InvalidTask {
   return content;
 }
 
-/** Checks references that are chosen anew, also ahead of the change that will use them. */
+/**
+ * Checks references that are chosen anew, also ahead of the change that will use them. of: whose lists the status and
+ * the type have to be in.
+ */
 export async function checkReferences(
   client: PoolClient,
   workspaceId: string,
   projectIds: string[],
+  of: ListOwner,
   chosen: References,
 ): Promise<InvalidTask | null> {
-  const { status, type, labels, assignee } = chosen;
-  if (
-    status !== undefined &&
-    !(await areActive(client, "statuses", workspaceId, [status]))
-  ) {
-    return invalid("status", "Not an active status of this workspace.");
-  }
-  if (type && !(await areActive(client, "task-types", workspaceId, [type]))) {
-    return invalid("type", "Not an active task type of this workspace.");
+  const { labels, assignee } = chosen;
+  for (const field of ["status", "type"] as const) {
+    const id = chosen[field];
+    if (id === undefined || id === null) continue;
+    const refused = await refuseEntry(client, workspaceId, of, field, id);
+    if (refused) return invalid(field, refused);
   }
   if (
     labels &&
@@ -651,13 +654,21 @@ export async function insertTask(
   if ("status" in content) return content;
   const { workspaceId, projectIds, parentId } = place;
   const counting = await selectCounting(client, projectIds);
+  // Where app.number_tasks says that it was created, which decides on its lists.
+  const origin = projectIds.find((id) => counting.includes(id))!;
   const labels = distinct(input.labels ?? []);
-  const refused = await checkReferences(client, workspaceId, counting, {
-    status: input.status,
-    type: input.type,
-    assignee: input.assignee,
-    labels,
-  });
+  const refused = await checkReferences(
+    client,
+    workspaceId,
+    counting,
+    { projectId: origin },
+    {
+      status: input.status,
+      type: input.type,
+      assignee: input.assignee,
+      labels,
+    },
+  );
   if (refused) return refused;
   await lockForAgent(client, actor, input.agent);
   const agent = input.agent
@@ -683,9 +694,8 @@ export async function insertTask(
     if (incomplete) return incomplete;
   } else {
     const first = await client.query<{ id: string }>(
-      `SELECT id FROM task_status WHERE workspace_id = $1 AND active AND category = 'open'
-        ORDER BY position, id LIMIT 1`,
-      [workspaceId],
+      `SELECT ${firstOpenStatusSql("$1")} AS id`,
+      [origin],
     );
     status = first.rows[0]!.id;
   }
@@ -747,8 +757,8 @@ export type CreateTaskResult =
   | IncompleteTask;
 
 /**
- * Creates a task in one project. Without a status it gets the first active open one, and fields
- * that are not named get their default value.
+ * Creates a task in one project. Without a status it gets the first active open one of the list there, and
+ * fields that are not named get their default value.
  */
 export function createTask(
   actor: Actor,
@@ -874,12 +884,18 @@ export async function storeTaskChange(
     const added = labels?.filter((id) => !before.labels.includes(id)) ?? [];
     const removed =
       labels && before.labels.filter((id) => !labels.includes(id));
-    const refused = await checkReferences(client, workspaceId, projectIds, {
-      status: status === before.status ? undefined : status,
-      type: type === before.type ? undefined : type,
-      assignee: assignee === before.assignee ? undefined : assignee,
-      labels: added,
-    });
+    const refused = await checkReferences(
+      client,
+      workspaceId,
+      projectIds,
+      { taskId },
+      {
+        status: status === before.status ? undefined : status,
+        type: type === before.type ? undefined : type,
+        assignee: assignee === before.assignee ? undefined : assignee,
+        labels: added,
+      },
+    );
     if (refused) return refused;
     const agent =
       change.agent === undefined

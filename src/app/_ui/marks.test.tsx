@@ -96,6 +96,17 @@ describe("marks", () => {
     expect(statusMark(catalog, "done", "done")).toBe("done");
   });
 
+  it("marks a status by its order in its own list", () => {
+    const catalog = ["a1", "b1", "a2", "b2", "b3"].map((id) => ({
+      id,
+      listId: id[0],
+      category: "open",
+    }));
+    expect(catalog.map(({ id }) => statusMark(catalog, id, "open"))).toEqual([
+      ...["open", "open", "active", "active", "review"],
+    ]);
+  });
+
   it("says nothing about a save that goes well, and names a failed one", () => {
     for (const state of ["local", "saving", "confirmed"] as const) {
       expect(bare(<SaveMark state={state} />)).toContain(
