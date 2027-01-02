@@ -266,8 +266,11 @@ describe("a field that the app marks as editable", () => {
       async () => void fireEvent.change(owner, { target: { value: jana.id } }),
     );
     // Nobody names the one before any more, so the server would refuse to set them again.
-    expect(screen.getByText(/ist jetzt „Jana“/)).toBeTruthy();
-    expect(undoButton()).toBeNull();
+    // Only the message about the kind before still offers a way back.
+    const told = screen.getByText(/ist jetzt „Jana“/).parentElement!;
+    expect(
+      within(told).queryByRole("button", { name: "Rückgängig" }),
+    ).toBeNull();
   });
 
   it("is only read without a way to change it, without a state, and when it is a link or a formula", async () => {
@@ -627,10 +630,10 @@ describe("a board", () => {
     await card("Wein 1");
     wines.change.mockImplementationOnce(OFFLINE);
     await drag("Wein 1", 350);
-    expect(screen.getByText(/^Nicht verschoben\. Keine Antwort/)).toBeTruthy();
+    expect(screen.getByText(/nicht verschoben\. Keine Antwort/)).toBeTruthy();
     wines.set("wine-1", KIND, white);
     await drag("Wein 1", 650);
-    expect(screen.getByText(/^Nicht verschoben\. Der Eintrag/)).toBeTruthy();
+    expect(screen.getByText(/nicht verschoben\. Der Eintrag/)).toBeTruthy();
     expect(wines.values("wine-1")[KIND]).toEqual(white);
   });
 

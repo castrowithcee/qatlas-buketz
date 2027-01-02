@@ -1,13 +1,8 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { copyText } from "./copy-link";
+import { offerUndo } from "./undo";
 
 // Whether a short id is shown: inside a project its setting counts, elsewhere that of the project
 // whose code the id starts with. Hiding changes only what is shown, the search still finds it.
@@ -66,36 +61,27 @@ export function ShortId({
   className?: string;
 }) {
   const shown = useShownShortId(id);
-  const [said, setSaid] = useState<{ tone: "info" | "error"; text: string }>();
-  useEffect(() => {
-    if (said?.tone !== "info") return;
-    const timer = setTimeout(() => setSaid(undefined), 2000);
-    return () => clearTimeout(timer);
-  }, [said]);
   if (!shown) return null;
   if (!copy) {
     // The space keeps it apart from the name where the two are read together.
     return <span className={`${look} me-1.5 ${className}`}>{shown} </span>;
   }
   return (
-    <span
-      className={`relative z-1 inline-flex items-center gap-1 ${className}`}
+    <button
+      type="button"
+      aria-label={`Nummer ${shown} kopieren`}
+      data-tip="Nummer kopieren"
+      onClick={async () => {
+        const result = await copyText(shown, `Kurz-ID ${shown} kopiert.`);
+        offerUndo({
+          text: result.text,
+          failed: result.tone === "error",
+          key: "short-id",
+        });
+      }}
+      className={`${look} hover:bg-active hover:text-fg rounded-control relative z-1 cursor-pointer px-1.5 py-0.5 ${className}`}
     >
-      <button
-        type="button"
-        aria-label={`Nummer ${shown} kopieren`}
-        data-tip="Nummer kopieren"
-        onClick={async () => setSaid(await copyText(shown, `${shown} kopiert`))}
-        className={`${look} hover:bg-active hover:text-fg rounded-control cursor-pointer px-1.5 py-0.5`}
-      >
-        {shown}
-      </button>
-      <span
-        role="status"
-        className={`text-xs ${said?.tone === "error" ? "text-negative" : "text-muted"}`}
-      >
-        {said?.text}
-      </span>
-    </span>
+      {shown}
+    </button>
   );
 }

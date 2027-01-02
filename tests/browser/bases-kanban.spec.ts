@@ -87,7 +87,7 @@ const expectIn = (page: Page, name: string, wines: string[]) =>
   expect(
     cards(column(page, name, wines.length)).locator("a > span > :first-child"),
   ).toHaveText(wines);
-const undo = (page: Page) => button(page, "Rückgängig");
+const undo = (page: Page) => button(page, "Rückgängig").first();
 const overflow = (page: Page) =>
   page.evaluate(
     () =>
@@ -424,7 +424,6 @@ test.describe("on a phone", () => {
     await expectIn(page, "Weiß", ["Wein 1", "Wein 31", "Wein 32"]);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
 
-    await button(page, "Hinweis schließen").tap();
     await button(page, "Anzeige").tap();
     await menu(page)
       .getByRole("group", { name: "Zur Spalte" })

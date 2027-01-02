@@ -88,6 +88,7 @@ function useSetLock(setLock?: SetLock) {
       ).catch(() => ({ ok: false, message: NO_ANSWER }));
       offerUndo({
         text: answer.message,
+        failed: !answer.ok,
         ...(answer.ok && !answer.isFinal && { undo: () => setLock(!isLocked) }),
       });
     });
