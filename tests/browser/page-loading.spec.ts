@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect, hydrated, sql, test, type Member } from "./fixtures";
+import { formOf, holdPages, push } from "./held-pages";
 
 const WIDTHS = [390, 1280];
 
-const formOf = (page: Page) => page.locator("[data-loading-spot] > div");
 const barOf = (page: Page) =>
   page.getByRole("navigation", { name: "Hauptnavigation" });
 const areaOf = (page: Page, name: string) =>
@@ -15,40 +15,6 @@ const areaOf = (page: Page, name: string) =>
 const TASK = "Fundament prüfen";
 const taskOf = (page: Page) =>
   page.locator("main").locator("a", { hasText: TASK }).first();
-
-/** What the app asks the router for, as a button of it does. */
-const push = (page: Page, path: string) =>
-  page.evaluate((path) => {
-    const { next } = window as unknown as {
-      next: { router: { push: (path: string) => void } };
-    };
-    next.router.push(path);
-  }, path);
-
-/** Keeps back the answers for other pages, all but those loaded ahead of a click. */
-async function holdPages(page: Page) {
-  let isHeld = true;
-  let count = 0;
-  const { promise, resolve } = Promise.withResolvers<void>();
-  await page.route(
-    (url) => url.searchParams.has("_rsc"),
-    async (route) => {
-      if (route.request().headers()["next-router-prefetch"] === undefined) {
-        count++;
-        if (isHeld) await promise;
-      }
-      // The router gives up a request when another click follows.
-      await route.continue().catch(() => {});
-    },
-  );
-  return {
-    asked: () => count,
-    release: () => {
-      isHeld = false;
-      resolve();
-    },
-  };
-}
 
 /** A teamspace, a base and a board that the account may edit. */
 function addPlaces({ workspace, project, userId }: Member) {

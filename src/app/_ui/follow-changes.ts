@@ -45,8 +45,12 @@ const ELSEWHERE = new Set([
   "chat_channel_member",
 ]);
 
-const placeOf = ({ projectId, teamspaceId, baseId, personalId }: Change) =>
-  projectId ?? teamspaceId ?? baseId ?? personalId ?? null;
+export const placeOf = ({
+  projectId,
+  teamspaceId,
+  baseId,
+  personalId,
+}: Change) => projectId ?? teamspaceId ?? baseId ?? personalId ?? null;
 
 /** What the pages of a project or teamspace show. */
 export const shownIn = (placeId: string) => (change: Change) => {
@@ -350,6 +354,10 @@ function streamOf(workspaceId: string): Stream {
   streams.set(workspaceId, stream);
   return stream;
 }
+
+/** Whether the tab hears at once what happens in the workspace. Not while it is hidden. */
+export const isStreamConnected = (workspaceId: string) =>
+  streams.get(workspaceId)?.isConnected() ?? false;
 
 /** Hears everything the stream of the tab tells, over the connection of followChanges. Returns how to leave. */
 export const joinStream = (workspaceId: string, listener: Listener) =>

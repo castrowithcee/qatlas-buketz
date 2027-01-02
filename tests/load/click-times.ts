@@ -219,36 +219,57 @@ function flows(ids: ReturnType<typeof seed>): Flow[] {
     await input.fill("Task");
     await page.getByRole("dialog").getByRole("option").first().waitFor();
   };
+  /** The same once more, after another page. */
+  const again = (flow: Flow): Flow => ({
+    ...flow,
+    name: `${flow.name} again`,
+    prepare: async (page) => {
+      for (const [selector, path] of [
+        [flow.link, flow.done.path!],
+        [link(flow.start), flow.start],
+      ] as const) {
+        await clickable(page, selector);
+        await page.locator(selector).filter({ visible: true }).first().click();
+        await page.waitForURL((url) => url.pathname === path);
+        // The stream of changes has begun, and with it the one refresh that follows.
+        await page.waitForTimeout(1_500);
+      }
+    },
+  });
+  const openProject: Flow = {
+    name: "Project",
+    start: `${root}/projekte`,
+    link: link(project),
+    done: {
+      path: project,
+      selector: "a[href]",
+      href: `^${project}/aufgaben/${uuid}`,
+    },
+  };
+  const openPage: Flow = {
+    name: "Wiki page",
+    start: `${project}/dokumentation`,
+    link: link(`${project}/dokumentation/${ids.page}`),
+    done: {
+      path: `${project}/dokumentation/${ids.page}`,
+      text: `Paragraph ${ROWS}`,
+    },
+  };
   return [
     area("Project overview", `${root}/projekte`, {
       selector: "a[href]",
       href: `^${root}/projekte/${uuid}$`,
     }),
-    {
-      name: "Project",
-      start: `${root}/projekte`,
-      link: link(project),
-      done: {
-        path: project,
-        selector: "a[href]",
-        href: `^${project}/aufgaben/${uuid}`,
-      },
-    },
+    openProject,
+    again(openProject),
     {
       name: "Task",
       start: project,
       link: `main a[href^="${project}/aufgaben/"]:not([href$="/neu"])`,
       done: { scope: "dialog[open]", heading: true },
     },
-    {
-      name: "Wiki page",
-      start: `${project}/dokumentation`,
-      link: link(`${project}/dokumentation/${ids.page}`),
-      done: {
-        path: `${project}/dokumentation/${ids.page}`,
-        text: `Paragraph ${ROWS}`,
-      },
-    },
+    openPage,
+    again(openPage),
     {
       name: "Base",
       start: `${root}/bases`,
@@ -351,14 +372,18 @@ function arm({ done, limit }: { done: Done; limit: number }) {
   const isLoading = () =>
     document.querySelector("[data-loading-spot]:not(:empty)") !== null;
   const isDone = () => {
-    if (isLoading()) return false;
+    // How the page was left counts as its content, before its address is there.
+    const kept = document.querySelector("[data-kept-page]");
+    if (isLoading() && !kept) return false;
     const { pathname } = location;
-    if (done.path?.endsWith("*")) {
+    if (kept) {
+      // Found below by what it holds.
+    } else if (done.path?.endsWith("*")) {
       if (!pathname.startsWith(done.path.slice(0, -1))) return false;
     } else if (done.path && pathname !== done.path) return false;
-    const scopes = [...document.querySelectorAll(done.scope ?? "main")].filter(
-      visible,
-    );
+    const scopes = [
+      ...(kept ?? document).querySelectorAll(done.scope ?? "main"),
+    ].filter(visible);
     return scopes.some((scope) => {
       if ([...scope.querySelectorAll(LOADING)].some(visible)) return false;
       if (done.heading) {
