@@ -27,7 +27,8 @@ const ws = { own: randomUUID(), other: randomUUID(), gone: randomUUID() };
 const goneName = `Instanz weg ${run}`;
 const cookies = {} as Record<Name, string>;
 
-const SWITCH = "Zwischen Arbeiten und Instanz wechseln";
+/** Of the entry for the instance in the menu of the account. */
+const ENTRY = "Du bist Instanz-Admin";
 const OVERVIEW = "/admin/uebersicht";
 const PAGES = [
   "/admin",
@@ -122,7 +123,7 @@ describe("the start of an instance admin", () => {
     expect(await leads("/", "bare")).toBe(OVERVIEW);
     const html = await page(OVERVIEW, "bare");
     expect(html).toContain('data-instance="true"');
-    expect(html).not.toContain(SWITCH);
+    expect(html).not.toContain(ENTRY);
     expect(await page("/konto", "bare")).toContain("Zurück zur Instanz");
     // Where the setup of the second factor sends on.
     expect(main(await page("/konto/zwei-faktor", "bare"))).toContain(
@@ -133,7 +134,7 @@ describe("the start of an instance admin", () => {
   it("is the workspace with one, with the way to the instance", async () => {
     expect(await leads("/", "working")).toBe(projectsOf(ws.own));
     const html = await page(projectsOf(ws.own), "working");
-    expect(html).toContain(SWITCH);
+    expect(html).toContain(ENTRY);
     expect(html).toContain(`href="${OVERVIEW}"`);
   });
 
@@ -164,11 +165,11 @@ describe("the instance for everybody else", () => {
     ["other", projectsOf(ws.other)],
   ] as const;
 
-  it("shows neither the switch nor a way there", async () => {
+  it("shows no way there", async () => {
     for (const [who, start] of others) {
       for (const path of [start, "/konto", "/hinweise"]) {
         const html = await page(path, who);
-        expect(html, `${who} ${path}`).not.toContain(SWITCH);
+        expect(html, `${who} ${path}`).not.toContain(ENTRY);
         expect(html, `${who} ${path}`).not.toContain('href="/admin');
         expect(html, `${who} ${path}`).not.toContain('data-instance="');
       }
@@ -181,7 +182,7 @@ describe("the instance for everybody else", () => {
         const response = await get(path, who);
         expect(response.status, `${who} ${path}`).toBe(404);
         const html = await response.text();
-        expect(html, `${who} ${path}`).not.toContain(SWITCH);
+        expect(html, `${who} ${path}`).not.toContain(ENTRY);
         expect(html, `${who} ${path}`).not.toContain('data-instance="');
       }
     }

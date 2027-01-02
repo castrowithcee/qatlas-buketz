@@ -49,7 +49,7 @@ export function HistoryPanes({
         aria-label={label}
         className={`border-line outline-none @min-[53.75rem]:border-l ${isComparing ? "" : WIDE}`}
       >
-        <div className="flex flex-col gap-3 p-4 pb-10 md:px-6 @min-[53.75rem]:sticky @min-[53.75rem]:top-0 @min-[53.75rem]:max-h-dvh @min-[53.75rem]:overflow-y-auto">
+        <div className="flex flex-col gap-3 p-4 pb-10 md:px-6 @min-[53.75rem]:sticky @min-[53.75rem]:top-(--top-bar) @min-[53.75rem]:max-h-[calc(100dvh-var(--top-bar))] @min-[53.75rem]:overflow-y-auto">
           {children}
         </div>
       </section>

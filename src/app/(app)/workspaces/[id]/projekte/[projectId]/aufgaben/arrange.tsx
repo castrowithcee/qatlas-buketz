@@ -95,7 +95,7 @@ export function ArrangeProvider({
         {pending ? "Wird gespeichert." : state?.ok ? state.message : ""}
       </p>
       {failed && (
-        <div className="sticky top-0 z-10">
+        <div className="sticky top-(--top-bar) z-10">
           <Notice tone="error">{failed}</Notice>
         </div>
       )}

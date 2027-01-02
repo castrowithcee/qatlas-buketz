@@ -19,7 +19,7 @@ COMMIT;`);
   await page.goto(member.project.path);
 
   const administration = page
-    .getByRole("group", { name: "Seitenleiste" })
+    .getByRole("banner")
     .getByRole("link", { name: "Verwaltung", exact: true });
   await hydrated(administration);
   await administration.click();

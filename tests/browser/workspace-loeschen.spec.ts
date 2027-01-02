@@ -27,7 +27,7 @@ async function askToDelete(
   return sheet;
 }
 
-/** Takes the workspace back from the switcher of the sidebar, or of the phone. */
+/** Takes the workspace back from the switcher of the top bar, or of the phone. */
 async function restoreFromSwitcher(
   page: Page,
   name: string,
@@ -47,7 +47,7 @@ async function restoreFromSwitcher(
   } else {
     // Its name is that of the shown workspace, so it is found by its place.
     const switcher = page
-      .getByRole("group", { name: "Seitenleiste" })
+      .getByRole("banner")
       .locator('[aria-haspopup="menu"]')
       .first();
     await hydrated(switcher);
@@ -58,8 +58,12 @@ async function restoreFromSwitcher(
       await expect(item).toBeVisible();
       // The menu takes the focus a moment after it is shown.
       await expect(page.getByRole("menu").locator(":focus")).toHaveCount(1);
-      // The deleted ones come last.
-      await page.keyboard.press("End");
+      // The deleted ones come after the others.
+      await page.keyboard.press("Home");
+      for (let at = 0; at < 9; at++) {
+        if (await item.evaluate((one) => one === document.activeElement)) break;
+        await page.keyboard.press("ArrowDown");
+      }
       await expect(item).toBeFocused();
       await expect(item).toContainText(/noch \d+ Tage/);
       await page.keyboard.press("Enter");
@@ -150,10 +154,7 @@ for (const width of [375, 1280]) {
     );
     if (width >= 768) {
       await expect(
-        page
-          .getByRole("group", { name: "Seitenleiste" })
-          .locator('[aria-haspopup="menu"]')
-          .first(),
+        page.getByRole("banner").locator('[aria-haspopup="menu"]').first(),
       ).toContainText(workspace.name);
     }
     await goTo(other, project.path);

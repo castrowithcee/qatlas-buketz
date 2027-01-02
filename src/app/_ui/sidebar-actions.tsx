@@ -22,8 +22,6 @@ import {
   placeSettingsPath,
   projectPath,
   teamspacePath,
-  workspaceMembersPath,
-  workspaceProjectsPath,
 } from "@/lib/auth/routes";
 import { Button } from "./button";
 import { ConfirmSheet } from "./confirm-sheet";
@@ -39,7 +37,6 @@ import { DeletePlaceSheet, type DeletablePlace } from "./delete-place";
 import { useOwnPlaces } from "./own-places";
 import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
-import { administrationStart, readableAreas } from "./settings-nav";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
 import { SaveTemplateSheet } from "./templates/save-sheet";
 import { SAVE_TEMPLATE } from "./templates/words";
@@ -439,7 +436,6 @@ export function useRowActions(
     );
   }
 
-  const administration = workspace && administrationStart(workspace);
   return {
     create,
     field,
@@ -450,47 +446,6 @@ export function useRowActions(
       placeMenu("teamspace", teamspace, archived),
     baseMenu: (base: NavPlace, archived = false) =>
       placeMenu("base", base, archived),
-    workspaceMenu: () =>
-      workspace && (
-        <RowMenu
-          name={workspace.name}
-          items={[
-            ...(workspace.canRename ? [SYMBOL] : []),
-            ...(administration
-              ? [
-                  {
-                    id: administration.href,
-                    label: "Verwaltung",
-                    icon: "settings" as const,
-                  },
-                ]
-              : []),
-            ...(workspace.canManageMembers
-              ? [
-                  {
-                    id: workspaceMembersPath(workspace.id),
-                    label: "Personen einladen",
-                    icon: "userPlus" as const,
-                  },
-                ]
-              : []),
-            ...readableAreas(workspace).map(({ title, href, icon }) => ({
-              id: href,
-              label: title,
-              icon,
-            })),
-            COPY,
-          ]}
-          onSelect={(id) => {
-            if (id === "copy") {
-              void copy(workspaceProjectsPath(workspace.id));
-            } else if (id === SYMBOL.id) {
-              const { id, name } = workspace;
-              openSymbol({ kind: "workspace", id, name });
-            } else router.push(id);
-          }}
-        />
-      ),
     messages: (
       <>
         {notice?.path === pathname && (

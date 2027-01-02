@@ -226,7 +226,7 @@ export function LiveEditor({
       {/* Stays in view on a long page. Without writing it has nothing to say. */}
       {!lock && (
         <div
-          className={`bg-bg sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
+          className={`bg-bg sticky top-(--top-bar) z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
         >
           {head}
           {!isGone && <SaveMark state={save} isOffline={isOffline} />}

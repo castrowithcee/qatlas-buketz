@@ -152,13 +152,13 @@ export function StatusChangeProvider({
     >
       {done
         ? closed.notice && (
-            <div className="sticky top-0 z-10">
+            <div className="sticky top-(--top-bar) z-10">
               <Notice>{closed.notice}</Notice>
             </div>
           )
         : state &&
           (!state.ok || state.notice) && (
-            <div className="sticky top-0 z-10">
+            <div className="sticky top-(--top-bar) z-10">
               <Notice tone={state.ok ? "info" : "error"}>
                 {state.message}
               </Notice>

@@ -14,12 +14,14 @@ INSERT INTO app.board (workspace_id, place_id, name) VALUES ('${workspace.id}', 
   await member.signIn();
   await page.goto(project.path);
   await page
-    .getByRole("group", { name: "Seitenleiste" })
+    .getByRole("navigation", { name: "Bereiche", exact: true })
     .getByRole("link", { name: "Boards", exact: true })
     .click();
   await expect(page).toHaveURL(`/workspaces/${workspace.id}/boards`);
 
-  const create = page.getByRole("button", { name: "Board anlegen" });
+  const create = page
+    .getByRole("main")
+    .getByRole("button", { name: "Board anlegen", exact: true });
   await hydrated(create);
   await create.click();
   const sheet = page.getByRole("dialog", { name: "Board anlegen" });
@@ -38,10 +40,18 @@ INSERT INTO app.board (workspace_id, place_id, name) VALUES ('${workspace.id}', 
     .getByRole("main")
     .getByRole("link", { name: "Boards", exact: true })
     .click();
-  const sketch = page.getByRole("link", { name: "Skizze" });
-  const plan = page.getByRole("link", { name: "Projektplan" });
+  const sketch = page.getByRole("main").getByRole("link", { name: "Skizze" });
+  const plan = page
+    .getByRole("main")
+    .getByRole("link", { name: "Projektplan" });
   await expect(sketch).toBeVisible();
   await expect(plan).toBeVisible();
+  // The sidebar has them too, with the new name.
+  const listed = page
+    .getByRole("group", { name: "Seitenleiste" })
+    .getByRole("list", { name: `Boards in ${workspace.name}` })
+    .getByRole("link");
+  await expect(listed).toHaveText(["Projektplan", "Skizze"]);
 
   const filter = page.getByRole("button", { name: /Nach Ort filtern/ });
   await hydrated(filter);

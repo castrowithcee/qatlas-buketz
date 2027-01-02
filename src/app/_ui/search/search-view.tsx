@@ -253,7 +253,7 @@ export function SearchView({
     <div onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col">
       <div
         ref={head}
-        className="border-line bg-bg md:rounded-t-content flex flex-col gap-1.5 border-b px-4 pt-2.5 pb-2.5 md:sticky md:top-0 md:z-5 md:px-6 md:pt-4.5"
+        className="border-line bg-bg md:rounded-t-content flex flex-col gap-1.5 border-b px-4 pt-2.5 pb-2.5 md:sticky md:top-(--top-bar) md:z-5 md:px-6 md:pt-4.5"
       >
         {title}
         <form

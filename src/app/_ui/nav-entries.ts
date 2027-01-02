@@ -95,8 +95,12 @@ export type NavEntry = {
   href: (workspaceId: string | null) => string;
   /** Whether an address other than `href` belongs to the entry. */
   owns: (pathname: string) => boolean;
-  /** Block of the sidebar: above the places, a heading of places, or below them. */
-  section: "top" | "places" | "rest";
+  /** Where it stands in the sidebar; an area has its place in the head of the frame instead. */
+  section?: "top" | "foot";
+  /** An area, under the name that is remembered for it. While it is chosen, the sidebar lists its content. */
+  area?: string;
+  /** On a computer it is a button in the head of the frame, not a line of the sidebar. */
+  isInHead?: true;
   /** Place in the bar of a phone, ascending; without it the entry is in "Mehr". */
   bar?: number;
   count?: keyof NavCounts;
@@ -106,8 +110,6 @@ export type NavEntry = {
   needsPersonal?: boolean;
   /** From the sidebar it opens the quick search, which also has a key. */
   quickSearch?: true;
-  /** What the sidebar lists below the entry. */
-  places?: "projects" | "teamspaces" | "bases";
 };
 
 export const within = (pathname: string, href: string) =>
@@ -137,7 +139,7 @@ export const workspaceHome = ({
     ? sharedPagesPath(id)
     : workspaceProjectsPath(id);
 
-/** In the order of the sidebar. */
+/** In the order of the sidebar, and the areas in that of the head of the frame. */
 const NAV_ENTRIES: readonly NavEntry[] = [
   {
     title: "Suchen",
@@ -153,6 +155,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     href: () => NOTIFICATIONS_PATH,
     owns: (pathname) => within(pathname, NOTIFICATIONS_PATH),
     section: "top",
+    isInHead: true,
     count: "unread",
   },
   {
@@ -181,9 +184,8 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     icon: "projects",
     href: (id) => (id ? workspaceProjectsPath(id) : HOME_PATH),
     owns: (pathname) => pathname === HOME_PATH || PROJECT_PAGES.test(pathname),
-    section: "places",
+    area: "projects",
     bar: 2,
-    places: "projects",
   },
   {
     title: "Wissen",
@@ -191,17 +193,15 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     href: (id) => (id ? workspaceTeamspacesPath(id) : KNOWLEDGE_PATH),
     owns: (pathname) =>
       within(pathname, KNOWLEDGE_PATH) || KNOWLEDGE_PAGES.test(pathname),
-    section: "places",
+    area: "knowledge",
     bar: 3,
-    places: "teamspaces",
   },
   {
     title: "Bases",
     icon: "database",
     href: (id) => (id ? workspaceBasesPath(id) : HOME_PATH),
     owns: (pathname) => BASE_PAGES.test(pathname),
-    section: "places",
-    places: "bases",
+    area: "bases",
     needsWorkspace: true,
   },
   {
@@ -209,7 +209,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     icon: "layers",
     href: (id) => (id ? placeBoardsPath(id, null) : HOME_PATH),
     owns: (pathname) => BOARD_PAGES.test(pathname),
-    section: "rest",
+    area: "boards",
     needsWorkspace: true,
   },
   {
@@ -217,7 +217,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     icon: "files",
     href: (id) => (id ? filesPath(id, null) : HOME_PATH),
     owns: (pathname) => FILE_PAGES.test(pathname),
-    section: "rest",
+    area: "files",
     needsWorkspace: true,
   },
   {
@@ -225,7 +225,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     icon: "lock",
     href: (id) => (id ? workspacePersonalPath(id) : HOME_PATH),
     owns: (pathname) => PERSONAL_PAGES.test(pathname),
-    section: "rest",
+    section: "foot",
     needsWorkspace: true,
     needsPersonal: true,
   },
@@ -234,7 +234,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     icon: "trash",
     href: () => TRASH_PATH,
     owns: (pathname) => within(pathname, TRASH_PATH),
-    section: "rest",
+    section: "foot",
   },
 ];
 
@@ -244,6 +244,12 @@ export const navEntries = (workspaceId: string | null, hasPersonal = false) =>
       (workspaceId || !entry.needsWorkspace) &&
       (hasPersonal || !entry.needsPersonal),
   );
+
+export type NavArea = NavEntry & { area: string };
+
+/** The areas of the head of the frame, in its order. */
+export const navAreas = (workspaceId: string | null) =>
+  navEntries(workspaceId).filter((entry): entry is NavArea => !!entry.area);
 
 /** "page" on the address itself, "true" below it. */
 export function currentPlace(pathname: string, href: string) {

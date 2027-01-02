@@ -131,13 +131,29 @@
   --theme-fg: var(--fg);
   --theme-muted: var(--muted);
 
+  /* The mark of Qatlas One, which is only ever black or white. */
+  --logo: light-dark(#000000, #ffffff);
+
   --panel-width: 27rem;
+
+  /* How much of the window the bar at its top covers. What sticks to the top of a page stays below it. */
+  --top-bar: 0px;
 
   /* A url() cannot use light-dark(), so the tick of a checkbox is switched with the theme below. */
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
 
   /* Smallest target: compact for a mouse, 44px at the default text size for a finger. */
   --target: 2rem;
+}
+
+@media (min-width: 48rem) {
+  :root:has([data-top-bar]) {
+    --top-bar: calc(3.375rem + env(safe-area-inset-top));
+  }
+}
+/* It covers nothing of what scrolls by itself. */
+:is(dialog, [data-app-nav]) > * {
+  --top-bar: 0px;
 }
 
 [data-instance] {
@@ -277,6 +293,10 @@ body {
     html:has([data-app-nav]) {
       scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
     }
+  }
+
+  html:has([data-top-bar]) {
+    scroll-padding-top: var(--top-bar);
   }
 
   /* A bar pinned at the bottom of the content, or below it, must not hide a focused element either. */
@@ -1680,7 +1700,7 @@ html:has(dialog[data-open-as="whole"]) {
   }
   & [data-place-head] {
     position: sticky;
-    top: calc(0.5rem + 1px);
+    top: calc(var(--top-bar) + 1px);
     z-index: 1;
     background: var(--bg);
   }
@@ -1690,7 +1710,7 @@ html:has(dialog[data-open-as="whole"]) {
 html:has([data-board-full]) {
   overflow: hidden;
 
-  & :is([data-app-nav], [data-place-head]) {
+  & :is([data-top-bar], [data-app-nav], [data-place-head]) {
     visibility: hidden;
   }
 }

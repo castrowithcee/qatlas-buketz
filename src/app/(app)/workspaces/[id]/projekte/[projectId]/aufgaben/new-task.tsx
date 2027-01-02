@@ -324,7 +324,7 @@ export function NewTaskProvider({
         {answer?.tone === "info" && answer.message}
       </p>
       {answer?.tone === "error" && (
-        <div className="bg-bg rounded-box sticky top-0 z-10">
+        <div className="bg-bg rounded-box sticky top-(--top-bar) z-10">
           <Notice tone="error">{answer.message}</Notice>
         </div>
       )}

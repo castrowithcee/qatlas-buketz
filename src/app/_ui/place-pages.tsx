@@ -442,7 +442,7 @@ export async function PlacePage({
         />
         {/* At its place in the head, and in view on a long page. */}
         <div className="pointer-events-none z-20 col-span-full row-start-1 row-end-3 flex items-start justify-end pt-0.5 pr-1">
-          <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)]">
+          <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)] md:top-(--top-bar)">
             <OutlineButton />
           </div>
         </div>
