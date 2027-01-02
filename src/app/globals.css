@@ -1754,6 +1754,44 @@ html:has(dialog[data-open-as="whole"]) {
   }
 }
 
+/*
+ * Where the form of the next page appears while it loads, see page-loading/. What follows is hidden and stays laid
+ * out, so that the window keeps its height and the history the position in it.
+ */
+[data-loading-spot]:empty {
+  display: none;
+}
+[data-loading-spot]:not(:empty) {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 1;
+  flex-shrink: 0;
+  height: 0;
+  visibility: visible !important;
+
+  @media (min-width: 48rem) {
+    top: var(--top-bar);
+  }
+  & ~ *,
+  & ~ * :is(dialog, [data-place-head], [role="status"], [role="alert"]) {
+    visibility: hidden !important;
+  }
+}
+/* It lies over the view that is left. */
+html:has([data-loading-spot]:not(:empty)) dialog[data-open-as] {
+  visibility: hidden !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-loading-spot] [data-bone] {
+    animation: bone 0.2s ease-in;
+  }
+  @keyframes bone {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 /* A board over the whole window: what it covers is out of reach of the keyboard, too. */
 html:has([data-board-full]) {
   overflow: hidden;

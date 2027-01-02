@@ -26,6 +26,7 @@ import {
   listPages,
   type PagePlace,
 } from "@/lib/pages";
+import { PAGE_BODY } from "./app-page";
 import { buttonClass } from "./button";
 import { DeletedPage } from "./deleted-page";
 import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
@@ -198,10 +199,6 @@ export async function PlacePages({
     </PageCommands>
   );
 }
-
-/** Below PageHead, beside the column of PageTreePanel. */
-export const PAGE_BODY =
-  "col-start-2 row-start-2 mx-auto flex w-full max-w-[48rem] min-w-0 flex-col gap-3 p-4 md:px-6";
 
 /** The one line over a page and what belongs to it: the way there, its lock and what can be done. */
 export function PageHead({

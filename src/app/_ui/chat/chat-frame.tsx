@@ -8,7 +8,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { chatPath } from "@/lib/auth/routes";
+import { LoadingSpot } from "../page-loading/spot";
 import { ChannelNav } from "./channel-nav";
+import { CHAT_GRID } from "./chat-grid";
 import { createStore } from "./store";
 
 /** The channel that the page shows, for the list beside it. */
@@ -83,12 +86,18 @@ export function ChatFrame({
     <Opened value={opened}>
       <main
         ref={main}
-        className="bg-bg md:rounded-content grid h-[calc(100dvh-var(--phone-room)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-60 w-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] data-typing:fixed data-typing:inset-x-0 data-typing:top-(--seen-top) data-typing:z-20 data-typing:h-(--seen-height)! data-typing:min-h-0 data-typing:pt-[env(safe-area-inset-top)] md:h-[calc(100dvh-var(--top-bar)-0.5rem-2px)] md:grid-cols-[15.75rem_minmax(0,1fr)]"
+        className={`bg-bg md:rounded-content h-[calc(100dvh-var(--phone-room)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-60 w-full min-w-0 data-typing:fixed data-typing:inset-x-0 data-typing:top-(--seen-top) data-typing:z-20 data-typing:h-(--seen-height)! data-typing:min-h-0 data-typing:pt-[env(safe-area-inset-top)] md:h-[calc(100dvh-var(--top-bar)-0.5rem-2px)] ${CHAT_GRID}`}
       >
         <ChannelNav
           workspaceId={workspaceId}
           accountId={accountId}
           opened={opened}
+        />
+        <LoadingSpot
+          level="part"
+          path={chatPath(workspaceId)}
+          isBelow
+          className="col-span-full row-start-1 row-end-3"
         />
         <MaxFileBytes value={maxFileBytes}>
           <ManagesAgents value={managesAgents}>{children}</ManagesAgents>

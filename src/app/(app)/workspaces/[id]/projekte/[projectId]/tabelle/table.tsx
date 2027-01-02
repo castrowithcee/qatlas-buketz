@@ -276,6 +276,7 @@ function TaskRow({
           </span>
           <ShortId copy id={task.shortId} className="-ms-1.5 shrink-0" />
           <Link
+            prefetch={false}
             href={taskPath(
               place.workspaceId,
               projectIdOf(place, task),

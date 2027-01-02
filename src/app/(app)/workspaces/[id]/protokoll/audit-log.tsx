@@ -55,6 +55,7 @@ export function AuditLog({ workspaceId, query, ...log }: Props) {
             />
           )}
           <Link
+            prefetch={false}
             className="min-h-target text-muted inline-flex items-center self-start underline"
             href={`${log.path}?vorgang=${row.id}`}
           >

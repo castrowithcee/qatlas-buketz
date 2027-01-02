@@ -503,7 +503,11 @@ function Entries({
           return {
             id: entry.id,
             who: href ? (
-              <Link href={href} className="min-h-target block hover:underline">
+              <Link
+                prefetch={false}
+                href={href}
+                className="min-h-target block hover:underline"
+              >
                 {name}
               </Link>
             ) : (

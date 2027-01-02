@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { Actor } from "@/lib/auth/actor";
 import { placeSettingsPath } from "@/lib/auth/routes";
 import { hasPlacePermission, type TeamPlaceKind } from "@/lib/permissions";
+import { PLACE_SETTINGS_CONTENT } from "./page-loading/bones";
+import { LoadingSpot } from "./page-loading/spot";
 import { TabNav } from "./tab-nav";
 
 type PlaceSetting = {
@@ -87,9 +89,12 @@ export async function PlaceSettings({
           href: placeSettingsPath(workspaceId, place, page),
         }))}
       />
-      <div className="flex w-full max-w-3xl min-w-0 flex-col gap-7 p-4 md:px-6">
-        {children}
-      </div>
+      <LoadingSpot
+        level="part"
+        path={placeSettingsPath(workspaceId, place)}
+        isBelow
+      />
+      <div className={PLACE_SETTINGS_CONTENT}>{children}</div>
     </div>
   );
 }

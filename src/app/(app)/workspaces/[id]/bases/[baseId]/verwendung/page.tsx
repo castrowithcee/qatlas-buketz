@@ -38,6 +38,7 @@ export default async function BaseUsagePage({
             <li key={page} className="flex flex-wrap items-center gap-x-2">
               <Sign kind="page" id={page} symbol={symbol} />
               <Link
+                prefetch={false}
                 href={pagePath(id, place!, page)}
                 className="min-h-target inline-flex min-w-0 items-center wrap-anywhere hover:underline"
               >

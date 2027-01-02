@@ -65,7 +65,11 @@ export function TrashList({
         <Notice>
           „{answer.title}“ ist wiederhergestellt.{" "}
           {hrefOf && (
-            <Link href={hrefOf(answer.id)} className="underline">
+            <Link
+              prefetch={false}
+              href={hrefOf(answer.id)}
+              className="underline"
+            >
               {words.open}
             </Link>
           )}

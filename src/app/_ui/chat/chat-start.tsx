@@ -7,7 +7,8 @@ import { EmptyState } from "../empty-state";
 import { useMedia } from "../use-media";
 import type { ChatChannel } from "./api";
 import { NO_CHANNELS } from "./channel-list";
-import { ChannelView, CHAT_CONTENT, ChatHead } from "./channel-view";
+import { ChannelView, ChatHead } from "./channel-view";
+import { CHAT_CONTENT } from "./chat-grid";
 import type { ChatAccount } from "./conversation-view";
 import { chatOf } from "./workspace-chat";
 

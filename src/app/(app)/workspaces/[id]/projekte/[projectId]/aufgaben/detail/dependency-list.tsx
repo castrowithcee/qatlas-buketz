@@ -119,6 +119,7 @@ export function DependencyList({
                 <ShortId copy id={other.shortId} className="me-1.5" />
                 {other.href ? (
                   <Link
+                    prefetch={false}
                     href={other.href}
                     className="min-h-target inline-flex items-center hover:underline"
                   >

@@ -14,7 +14,6 @@ import { ShortId } from "@/app/_ui/short-id";
 import { RowSwipe } from "@/app/_ui/swipe-row";
 import { InlineSign, Named } from "@/app/_ui/symbol";
 import { offerUndo } from "@/app/_ui/undo";
-import { isInspectionPath } from "@/lib/auth/routes";
 import { notificationsChanged, notificationsRead } from "@/app/_ui/unread";
 import { useWatch, withWatch, type Tell } from "@/app/_ui/watch";
 import {
@@ -202,7 +201,7 @@ export function NotificationRow({
             id={link}
             data-note-link
             href={item.href}
-            prefetch={isInspectionPath(item.href) ? false : undefined}
+            prefetch={false}
             onClick={open}
             className="after:absolute after:inset-0"
           >

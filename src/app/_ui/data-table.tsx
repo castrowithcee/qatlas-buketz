@@ -262,7 +262,7 @@ export function DataTable<Row extends { id: string }>({
               );
               const to = href?.(row);
               const usual = to ? (
-                <Link href={to} className={nameLook}>
+                <Link prefetch={false} href={to} className={nameLook}>
                   {content}
                 </Link>
               ) : (

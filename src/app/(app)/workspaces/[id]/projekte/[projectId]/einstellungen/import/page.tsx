@@ -49,6 +49,7 @@ export default async function ImportPage({
                 {items.map((item) => (
                   <li key={item.id}>
                     <Link
+                      prefetch={false}
                       href={projectImportPath(id, projectId, item.id)}
                       className="min-h-target flex flex-col justify-center text-sm underline"
                     >

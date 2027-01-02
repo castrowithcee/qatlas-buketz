@@ -30,6 +30,7 @@ import { isMember, NO_CHANNELS } from "./channel-list";
 import { ChannelMenu } from "./channel-menu";
 import { ChannelSearch } from "./channel-search";
 import { useShowOpened } from "./chat-frame";
+import { CHAT_CONTENT, CHAT_HEAD } from "./chat-grid";
 import { memberCountText } from "./chat-text";
 import {
   ConversationView,
@@ -42,9 +43,6 @@ import { useThreadAddress } from "./thread-address";
 import { NO_ROOM_BESIDE, ThreadView } from "./thread-view";
 import { chatOf, type WorkspaceChat } from "./workspace-chat";
 
-/** Beside the list of channels, from its second row on. */
-export const CHAT_CONTENT = "row-start-2 min-h-0 min-w-0 md:col-start-2";
-
 export function ChatHead({
   detail,
   ...header
@@ -53,7 +51,7 @@ export function ChatHead({
   detail?: string;
 }) {
   return (
-    <div className="border-line col-span-full row-start-1 border-b px-4 py-1 md:px-6 md:py-2.5">
+    <div className={CHAT_HEAD}>
       <PageHeader {...header} />
       {detail && <p className="text-muted truncate text-sm">{detail}</p>}
     </div>

@@ -41,6 +41,7 @@ export function CleanupUses({ uses }: { uses: ShownUses }) {
               )}
               {use.href ? (
                 <Link
+                  prefetch={false}
                   href={use.href}
                   className="pointer-coarse:min-h-target text-fg inline-flex items-center underline"
                 >

@@ -13,7 +13,12 @@ import { COLUMN_WIDTH } from "@/lib/views/rules";
 import type { ConditionField } from "./conditions";
 import type { IconName } from "./icons";
 import { pickedName } from "./picked-people";
-import type { AnyPresentation } from "./presentations";
+import {
+  PRESENTATION_PARAM,
+  PRESENTATION_VALUES,
+  VIEW_PARAM,
+  type AnyPresentation,
+} from "./presentations";
 
 /**
  * How filter, sorting, grouping and columns of a list stand in the address. What there is to choose
@@ -118,17 +123,6 @@ export const NO_VALUE = "ohne";
 export const NOBODY = "niemand";
 export const ME = "ich";
 
-const VIEW_PARAM = "ansicht";
-const PRESENTATION_PARAM = "darstellung";
-const PRESENTATION_VALUES: Record<AnyPresentation, string> = {
-  list: "liste",
-  board: "kanban",
-  table: "tabelle",
-  calendar: "kalender",
-  gantt: "gantt",
-  gallery: "galerie",
-  chart: "diagramm",
-};
 const RULE_PARAM = "abhaengige";
 const RULE_VALUES: Record<Exclude<ScheduleRule, "none">, string> = {
   overlap: "ueberschneidung",

@@ -28,6 +28,7 @@ export default async function KnowledgePage() {
           {workspaces.map((workspace) => (
             <li key={workspace.id}>
               <Link
+                prefetch={false}
                 href={workspaceTeamspacesPath(workspace.id)}
                 className="hover:bg-active flex items-center gap-2 p-3"
               >

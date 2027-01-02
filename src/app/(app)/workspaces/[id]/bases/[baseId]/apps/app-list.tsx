@@ -93,6 +93,7 @@ export function AppList({
                 <span className="text-fg text-sm leading-5 font-semibold">
                   {publishedAt ? (
                     <Link
+                      prefetch={false}
                       href={appAddressPath(address ?? id)}
                       className="outline-none after:absolute after:inset-0"
                     >

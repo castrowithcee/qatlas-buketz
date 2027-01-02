@@ -7,9 +7,11 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { SEARCH_KINDS, type SearchKind } from "@/lib/search/kinds";
 import { finderOf, WithPeople } from "../people-test";
+import { SearchBones } from "../page-loading/search-bones";
 import { searchGroups, type SearchCounts, type SearchState } from "./address";
 import type { ShownHit } from "./hit";
 import { shownPerson, type AnyHit } from "./shown-person";
@@ -105,6 +107,41 @@ const nothing: SearchState = {
 };
 
 const load = vi.fn<(query: string, after: string) => Promise<HitPage | null>>();
+const view = (
+  state: Partial<SearchState>,
+  first: HitPage,
+  tasks: number,
+  people = 0,
+) => (
+  <WithPeople find={find}>
+    <SearchView
+      path="/suche"
+      loaded={{ ...nothing, ...state }}
+      groups={groups}
+      first={first}
+      counts={
+        {
+          ...Object.fromEntries(
+            SEARCH_KINDS.map((kind) => [
+              kind,
+              { count: kind === "task" ? tasks : 0, more: tasks > 1000 },
+            ]),
+          ),
+          people: { count: people, more: false },
+        } as SearchCounts
+      }
+      notes={[]}
+      load={load}
+      today="2026-12-23"
+      trashActions={{
+        restore: vi.fn(),
+        takeBack: vi.fn(),
+        preview: vi.fn(),
+        targets: vi.fn(),
+      }}
+    />
+  </WithPeople>
+);
 function show(
   loaded: Partial<SearchState>,
   hits: AnyHit[],
@@ -114,39 +151,26 @@ function show(
     people = 0,
   }: { next?: string | null; count?: number; people?: number } = {},
 ) {
-  const view = (state: Partial<SearchState>, first: HitPage, tasks: number) => (
-    <WithPeople find={find}>
-      <SearchView
-        path="/suche"
-        loaded={{ ...nothing, ...state }}
-        groups={groups}
-        first={first}
-        counts={
-          {
-            ...Object.fromEntries(
-              SEARCH_KINDS.map((kind) => [
-                kind,
-                { count: kind === "task" ? tasks : 0, more: tasks > 1000 },
-              ]),
-            ),
-            people: { count: people, more: false },
-          } as SearchCounts
-        }
-        notes={[]}
-        load={load}
-        today="2026-12-23"
-        trashActions={{
-          restore: vi.fn(),
-          takeBack: vi.fn(),
-          preview: vi.fn(),
-          targets: vi.fn(),
-        }}
-      />
-    </WithPeople>
+  const { rerender } = render(
+    view(loaded, { items: hits, next }, count, people),
   );
-  const { rerender } = render(view(loaded, { items: hits, next }, count));
   return (state: Partial<SearchState>, items: AnyHit[]) =>
-    rerender(view(state, { items, next: null }, items.length));
+    rerender(view(state, { items, next: null }, items.length, people));
+}
+/** The form of the page while it loads, and then the page in its place. */
+function showAfterForm(loaded: Partial<SearchState>, path = "/suche") {
+  const form = (
+    <WithFrameTexts>
+      <SearchBones
+        pathname={path}
+        params={new URLSearchParams()}
+        workspaces={[]}
+        level="page"
+      />
+    </WithFrameTexts>
+  );
+  const { rerender } = render(form);
+  return () => rerender(view(loaded, { items: [], next: null }, 0));
 }
 const field = () =>
   screen.getByRole<HTMLInputElement>("textbox", { name: "Alles durchsuchen" });
@@ -389,4 +413,36 @@ it("reaches people with the arrows, and Enter opens the first common place", () 
   expect(opened).toHaveBeenCalledWith("/workspaces/w/projekte/p1");
   key("ArrowDown");
   expect(document.activeElement!.textContent).toBe("Aufgabe: Eins");
+});
+
+it("takes over what was typed while it loaded, with cursor and focus, and searches for it", async () => {
+  const arrive = showAfterForm({ filters: { person: ["a"] } });
+  const early = field();
+  early.focus();
+  early.value = "wein";
+  early.setSelectionRange(2, 2);
+  arrive();
+  expect(field()).not.toBe(early);
+  expect(field().value).toBe("wein");
+  expect(document.activeElement).toBe(field());
+  expect(field().selectionStart).toBe(2);
+  await wait(TYPING_MS);
+  expect(asked()).toEqual(["/suche?q=wein&person=a"]);
+});
+
+it("takes over nothing that was left for another page or given up", async () => {
+  const arrive = showAfterForm({}, "/papierkorb");
+  screen.getByRole<HTMLInputElement>("textbox").value = "wein";
+  arrive();
+  expect(field().value).toBe("");
+  cleanup();
+
+  showAfterForm({});
+  field().value = "wein";
+  cleanup();
+  await wait();
+  show({}, []);
+  expect(field().value).toBe("");
+  await wait(TYPING_MS);
+  expect(asked()).toEqual([]);
 });

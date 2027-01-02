@@ -185,6 +185,7 @@ function details(
             value:
               place.state === "available" ? (
                 <Link
+                  prefetch={false}
                   className="underline"
                   href={placeHomePath(workspaceId, place)}
                 >
