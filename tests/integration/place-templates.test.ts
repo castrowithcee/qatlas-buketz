@@ -33,6 +33,8 @@ import {
   startWorker,
   waitFor,
 } from "./stack";
+import { workflowOfRule } from "@/lib/automations/as-workflow";
+import type { Workflow } from "@/lib/workflows/schema";
 import { withoutBuiltInTemplates } from "./without-built-in-templates";
 import { RULE_COLUMNS, ruleValues } from "./rule-samples";
 
@@ -64,6 +66,8 @@ const T = {
   hidden: randomUUID(),
   blocker: randomUUID(),
 };
+
+const done = `(SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'done' ORDER BY position LIMIT 1)`;
 
 type Omitted = { kind: string; name: string };
 type Saved = Doc & {
@@ -194,7 +198,6 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.owner}';`);
     parentId: page,
   });
   await post(`/projects/${project}/boards`, { name: "Skizze" });
-  const done = `(SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'done' ORDER BY position LIMIT 1)`;
   const address = `${ORIGIN}/workspaces/${ws.own}/projekte/${project}/aufgaben/${T.bricks}`;
   const view = (filters: object) =>
     JSON.stringify({
@@ -404,6 +407,134 @@ describe("a template of a project", () => {
     expect(await uploads()).toBe("0");
     // Neither does anybody hear of it a little later, when the worker looks at the new pages.
     expect(noise()).toBe(before);
+  });
+
+  it("takes the workflows along, with what of them is not published yet", async () => {
+    const finished = sql(`SELECT ${done}`);
+    const published = (title: string) =>
+      workflowOfRule({
+        trigger: { type: "task.status_changed", value: finished },
+        action: { type: "create_task", projectId: project, title },
+      });
+    const start = { id: "start", type: "task.created", settings: {} };
+    const draft: Workflow = {
+      version: 1,
+      steps: [
+        start,
+        {
+          id: "planned",
+          type: "flow.if",
+          settings: {
+            match: "all",
+            conditions: [
+              {
+                data: `start.task.customFields.${field.phase}`,
+                ...{ comparison: "eq", values: [option] },
+              },
+              {
+                data: "start.task.labels",
+                ...{ comparison: "ne", values: [label.blue] },
+              },
+            ],
+          },
+          position: { x: 40, y: 80 },
+        },
+        {
+          id: "follow",
+          type: "task.create",
+          settings: {
+            projectId: project,
+            title: `{{start.task.title}}: {{start.task.customFields.${field.own}}}`,
+          },
+        },
+        {
+          id: "mark",
+          type: "task.set_field",
+          settings: {
+            task: "follow.task",
+            field: "labels",
+            value: [label.red],
+          },
+        },
+        {
+          id: "tell",
+          type: "notification.send",
+          settings: {
+            to: { data: "start.task.assignee" },
+            about: "follow.task",
+          },
+        },
+      ],
+      connections: [
+        { from: "start", outlet: "next", to: "planned" },
+        { from: "planned", outlet: "met", to: "follow" },
+        { from: "follow", outlet: "next", to: "mark" },
+        { from: "mark", outlet: "next", to: "tell" },
+      ],
+    };
+    const calls: Workflow = {
+      version: 1,
+      steps: [
+        start,
+        {
+          id: "call",
+          type: "webhook.call",
+          settings: { webhookId: secret, about: "start.task" },
+        },
+      ],
+      connections: [{ from: "start", outlet: "next", to: "call" }],
+    };
+    const row = (name: string, what: Workflow | null, change: Workflow) =>
+      `(${[ws.own, project, ids.member, name]
+        .map((one) => `'${one}'`)
+        .join(", ")}, ${what ? `'${JSON.stringify(what)}', 1` : "NULL, NULL"},
+        '${JSON.stringify(change)}', now(), 'manual')`;
+    const names = "'Nachfassen', 'Mit Webhook', 'Nur Webhook'";
+    admin(`INSERT INTO app.automation (workspace_id, place_id, account_id, name, ${RULE_COLUMNS}, draft, paused_at, pause_reason) VALUES
+  ${row("Nachfassen", published("Prüfen {Name}"), draft)}, ${row("Mit Webhook", published("Melden"), calls)},
+  ${row("Nur Webhook", null, calls)};`);
+    try {
+      const template = await saved({
+        ...{ projectId: project, leaveOut: ["tasks", "pages", "boards"] },
+      });
+      expect(
+        template.omitted.filter(({ kind }) => kind.startsWith("workflow")),
+      ).toEqual([
+        { kind: "workflow_draft", name: "Mit Webhook" },
+        { kind: "workflow_draft", name: "Nur Webhook" },
+      ]);
+      const { id, omitted } = await made(template.id, "Mit Workflows");
+      expect(omitted.map(({ kind }) => kind)).toEqual(["instructions"]);
+      const own = sql(
+        `SELECT id FROM app.field_definition WHERE project_id = '${id}' AND name = 'Notiz'`,
+      );
+      const there = <T>(value: T): T =>
+        JSON.parse(
+          JSON.stringify(value)
+            .replaceAll(project, id)
+            .replaceAll(field.own, own),
+        );
+      const found = JSON.parse(
+        sql(`SELECT json_agg(json_build_object('name', name, 'published', published, 'draft', draft, 'account', account_id,
+          'number', published_number, 'paused', pause_reason) ORDER BY name)
+           FROM app.automation WHERE place_id = '${id}' AND name <> ''`),
+      );
+      const its = { account: ids.member, number: 1, paused: "manual" };
+      expect(found).toEqual([
+        {
+          ...{ ...its, name: "Mit Webhook", draft: null },
+          published: there(published("Melden")),
+        },
+        {
+          ...{ ...its, name: "Nachfassen", draft: there(draft) },
+          published: there(published("Prüfen {Name}")),
+        },
+      ]);
+    } finally {
+      admin(
+        `DELETE FROM app.automation WHERE place_id = '${project}' AND name IN (${names});`,
+      );
+    }
   });
 
   it("leaves out what was not to be saved, and shows its images all the same", async () => {

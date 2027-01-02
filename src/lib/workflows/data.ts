@@ -24,6 +24,16 @@ export const textParts = (text: string): TextPart[] =>
 export const dataInText = (text: string): string[] =>
   textParts(text).flatMap((part) => ("data" in part ? [part.data] : []));
 
+/** The text with another path in the place of each of its data. */
+export const mapDataInText = (
+  text: string,
+  map: (path: string) => string,
+): string =>
+  text.replace(/\{\{([^{}]*)\}\}/g, (found, data: string) => {
+    const next = map(data.trim());
+    return next === data.trim() ? found : `{{${next}}}`;
+  });
+
 export type WorkflowValue =
   { literal: unknown } | { data: string } | { text: string };
 

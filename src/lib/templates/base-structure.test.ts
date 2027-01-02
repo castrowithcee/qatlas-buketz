@@ -8,7 +8,6 @@ import type { BaseFieldType } from "@/lib/fields/value";
 import {
   asText,
   dependsOn,
-  isFixedBaseRule,
   viewWithoutFixed,
   withIds,
   withReaders,
@@ -182,34 +181,5 @@ describe("dependsOn", () => {
     expect(
       dependsOn(options({ fields: [id(1)], widths: { [id(1)]: 100 } }), gone),
     ).toBe(false);
-  });
-});
-
-describe("isFixedBaseRule", () => {
-  const created = { type: "entry.created" as const, tableId: id(9) };
-  const isFixed = (action: object, trigger: object = created) =>
-    isFixedBaseRule({ trigger: trigger as typeof created, action }, FIELDS);
-
-  it("tells what names a person, a day, a hidden project or a webhook", () => {
-    const set = (n: number, value: unknown) => ({
-      ...{ type: "set_field", fieldId: id(n), value },
-    });
-    expect(isFixed(set(1, id(50)))).toBe(true);
-    expect(isFixed(set(2, "2031-07-19"))).toBe(true);
-    expect(isFixed(set(2, null))).toBe(false);
-    expect(isFixed(set(5, "x"))).toBe(false);
-    expect(isFixed({ type: "notify", accountId: id(50) })).toBe(true);
-    expect(isFixed({ type: "notify", fieldId: id(1) })).toBe(false);
-    expect(isFixed({ type: "call_webhook", webhookId: null })).toBe(true);
-    const task = { type: "create_task", title: "x" };
-    expect(isFixed({ ...task, projectId: null })).toBe(true);
-    expect(isFixed({ ...task, projectId: id(50) })).toBe(false);
-    const changed = {
-      ...{ type: "entry.field_changed", tableId: id(9), fieldId: id(2) },
-    };
-    expect(isFixed(set(5, "x"), { ...changed, value: "2031-07-19" })).toBe(
-      true,
-    );
-    expect(isFixed(set(5, "x"), changed)).toBe(false);
   });
 });

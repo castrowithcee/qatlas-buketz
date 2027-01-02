@@ -29,6 +29,8 @@ import {
   listBaseFields,
 } from "@/lib/bases";
 import { createBlockId } from "@/lib/pages/format/ids";
+import { createWorkflow } from "@/lib/workflows/operations";
+import type { Workflow } from "@/lib/workflows/schema";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { psql, psqlSession } from "./stack";
 
@@ -98,6 +100,41 @@ const member = (at: string, kind: "base" | "project", n: Name, key: string) =>
   VALUES ('${at}', '${ws.own}', '${kind}', '${ids[n]}', ${role(key)});`;
 
 /** What is in the base, by a short name. */
+/** No rule, and not published. */
+export const workflow = (projectId: string | null): Workflow => ({
+  version: 1,
+  steps: [
+    {
+      ...{ id: "start", type: "entry.created" },
+      settings: { tableId: id.devices },
+    },
+    {
+      id: "known",
+      type: "flow.if",
+      settings: {
+        match: "all",
+        conditions: [
+          { data: "start.entry.name", comparison: "ne", values: [null] },
+        ],
+      },
+    },
+    {
+      id: "check",
+      type: "task.create",
+      settings: { projectId, title: "{{start.entry.name}} prüfen" },
+    },
+    {
+      id: "tell",
+      type: "notification.send",
+      settings: { to: ids.colleague, about: "check.task" },
+    },
+  ],
+  connections: [
+    { from: "start", outlet: "next", to: "known" },
+    { from: "known", outlet: "met", to: "check" },
+    { from: "check", outlet: "next", to: "tell" },
+  ],
+});
 export const id = {} as Record<
   | "devices"
   | "rooms"
@@ -142,6 +179,7 @@ export const id = {} as Record<
   | "colleagueView"
   | "rule"
   | "secretRule"
+  | "workflow"
   | "webhook"
   | "app"
   | "draftApp"
@@ -471,6 +509,14 @@ INSERT INTO app.base_comment (entry_id, base_id, workspace_id, created_by, body)
   id.secretRule = await rule({
     ...{ type: "create_task", projectId: place.hidden, title: "{Name} prüfen" },
   });
+  id.workflow = done(
+    await createWorkflow(
+      manager,
+      { kind: "base", id: base },
+      { name: "Ausgabe prüfen", document: workflow(place.hidden) },
+    ),
+    "created",
+  ).workflow.id;
 
   const document = (text: string): AppDocument => ({
     version: 1,

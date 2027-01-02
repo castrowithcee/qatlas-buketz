@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { changeAutomation, createAutomation } from "@/lib/automations";
 import { markBaseExamples } from "@/lib/bases";
 import { normalizeBaseName } from "@/lib/bases/rules";
 import { LISTED_CATALOGS, lockCatalog } from "@/lib/catalogs";
@@ -22,6 +21,7 @@ import { createTeamspace } from "@/lib/teamspaces";
 import { normalizeTeamspaceName } from "@/lib/teamspaces/rules";
 import { insertSharedViews } from "@/lib/views/bulk";
 import { muteWebhooks } from "@/lib/webhooks";
+import { addCopiedWorkflow } from "@/lib/workflows/operations";
 import type { FilesRefusal } from "./files";
 import { findBuiltIn } from "./built-in/lookup";
 import {
@@ -58,12 +58,18 @@ import {
   type UsedCopies,
 } from "./use";
 import { createBaseOf } from "./use-base";
-import { ruleName, ruleWithIds, viewWithIds } from "./views-and-rules";
+import { viewWithIds } from "./views";
+import {
+  carriedWorkflow,
+  carryBoth,
+  kindOfType,
+  lostWorkflow,
+} from "./workflows";
 
 /**
  * Making a new project, teamspace or base of a template. It appears once it is finished, in one transaction, and belongs to
  * whoever makes it like an empty one. All tasks begin in the first open status. Nobody is told of anything in it, no
- * rule runs and no webhook is called, while the changes and the search get to know all of it. Reading, converting and
+ * workflow runs and no webhook is called, while the changes and the search get to know all of it. Reading, converting and
  * copying comes in front of the transaction.
  */
 
@@ -376,11 +382,21 @@ export function createPlace(
         return [];
       });
       await insertSharedViews(client, actor, at, views);
-      for (const rule of project.rules) {
-        const next = ruleWithIds(rule, types, ids);
-        if (!next || !(await addRule(actor, id, next))) {
-          omitted.push({ kind: "rule", name: ruleName(rule) });
-        }
+      const named = idsIn(place.catalogs);
+      for (const workflow of project.workflows) {
+        const kept = carryBoth(
+          workflow,
+          (one) =>
+            carriedWorkflow(one, {
+              // What the catalogs do not name is none of the project.
+              idOf: (it) => ids.get(it) ?? (named.has(it) ? undefined : it),
+              kindOf: (field) => kindOfType(types.get(field)),
+            }),
+          omitted,
+        );
+        if (!kept) continue;
+        const made = await addCopiedWorkflow(actor, { kind, id }, kept);
+        omitted.push(...lostWorkflow(kept, made));
       }
     }
     await recordCopies(
@@ -510,21 +526,4 @@ async function placeFiles(
     placed.map(({ file }) => file),
     placed.map(({ folder }) => folder),
   ]);
-}
-
-/** Switched off, because it would act for somebody who has not looked at it yet. False when the actor cannot have it. */
-async function addRule(
-  actor: Actor,
-  projectId: string,
-  rule: Parameters<typeof createAutomation>[2],
-): Promise<boolean> {
-  const made = await createAutomation(actor, projectId, rule);
-  if (made.status !== "created") return false;
-  const { id, version } = made.automation;
-  const off = { active: false, version };
-  const changed = await changeAutomation(actor, projectId, id, off);
-  if (changed.status !== "changed") {
-    throw new Error(`A rule was not switched off: ${changed.status}`);
-  }
-  return true;
 }

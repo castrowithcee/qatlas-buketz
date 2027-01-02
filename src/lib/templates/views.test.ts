@@ -1,19 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { FieldType } from "@/lib/fields/value";
 import type { StoredViewOptions } from "@/lib/views/rules";
-import type { PartRule } from "./parts";
-import {
-  isPersonalRule,
-  ruleWithIds,
-  viewWithIds,
-  viewWithoutPeople,
-} from "./views-and-rules";
+import { viewWithIds, viewWithoutPeople } from "./views";
 
 const id = (n: number) =>
   `0b0c9a52-6f0e-4f0a-8f5b-${String(n).padStart(12, "0")}`;
-const [PERSON, LABEL, OPTION, PROJECT, NEW_LABEL, NEW_OPTION] = [
-  1, 2, 3, 4, 12, 13,
-].map(id) as [string, string, string, string, string, string];
+const [PERSON, LABEL, OPTION, NEW_LABEL, NEW_OPTION] = [1, 2, 3, 12, 13].map(
+  id,
+) as [string, string, string, string, string];
 const FIELD = { person: id(20), date: id(21), select: id(22), text: id(23) };
 const NEW_SELECT = id(32);
 const types = new Map<string, FieldType>([
@@ -105,79 +99,5 @@ describe("a view in a template", () => {
     ]) {
       expect(viewWithIds(view(options), types, ids)).toBeNull();
     }
-  });
-});
-
-const created = { type: "task.created" } as const;
-const rule = (
-  action: PartRule["action"],
-  trigger: PartRule["trigger"] = created,
-): PartRule => ({ trigger, action });
-const nobody = { type: "notify", accountId: null } as const;
-
-describe("a rule in a template", () => {
-  it("stays unless it counts for certain people, days or a webhook", () => {
-    for (const kept of [
-      rule(nobody),
-      rule({ type: "set_field", field: "assignee", value: null }),
-      rule({ type: "set_field", field: "priority", value: "high" }),
-      rule({ type: "create_task", projectId: PROJECT, title: "{Name}" }),
-      rule(nobody, { type: "task.field_changed", field: "assignee" }),
-      rule(nobody, {
-        type: "task.field_changed",
-        field: `customFields.${FIELD.date}`,
-        value: null,
-      }),
-    ]) {
-      expect(isPersonalRule(kept, types)).toBe(false);
-    }
-    for (const personal of [
-      rule({ type: "notify", accountId: PERSON }),
-      rule({ type: "call_webhook", webhookId: PERSON }),
-      rule({ type: "set_field", field: "assignee", value: PERSON }),
-      rule({
-        type: "set_field",
-        field: `customFields.${FIELD.date}`,
-        value: "2026-01-01",
-      }),
-      rule({
-        type: "create_task",
-        projectId: null as unknown as string,
-        title: "Neu",
-      }),
-      rule(nobody, {
-        type: "task.field_changed",
-        field: "assignee",
-        value: PERSON,
-      }),
-    ]) {
-      expect(isPersonalRule(personal, types)).toBe(true);
-    }
-  });
-
-  it("names the entries and fields of today or goes", () => {
-    const old = rule(
-      { type: "set_field", field: "labels", value: [LABEL] },
-      {
-        type: "task.field_changed",
-        field: `customFields.${FIELD.select}`,
-        value: OPTION,
-      },
-    );
-    expect(ruleWithIds(old, types, ids)).toEqual(
-      rule(
-        { type: "set_field", field: "labels", value: [NEW_LABEL] },
-        {
-          type: "task.field_changed",
-          field: `customFields.${NEW_SELECT}`,
-          value: NEW_OPTION,
-        },
-      ),
-    );
-    expect(ruleWithIds(old, types, new Map([[LABEL, NEW_LABEL]]))).toBeNull();
-    const status = { type: "task.status_changed", value: PERSON } as const;
-    expect(ruleWithIds(rule(nobody, status), types, ids)).toBeNull();
-    const everyStatus = rule(nobody, { type: "task.status_changed" });
-    expect(ruleWithIds(everyStatus, types, ids)).toEqual(everyStatus);
   });
 });

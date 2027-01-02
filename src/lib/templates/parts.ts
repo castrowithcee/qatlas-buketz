@@ -37,6 +37,8 @@ import type { ProjectSharing } from "@/lib/projects/sharing";
 import type { ExportedSymbol } from "@/lib/symbols/export";
 import type { Priority } from "@/lib/tasks/rules";
 import type { Presentation, StoredViewOptions } from "@/lib/views/rules";
+import { workflowOfRule } from "@/lib/automations/as-workflow";
+import { readWorkflow, type Workflow } from "@/lib/workflows/schema";
 import type { PlaceTemplateKind } from "./rules";
 
 /**
@@ -48,7 +50,7 @@ import type { PlaceTemplateKind } from "./rules";
  * Of what a part has besides its content, which has a version of its own. A change here gets a new version and the way
  * from the older ones in readParts, with a sample in tests/compat/templates.
  */
-export const TEMPLATE_FORMAT_VERSION = 2;
+export const TEMPLATE_FORMAT_VERSION = 3;
 
 type Part_<Kind extends string> = {
   kind: Kind;
@@ -120,9 +122,16 @@ export type PartView = {
   presentation: Presentation;
   options: StoredViewOptions;
 };
+/** In the place of workflows up to format 2. */
 export type PartRule = {
   trigger: AutomationTrigger;
   action: AutomationAction;
+};
+/** What is published and what is being changed, at least one of both. */
+export type PartWorkflow = {
+  name: string;
+  published: Workflow | null;
+  draft: Workflow | null;
 };
 /** What belongs to a project or teamspace itself. Of a teamspace that is description, catalogs and files. */
 export type PlaceContent = {
@@ -148,7 +157,7 @@ export type PlaceContent = {
     }[];
     values: PartField[];
     views: PartView[];
-    rules: PartRule[];
+    workflows: PartWorkflow[];
   } | null;
 };
 export type PlacePart = Part_<Exclude<PlaceTemplateKind, "base">> & {
@@ -156,7 +165,7 @@ export type PlacePart = Part_<Exclude<PlaceTemplateKind, "base">> & {
 };
 
 /**
- * A field of a base. Tables, fields, options, views and rules have ids of the template alone, by which everything in it
+ * A field of a base. Tables, fields, options, views and workflows have ids of the template alone, by which everything in it
  * names them. An id that none of them has is one of the workspace, such as the table of another base. What only some
  * types have is missing for the others.
  */
@@ -194,11 +203,13 @@ export type PartBaseTable = Named & {
     options: BaseViewOptions;
   })[];
 };
+/** In the place of workflows up to format 2. */
 export type PartBaseRule = {
   id: string;
   trigger: BaseAutomationTrigger;
   action: BaseAutomationAction;
 };
+export type PartBaseWorkflow = PartWorkflow & { id: string };
 export type BaseContent = {
   description: string;
   /** Null for the one that every new base has. */
@@ -206,7 +217,7 @@ export type BaseContent = {
   tables: PartBaseTable[];
   /** Where the cards of the tables stand. */
   diagram: DiagramPosition[];
-  rules: PartBaseRule[];
+  workflows: PartBaseWorkflow[];
 };
 export type BasePart = Part_<"base"> & { base: BaseContent };
 
@@ -367,6 +378,29 @@ const CONTENT: Record<Part["kind"], string> = {
   base_entries: "entries",
 };
 
+type WithWorkflows = { rules?: unknown; workflows: PartWorkflow[] };
+/** The workflows of a project or base in the form of today. False when a newer version has saved one. */
+function readWorkflows(content: WithWorkflows, format: number): boolean {
+  if (format < 3) {
+    const { rules } = content as { rules: (PartRule | PartBaseRule)[] };
+    content.workflows = rules.map(({ trigger, action, ...rest }) => ({
+      ...rest,
+      name: "",
+      published: workflowOfRule({ trigger, action } as PartRule),
+      draft: null,
+    }));
+    delete content.rules;
+  }
+  for (const workflow of content.workflows) {
+    for (const key of ["published", "draft"] as const) {
+      const read = workflow[key] && readWorkflow(workflow[key]);
+      if (read && !read.ok) return false;
+      workflow[key] = read && read.workflow;
+    }
+  }
+  return true;
+}
+
 /** Null for what a newer version of the app has saved. */
 export function readParts(format: number, rows: PartRow[]): Part[] | null {
   if (format > TEMPLATE_FORMAT_VERSION) return null;
@@ -395,6 +429,13 @@ export function readParts(format: number, rows: PartRow[]): Part[] | null {
     if (row.format < 2 && (kind === "project" || kind === "teamspace")) {
       (content as PlaceContent).catalogs.lists = null;
     }
+    const withWorkflows =
+      kind === "base"
+        ? (content as BaseContent)
+        : kind === "project"
+          ? (content as PlaceContent).project
+          : null;
+    if (withWorkflows && !readWorkflows(withWorkflows, row.format)) return null;
     parts.push({
       ...{ id, kind, parentId, title },
       symbol: shown && { ...shown, image },

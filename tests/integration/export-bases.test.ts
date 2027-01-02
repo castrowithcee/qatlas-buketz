@@ -27,6 +27,7 @@ import {
   sql,
   tearDown,
   tokens,
+  workflow,
   ws,
   type Who,
 } from "./export-bases-daten";
@@ -200,6 +201,7 @@ describe("for whoever manages the base", () => {
       count("base_view", `(x.shared OR x.created_by = '${ids.manager}')`),
     );
     expect(document.automations).toHaveLength(2);
+    expect(document.workflows).toHaveLength(3);
     expect(document.webhooks).toHaveLength(1);
     expect(document.apps).toHaveLength(2);
     // Every entry once and in the order of the table, over the borders of the pages.
@@ -321,6 +323,18 @@ describe("for whoever manages the base", () => {
       { id: id.rule, action: { type: "notify", accountId: ids.colleague } },
       { id: id.secretRule, action: { projectId: place.hidden } },
     ]);
+    expect(document.workflows).toMatchObject([
+      {
+        ...{ id: id.rule, name: "", active: true, draft: null },
+        published: { steps: [{ type: "entry.created" }, {}] },
+      },
+      { id: id.secretRule },
+      {
+        ...{ id: id.workflow, name: "Ausgabe prüfen", active: false },
+        ...{ published: null, draft: workflow(place.hidden) },
+        account: { id: ids.manager },
+      },
+    ]);
     expect(document.webhooks).toEqual([
       expect.objectContaining({ id: id.webhook, origin: new URL(HOOK).origin }),
     ]);
@@ -437,7 +451,7 @@ describe("for whoever manages the base", () => {
     expect(await call("manager", "GET", at, 200)).toMatchObject({
       ...{ status: "read", tableCount: 2, entryCount: MANY + 3, ignored: [] },
       notImported: expect.arrayContaining([
-        ...["apps", "automations", "webhooks"],
+        ...["apps", "automations", "workflows", "webhooks"],
         ...["tables.comments", "entries.attachments", "base.timeZone"],
         "folders",
       ]),
@@ -458,7 +472,7 @@ describe("for others", () => {
       expect(text, hidden).not.toContain(hidden);
     }
     expect(document).toMatchObject({
-      ...{ automations: null, webhooks: null },
+      ...{ automations: null, workflows: null, webhooks: null },
       notIncluded: { trash: null },
       apps: [{ id: id.app, draft: null, versions: null }],
     });
@@ -553,6 +567,11 @@ describe("for others", () => {
     expect(document.automations).toMatchObject([
       { id: id.rule },
       { id: id.secretRule, action: { projectId: null } },
+    ]);
+    expect(document.workflows).toMatchObject([
+      { id: id.rule },
+      { id: id.secretRule },
+      { id: id.workflow, draft: workflow(null) },
     ]);
     expect((await send(place.base, "project")).status).toBe(404);
   });

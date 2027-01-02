@@ -99,6 +99,8 @@ const OMITTED_WORDS: Record<Omitted["kind"], string> = {
   option: "Option",
   view: "Ansicht",
   rule: "Regel",
+  workflow: "Workflow",
+  workflow_draft: "Unveröffentlichte Änderungen am Workflow",
   instructions: "Anweisungen",
   field_as_text: "Feld",
   app: "App",
@@ -131,9 +133,13 @@ function ruleWords(name: string) {
   return `${known[trigger] ?? trigger}, ${known[action] ?? action}`;
 }
 
+const workflowWords = (name: string) => name || "ohne Namen";
+
 /** Where the name of what is missing is more than a name. */
 const WORDS_OF: Partial<Record<Omitted["kind"], (name: string) => string>> = {
   rule: ruleWords,
+  workflow: workflowWords,
+  workflow_draft: workflowWords,
   app_block: blockWords,
 };
 

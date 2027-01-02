@@ -1,6 +1,5 @@
 import type { AppDocument } from "@/lib/apps/format";
 import { boardPath, filePath, pagePath, taskPath } from "@/lib/auth/routes";
-import type { AutomationAction } from "@/lib/automations/rules";
 import { fileOf, withFile } from "@/lib/boards/format";
 import { INSTRUCTIONS_MAX_LENGTH } from "@/lib/instructions/text";
 import { parseAnyAddress } from "@/lib/links/address";
@@ -9,6 +8,8 @@ import { listTargets } from "@/lib/pages/collab/targets";
 import type { PagePlace } from "@/lib/pages/read";
 import { PROJECT_DESCRIPTION_MAX_LENGTH } from "@/lib/projects/details";
 import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
+import { withReferences } from "@/lib/workflows/references";
+import type { Workflow } from "@/lib/workflows/schema";
 import { entriesOf, type Part, type PartEntry } from "./parts";
 import { relinkPage, type Relinking } from "./relink-page";
 import { relinkPlainText, relinkText, targetsOfText } from "./relink-text";
@@ -161,9 +162,10 @@ export function relinkPart<P extends Part>(part: P, relinking: Relinking): P {
               ...link,
               url: address(link.url),
             })),
-            rules: project.rules.map((rule) => ({
-              ...rule,
-              action: relinkAction(rule.action, target),
+            workflows: project.workflows.map((workflow) => ({
+              ...workflow,
+              published: relinkWorkflow(workflow.published, target),
+              draft: relinkWorkflow(workflow.draft, target),
             })),
           },
         },
@@ -172,17 +174,19 @@ export function relinkPart<P extends Part>(part: P, relinking: Relinking): P {
   }
 }
 
-/** A rule can make tasks in its own project, which has another id in the template and in the new project. */
-function relinkAction(
-  action: AutomationAction,
+/** A workflow can name its own project, which has another id in the template and in the new project. */
+function relinkWorkflow(
+  workflow: Workflow | null,
   target: Relinking["target"],
-): AutomationAction {
-  if (action.type !== "create_task") return action;
-  const { projectId } = action;
-  return {
-    ...action,
-    projectId: target({ kind: "project", id: projectId }) ?? projectId,
-  };
+): Workflow | null {
+  const same = (id: string) => id;
+  return (
+    workflow &&
+    withReferences(workflow, {
+      object: (of, id) => target({ kind: of, id } as Target) ?? id,
+      ...{ field: same, person: same, value: (value) => value },
+    })
+  );
 }
 
 type IdOf = (target: Target) => string | undefined;

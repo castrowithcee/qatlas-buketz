@@ -93,20 +93,23 @@ export async function isFull(
   return rows[0]!.count >= MAX_AUTOMATIONS;
 }
 
-/** Adds a workflow that runs, or one that is only a draft. Returns its id. */
+/** Adds a workflow that runs unless it is not active, or one that is only a draft. Returns its id. */
 export async function insertWorkflow(
   client: PoolClient,
   actor: Actor,
   { placeId, workspaceId }: Place,
-  its: { name?: string } & ({ published: Workflow } | { draft: Workflow }),
+  its: { name?: string; draft?: Workflow | null } & (
+    | { published: Workflow; active?: boolean }
+    | { published?: null; draft: Workflow }
+  ),
 ): Promise<string> {
   const id = randomUUID();
-  const published = "published" in its ? its.published : null;
-  const draft = "draft" in its ? its.draft : null;
+  const { published = null, draft = null } = its;
+  const isActive = published !== null && !("active" in its && !its.active);
   await client.query(
     `INSERT INTO automation (id, workspace_id, place_id, account_id, name, published, draft, paused_at, pause_reason)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $6::jsonb IS NULL THEN now() END,
-             CASE WHEN $6::jsonb IS NULL THEN 'manual' END)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN NOT $8 THEN now() END,
+             CASE WHEN NOT $8 THEN 'manual' END)`,
     [
       id,
       workspaceId,
@@ -115,6 +118,7 @@ export async function insertWorkflow(
       its.name ?? "",
       published && JSON.stringify(published),
       draft && JSON.stringify(draft),
+      isActive,
     ],
   );
   return id;

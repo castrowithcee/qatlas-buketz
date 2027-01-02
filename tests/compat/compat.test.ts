@@ -9,6 +9,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
+import { workflowOfRule } from "@/lib/automations/as-workflow";
 import { appViewsSchema, APP_FORMAT_VERSION, readApp } from "@/lib/apps/format";
 import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
@@ -37,6 +38,7 @@ import {
   readParts,
   TEMPLATE_FORMAT_VERSION,
   toRow,
+  type PartRule,
   type PartRow,
 } from "@/lib/templates/parts";
 import {
@@ -191,6 +193,23 @@ const FORMATS: Record<string, Format> = {
             ...place,
             catalogs: { lists, ...catalogs },
           });
+        }
+        if (version < 3 && ["project", "base"].includes(part.kind)) {
+          // With the rules as workflows.
+          const content = JSON.parse(stored.content);
+          const owner = content.project ?? content;
+          const { rules, ...rest } = owner;
+          const workflows = rules.map(
+            ({ trigger, action, ...rule }: PartRule) => ({
+              ...{ ...rule, name: "", draft: null },
+              published: workflowOfRule({ trigger, action }),
+            }),
+          );
+          stored.content = JSON.stringify(
+            content.project
+              ? { ...content, project: { ...rest, workflows } }
+              : { ...rest, workflows },
+          );
         }
         // Whatever the order of its keys.
         const parsed = (row: PartRow) => ({

@@ -144,9 +144,10 @@ const hidingSettings = ({ type }: Workflow["steps"][number]) =>
 /** Those of these projects and webhooks that the actor sees. */
 async function selectSeen(
   client: PoolClient,
-  workflow: Workflow,
+  ...workflows: Workflow[]
 ): Promise<ReadonlySet<unknown>> {
-  const ids = workflow.steps
+  const ids = workflows
+    .flatMap(({ steps }) => steps)
     .flatMap((step) => hidingSettings(step).map((name) => step.settings[name]))
     .filter(isId);
   if (ids.length === 0) return new Set();
@@ -177,15 +178,21 @@ const withSettings = (
 });
 
 /** Null in place of each project and webhook that the actor does not see. */
-async function withoutHidden(
+const withoutHidden = async (
   client: PoolClient,
   workflow: Workflow,
-): Promise<Workflow> {
-  const seen = await selectSeen(client, workflow);
-  return withSettings(workflow, ({ settings }, name) => {
+): Promise<Workflow> =>
+  withSeen(workflow, await selectSeen(client, workflow)).document;
+
+function withSeen(workflow: Workflow, seen: ReadonlySet<unknown>) {
+  let hides = false;
+  const document = withSettings(workflow, ({ settings }, name) => {
     const value = settings[name];
-    return isId(value) && !seen.has(value.toLowerCase()) ? null : value;
+    const isHidden = isId(value) && !seen.has(value.toLowerCase());
+    hides ||= isHidden;
+    return isHidden ? null : value;
   });
+  return { document, hides };
 }
 
 /** What was sent, with the ids in place of each null that withoutHidden put there. */
@@ -229,6 +236,51 @@ export function getWorkflow(
     const { draft, published } = await selectDocuments(client, workflow.id);
     const stored = (draft ?? published)!;
     return { status: "ok", ...(await told(client, workflow, stored)) };
+  });
+}
+
+type Stored<T> = { published: T | null; draft: T | null };
+export type StoredWorkflow = Pick<
+  WorkflowState,
+  "id" | "name" | "active" | "pauseReason" | "account" | "createdAt"
+> &
+  Stored<Workflow> & {
+    /** Whether a null there stands for a project or webhook that is hidden from the actor. */
+    hides: Record<keyof Stored<Workflow>, boolean>;
+  };
+
+/** All of a place with what they are, the oldest first, for an export or a template. Null when the actor may not. */
+export function listStoredWorkflows(
+  actor: Actor,
+  { kind, id: placeId }: WorkflowPlace,
+): Promise<StoredWorkflow[] | null> {
+  return withActingAccount(actor, async (client) => {
+    if (await refuseWorkflows(client, kind, placeId, "read")) return null;
+    const { rows } = await client.query<Omit<StoredWorkflow, "hides">>(
+      `SELECT a.id, a.name, a.paused_at IS NULL AS active, a.pause_reason AS "pauseReason",
+              ${personSql("a.account_id")} AS account, ${instant("a.created_at")} AS "createdAt", a.published, a.draft
+         FROM automation a WHERE a.place_id = $1 AND a.deleted_at IS NULL ORDER BY a.created_at, a.id`,
+      [placeId],
+    );
+    const seen = await selectSeen(
+      client,
+      ...rows.flatMap(({ published, draft }) =>
+        [published, draft].filter((one) => one !== null),
+      ),
+    );
+    return rows.map((row) => {
+      const published = row.published && withSeen(row.published, seen);
+      const draft = row.draft && withSeen(row.draft, seen);
+      return {
+        ...row,
+        published: published && published.document,
+        draft: draft && draft.document,
+        hides: {
+          published: published?.hides ?? false,
+          draft: draft?.hides ?? false,
+        },
+      };
+    });
   });
 }
 
@@ -296,6 +348,43 @@ export function createWorkflow(
       ...(await told(client, workflow, input.document)),
     };
   }) as Promise<CreateWorkflowResult>;
+}
+
+/**
+ * Adds a workflow as it was somewhere else, switched off: it would act for somebody who has not looked at it yet. What
+ * was published is checked as by publishWorkflow and stays out when the actor could not publish it here, the draft
+ * comes as it is. id: null when nothing is left.
+ */
+export async function addCopiedWorkflow(
+  actor: Actor,
+  { kind, id: placeId }: WorkflowPlace,
+  { name, published, draft }: { name: string } & Stored<Workflow>,
+): Promise<{ id: string | null; isPublished: boolean }> {
+  const nothing = { id: null, isPublished: false };
+  const made = await writingWorkflow(actor, async (client) => {
+    if (await refuseWorkflows(client, kind, placeId, "write")) return nothing;
+    await holdLists(client, placeId);
+    const place = await selectPlace(client, placeId);
+    const rule =
+      published && checkForPublishing(published, kind).length === 0
+        ? ruleOfWorkflow(published)
+        : null;
+    const parts = { trigger: true, action: true, reach: true };
+    const checked = rule && (await checkRule(client, place, rule, parts));
+    const usable =
+      checked && "ok" in checked
+        ? workflowOfRule(checked.ok, published!)
+        : null;
+    if ((!usable && !draft) || (await isFull(client, placeId))) return nothing;
+    const id = await insertWorkflow(client, actor, place, {
+      name,
+      ...(usable
+        ? { published: usable, active: false, draft }
+        : { draft: draft! }),
+    });
+    return { id, isPublished: usable !== null };
+  });
+  return "id" in made ? made : nothing;
 }
 
 type Written<T> = T | WriteRefusal | VersionConflict;

@@ -126,7 +126,7 @@ const RULES: [RegExp, Area[] | "all"][] = [
   [/^src\/lib\/bases\/workflow\.ts$/, ["bases", "automations"]],
   [/^src\/lib\/notifications\/workflow\.ts$/, ["notifications", "automations"]],
   // A module belongs to its own area, whatever its files are called.
-  [/^src\/lib\/workflows\//, ["automations"]],
+  [/^src\/lib\/workflows\//, ["automations", "templates", "exports"]],
   [
     /^src\/(app\/api\/v1\/(.*\/)?workflow(s|-directory)|lib\/api\/endpoints\/workflows)(\/|\.)/,
     ["automations"],

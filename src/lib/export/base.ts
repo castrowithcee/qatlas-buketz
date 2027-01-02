@@ -53,6 +53,10 @@ import { readAllHeldPermissions } from "@/lib/permissions";
 import type { ExportScope } from "@/lib/places/private";
 import { listBaseWebhooks, type BaseWebhook } from "@/lib/webhooks";
 import {
+  listStoredWorkflows,
+  type StoredWorkflow,
+} from "@/lib/workflows/operations";
+import {
   fileEntries,
   pathInArchive,
   type FileVersion,
@@ -108,6 +112,7 @@ type BaseHead = {
   document: object;
   /** Null for whoever may not know whether there are any. */
   automations: BaseAutomation[] | null;
+  workflows: StoredWorkflow[] | null;
   webhooks: BaseWebhook[] | null;
   seesHistory: boolean;
   asOf: Date;
@@ -130,9 +135,9 @@ export async function readBaseHead(
     name: base.name,
     seesHistory,
     asOf,
-    // shortcut: a workflow that is no rule is left out, until the file has a form for it.
     automations:
       automations.status === "ok" ? automations.items.filter(isRule) : null,
+    workflows: await listStoredWorkflows(actor, { kind: "base", id: base.id }),
     webhooks: webhooks.status === "ok" ? webhooks.items : null,
     document: {
       format: BASE_FORMAT,
@@ -464,6 +469,10 @@ const exportedRule = ({
   trigger,
   action,
 });
+const exportedWorkflow = ({ hides, account, ...workflow }: StoredWorkflow) => {
+  void hides;
+  return { ...workflow, account: account && personOf(account) };
+};
 /** An address can hold a secret in its path or query, as those of many chats do. */
 const exportedWebhook = ({
   id,
@@ -628,12 +637,14 @@ export function baseDocument(head: BaseHead, context: BaseExportContext) {
     conditions: new Map(),
   };
   const automations = head.automations?.map(exportedRule) ?? null;
-  noteAccounts(collected, automations);
+  const workflows = head.workflows?.map(exportedWorkflow) ?? null;
+  noteAccounts(collected, [automations, workflows]);
   // Each list relies on what the ones before it have collected.
   return {
     ...head.document,
     tables: new StreamedList(tables(reading, collected)),
     automations,
+    workflows,
     webhooks: head.webhooks?.map(exportedWebhook) ?? null,
     apps: new StreamedList(apps(reading, collected)),
     persons: new StreamedList(persons(reading, collected)),

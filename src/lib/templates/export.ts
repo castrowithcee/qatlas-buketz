@@ -4,6 +4,7 @@ import { appStateOf, viewOf, writeExcalidraw } from "@/lib/boards/format";
 import { withActingAccount } from "@/lib/db";
 import { withTemplateFiles } from "@/lib/files/in-template";
 import type { FieldValues } from "@/lib/fields/values";
+import { ruleOfWorkflow, type AnyRule } from "@/lib/automations/as-workflow";
 import type { Target } from "@/lib/pages/collab";
 import {
   readTemplatePageForExport,
@@ -17,6 +18,7 @@ import {
   type AppPart,
   type BaseContent,
   type PartEntry,
+  type PartWorkflow,
   type PlaceContent,
   type TaskPart,
 } from "./parts";
@@ -34,6 +36,14 @@ export type ExportedPart = ExportedContent & {
   symbol: ExportedSymbol | null;
 };
 type Shown = { title: string; symbol: ExportedSymbol | null };
+type WithRules<T, Rule> = T & { rules: Rule[] };
+/** The published workflows that are rules, in the form that the file had before it knew workflows. */
+const rulesOf = <T extends PartWorkflow>(workflows: T[]) =>
+  workflows.flatMap(({ name, published, draft, ...rest }) => {
+    void [name, draft];
+    const rule = published && ruleOfWorkflow(published);
+    return rule ? [{ ...rest, ...rule }] : [];
+  });
 export type ExportedTemplate = {
   id: string;
   kind: TemplateKind;
@@ -49,9 +59,16 @@ export type ExportedTemplate = {
   leavesOut: TemplatePart[];
   withEntries: boolean;
   /** Of a project or teamspace what belongs to it itself, null of any other. */
-  place: (PlaceContent & Shown) | null;
+  place:
+    | (Omit<PlaceContent, "project"> & {
+        project: WithRules<
+          NonNullable<PlaceContent["project"]>,
+          AnyRule
+        > | null;
+      } & Shown)
+    | null;
   /** Of a base its structure, null of any other. For its entries see listTemplateEntriesForExport. */
-  base: (BaseContent & Shown) | null;
+  base: (WithRules<BaseContent, AnyRule & { id: string }> & Shown) | null;
   /** The apps of a base. None for a token that could not read their drafts either. */
   apps: (Pick<AppPart, "id" | "title" | "symbol" | "description"> & {
     document: AppDocument;
@@ -134,8 +151,9 @@ export async function listTemplatesForExport(
       continue;
     }
     if (part.kind === "base") {
-      const rules = seesRules ? part.base.rules : [];
-      base = { title, symbol, ...part.base, rules };
+      const workflows = seesRules ? part.base.workflows : [];
+      const rules = rulesOf(workflows);
+      base = { title, symbol, ...part.base, workflows, rules };
       continue;
     }
     if (part.kind === "base_app") {
@@ -144,7 +162,11 @@ export async function listTemplatesForExport(
       continue;
     }
     if (part.kind !== "page" && part.kind !== "board") {
-      place = { title, symbol, ...part.place };
+      const { project } = part.place;
+      place = {
+        ...{ title, symbol, ...part.place },
+        project: project && { ...project, rules: rulesOf(project.workflows) },
+      };
       continue;
     }
     const { kind } = part;

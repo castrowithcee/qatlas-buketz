@@ -1,6 +1,5 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { changeBaseAutomation, createBaseAutomation } from "@/lib/automations";
 import {
   arrangeBaseDiagram,
   changeBase,
@@ -19,6 +18,7 @@ import {
 import { lockFormulas } from "@/lib/bases/formula-store";
 import { fieldMoves } from "@/lib/import/bases/plan";
 import { addSymbol } from "@/lib/symbols";
+import { addCopiedWorkflow } from "@/lib/workflows/operations";
 import {
   asText,
   dependsOn,
@@ -35,7 +35,6 @@ import type {
   BasePart,
   EntriesPart,
   PartBaseField,
-  PartBaseRule,
   PartBaseTable,
 } from "./parts";
 import type { Omitted } from "./rules";
@@ -44,10 +43,10 @@ import { releaseUsed, type UsedCopies } from "./use";
 import { addApps } from "./use-apps";
 import { addEntries } from "./use-entries";
 import type { CreatedPlace, PlaceUseRefusal } from "./use-place";
-import { ruleName } from "./views-and-rules";
+import { carryBoth, lostWorkflow } from "./workflows";
 
 /**
- * Making a new base of a template, inside the transaction of createPlace. Every table, field and rule is made with the
+ * Making a new base of a template, inside the transaction of createPlace. Every table, field and workflow is made with the
  * operations that people use, so a template cannot hold anything that these refuse. What depends on another base stays
  * only while the actor may change that one. For its entries see use-entries.ts, for its apps use-apps.ts.
  */
@@ -134,11 +133,17 @@ export async function createBaseOf(
   await finishFields(at);
   await addViews(at);
   await arrange(at, content.diagram);
-  for (const rule of content.rules) {
-    const isLost = namesAny(rule, at.gone);
-    const id = isLost ? null : await addRule(at, withIds(rule, at.ids));
-    if (id) at.ids.set(rule.id, id);
-    else at.omitted.push({ kind: "rule", name: ruleName(rule) });
+  for (const workflow of content.workflows) {
+    const kept = carryBoth(
+      workflow,
+      (one) => (namesAny(one, at.gone) ? null : withIds(one, at.ids)),
+      at.omitted,
+    );
+    if (!kept) continue;
+    const place = { kind: "base" as const, id: baseId };
+    const made = await addCopiedWorkflow(actor, place, kept);
+    if (made.isPublished) at.ids.set(workflow.id, made.id!);
+    at.omitted.push(...lostWorkflow(kept, made));
   }
   await addApps(at, apps);
   return {
@@ -406,18 +411,4 @@ async function arrange(
   if (moved.length > 0) {
     must(await arrangeBaseDiagram(actor, baseId, { moved }), "arranged");
   }
-}
-
-/** Switched off, like those of a project. Tells its id, null when the actor cannot have it. */
-async function addRule(
-  { actor, baseId }: NewBase,
-  { trigger, action }: PartBaseRule,
-): Promise<string | null> {
-  const input = { trigger, action };
-  const made = await createBaseAutomation(actor, baseId, input);
-  if (made.status !== "created") return null;
-  const { id, version } = made.automation;
-  const off = { active: false, version };
-  must(await changeBaseAutomation(actor, baseId, id, off), "changed");
-  return id;
 }
