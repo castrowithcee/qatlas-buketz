@@ -57,6 +57,12 @@ export const menuBox =
   "border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']";
 export const menuItem =
   "hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base";
+/**
+ * An entry of a listbox whose input keeps the focus, the active one marked with `aria-selected`. Where that says what
+ * is chosen, the active one gets `activeChoice`. High contrast takes the background away, an outline stands there then.
+ */
+export const choiceItem = `${menuItem} aria-selected:bg-hover forced-colors:aria-selected:outline-2 cursor-pointer -outline-offset-2 outline-current`;
+export const activeChoice = "bg-hover forced-colors:outline-2";
 export const menuHeading =
   "text-faint px-[0.5625rem] pt-1.5 pb-1 text-xs max-md:px-3 max-md:pt-2.5 max-md:text-sm";
 

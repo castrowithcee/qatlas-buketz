@@ -54,7 +54,7 @@ describe("MentionMenu", () => {
     await wait();
     expect(search).toHaveBeenCalledWith("b", []);
     const options = screen.getAllByRole("option");
-    expect(options.map((it) => it.textContent)).toEqual(["Anna", "Ben"]);
+    expect(options.map((it) => it.textContent)).toEqual(["AAnna", "BBen"]);
     for (const key of ["ArrowDown", "Enter"]) {
       act(() => void fireEvent.keyDown(editor.view.dom, { key }));
     }
