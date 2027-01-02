@@ -181,7 +181,7 @@ test("moves a task to a section by its title and by the free end of its row", as
 
   const row = (await page
     .locator("[data-task-row]")
-    .filter({ has: link })
+    .filter({ has: page.getByRole("link", { name: title }) })
     .boundingBox())!;
   const to = await middleOf(second);
   // Left of the button of its menu.
@@ -223,7 +223,7 @@ test("leaves a task where it is for somebody who only reads", async ({
 }) => {
   const title = `Zeile ${member.workspace.name}`;
   member.addTask(title);
-  const section = addSection(page, member, "Einkauf", 1);
+  addSection(page, member, "Einkauf", 1);
   member.mayEdit(false);
   await member.signIn();
   await page.goto(member.project.path);
@@ -236,7 +236,12 @@ test("leaves a task where it is for somebody who only reads", async ({
   await expect(page.locator("[data-drag-line]")).toHaveCount(0);
   await page.mouse.up();
   await expect(link).toBeVisible();
-  await expect(section.getByRole("link")).toHaveCount(0);
+  expect(
+    psql(
+      "postgres",
+      `SELECT count(*) FROM app.task_project WHERE project_id = '${member.project.id}' AND section_id IS NULL`,
+    ),
+  ).toBe("1");
 });
 
 test("asks which of its projects a task from Meine Aufgaben leaves", async ({
