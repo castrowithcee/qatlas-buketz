@@ -206,3 +206,22 @@ export function statusFor<S extends Named>(
   const column = statuses.find(({ id }) => id === to);
   return column && statusIn(statusesBeside(statuses, from), column);
 }
+
+/**
+ * The status that a task with the status `from` gets in the column of a category: of its own list the one for done, else
+ * the first active one of the category; undefined when the list has none.
+ */
+export function statusForCategory<S extends Named>(
+  statuses: readonly S[],
+  from: string,
+  category: StatusCategory,
+): S | undefined {
+  const own = statusesBeside(statuses, from).filter(
+    (status) => status.active && status.category === category,
+  );
+  return (
+    (category === "done"
+      ? own.find(({ isDefaultDone }) => isDefaultDone)
+      : undefined) ?? own[0]
+  );
+}

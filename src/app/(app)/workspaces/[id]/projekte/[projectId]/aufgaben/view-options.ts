@@ -31,7 +31,12 @@ import {
 } from "@/app/_ui/display-options";
 import type { FilterGroup } from "@/app/_ui/filter";
 import type { CatalogEntry } from "@/lib/catalogs";
-import { statusMark, type Color } from "@/lib/catalogs/rules";
+import {
+  STATUS_CATEGORIES,
+  statusMark,
+  type Color,
+  type StatusCategory,
+} from "@/lib/catalogs/rules";
 import type {
   TaskFilter,
   TaskGroup,
@@ -70,6 +75,8 @@ export type ViewSource = {
   /** Account id of the actor. */
   me: string;
   statuses: CatalogEntry[];
+  /** Over several projects: the lists of the statuses, to group the filter by. */
+  statusLists?: Choice[];
   types: CatalogEntry[];
   /** On the page of a project: its lists. */
   lists?: ListIds;
@@ -99,7 +106,7 @@ export type ViewSource = {
 
 export type ViewOptions = DisplayOptions & {
   /** What the columns of the board stand for, named like the groups of the list. */
-  columns: "status" | "abschnitt" | "projekt";
+  columns: "status" | "kategorie" | "abschnitt" | "projekt";
 };
 
 export const DEFAULT_VIEW: ViewOptions = {
@@ -144,7 +151,16 @@ const GROUPS = {
   typ: "Typ",
 };
 /** Only over several projects. */
-const ACROSS_GROUPS = { deadline: "Deadline", projekt: "Projekt" };
+const ACROSS_GROUPS = {
+  kategorie: "Kategorie",
+  deadline: "Deadline",
+  projekt: "Projekt",
+};
+export const CATEGORY_NAMES: Record<StatusCategory, string> = {
+  open: "Offen",
+  done: "Erledigt",
+  discarded: "Verworfen",
+};
 /** As written in the address, the group and its name; in the order of the groups. */
 const DUE: [string, DueGroup, string][] = [
   ["ueberfaellig", "overdue", "Überfällig"],
@@ -234,6 +250,31 @@ function joinedEntries(
 /** What an option that stands for several has to tell. */
 const meaning = ({ ids }: { ids: string[] }) => (ids.length > 1 ? { ids } : {});
 
+/**
+ * With several lists each option names the ones it stands for, and those of the same lists stand together. The options
+ * stay the joined ones, so that addresses and saved views mean what they meant.
+ */
+function byList<C extends { id: string; ids?: string[] }>(
+  { statuses, statusLists }: ViewSource,
+  options: C[],
+): (C & { group?: string })[] {
+  const lists = new Set(statuses.map(({ listId }) => listId));
+  if (!statusLists || lists.size < 2) return options;
+  const sections = new Map<string, (C & { group?: string })[]>();
+  for (const option of options) {
+    const { id, ids = [id] } = option;
+    const own = new Set(
+      statuses.flatMap((one) => (ids.includes(one.id) ? [one.listId] : [])),
+    );
+    const group = statusLists
+      .flatMap((list) => (own.has(list.id) ? [list.name] : []))
+      .join(", ");
+    const section = sections.get(group) ?? [];
+    sections.set(group, [...section, { ...option, ...(group && { group }) }]);
+  }
+  return [...sections.values()].flat();
+}
+
 export function filterGroups(source: ViewSource): FilterGroup[] {
   const statuses = joinedEntries(source, "statuses");
   const types = joinedEntries(source, "types");
@@ -242,12 +283,22 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
     {
       id: "status",
       name: "Status",
-      options: namedEntries(statuses).map((choice, at) => {
-        const status = statuses[at]!;
-        const { id, category, active, color } = status;
-        const mark = category && statusMark(source.statuses, id, category);
-        return { ...choice, ...meaning(status), category, active, color, mark };
-      }),
+      options: byList(
+        source,
+        namedEntries(statuses).map((choice, at) => {
+          const status = statuses[at]!;
+          const { id, category, active, color } = status;
+          const mark = category && statusMark(source.statuses, id, category);
+          return {
+            ...choice,
+            ...meaning(status),
+            category,
+            active,
+            color,
+            mark,
+          };
+        }),
+      ),
     },
     {
       id: "zeige",
@@ -355,9 +406,13 @@ export const displayChoices = (source: ViewSource): DisplayChoices => ({
   sorts: sortChoices(source),
   defaultSort: DEFAULT_VIEW.sort,
   nameColumn: NAME_COLUMN,
+  newGroup: source.acrossProjects ? "kategorie" : undefined,
   columns: columnChoices(source),
   defaultColumns: defaultColumns(source),
   lanes: [
+    ...(source.acrossProjects
+      ? [{ id: "kategorie", name: ACROSS_GROUPS.kategorie }]
+      : []),
     { id: "status", name: "Status" },
     source.acrossProjects
       ? PROJECT_COLUMN
@@ -507,8 +562,9 @@ const BUILT_IN_GROUPING: Record<string, Extract<TaskGrouping, string>> = {
 export function groupingOf(
   options: ViewOptions,
   source: ViewSource,
-): TaskGrouping | "project" | "due" {
+): TaskGrouping | "project" | "due" | "statusCategory" {
   if (options.group === "projekt") return "project";
+  if (options.group === "kategorie") return "statusCategory";
   if (options.group === "deadline") return "due";
   const field = fieldOf(source.fields, options.group);
   return field
@@ -547,6 +603,11 @@ function groupEntries(source: ViewSource, group: string): GroupEntry[] {
       return DUE.map(([, value, name]) => ({ value, name, retired: true }));
     case "projekt":
       return choiceGroups(source.projects ?? []);
+    case "kategorie":
+      return STATUS_CATEGORIES.map((value) => ({
+        value,
+        name: CATEGORY_NAMES[value],
+      }));
     case "abschnitt":
       return [...choiceGroups(source.sections), groupWithout("Ohne Abschnitt")];
     case "status": {
@@ -594,6 +655,18 @@ function narrowed(
     }
     case "abschnitt":
       return { ...filter, section: [id] };
+    case "kategorie": {
+      const category = value as StatusCategory;
+      const statusCategory = narrowTo(filter.statusCategory, category);
+      const chosen = source.statuses.filter(({ id }) =>
+        filter.status?.includes(id),
+      );
+      const isExcluded =
+        chosen.length > 0 && !chosen.some((one) => one.category === category);
+      return statusCategory && !isExcluded
+        ? { ...filter, statusCategory }
+        : null;
+    }
     case "status": {
       const status = narrowToAny(filter.status, all as string[]);
       const shown = filter.statusCategory;
@@ -655,6 +728,21 @@ export function viewGroups(
   );
 }
 
+/** The query that also shows the tasks of this category, which the display with `shown` hides. */
+function showing(
+  options: ViewOptions,
+  shown: StatusCategory[],
+  category: StatusCategory,
+): string {
+  const chosen = options.filters.zeige ?? [];
+  // Showing the open ones keeps what of the closed ones is shown.
+  const zeige =
+    category === "open"
+      ? shown.map((one) => (one === "done" ? "erledigt" : "verworfen"))
+      : [...chosen, category === "done" ? "erledigt" : "verworfen"];
+  return viewQuery({ ...options, filters: { ...options.filters, zeige } });
+}
+
 /**
  * The active statuses whose tasks only the default display hides, each with the query that shows
  * them.
@@ -665,15 +753,21 @@ export function hiddenStatuses(
 ): { id: string; query: string }[] {
   const shown = taskQuery(options, source).filter.statusCategory;
   if (!shown) return [];
-  return statusGroups(source).flatMap(({ id, retired, category }) => {
-    if (retired || !category || shown.includes(category)) return [];
-    const chosen = options.filters.zeige ?? [];
-    // Showing the open ones keeps what of the closed ones is shown.
-    const zeige =
-      category === "open"
-        ? shown.map((one) => (one === "done" ? "erledigt" : "verworfen"))
-        : [...chosen, category === "done" ? "erledigt" : "verworfen"];
-    const filters = { ...options.filters, zeige };
-    return [{ id, query: viewQuery({ ...options, filters }) }];
-  });
+  return statusGroups(source).flatMap(({ id, retired, category }) =>
+    retired || !category || shown.includes(category)
+      ? []
+      : [{ id, query: showing(options, shown, category) }],
+  );
+}
+
+/** Like hiddenStatuses for the categories. */
+export function hiddenCategories(
+  options: ViewOptions,
+  source: ViewSource,
+): { id: StatusCategory; query: string }[] {
+  const shown = taskQuery(options, source).filter.statusCategory;
+  if (!shown) return [];
+  return STATUS_CATEGORIES.flatMap((id) =>
+    shown.includes(id) ? [] : [{ id, query: showing(options, shown, id) }],
+  );
 }
