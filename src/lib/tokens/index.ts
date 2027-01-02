@@ -399,6 +399,8 @@ export async function addToken(
     /** Both of a connection alone: its address and the key of its provider. */
     clientId: string | null;
     assistant: string | null;
+    /** Of a connection that has a name beside that of its agent. Without it the name is the label. */
+    label?: string;
   },
   agentOf: (
     client: PoolClient,
@@ -446,8 +448,8 @@ export async function addToken(
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
           excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
-          client_id, assistant, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+          client_id, assistant, label, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         accountId,
@@ -465,6 +467,7 @@ export async function addToken(
         ...accessValues(access),
         key.clientId,
         key.assistant,
+        key.label ?? null,
         ends?.toISOString() ?? null,
       ],
     );

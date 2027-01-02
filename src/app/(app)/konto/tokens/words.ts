@@ -101,5 +101,5 @@ export function gainText(gain: TokenGain, thing = "das Token"): string {
   }
 }
 
-/** Of the heading above the agents and their connections. */
-export const AGENTS_ID = "agents";
+/** Of the heading above the connections. */
+export const CONNECTIONS_ID = "connections";

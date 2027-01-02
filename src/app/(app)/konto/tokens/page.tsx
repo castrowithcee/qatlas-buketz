@@ -22,6 +22,7 @@ import {
 import { AppPage } from "@/app/_ui/app-page";
 import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
+import { FrameMessages } from "@/i18n/frame-messages";
 import { loadInstructions } from "@/app/_ui/instructions/load";
 import { NewAgentButton } from "./agent-forms";
 import { AssistantCards } from "./assistant-cards";
@@ -185,42 +186,42 @@ export default async function TokensPage() {
       {agents.status === "ok" &&
       result.status === "ok" &&
       connected.status === "ok" ? (
-        <TokenTable
-          agents={agents.agents.map(({ id, name, description }) => ({
-            id,
-            name,
-            description,
-            instructions: instructions.get(id),
-          }))}
-          offered={
-            options.status === "ok"
-              ? {
-                  accountId: session.user.id,
-                  accountName: session.user.name,
-                  workspaces: options.workspaces,
-                  lastWorkspaceId,
-                  most,
-                  today: todayIn(timeZone, now),
-                }
-              : null
-          }
-          connections={connected.connections.map((connection) => ({
-            ...rowOf(connection),
-            name: connection.assistant?.name ?? "Unbekannter Assistent",
-            blocked: keeping(connection.assistant?.key),
-            settings: {
-              ...settingsOf(connection),
-              name: connection.assistant?.name ?? "Unbekannter Assistent",
-            },
-          }))}
-          tokens={result.tokens.map((token) => ({
-            ...rowOf(token),
-            name: token.name,
-            prefix: `${token.prefix}…`,
-            limits: limitsText(token.limits),
-            settings: settingsOf(token),
-          }))}
-        />
+        <FrameMessages more={["connections"]}>
+          <TokenTable
+            agents={agents.agents.map(({ id, name, description }) => ({
+              id,
+              name,
+              description,
+              instructions: instructions.get(id),
+            }))}
+            offered={
+              options.status === "ok"
+                ? {
+                    accountId: session.user.id,
+                    accountName: session.user.name,
+                    workspaces: options.workspaces,
+                    lastWorkspaceId,
+                    most,
+                    today: todayIn(timeZone, now),
+                  }
+                : null
+            }
+            connections={connected.connections.map((connection) => ({
+              ...rowOf(connection),
+              assistant: connection.assistant?.name ?? null,
+              name: connection.name,
+              blocked: keeping(connection.assistant?.key),
+              settings: settingsOf(connection),
+            }))}
+            tokens={result.tokens.map((token) => ({
+              ...rowOf(token),
+              name: token.name,
+              prefix: `${token.prefix}…`,
+              limits: limitsText(token.limits),
+              settings: settingsOf(token),
+            }))}
+          />
+        </FrameMessages>
       ) : (
         <Notice tone="error">
           Die Agents und Tokens konnten nicht geladen werden.

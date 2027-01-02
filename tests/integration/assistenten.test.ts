@@ -8,6 +8,7 @@ import {
   endConnection,
   listConnections,
   readConnectionRequest,
+  renameConnection,
   type ConnectionInput,
 } from "@/lib/assistants";
 import { allowAssistant } from "@/lib/assistants/settings";
@@ -344,6 +345,78 @@ describe("a connection", () => {
         after: { readOnly: true, assistant: CLAUDE, levels: input.levels },
       },
     ]);
+  });
+
+  it("has a name of its own, which only its person changes, and which leaves the agent's alone", async () => {
+    const mine = async (id: string) => {
+      const found = await listConnections(by("colleague"));
+      if (found.status !== "ok") throw new Error(found.status);
+      return found.connections.find((one) => one.id === id)!;
+    };
+    // Without a name it is called as its assistant.
+    const plain = await connect("colleague", CLAUDE_CODE);
+    const agentOf = (await mine(plain.connectionId)).agent;
+    expect(await mine(plain.connectionId)).toMatchObject({
+      name: "Claude Code",
+    });
+
+    const named = await connect("colleague", CLAUDE_CODE, {
+      ...here,
+      name: "  Notebook Büro ",
+    });
+    const { agent } = await mine(named.connectionId);
+    expect((await mine(named.connectionId)).name).toBe("Notebook Büro");
+    expect(agent.name).toMatch(/^Claude Code/);
+
+    for (const name of ["   ", "x".repeat(61)]) {
+      const asked = await ask("colleague", CLAUDE_CODE);
+      expect(
+        await approveConnection(by("colleague"), asked.request, {
+          ...here,
+          name,
+        }),
+      ).toEqual({ status: "invalid_name" });
+      expect(
+        await renameConnection(by("colleague"), named.connectionId, name),
+      ).toEqual({ status: "invalid_name" });
+    }
+
+    expect(
+      await renameConnection(by("admin"), named.connectionId, "Fremd"),
+    ).toEqual({ status: "not_found" });
+    expect(
+      await renameConnection(
+        new Headers({ authorization: `Bearer ${named.access}` }),
+        named.connectionId,
+        "Selbst",
+      ),
+    ).toEqual({ status: "token_not_allowed" });
+    expect(
+      await renameConnection(by("colleague"), named.connectionId, "Rechner"),
+    ).toEqual({ status: "renamed" });
+
+    // Renewing the access and changing what it may do keep the name.
+    const renewed = await named.renew(named.refresh);
+    expect(renewed.status).toBe(200);
+    const { version } = await mine(named.connectionId);
+    expect(
+      await changeConnection(by("colleague"), named.connectionId, {
+        ...{ ...here, version, confirmed: [] },
+        levels: { projects: "read", knowledge: "read", bases: "read" },
+      }),
+    ).toMatchObject({ status: "changed" });
+    await connect("colleague", CLAUDE_CODE);
+    expect(await mine(named.connectionId)).toMatchObject({
+      name: "Rechner",
+      agent,
+    });
+    expect((await mine(plain.connectionId)).agent).toEqual(agentOf);
+
+    // An ended one does not change any more.
+    await endConnection(by("colleague"), named.connectionId);
+    expect(
+      await renameConnection(by("colleague"), named.connectionId, "Danach"),
+    ).toEqual({ status: "not_found" });
   });
 
   it("ends for the next call, and the next one goes on as the same agent", async () => {

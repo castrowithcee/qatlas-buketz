@@ -189,7 +189,8 @@ describe("createApiToken", () => {
       // Without an agent, the database gives it one of its own.
       null,
       ...WRITES,
-      // Not the connection of an assistant.
+      // Not the connection of an assistant, nor a label apart from the name.
+      null,
       null,
       null,
       ninetyDays,
@@ -221,6 +222,7 @@ describe("createApiToken", () => {
       null,
       null,
       ...READS,
+      null,
       null,
       null,
       ninetyDays,

@@ -13,7 +13,7 @@ import {
 } from "@/lib/assistants/catalog";
 import type { Reach } from "@/lib/assistants/reachable";
 import { endConnectionAction, type RevokeTokenState } from "./actions";
-import { AGENTS_ID } from "./words";
+import { CONNECTIONS_ID } from "./words";
 
 export type CardProvider = {
   key: string;
@@ -83,7 +83,7 @@ export function AssistantCards({
                 <p className="text-muted">
                   {count} Verbindungen, zuletzt genutzt: {card.used}. Einzeln
                   trennen kannst du sie in der{" "}
-                  <a href={`#${AGENTS_ID}`} className="underline">
+                  <a href={`#${CONNECTIONS_ID}`} className="underline">
                     Liste darunter
                   </a>
                   .

@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { getTranslations } from "next-intl/server";
 import { approveConnection, denyConnection } from "@/lib/assistants";
 import { errorFields, log } from "@/lib/log";
 import {
@@ -26,6 +27,7 @@ export async function approveAction(
   form: FormData,
 ): Promise<ConnectState> {
   const result = await approveConnection(await headers(), query, {
+    name: String(form.get("name") ?? ""),
     levels: Object.fromEntries(
       TOKEN_AREAS.map((area) => [area, String(form.get(`level.${area}`))]),
     ) as TokenLevels,
@@ -39,6 +41,10 @@ export async function approveAction(
     baseIds: [],
     excludesPersonal: !form.has("personal"),
   });
+  if (result.status === "invalid_name") {
+    const t = await getTranslations("connections");
+    return { message: t("invalidName") };
+  }
   return result.status === "connected"
     ? { url: result.url }
     : refused(result.status);
