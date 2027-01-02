@@ -151,7 +151,12 @@ export function OptionPopover({
       state === "loading" ||
       (state === "ready" && !hasSearch && event.target === box.current);
     const isWaiting = early.current.length > 0;
-    if ((isBefore || isWaiting) && !isHandingOn.current && key !== "Tab") {
+    const isForBrowser =
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      /^(Tab|F\d+)$/.test(key);
+    if ((isBefore || isWaiting) && !isHandingOn.current && !isForBrowser) {
       if (hasSearch && !/^(Enter|Arrow(Up|Down))$/.test(key)) return;
       early.current.push(key);
       if (state === "ready" && !isWaiting) {
