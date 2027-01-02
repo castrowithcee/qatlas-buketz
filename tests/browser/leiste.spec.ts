@@ -27,6 +27,10 @@ test("keeps Boards in the place of Bases, also after signing in again", async ({
   await inBar("Bases").tap();
   await inBar("Boards").tap();
   const forward = setup.getByRole("button", { name: "Boards nach vorn" });
+  // Changes are sent one after the other, and leaving the page drops those that still wait.
+  const kept = page.waitForEvent("requestfinished", (request) =>
+    Boolean(request.postData()?.includes('"boards","chat"')),
+  );
   await forward.tap();
   await expect(setup.getByRole("status")).toHaveText(
     "Boards steht an Stelle 4 von 5.",
@@ -35,6 +39,7 @@ test("keeps Boards in the place of Bases, also after signing in again", async ({
   const names = () => bar(page).getByRole("listitem");
   await setup.getByRole("button", { name: "Fertig" }).tap();
   await expect(names()).toContainText(chosen);
+  await kept;
 
   // The setting of the account shows the same.
   await page.context().clearCookies();
