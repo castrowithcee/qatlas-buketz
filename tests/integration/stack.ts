@@ -14,7 +14,26 @@ import {
 export const baseUrl = process.env.QONE_TEST_URL ?? "http://127.0.0.1:27010";
 const project = process.env.QONE_COMPOSE_PROJECT;
 
+export const spent: Record<string, [number, number]> = {};
+export function spend(what: string, since: number) {
+  const entry = (spent[what] ??= [0, 0]);
+  entry[0] += 1;
+  entry[1] += Date.now() - since;
+}
 function docker(args: string[], options: { input?: string } = {}): string {
+  const since = Date.now();
+  try {
+    return run(args, options);
+  } finally {
+    spend(
+      args[0] === "compose"
+        ? `compose ${args.find((it, i) => i > 0 && !it.startsWith("-"))}`
+        : "docker exec",
+      since,
+    );
+  }
+}
+function run(args: string[], options: { input?: string } = {}): string {
   return execFileSync("docker", args, {
     encoding: "utf8",
     input: options.input,
@@ -80,7 +99,9 @@ function databaseThread() {
  */
 export function psql(role: "postgres" | "buketz_app", sql: string): string {
   askDatabase ??= databaseThread();
+  const since = Date.now();
   const { text, error } = askDatabase({ role, sql });
+  spend("psql", since);
   if (error !== undefined) throw new Error(error);
   return text;
 }
@@ -100,7 +121,9 @@ export async function waitFor<T>(
       // A server that is still starting refuses connections.
       if (Date.now() > deadline) throw error;
     }
+    const since = Date.now();
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    spend("waitFor sleep", since);
   }
 }
 
