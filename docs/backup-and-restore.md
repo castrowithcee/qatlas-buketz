@@ -37,7 +37,7 @@ itself.
 Read what has changed first, then make a [backup](#back-up). Name the new version and download its files:
 
 ```sh
-version=0.4.2
+version=0.5.0
 files="https://raw.githubusercontent.com/castrowithcee/qatlas-one/v$version"
 curl -fsSL --retry 3 -o compose.yaml "$files/compose.yaml"
 curl -fsSL --retry 3 -o .env.example "$files/.env.example"
@@ -105,7 +105,7 @@ Then start only the database, restore, and start the rest. Put in the name of yo
 cd ~/qatlas-one
 export COMPOSE_ENV_FILES=.env,secrets.env
 docker compose up -d --wait db
-docker compose run --rm restore qatlas-one-0.4.1-20270101T020000Z.dump
+docker compose run --rm restore qatlas-one-0.5.0-20270101T020000Z.dump
 docker compose up -d --wait
 ```
 
