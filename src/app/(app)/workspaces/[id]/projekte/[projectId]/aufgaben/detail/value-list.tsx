@@ -7,6 +7,7 @@ import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
+import { ListSheet, type ManagedList } from "../../../../kataloge/list-sheet";
 import { FieldMenu, type FieldTargetProject } from "./field-menu";
 import {
   addValue,
@@ -18,6 +19,7 @@ import {
   type FieldSheetKind,
 } from "./field-tools";
 import { useFieldDeletion } from "../../../../felder/delete-field";
+import { ListTools } from "./list-tools";
 import { LostInput } from "./lost-input";
 import { isChoice } from "./use-in-place";
 import { ValueForm } from "./value-form";
@@ -36,6 +38,7 @@ export function ValueList({
   late,
   adding = [],
   settings,
+  lists = {},
 }: {
   task: EditedTask;
   /** The archived ones only show such an input. */
@@ -47,6 +50,8 @@ export function ValueList({
   adding?: FieldTargetProject[];
   /** What the actor may do with the fields of one's own. */
   settings?: FieldSettings;
+  /** The lists of status and type that the actor may change, by the name of the control. */
+  lists?: Partial<Record<string, ManagedList>>;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [latest, setLatest] = useState(controls);
@@ -101,6 +106,7 @@ export function ValueList({
     name: string;
     kind: FieldSheetKind;
   }>();
+  const [openList, setOpenList] = useState<{ name: string; adding: boolean }>();
   const fieldOf = (name: string): FieldSetting | undefined =>
     settings?.fields[name];
   /** The shown fields that the project of the page can put in another order. */
@@ -179,6 +185,19 @@ export function ValueList({
         manage={manage(control)}
       />
     );
+    const choices = lists[control.name];
+    if (choices && !collapsed.includes(control)) {
+      return (
+        <div key={control.name} className="group/row flex min-w-0 items-start">
+          <div className="min-w-0 flex-1">{form}</div>
+          <ListTools
+            label={control.label}
+            list={choices}
+            onOpen={(adding) => setOpenList({ name: control.name, adding })}
+          />
+        </div>
+      );
+    }
     if (!control.field) return <Fragment key={control.name}>{form}</Fragment>;
     return (
       <div
@@ -196,6 +215,7 @@ export function ValueList({
     );
   }
   const shownSheet = sheet && fieldOf(sheet.name);
+  const shownList = openList && lists[openList.name];
   return (
     <div ref={list} className="flex flex-col">
       <TimeZones names={timeZones} />
@@ -224,6 +244,15 @@ export function ValueList({
           settings={settings!}
           field={shownSheet}
           onClose={() => setSheet(undefined)}
+        />
+      )}
+      {shownList && (
+        <ListSheet
+          workspaceId={task.workspaceId}
+          list={shownList}
+          taskId={task.taskId}
+          startAdding={openList.adding}
+          onClose={() => setOpenList(undefined)}
         />
       )}
       {deletion.sheet}

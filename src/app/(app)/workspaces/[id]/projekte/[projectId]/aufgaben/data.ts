@@ -3,12 +3,14 @@ import { redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { getWorkspaceCatalogs, type WorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectCatalogs } from "@/lib/catalogs/lists";
 import { getProjectFields, getRequiredFields } from "@/lib/fields";
-import { getTaskView, getTypeLists } from "@/lib/tasks";
+import { getTaskLists, getTaskView, type TaskLists } from "@/lib/tasks";
 import { readProject } from "../project";
+import type { ManagedList } from "../../../kataloge/list-sheet";
 import { defaultPeople } from "./list-data";
+import { entriesOfList } from "./task-lists";
 import {
   agentEntry,
   controlsOf,
@@ -42,8 +44,7 @@ export async function loadTaskForm(
   // A new task gets the lists of the project, one that exists keeps its own.
   const own = view.task ? null : await getProjectCatalogs(actor, projectId);
   if (!view.task && !own) return null;
-  const typeList =
-    view.task && (await getTypeLists(actor, [view.task.id]))[view.task.id];
+  const taskLists = view.task && (await getTaskLists(actor, view.task.id));
   const fields = (await taskFields(actor, projectId, view.task)).filter(
     ({ fieldId }) => !view.hiddenFields.includes(fieldId),
   );
@@ -65,7 +66,7 @@ export async function loadTaskForm(
         }))
     : [];
   const source = {
-    task: view.task && { ...view.task, typeList: typeList ?? undefined },
+    task: view.task && { ...view.task, typeList: taskLists?.type.id },
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     lists: own
@@ -92,7 +93,27 @@ export async function loadTaskForm(
     values: valuesOf(source, controls),
     quickAdd: quickAddOf(source),
     statuses: source.statuses,
+    lists: taskLists ? managedLists(taskLists, data) : {},
   };
+}
+
+/** The lists of the task that the actor may change, by the name of the control. */
+function managedLists(
+  { manages: project, ...lists }: TaskLists,
+  { catalogs, denied }: WorkspaceCatalogs,
+): Partial<Record<"status" | "type", ManagedList>> {
+  const found: ReturnType<typeof managedLists> = {};
+  for (const [name, catalog] of [
+    ["status", "statuses"],
+    ["type", "task-types"],
+  ] as const) {
+    const { id, isOwn } = lists[name];
+    const all = !isOwn && denied === null;
+    if (!all && !project) continue;
+    const entries = entriesOfList(catalogs[catalog], id);
+    found[name] = { catalog, id, isOwn, all, project, entries };
+  }
+  return found;
 }
 
 /**

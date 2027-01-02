@@ -9,20 +9,32 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CatalogEntry } from "@/lib/catalogs";
+import type { EntryList } from "@/lib/catalogs/lists";
 import {
   changeCatalogEntryAction,
   createCatalogEntryAction,
   deleteSynonymAction,
 } from "./actions";
+import { deleteListAction } from "./list-actions";
 import { CatalogScreen } from "./catalog-screen";
 import { ToArea } from "./to-area";
 
 vi.mock("./actions", () => ({
   createCatalogEntryAction: vi.fn(),
   changeCatalogEntryAction: vi.fn(),
+  deleteCatalogEntryAction: vi.fn(),
   createSynonymAction: vi.fn(),
   changeSynonymAction: vi.fn(),
   deleteSynonymAction: vi.fn(),
+}));
+
+vi.mock("./list-actions", () => ({
+  createListAction: vi.fn(),
+  renameListAction: vi.fn(),
+  deleteListAction: vi.fn(),
+}));
+vi.mock("../projekte/[projectId]/einstellungen/list-actions", () => ({
+  makeDefaultListAction: vi.fn(),
 }));
 
 const replace = vi.fn();
@@ -246,5 +258,75 @@ describe("ToArea", () => {
     expect(replace).toHaveBeenLastCalledWith(
       `/workspaces/w/kataloge/${target}`,
     );
+  });
+});
+
+describe("lists of statuses", () => {
+  const list = (name: string, more: Partial<EntryList> = {}): EntryList => ({
+    ...{ id: name, name, projectId: null, isDefault: false },
+    ...{ projects: [], version: 1 },
+    ...more,
+  });
+  const standard = list("Standard", { isDefault: true, projects: ["p"] });
+  const showLists = (lists: EntryList[], denied: "forbidden" | null = null) =>
+    render(
+      <CatalogScreen
+        area="status"
+        workspaceId="w"
+        denied={denied}
+        catalogs={{
+          statuses: [label("Offen", { listId: "Standard", category: "open" })],
+        }}
+        synonyms={[]}
+        lists={{ statuses: lists }}
+        projects={[
+          { id: "p", name: "Umbau", archived: false, canManage: true },
+        ]}
+      />,
+    );
+  const menu = (name: string) =>
+    screen.queryByRole("button", { name: `Aktionen für Statusliste ${name}` });
+
+  it("offers a new list and no menu of lists while there is only one", () => {
+    showLists([standard]);
+    expect(
+      screen.getByRole("button", { name: "Neue Statusliste" }),
+    ).toBeTruthy();
+    expect(menu("Standard")).toBeNull();
+    expect(row("Offen")).toBeTruthy();
+  });
+
+  it("says what follows before it deletes the default list", async () => {
+    vi.mocked(deleteListAction).mockResolvedValue(null);
+    showLists([standard, list("Sales")]);
+    fireEvent.click(menu("Standard")!);
+    fireEvent.click(item("Löschen", "Statusliste Standard"));
+    const dialog = screen.getByRole("dialog", {
+      name: "Liste „Standard“ löschen",
+    });
+    expect(dialog.textContent).toContain("keine Aufgabe verliert ihren Status");
+    expect(dialog.textContent).toContain("Danach ist „Sales“ der Standard");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    await waitFor(() =>
+      expect(deleteListAction).toHaveBeenCalledWith(
+        ...["w", "statuses", "Standard", 1],
+      ),
+    );
+  });
+
+  it("offers an unused own list for deletion and no menu without the right", () => {
+    const left = list("Alt", { projectId: "p" });
+    showLists([standard, list("Sales"), left]);
+    expect(
+      screen.getByRole("button", {
+        name: "Aktionen für eigene Statusliste Alt von Umbau",
+      }),
+    ).toBeTruthy();
+    cleanup();
+    showLists([standard, list("Sales")], "forbidden");
+    expect(menu("Sales")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Neue Statusliste" }),
+    ).toBeNull();
   });
 });

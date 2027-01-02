@@ -13,6 +13,7 @@ import { getTimeZone } from "@/lib/accounts/time-zone";
 import { PlaceTemplates } from "@/app/_ui/templates/use-place-button";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
+import { getNewProjectLists } from "@/lib/catalogs/lists";
 import { listNewPlaceGroups } from "@/lib/groups";
 import { listProjectMilestones } from "@/lib/projects";
 import { listProjectViews } from "@/lib/views/projects";
@@ -66,6 +67,7 @@ export default async function ProjectsPage({
   if (!data || !offered || !views) notFound();
   const { canCreate } = data;
   const choice = canCreate ? await listNewPlaceGroups(actor, id) : null;
+  const lists = canCreate ? await getNewProjectLists(actor, id) : null;
   const begin = await getWorkspaceBegin(actor, id);
 
   let content;
@@ -176,7 +178,9 @@ export default async function ProjectsPage({
       <PlaceTemplates workspaceId={id} kind="project">
         <AppPage
           title="Projekte"
-          action={canCreate && <NewProjectButton choice={choice} />}
+          action={
+            canCreate && <NewProjectButton choice={choice} lists={lists} />
+          }
         >
           <LiveProjects accountId={actor.accountId} workspaceId={id}>
             {begin && <BeginWorkspace workspaceId={id} begin={begin} />}
@@ -184,7 +188,11 @@ export default async function ProjectsPage({
           </LiveProjects>
           {canCreate && (
             <noscript>
-              <CreateProjectForm workspaceId={id} choice={choice} />
+              <CreateProjectForm
+                workspaceId={id}
+                choice={choice}
+                lists={lists}
+              />
             </noscript>
           )}
         </AppPage>

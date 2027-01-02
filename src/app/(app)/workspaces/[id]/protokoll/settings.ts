@@ -288,6 +288,7 @@ const WORDS: Record<string, [string, Format]> = {
     from(CATEGORY_LABELS satisfies Record<StatusCategory, string>),
   ],
   isDefaultDone: ["Erledigt-Status", yesNo],
+  isDefault: ["Standard für neue Projekte", yesNo],
   color: ["Farbe", from(COLOR_LABELS)],
   terms: ["Wörter", names],
   type: ["Feldtyp", from(BASE_FIELD_TYPE_LABELS)],

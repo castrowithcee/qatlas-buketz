@@ -40,7 +40,7 @@ export async function OpenTask({
       </ShortIdProject>
     );
   }
-  const { canEdit, controls, values, statuses } = data;
+  const { canEdit, controls, values, statuses, lists } = data;
   return (
     <ShortIdProject hidden={project.hidesShortIds}>
       <TaskStand
@@ -59,6 +59,7 @@ export async function OpenTask({
           controls={controls}
           values={values}
           statuses={statuses}
+          lists={lists}
           focus={focus}
         />
       </TaskStand>
