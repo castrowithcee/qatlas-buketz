@@ -57,6 +57,16 @@ describe("the tests of a pull request", () => {
     expect(chosen).not.toContain("tests/browser/bases.spec.ts");
   });
 
+  it("always include the cost of a click", () => {
+    for (const path of [
+      "src/app/_ui/top-bar.tsx",
+      "src/lib/chat/messages.ts",
+      "src/lib/tasks/index.ts",
+    ]) {
+      expect(choose([path])).toContain("tests/browser/click-cost.spec.ts");
+    }
+  });
+
   it("are those of every changed area", () => {
     const chosen = choose([
       "src/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-row.tsx",
