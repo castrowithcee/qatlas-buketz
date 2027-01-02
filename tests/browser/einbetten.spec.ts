@@ -59,12 +59,15 @@ async function addTeam(page: Page, member: Member) {
 async function inTree(page: Page, title: string) {
   const sidebar = page.getByRole("group", { name: "Seitenleiste" });
   const fold = sidebar.getByRole("button", { name: "Seiten von Team" });
-  await hydrated(fold);
-  if ((await fold.getAttribute("aria-expanded")) === "false") {
-    await fold.click();
-  }
   const link = sidebar.getByRole("link", { name: title, exact: true });
-  await expect(link).toBeVisible();
+  await hydrated(fold);
+  // The tree of the open page folds out by itself, maybe just before the click.
+  await expect(async () => {
+    if ((await fold.getAttribute("aria-expanded")) === "false") {
+      await fold.click();
+    }
+    await expect(link).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   return link;
 }
 
