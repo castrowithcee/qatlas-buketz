@@ -189,7 +189,7 @@ export function ItemSheet({
           {children}
         </ItemFrame>
         {/* Those of the app lie behind it. */}
-        {isModal && <UndoHost />}
+        {isModal && <UndoHost inSheet />}
         {isModal && connection && <ConnectionBanner connection={connection} />}
       </dialog>
     </div>

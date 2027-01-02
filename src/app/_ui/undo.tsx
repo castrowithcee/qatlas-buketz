@@ -63,6 +63,13 @@ const timers = new Map<
   { since: number; timer: ReturnType<typeof setTimeout> }
 >();
 const focusWanted = new Set<number>();
+/** The hosts of open sheets. Only the last one shows messages, those behind it are out of reach. */
+let sheets: object[] = [];
+
+function setSheets(next: object[]) {
+  sheets = next;
+  for (const listener of listeners) listener();
+}
 
 /** Starts and stops the clocks of the messages that are seen. */
 function keepTime() {
@@ -219,7 +226,7 @@ function Card({
   useEffect(() => {
     if (!focusWanted.has(id)) return;
     undo.current?.focus();
-    // Behind an open sheet it cannot take it, then the one inside the sheet does.
+    // Behind an open dialog it cannot take it.
     if (document.activeElement === undo.current) focusWanted.delete(id);
   }, [id]);
   useLayoutEffect(() => {
@@ -286,13 +293,19 @@ function Card({
   );
 }
 
-/** Shows what offerUndo was given. F8 leads to the newest message. */
-export function UndoHost() {
+/** Shows what offerUndo was given. F8 leads to the newest message. A modal sheet has one of its own. */
+export function UndoHost({ inSheet = false }: { inSheet?: boolean }) {
+  const [host] = useState(() => ({}));
   const all = useSyncExternalStore(
     subscribe,
-    () => notices,
+    () => (sheets.at(-1) === (inSheet ? host : undefined) ? notices : NONE),
     () => NONE,
   );
+  useLayoutEffect(() => {
+    if (!inSheet) return;
+    setSheets([...sheets, host]);
+    return () => setSheets(sheets.filter((one) => one !== host));
+  }, [inSheet, host]);
   const region = useRef<HTMLDivElement>(null);
   const cameFrom = useRef<HTMLElement>(null);
   const [focusToken] = useState(() => ({}));
@@ -319,15 +332,22 @@ export function UndoHost() {
     let touchedAt = -Infinity;
     const onTouch = () => void (touchedAt = Date.now());
     const onPointerDown = () => void (byKey = false);
-    // A message that appears below a pointer at rest is not pointed at. Nor does a finger point, whose tap browsers
-    // follow with events of a mouse.
-    const onPointerMove = ({ pointerType, target }: PointerEvent) =>
+    let last = "";
+    // A message that appears below a pointer at rest is not pointed at, but browsers tell of a move there when
+    // something scrolls or moves. Nor does a finger point, whose tap is followed by events of a mouse.
+    const onPointerMove = (event: PointerEvent) => {
+      const place = `${event.clientX} ${event.clientY}`;
+      const isMoved = last !== "" && place !== last;
+      last = place;
+      // The one of the sheet and that behind it listen both.
+      if (!isMoved || !region.current!.hasChildNodes()) return;
       hold(
         POINTER,
-        pointerType !== "touch" &&
+        event.pointerType !== "touch" &&
           Date.now() - touchedAt > 1_000 &&
-          region.current!.contains(target as Node),
+          region.current!.contains(event.target as Node),
       );
+    };
     const onPointerLeave = () => hold(POINTER, false);
     const root = document.documentElement;
     document.addEventListener("keydown", onKeyDown, true);
