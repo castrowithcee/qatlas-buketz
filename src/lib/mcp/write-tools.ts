@@ -57,7 +57,8 @@ const title = z.string().min(1);
 /** What a task has beside its title and status. */
 const taskContent = {
   type: z.uuid().nullable().optional().meta({
-    description: "Id of a task type, see describe_workspace. null for none.",
+    description:
+      "Id of a task type of the list of the task, see describe_workspace. null for none.",
   }),
   priority: z.enum(PRIORITIES).optional().meta({
     description: "How urgent it is.",
@@ -113,7 +114,7 @@ const createTask = defineTool({
     description: z.string().optional().meta({ description: "Markdown." }),
     status: z.uuid().optional().meta({
       description:
-        "Id of a status, see describe_workspace. Default: the first open one.",
+        "Id of a status of the list of the project, see describe_workspace. Default: the first open one.",
     }),
     ...taskContent,
   }),
@@ -147,7 +148,7 @@ const updateTask = defineTool({
     title: title.optional().meta({ description: "One line." }),
     description: revisedText("The new description.", "get_task"),
     status: z.uuid().optional().meta({
-      description: "Id of a status, see describe_workspace.",
+      description: "Id of a status of the task's list, see describe_workspace.",
     }),
     ...taskContent,
   }),

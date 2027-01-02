@@ -54,6 +54,15 @@ export const OPERATIONS = {
     () =>
       import("@/app/api/v1/workspaces/[workspaceId]/catalogs/[catalog]/route"),
   ),
+  listEntryLists: get(
+    `${WORKSPACE}/catalogs/{catalog}/lists`,
+    () =>
+      import("@/app/api/v1/workspaces/[workspaceId]/catalogs/[catalog]/lists/route"),
+  ),
+  readProjectCatalogs: get(
+    "/api/v1/projects/{projectId}/catalogs",
+    () => import("@/app/api/v1/projects/[projectId]/catalogs/route"),
+  ),
   listTaskFields: get(
     `${WORKSPACE}/fields`,
     () => import("@/app/api/v1/workspaces/[workspaceId]/fields/route"),

@@ -778,6 +778,162 @@ describe("many tasks", () => {
   });
 });
 
+describe("several lists of statuses and types", () => {
+  const lists = [randomUUID(), randomUUID(), randomUUID()];
+  const projects = [randomUUID(), randomUUID(), randomUUID()];
+  const names = ["Offen", "In Arbeit", "Review", "Erledigt", "Verworfen"];
+  const statuses = lists.flatMap((listId) =>
+    names.map((name, n) => ({
+      ...{ id: randomUUID(), name, active: true, listId },
+      category: n < 3 ? "open" : n === 3 ? "done" : "discarded",
+      isDefaultDone: n === 3,
+    })),
+  );
+  const types = lists.flatMap((listId) =>
+    names.map((name) => ({
+      ...{ id: randomUUID(), name, active: true, listId },
+    })),
+  );
+  const idOf = (entries: typeof types, list: number, name: string) =>
+    entries.find((one) => one.listId === lists[list] && one.name === name)!.id;
+  const catalogs: Answers = {
+    listCatalog: (_, path) =>
+      list(path.endsWith("statuses") ? statuses : types),
+    listEntryLists: () =>
+      list(
+        lists.map((id, n) => ({
+          ...{ id, name: `Liste ${n + 1}`, projects: [projects[n]!] },
+        })),
+      ),
+  };
+  const applied = (n: number) => ({
+    statuses: { listId: lists[n] },
+    taskTypes: { listId: lists[n] },
+  });
+
+  it("are described with their projects within 3 KB", async () => {
+    const given: Answers = {
+      ...catalogs,
+      listCatalog: (_, path) =>
+        path.endsWith("labels")
+          ? list([])
+          : catalogs.listCatalog!({}, path, null!),
+      listTaskFields: () => list([]),
+    };
+    const output = await run("describe_workspace", { workspace: a }, given);
+    const { text } = toAnswer(output).content[0]!;
+    expect(bytesOf(text)).toBeLessThanOrEqual(3072);
+    expect(text).toContain("statusLists[3]{list,name,projects}:");
+    expect(text).toContain(`2,Liste 2,${projects[1]}`);
+    expect(text).toContain("1,Liste 1,all others");
+    expect(text).toContain(
+      "taskStatuses[15]{list,id,name,active,category,isDefaultDone}:",
+    );
+
+    const one = await run(
+      "describe_workspace",
+      { workspace: a },
+      {
+        ...given,
+        listCatalog: (_, path) =>
+          list(path.endsWith("statuses") ? statuses.slice(0, 5) : []),
+      },
+    );
+    expect(one.text).toContain("taskStatuses[5]{id,name,active,category}:");
+    expect(one.text).not.toContain("Lists");
+    expect(calls).not.toContain("listEntryLists");
+  });
+
+  it("take a name from the list of each task", async () => {
+    const sent: { body: Record<string, unknown> }[] = [];
+    const [web1, web2, web3] = [randomUUID(), randomUUID(), randomUUID()];
+    const tasks: Record<string, object> = {
+      // Its lists are those of a hidden project, which only its status and type tell.
+      [web1]: {
+        status: idOf(statuses, 2, "Offen"),
+        type: idOf(types, 1, "Review"),
+        projects: [{ id: projects[0], name: "Web" }],
+        hiddenProjects: 1,
+      },
+      [web2]: {
+        status: idOf(statuses, 0, "Offen"),
+        type: null,
+        projects: [{ id: projects[2], name: "App" }],
+        hiddenProjects: 0,
+      },
+      [web3]: {
+        status: idOf(statuses, 0, "Offen"),
+        type: null,
+        projects: [{ id: projects[0], name: "Web" }],
+        hiddenProjects: 1,
+      },
+    };
+    const { text } = await run(
+      "save_tasks",
+      {
+        project: projects[1],
+        idempotencyKey: "key-12345",
+        tasks: [
+          { title: "Neu", status: "erledigt", type: "Review" },
+          { task: web1, version: 1, status: "Erledigt", type: "Offen" },
+          { task: web2, version: 1, type: "Offen" },
+          { task: web3, version: 1, type: "Offen" },
+        ],
+      },
+      {
+        ...catalogs,
+        listWorkspaces: () => list([{ id: a, name: "Team" }]),
+        readProjectCatalogs: (_, path) =>
+          applied(projects.findIndex((id) => path.includes(id))),
+        readTask: (_, path) => tasks[path.split("/").at(-1)!]!,
+        writeBatch: async (_, __, request) => {
+          const { operations } = (await request.json()) as {
+            operations: typeof sent;
+          };
+          sent.push(...operations);
+          return {
+            results: operations.map((_, n) => ({
+              status: n < 3 ? 200 : 400,
+              body:
+                n < 3
+                  ? { shortId: `WEB-${n}`, version: 2 }
+                  : { error: { code: "invalid_request", field: "path" } },
+            })),
+          };
+        },
+      },
+    );
+    expect(sent.slice(0, 3).map(({ body }) => body)).toMatchObject([
+      { status: idOf(statuses, 1, "Erledigt"), type: idOf(types, 1, "Review") },
+      { status: idOf(statuses, 2, "Erledigt"), type: idOf(types, 1, "Offen") },
+      { type: idOf(types, 2, "Offen") },
+    ]);
+    // Nothing tells the list of the third one: no guess, but the ids to choose from.
+    expect(sent[3]).toMatchObject({ path: "/api/v1/unsent" });
+    expect(text).toContain("Give the id.");
+    expect(text).toContain(`Offen (${idOf(types, 0, "Offen")})`);
+  });
+
+  it("filter by a name in every list", async () => {
+    let query: Record<string, string> = {};
+    await run(
+      "list_tasks",
+      { workspace: a, statuses: ["erledigt"] },
+      {
+        ...catalogs,
+        listWorkspaceTasks: (sent) => {
+          query = sent;
+          return list([]);
+        },
+      },
+    );
+    expect(query.status!.split(",")).toEqual(
+      lists.map((_, n) => idOf(statuses, n, "Erledigt")),
+    );
+    expect(calls).toEqual(["listCatalog", "listWorkspaceTasks"]);
+  });
+});
+
 describe("fields and labels", () => {
   const key = { idempotencyKey: "key-12345" };
 

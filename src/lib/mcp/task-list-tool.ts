@@ -285,8 +285,12 @@ export const listTasks = defineTool({
     const query = {
       status: await catalogs.ids("statuses", "statuses", input.statuses),
       statusCategory: input.statusCategories,
-      type: await catalogs.ids("task-types", "types", input.types, ["none"]),
-      label: await catalogs.ids("labels", "labels", input.labels, ["none"]),
+      type: await catalogs.ids("task-types", "types", input.types, {
+        keep: ["none"],
+      }),
+      label: await catalogs.ids("labels", "labels", input.labels, {
+        keep: ["none"],
+      }),
       priority: input.priorities,
       assignee: input.assignees,
       agent: input.agents,
