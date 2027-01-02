@@ -44,15 +44,20 @@ const entry = (page: Page, name: string, nth = 0) =>
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
 
-/** The heading that the address names stands at the top of the window. */
+/** The heading that the address names stands at the top of the window, below the bar that is there on a computer. */
 async function expectAtTop(page: Page, name: string) {
   await expect(page).toHaveURL(/#block-[a-z0-9]{12}$/);
   const target = page.locator(new URL(page.url()).hash);
   await expect(target).toHaveText(name);
+  const bar = await page.evaluate(
+    () =>
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
+      0,
+  );
   await expect
     .poll(async () => (await target.boundingBox())?.y ?? -1)
-    .toBeLessThan(100);
-  expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    .toBeLessThan(bar + 100);
+  expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(bar);
   return target;
 }
 

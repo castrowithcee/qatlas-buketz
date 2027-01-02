@@ -138,6 +138,10 @@ function inputs(target: Target): [name: string, input: object][] {
         values: { [field]: "Anders" },
       },
     ],
+    [
+      "save_base_entries",
+      { ...table, entries: [{ values: { [field]: "Viele" } }] },
+    ],
   ];
 }
 
@@ -460,6 +464,68 @@ describe("a change", () => {
     ).toContain("version");
   });
 
+  it("of many entries writes the good ones once and says why the others are not", async () => {
+    const table = { base: stock.base, table: stock.table };
+    const before = count("base_entry", `table_id = '${stock.table}'`);
+    type Saved = {
+      written: number;
+      entries?: { n: number; id: string; version: number }[];
+      refused?: { n: number; code: string; field?: string }[];
+    };
+    const save = async (entries: object[], key: string = randomUUID()) => {
+      const text = await change(
+        "writer",
+        "save_base_entries",
+        { ...table, entries },
+        key,
+      );
+      expect(text.isError, text.text).toBe(false);
+      return {
+        ...(decode(split(text.text).inside) as Saved),
+        text: split(text.text).inside,
+      };
+    };
+    const boards = Array.from({ length: 50 }, (_, index) => ({
+      values: { [stock.name]: `Brett ${index}` },
+    }));
+    const key = randomUUID();
+    const made = await save(boards, key);
+    expect(made.written).toBe(50);
+    expect(made.entries!.map(({ n }) => n)).toEqual(
+      boards.map((_, index) => index + 1),
+    );
+    expect((await save(boards, key)).text).toBe(made.text);
+    expect(count("base_entry", `table_id = '${stock.table}'`)).toBe(
+      before + 50,
+    );
+
+    const [first, second] = made.entries!;
+    const mixed = await save([
+      {
+        entry: first!.id,
+        version: first!.version,
+        values: { [stock.name]: "Bohle" },
+      },
+      { values: { [randomUUID()]: "x" } },
+      { entry: second!.id, values: { [stock.name]: "Ohne Version" } },
+      { entry: randomUUID(), version: 1, values: { [stock.name]: "Fremd" } },
+      { description: { text: "x", revision: 1 } },
+      { entry: "Brett 1", version: 1, values: { [stock.name]: "Name" } },
+      { values: { [stock.name]: "Latte" }, description: "Lang" },
+    ]);
+    expect(mixed.entries!.map(({ n }) => n)).toEqual([1, 7]);
+    expect(mixed.refused!.map(({ n }) => n)).toEqual([2, 3, 4, 5, 6]);
+    const stale = await save([
+      {
+        entry: first!.id,
+        version: first!.version,
+        values: { [stock.name]: "Alt" },
+      },
+    ]);
+    expect(stale.written).toBe(0);
+    expect(stale.refused).toMatchObject([{ n: 1, code: "version_conflict" }]);
+  });
+
   it("changes nothing when a text comes back without the whitespace at its end", async () => {
     const made = await changed("writer", "create_task", {
       ...{ project: project.open, title: "Leerraum" },
@@ -716,6 +782,23 @@ describe("many tasks in one call", () => {
     expect(second.tasks!.map(({ n }) => n)).toEqual([1, 2, 3, 4, 5]);
     expect(second.tasks!.slice(0, 3)).toEqual(first.tasks);
     expect(titled("Knapp")).toBe(5);
+  });
+
+  it("writes none of many entries when the limit of changes does not take them all", async () => {
+    const write = () =>
+      change("limited", "save_base_entries", {
+        ...{ base: stock.base, table: stock.table },
+        entries: Array.from({ length: 3 }, () => ({
+          values: { [stock.name]: "Knapp" },
+        })),
+      });
+    // Takes what the tests before have left of the limit.
+    await write();
+    const before = count("base_entry", `table_id = '${stock.table}'`);
+    const { text, isError } = await write();
+    expect(isError, text).toBe(true);
+    expect(text).toMatch(/^Error rate_limited\./);
+    expect(count("base_entry", `table_id = '${stock.table}'`)).toBe(before);
   });
 
   it("has the rights of the single calls", async () => {

@@ -31,9 +31,9 @@ function View({ end }: { end: EndExamples }) {
       {hasExamples && (
         <ExamplesNotice
           end={async (deletes) => {
-            const text = await end(deletes);
+            const answer = await end(deletes);
             setHasExamples(false);
-            return text;
+            return answer;
           }}
         />
       )}
@@ -48,7 +48,7 @@ it.each([
 ])(
   "%s with one click, says what came of it and goes",
   async (name, deletes) => {
-    const end = vi.fn(async () => "So ist es.");
+    const end = vi.fn(async () => ({ ok: true, message: "So ist es." }));
     render(<View end={end} />);
     expect(screen.getByText(NOTICE)).toBeTruthy();
     button(name).focus();
@@ -62,8 +62,8 @@ it.each([
 );
 
 it("does nothing more until the first answer is there", async () => {
-  let answer!: (text: string) => void;
-  const end = vi.fn(() => new Promise<string>((done) => (answer = done)));
+  let answer!: (said: { ok: boolean; message: string }) => void;
+  const end = vi.fn<EndExamples>(() => new Promise((done) => (answer = done)));
   render(<View end={end} />);
   await click("Beispiele entfernen");
   expect(button("Beispiele entfernen").getAttribute("aria-busy")).toBe("true");
@@ -71,7 +71,7 @@ it("does nothing more until the first answer is there", async () => {
   await click("Beispiele entfernen");
   await click("Beispiele behalten");
   expect(end).toHaveBeenCalledTimes(1);
-  await act(async () => answer("Fertig."));
+  await act(async () => answer({ ok: true, message: "Fertig." }));
   expect(screen.queryByText(NOTICE)).toBeNull();
 });
 

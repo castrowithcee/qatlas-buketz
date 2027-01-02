@@ -59,6 +59,7 @@ export function DeleteTask({
       if (onDeleted && !isOpen) return onDeleted(answer.version);
       rememberDeletion(projectId, {
         taskId,
+        title,
         version: answer.version,
         stale: true,
       });

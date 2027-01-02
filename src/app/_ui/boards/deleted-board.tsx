@@ -6,6 +6,7 @@ import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import { placeTrashPath } from "@/lib/auth/routes";
 import type { EntryActor } from "@/lib/tasks";
 import { Actor } from "../actor";
+import { useOverviewInstead } from "../area-return";
 import { restoreBoardAction } from "../board-actions";
 import { Button, buttonClass } from "../button";
 import { Notice } from "../form";
@@ -25,6 +26,7 @@ export function DeletedBoard({
   };
 }) {
   const [error, setError] = useState<string>();
+  if (useOverviewInstead()) return null;
   return (
     <div className="flex flex-col items-start gap-3 text-sm">
       <div role="status">

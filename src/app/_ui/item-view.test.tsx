@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,7 @@ import type { OpenAs } from "@/lib/accounts/open-as-rules";
 import { HistoryBack, HistoryLink } from "./history/history-link";
 import { isItemOver, ItemActions, ItemPage, ItemSheet } from "./item-view";
 import { OpenAsProvider } from "./open-as";
+import { offerUndo } from "./undo";
 
 const next = vi.hoisted(() => ({
   pathname: "/p",
@@ -105,6 +107,15 @@ const inHead = (root: Element) =>
     .map((one) => one.getAttribute("aria-label") ?? one.textContent);
 
 describe("ItemSheet", () => {
+  it("shows messages itself while it covers those of the app", () => {
+    const sheet = show("popup");
+    act(() => offerUndo({ text: "Kopiert." }));
+    expect(within(sheet).getByText("Kopiert.")).toBeTruthy();
+    cleanup();
+    expect(within(show("side")).queryByText("Kopiert.")).toBeNull();
+    act(() => offerUndo(null));
+  });
+
   it("is what the account chose, with the same head, and modal only over the view", () => {
     for (const [openAs, isModal] of [
       ["side", false],

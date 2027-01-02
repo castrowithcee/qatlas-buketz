@@ -9,7 +9,8 @@ import { PRIORITIES } from "@/lib/tasks/rules";
 import { addressAfter } from "./address";
 import type { Output } from "./answer";
 import { ApiRefusal } from "./api";
-import { filled, id, task, taskFilters, type Row } from "./params";
+import { filled, id, task, taskFilters, type Named, type Row } from "./params";
+import { SAID } from "./schema";
 import { defineTool, type Tool } from "./tool";
 
 /**
@@ -30,7 +31,7 @@ const unlessNone = (row: Row, name: string): Row => ({
   [name]: row[name] || null,
 });
 
-const version = z.int().min(1).meta({
+export const version = z.int().min(1).meta({
   description:
     "The version you read, so that what others changed meanwhile is not overwritten.",
 });
@@ -47,10 +48,13 @@ const revisedText = (description: string, from: string) =>
 
 const day =
   'A day {"date": "2026-03-31"} or a point in time {"at": "2026-03-31T14:00:00Z", "timeZone": "Europe/Berlin"}, null for none.';
-const fieldValues = (description: string) =>
-  z.record(z.uuid(), valueField).optional().meta({ description });
+export const fieldValues = (description: string) =>
+  z
+    .record(z.uuid(), valueField)
+    .optional()
+    .meta({ description, ...SAID });
 
-const FIELD_VALUES =
+export const FIELD_VALUES =
   "Values of custom fields by field id, see describe_workspace: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids.";
 
 const title = z.string().min(1);
@@ -72,7 +76,7 @@ const taskContent = {
   }),
   assignee: z.uuid().nullable().optional().meta({
     description:
-      "Account id of a member who may edit the task, as list_tasks with ids names it. null for nobody.",
+      "Account id of a member who may edit the task, see find_people. null for nobody.",
   }),
   agent: z
     .union([z.literal("me"), z.uuid()])
@@ -84,10 +88,10 @@ const taskContent = {
     }),
   planned: plannedField
     .optional()
-    .meta({ description: `When the work is planned. ${day}` }),
+    .meta({ description: `When the work is planned. ${day}`, ...SAID }),
   deadline: deadlineField
     .optional()
-    .meta({ description: `When it has to be done. ${day}` }),
+    .meta({ description: `When it has to be done. ${day}`, ...SAID }),
   customFields: fieldValues(
     `${FIELD_VALUES} null empties a field, fields not named stay.`,
   ),
@@ -99,6 +103,7 @@ const taskAnswer = (row: Row) =>
     "version",
     "descriptionRevision",
     "openSubtasks",
+    "projects",
     "url",
   ]);
 
@@ -108,9 +113,15 @@ const createTask = defineTool({
   effect: "write",
   needs: { projects: "edit" },
   description:
-    "Creates a task in a project. Returns its id, short id, version and url. Look for it with search first if it may exist already.",
+    "Creates a task in a project, or a subtask with parent. Returns its id, short id, version and url. Look for it with search first if it may exist already.",
   input: z.strictObject({
-    project: id("Id of the project, see list_places."),
+    project: id(
+      "Id of the project, see list_places. Not with parent.",
+    ).optional(),
+    parent: task.optional().meta({
+      description:
+        "Makes it a subtask of this task, in the projects of that one.",
+    }),
     title: title.meta({ description: "One line." }),
     description: z.string().optional().meta({ description: "Markdown." }),
     status: z.uuid().optional().meta({
@@ -119,21 +130,40 @@ const createTask = defineTool({
     }),
     ...taskContent,
   }),
-  run: async (api, { project, ...body }) => {
-    const created = await api.read("createTask", {
-      params: { projectId: project },
-      body,
-    });
+  run: async (api, { project, parent, ...body }) => {
+    if ((project === undefined) === (parent === undefined)) {
+      throw new ApiRefusal(400, {
+        code: "invalid_request",
+        message: "Exactly one of project and parent is needed.",
+        next: "Send project for a task, parent for a subtask.",
+      });
+    }
+    const created =
+      parent === undefined
+        ? await api.read("createTask", {
+            params: { projectId: project! },
+            body,
+          })
+        : await api.read("createSubtask", {
+            params: { taskId: parent },
+            body,
+          });
     const id = created.id as string;
+    const projects = (created.projects ?? []) as Named[];
     const url = await addressAfter(
       () =>
         api.read("readTask", {
           params: { taskId: id },
           query: { fields: "workspaceId" },
         }),
-      (workspaceId) => taskPath(workspaceId, project, id),
+      (workspaceId) => taskPath(workspaceId, project ?? projects[0]!.id, id),
     );
-    return taskAnswer({ ...created, url });
+    return taskAnswer({
+      ...created,
+      url,
+      // A subtask goes where its parent is, which the caller did not say.
+      projects: parent && projects.map(({ name }) => name).join(", "),
+    });
   },
 });
 
@@ -154,19 +184,20 @@ const updateTask = defineTool({
     }),
     ...taskContent,
   }),
-  run: async (api, { task, description, ...change }) =>
-    taskAnswer(
-      await api.read("changeTask", {
-        params: { taskId: task },
-        body: {
-          ...change,
-          ...(description && {
-            description: description.text,
-            descriptionRevision: description.revision,
-          }),
-        },
-      }),
-    ),
+  run: async (api, { task, description, ...change }) => {
+    const changed = await api.read("changeTask", {
+      params: { taskId: task },
+      body: {
+        ...change,
+        ...(description && {
+          description: description.text,
+          descriptionRevision: description.revision,
+        }),
+      },
+    });
+    // Its projects are nothing this tool changes.
+    return taskAnswer({ ...changed, projects: null });
+  },
 });
 
 const commentTask = defineTool({

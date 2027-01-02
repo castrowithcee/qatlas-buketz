@@ -62,7 +62,7 @@ test("moves a project in time by mouse and keys, but only who manages it", async
   await bar.focus();
   await page.keyboard.press("Shift+ArrowRight");
   await expect(bar).toHaveAccessibleName(/05\.03\.2031 bis 10\.03\.2031/);
-  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await page.getByRole("button", { name: "Rückgängig" }).first().click();
   await expect(bar).toHaveAccessibleName(/05\.03\.2031 bis 09\.03\.2031/);
   await reload(page);
   await expect(bar).toHaveAccessibleName(/05\.03\.2031 bis 09\.03\.2031/);

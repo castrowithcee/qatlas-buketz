@@ -141,7 +141,7 @@ test("takes the lock back with one click", async ({ page, member }) => {
   await hydrated(lockIn(page));
   await lockIn(page).click();
   await reads(page);
-  await button(page, "Rückgängig").click();
+  await button(page, "Rückgängig").first().click();
   await expect(page.getByText("Entsperrt", { exact: true })).toBeVisible();
   await writes(page);
   await expect(lockIn(page)).toBeVisible();

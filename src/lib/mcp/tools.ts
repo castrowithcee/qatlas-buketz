@@ -9,6 +9,7 @@ import { ApiRefusal, type Api, type List } from "./api";
 import { CHAT_TOOLS } from "./chat-tools";
 import { cursor, fitting, limit } from "./list";
 import { missingFor, type Access } from "./rights";
+import { saveEntries } from "./entry-batch-tool";
 import { saveTasks } from "./task-batch-tool";
 import { listTasks } from "./task-list-tool";
 import {
@@ -27,6 +28,7 @@ import {
 import { shownTask } from "./task-view";
 import { defineTool, type Tool } from "./tool";
 import { FIELD_TOOLS } from "./field-tools";
+import { STRUCTURE_TOOLS } from "./structure-tools";
 import { WRITE_TOOLS } from "./write-tools";
 
 /**
@@ -873,7 +875,9 @@ export const TOOLS: Tool[] = [
   queryBaseEntries,
   ...WRITE_TOOLS,
   saveTasks,
+  saveEntries,
   ...FIELD_TOOLS,
+  ...STRUCTURE_TOOLS,
   ...CHAT_TOOLS,
 ];
 

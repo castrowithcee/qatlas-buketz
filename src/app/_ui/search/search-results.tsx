@@ -118,7 +118,7 @@ export function SearchResults({
           className="border-line hidden border-l @min-[58rem]:block"
         >
           {selected && (
-            <div className="sticky top-(--search-head) max-h-[calc(100dvh-var(--search-head))] overflow-y-auto p-6">
+            <div className="sticky top-[calc(var(--top-bar)+var(--search-head))] max-h-[calc(100dvh-var(--top-bar)-var(--search-head))] overflow-y-auto p-6">
               {isPerson(selected) ? (
                 <PersonPreview
                   person={selected.person}

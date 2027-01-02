@@ -67,7 +67,7 @@ export function DeadlineArea({
         {busy && "Wird gespeichert."}
       </p>
       {error && (
-        <div className="bg-bg rounded-box sticky top-0 z-10">
+        <div className="bg-bg rounded-box sticky top-(--top-bar) z-10">
           <Notice tone="error">{error}</Notice>
         </div>
       )}

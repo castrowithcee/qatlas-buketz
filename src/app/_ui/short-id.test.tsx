@@ -8,10 +8,11 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShortId, ShortIdCodes, ShortIdProject } from "./short-id";
+import { offerUndo, UndoHost } from "./undo";
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
+  offerUndo(null);
 });
 
 const clipboard = (writeText: () => Promise<void>) =>
@@ -21,29 +22,40 @@ const clipboard = (writeText: () => Promise<void>) =>
   });
 
 describe("ShortId", () => {
-  it("copies the id and says so for a moment", async () => {
-    vi.useFakeTimers();
+  it("copies the id and says so as a message", async () => {
     const writeText = vi.fn(async () => {});
     clipboard(writeText);
-    render(<ShortId copy id="WEB-12" />);
+    render(
+      <>
+        <ShortId copy id="WEB-12" />
+        <UndoHost />
+      </>,
+    );
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Nummer WEB-12 kopieren" }),
       );
     });
     expect(writeText).toHaveBeenCalledWith("WEB-12");
-    expect(screen.getByRole("status").textContent).toBe("WEB-12 kopiert");
-    act(() => void vi.advanceTimersByTime(2000));
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Kurz-ID WEB-12 kopiert.",
+    );
   });
 
-  it("names the id when it cannot be copied", async () => {
+  it("names the id when it cannot be copied, until closed", async () => {
     clipboard(async () => Promise.reject(new Error("denied")));
-    render(<ShortId copy id="WEB-12" />);
+    render(
+      <>
+        <ShortId copy id="WEB-12" />
+        <UndoHost />
+      </>,
+    );
     await act(async () => {
-      fireEvent.click(screen.getByRole("button"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Nummer WEB-12 kopieren" }),
+      );
     });
-    expect(screen.getByRole("status").textContent).toContain("WEB-12");
+    expect(screen.getByRole("alert").textContent).toContain("WEB-12");
   });
 
   it("is text alone without copy", () => {
