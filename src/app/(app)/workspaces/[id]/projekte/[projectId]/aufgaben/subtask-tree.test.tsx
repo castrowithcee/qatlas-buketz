@@ -101,7 +101,6 @@ describe("a card", () => {
           source={
             { statuses: [], labels: [], people: [] } as unknown as ViewSource
           }
-          columns="status"
         />
       </ul>,
     ).container;

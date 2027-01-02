@@ -12,6 +12,7 @@ import {
   readView,
   sortChoices,
   taskQuery,
+  unknownFilters,
   viewGroups,
   viewQuery,
   type ViewSource,
@@ -369,5 +370,149 @@ describe("the filter for incomplete tasks", () => {
     expect(of("unvollstaendig=ja")).toBe(true);
     expect(of("unvollstaendig=nein")).toBe(false);
     expect(of("unvollstaendig=x")).toBeUndefined();
+  });
+});
+
+describe("several lists of statuses and types", () => {
+  const listed = (
+    n: number,
+    name: string,
+    listId: string,
+    category?: "open" | "done" | "discarded",
+    active = true,
+  ) => ({
+    ...entry(n, name, active),
+    ...{ listId, category, isDefaultDone: category === "done" },
+  });
+  const statuses = [
+    listed(70, "Offen", "a", "open"),
+    listed(71, "Fertig", "a", "done"),
+    listed(80, "Lead", "b", "open"),
+    listed(81, "Offen", "b", "open"),
+    listed(82, "Gewonnen", "b", "done"),
+    listed(83, "Verloren", "b", "discarded"),
+    listed(90, "Idee", "c", "open"),
+  ];
+  const types = [
+    listed(75, "Fehler", "ta"),
+    listed(85, "Fehler", "tb"),
+    listed(86, "Anruf", "tb"),
+  ];
+  const project: ViewSource = {
+    ...source,
+    statuses,
+    types,
+    lists: { status: "a", type: "ta" },
+    listsElsewhere: ["b", "tb"],
+  };
+  const across: ViewSource = {
+    ...source,
+    statuses,
+    types,
+    sections: [],
+    acrossProjects: true,
+  };
+  const display = (query: string, of: ViewSource) =>
+    readView(new URLSearchParams(query), of);
+  const groups = (query: string, of: ViewSource, counts: TaskGroup[] = []) =>
+    viewGroups(display(query, of), of, counts).map(
+      ({ key, name, count, filter }) => ({
+        ...{ key, name, count },
+        status: filter.status,
+        type: filter.type,
+      }),
+    );
+  const options = (of: ViewSource, key: string) =>
+    filterGroups(of)
+      .find((group) => group.id === key)!
+      .options.map(({ name }) => name);
+
+  it("put every task of a project into a group of its own statuses", () => {
+    const counts = [
+      { value: id(70), count: 2 },
+      { value: id(80), count: 3 },
+      { value: id(81), count: 1 },
+      // Created after the page read what there is.
+      { value: id(99), count: 4 },
+    ];
+    const shown = groups("gruppe=status", project, counts);
+    expect(shown.map(({ name, count }) => [name, count])).toEqual([
+      ["Offen", 6],
+      ["Unbekannt", 4],
+    ]);
+    expect(shown[0]).toMatchObject({
+      key: id(70),
+      status: [id(70), id(80), id(81), id(90)],
+    });
+    // The closed ones stay hidden under the category, not under the list.
+    expect(groups("gruppe=status&zeige=erledigt", project)[1]).toMatchObject({
+      name: "Fertig",
+      status: [id(71), id(82), id(83)],
+    });
+  });
+
+  it("have one filter for one name, with those of the project in front", () => {
+    expect(options(project, "status")).toEqual([
+      ...["Offen", "Fertig", "Lead", "Gewonnen", "Verloren"],
+    ]);
+    expect(options(project, "typ")).toEqual(["Fehler", "Anruf", "Ohne Typ"]);
+    const alone = { ...project, listsElsewhere: [] };
+    expect(options(alone, "status")).toEqual(["Offen", "Fertig"]);
+    expect(options(alone, "typ")).toEqual(["Fehler", "Ohne Typ"]);
+
+    const view = display(`status=${id(81)}&typ=${id(85)}&typ=ohne`, alone);
+    expect(view.filters).toEqual({ status: [id(70)], typ: [id(75), "ohne"] });
+    expect(taskQuery(view, alone).filter).toEqual({
+      status: [id(70), id(81)],
+      type: [id(75), id(85), null],
+    });
+    // Within a group only the chosen ones of it count.
+    expect(
+      groups(`gruppe=status&status=${id(80)}`, project, [
+        { value: id(80), count: 3 },
+      ]),
+    ).toEqual([{ key: id(70), name: "Offen", count: 3, status: [id(80)] }]);
+  });
+
+  it("ignore and name what no task here can have, instead of showing nothing", () => {
+    const query = new URLSearchParams(
+      `status=${id(90)}&status=${id(81)}&typ=${id(98)}&prioritaet=x`,
+    );
+    expect(readView(query, project).filters).toEqual({ status: [id(70)] });
+    expect(unknownFilters(query, project)).toEqual([
+      { key: "status" },
+      { key: "typ" },
+    ]);
+    expect(
+      unknownFilters(new URLSearchParams(`status=${id(81)}`), project),
+    ).toEqual([]);
+  });
+
+  it("form groups by name over several projects, others only with tasks", () => {
+    const counts = [
+      { value: id(70), count: 1 },
+      { value: id(81), count: 2 },
+      { value: id(80), count: 1 },
+    ];
+    expect(
+      groups("gruppe=status&zeige=erledigt", across, counts).map(
+        ({ name, count }) => [name, count],
+      ),
+    ).toEqual([
+      ["Offen", 3],
+      ["Lead", 1],
+      ["Fertig", 0],
+    ]);
+    // The same place in their lists: the first list comes first.
+    expect(
+      groups("gruppe=typ", across, [
+        { value: id(75), count: 1 },
+        { value: id(85), count: 2 },
+      ])[0],
+    ).toMatchObject({ name: "Fehler", count: 3, type: [id(75), id(85)] });
+    // Only the columns of the first list are there without tasks.
+    expect(
+      hiddenStatuses(display("", across), across).map((one) => one.id),
+    ).toEqual([id(71)]);
   });
 });

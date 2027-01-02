@@ -4,8 +4,9 @@ import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { getProjectCatalogs } from "@/lib/catalogs/lists";
 import { getProjectFields, getRequiredFields } from "@/lib/fields";
-import { getTaskView } from "@/lib/tasks";
+import { getTaskView, getTypeLists } from "@/lib/tasks";
 import { readProject } from "../project";
 import { defaultPeople } from "./list-data";
 import {
@@ -38,6 +39,11 @@ export async function loadTaskForm(
   const view = await getTaskView(actor, projectId, taskId);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   if (!view || !data) return null;
+  // A new task gets the lists of the project, one that exists keeps its own.
+  const own = view.task ? null : await getProjectCatalogs(actor, projectId);
+  if (!view.task && !own) return null;
+  const typeList =
+    view.task && (await getTypeLists(actor, [view.task.id]))[view.task.id];
   const fields = (await taskFields(actor, projectId, view.task)).filter(
     ({ fieldId }) => !view.hiddenFields.includes(fieldId),
   );
@@ -59,9 +65,12 @@ export async function loadTaskForm(
         }))
     : [];
   const source = {
-    task: view.task,
+    task: view.task && { ...view.task, typeList: typeList ?? undefined },
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
+    lists: own
+      ? { status: own.statuses.listId, type: own.taskTypes.listId }
+      : undefined,
     labels: data.catalogs.labels,
     people: view.task
       ? view.people

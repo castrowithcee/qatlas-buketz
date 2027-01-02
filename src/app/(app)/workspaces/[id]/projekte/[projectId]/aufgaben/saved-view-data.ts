@@ -13,6 +13,7 @@ import {
   filterGroups,
   readView,
   savedViewHref,
+  unknownFilters,
   type ViewSource,
 } from "./view-options";
 
@@ -75,6 +76,7 @@ export async function loadSavedViews(
       presentation: asked.presentation ?? open?.presentation ?? "list",
     },
     unavailable: asked.view !== undefined && !open,
+    ignored: ignoredNotes(unknownFilters(query, source), filterGroups(source)),
     canShare: await hasProjectPermission(actor, projectId, "project.edit"),
   };
 }
