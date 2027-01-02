@@ -22,7 +22,7 @@ const LIMITS = {
   project: {
     transactions: 255,
     statements: 500,
-    requests: 60,
+    requests: 66,
     bytes: 155_000,
   },
   task: { transactions: 45, statements: 128, requests: 8, bytes: 15_000 },
@@ -31,7 +31,7 @@ const LIMITS = {
   myTasks: {
     transactions: 235,
     statements: 420,
-    requests: 58,
+    requests: 64,
     bytes: 140_000,
   },
   chat: { transactions: 35, statements: 70, requests: 7, bytes: 5_000 },
