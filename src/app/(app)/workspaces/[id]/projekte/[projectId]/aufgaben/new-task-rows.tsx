@@ -4,7 +4,7 @@ import { StatusSign } from "@/app/_ui/status";
 import { CreatedTaskLink, NewTaskField, useNewTasks } from "./new-task";
 
 const ROW =
-  "border-rule flex min-h-[2.625rem] items-center gap-2.5 border-t py-1 pl-2 text-sm max-md:min-h-[3.25rem] max-md:pl-0";
+  "border-rule flex min-h-[2.625rem] items-center gap-2.5 border-t py-1 pl-2 text-sm max-md:min-h-[3.25rem] max-md:pl-6 pointer-coarse:pl-7";
 
 /**
  * The new tasks of a group as rows of the list: those the view does not show by itself, and the
