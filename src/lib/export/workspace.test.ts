@@ -196,6 +196,13 @@ vi.mock("@/lib/catalogs", async () => ({
         !catalog.startsWith("project-") && { listId: id(10) }),
     }),
 }));
+vi.mock("@/lib/catalogs/lists", () => ({
+  listEntryLists: async () =>
+    page(
+      { id: id(10), name: "Standard", projectId: null },
+      { id: id(11), name: "Eigene", projectId: id(3) },
+    ),
+}));
 vi.mock("@/lib/fields", () => ({
   listFieldsPage: async () =>
     page({
@@ -546,6 +553,8 @@ const project = (n: number) => ({
   historyAccess: null,
   code: "WEB",
   hidesShortIds: false,
+  statusListId: id(10),
+  typeListId: id(10),
   customFields: { [id(6)]: person, [id(8)]: ["a"] },
   instructions: "Kurz",
 });

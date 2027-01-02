@@ -420,6 +420,16 @@ describe("samples of the formats", () => {
   });
 });
 
+describe("the export of a workspace with lists of statuses and types", () => {
+  it("is still read", () => {
+    const name = `lists-v${WORKSPACE_EXPORT_FORMAT_VERSION}.json`;
+    FORMATS["workspace-export"]!.read(
+      readFileSync(`${root}/tests/compat/workspace-export/${name}`),
+      WORKSPACE_EXPORT_FORMAT_VERSION,
+    );
+  });
+});
+
 describe("the file of a base", () => {
   it("as an export writes it is still read, and known in all its parts", () => {
     const name = `export-v${BASE_FORMAT_VERSION}.json`;
