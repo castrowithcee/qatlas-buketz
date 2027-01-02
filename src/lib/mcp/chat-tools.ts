@@ -7,7 +7,7 @@ import {
 import { chatMessagePath, chatThreadPath } from "@/lib/auth/routes";
 import { trimEnds } from "@/lib/pages/format/trim-ends";
 import { addressOf } from "./address";
-import type { List } from "./api";
+import { ApiRefusal, type Api, type List } from "./api";
 import { cursor, fitting, limit } from "./list";
 import { columns, id, nameOf, type Author, type Named } from "./params";
 import { defineTool, type Tool } from "./tool";
@@ -118,7 +118,7 @@ const listChatChannels = defineTool({
   effect: "read",
   needs: { chat: "read" },
   description:
-    "Lists the channels of the chat of a workspace that you may read, by name, archived ones left out. canWrite says whether you can write there. kind: open is for everybody in the workspace, private for those in it, place belongs to a project or teamspace. Your conversations with people are not among them: get_chat_news names those.",
+    "Lists the channels of the chat of a workspace that you may read, by name, archived ones left out. canWrite says whether you can write there. kind: open is for everybody in the workspace, private for those in it, place belongs to a project or teamspace. Your conversations with people are not among them: get_chat_news names those, and writing to your own person takes no channel.",
   input: z.strictObject({ workspace, limit, cursor }),
   run: (api, { workspace, limit, cursor }) =>
     fitting(
@@ -202,16 +202,37 @@ const readChat = defineTool({
   },
 });
 
+/** The channel of the agent's conversation with its person, which the first one to ask begins. */
+async function ownConversation(api: Api, workspaceId: string) {
+  const { agent } = await api.read<{ agent: { id: string } }>("readMe");
+  try {
+    const { id } = await api.read<{ id: string }>("openAgentConversation", {
+      params: { workspaceId, agentId: agent.id },
+      step: "conversation",
+    });
+    return id;
+  } catch (error) {
+    if (!(error instanceof ApiRefusal) || error.status !== 404) throw error;
+    throw new ApiRefusal(404, {
+      ...error.error,
+      message: "You cannot write to your person in this workspace.",
+      next: "Check the id of the workspace. If it is right, the token may lack rights: it has to cover the whole workspace, not only some of its places. Your person can change that in Qatlas One.",
+    });
+  }
+}
+
 const writeChatMessage = defineTool({
   name: "write_chat_message",
   title: "Write in the chat",
   effect: "write",
   needs: { chat: "write" },
   description:
-    "Writes a message in a channel, or with thread a reply to a message. To answer an entry of get_chat_news take its channelId and as thread its threadId, or without one its id. In a conversation answer without thread, unless the entry has a threadId. Returns the id and url of the message. Everybody who reads the channel sees it, under your name as an agent, so write only what your user wants said there. On thread_needs_person only agents have written there for a while: leave the thread to people.",
+    "Writes a message in a channel, or with thread a reply to a message. Without channel it goes to your person alone, in your conversation, whose channel the answer names. To answer an entry of get_chat_news take its channelId and as thread its threadId, or without one its id. In a conversation answer without thread, unless the entry has a threadId. Returns the id and url of the message. Everybody who reads the channel sees it, under your name as an agent, so write only what your user wants said there. On thread_needs_person only agents have written there for a while: leave the thread to people.",
   input: z.strictObject({
     workspace,
-    channel,
+    channel: id(
+      "Id of the channel, see list_chat_channels. Default: your conversation with your person.",
+    ).optional(),
     thread: id(
       "Replies in the thread of this message of the channel, not of a reply. Default: a message of its own.",
     ).optional(),
@@ -222,7 +243,15 @@ const writeChatMessage = defineTool({
         description: `Markdown. A link like [@Name](${MENTION_PREFIX}<id>) mentions somebody, who is told of it: the id comes from find_people, or take by and mention of what they wrote.`,
       }),
   }),
-  run: async (api, { workspace, channel, thread, text }) => {
+  run: async (api, { workspace, channel: named, thread, text }) => {
+    if (named === undefined && thread !== undefined) {
+      const message = "A reply needs the channel of its thread.";
+      throw new ApiRefusal(400, {
+        ...{ code: "invalid_request", message, field: "channel" },
+        next: "Send the channel along with thread.",
+      });
+    }
+    const channel = named ?? (await ownConversation(api, workspace));
     const params = { workspaceId: workspace, channelId: channel };
     const body = { id: api.newId(), body: text };
     const written =
@@ -238,8 +267,9 @@ const writeChatMessage = defineTool({
         ? chatThreadPath(workspace, channel, threadId, written.id as string)
         : chatMessagePath(workspace, channel, written.id as string),
     );
-    return answer("message", { ...written, url }, [
+    return answer("message", { ...written, channel, url }, [
       "id",
+      ...(named === undefined ? ["channel"] : []),
       "threadId",
       "createdAt",
       "url",
