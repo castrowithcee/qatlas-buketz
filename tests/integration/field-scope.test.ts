@@ -8,6 +8,7 @@ import {
   get,
   ids,
   leave,
+  letAutomate,
   ok,
   place,
   post,
@@ -615,15 +616,10 @@ describe("giving a project a field of its own", () => {
       "forbidden",
     );
     expect(stateOf(shared)).toBe(before);
-    const right = (allowed: boolean) =>
-      sql(
-        `UPDATE app.api_token SET can_automate = ${allowed} WHERE user_id = '${ids.manager}'`,
-      );
-    right(true);
+    letAutomate("manager");
     expect(
       await ok(await detach(shared, project, "managerAgent")),
     ).toMatchObject({ field: { projectId: project } });
-    right(false);
   });
 
   it("takes along a value that is written at the same moment", async () => {
@@ -671,7 +667,7 @@ describe("a field of a project in a personal area", () => {
 
   it("takes the values of tasks along that its owner does not see, without a word", async () => {
     const secret = "Tresorcode";
-    const team = await place("project", "Team", "member");
+    const team = await inBoth("Team", "member");
     const own = await personal("manager", "Privat");
     const shared = newField("Kennwort", "text");
     await bind(team, shared);
@@ -783,7 +779,7 @@ describe("taking a field from the tasks of a project", () => {
     await refusal(await removal(project, bound), 409, "conflict");
   });
 
-  it("hides a value that only a personal area uses from then on", async () => {
+  it("hides a value that only a personal area uses, until the team takes the field again", async () => {
     const project = await place("project", "Entfernen privat", "member");
     const { id: mine } = await post<{ id: string }>(
       `/workspaces/${ws.own}/projects`,
@@ -796,7 +792,8 @@ describe("taking a field from the tasks of a project", () => {
     await addTo(mine, task.id);
     await ok(await removal(project, bound));
     expect((await taskOf(task.id, "member")).customFields).toEqual({});
-    expect((await taskOf(task.id)).customFields).toEqual({ [shared]: "x" });
+    // Also from its owner, as long as the team has the task.
+    expect((await taskOf(task.id)).customFields).toEqual({});
     await bind(project, shared);
     expect((await taskOf(task.id, "member")).customFields).toEqual({
       [shared]: "x",
