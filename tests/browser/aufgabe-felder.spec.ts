@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import {
   expect,
+  goTo,
   hydrated,
   ownerWithTotp,
   reload,
@@ -32,7 +33,7 @@ INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, 
 }
 
 async function openTask(page: Page, path: string) {
-  await page.goto(path);
+  await goTo(page, path);
   const main = page.getByRole("main");
   await hydrated(main.locator('[data-tip="Status ändern"]'));
   return main;
