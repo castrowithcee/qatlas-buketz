@@ -145,17 +145,24 @@ BEGIN
     END;
   END LOOP;
 
-  SELECT d.* INTO its FROM app.field_definition d WHERE d.id = f;
-  IF its.version <> expected_version THEN
-    RETURN jsonb_build_object('status', 'version_conflict', 'currentVersion', its.version);
-  END IF;
+  -- Before the version: nothing is told of a field that the project does not use.
   SELECT b.* INTO bound FROM app.project_field b
    WHERE b.project_id = p AND b.definition_id = f AND b.target = 'task';
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'not_bound');
   END IF;
+  SELECT d.* INTO its FROM app.field_definition d WHERE d.id = f;
+  IF its.version <> expected_version THEN
+    RETURN jsonb_build_object('status', 'version_conflict', 'currentVersion', its.version);
+  END IF;
   IF its.project_id IS NOT NULL OR its.archived THEN
     RAISE EXCEPTION 'only a field of the workspace in use can be detached' USING ERRCODE = 'check_violation';
+  END IF;
+  -- The rules would change with it, and this function passes their policies by.
+  IF NOT app.acting_token_may_automate() AND EXISTS (
+    SELECT 1 FROM app.automation r
+     WHERE r.place_id = p AND (r.trigger_field = field_key OR r.action ->> 'field' = field_key)) THEN
+    RETURN jsonb_build_object('status', 'automations_forbidden');
   END IF;
 
   BEGIN
@@ -243,3 +250,49 @@ END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION app.swap_ids(text, jsonb) FROM PUBLIC;
+
+-- Takes the field of a binding from the tasks of the project. Every value stays. One that only projects in personal
+-- areas use from then on belongs to them, see app.field_value.private_in, until a project of the team binds the field
+-- again. There is no policy that deletes a binding, so that this cannot be left out.
+--
+-- Returns the tasks whose values the team no longer sees.
+CREATE FUNCTION app.unbind_field(p uuid, binding uuid) RETURNS jsonb
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  f       uuid;
+  held    uuid[];
+  changed jsonb;
+BEGIN
+  IF NOT app.has_place_permission(p, 'project.manage') OR app.acting_token_is_read_only() THEN
+    RAISE EXCEPTION 'no permission to remove the field' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT b.definition_id INTO f FROM app.project_field b
+   WHERE b.id = binding AND b.project_id = p AND b.target = 'task';
+  IF NOT FOUND THEN
+    RETURN '[]';
+  END IF;
+  -- Writers of values hold the task first.
+  held := ARRAY(
+    SELECT t.id FROM app.task t
+     WHERE t.id IN (
+       SELECT v.task_id FROM app.field_value v
+         JOIN app.task_project tp ON tp.task_id = v.task_id AND tp.project_id = p
+        WHERE v.definition_id = f AND v.private_in IS NULL)
+     ORDER BY t.id FOR NO KEY UPDATE OF t);
+  DELETE FROM app.project_field b WHERE b.id = binding;
+  WITH hidden AS (
+    UPDATE app.field_value v SET private_in = app.private_field_projects(v.task_id, f)
+     WHERE v.definition_id = f AND v.task_id = ANY (held) AND v.private_in IS NULL
+       AND app.private_field_projects(v.task_id, f) IS NOT NULL
+    RETURNING v.task_id
+  ), counted AS (
+    UPDATE app.task t SET updated_at = clock_timestamp()
+     WHERE t.id IN (SELECT h.task_id FROM hidden h)
+    RETURNING t.id
+  )
+  SELECT COALESCE(jsonb_agg(c.id ORDER BY c.id), '[]') INTO changed FROM counted c;
+  RETURN changed;
+END;
+$$;

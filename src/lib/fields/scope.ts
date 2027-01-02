@@ -173,7 +173,9 @@ export type DetachFieldResult =
         /** The field belongs to a project alone already. */
         | "of_project"
         /** The tasks of the project do not use it. */
-        | "not_bound";
+        | "not_bound"
+        /** Rules of the project name the field, and the token may not change them. */
+        | "automations_forbidden";
     }
   /** Of the field of the workspace. */
   | VersionConflict;
@@ -218,7 +220,10 @@ export function detachField(
     if (before.projectId !== null) return { status: "of_project" as const };
     if (before.archived) return { status: "archived" as const };
     const { rows } = await client.query<{
-      result: Detached | VersionConflict | { status: "not_bound" };
+      result:
+        | Detached
+        | VersionConflict
+        | { status: "not_bound" | "automations_forbidden" };
     }>("SELECT app.detach_field($1, $2, $3) AS result", [
       fieldId,
       projectId,

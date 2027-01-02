@@ -14,6 +14,7 @@ import { normalizeTeamspaceDescription as normalizeFieldDescription } from "@/li
 import {
   FIELD_COLUMNS,
   lockList,
+  managedProject,
   managementDenied,
   PROJECT_FIELD_COLUMNS,
   PROJECT_FIELD_TABLES,
@@ -23,6 +24,7 @@ import {
   UUID,
   type Field,
   type FieldTarget,
+  type ProjectDenied,
   type ProjectField,
 } from "./definitions";
 import {
@@ -44,6 +46,7 @@ export type { Field, FieldTarget, ProjectField } from "./definitions";
 export * from "./export";
 export type { NewFieldOption } from "./new-options";
 export * from "./page-values";
+export * from "./removal";
 export * from "./required";
 export * from "./scope";
 export * from "./value";
@@ -667,28 +670,6 @@ export function listProjectFieldAccounts(
   });
 }
 
-type ProjectDenied = "not_found" | "forbidden";
-
-/** The workspace of a project whose fields the actor may manage, or why it may not. */
-async function managedProject(
-  client: PoolClient,
-  projectId: string,
-): Promise<
-  { status: "ok"; id: string; workspaceId: string } | { status: ProjectDenied }
-> {
-  const result = UUID.test(projectId)
-    ? await client.query<{ id: string; workspaceId: string }>(
-        `SELECT id, workspace_id AS "workspaceId" FROM project WHERE id = $1`,
-        [projectId],
-      )
-    : null;
-  const project = result?.rows[0];
-  if (!project) return { status: "not_found" };
-  return (await clientHasProjectPermission(client, projectId, "project.manage"))
-    ? { status: "ok", ...project }
-    : { status: "forbidden" };
-}
-
 const defaultParameter = (value: FieldValue) =>
   value === null ? null : JSON.stringify(value);
 
@@ -700,11 +681,15 @@ export type BindFieldResult =
         /** No such field for this project, or not visible to the actor. */
         | "invalid_field"
         | "archived"
-        | "already_bound";
+        | "already_bound"
+        | "invalid_after";
     }
   | { status: "invalid_default"; message: string };
 
-/** Binds a field of the workspace or of this project, as the last one in the order. */
+/**
+ * Binds a field of the workspace or of this project, as the last one in the order or behind another
+ * binding (after null: to the front).
+ */
 export function bindField(
   actor: Actor,
   projectId: string,
@@ -714,6 +699,7 @@ export function bindField(
     required: boolean;
     alwaysShown?: boolean;
     defaultValue: unknown;
+    after?: string | null;
   },
 ): Promise<BindFieldResult> {
   return withActingAccount(actor, async (client) => {
@@ -738,14 +724,32 @@ export function bindField(
     if (!checked.ok) {
       return { status: "invalid_default" as const, message: checked.message };
     }
+    let position: string | null = null;
+    if (input.after !== undefined) {
+      // Before anything is written, as a refusal does not roll back.
+      await lockList(client, `project_field:${project.id}`);
+      position = await positionBehind(
+        client,
+        {
+          table: "project_field",
+          ownerColumn: "project_id",
+          ownerId: project.id,
+        },
+        // No binding is moved, the new one does not exist yet.
+        randomUUID(),
+        input.after,
+      );
+      if (position === null) return { status: "invalid_after" as const };
+    }
     return insertBinding(client, workspaceId, project.id, field.id, {
       ...input,
       defaultValue: checked.value,
+      position,
     });
   });
 }
 
-/** Binds a field that the caller has checked, as the last one in the order. */
+/** Binds a field that the caller has checked, at the position, without one as the last one. */
 async function insertBinding(
   client: PoolClient,
   workspaceId: string,
@@ -756,6 +760,7 @@ async function insertBinding(
     required: boolean;
     alwaysShown?: boolean;
     defaultValue: FieldValue;
+    position?: string | null;
   },
 ): Promise<
   | { status: "created"; projectField: ProjectField }
@@ -772,7 +777,7 @@ async function insertBinding(
     `INSERT INTO project_field
        (id, workspace_id, project_id, definition_id, target, required, default_value, always_shown, position)
      SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::boolean, $7::jsonb, $8::boolean,
-            COALESCE(max(position), 0) + 1
+            COALESCE($9::numeric, COALESCE(max(position), 0) + 1)
        FROM project_field WHERE project_id = $3`,
     [
       id,
@@ -783,6 +788,7 @@ async function insertBinding(
       input.required,
       defaultParameter(input.defaultValue),
       input.alwaysShown ?? false,
+      input.position ?? null,
     ],
   );
   const projectField = (await selectProjectField(client, projectId, id))!;

@@ -106,6 +106,10 @@ export function throwDetachmentRefusal(
       throw errors.forbidden(
         "The account may not change the fields of this project. It needs the permission to manage the project.",
       );
+    case "automations_forbidden":
+      throw errors.forbidden(
+        "Nothing was changed. Automations of the project name this field and would change with it, and the token may not change webhooks and automations.",
+      );
     case "of_project":
       throw errors.conflict(
         "The field belongs to a project alone already.",

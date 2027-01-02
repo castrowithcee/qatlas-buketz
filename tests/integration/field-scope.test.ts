@@ -596,6 +596,36 @@ describe("giving a project a field of its own", () => {
     await refusal(await detach(own, project), 409, "conflict");
   });
 
+  it("needs the right to automate of a token when a rule names the field", async () => {
+    const project = await place("project", "Regeln und Token");
+    const shared = newField("Regelfeld", "text");
+    await bind(project, shared);
+    await post(`/projects/${project}/automations`, {
+      trigger: {
+        type: "task.field_changed",
+        field: `customFields.${shared}`,
+        value: "x",
+      },
+      action: { type: "set_field", field: "milestone", value: true },
+    });
+    const before = stateOf(shared);
+    await refusal(
+      await detach(shared, project, "managerAgent"),
+      403,
+      "forbidden",
+    );
+    expect(stateOf(shared)).toBe(before);
+    const right = (allowed: boolean) =>
+      sql(
+        `UPDATE app.api_token SET can_automate = ${allowed} WHERE user_id = '${ids.manager}'`,
+      );
+    right(true);
+    expect(
+      await ok(await detach(shared, project, "managerAgent")),
+    ).toMatchObject({ field: { projectId: project } });
+    right(false);
+  });
+
   it("takes along a value that is written at the same moment", async () => {
     const project = await place("project", "Gleichzeitig");
     const shared = newField("Gleichzeitig", "text");
@@ -686,5 +716,90 @@ describe("a field of a project in a personal area", () => {
     expect((await taskOf(two.id)).customFields).toEqual({ [made]: "b" });
     expect(valuesOf(shared, one.id)).toBe("");
     expect(valuesOf(shared, two.id)).toBe(`b {${using}}`);
+  });
+});
+
+describe("taking a field from the tasks of a project", () => {
+  const removal = (
+    projectId: string,
+    binding: Binding,
+    who: Who = "manager",
+    version = binding.version,
+  ) =>
+    call("POST", `/projects/${projectId}/fields/${binding.id}/removal`, who, {
+      version,
+    });
+  type Removed = {
+    archived: boolean;
+    field: Field;
+    restore: (Omit<Binding, "id" | "version"> & { after: string }) | null;
+  };
+
+  it("keeps the values, and what it answers puts the field back", async () => {
+    const project = await place("project", "Entfernen", "member");
+    const shared = newField("Weg", "text");
+    const first = await bind(project, newField("Erstes", "text"));
+    const bound = await bind(project, shared, {
+      ...{ required: true, alwaysShown: true, defaultValue: "a" },
+    });
+    await bind(project, newField("Letztes", "text"));
+    const task = await newTask(project, { [shared]: "b" });
+    await refusal(await removal(project, bound, "member"), 403, "forbidden");
+    await refusal(
+      await removal(project, bound, "manager", 99),
+      409,
+      "version_conflict",
+    );
+
+    const removed = await ok<Removed>(await removal(project, bound));
+    expect(removed).toMatchObject({
+      archived: false,
+      restore: {
+        ...{ fieldId: shared, required: true, alwaysShown: true },
+        ...{ defaultValue: "a", after: first.id },
+      },
+    });
+    expect((await taskOf(task.id)).customFields).toEqual({ [shared]: "b" });
+
+    const back = await post<Binding>(
+      `/projects/${project}/fields`,
+      removed.restore!,
+    );
+    const { data } = await get<{ data: Binding[] }>(
+      `/projects/${project}/fields?fields=id,fieldId`,
+    );
+    expect(data.map(({ id }) => id)[1]).toBe(back.id);
+  });
+
+  it("archives a field of the project alone", async () => {
+    const project = await place("project", "Entfernen eigen");
+    const own = newField("Nur hier", "text", project);
+    const bound = await bind(project, own);
+    expect(await ok<Removed>(await removal(project, bound))).toMatchObject({
+      archived: true,
+      field: { id: own, archived: true },
+      restore: null,
+    });
+    await refusal(await removal(project, bound), 409, "conflict");
+  });
+
+  it("hides a value that only a personal area uses from then on", async () => {
+    const project = await place("project", "Entfernen privat", "member");
+    const { id: mine } = await post<{ id: string }>(
+      `/workspaces/${ws.own}/projects`,
+      { name: "Eigener Bereich", personal: true },
+    );
+    const shared = newField("Beides", "text");
+    const bound = await bind(project, shared);
+    await bind(mine, shared);
+    const task = await newTask(project, { [shared]: "x" });
+    await addTo(mine, task.id);
+    await ok(await removal(project, bound));
+    expect((await taskOf(task.id, "member")).customFields).toEqual({});
+    expect((await taskOf(task.id)).customFields).toEqual({ [shared]: "x" });
+    await bind(project, shared);
+    expect((await taskOf(task.id, "member")).customFields).toEqual({
+      [shared]: "x",
+    });
   });
 });

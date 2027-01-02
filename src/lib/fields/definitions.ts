@@ -60,6 +60,28 @@ export async function managementDenied(
     : "forbidden";
 }
 
+export type ProjectDenied = "not_found" | "forbidden";
+
+/** The workspace of a project whose fields the actor may manage, or why it may not. */
+export async function managedProject(
+  client: PoolClient,
+  projectId: string,
+): Promise<
+  { status: "ok"; id: string; workspaceId: string } | { status: ProjectDenied }
+> {
+  const result = UUID.test(projectId)
+    ? await client.query<{ id: string; workspaceId: string }>(
+        `SELECT id, workspace_id AS "workspaceId" FROM project WHERE id = $1`,
+        [projectId],
+      )
+    : null;
+  const project = result?.rows[0];
+  if (!project) return { status: "not_found" };
+  return (await clientHasProjectPermission(client, projectId, "project.manage"))
+    ? { status: "ok", ...project }
+    : { status: "forbidden" };
+}
+
 export function record(
   client: PoolClient,
   objectType: "field_definition" | "field_option" | "project_field",
