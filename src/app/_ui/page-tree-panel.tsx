@@ -102,14 +102,14 @@ export function PageTreePanel({
       <div
         data-flush
         // As high as the window below the head of the place.
-        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)] md:has-[[data-single-page]]:min-h-dvh"
+        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-var(--top-bar)-8rem)] md:has-[[data-single-page]]:min-h-[calc(100dvh-var(--top-bar))]"
       >
         {column && isOpen && (
           <aside
             aria-label="Seitenbaum"
             className="border-line col-start-1 row-start-2 w-[15.75rem] max-w-[40vw] border-r max-md:hidden"
           >
-            <div className="sticky top-0 max-h-dvh overflow-y-auto p-2 pb-6">
+            <div className="sticky top-(--top-bar) max-h-[calc(100dvh-var(--top-bar))] overflow-y-auto p-2 pb-6 *:[--top-bar:0px]">
               {tree(column.first)}
             </div>
           </aside>

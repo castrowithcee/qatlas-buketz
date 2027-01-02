@@ -13,6 +13,7 @@ import {
 import { DragArea, DragHandle, dropZone } from "./drag";
 import { Icon } from "./icons";
 import { Notice } from "./form";
+import { Filtered } from "./list-filter";
 import { FollowPages } from "./live-place";
 import { currentPlace, within, type NavWorkspace } from "./nav-entries";
 import { PageCommands } from "./page-commands";
@@ -55,35 +56,44 @@ export function ProjectLinks({
     );
   }
   return (
-    <ul aria-label={workspace.name}>
-      {projects.map((project) => {
-        const href = projectPath(workspace.id, project.id);
-        const label = `${project.name}${project.archived ? " (archiviert)" : ""}`;
-        const rename = rows.field("project", project.id);
-        return (
-          <li
-            key={project.id}
-            {...(project.canEdit && dropZone({ ...project, kind: "project" }))}
-            className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center pl-4"
-          >
-            {rename ? (
-              <span className="min-w-0 flex-1 py-px">{rename}</span>
-            ) : (
-              <Link
-                href={href}
-                aria-current={currentPlace(pathname, href)}
-                data-tip={label}
-                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm aria-[current]:font-semibold"
+    <Filtered
+      title="Projekte"
+      rows={projects}
+      keep={({ id }) => !!rows.field("project", id)}
+    >
+      {(shown) => (
+        <ul aria-label={workspace.name}>
+          {shown.map((project) => {
+            const href = projectPath(workspace.id, project.id);
+            const label = `${project.name}${project.archived ? " (archiviert)" : ""}`;
+            const rename = rows.field("project", project.id);
+            return (
+              <li
+                key={project.id}
+                {...(project.canEdit &&
+                  dropZone({ ...project, kind: "project" }))}
+                className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center pl-4"
               >
-                <Sign kind="project" id={project.id} />
-                <span className="min-w-0 truncate">{label}</span>
-              </Link>
-            )}
-            {rows.projectMenu(project)}
-          </li>
-        );
-      })}
-    </ul>
+                {rename ? (
+                  <span className="min-w-0 flex-1 py-px">{rename}</span>
+                ) : (
+                  <Link
+                    href={href}
+                    aria-current={currentPlace(pathname, href)}
+                    data-tip={label}
+                    className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm aria-[current]:font-semibold"
+                  >
+                    <Sign kind="project" id={project.id} />
+                    <span className="min-w-0 truncate">{label}</span>
+                  </Link>
+                )}
+                {rows.projectMenu(project)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Filtered>
   );
 }
 
@@ -142,70 +152,78 @@ export function TeamspaceLinks({
       </>
     );
   }
-  const shown = workspace.teamspaces.some(({ id }) => open.has(id));
+  const isUnfolded = workspace.teamspaces.some(({ id }) => open.has(id));
   return (
     <>
-      {shown && <FollowPages workspaceId={workspace.id} />}
+      {isUnfolded && <FollowPages workspaceId={workspace.id} />}
       {shared}
-      <ul aria-label={`Wissen in ${workspace.name}`}>
-        {workspace.teamspaces.map((teamspace) => {
-          const { id, name, canEdit, canManage } = teamspace;
-          const place = { kind: "teamspace", id } as const;
-          const href = teamspacePath(workspace.id, id);
-          // In the open tree the page itself is marked.
-          const onPage =
-            open.has(id) &&
-            pathname.startsWith(pagePath(workspace.id, place, ""));
-          return (
-            <li key={id} {...(canEdit && dropZone({ ...place, name }))}>
-              <TreeRow
-                name={name}
-                href={href}
-                sign={<Sign kind="teamspace" id={id} />}
-                current={onPage ? undefined : currentPlace(pathname, href)}
-                fold={{
-                  open: open.has(id),
-                  label: `Seiten von ${name}`,
-                  onToggle: () => toggleNode(id),
-                }}
-                rename={rows.field("teamspace", id)}
-                detail={marks.teamspaces.includes(id) && <PublicMark />}
-                actions={
-                  <>
-                    {rows.teamspaceMenu(teamspace)}
-                    {canEdit && (
-                      <AddPageButton
+      <Filtered
+        title="Wissen"
+        rows={workspace.teamspaces}
+        keep={({ id }) => !!rows.field("teamspace", id)}
+      >
+        {(shown) => (
+          <ul aria-label={`Wissen in ${workspace.name}`}>
+            {shown.map((teamspace) => {
+              const { id, name, canEdit, canManage } = teamspace;
+              const place = { kind: "teamspace", id } as const;
+              const href = teamspacePath(workspace.id, id);
+              // In the open tree the page itself is marked.
+              const onPage =
+                open.has(id) &&
+                pathname.startsWith(pagePath(workspace.id, place, ""));
+              return (
+                <li key={id} {...(canEdit && dropZone({ ...place, name }))}>
+                  <TreeRow
+                    name={name}
+                    href={href}
+                    sign={<Sign kind="teamspace" id={id} />}
+                    current={onPage ? undefined : currentPlace(pathname, href)}
+                    fold={{
+                      open: open.has(id),
+                      label: `Seiten von ${name}`,
+                      onToggle: () => toggleNode(id),
+                    }}
+                    rename={rows.field("teamspace", id)}
+                    detail={marks.teamspaces.includes(id) && <PublicMark />}
+                    actions={
+                      <>
+                        {rows.teamspaceMenu(teamspace)}
+                        {canEdit && (
+                          <AddPageButton
+                            workspaceId={workspace.id}
+                            place={place}
+                            label={`Seite in ${name} anlegen`}
+                            onRefused={(message) => setRefused({ id, message })}
+                          />
+                        )}
+                      </>
+                    }
+                  />
+                  {refused?.id === id && (
+                    <Notice tone="error">{refused.message}</Notice>
+                  )}
+                  {open.has(id) && (
+                    <PageCommands
+                      workspaceId={workspace.id}
+                      place={place}
+                      canEdit={canEdit}
+                      sharesFrom={canManage ? name : undefined}
+                      className={INDENTED}
+                    >
+                      <PageTree
                         workspaceId={workspace.id}
                         place={place}
-                        label={`Seite in ${name} anlegen`}
-                        onRefused={(message) => setRefused({ id, message })}
+                        canEdit={canEdit}
                       />
-                    )}
-                  </>
-                }
-              />
-              {refused?.id === id && (
-                <Notice tone="error">{refused.message}</Notice>
-              )}
-              {open.has(id) && (
-                <PageCommands
-                  workspaceId={workspace.id}
-                  place={place}
-                  canEdit={canEdit}
-                  sharesFrom={canManage ? name : undefined}
-                  className={INDENTED}
-                >
-                  <PageTree
-                    workspaceId={workspace.id}
-                    place={place}
-                    canEdit={canEdit}
-                  />
-                </PageCommands>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                    </PageCommands>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Filtered>
     </>
   );
 }
@@ -230,105 +248,118 @@ export function BaseLinks({
     ) : null;
   }
   return (
-    <ul aria-label={`Bases in ${workspace.name}`}>
-      {workspace.bases.map((base) => {
-        const { id, name, tables, personal } = base;
-        const changesTables = base.canManage && base.canEdit;
-        const href = basePath(workspace.id, id);
-        // In the open list the table itself is marked.
-        const onTable =
-          open.has(id) &&
-          tables.some(
-            (table) => pathname === baseTablePath(workspace.id, id, table.id),
-          );
-        return (
-          <li key={id}>
-            <TreeRow
-              name={name}
-              href={href}
-              sign={<Sign kind="base" id={id} />}
-              current={onTable ? undefined : currentPlace(pathname, href)}
-              fold={{
-                open: open.has(id),
-                label: `Tabellen von ${name}`,
-                onToggle: () => toggleNode(id),
-              }}
-              rename={rows.field("base", id)}
-              detail={personal && <PersonalMark {...personal} />}
-              actions={
-                <>
-                  {rows.baseMenu(base)}
-                  {changesTables && (
-                    <AddPlace
-                      label={`Tabelle in ${name} anlegen`}
-                      onClick={() => {
-                        if (!open.has(id)) toggleNode(id);
-                        void tableActions.create(id);
-                      }}
-                    />
-                  )}
-                </>
-              }
-            />
-            {open.has(id) && (
-              <DragArea
-                onDrop={({ item, after }) => {
-                  const table = tables.find((entry) => entry.id === item);
-                  if (table) tableActions.move(id, table, after);
-                }}
-              >
-                <ul
-                  aria-label={`Tabellen von ${name}`}
-                  data-drag-list={id}
-                  className={INDENTED}
-                >
-                  {tables.map((table, index) => {
-                    const to = baseTablePath(workspace.id, id, table.id);
-                    const rename = tableActions.field(table.id);
-                    return (
-                      <li
-                        key={table.id}
-                        data-drag-item={changesTables ? table.id : undefined}
-                        className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
-                      >
-                        {changesTables && (
-                          <DragHandle className="relative -mr-1 w-5 opacity-0 group-hover:opacity-100" />
-                        )}
-                        {rename ? (
-                          <span className="min-w-0 flex-1 py-px">{rename}</span>
-                        ) : (
-                          <Link
-                            href={to}
-                            draggable={false}
-                            aria-current={currentPlace(pathname, to)}
-                            data-tip={table.name}
-                            className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center px-2 py-1 text-sm aria-[current]:font-semibold"
+    <Filtered
+      title="Bases"
+      rows={workspace.bases}
+      keep={({ id }) => !!rows.field("base", id)}
+    >
+      {(shown) => (
+        <ul aria-label={`Bases in ${workspace.name}`}>
+          {shown.map((base) => {
+            const { id, name, tables, personal } = base;
+            const changesTables = base.canManage && base.canEdit;
+            const href = basePath(workspace.id, id);
+            // In the open list the table itself is marked.
+            const onTable =
+              open.has(id) &&
+              tables.some(
+                (table) =>
+                  pathname === baseTablePath(workspace.id, id, table.id),
+              );
+            return (
+              <li key={id}>
+                <TreeRow
+                  name={name}
+                  href={href}
+                  sign={<Sign kind="base" id={id} />}
+                  current={onTable ? undefined : currentPlace(pathname, href)}
+                  fold={{
+                    open: open.has(id),
+                    label: `Tabellen von ${name}`,
+                    onToggle: () => toggleNode(id),
+                  }}
+                  rename={rows.field("base", id)}
+                  detail={personal && <PersonalMark {...personal} />}
+                  actions={
+                    <>
+                      {rows.baseMenu(base)}
+                      {changesTables && (
+                        <AddPlace
+                          label={`Tabelle in ${name} anlegen`}
+                          onClick={() => {
+                            if (!open.has(id)) toggleNode(id);
+                            void tableActions.create(id);
+                          }}
+                        />
+                      )}
+                    </>
+                  }
+                />
+                {open.has(id) && (
+                  <DragArea
+                    onDrop={({ item, after }) => {
+                      const table = tables.find((entry) => entry.id === item);
+                      if (table) tableActions.move(id, table, after);
+                    }}
+                  >
+                    <ul
+                      aria-label={`Tabellen von ${name}`}
+                      data-drag-list={id}
+                      className={INDENTED}
+                    >
+                      {tables.map((table, index) => {
+                        const to = baseTablePath(workspace.id, id, table.id);
+                        const rename = tableActions.field(table.id);
+                        return (
+                          <li
+                            key={table.id}
+                            data-drag-item={
+                              changesTables ? table.id : undefined
+                            }
+                            className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
                           >
-                            <span className="min-w-0 truncate">
-                              {table.name}
-                            </span>
-                          </Link>
-                        )}
-                        {changesTables && (
-                          <span data-drag-menu className="flex shrink-0">
-                            <RowMenu
-                              name={`Tabelle ${table.name}`}
-                              items={tableItems(index, tables.length)}
-                              onSelect={(command) =>
-                                tableActions.select(id, table, command)
-                              }
-                            />
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </DragArea>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+                            {changesTables && (
+                              <DragHandle className="relative -mr-1 w-5 opacity-0 group-hover:opacity-100" />
+                            )}
+                            {rename ? (
+                              <span className="min-w-0 flex-1 py-px">
+                                {rename}
+                              </span>
+                            ) : (
+                              <Link
+                                href={to}
+                                draggable={false}
+                                aria-current={currentPlace(pathname, to)}
+                                data-tip={table.name}
+                                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center px-2 py-1 text-sm aria-[current]:font-semibold"
+                              >
+                                <span className="min-w-0 truncate">
+                                  {table.name}
+                                </span>
+                              </Link>
+                            )}
+                            {changesTables && (
+                              <span data-drag-menu className="flex shrink-0">
+                                <RowMenu
+                                  name={`Tabelle ${table.name}`}
+                                  items={tableItems(index, tables.length)}
+                                  onSelect={(command) =>
+                                    tableActions.select(id, table, command)
+                                  }
+                                />
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </DragArea>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Filtered>
   );
 }

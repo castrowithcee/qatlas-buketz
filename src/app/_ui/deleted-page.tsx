@@ -6,6 +6,7 @@ import { placeTrashPath } from "@/lib/auth/routes";
 import type { PagePlace } from "@/lib/pages";
 import type { EntryActor } from "@/lib/tasks";
 import { Actor } from "./actor";
+import { useOverviewInstead } from "./area-return";
 import { buttonClass } from "./button";
 import { Notice, SubmitButton } from "./form";
 import { pageAction } from "./page-actions";
@@ -33,6 +34,7 @@ export function DeletedPage({
   useEffect(() => {
     if (answer?.status === "done") reloadPlace(place.id);
   }, [answer, place.id]);
+  if (useOverviewInstead()) return null;
   return (
     <div className="flex flex-col items-start gap-3 text-sm">
       <div role="status">

@@ -143,7 +143,7 @@ for (const width of [1280, 375]) {
             new RegExp(`^/(a/${address}(/.*)?|passwort-vergessen|lizenzen)$`),
           );
         }
-        for (const area of ["Hauptnavigation", "Seitenleiste"]) {
+        for (const area of ["Hauptnavigation", "Seitenleiste", "Bereiche"]) {
           await expect(theirs.getByLabel(area)).toHaveCount(0);
         }
         expect(await overflow(theirs)).toBeLessThanOrEqual(0);

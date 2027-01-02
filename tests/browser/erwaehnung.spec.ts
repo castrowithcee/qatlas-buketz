@@ -58,7 +58,7 @@ test("mentions a person who follows the bell to the comment", async ({
   await colleague.signIn();
   await page.goto("/");
   const bell = page
-    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByRole("banner")
     .getByRole("link", { name: /^Hinweise/ });
   await expect(bell).toHaveAccessibleName(/^Hinweise ?, 1 ungelesen$/);
   await hydrated(bell);

@@ -18,15 +18,16 @@ import {
   useRememberPage,
 } from "./app-return";
 import { AreaBar } from "./area-bar";
+import { areaOfPage, useAreaPages } from "./area-return";
 import { Button } from "./button";
 import { useUnreadMessages } from "./chat/use-unread-messages";
 import { CONTENT_ID } from "./content-id";
 import type { DeletedPlace } from "./deleted-workspaces";
 import { EdgeBack } from "./edge-back";
 import {
+  AREA_COOKIE,
   lastWorkspace,
   remember,
-  SIDEBAR_CLOSED_COOKIES,
   SIDEBAR_COLLAPSED_COOKIE,
   SIDEBAR_WIDTH_COOKIE,
   WORKSPACE_COOKIE,
@@ -34,8 +35,8 @@ import {
 } from "./device-prefs";
 import { InstanceBar, InstanceSidebar, InstanceStrip } from "./instance-frame";
 import { useInstanceTrouble } from "./instance-trouble";
-import { ModeButton, ModeSwitch, type Modes } from "./mode-switch";
-import { workspaceHome, type NavWorkspace } from "./nav-entries";
+import type { Modes } from "./mode-switch";
+import { navAreas, workspaceHome, type NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { OwnPlacesProvider } from "./own-places";
 import { PhoneBar } from "./phone-bar";
@@ -46,6 +47,7 @@ import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
 import { SymbolFrame } from "./symbol-frame";
+import { TopBar } from "./top-bar";
 import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
 import { useAppBadge } from "./app-badge";
@@ -79,23 +81,14 @@ function useSidebar(prefs: DevicePrefs) {
   const [width, setWidth] = useState(prefs.width);
   const [collapsed, setCollapsed] = useState(prefs.collapsed);
   const nav = useRef<HTMLElement>(null);
-  const collapseButton = useRef<HTMLButtonElement>(null);
-  const expandButton = useRef<HTMLButtonElement>(null);
-  const moveFocus = useRef(false);
+  const button = useRef<HTMLButtonElement>(null);
 
   function toggle() {
-    const focused = document.activeElement;
-    // The button in use disappears; the other one takes the focus.
-    moveFocus.current =
-      !!nav.current?.contains(focused) || focused === expandButton.current;
+    // What is in use there disappears with it.
+    if (nav.current?.contains(document.activeElement)) button.current?.focus();
     remember(SIDEBAR_COLLAPSED_COOKIE, collapsed ? "0" : "1");
     setCollapsed(!collapsed);
   }
-  useEffect(() => {
-    if (!moveFocus.current) return;
-    moveFocus.current = false;
-    (collapsed ? expandButton : collapseButton).current?.focus();
-  }, [collapsed]);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== "b" || !(event.ctrlKey || event.metaKey))
@@ -116,9 +109,23 @@ function useSidebar(prefs: DevicePrefs) {
     collapsed,
     toggle,
     nav,
-    collapseButton,
-    expandButton,
+    button,
   };
+}
+
+/** The area whose content the sidebar lists: the open one, else the one that was open last. */
+function useArea(
+  workspace: NavWorkspace | undefined,
+  pathname: string,
+  stored: string | null,
+) {
+  const [last, setLast] = useState(stored);
+  const areas = navAreas(workspace?.id ?? null);
+  const open = areaOfPage(pathname, workspace);
+  if (open && open.area !== last) setLast(open.area);
+  const shown = open ?? areas.find(({ area }) => area === last) ?? areas[0]!;
+  useEffect(() => remember(AREA_COOKIE, shown.area), [shown.area]);
+  return shown;
 }
 
 /**
@@ -181,6 +188,8 @@ function useAreas({
   return {
     area,
     modes,
+    address,
+    home,
     back: {
       href:
         admin && opened === null && last.area === "instance"
@@ -191,20 +200,11 @@ function useAreas({
   };
 }
 
-/** Folded groups live here, because the settings pages take the sidebar away for a while. */
-function useFolds(initial: DevicePrefs["closed"]) {
-  const [closed, setClosed] = useState(initial);
-  function onFold(places: keyof DevicePrefs["closed"], open: boolean) {
-    remember(SIDEBAR_CLOSED_COOKIES[places], open ? "0" : "1");
-    setClosed((now) => ({ ...now, [places]: !open }));
-  }
-  return { closed, onFold };
-}
-
 /**
- * The frame of the signed-in pages: a sticky bar at the bottom on small screens, from `md` on a
- * sidebar with the chosen workspace. Settings pages get their own navigation in its place, and the
- * administration of the instance has a frame of its own. Not an access barrier.
+ * The frame of the signed-in pages: a sticky bar at the bottom on small screens, from `md` on a bar
+ * at the top with the areas of the chosen workspace and a sidebar with the content of one of them.
+ * Settings pages and the administration of the instance have their own navigation in its place. Not
+ * an access barrier.
  */
 export function AppFrame({
   workspaces,
@@ -212,7 +212,7 @@ export function AppFrame({
   prefs,
   symbols,
   deleted = [],
-  address = "",
+  address: instanceAddress = "",
   children,
 }: {
   workspaces: NavWorkspace[];
@@ -234,15 +234,20 @@ export function AppFrame({
     pathname,
     prefs.workspaceId,
   );
-  const folds = useFolds(prefs.closed);
+  const shownArea = useArea(selected, pathname, prefs.area);
   const openTasks = useOpenTaskCount(selected?.id, pathname);
   const chat = useUnreadMessages(selected?.id, account.id, pathname);
   useAppBadge(unread, chat);
-  const { area, modes, back } = useAreas({
+  const { area, modes, address, home, back } = useAreas({
     account,
     workspaces,
     selected,
     pathname,
+  });
+  const pageOf = useAreaPages({
+    accountId: account.id,
+    workspace: selected,
+    address,
   });
   const isInstance = area === "instance";
   const quickSearch = useQuickSearch(pathname, isInstance);
@@ -257,15 +262,7 @@ export function AppFrame({
     pathname,
     frame !== null || isInstance || isInspected,
   );
-  const {
-    width,
-    setWidth,
-    collapsed,
-    toggle,
-    nav,
-    collapseButton,
-    expandButton,
-  } = useSidebar(prefs);
+  const { width, setWidth, collapsed, toggle, nav, button } = useSidebar(prefs);
   const shared = {
     workspaces,
     deleted,
@@ -279,128 +276,125 @@ export function AppFrame({
       router.push(workspaceHome(workspaces.find((one) => one.id === id)!));
     },
   };
-  const collapse = (
-    <Button
-      ref={collapseButton}
-      look="quiet"
-      icon="panelLeft"
-      label="Seitenleiste einklappen"
-      data-tip="Seitenleiste einklappen (Strg+B)"
-      aria-keyshortcuts="Control+B Meta+B"
-      onClick={toggle}
-    />
-  );
+  const foldLabel = `Seitenleiste ${collapsed ? "ausklappen" : "einklappen"}`;
   const instance = {
     account,
     pathname,
     // Whoever has no workspace gets to the notifications from here alone.
     unread: modes ? undefined : unread,
   };
-  // Beside the folded sidebar there is room for one button or two.
-  const beside = modes
-    ? "md:ml-2 md:pl-20 md:[--content-left:5rem]"
-    : "md:ml-2 md:pl-12 md:[--content-left:3rem]";
   return (
     <OwnPlacesProvider workspaces={workspaces}>
       <SymbolFrame symbols={symbols} workspaceId={selected?.id}>
         <div
-          className={`flex min-h-dvh flex-col md:flex-row ${isInstance ? "md:bg-(--instance-ground)" : "md:bg-ground"}`}
+          style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
+          className={`flex min-h-dvh flex-col ${isInstance ? "md:bg-(--instance-ground)" : "md:bg-ground"}`}
         >
           <a
             href={`#${CONTENT_ID}`}
-            className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
+            className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-40 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
           >
             Zum Inhalt springen
           </a>
-          <nav
-            ref={nav}
-            data-app-nav
-            data-instance={isInstance || undefined}
-            aria-label="Hauptnavigation"
-            style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
-            className={`border-line md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0 ${isInstance ? "bg-ground" : "bg-bg"} ${collapsed ? "md:hidden" : "md:flex"}`}
-          >
-            <div
-              role="group"
-              aria-label="Seitenleiste"
-              className="hidden min-h-0 flex-1 flex-col md:flex"
-            >
-              {modes && <ModeSwitch modes={modes} />}
-              {areas ? (
-                <WorkspaceSidebar
-                  frame={areas}
-                  back={back}
-                  account={account}
-                  pathname={pathname}
-                  collapse={collapse}
-                />
-              ) : frame ? (
-                <SettingsSidebar
-                  frame={frame}
-                  pathname={pathname}
-                  back={back}
-                  collapse={collapse}
-                />
-              ) : isInstance ? (
-                <InstanceSidebar
-                  {...instance}
-                  address={address}
-                  collapse={collapse}
-                />
-              ) : (
-                <Sidebar
-                  {...shared}
-                  {...folds}
-                  collapse={collapse}
-                  onSearch={quickSearch.open}
-                />
-              )}
-            </div>
-            {isInstance ? (
-              <InstanceBar {...instance} modes={modes} />
-            ) : areas && selected && administrationStart(selected) ? (
-              <AreaBar
-                groups={areas.groups}
-                account={account}
-                pathname={pathname}
-                modes={modes}
-              />
-            ) : (
-              <PhoneBar {...shared} modes={modes} />
-            )}
-            <SidebarGrip
-              width={width}
-              onResize={setWidth}
-              onDone={(done) => remember(SIDEBAR_WIDTH_COOKIE, String(done))}
-            />
-          </nav>
-          {collapsed && (
-            <div className="fixed top-[calc(env(safe-area-inset-top)+1rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-10 hidden gap-1 md:flex">
+          <TopBar
+            {...shared}
+            unread={unread}
+            home={home}
+            isInstance={isInstance}
+            isAdministration={areas !== null}
+            instance={modes && !isInstance ? modes.pages.instance : undefined}
+            hasTrouble={modes?.hasTrouble ?? false}
+            pageOf={pageOf}
+            initialCount={prefs.areasShown}
+            fold={
               <Button
-                ref={expandButton}
+                ref={button}
                 look="quiet"
                 icon="panelLeft"
-                label="Seitenleiste ausklappen"
-                data-tip="Seitenleiste ausklappen (Strg+B)"
+                label={foldLabel}
+                data-tip={`${foldLabel} (Strg+B)`}
                 aria-keyshortcuts="Control+B Meta+B"
                 onClick={toggle}
               />
-              {modes && <ModeButton modes={modes} />}
+            }
+          />
+          <div className="flex flex-1 flex-col md:flex-row">
+            <nav
+              ref={nav}
+              data-app-nav
+              data-instance={isInstance || undefined}
+              aria-label="Hauptnavigation"
+              className={`border-line md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-(--top-bar) md:order-none md:h-[calc(100dvh-var(--top-bar))] md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pr-0 ${isInstance ? "bg-ground" : "bg-bg"} ${collapsed ? "md:hidden" : "md:flex"}`}
+            >
+              <div
+                role="group"
+                aria-label="Seitenleiste"
+                className="hidden min-h-0 flex-1 flex-col md:flex"
+              >
+                {areas ? (
+                  <WorkspaceSidebar
+                    frame={areas}
+                    back={back}
+                    pathname={pathname}
+                  />
+                ) : frame ? (
+                  <SettingsSidebar
+                    frame={frame}
+                    pathname={pathname}
+                    back={back}
+                  />
+                ) : isInstance ? (
+                  <InstanceSidebar
+                    pathname={pathname}
+                    address={instanceAddress}
+                    work={modes?.pages.work}
+                  />
+                ) : (
+                  <Sidebar
+                    {...shared}
+                    area={shownArea}
+                    onSearch={quickSearch.open}
+                  />
+                )}
+              </div>
+              {isInstance ? (
+                <InstanceBar {...instance} modes={modes} />
+              ) : areas && selected && administrationStart(selected) ? (
+                <AreaBar
+                  groups={areas.groups}
+                  account={account}
+                  pathname={pathname}
+                  modes={modes}
+                />
+              ) : (
+                <PhoneBar {...shared} modes={modes} />
+              )}
+              <SidebarGrip
+                width={width}
+                onResize={setWidth}
+                onDone={(done) => remember(SIDEBAR_WIDTH_COOKIE, String(done))}
+              />
+            </nav>
+            <div
+              id={CONTENT_ID}
+              tabIndex={-1}
+              className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:mr-2 md:mb-2 md:border md:pt-0 md:pl-0 ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? "md:ml-2" : ""}`}
+            >
+              {isInstance && !frame && (
+                <InstanceStrip address={instanceAddress} />
+              )}
+              {areas && (
+                <WorkspaceStrip
+                  frame={areas}
+                  back={back}
+                  isFolded={collapsed}
+                />
+              )}
+              {frame && !areas && (
+                <SettingsTabs frame={frame} pathname={pathname} back={back} />
+              )}
+              {children}
             </div>
-          )}
-          <div
-            id={CONTENT_ID}
-            tabIndex={-1}
-            className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? beside : "md:pl-0"}`}
-          >
-            {isInstance && !frame && <InstanceStrip address={address} />}
-            {areas && (
-              <WorkspaceStrip frame={areas} back={back} isFolded={collapsed} />
-            )}
-            {frame && !areas && (
-              <SettingsTabs frame={frame} pathname={pathname} back={back} />
-            )}
-            {children}
           </div>
           {quickSearch.Dialog && (
             <quickSearch.Dialog

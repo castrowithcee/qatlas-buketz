@@ -18,7 +18,7 @@ export default async function SearchLayout({
   if (!actor) notFound();
   const { places } = await searchChoices(actor);
   return (
-    <main className="flex min-w-0 flex-col md:min-h-[calc(100dvh-1.125rem)]">
+    <main className="flex min-w-0 flex-col md:min-h-[calc(100dvh-var(--top-bar)-0.625rem)]">
       <h1 className="sr-only">Suche</h1>
       <LiveTasks
         accountId={actor.accountId}

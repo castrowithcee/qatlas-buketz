@@ -63,6 +63,10 @@ test("keeps an own base from the owner until invited, and hands it over", async 
   await expect(
     page.getByRole("link", { name: "Persönlich", exact: true }),
   ).toHaveAttribute("href", /\/persoenlich\/[0-9a-f-]{36}$/);
+  await page
+    .getByRole("navigation", { name: "Bereiche", exact: true })
+    .getByRole("link", { name: "Bases", exact: true })
+    .click();
   await expect(
     page
       .getByRole("list", { name: `Bases in ${member.workspace.name}` })
