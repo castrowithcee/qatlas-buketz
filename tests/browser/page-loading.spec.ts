@@ -372,6 +372,25 @@ for (const width of WIDTHS) {
   });
 }
 
+test("shows the form of a page on a slow device, too", async ({
+  page,
+  member,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chromium can be slowed down");
+  for (let at = 0; at < 40; at++) member.addTask(`Aufgabe ${at}`);
+  await member.signIn();
+  await page.goto(member.project.path);
+  await hydrated(areaOf(page, "Dateien"));
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+  const pages = await holdPages(page);
+  await areaOf(page, "Dateien").click();
+  await expect(formOf(page)).toBeVisible();
+  pages.release();
+  await expect(formOf(page)).toHaveCount(0);
+});
+
 test("does not move its forms where less motion is asked for", async ({
   page,
   member,
