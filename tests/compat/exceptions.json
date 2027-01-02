@@ -238,5 +238,265 @@
     "operation": "GET /api/v1/workspaces/{workspaceId}/export",
     "change": "the `format` response property const value changed from `buketz-workspace` to `qatlas-one-workspace` for the status `200`",
     "reason": "The formats carry the new name of the app. Files under the former name are still read."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "widened 'additionalProperties' of the `data/items/action/anyOf[subschema #3 -> subschema #1]` response property from `false` to `true` for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "widened 'additionalProperties' of the `data/items/action/anyOf[subschema #4 -> subschema #2]` response property from `false` to `true` for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "added `subschema #1, subschema #2` to the `data/items/trigger` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5` to the `data/items/action/anyOf[subschema #3 -> subschema #1]` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "the response property `data/items/action/anyOf[subschema #4 -> subschema #2]` became nullable for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "the `data/items/action/anyOf[subschema #3 -> subschema #1]` response's property `type` changed from `object` to `any` for status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "the `data/items/action/anyOf[subschema #4 -> subschema #2]` response's property `type` changed from `object` to `null` for status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `data/items/action/anyOf[subschema #3 -> subschema #1]/accountId` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `data/items/action/anyOf[subschema #3 -> subschema #1]/type` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `data/items/action/anyOf[subschema #4 -> subschema #2]/fieldId` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `data/items/action/anyOf[subschema #4 -> subschema #2]/type` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "widened 'additionalProperties' of the `action/anyOf[subschema #3 -> subschema #1]` response property from `false` to `true` for the status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "widened 'additionalProperties' of the `action/anyOf[subschema #4 -> subschema #2]` response property from `false` to `true` for the status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "added `subschema #1, subschema #2` to the `trigger` response property `anyOf` list for the response status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5` to the `action/anyOf[subschema #3 -> subschema #1]` response property `anyOf` list for the response status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "the response property `action/anyOf[subschema #4 -> subschema #2]` became nullable for the status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "the `action/anyOf[subschema #3 -> subschema #1]` response's property `type` changed from `object` to `any` for status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "the `action/anyOf[subschema #4 -> subschema #2]` response's property `type` changed from `object` to `null` for status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `action/anyOf[subschema #3 -> subschema #1]/accountId` from the response with the `201` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `action/anyOf[subschema #3 -> subschema #1]/type` from the response with the `201` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `action/anyOf[subschema #4 -> subschema #2]/fieldId` from the response with the `201` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/bases/{baseId}/automations",
+    "change": "removed the required property `action/anyOf[subschema #4 -> subschema #2]/type` from the response with the `201` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "widened 'additionalProperties' of the `action/anyOf[subschema #3 -> subschema #1]` response property from `false` to `true` for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "widened 'additionalProperties' of the `action/anyOf[subschema #4 -> subschema #2]` response property from `false` to `true` for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2` to the `trigger` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5` to the `action/anyOf[subschema #3 -> subschema #1]` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "the response property `action/anyOf[subschema #4 -> subschema #2]` became nullable for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "the `action/anyOf[subschema #3 -> subschema #1]` response's property `type` changed from `object` to `any` for status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "the `action/anyOf[subschema #4 -> subschema #2]` response's property `type` changed from `object` to `null` for status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #3 -> subschema #1]/accountId` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #3 -> subschema #1]/type` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #4 -> subschema #2]/fieldId` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #4 -> subschema #2]/type` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "widened 'additionalProperties' of the `action/anyOf[subschema #3 -> subschema #1]` response property from `false` to `true` for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "widened 'additionalProperties' of the `action/anyOf[subschema #4 -> subschema #2]` response property from `false` to `true` for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2` to the `trigger` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5` to the `action/anyOf[subschema #3 -> subschema #1]` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "the response property `action/anyOf[subschema #4 -> subschema #2]` became nullable for the status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "the `action/anyOf[subschema #3 -> subschema #1]` response's property `type` changed from `object` to `any` for status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "the `action/anyOf[subschema #4 -> subschema #2]` response's property `type` changed from `object` to `null` for status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #3 -> subschema #1]/accountId` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #3 -> subschema #1]/type` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #4 -> subschema #2]/fieldId` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/bases/{baseId}/automations/{automationId}",
+    "change": "removed the required property `action/anyOf[subschema #4 -> subschema #2]/type` from the response with the `200` status",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/automations",
+    "change": "added `subschema #1, subschema #2` to the `data/items/action` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/automations",
+    "change": "added `subschema #1, subschema #2` to the `data/items/trigger` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/projects/{projectId}/automations",
+    "change": "added `subschema #1, subschema #2` to the `action` response property `anyOf` list for the response status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "POST /api/v1/projects/{projectId}/automations",
+    "change": "added `subschema #1, subschema #2` to the `trigger` response property `anyOf` list for the response status `201`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2` to the `action` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "GET /api/v1/projects/{projectId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2` to the `trigger` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/projects/{projectId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2` to the `action` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
+  },
+  {
+    "operation": "PATCH /api/v1/projects/{projectId}/automations/{automationId}",
+    "change": "added `subschema #1, subschema #2` to the `trigger` response property `anyOf` list for the response status `200`",
+    "reason": "A rule is a workflow now, and these lists also name those that are more than a rule. Only they have null for trigger and action and readOnly true. A rule looks as before."
   }
 ]
