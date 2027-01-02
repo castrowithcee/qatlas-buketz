@@ -108,7 +108,9 @@ export function SaveLook({
   const pending = state === "local" || state === "saving";
   const cut = isOffline ?? (!online && pending);
   const slow = useSlow(pending);
-  const isTold = useContext(ConnectionTold) !== null;
+  const told = useContext(ConnectionTold);
+  // isOffline is about a connection of its own, which can break while that of the page is fine.
+  const isTold = isOffline === undefined ? told !== null : told === "offline";
   const { had, restored } = useRestored(
     state === "failed" || (cut && !isTold),
     state === "confirmed",
