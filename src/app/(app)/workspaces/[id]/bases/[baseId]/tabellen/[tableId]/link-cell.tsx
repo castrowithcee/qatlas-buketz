@@ -130,6 +130,7 @@ function Targets({
           <li key={id} className="max-w-full">
             {href ? (
               <Link
+                prefetch={false}
                 href={href}
                 className="min-h-target min-w-target rounded-control inline-flex max-w-full items-center wrap-anywhere underline"
               >

@@ -82,6 +82,7 @@ export function ProjectLinks({
                   <span className="min-w-0 flex-1 py-px">{rename}</span>
                 ) : (
                   <Link
+                    prefetch={false}
                     href={href}
                     aria-current={currentPlace(pathname, href)}
                     data-tip={label}
@@ -335,6 +336,7 @@ export function BaseLinks({
                               </span>
                             ) : (
                               <Link
+                                prefetch={false}
                                 href={to}
                                 draggable={false}
                                 aria-current={currentPlace(pathname, to)}

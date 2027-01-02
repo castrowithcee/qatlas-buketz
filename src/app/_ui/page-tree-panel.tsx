@@ -2,11 +2,13 @@
 
 import { usePathname, useSelectedLayoutSegment } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { placeHomePath } from "@/lib/auth/routes";
 import type { PagePlace } from "@/lib/pages";
 import { Button } from "./button";
 import { PAGE_TREE_CLOSED_COOKIE, remember } from "./device-prefs";
 import { Icon } from "./icons";
 import { NewPageHere, PageCommands } from "./page-commands";
+import { LoadingSpot } from "./page-loading/spot";
 import { PageTree } from "./page-tree";
 import type { LevelPart } from "./page-tree-part";
 import { Sheet } from "./sheet";
@@ -114,6 +116,12 @@ export function PageTreePanel({
             </div>
           </aside>
         )}
+        <LoadingSpot
+          level="part"
+          path={placeHomePath(workspaceId, place)}
+          isBelow
+          className="col-span-full row-start-1 row-end-3"
+        />
         {children}
       </div>
       {sheetOn === pathname && (

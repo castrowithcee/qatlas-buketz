@@ -57,6 +57,7 @@ export function ParentHint({
       )}
       {href ? (
         <Link
+          prefetch={false}
           href={href}
           className="min-h-target inline-flex min-w-0 items-center break-words underline"
         >

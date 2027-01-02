@@ -324,6 +324,7 @@ export function CleanupView({
                   <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 pl-1.5">
                     <div className="text-muted min-w-0 flex-[1_1_12rem] text-sm wrap-anywhere">
                       <Link
+                        prefetch={false}
                         href={row.href}
                         className="text-fg min-h-target flex items-center font-[550]"
                       >

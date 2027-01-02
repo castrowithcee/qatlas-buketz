@@ -261,5 +261,23 @@
     "agentsTokens": "Agents und Tokens",
     "calendar": "Kalender",
     "appearance": "Darstellung"
+  },
+  "loading": {
+    "page": "Seite wird geladen",
+    "archived": "Archiviert",
+    "threads": "Threads",
+    "browseChannels": "Channels durchsuchen",
+    "channels": "Channels",
+    "notificationSettings": "Hinweise einstellen",
+    "tabs": {
+      "overview": "Übersicht",
+      "pages": "Seiten",
+      "settings": "Einstellungen",
+      "tables": "Tabellen",
+      "relations": "Beziehungen",
+      "apps": "Apps",
+      "rules": "Regeln",
+      "usedIn": "Verwendet in"
+    }
   }
 }

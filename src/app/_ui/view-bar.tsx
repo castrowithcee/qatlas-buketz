@@ -28,6 +28,7 @@ import {
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
+import { LoadingSpot } from "./page-loading/spot";
 import { PRESENTATION, type AnyPresentation } from "./presentations";
 import { Rename } from "./rename";
 import {
@@ -366,6 +367,7 @@ export function ViewBar<Options extends DisplayOptions>({
                     </span>
                   ) : (
                     <Link
+                      prefetch={false}
                       href={keep(item.href)}
                       scroll={false}
                       aria-current={item === view ? "page" : undefined}
@@ -543,9 +545,24 @@ export function ViewBar<Options extends DisplayOptions>({
       )}
     </div>
   );
+  const first = fixed[0] ?? items[0]!;
+  // What the page has, not what was just chosen and still loads.
+  const shown = [...items, ...fixed].find(({ id }) => id === loaded.view);
   return (
     <>
       {bar}
+      <LoadingSpot
+        level="part"
+        path={home}
+        views={{
+          shown: {
+            view: (shown ?? first).id,
+            presentation: loaded.presentation ?? first.presentation,
+          },
+          first: { view: first.id, presentation: first.presentation },
+          known: [...fixed, ...items].map(({ id }) => id),
+        }}
+      />
       <DisplayContext
         value={{
           choices,

@@ -200,6 +200,7 @@ function Comparison({
             <h5 className="text-sm font-semibold wrap-anywhere">
               {table.tableId ? (
                 <Link
+                  prefetch={false}
                   href={baseTablePath(at.workspaceId, at.baseId, table.tableId)}
                   className="min-h-target inline-flex items-center underline"
                 >

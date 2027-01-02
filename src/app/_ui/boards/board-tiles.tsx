@@ -14,13 +14,10 @@ import { Named, Sign } from "../symbol";
 import { SaidLine, type Said } from "../watch";
 import type { ListedBoard } from "./area/board-table";
 import { BoardDragArea, draggableBoard } from "./board-drag";
+import { BOARD_GRID } from "./board-grid";
 import { BoardMenu } from "./board-menu";
 
 // Shown in lists of boards. Nothing of the drawing surface or of its shared document belongs here.
-
-/** The grid around tiles. */
-export const BOARD_GRID =
-  "grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-3.5";
 
 /** One board with its picture. The whole tile leads to it. */
 export function BoardTile({
