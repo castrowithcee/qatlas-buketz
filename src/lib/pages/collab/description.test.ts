@@ -18,6 +18,7 @@ import {
   textOf,
   type Stored,
 } from "./test-description";
+import { trimEnds } from "../format/trim-ends";
 import { nodesIn } from "./test-page";
 import { isTextOf } from "./text-output";
 
@@ -449,5 +450,24 @@ describe("findDescriptionBase", () => {
       const result = findDescriptionBase({ oldest, changes, text });
       expect(result).toEqual({ ok: true, changes: read });
     }
+  });
+});
+
+describe("a text that was read without the whitespace at its ends", () => {
+  const start = retype(stored("Erster EINS\n\nZweiter ZWEI"), "EINS", "EINS ");
+
+  it("changes nothing when it comes back as it was read", () => {
+    const text = textOf(start);
+    expect(text).toContain("EINS&#x20;");
+    const result = prepareDescription({ base: start, text: trimEnds(text) });
+    expect(result).toMatchObject({ ok: true, change: null, plan: null });
+  });
+
+  it("leaves the block with the whitespace alone when another one changed", () => {
+    const text = trimEnds(textOf(start)).replace("ZWEI", "2222");
+    const next = send(start, text);
+    expect(textOf(next.source)).toContain("2222");
+    const [first] = blocksOf(next.source).page.content as UnknownNode[];
+    expect(first).toEqual((blocksOf(start).page.content as UnknownNode[])[0]);
   });
 });

@@ -18,6 +18,7 @@ import {
 import { withLinks } from "@/app/api/v1/links";
 import { converting } from "@/app/api/v1/pages/content-answer";
 import { answerChange } from "../change-answer";
+import { withContext } from "../context";
 import { refuseDeletion } from "./deletion-refusal";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,10 @@ export const GET = apiRoute(
       "task",
       taskId,
       selectFields(fields, TASK_FIELDS),
-      (own) => getTask(auth.actor, taskId, own as TaskField[]),
+      (own) =>
+        withContext(auth.actor, own, (ofTask) =>
+          getTask(auth.actor, taskId, ofTask as TaskField[]),
+        ),
     );
   },
 );

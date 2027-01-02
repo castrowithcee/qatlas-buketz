@@ -1,7 +1,10 @@
 import { encode } from "@toon-format/toon";
 import { z } from "zod";
 import { compactEntries } from "@/lib/api/entry-toon";
+import { baseEntryPath, pagePath, sharedPagePath } from "@/lib/auth/routes";
+import { trimEnds } from "@/lib/pages/format/trim-ends";
 import type { ChatLevel } from "@/lib/tokens/levels";
+import { addressOf } from "./address";
 import { bytesOf, MAX_BYTES } from "./answer";
 import { ApiRefusal, type Api, type List } from "./api";
 import { CHAT_TOOLS } from "./chat-tools";
@@ -9,9 +12,11 @@ import { cursor, fitting, limit } from "./list";
 import { saveTasks } from "./task-batch-tool";
 import { listTasks } from "./task-list-tool";
 import {
-  filled,
+  columns,
+  hoisted,
   id,
   idList,
+  lean,
   nameOf,
   task,
   taskFilters,
@@ -19,6 +24,7 @@ import {
   type Named,
   type Row,
 } from "./params";
+import { shownTask } from "./task-view";
 import { defineTool, type Tool } from "./tool";
 import { FIELD_TOOLS } from "./field-tools";
 import { WRITE_TOOLS } from "./write-tools";
@@ -30,7 +36,8 @@ import { WRITE_TOOLS } from "./write-tools";
 
 const day = (description: string) =>
   z.iso.date().optional().meta({ description });
-const EMPTY_LEFT_OUT = "Fields without a value are left out.";
+const EMPTY_LEFT_OUT =
+  "What is missing is empty, false, 0, priority none or the status category open.";
 
 /** Whole lists for one answer, with a word on those that are too long for that. */
 function wholeLists(api: Api) {
@@ -113,7 +120,7 @@ const listPlaces = defineTool({
   title: "List workspaces and places",
   effect: "read",
   description:
-    "Lists the workspaces and the places in them with their ids: projects (hold tasks and pages), teamspaces (hold pages), bases (hold tables of entries) and personal areas. Use it to learn where things are and to get the ids that other tools take. The place that changed last comes first. Archived places are left out, search with archived finds them.",
+    "Lists the workspaces and the places in them with their ids: projects (hold tasks and pages), teamspaces (hold pages), bases (hold tables of entries) and personal areas. Use it to learn where things are and to get the ids that other tools take. The place that changed last comes first. Archived places are left out, search with archived finds them. A value that all places share stands once in inAll.",
   input: z.strictObject({
     workspaces: idList("Only places in these workspaces."),
     kinds: z.array(z.enum(PLACE_KINDS)).min(1).optional().meta({
@@ -141,13 +148,18 @@ const listPlaces = defineTool({
             cursor,
           },
         }),
-      ({ data }) =>
-        encode({
-          ...(own && { workspaces: own }),
-          places: data.map(({ kind, id, title, workspace }) => ({
+      ({ data }) => {
+        const { inAll, rows } = hoisted(
+          data.map(({ kind, id, title, workspace }) => ({
             ...{ kind, id, name: title, workspaceId: workspace.id },
           })),
-        }),
+        );
+        return encode({
+          ...(own && { workspaces: own }),
+          ...(inAll && { inAll }),
+          places: rows,
+        });
+      },
     );
     return { ...places, hint: lists.hint() };
   },
@@ -185,7 +197,7 @@ const describeWorkspace = defineTool({
   title: "Describe a workspace",
   effect: "read",
   description:
-    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. A field with a projectId is only for what lies in that project.",
+    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
   input: z.strictObject({
     workspace: id("Id of the workspace."),
     versions: z.boolean().optional().meta({
@@ -210,18 +222,28 @@ const describeWorkspace = defineTool({
       params,
       query: { fields: `id,name,type,projectId,archived${version}` },
     });
+    described.taskFields = taskFields;
+    described.taskFieldOptions = await readOptions(
+      lists,
+      "listTaskFieldOptions",
+      params,
+      taskFields,
+      `id,name,active${version}`,
+    );
     return {
-      text: encode({
-        ...described,
-        taskFields,
-        taskFieldOptions: await readOptions(
-          lists,
-          "listTaskFieldOptions",
-          params,
-          taskFields,
-          `id,name,active${version}`,
+      text: encode(
+        lean(
+          Object.fromEntries(
+            Object.entries(described).map(([name, rows]) => [
+              name,
+              columns(
+                rows as Row[],
+                name === "taskFieldOptions" ? ["active"] : [],
+              ),
+            ]),
+          ),
         ),
-      }),
+      ),
       hint: lists.hint(),
     };
   },
@@ -232,7 +254,7 @@ const search = defineTool({
   title: "Search",
   effect: "read",
   description:
-    'Finds tasks, comments, pages, entries of bases, files, boards, apps and places in all workspaces, the best match first. Without query it lists everything that fits the filters, what changed last first. For a list of tasks with their status, priority and assignee, filtered and sorted, use list_tasks. All words of query have to match, also in other forms and with typos. | between words means one of them, "quotation marks" search an exact sequence, ! before a word excludes it. A short id such as WEB-12 finds that task first. To read a result: get_task for a task, with parentId for a comment, read_page for a page, with section to get only the part where the match is, query_base_entries for an entry, with placeId as base, parentId as table and id as entry. For files, boards and apps there is only what is shown here.',
+    'Finds tasks, comments, pages, entries of bases, files, boards, apps and places in all workspaces, the best match first. Without query it lists everything that fits the filters, what changed last first. For a list of tasks with their status, priority and assignee, filtered and sorted, use list_tasks. All words of query have to match, also in other forms and with typos. | between words means one of them, "quotation marks" search an exact sequence, ! before a word excludes it. A short id such as WEB-12 finds that task first. To read a result: get_task for a task, with parentId for a comment, read_page for a page, with section to get only the part where the match is, query_base_entries for an entry, with placeId as base, parentId as table and id as entry. For files, boards and apps there is only what is shown here. A value that all results share stands once in inAll, what is missing is empty.',
   input: z.strictObject({
     query: z.string().max(1000).optional().meta({
       description: "What to search for.",
@@ -288,8 +310,8 @@ const search = defineTool({
         };
         const hasMessages = data.some(({ message }) => message);
         const found = Object.entries(counts).filter(([, { count }]) => count);
-        return encode({
-          results: data.map((hit) => ({
+        const { inAll, rows } = hoisted(
+          data.map((hit) => ({
             kind: hit.kind,
             id: hit.id,
             shortId: hit.shortId,
@@ -308,6 +330,10 @@ const search = defineTool({
               threadId: hit.message?.threadId ?? null,
             }),
           })),
+        );
+        return encode({
+          ...(inAll && { inAll }),
+          results: rows,
           ...(found.length > 0 && {
             matchesByKind: Object.fromEntries(
               found.map(([kind, { count, more }]) => [
@@ -358,6 +384,14 @@ export const SHOWN_TASK_FIELDS = [
   "updatedOn",
 ];
 const COMMENTS = 10;
+/** What names the ids and the address in the same call. */
+const CONTEXT = ["workspaceId", "names"];
+const tidied = (row: Row): Row => ({
+  ...row,
+  ...(typeof row.description === "string" && {
+    description: trimEnds(row.description),
+  }),
+});
 
 type Comment = {
   id: string;
@@ -369,7 +403,7 @@ const getTask = defineTool({
   name: "get_task",
   title: "Read a task",
   effect: "read",
-  description: `Reads one task with its description (Markdown), dates, dependencies, subtasks, links, attachments and its newest ${COMMENTS} comments. ${EMPTY_LEFT_OUT} status, type, labels and customFields are ids that describe_workspace names, statusCategory says whether the task is open, done or discarded. claim tells who works on it at the moment. version and descriptionRevision are what update_task needs.`,
+  description: `Reads one task with its description (Markdown), dates, dependencies, subtasks, links, attachments and its newest ${COMMENTS} comments. ${EMPTY_LEFT_OUT} status, type, labels and assignee are names, update_task takes ids: see describe_workspace, which also names the ids in customFields. url opens the task and holds workspaceId and projectId: /workspaces/<workspaceId>/projekte/<projectId>/aufgaben/<id of the task>. save_tasks takes names for status, type and labels, no need for describe_workspace there. claim tells who works on it at the moment. version and descriptionRevision are what update_task needs.`,
   input: z.strictObject({
     task,
     commentsCursor: cursor.meta({
@@ -383,19 +417,23 @@ const getTask = defineTool({
       commentsCursor === undefined
         ? await api.read("readTask", {
             params,
-            query: { fields: [...SHOWN_TASK_FIELDS, "links"] },
+            query: { fields: [...SHOWN_TASK_FIELDS, ...CONTEXT, "links"] },
           })
         : null;
     const { data, nextCursor } = await api.read<List<Comment>>("listComments", {
       params,
       query: { order: "desc", limit: COMMENTS, cursor: commentsCursor },
     });
+    const shown = read && shownTask(tidied(read));
     return {
       text: encode({
-        ...(read && { task: filled(read) }),
-        comments: data.map(({ id, author, body, createdAt }) => ({
-          ...{ id, createdAt, by: nameOf(author), body: body ?? "(deleted)" },
-        })),
+        ...(shown && { task: shown }),
+        ...((data.length > 0 || !shown) && {
+          comments: data.map(({ id, author, body, createdAt }) => ({
+            ...{ id, createdAt, by: nameOf(author) },
+            body: body === null ? "(deleted)" : trimEnds(body),
+          })),
+        }),
       }),
       next:
         nextCursor === null
@@ -422,12 +460,17 @@ const getNextTask = defineTool({
         label: labels,
         assignee: assignees,
         agent: agents,
-        fields: SHOWN_TASK_FIELDS,
+        fields: [...SHOWN_TASK_FIELDS, ...CONTEXT],
       },
     });
     return {
       text: task
-        ? encode({ task: filled(task), applyingInstructions: instructions })
+        ? encode(
+            lean({
+              task: shownTask(tidied(task)),
+              applyingInstructions: instructions,
+            }),
+          )
         : "There is no task to work on.",
       hint:
         instructions.length > 0
@@ -464,12 +507,31 @@ async function nameValues(
   };
 }
 
+/** The place of a page by the one of its ids that is not null. */
+function placeOf(page: Row) {
+  for (const kind of ["project", "teamspace", "personal"] as const) {
+    const id = page[`${kind}Id`];
+    if (typeof id === "string") return { kind, id };
+  }
+  return undefined;
+}
+
+const PLACE_FIELDS = ["workspaceId", "projectId", "teamspaceId", "personalId"];
+
+/** The address of a page as readPage answers it with PLACE_FIELDS, undefined where it does not say. */
+function pageAddress(page: Row, pageId: string) {
+  const place = placeOf(page);
+  return place && typeof page.workspaceId === "string"
+    ? addressOf(pagePath(page.workspaceId, place, pageId))
+    : undefined;
+}
+
 const readPage = defineTool({
   name: "read_page",
   title: "Read a page",
   effect: "read",
   description:
-    "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. fields and fieldOptions name what the ids in customFields stand for. A page that is only shared with you has no sections and comes in parts instead. revision is what update_page needs: take the one of the answer that held the text you change, and read again if the parts of an answer name different ones.",
+    "Reads a page as Markdown. A long page begins with a list of its sections, whose ids get single ones with section. Read only the sections you need. fields and fieldOptions name what the ids in customFields stand for. A page that is only shared with you has no sections and comes in parts instead. url opens the page in the app. What is missing in page is empty or false. revision is what update_page needs: take the one of the answer that held the text you change, and read again if the parts of an answer name different ones.",
   input: z.strictObject({
     page: id("Id of the page."),
     section: z.string().min(1).max(100).optional().meta({
@@ -483,13 +545,21 @@ const readPage = defineTool({
       api.readRevised("readPageContent", { params, query: { section } });
     if (section !== undefined) {
       const { text, revision } = await readContent();
-      return {
-        text,
-        hint:
-          revision === null
-            ? undefined
-            : `The revision of the page is ${revision}.`,
-      };
+      const url = pageAddress(
+        await api
+          .read("readPage", { params, query: { fields: PLACE_FIELDS } })
+          // Shared pages have no place to read, and an address is an extra.
+          .catch((error: unknown) => {
+            if (error instanceof ApiRefusal) return {};
+            throw error;
+          }),
+        page,
+      );
+      const hint = [
+        revision !== null && `The revision of the page is ${revision}.`,
+        url && `Its address is ${url}`,
+      ].filter(Boolean);
+      return { text: trimEnds(text), hint: hint.join(" ") || undefined };
     }
 
     let isShared = false;
@@ -501,22 +571,37 @@ const readPage = defineTool({
         return { text, revision: null };
       },
     );
+    const markdown = trimEnds(text);
     if (isShared) {
-      const { title, updatedOn } = await api.read("readSharedPage", { params });
-      return { head: encode({ page: { title, updatedOn } }), text };
+      const { title, updatedOn, workspaceId } = await api.read<{
+        title: string;
+        updatedOn: string;
+        workspaceId: string;
+      }>("readSharedPage", { params });
+      const url = addressOf(sharedPagePath(workspaceId, page));
+      return {
+        head: encode({ page: { title, updatedOn, url } }),
+        text: markdown,
+      };
     }
     const read = await api.read("readPage", {
       params,
       query: {
         fields:
-          "title,labels,customFields,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn,review",
+          "title,labels,customFields,workspaceId,projectId,teamspaceId,personalId,parentId,hasChildren,protection,version,revision,updatedOn,review",
       },
     });
-    // Of the content itself: a later one would let a change drop what was written in between.
-    const about = { ...read, ...(revision !== null && { revision }) };
-    const named = await nameValues(api, page, read.customFields as Row);
-    if (bytesOf(text) <= SHORT_PAGE_BYTES) {
-      return { head: encode({ page: filled(about), ...named }), text };
+    const about = lean({
+      ...read,
+      // Of the content itself: a later one would let a change drop what was written in between.
+      ...(revision !== null && { revision }),
+      url: pageAddress(read, page),
+      // The address holds it.
+      workspaceId: undefined,
+    });
+    const named = lean(await nameValues(api, page, read.customFields as Row));
+    if (bytesOf(markdown) <= SHORT_PAGE_BYTES) {
+      return { head: encode({ page: about, ...named }), text: markdown };
     }
     const outline = await api.read<List<{ id: string; text: string }>>(
       "readPageOutline",
@@ -527,8 +612,8 @@ const readPage = defineTool({
       text: heading.text.slice(0, HEADING_LENGTH),
     }));
     return {
-      head: encode({ page: filled(about), ...named, sections }),
-      text,
+      head: encode({ page: about, ...named, sections }),
+      text: markdown,
       hint: [
         "The page is long.",
         ...(sections.length > 0
@@ -557,7 +642,7 @@ const describeBase = defineTool({
   title: "Describe a base or a table",
   effect: "read",
   description:
-    "Without table: lists the tables of a base. With table: lists its fields with their ids, their types and the options of fields to choose from. Call it before query_base_entries, whose answers, filters and orders name fields and options by id.",
+    "Without table: lists the tables of a base. With table: lists its fields with their ids, their types and the options of fields to choose from. Columns and values that are empty, false or 0 throughout are left out. Call it before query_base_entries, whose answers, filters and orders name fields and options by id.",
   input: z.strictObject({
     base: baseId,
     table: z.uuid().optional().meta({ description: "Id of the table." }),
@@ -574,8 +659,8 @@ const describeBase = defineTool({
       });
       return {
         text: encode({
-          base: { name, description, archived, timeZone },
-          tables,
+          base: lean({ name, description, archived, timeZone }),
+          tables: columns(tables),
         }),
         hint: lists.hint(),
       };
@@ -590,27 +675,52 @@ const describeBase = defineTool({
     });
     return {
       text: encode({
-        table: { name, description, entryCount },
-        fields: fields.map(({ link, formula, ...field }) => ({
-          ...field,
-          linksTo: link?.target
-            ? `table ${link.target.tableId} of base ${link.target.baseId}`
-            : (link?.kind ?? null),
-          formula: formula?.text ?? null,
-        })),
-        options: await readOptions(lists, "listFieldOptions", params, fields),
+        table: lean({ name, description, entryCount }),
+        fields: columns(
+          fields.map(({ link, formula, ...field }) => ({
+            ...field,
+            linksTo: link?.target
+              ? `table ${link.target.tableId} of base ${link.target.baseId}`
+              : (link?.kind ?? null),
+            formula: formula?.text ?? null,
+          })),
+        ),
+        ...lean({
+          options: columns(
+            await readOptions(lists, "listFieldOptions", params, fields),
+            ["active"],
+          ),
+        }),
       }),
       hint: lists.hint(),
     };
   },
 });
 
+/** The counts of the app by field, not the values: 0 of them says nothing. */
+function shownEntry(entry: Row): Row {
+  const result = { ...entry };
+  for (const key of ["links", "files", "lookups"]) {
+    const byField = result[key] as Record<string, Row> | undefined;
+    if (!byField) continue;
+    result[key] = Object.fromEntries(
+      Object.entries(byField).flatMap(([fieldId, of]) => {
+        const kept = Object.fromEntries(
+          Object.entries(of).filter(([, value]) => value !== 0),
+        );
+        return Object.keys(kept).length > 0 ? [[fieldId, kept]] : [];
+      }),
+    );
+  }
+  return result;
+}
+
 const queryBaseEntries = defineTool({
   name: "query_base_entries",
   title: "Query the entries of a table",
   effect: "read",
   description:
-    "Reads the entries of a table of a base, filtered and sorted. Fields and options are named by id, see describe_base. data is a table with a row for each entry, whose values stand in columns named by field id. What fits no cell, such as lists and links, stands in apart by field id and number of the row, from 0. Name the fields you need, that keeps the answer short. Each entry has the version that update_base_entry needs. With entry you get this one alone, with its description and descriptionRevision.",
+    "Reads the entries of a table of a base, filtered and sorted. Fields and options are named by id, see describe_base. data is a table with a row for each entry, whose values stand in columns named by field id. What fits no cell, such as lists and links, stands in apart by field id and number of the row, from 0. Name the fields you need, that keeps the answer short. Each entry has the version that update_base_entry needs. With entry you get this one alone, with its description, descriptionRevision and the url that opens it. Counts of hidden, unavailable or further things are only there above 0.",
   input: z.strictObject({
     base: baseId,
     table: id("Id of the table."),
@@ -641,10 +751,17 @@ const queryBaseEntries = defineTool({
   run: async (api, { base, table, entry, filter, sort, fields, ...input }) => {
     const params = { baseId: base, tableId: table };
     if (entry !== undefined) {
-      const read = await api.read("readEntry", {
+      const { workspaceId, ...read } = await api.read("readEntry", {
         params: { ...params, entryId: entry },
+        query: { include: "workspaceId" },
       });
-      return { text: encode({ entry: filled(read) }) };
+      const url =
+        typeof workspaceId === "string"
+          ? addressOf(baseEntryPath(workspaceId, base, table, entry))
+          : undefined;
+      return {
+        text: encode({ entry: lean({ ...shownEntry(tidied(read)), url }) }),
+      };
     }
     return fitting<Row>(
       input.limit,
@@ -667,7 +784,11 @@ const queryBaseEntries = defineTool({
       ({ data, ...page }) => {
         const { pendingEntries } = page as { pendingEntries?: number };
         return encode(
-          compactEntries({ data, ...(pendingEntries && { pendingEntries }) }),
+          compactEntries({
+            // tableId is the table that was asked for.
+            data: data.map((row) => shownEntry({ ...row, tableId: undefined })),
+            ...(pendingEntries && { pendingEntries }),
+          }),
         );
       },
     );

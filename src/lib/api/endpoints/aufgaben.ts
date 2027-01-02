@@ -338,7 +338,7 @@ const taskShape = {
     .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
 };
 export const taskSchema = z.object(taskShape);
-const TASK_FIELD_NAMES = Object.keys(taskShape);
+export const TASK_FIELD_NAMES = Object.keys(taskShape);
 const placementShape = {
   section: z.uuid().nullable().meta({
     description: "Section of the task in the project, null for none.",
@@ -598,9 +598,31 @@ export const dependencyParamsSchema = taskParamsSchema.extend({
 export const taskQuerySchema = z.strictObject({
   fields: fieldsParam(TASK_FIELD_NAMES, TASK_FIELD_NAMES),
 });
+/** Beside the fields of a task, only when they are asked for. */
+export const taskContextShape = {
+  workspaceId: z.uuid().meta({ description: "Only with fields." }),
+  names: z
+    .object({
+      status: z.string(),
+      type: z.string().nullable(),
+      labels: z.array(z.string()),
+      assignee: z.string().nullable().meta({
+        description:
+          "Null for nobody, and for whoever the list of people of the workspace would not have for this caller.",
+      }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Only with fields: what status, type, labels and assignee are called. Null when the caller does not see the catalogs of the workspace.",
+    }),
+};
 /** Of one task, which can also tell its links. */
 export const taskReadQuerySchema = z.strictObject({
-  fields: fieldsParam([...TASK_FIELD_NAMES, "links"], TASK_FIELD_NAMES),
+  fields: fieldsParam(
+    [...TASK_FIELD_NAMES, "workspaceId", "names", "links"],
+    TASK_FIELD_NAMES,
+  ),
 });
 export const taskChangeSchema = z
   .strictObject({
@@ -1172,7 +1194,9 @@ export const aufgabenEndpoints: Endpoint[] = [
     params: taskParamsSchema,
     query: taskReadQuerySchema,
     responses: {
-      200: taskSchema.extend({ links: linksFieldSchema }).partial(),
+      200: taskSchema
+        .extend({ ...taskContextShape, links: linksFieldSchema })
+        .partial(),
     },
   },
   {

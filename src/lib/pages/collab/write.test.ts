@@ -5,6 +5,7 @@ import { examplePage } from "../format/example-page";
 import { FORMAT_VERSION, type Page, type UnknownNode } from "../format/types";
 import { checkPage } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
+import { trimEnds } from "../format/trim-ends";
 import { mergeWrite, type MergeInput } from "./merge";
 import { prepareWrite } from "./prepare";
 import { blockIdFrom } from "./repair";
@@ -563,4 +564,20 @@ it("keeps unknown blocks and marks next to a change as they are", () => {
   const markdown = `${markdownOf(base)}\n\nneu`;
   const page = pageOf(after(base, write({ base, markdown }).change!.update));
   expect(page.content!.slice(0, -1)).toEqual(was.content);
+});
+
+describe("Markdown without the whitespace at the ends", () => {
+  it("changes nothing when it comes back", () => {
+    const base = store([
+      paragraph("a", "Eins "),
+      paragraph("b", text("Zwei "), { type: "hardBreak" }),
+      block("bulletList", "l", [
+        block("listItem", "i", [paragraph("p", "Drei ")]),
+      ]),
+    ]);
+    const markdown = trimEnds(markdownOf(base));
+    expect(markdown).not.toMatch(/&#x|:br/);
+    const result = write({ base, markdown });
+    expect(result.change).toBeNull();
+  });
 });

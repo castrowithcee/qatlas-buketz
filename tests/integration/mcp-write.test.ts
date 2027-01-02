@@ -287,6 +287,9 @@ describe("a change", () => {
     expect(made.task).toEqual({
       ...{ id, shortId: expect.any(String), version: 1 },
       descriptionRevision: expect.any(Number),
+      url: expect.stringContaining(
+        `/workspaces/${ws.own}/projekte/${project.open}/aufgaben/${id}`,
+      ),
     });
     expect(
       count("task", `workspace_id = '${ws.own}' AND title = 'Tor ölen'`),
@@ -387,7 +390,10 @@ describe("a change", () => {
       place: { kind: "teamspace", id: teamspace },
       title: "Runde",
     });
-    expect(inTeamspace.page!.id).toEqual(expect.any(String));
+    // A page of a teamspace has its address as well.
+    expect(inTeamspace.page!.url).toContain(
+      `/workspaces/${ws.own}/wissen/${teamspace}/seiten/${inTeamspace.page!.id}`,
+    );
   });
 
   it("of an entry happens once and refuses a stale version", async () => {
@@ -397,6 +403,9 @@ describe("a change", () => {
       values: { [stock.name]: "Latte" },
     });
     const id = String(made.entry!.id);
+    expect(made.entry!.url).toContain(
+      `/workspaces/${ws.own}/bases/${stock.base}/tabellen/${stock.table}?eintrag=${id}`,
+    );
     expect(count("base_entry", `table_id = '${stock.table}'`)).toBe(2);
     const input = {
       ...{ ...table, entry: id, version: made.entry!.version },
@@ -421,6 +430,51 @@ describe("a change", () => {
         ...{ ...table, fields: [stock.name] },
       }),
     ).toContain("version");
+  });
+
+  it("changes nothing when a text comes back without the whitespace at its end", async () => {
+    const made = await changed("writer", "create_task", {
+      ...{ project: project.open, title: "Leerraum" },
+      description: "Ende&#x20;",
+    });
+    const id = String(made.task!.id);
+    const text = await good("writer", "get_task", { task: id });
+    expect(text).toContain("description: Ende\n");
+    expect(text).not.toContain("&#x20;");
+    const back = await changed("writer", "update_task", {
+      ...{ task: id, version: made.task!.version },
+      description: {
+        text: "Ende",
+        revision: made.task!.descriptionRevision,
+      },
+    });
+    expect(back.task).toMatchObject({
+      version: made.task!.version,
+      descriptionRevision: made.task!.descriptionRevision,
+    });
+    expect(await read(`/tasks/${id}`)).toMatchObject({
+      description: "Ende&#x20;",
+    });
+  });
+
+  it("keeps an entry description that comes back without that whitespace", async () => {
+    const table = { base: stock.base, table: stock.table };
+    const made = await changed("writer", "create_base_entry", {
+      ...table,
+      values: { [stock.name]: "Leerraum" },
+      description: "Ende&#x20;",
+    });
+    const back = await changed("writer", "update_base_entry", {
+      ...{ ...table, entry: made.entry!.id, version: made.entry!.version },
+      values: {},
+      description: {
+        text: "Ende",
+        revision: made.entry!.descriptionRevision,
+      },
+    });
+    expect(back.entry!.descriptionRevision).toBe(
+      made.entry!.descriptionRevision,
+    );
   });
 
   it("leads from finding a task to finishing it", async () => {
