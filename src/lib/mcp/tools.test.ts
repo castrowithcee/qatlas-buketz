@@ -120,6 +120,8 @@ describe("the rights of a tool", () => {
     "search",
   ];
   const READ_PROJECTS = ["list_tasks", "get_task", "read_page"];
+  /** Comes behind the tools of one area. */
+  const LATE = "find_people";
 
   it("are stated by every tool, and reading ones ask for no more than reading", () => {
     for (const tool of TOOLS) {
@@ -143,15 +145,18 @@ describe("the rights of a tool", () => {
     expect(namesFor(only("projects", "read"))).toEqual([
       ...FOR_ALL,
       ...READ_PROJECTS,
+      LATE,
     ]);
     expect(namesFor(only("knowledge", "read"))).toEqual([
       ...FOR_ALL,
       "read_page",
+      LATE,
     ]);
     expect(namesFor(only("bases", "read"))).toEqual([
       ...FOR_ALL,
       "describe_base",
       "query_base_entries",
+      LATE,
     ]);
   });
 
@@ -1369,5 +1374,151 @@ describe("a lean answer", () => {
     expect((await write(type)).text).toContain(
       `/workspaces/${ws}/chat/${b}?thread=${type}&nachricht=${a}`,
     );
+  });
+});
+
+describe("people, subtasks, dependencies and projects", () => {
+  const key = { idempotencyKey: "key-12345" };
+  const placed = (projects: string[]) => ({
+    ...{ id: a, shortId: "WEB-2", version: 2 },
+    projects: projects.map((name) => ({ id: b, name })),
+  });
+  const reader = { id: b, name: "Bea", role: "Reader", external: true };
+  const consequences = (more: object = {}) => ({
+    ...{ newReaders: [], releasesAssignee: false, personalAndTeam: false },
+    ...{ subtasks: 0 },
+    ...more,
+  });
+
+  it("finds a person by name, for every token", async () => {
+    let asked: Record<string, string> = {};
+    const { text } = await run(
+      "find_people",
+      { workspace: a, name: "Anna" },
+      {
+        listPeople: (query) => {
+          asked = query;
+          return list([
+            { id: b, name: "Anna", role: "Editor", external: false },
+          ]);
+        },
+      },
+    );
+    expect(asked).toMatchObject({ q: "Anna", fields: "id,name,role,external" });
+    expect(text).toContain(b);
+    expect(text).not.toContain("external");
+    expect(namesFor(accessOf("none", { chat: "write" }))).toContain(
+      "find_people",
+    );
+    expect(
+      JSON.stringify(shownSchema(inputOf(toolOf("write_chat_message")))),
+    ).toContain("find_people");
+  });
+
+  it("creates a subtask by one call, in the projects of the parent", async () => {
+    const { text } = await run(
+      "create_task",
+      { parent: a, title: "Teil", assignee: b, ...key },
+      {
+        createSubtask: () => placed(["Web"]),
+        readTask: () => ({ workspaceId: a }),
+      },
+    );
+    expect(calls).toEqual(["createSubtask", "readTask"]);
+    expect(text).toContain("projects: Web");
+    expect(text).toContain(`/workspaces/${a}/projekte/${b}/aufgaben/${a}`);
+    for (const input of [
+      { title: "x" },
+      { title: "x", project: a, parent: a },
+    ]) {
+      await expect(
+        run("create_task", { ...input, ...key }, {}),
+      ).rejects.toBeInstanceOf(ApiRefusal);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("changes the parent and what a task waits for by one call each", async () => {
+    await run(
+      "set_task_parent",
+      { task: a, version: 1, parent: null, ...key },
+      { setTaskParent: () => placed([]) },
+    );
+    expect(calls).toEqual(["setTaskParent"]);
+    const dependencies = {
+      ...{ blocked: true, hiddenDependencies: { blockedBy: 0 } },
+      blockedBy: [{ shortId: "WEB-1", title: "Erst", statusCategory: "open" }],
+    };
+    for (const [waits, operation] of [
+      [true, "addDependency"],
+      [false, "removeDependency"],
+    ] as const) {
+      const { text } = await run(
+        "set_task_dependency",
+        { task: a, waitsFor: b, waits, ...key },
+        { [operation]: () => dependencies },
+      );
+      expect(calls).toEqual([operation]);
+      expect(text).toContain("WEB-1");
+    }
+  });
+
+  it("changes no projects before the user agreed to what others see", async () => {
+    const input = { action: "add", task: a, project: b, version: 1 };
+    const given: Answers = {
+      previewSharing: () => consequences({ newReaders: [reader] }),
+      addTaskToProject: () => placed(["Web", "Shop"]),
+    };
+    const asked = await run("set_task_project", { ...input, ...key }, given);
+    expect(calls).toEqual(["previewSharing"]);
+    expect(asked.text).toContain("Bea");
+    expect(asked.hint).toMatch(/^Nothing was changed/);
+    const done = await run(
+      "set_task_project",
+      { ...input, confirmed: true, ...key },
+      given,
+    );
+    expect(calls).toEqual(["previewSharing", "addTaskToProject"]);
+    expect(done.text).toContain("nowSeenBy");
+    expect(done.text).toContain("Web, Shop");
+  });
+
+  it("removes only once agreed, with the read version in If-Match", async () => {
+    const input = { action: "remove", task: a, project: b, version: 7 };
+    let sent: string | null = null;
+    const given: Answers = {
+      previewSharing: () => consequences(),
+      removeTaskFromProject: (_, __, request) => {
+        sent = request.headers.get("if-match");
+        return { subtree: { affected: [{ shortId: "WEB-3" }], hidden: 0 } };
+      },
+    };
+    await run("set_task_project", { ...input, ...key }, given);
+    expect(calls).toEqual(["previewSharing"]);
+    const done = await run(
+      "set_task_project",
+      { ...input, confirmed: true, ...key },
+      given,
+    );
+    expect(sent).toBe("7");
+    expect(done.text).toContain("WEB-3");
+    expect(done.text).toContain("noLongerSeenBy");
+  });
+
+  it("moves at once where nobody else is concerned, and repeats what has happened", async () => {
+    const input = { action: "move", task: a, project: a, to: b };
+    const moveTaskToProject = () => placed(["Shop"]);
+    const moved = { ...input, version: 1, ...key };
+    for (const previewMove of [
+      () => consequences({ losesAccess: false }),
+      // Once it has moved the preview refuses, and the API answers the repetition.
+      missing,
+    ]) {
+      await run("set_task_project", moved, { previewMove, moveTaskToProject });
+      expect(calls).toEqual(["previewMove", "moveTaskToProject"]);
+    }
+    await expect(
+      run("set_task_project", { ...moved, to: undefined }, {}),
+    ).rejects.toBeInstanceOf(ApiRefusal);
   });
 });

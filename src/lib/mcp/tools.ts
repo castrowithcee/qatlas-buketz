@@ -28,6 +28,7 @@ import {
 import { shownTask } from "./task-view";
 import { defineTool, type Tool } from "./tool";
 import { FIELD_TOOLS } from "./field-tools";
+import { STRUCTURE_TOOLS } from "./structure-tools";
 import { WRITE_TOOLS } from "./write-tools";
 
 /**
@@ -820,6 +821,7 @@ export const TOOLS: Tool[] = [
   saveTasks,
   saveEntries,
   ...FIELD_TOOLS,
+  ...STRUCTURE_TOOLS,
   ...CHAT_TOOLS,
 ];
 

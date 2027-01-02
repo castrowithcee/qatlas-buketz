@@ -212,6 +212,7 @@ describe("each version of the protocol", () => {
       "read_page",
       "describe_base",
       "query_base_entries",
+      "find_people",
     ]);
     expect(await good("member", "get_task", { task: task.open.id })).toContain(
       "Zwei Schichten",
