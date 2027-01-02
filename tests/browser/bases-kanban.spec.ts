@@ -403,6 +403,32 @@ test.describe("on a phone", () => {
     const table = addTable(member);
     table.add("Rot", 30);
     table.add("Weiß", 2);
+    await page.addInitScript(() => {
+      const log: string[] = [];
+      Object.assign(window, { eventLog: log });
+      for (const type of [
+        "pointermove",
+        "pointerdown",
+        "pointerleave",
+        "touchstart",
+        "mousemove",
+        "click",
+        "scroll",
+        "keydown",
+      ]) {
+        document.addEventListener(
+          type,
+          (event) => {
+            const at = event as PointerEvent;
+            const on = event.target as HTMLElement;
+            log.push(
+              `${Date.now() % 1_000_000} ${type} ${at.pointerType ?? ""} ${at.clientX},${at.clientY} by ${at.movementX},${at.movementY} ${on.tagName ?? "document"} ${(on.textContent ?? "").slice(0, 25)}`,
+            );
+          },
+          { capture: true, passive: true },
+        );
+      }
+    });
     await member.signIn();
     await page.goto(table.board);
     const actions = button(page, "Aktionen für Wein 1");
@@ -433,7 +459,75 @@ test.describe("on a phone", () => {
 
     await page.addStyleTag({ content: "html { font-size: 200% }" });
     await expect.poll(() => overflow(page)).toBeLessThanOrEqual(0);
-    await card(page, "Wein 2").tap();
+    const look = async (when: string) =>
+      console.log(
+        `PROBE ${when}: ${JSON.stringify(
+          await page.evaluate(() => {
+            const seen = window as unknown as {
+              eventLog: string[];
+              noticeProbe: () => unknown;
+            };
+            const link = [
+              ...document.querySelectorAll<HTMLElement>("[data-card] a"),
+            ].find((one) => one.textContent?.startsWith("Wein 2"))!;
+            const box = link.getBoundingClientRect();
+            const top = document.elementFromPoint(
+              box.x + box.width / 2,
+              box.y + box.height / 2,
+            );
+            return {
+              now: Date.now() % 1_000_000,
+              probe: seen.noticeProbe(),
+              box: [box.x, box.y, box.width, box.height].map(Math.round),
+              view: [innerWidth, innerHeight, scrollX, scrollY],
+              top:
+                top &&
+                `${top.tagName} ${top.className} ${top.textContent?.slice(0, 60)}`,
+              isLink: !!top && link.contains(top),
+              hover: matchMedia("(hover: hover)").matches,
+              log: seen.eventLog.slice(-25),
+            };
+          }),
+          null,
+          1,
+        )}`,
+      );
+    const since = Date.now();
+    try {
+      await card(page, "Wein 2").tap({ timeout: 20_000 });
+      console.log(`PROBE tapped after ${Date.now() - since} ms`);
+    } catch (error) {
+      console.log(`PROBE tap failed: ${String(error).slice(0, 3_000)}`);
+      await look("blocked");
+      await page.waitForTimeout(3_000);
+      await look("still blocked");
+      throw error;
+    }
     await expect(page.getByRole("dialog", { name: "Wein 2" })).toBeVisible();
+  });
+
+  test("lets the message go after the last tap", async ({ page, member }) => {
+    const table = addTable(member);
+    table.add("Rot", 30);
+    table.add("Weiß", 2);
+    await member.signIn();
+    await page.goto(table.board);
+    const actions = button(page, "Aktionen für Wein 1");
+    await hydrated(actions);
+    await actions.tap();
+    await item(page, "Verschieben nach …").tap();
+    await item(page, "Weiß").tap();
+    const message = page.getByText("„Wein 1“ liegt jetzt in „Weiß“.");
+    await expect(message).toBeVisible();
+    const since = Date.now();
+    try {
+      await expect(message).toBeHidden({ timeout: 15_000 });
+      console.log(`PROBE gone after ${Date.now() - since} ms`);
+    } catch (error) {
+      console.log(
+        `PROBE stays: ${JSON.stringify(await page.evaluate(() => (window as unknown as { noticeProbe: () => unknown }).noticeProbe()))}`,
+      );
+      throw error;
+    }
   });
 });

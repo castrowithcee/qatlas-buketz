@@ -64,6 +64,20 @@ const timers = new Map<
 >();
 const focusWanted = new Set<number>();
 
+if (typeof window !== "undefined") {
+  Object.assign(window, {
+    noticeProbe: () => ({
+      held: [...held].map((token) => (token === POINTER ? "pointer" : "focus")),
+      notices: notices.map(({ id, text, failed, busy }) => ({
+        ...{ id, text, failed, busy },
+        running: timers.has(id),
+        left: left.get(id),
+      })),
+      byKey,
+    }),
+  });
+}
+
 /** Starts and stops the clocks of the messages that are seen. */
 function keepTime() {
   const running = new Set(

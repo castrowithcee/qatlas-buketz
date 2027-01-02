@@ -1,4 +1,3 @@
-# The job name "checks" is the required check of the ruleset on main.
 name: PR checks
 
 on:
@@ -8,38 +7,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pr-checks-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
-  full-check:
-    name: Full check
-    uses: ./.github/workflows/full-check.yml
-    with:
-      # The checkout is the merge commit of the pull request, its first parent is the tip of main.
-      changed-since: HEAD^1
-
-  checks:
-    name: checks
-    needs: full-check
-    # Always, because a skipped required check counts as passed.
-    if: always()
+  probe:
+    name: Probe of a message on a phone
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      checks: read
-      contents: read
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every job has to be green
-        env:
-          RESULT: ${{ needs.full-check.result }}
-          RESULTS: ${{ needs.full-check.outputs.results }}
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: .github/scripts/verdict.sh
+      - uses: ./.github/actions/start-stack
+      - run: .github/scripts/start-browsers.sh
+      - run: npx playwright test bases-kanban.spec.ts --project=webkit --grep "goes from column to column and moves|lets the message go" --repeat-each=40 --max-failures=4
