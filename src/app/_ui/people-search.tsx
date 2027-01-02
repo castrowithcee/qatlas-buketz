@@ -177,9 +177,14 @@ export function usePeopleSearch(
   }
 
   const pressEnd = usePressEnd(key !== null);
+  // The first answer moves nothing that is there already.
+  const isFirst = useRef(true);
   const start = useRef(ask);
   useEffect(() => {
-    if (key === null) return;
+    if (key === null) {
+      isFirst.current = true;
+      return;
+    }
     // An answer to an earlier text is dropped.
     let isStale = false;
     const recent = text || !accountId ? [] : recentPeople(accountId);
@@ -187,8 +192,10 @@ export function usePeopleSearch(
       async () => {
         const scope = JSON.parse(key) as PeopleScope;
         const page = await start.current(scope, { text, recent });
-        await pressEnd();
-        if (!isStale) setLast({ recent, ...page, key, text });
+        if (!isFirst.current) await pressEnd();
+        if (isStale) return;
+        isFirst.current = false;
+        setLast({ recent, ...page, key, text });
       },
       text ? SEARCH_DELAY_MS : 0,
     );
