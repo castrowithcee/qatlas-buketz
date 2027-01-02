@@ -6,6 +6,7 @@ import { errorFields, log } from "@/lib/log";
 import { toAnswer, toFailure, toRefusal, type ToolAnswer } from "./answer";
 import { ApiRefusal, createApi } from "./api";
 import { missingFor, type Access } from "./rights";
+import { shown } from "./schema";
 import { TOOLS, toolsFor } from "./tools";
 import type { Tool } from "./tool";
 
@@ -30,7 +31,7 @@ const idempotencyKey = z
   .regex(/^[\x21-\x7e]{8,200}$/)
   .meta({
     description:
-      "Makes sure that the change happens once: a new random value for every change, such as a UUID, and the same one again only to repeat a call that got no answer.",
+      "A new UUID for every change, the same one again only to repeat a call that got no answer.",
   });
 
 const ANNOTATIONS = {
@@ -46,6 +47,9 @@ export const annotationsOf = ({ effect }: Tool) => ({
 });
 export const inputOf = ({ effect, input }: Tool) =>
   input.extend({ ...(effect === "read" ? { offset } : { idempotencyKey }) });
+
+/** Made once: a server is made for every request. */
+const INPUTS = new Map(TOOLS.map((tool) => [tool, shown(inputOf(tool))]));
 
 type Input = { offset?: number; idempotencyKey?: string };
 
@@ -116,7 +120,7 @@ export function mcpServerFor(
       {
         title: tool.title,
         description: tool.description,
-        inputSchema: inputOf(tool),
+        inputSchema: INPUTS.get(tool)!,
         annotations: annotationsOf(tool),
       },
       (input) => runTool(tool, input, request, onCall, assistant),

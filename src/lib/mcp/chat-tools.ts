@@ -219,7 +219,7 @@ const writeChatMessage = defineTool({
       .string()
       .min(1)
       .meta({
-        description: `Markdown. A link like [@Name](${MENTION_PREFIX}<id>) mentions somebody, who is told of it: name and link stand in by and mention of what they wrote.`,
+        description: `Markdown. A link like [@Name](${MENTION_PREFIX}<id>) mentions somebody, who is told of it: the id comes from find_people, or take by and mention of what they wrote.`,
       }),
   }),
   run: async (api, { workspace, channel, thread, text }) => {

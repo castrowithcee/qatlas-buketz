@@ -155,13 +155,15 @@ type Result = {
   body: ({ shortId: string; version: number } & ApiErrorBody) | null;
 };
 
-const refusedRow = (
+export const refusedRow = (
   n: number,
+  kind: "task" | "entry",
+  /** What was to be changed, undefined for something new. */
   ref: string | undefined,
   { code, message, field, currentVersion, ...rest }: ApiErrorBody["error"],
 ) => ({
   n,
-  ...(ref !== undefined && { task: ref }),
+  ...(ref !== undefined && { [kind]: ref }),
   code,
   message,
   ...(field !== undefined && { field }),
@@ -221,7 +223,7 @@ export const saveTasks = defineTool({
         const { shortId, version } = result.body!;
         done.push({ n, task: shortId, version });
       } else if (unsent[index]) {
-        refused.push(refusedRow(n, ref, unsent[index]));
+        refused.push(refusedRow(n, "task", ref, unsent[index]));
       } else if (result!.status === 429 || result!.status >= 500) {
         open.push(n);
         wait ??= result!.body!.error.next;
@@ -235,7 +237,7 @@ export const saveTasks = defineTool({
             "Refused in the first call with this idempotencyKey. Send it again with a new one.",
         });
       } else {
-        refused.push(refusedRow(n, ref, result!.body!.error));
+        refused.push(refusedRow(n, "task", ref, result!.body!.error));
       }
     }
     return {
