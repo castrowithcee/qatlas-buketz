@@ -47,16 +47,10 @@ const listsOf = (n: Name, ...tasks: { id: string }[]) =>
 const statusesSeen = (n: Name, list: string) =>
   acting(n, `SELECT count(*) FROM task_status WHERE list_id = '${list}';`);
 
-/** Into the trash, and then for good as the worker does it. */
-async function purge(project: string) {
-  await ok(
-    call("member", "DELETE", `/projects/${project}`, undefined, {
-      "If-Match": versionOf("project", project),
-    }),
-  );
-  sql(
-    `UPDATE app.trashed_place SET deleted_at = now() - interval '31 days' WHERE place_id = '${project}'`,
-  );
+/** Long in the trash, and then for good as the worker does it. */
+function purge(project: string) {
+  admin(`INSERT INTO app.trashed_place (place_id, workspace_id, kind, deleted_by, deleted_at)
+  VALUES ('${project}', '${ws.own}', 'project', '${ids.member}', now() - interval '31 days');`);
   while (
     psql("buketz_app", `SELECT app.purge_place('${project}', 100)`) === "t"
   );
@@ -329,7 +323,7 @@ describe("a project with lists of its own that is deleted for good", () => {
     give(alone, own, "Idee", "Kampagne");
     const before = entry("status", own.status, "Idee");
 
-    await purge(gone);
+    purge(gone);
     expect(
       sql(
         `SELECT (SELECT count(*) FROM app.status_list WHERE id = '${own.status}') + (SELECT count(*) FROM app.type_list WHERE id = '${own.type}')
@@ -364,7 +358,7 @@ describe("a project with lists of its own that is deleted for good", () => {
         `SELECT status_id || ' ' || version FROM app.task WHERE id = '${task.id}'`,
       );
     const before = state();
-    await purge(gone);
+    purge(gone);
     expect(state()).toBe(before);
     expect(listsOf("member", task)).toBe(both(first()));
   });
