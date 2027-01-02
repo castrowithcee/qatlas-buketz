@@ -219,6 +219,13 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${inWorkspace.map(([w, n, key]) => `('${w}', '${ids[n]}', ${role(key)})`).join(",")};`);
 }
 
+/** The same token with the right to automate. What a token may do is fixed once it exists, so a new one takes its place. */
+export function letAutomate(who: Name): void {
+  admin(`DELETE FROM app.api_token WHERE user_id = '${ids[who]}';
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES
+  ('${ids[who]}', 'Agent ${who}', '${tokens[who].hash}', '${tokens[who].displayPrefix}', true);`);
+}
+
 /** Gives them a confirmed second factor. Turning it on ends their sessions, so they get theirs again. */
 export function secure(...who: Name[]): void {
   const accounts = who.map((n) => `'${ids[n]}'`).join(",");

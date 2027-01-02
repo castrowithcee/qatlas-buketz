@@ -4,6 +4,7 @@ import { timeZones } from "../time-zones";
 import { deadlineText, displayValue, isEmpty, labelOf } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
+import { fieldSettings } from "./field-settings";
 import { fieldTargets } from "./field-targets";
 import { ValueList } from "./value-list";
 import { ValueText } from "./value-text";
@@ -34,7 +35,7 @@ export async function DetailsSection(context: TaskContext) {
       !editable.includes(control) &&
       (!control.field ||
         control.missing ||
-        control.alwaysShown ||
+        (control.alwaysShown && !control.archived) ||
         !isEmpty(control, values)),
   );
   if (own.length === 0) return null;
@@ -60,6 +61,7 @@ export async function DetailsSection(context: TaskContext) {
           timeZones={timeZones()}
           late={late}
           adding={await fieldTargets(context)}
+          settings={await fieldSettings(context)}
         />
       )}
       {listed.length > 0 && (
