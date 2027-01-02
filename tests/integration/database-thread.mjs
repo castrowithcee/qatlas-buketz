@@ -1,13 +1,15 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { Duplex } from "node:stream";
 import { workerData } from "node:worker_threads";
 import pg from "pg";
 
-// Answers psql() of stack.ts, which waits for it: a connection that stays open instead of a new process with
-// every call. The stack publishes no port of the database, so the connection goes through its container.
+// Answers psql() and psqlSession() of stack.ts, which wait for it: connections that stay open instead of a new
+// process with every call. The stack publishes no port of the database, so they go through its container.
 
-const { port, answered, container, database } = workerData;
+const { port, answered, container, database, reset, scriptArgs } = workerData;
 const clients = new Map();
+const scripts = new Map();
 
 /** As PostgreSQL writes them, like psql does. */
 const types = { getTypeParser: () => (text) => text };
@@ -57,9 +59,9 @@ async function answer({ role, sql }) {
         .trim(),
     };
   } finally {
-    // The next call finds a session like a new one, and no lock of this one is left.
-    await client.query("ROLLBACK").catch(() => {});
-    await client.query("DISCARD ALL").catch(() => {});
+    for (const statement of reset) {
+      await client.query(statement).catch(() => {});
+    }
   }
 }
 
@@ -74,9 +76,52 @@ const worded = (error) =>
     .filter(Boolean)
     .join("\n");
 
+function openScript(role) {
+  const psql = spawn("docker", scriptArgs[role], {
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const script = { psql, output: "", look: () => {} };
+  psql.stdout.setEncoding("utf8").on("data", (text) => {
+    script.output += text;
+    script.look();
+  });
+  psql.on("close", () => {
+    scripts.delete(role);
+    script.look(true);
+  });
+  psql.stdin.on("error", () => {});
+  scripts.set(role, script);
+  return script;
+}
+
+/** Runs the statements of a script in psql itself, which knows more than the driver, and goes on after an error. */
+function answerScript({ role, script: sql }) {
+  const script = scripts.get(role) ?? openScript(role);
+  const end = `@@${randomUUID()}@@`;
+  const ready = `@@${randomUUID()}@@`;
+  script.output = "";
+  return new Promise((resolve) => {
+    script.look = (isClosed = false) => {
+      const { output } = script;
+      // Only then no lock of this one is left.
+      if (output.includes(`${ready}\n`)) {
+        resolve({ text: output.slice(0, output.indexOf(end)).trim() });
+      } else if (isClosed) {
+        resolve({ error: `psql has ended: ${output}` });
+      }
+    };
+    // Its last statement may lack the semicolon.
+    script.psql.stdin.write(
+      `${sql}\n;\n\\echo ${end}\n${reset.join(";\n")};\n\\echo ${ready}\n`,
+    );
+  });
+}
+
 port.on("message", async (question) => {
   port.postMessage(
-    await answer(question).catch((error) => ({ error: worded(error) })),
+    await ("script" in question ? answerScript : answer)(question).catch(
+      (error) => ({ error: worded(error) }),
+    ),
   );
   Atomics.store(answered, 0, 1);
   Atomics.notify(answered, 0);

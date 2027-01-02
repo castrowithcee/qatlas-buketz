@@ -50,18 +50,38 @@ function inDatabase(role: "postgres" | "buketz_app", command: string) {
   ];
 }
 
+/**
+ * Gives the next call a session like a new one. What it has counted goes to the statistics, which the end of a
+ * session would do as well.
+ */
+export const RESET_SESSION = [
+  "ROLLBACK",
+  "SELECT pg_stat_force_next_flush()",
+  "DISCARD ALL",
+];
+
 let askDatabase:
   ((question: object) => { text: string; error?: string }) | undefined;
 function databaseThread() {
   const { port1, port2 } = new MessageChannel();
   const answered = new Int32Array(new SharedArrayBuffer(4));
-  dbContainer ??= compose(["ps", "-q", "db"]).trim();
+  const scriptArgs = {
+    postgres: inDatabase("postgres", "-f - 2>&1"),
+    buketz_app: inDatabase("buketz_app", "-f - 2>&1"),
+  };
   new Worker(resolve("tests/integration/database-thread.mjs"), {
     workerData: {
       port: port2,
       answered,
       container: dbContainer,
-      database: docker(["exec", dbContainer, "printenv", "POSTGRES_DB"]).trim(),
+      database: docker([
+        "exec",
+        dbContainer!,
+        "printenv",
+        "POSTGRES_DB",
+      ]).trim(),
+      reset: RESET_SESSION,
+      scriptArgs,
     },
     transferList: [port2],
   }).unref();
@@ -79,8 +99,12 @@ function databaseThread() {
  * answer is there. Throws what the database refuses.
  */
 export function psql(role: "postgres" | "buketz_app", sql: string): string {
+  return answerOf({ role, sql });
+}
+
+function answerOf(question: object): string {
   askDatabase ??= databaseThread();
-  const { text, error } = askDatabase({ role, sql });
+  const { text, error } = askDatabase(question);
   if (error !== undefined) throw new Error(error);
   return text;
 }
@@ -192,7 +216,7 @@ export function psqlSession(
   role: "postgres" | "buketz_app",
   sql: string,
 ): string {
-  return docker(inDatabase(role, "-f - 2>&1"), { input: sql }).trim();
+  return answerOf({ role, script: sql });
 }
 
 // A long-lived psql session, by default of the runtime role, for tests that run domain operations:

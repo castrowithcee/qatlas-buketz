@@ -5,7 +5,7 @@ import type { Socket } from "node:net";
 import type { Actor } from "@/lib/auth/actor";
 import { actingStatements } from "@/lib/db/acting";
 import { namedStorageLimit } from "@/lib/db/storage-limit";
-import { psqlConnection } from "./stack";
+import { psqlConnection, RESET_SESSION } from "./stack";
 
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
 // domain operations run their queries through a psql session of buketz_app for each transaction.
@@ -149,7 +149,7 @@ class Session {
   /** For the next one, which finds it like a new one. */
   async end(): Promise<void> {
     try {
-      await this.ask("ROLLBACK;\nDISCARD ALL;");
+      await this.ask(`${RESET_SESSION.join(";\n")};`);
       idle.push(this);
     } catch {
       // A test has ended it.
