@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { PROJECT_AREAS } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/areas";
 import {
   baseAppsPath,
@@ -47,7 +48,7 @@ export function placeOf(pathname: string): Place | undefined {
     : undefined;
 }
 
-const PERSONAL = "Persönlicher Bereich";
+type Texts = ReturnType<typeof useTranslations<"frame">>;
 
 type KnownPlace = {
   name: string;
@@ -63,11 +64,14 @@ type KnownPlace = {
 export function knownPlace(
   { workspaceId, kind, id }: Place,
   workspaces: readonly NavWorkspace[],
+  personalName: string,
 ): KnownPlace | undefined {
   const workspace = workspaces.find((one) => one.id === workspaceId);
   if (!workspace) return undefined;
   if (kind === "personal") {
-    return workspace.ownPlaces?.includes(id) ? { name: PERSONAL } : undefined;
+    return workspace.ownPlaces?.includes(id)
+      ? { name: personalName }
+      : undefined;
   }
   const places: readonly (KnownPlace & { id: string })[] = {
     project: workspace.projects,
@@ -83,7 +87,11 @@ type Tab = TabItem & {
 };
 
 /** As in the layouts of the places. */
-function tabsOf({ workspaceId, kind, id }: Place, canManage = false): Tab[] {
+function tabsOf(
+  t: Texts,
+  { workspaceId, kind, id }: Place,
+  canManage = false,
+): Tab[] {
   if (kind === "project") {
     return PROJECT_AREAS.map(({ title, icon, isChat, path }) => ({
       title,
@@ -93,45 +101,52 @@ function tabsOf({ workspaceId, kind, id }: Place, canManage = false): Tab[] {
     }));
   }
   const files = {
-    title: "Dateien",
+    title: t("nav.files.title"),
     href: filesPath(workspaceId, { kind, id }),
   };
   if (kind === "base") {
     return [
-      { title: "Tabellen", href: baseTablesPath(workspaceId, id) },
-      { title: "Beziehungen", href: baseRelationsPath(workspaceId, id) },
       {
-        title: "Apps",
+        title: t("loading.tabs.tables"),
+        href: baseTablesPath(workspaceId, id),
+      },
+      {
+        title: t("loading.tabs.relations"),
+        href: baseRelationsPath(workspaceId, id),
+      },
+      {
+        title: t("loading.tabs.apps"),
         href: baseAppsPath(workspaceId, id),
         isUnsure: !canManage,
       },
       {
-        title: "Regeln",
+        title: t("loading.tabs.rules"),
         href: baseRulesPath(workspaceId, id),
         isUnsure: !canManage,
       },
       files,
       {
-        title: "Verwendet in",
+        title: t("loading.tabs.usedIn"),
         href: baseUsagePath(workspaceId, id),
         isUnsure: true,
       },
     ];
   }
   const home = placeHomePath(workspaceId, { kind, id });
-  if (kind === "personal") return [{ title: "Übersicht", href: home }, files];
+  if (kind === "personal")
+    return [{ title: t("loading.tabs.overview"), href: home }, files];
   const place = { kind, id };
   return [
-    { title: "Seiten", href: home },
-    { title: "Boards", href: placeBoardsPath(workspaceId, place) },
+    { title: t("loading.tabs.pages"), href: home },
+    { title: t("nav.boards.title"), href: placeBoardsPath(workspaceId, place) },
     files,
     {
-      title: "Chat",
+      title: t("nav.chat.title"),
       href: placeChatPath(workspaceId, place),
       isUnsure: true,
     },
     {
-      title: "Einstellungen",
+      title: t("loading.tabs.settings"),
       href: placeSettingsPath(workspaceId, place),
       icon: "settings",
     },
@@ -139,7 +154,11 @@ function tabsOf({ workspaceId, kind, id }: Place, canManage = false): Tab[] {
 }
 
 /** Where the head leads back to, and how a wide screen calls that. */
-function wayBack({ workspaceId, kind }: Place, personal?: PersonalOwner) {
+function wayBack(
+  t: Texts,
+  { workspaceId, kind }: Place,
+  personal?: PersonalOwner,
+) {
   const link = (href: string, label: string) => ({
     href,
     label,
@@ -147,15 +166,20 @@ function wayBack({ workspaceId, kind }: Place, personal?: PersonalOwner) {
   });
   switch (kind) {
     case "project":
-      return { back: link(workspaceProjectsPath(workspaceId), "Projekte") };
+      return {
+        back: link(workspaceProjectsPath(workspaceId), t("nav.projects.title")),
+      };
     case "teamspace": {
-      const all = link(workspaceTeamspacesPath(workspaceId), "Wissen");
+      const all = link(
+        workspaceTeamspacesPath(workspaceId),
+        t("nav.knowledge.title"),
+      );
       return { back: all, crumb: all };
     }
     case "base": {
       const all = link(
         workspaceBasesPath(workspaceId),
-        personal ? personalText(personal) : "Bases",
+        personal ? personalText(personal) : t("nav.bases.title"),
       );
       return { back: all, crumb: all };
     }
@@ -170,8 +194,10 @@ export function PlaceFrame({
   workspaces,
   children,
   place = placeOf(pathname)!,
-  known = knownPlace(place, workspaces),
+  known: given,
 }: FrameProps & { place?: Place; known?: KnownPlace }) {
+  const t = useTranslations("frame");
+  const known = given ?? knownPlace(place, workspaces, t("nav.personal.title"));
   const { kind, id, path, workspaceId } = place;
   // Its own address leads on to a table.
   const current =
@@ -191,22 +217,22 @@ export function PlaceFrame({
               <Bone className="size-7" />
             )
           }
-          {...wayBack(place, known?.personal)}
+          {...wayBack(t, place, known?.personal)}
           menu={
             // The room of its menu, which decides the height of the line.
             <>
               <span className="size-[32px] shrink-0 pointer-coarse:size-[44px]" />
-              {known?.archived && <Chip>Archiviert</Chip>}
+              {known?.archived && <Chip>{t("loading.archived")}</Chip>}
             </>
           }
         />
       </div>
       <TabNav
-        label="Bereiche"
+        label={t("areas")}
         className="px-4 md:px-6"
         current={current}
         prefetch={false}
-        items={tabsOf(place, known?.canManage).filter(
+        items={tabsOf(t, place, known?.canManage).filter(
           ({ isUnsure, href }) => !isUnsure || within(current, href),
         )}
       />
@@ -217,6 +243,7 @@ export function PlaceFrame({
 
 /** The way into the personal area: who has one is led there, all others get a list. */
 export function PersonalEntryFrame(props: FrameProps) {
+  const personal = useTranslations("frame.nav")("personal.title");
   const { pathname, workspaces, children } = props;
   const [, , workspaceId = ""] = pathname.split("/");
   const hasOwn = workspaces.find(({ id }) => id === workspaceId)?.ownPlaces
@@ -224,7 +251,7 @@ export function PersonalEntryFrame(props: FrameProps) {
   if (!hasOwn) {
     return (
       <div className={APP_PAGE}>
-        <PageHeader title={PERSONAL} />
+        <PageHeader title={personal} />
         {children}
       </div>
     );
@@ -235,7 +262,7 @@ export function PersonalEntryFrame(props: FrameProps) {
       {...props}
       pathname={path}
       place={{ path, workspaceId, kind: "personal", id: "" }}
-      known={{ name: PERSONAL }}
+      known={{ name: personal }}
     />
   );
 }

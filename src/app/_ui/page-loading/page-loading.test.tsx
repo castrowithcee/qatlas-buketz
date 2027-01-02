@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, waitFor } from "@testing-library/react";
+import { renderWithTexts } from "@/i18n/test-texts";
 import {
   startTransition,
   use,
@@ -83,7 +84,7 @@ beforeEach(() => {
   // Here the scheduler of React has to work as it does in a browser.
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
   address.pathname = project(P);
-  render(<App />);
+  renderWithTexts(<App />);
 });
 afterEach(() => {
   cleanup();

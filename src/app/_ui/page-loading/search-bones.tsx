@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { TRASH_PATH } from "@/lib/auth/routes";
 import { PageHeader } from "../page-header";
@@ -8,6 +9,7 @@ import type { ContentProps } from "./shapes";
 
 /** The search and the trash. Their field can be written in already. The page takes over what it holds. */
 export function SearchBones({ pathname, params }: ContentProps) {
+  const t = useTranslations("frame.nav");
   const isTrash = pathname === TRASH_PATH;
   const text = params.get("q") ?? "";
   const field = useRef<HTMLInputElement>(null);
@@ -28,7 +30,7 @@ export function SearchBones({ pathname, params }: ContentProps) {
       <div className={SEARCH_HEAD}>
         {isTrash && (
           <div {...OUT_OF_REACH}>
-            <PageHeader title="Papierkorb" />
+            <PageHeader title={t("trash.title")} />
           </div>
         )}
         <SearchBox

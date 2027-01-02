@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { expect, hydrated, sql, test, type Member } from "./fixtures";
 
 const WIDTHS = [390, 1280];
@@ -18,7 +18,7 @@ const taskOf = (page: Page) =>
 
 // A link counts as hydrated before the whole page does, and only then is a navigation heard.
 test.beforeEach(({ page }) =>
-  page.addInitScript(() => {
+  page.context().addInitScript(() => {
     const add = window.addEventListener.bind(window);
     window.addEventListener = (...args: Parameters<typeof add>) => {
       if (args[0] === "qatlas-one:navigation") {
@@ -44,6 +44,8 @@ async function push(page: Page, path: string) {
 async function holdPages(page: Page) {
   let isHeld = true;
   let count = 0;
+  const asked: Request[] = [];
+  page.on("request", (request) => asked.push(request));
   const { promise, resolve } = Promise.withResolvers<void>();
   await page.route(
     (url) => url.searchParams.has("_rsc"),
@@ -61,6 +63,16 @@ async function holdPages(page: Page) {
     release: () => {
       isHeld = false;
       resolve();
+    },
+    /** Waits for the answers, because WebKit lets one that is still coming in cut off what the test opens next. */
+    end: async (url: RegExp) => {
+      await expect(page).toHaveURL(url);
+      await Promise.all(
+        asked
+          .filter((one) => one.url().includes("_rsc="))
+          .map(async (one) => (await one.response())?.finished()),
+      ).catch(() => {});
+      await page.unrouteAll();
     },
   };
 }
@@ -226,7 +238,7 @@ for (const width of WIDTHS) {
         page.getByRole("heading", { level: 1, name: "Meine Aufgaben" }),
       ).toBeInViewport();
       await expect(formOf(page)).toHaveCount(0);
-      await page.unrouteAll();
+      await first.end(/\/aufgaben$/);
 
       // Otherwise the router may still have the page before, and shows that at once.
       await page.reload();
@@ -289,7 +301,7 @@ for (const width of WIDTHS) {
             expect.soft(at?.x, name).toBeCloseTo(before!.x, 0);
             expect.soft(at?.y, name).toBeCloseTo(before!.y, 0);
           }
-          await page.unrouteAll();
+          await pages.end(new RegExp(`${path}$`));
         });
       }
     });
@@ -312,7 +324,7 @@ for (const width of WIDTHS) {
       await push(page, member.project.path);
       await expect(formOf(page)).toHaveCount(0);
       first.release();
-      await page.unrouteAll();
+      await first.end(new RegExp(`${member.project.path}$`));
 
       const second = await holdPages(page);
       await push(page, "/suche");
@@ -336,7 +348,7 @@ for (const width of WIDTHS) {
     });
 
     test("tells nothing of a place that is gone or not open to the account", async ({
-      page,
+      context,
       member,
     }) => {
       const { project, workspace } = member;
@@ -349,6 +361,7 @@ for (const width of WIDTHS) {
       );
       await member.signIn();
       for (const { path } of [closed, gone]) {
+        const page = await context.newPage();
         await page.goto(project.path);
         await hydrated(areaOf(page, "Dateien"));
         const pages = await holdPages(page);
@@ -362,7 +375,7 @@ for (const width of WIDTHS) {
         ).toBeVisible();
         await expect(formOf(page)).toHaveCount(0);
         expect(await page.content()).not.toContain(secret);
-        await page.unrouteAll();
+        await page.close();
       }
     });
 
@@ -387,15 +400,15 @@ for (const width of WIDTHS) {
   });
 }
 
-test("does not move its forms where less motion is asked for", async ({
-  page,
-  member,
-}) => {
-  await member.signIn();
-  for (const [reducedMotion, name] of [
-    ["no-preference", "bone"],
-    ["reduce", "none"],
-  ] as const) {
+for (const [reducedMotion, name] of [
+  ["no-preference", "bone"],
+  ["reduce", "none"],
+] as const) {
+  test(`draws its forms with ${reducedMotion} for motion`, async ({
+    page,
+    member,
+  }) => {
+    await member.signIn();
     await page.emulateMedia({ reducedMotion });
     await page.goto(member.project.path);
     await hydrated(areaOf(page, "Dateien"));
@@ -407,6 +420,5 @@ test("does not move its forms where less motion is asked for", async ({
     );
     pages.release();
     await expect(formOf(page)).toHaveCount(0);
-    await page.unrouteAll();
-  }
-});
+  });
+}

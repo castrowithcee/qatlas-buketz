@@ -1,7 +1,9 @@
+import { useTranslations } from "next-intl";
 import type { ComponentType, ReactNode } from "react";
 import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
 import { APP_PAGE, PLACE_CONTENT, PLACE_PAGE } from "../app-page";
-import { within, type NavWorkspace } from "../nav-entries";
+import { within, type NavEntry, type NavWorkspace } from "../nav-entries";
+import { useSettingsTitle } from "../nav-titles";
 import { PageHeader } from "../page-header";
 import type { AnyPresentation } from "../presentations";
 import {
@@ -58,24 +60,30 @@ export type Shape = {
 
 const IDS = new RegExp(`(?<=/)${ID}(?=/|$)`, "gi");
 
+type Title =
+  | `nav.${NavEntry["id"]}.title`
+  | "list.sharedWithMe"
+  | "loading.notificationSettings";
+
 const titled = (
-  title: string,
+  title: Title,
   /** The page above, which a phone leads back to. */
-  above?: string,
+  above?: Title,
   hasCrumb = true,
 ) =>
   function TitledFrame({ pathname, children }: FrameProps) {
+    const t = useTranslations("frame");
     const back = above
       ? {
           href: pathname.slice(0, pathname.lastIndexOf("/")),
-          label: above,
+          label: t(above),
           prefetch: false as const,
         }
       : undefined;
     return (
       <div className={APP_PAGE}>
         <PageHeader
-          title={title}
+          title={t(title)}
           back={back}
           crumb={hasCrumb ? back : undefined}
           // The room of its main action, which decides the height of the line on a phone.
@@ -115,20 +123,21 @@ const SettingsFrame = ({ pathname, children }: FrameProps) => (
 );
 
 /** What one goes to has the name that its entry in the navigation has, unless it lies deeper. */
-function settingsTitle({ pathname, workspaces }: PageProps) {
+function useTitleOf({ pathname, workspaces }: PageProps) {
+  const titleOf = useSettingsTitle();
   const groups = settingsFrame(pathname, [...workspaces])?.groups ?? [
     { entries: INSTANCE_GROUPS.flat() },
   ];
   const entry = currentSetting(entriesOf(groups), pathname);
   return entry && (entry.href === pathname || entry.alsoAt)
-    ? entry.title
+    ? titleOf(entry.id)
     : undefined;
 }
 
 const settings = (Fields: () => ReactNode): Shape => ({
   Frame: SettingsFrame,
   Content: function SettingsPageBones(page) {
-    const title = settingsTitle(page);
+    const title = useTitleOf(page);
     return (
       <div className={APP_PAGE}>
         <PageHeader
@@ -182,14 +191,14 @@ const SEARCH: Shape = {
  */
 const SHAPES: Record<string, Shape> = {
   aufgaben: {
-    Frame: titled("Meine Aufgaben"),
+    Frame: titled("nav.tasks.title"),
     Bar: ViewBarBones,
     Content: viewBones("list"),
   },
   suche: SEARCH,
   papierkorb: SEARCH,
   hinweise: {
-    Frame: titled("Hinweise"),
+    Frame: titled("nav.notifications.title"),
     Content: () => (
       <div className="flex flex-col gap-3">
         <Bone className="h-9 w-48 max-md:h-12 max-md:w-full" />
@@ -198,12 +207,12 @@ const SHAPES: Record<string, Shape> = {
     ),
   },
   "hinweise/einstellungen": {
-    Frame: titled("Hinweise einstellen", "Hinweise"),
+    Frame: titled("loading.notificationSettings", "nav.notifications.title"),
     Content: FieldBones,
   },
 
   projekte: {
-    Frame: titled("Projekte"),
+    Frame: titled("nav.projects.title"),
     Bar: ViewBarBones,
     Content: viewBones("table"),
   },
@@ -214,7 +223,7 @@ const SHAPES: Record<string, Shape> = {
   "projekte/*/einstellungen/**": PLACE_SETTINGS,
 
   wissen: {
-    Frame: titled("Wissen"),
+    Frame: titled("nav.knowledge.title"),
     Content: () => (
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-2.5">
@@ -231,7 +240,7 @@ const SHAPES: Record<string, Shape> = {
   "wissen/*/chat": inPlace({ Content: ConversationBones }),
   "wissen/*/einstellungen/**": PLACE_SETTINGS,
   geteilt: {
-    Frame: titled("Mit mir geteilt", "Wissen", false),
+    Frame: titled("list.sharedWithMe", "nav.knowledge.title", false),
     Content: RowBones,
   },
   "geteilt/*": { Frame: SinglePageFrame, Content: PageBones },
@@ -241,7 +250,7 @@ const SHAPES: Record<string, Shape> = {
   "persoenlich/*": inPlace({ Content: PersonalBones }),
   "persoenlich/*/einstellungen/**": inPlace({ Content: FieldBones }),
 
-  bases: { Frame: titled("Bases"), Content: TableBones },
+  bases: { Frame: titled("nav.bases.title"), Content: TableBones },
   ...filesOf("bases/*"),
   // Leads on to the first table, whose address is not that of the place.
   "bases/*": ENTRIES,
@@ -255,7 +264,7 @@ const SHAPES: Record<string, Shape> = {
   "bases/*/einstellungen/**": PLACE_SETTINGS,
 
   boards: {
-    Frame: titled("Boards"),
+    Frame: titled("nav.boards.title"),
     Content: ({ presentation }) => (
       <div className="flex min-w-0 flex-col gap-3">
         <Bone className="h-target w-44" />
@@ -265,7 +274,7 @@ const SHAPES: Record<string, Shape> = {
   },
   "boards/*": { Frame: PlainFrame, Content: BoardBones },
 
-  dateien: { Frame: titled("Dateien"), Content: TableBones },
+  dateien: { Frame: titled("nav.files.title"), Content: TableBones },
   "dateien/*": { Frame: PlainFrame, Content: FileBones },
   "dateien/ordner/*": { Frame: PlainFrame, Content: FolderBones },
 

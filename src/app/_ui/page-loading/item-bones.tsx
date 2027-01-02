@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { placePagesPath, sharedPagesPath } from "@/lib/auth/routes";
 import { PAGE_BODY } from "../app-page";
 import { PAGE_TREE_CLOSED_COOKIE } from "../device-prefs";
@@ -27,13 +28,14 @@ const ItemHead = ({ className }: { className: string }) => (
 
 /** A page of a place, or one that is shared on its own. */
 export function PageBones({ pathname, workspaces }: ContentProps) {
+  const t = useTranslations("frame");
   const place = placeOf(pathname);
   const isPersonalOrProject =
     place?.kind === "project" || place?.kind === "personal";
   const hasTree =
     isPersonalOrProject &&
     !document.cookie.includes(`${PAGE_TREE_CLOSED_COOKIE}=1`);
-  const known = place && knownPlace(place, workspaces);
+  const known = place && knownPlace(place, workspaces, t("nav.personal.title"));
   const home =
     place && place.kind !== "base"
       ? known && {
@@ -44,7 +46,7 @@ export function PageBones({ pathname, workspaces }: ContentProps) {
           name: known.name,
           sign: <Sign kind={place.kind} id={place.id} />,
         }
-      : { href: sharedPagesPath(""), name: "Mit mir geteilt" };
+      : { href: sharedPagesPath(""), name: t("list.sharedWithMe") };
   const title = <Bone className="h-4 w-32" />;
   return (
     <div

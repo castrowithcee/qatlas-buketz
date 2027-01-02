@@ -7,6 +7,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { SEARCH_KINDS, type SearchKind } from "@/lib/search/kinds";
 import { finderOf, WithPeople } from "../people-test";
@@ -159,12 +160,14 @@ function show(
 /** The form of the page while it loads, and then the page in its place. */
 function showAfterForm(loaded: Partial<SearchState>, path = "/suche") {
   const form = (
-    <SearchBones
-      pathname={path}
-      params={new URLSearchParams()}
-      workspaces={[]}
-      level="page"
-    />
+    <WithFrameTexts>
+      <SearchBones
+        pathname={path}
+        params={new URLSearchParams()}
+        workspaces={[]}
+        level="page"
+      />
+    </WithFrameTexts>
   );
   const { rerender } = render(form);
   return () => rerender(view(loaded, { items: [], next: null }, 0));

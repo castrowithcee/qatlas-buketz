@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { PLACE_CONTENT } from "../app-page";
 import { CONTENT_ID } from "../content-id";
@@ -39,6 +40,7 @@ export function PageLoading({
   pathname: string;
   workspaces: readonly NavWorkspace[];
 }) {
+  const t = useTranslations("frame.loading");
   const turns = useRef(0);
   const [settled, setSettled] = useState(0);
   const [started, setStarted] = useState<{
@@ -104,7 +106,7 @@ export function PageLoading({
   return (
     <>
       <p aria-live="polite" className="sr-only">
-        {shown && "Seite wird geladen"}
+        {shown && t("page")}
       </p>
       <LoadingSpot level="page" />
       {shown &&
