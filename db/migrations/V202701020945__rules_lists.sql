@@ -1,5 +1,6 @@
--- Statuses and types across lists: what stands for one of them in another list, for tasks that change their lists and
--- for rules, which name entries of the lists of their project while a task may have others.
+-- Statuses and types across lists: what stands for one of them in another list, for rules, which name entries of the
+-- lists of their project while a task may have others. The same rule as in app.fit_tasks_to_lists, which has it written
+-- out because it is fast for thousands of tasks.
 
 -- The status that stands for this one in the list target: itself if it is in there, otherwise the one of the same name
 -- and category, otherwise the first of the category. A list without a discarded status takes such a one as done. NULL
@@ -45,37 +46,6 @@ AS $$
     ELSE COALESCE(to_jsonb(app.type_in_list(
       (value #>> '{}')::uuid, (SELECT y.list_id FROM app.task_type y WHERE y.id = (wanted #>> '{}')::uuid))), value)
   END
-$$;
-
--- As before (V202701020242), with the two functions above.
-CREATE OR REPLACE FUNCTION app.fit_tasks_to_lists(tasks uuid[]) RETURNS SETOF uuid
-  LANGUAGE sql VOLATILE
-  SET search_path = pg_catalog, pg_temp
-AS $$
-  WITH fitting AS (
-    SELECT t.id, t.status_id AS old_status, t.type_id AS old_type,
-           app.status_in_list(s.id, p.status_list_id) AS new_status,
-           app.type_in_list(y.id, p.type_list_id) AS new_type
-      FROM app.task_homes(tasks) h
-      JOIN app.project p ON p.id = h.project_id
-      JOIN app.task t ON t.id = h.task_id
-      JOIN app.task_status s ON s.id = t.status_id
-      LEFT JOIN app.task_type y ON y.id = t.type_id
-  ), changed AS (
-    UPDATE app.task t SET status_id = f.new_status, type_id = f.new_type
-      FROM fitting f
-     WHERE t.id = f.id AND (f.old_status, f.old_type) IS DISTINCT FROM (f.new_status, f.new_type)
-    RETURNING t.id, t.workspace_id, f.old_status, f.new_status, f.old_type, f.new_type
-  ), told AS (
-    INSERT INTO app.task_history (task_id, workspace_id, field, old_value, new_value)
-    SELECT c.id, c.workspace_id, e.field, to_jsonb(e.old), to_jsonb(e.new)
-      FROM changed c
-     CROSS JOIN LATERAL (VALUES (1, 'status', c.old_status, c.new_status),
-                                (2, 'type', c.old_type, c.new_type)) AS e (number, field, old, new)
-     WHERE e.old IS DISTINCT FROM e.new
-     ORDER BY c.id, e.number
-  )
-  SELECT c.id FROM changed c
 $$;
 
 -- As before (V202612291850), a status or type of another list counts as what stands for it in the list of the rule.
