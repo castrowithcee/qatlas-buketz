@@ -28,17 +28,19 @@ async function inPerson(headers: Headers): Promise<Actor | NotInPerson> {
   return session ? accountActor(session.user.id) : "unauthenticated";
 }
 
-const isNamed = async (
+/** Null: it is. Without a workspace it has gone since it was asked who may do this. */
+async function nameDenied(
   client: Pick<PoolClient, "query">,
   workspaceId: string,
   name: string,
-) =>
-  (
-    await client.query<{ named: boolean }>(
-      "SELECT name = $2 AS named FROM workspace WHERE id = $1",
-      [workspaceId, name],
-    )
-  ).rows[0]?.named === true;
+): Promise<"name_mismatch" | "not_found" | null> {
+  const { rows } = await client.query<{ named: boolean }>(
+    "SELECT name = $2 AS named FROM workspace WHERE id = $1",
+    [workspaceId, name],
+  );
+  if (!rows[0]) return "not_found";
+  return rows[0].named ? null : "name_mismatch";
+}
 
 export type DeleteWorkspaceResult =
   | { status: "deleted" }
@@ -62,10 +64,7 @@ export async function deleteWorkspace(
         actor,
         workspaceId,
         "places.manage",
-      )) ??
-      ((await isNamed(client, workspaceId, input.name))
-        ? null
-        : ("name_mismatch" as const)),
+      )) ?? (await nameDenied(client, workspaceId, input.name)),
   );
   if (refused) return { status: refused };
   const confirmation = await confirmTotpCode(headers, input.code);
