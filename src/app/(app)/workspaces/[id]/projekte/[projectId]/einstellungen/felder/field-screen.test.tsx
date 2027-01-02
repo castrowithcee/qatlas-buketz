@@ -11,6 +11,8 @@ import type { ProjectFieldWithOptions } from "@/lib/fields";
 import { moveFieldAction } from "./actions";
 import { ProjectFieldScreen } from "./field-screen";
 
+vi.mock("../../../../felder/delete-actions", () => ({}));
+
 vi.mock("./actions", () => ({
   addFieldAction: vi.fn(),
   changeBindingAction: vi.fn(),
@@ -84,6 +86,8 @@ describe("ProjectFieldScreen", () => {
     expect(menu("Eigen").textContent).toContain("Archivieren");
     expect(menu("Gemeinsam").textContent).not.toContain("Umbenennen");
     expect(menu("Gemeinsam").textContent).not.toContain("Archivieren");
+    expect(menu("Eigen").textContent).toContain("Löschen");
+    expect(menu("Gemeinsam").textContent).not.toContain("Löschen");
 
     fireEvent.click(screen.getByRole("button", { name: "Gemeinsam" }));
     const sheet = screen.getByRole("dialog", { name: "Gemeinsam" });

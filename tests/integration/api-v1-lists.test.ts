@@ -334,6 +334,7 @@ INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id)
   SELECT '${task}', workspace_id, project_id, id FROM app.file WHERE project_id = '${projects[0]}';
 INSERT INTO app.field_definition (id, workspace_id, project_id, name, type) VALUES ('${own}', '${data[0]!.id}', '${projects[0]}', 'E', 'text');
 INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_value) VALUES ('${data[0]!.id}', '${task}', '${own}', 'text', 'x');
+INSERT INTO app.field_definition (workspace_id, project_id, name, type, deleted_at) VALUES ('${data[0]!.id}', '${projects[0]}', 'D', 'text', now());
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';

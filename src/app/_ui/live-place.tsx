@@ -175,7 +175,14 @@ export function LivePlace({
 }
 
 /** Says when a page cannot be kept up to date, and for a moment that it can again. */
-export function ConnectionBanner({ connection }: { connection: Connection }) {
+export function ConnectionBanner({
+  connection,
+  isSlow = false,
+}: {
+  connection: Connection;
+  /** What is shown is from an earlier visit, and its successor takes long. */
+  isSlow?: boolean;
+}) {
   const { restored } = useRestored(
     connection === "offline",
     connection === "ok",
@@ -188,6 +195,12 @@ export function ConnectionBanner({ connection }: { connection: Connection }) {
           <p className={`${BANNER} bg-notice-soft text-notice`}>
             <Icon name="warning" />
             Keine Verbindung. Stand eventuell veraltet.
+          </p>
+        )}
+        {isSlow && connection === "ok" && (
+          <p className={`${BANNER} bg-notice-soft text-notice`}>
+            <Icon name="warning" />
+            Wird noch geladen. Stand eventuell veraltet.
           </p>
         )}
         {restored && (

@@ -472,6 +472,45 @@ describe("a custom field", () => {
     ]);
   });
 
+  it("tells of being deleted and restored, and not that projects got a field of their own", async () => {
+    const { id } = await field("Gelöscht", "single_select", {
+      options: [{ name: "Rot" }, { name: "Blau" }],
+    });
+    await post(`/projects/${place.open}/fields`, { fieldId: id }, "manager");
+    const its = { kind: "field", id, title: "Gelöscht" };
+    const discard = async (path: string, table: string, of: string) =>
+      ok(
+        await call("DELETE", `${path}/${of}`, "owner", undefined, {
+          "If-Match": String(versionOf(table, of)),
+        }),
+      );
+    const [red] = (
+      await ok<{ data: { id: string }[] }>(
+        await call("GET", `${FIELDS}/${id}/options`, "owner"),
+      )
+    ).data;
+    expect(
+      await changedBy(() =>
+        discard(`${FIELDS}/${id}/options`, "field_option", red!.id),
+      ),
+    ).toEqual([
+      told({ ...its, before: { options: ["Rot"] }, after: { options: [] } }),
+    ]);
+    const state = { name: "Gelöscht", type: "single_select", archived: false };
+    expect(
+      await changedBy(() => discard(FIELDS, "field_definition", id)),
+    ).toEqual([told({ ...its, before: state, after: null })]);
+    expect(
+      await changedBy(async () =>
+        ok(
+          await call("POST", `${FIELDS}/${id}/restore`, "owner", {
+            version: versionOf("field_definition", id),
+          }),
+        ),
+      ),
+    ).toEqual([told({ ...its, before: null, after: state })]);
+  });
+
   it("tells nothing of a personal area", async () => {
     const { id } = await field("Für alle", "text");
     await ok(await call("PUT", `${base}/personal-area`, "manager"));

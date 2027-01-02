@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithTexts } from "@/i18n/test-texts";
 import {
   startTransition,
@@ -9,7 +9,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTENT_ID } from "../content-id";
 import type { NavWorkspace } from "../nav-entries";
 import { typedAhead } from "../search/typed-ahead";
@@ -24,20 +24,52 @@ const Q = "33333333-3333-4333-8333-333333333333";
 const project = (id: string) => `/workspaces/${W}/projekte/${id}`;
 
 const address = vi.hoisted(() => ({ pathname: "" }));
-vi.mock("next/navigation", () => ({ usePathname: () => address.pathname }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => address.pathname,
+  useRouter: () => router,
+}));
+
+/** The stream of changes, connected from the start. */
+class FakeSource extends EventTarget {
+  static last: FakeSource;
+  constructor() {
+    super();
+    FakeSource.last = this;
+    queueMicrotask(() => this.send("cursor"));
+  }
+  close() {}
+  send(type: string, data: object = {}) {
+    this.dispatchEvent(
+      new MessageEvent(type, { data: JSON.stringify(data), lastEventId: "c" }),
+    );
+  }
+}
 
 const workspaces = [
   { id: W, projects: [{ id: Q, name: "Neubau", archived: false }] },
 ] as unknown as NavWorkspace[];
 
-type Shown = { path: string; text: string };
+type Shown = { path: string; text: string; task?: string };
 type Answer = { resolve: (page: Shown) => void };
 let setPage: Dispatch<SetStateAction<Shown | Promise<Shown>>>;
 
 const taken: (string | undefined)[] = [];
-function Page({ path, text }: Shown) {
+function Page({ path, text, task }: Shown) {
   useLayoutEffect(() => void taken.push(typedAhead(path)?.text), [path]);
-  return <main>{text}</main>;
+  return (
+    <>
+      <main>{text}</main>
+      {task && (
+        <dialog open data-open-as="popup">
+          <header>
+            <button data-edge-back>Close</button>
+          </header>
+          <p>{task}</p>
+        </dialog>
+      )}
+    </>
+  );
 }
 
 /** Like the router of Next.js: it holds its state above everything and waits for the next one in a transition. */
@@ -51,7 +83,12 @@ function App() {
   const page = state instanceof Promise ? use(state) : state;
   return (
     <div id={CONTENT_ID}>
-      <PageLoading pathname={page.path} workspaces={workspaces} />
+      <PageLoading
+        address={page.path}
+        accountId="account"
+        workspaceId={W}
+        workspaces={workspaces}
+      />
       <TabNav
         label="Areas"
         items={["", "/dateien"].map((area) => ({
@@ -66,10 +103,10 @@ function App() {
   );
 }
 
-function go(path: string): Answer {
+function go(path: string, type = "push"): Answer {
   const { promise, resolve } = Promise.withResolvers<Shown>();
   startTransition(() => {
-    navigationStarts(path);
+    navigationStarts(path, type);
     setPage(promise);
   });
   return { resolve };
@@ -83,12 +120,15 @@ const level = () => form()?.parentElement?.nextElementSibling?.tagName;
 beforeEach(() => {
   // Here the scheduler of React has to work as it does in a browser.
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  vi.stubGlobal("EventSource", FakeSource);
   address.pathname = project(P);
   renderWithTexts(<App />);
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  router.push.mockClear();
+  router.replace.mockClear();
 });
 
 it("shows the form until the answer is there, with the name that the sidebar knows", async () => {
@@ -205,4 +245,154 @@ it("also works for going back, which React first tries to draw at once", async (
   resolve("Former page");
   await waitFor(() => expect(main()).toBe("Former page"));
   expect(form()).toBeNull();
+});
+
+/** Leaves the first page for another one, which is shown then. */
+async function leave() {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  // The stream begins.
+  await pause(0);
+  go(project(Q)).resolve({ path: project(Q), text: "New page" });
+  await waitFor(() => expect(main()).toBe("New page"));
+}
+const kept = () => document.querySelector("[data-kept-page]");
+
+it("shows a page that was left as it was, until the answer is there", async () => {
+  await leave();
+  const { resolve } = go(project(P));
+  await waitFor(() => expect(kept()).not.toBeNull());
+  expect(kept()!.textContent).toBe("Old page");
+  expect(kept()!.querySelector("main")!.closest("[inert]")).not.toBeNull();
+  resolve({ path: project(P), text: "Changed page" });
+  await waitFor(() => expect(main()).toBe("Changed page"));
+  expect(form()).toBeNull();
+});
+
+it("takes the copy away when the account loses something meanwhile, and keeps nothing of that page", async () => {
+  await leave();
+  const first = go(project(P));
+  await waitFor(() => expect(kept()).not.toBeNull());
+  FakeSource.last.send("change", {
+    type: "project",
+    id: P,
+    kind: "access_lost",
+  });
+  await waitFor(() => expect(kept()).toBeNull());
+  expect(form()).not.toBeNull();
+  first.resolve({ path: project(P), text: "Stale page" });
+  await waitFor(() => expect(main()).toBe("Stale page"));
+  go(project(Q)).resolve({ path: project(Q), text: "New page" });
+  await waitFor(() => expect(main()).toBe("New page"));
+  go(project(P));
+  await waitFor(() => expect(form()).not.toBeNull());
+  expect(kept()).toBeNull();
+});
+
+it("goes back to where the page was left, whatever the browser did before", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  await pause(0);
+  window.scrollTo(0, 700);
+  window.dispatchEvent(new Event("scroll"));
+  go(project(Q)).resolve({ path: project(Q), text: "New page" });
+  await waitFor(() => expect(main()).toBe("New page"));
+  window.scrollTo(0, 0);
+  window.dispatchEvent(new Event("scroll"));
+  const { resolve } = go(project(P), "traverse");
+  await waitFor(() => expect(kept()).not.toBeNull());
+  expect(kept()!.scrollTop).toBe(700);
+  expect(window.scrollY).toBe(0);
+  resolve({ path: project(P), text: "Old page" });
+  await waitFor(() => expect(form()).toBeNull());
+  expect(window.scrollY).toBe(700);
+});
+
+it("follows a link in the copy, and a task only once its view is there", async () => {
+  await leave();
+  const { resolve } = go(project(P));
+  await waitFor(() => expect(kept()).not.toBeNull());
+  const hit = (path: string) => {
+    const link = document.createElement("a");
+    link.href = path;
+    vi.spyOn(document, "elementFromPoint").mockReturnValueOnce(link);
+    fireEvent.click(kept()!);
+  };
+  hit("/workspaces/a/projekte");
+  expect(router.push).toHaveBeenLastCalledWith("/workspaces/a/projekte");
+  const task = `${project(P)}/aufgaben/${Q}`;
+  hit(task);
+  expect(router.push).toHaveBeenCalledTimes(1);
+  resolve({ path: project(P), text: "Old page" });
+  await waitFor(() =>
+    expect(router.push).toHaveBeenLastCalledWith(task, { scroll: false }),
+  );
+});
+
+describe("a task over its view", () => {
+  const task = `${project(P)}/aufgaben/${Q}`;
+  const list = { path: project(P), text: "Old page" };
+  const copy = () => document.querySelector("[data-kept-item]");
+
+  async function closeTask() {
+    await waitFor(() => expect(main()).toBe("Old page"));
+    await pause(0);
+    go(task).resolve({ ...list, path: task, task: "First" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
+    go(project(P), "traverse").resolve(list);
+    await waitFor(() => expect(document.querySelector("dialog")).toBeNull());
+  }
+
+  it("is shown as it was left, and its copy goes once the real one is there", async () => {
+    await closeTask();
+    const field = document.querySelector("input")!;
+    field.focus();
+    const { resolve } = go(task);
+    await waitFor(() => expect(copy()?.textContent).toContain("First"));
+    expect(copy()!.querySelector("p")!.closest("[inert]")).not.toBeNull();
+    expect(form()).toBeNull();
+    expect(document.activeElement).toBe(field);
+    resolve({ ...list, path: task, task: "Second" });
+    await waitFor(() => expect(copy()).toBeNull());
+    expect(document.querySelector("dialog")!.textContent).toContain("Second");
+  });
+
+  it("leads back to the view when it is closed before that", async () => {
+    await closeTask();
+    const closings = [
+      () => fireEvent.keyDown(document.body, { key: "Escape" }),
+      () => fireEvent.click(copy()!.querySelector("[data-edge-back]")!),
+      () => fireEvent.click(copy()!),
+    ];
+    for (const [at, close] of closings.entries()) {
+      go(task);
+      await waitFor(() => expect(copy()).not.toBeNull());
+      close();
+      expect(router.replace).toHaveBeenCalledTimes(at + 1);
+      expect(router.replace).toHaveBeenLastCalledWith(project(P), {
+        scroll: false,
+      });
+      go(project(P)).resolve(list);
+      await waitFor(() => expect(copy()).toBeNull());
+    }
+  });
+
+  it("makes way for another one, whose own way closes both", async () => {
+    await closeTask();
+    const other = `${project(P)}/aufgaben/${P}`;
+    go(other).resolve({ ...list, path: other, task: "Other" });
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
+    const closed = vi.fn();
+    document
+      .querySelector("[data-edge-back]")!
+      .addEventListener("click", closed);
+    HTMLDialogElement.prototype.showModal ??= () => {};
+    go(task);
+    await waitFor(() => expect(copy()?.textContent).toContain("First"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(closed).toHaveBeenCalledOnce();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
 });

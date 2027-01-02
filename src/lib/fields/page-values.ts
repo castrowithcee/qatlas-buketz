@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { UUID } from "./definitions";
+import { UUID, withFieldTrash } from "./definitions";
 import type { FieldOption, NameCursor, Page } from "./index";
 import { hasOptions, type FieldType, type FieldValue } from "./value";
 import {
@@ -172,12 +172,18 @@ export type PageField = {
 
 /**
  * The fields a page can get a value of, and those it has one of, by name. Null when the actor does not see the page.
- * Without a limit all of them. With ids instead those of them that the actor sees, whatever the page has now.
+ * Without a limit all of them. With ids instead those of them that the actor sees, whatever the page has now, for its
+ * history with withDeleted also deleted ones, as archived.
  */
 export function listPageFields(
   actor: Actor,
   pageId: string,
-  input: { limit?: number; after?: NameCursor | null; ids?: string[] } = {},
+  input: {
+    limit?: number;
+    after?: NameCursor | null;
+    ids?: string[];
+    withDeleted?: boolean;
+  } = {},
 ): Promise<Page<PageField, NameCursor> | null> {
   if (!UUID.test(pageId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
@@ -187,12 +193,14 @@ export function listPageFields(
     );
     const page = found.rows[0];
     if (!page) return null;
-    const { limit, after, ids } = input;
-    const { rows } = await withPageFields(client, [pageId], () =>
-      client.query<{ json: PageField; sortKey: string }>(
-        `SELECT lower(f.name) AS "sortKey", json_build_object(
+    const { limit, after, ids, withDeleted } = input;
+    const select = () =>
+      withPageFields(client, [pageId], () =>
+        client.query<{ json: PageField; sortKey: string }>(
+          `SELECT lower(f.name) AS "sortKey", json_build_object(
                   'id', f.id, 'name', f.name, 'description', f.description, 'type', f.type,
-                  'archived', f.archived, 'selectable', ${IS_OF_PLACE} AND NOT f.archived,
+                  'archived', f.archived OR f.deleted_at IS NOT NULL,
+                  'selectable', ${IS_OF_PLACE} AND NOT f.archived AND f.deleted_at IS NULL,
                   'own', f.project_id IS NOT DISTINCT FROM $2::uuid,
                   'options', (SELECT COALESCE(json_agg(json_build_object(
                                        'id', o.id, 'name', o.name, 'color', o.color, 'icon', o.icon,
@@ -206,17 +214,20 @@ export function listPageFields(
             AND ($4::text IS NULL OR (lower(f.name), f.id) > ($4::text, $5::uuid))
           ORDER BY lower(f.name), f.id
           LIMIT $6`,
-        [
-          pageId,
-          page.placeId,
-          page.workspaceId,
-          after?.name ?? null,
-          after?.id ?? null,
-          limit === undefined ? null : limit + 1,
-          ids?.filter((id) => UUID.test(id)) ?? null,
-        ],
-      ),
-    );
+          [
+            pageId,
+            page.placeId,
+            page.workspaceId,
+            after?.name ?? null,
+            after?.id ?? null,
+            limit === undefined ? null : limit + 1,
+            ids?.filter((id) => UUID.test(id)) ?? null,
+          ],
+        ),
+      );
+    const { rows } = await (withDeleted
+      ? withFieldTrash(client, select)
+      : select());
     const items = limit === undefined ? rows : rows.slice(0, limit);
     const last = items.at(-1);
     return {

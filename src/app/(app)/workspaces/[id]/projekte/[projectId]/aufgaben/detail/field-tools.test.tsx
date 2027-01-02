@@ -42,6 +42,7 @@ vi.mock("../../../../felder/actions", () => ({
   changeOptionAction: vi.fn(),
   createOptionAction: vi.fn(),
 }));
+vi.mock("../../../../felder/delete-actions", () => ({}));
 vi.mock("./field-menu-actions", () => ({ addTaskFieldAction: vi.fn() }));
 vi.mock("../actions", () => ({ saveValueAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -186,6 +187,7 @@ describe("the menu of a field at a task", () => {
     ]);
     expect(entries("Notiz")).toEqual([
       "Umbenennen",
+      "Löschen",
       "In den Einstellungen öffnen",
     ]);
     expect(button("Ort")).toBeNull();

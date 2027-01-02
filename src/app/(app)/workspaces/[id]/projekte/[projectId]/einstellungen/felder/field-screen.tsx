@@ -13,7 +13,6 @@ import {
   NewFieldRow,
   NO_SEARCH,
 } from "@/app/_ui/field-table";
-import { SavedFieldValues } from "@/app/_ui/field-values";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { formatFieldValue } from "@/app/_ui/field-value";
 import { Icon } from "@/app/_ui/icons";
@@ -30,6 +29,10 @@ import {
   createOptionAction,
   moveFieldAction,
 } from "./actions";
+import {
+  DeletableFieldValues,
+  useFieldDeletion,
+} from "../../../../felder/delete-field";
 import { AddFieldForm, BindingForm, ValueForm } from "./forms";
 
 export type Section = {
@@ -84,6 +87,7 @@ export function ProjectFieldScreen({
   const [search, setSearch] = useState(NO_SEARCH);
   const [adding, setAdding] = useState<FieldTarget>();
   const [openId, setOpenId] = useState<string>();
+  const deletion = useFieldDeletion(workspaceId);
   const open = sections
     .flatMap(({ fields }) => fields)
     .map(rowOf)
@@ -171,6 +175,18 @@ export function ProjectFieldScreen({
                   icon: "details" as const,
                   run: () => setOpenId(row.id),
                 },
+                ...(canManage && row.own
+                  ? [
+                      {
+                        id: "delete",
+                        label: "Löschen",
+                        icon: "trash" as const,
+                        danger: true,
+                        // The version of a row is the one of the definition.
+                        run: () => deletion.remove({ ...row, id: row.fieldId }),
+                      },
+                    ]
+                  : []),
               ],
             })}
             {...(canManage && {
@@ -298,7 +314,9 @@ export function ProjectFieldScreen({
             />
           )}
           {hasOptions(open.type) && (
-            <SavedFieldValues
+            <DeletableFieldValues
+              workspaceId={workspaceId}
+              fieldId={open.fieldId}
               key={open.id}
               label="Werte"
               values={open.options}
@@ -324,6 +342,7 @@ export function ProjectFieldScreen({
           )}
         </Sheet>
       )}
+      {deletion.sheet}
     </>
   );
 }

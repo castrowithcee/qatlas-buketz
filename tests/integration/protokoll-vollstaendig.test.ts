@@ -213,6 +213,17 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("follows from the terms", "search_synonym", "keys"),
   ...columns(KEPT, "field_definition", "id workspace_id created_at version"),
   ...columns(
+    "told with deleted_at, or what the worker notes at the end",
+    "field_definition",
+    "deleted_by deleted_by_token deleted_token_name purge_started_at",
+  ),
+  ...columns(
+    "told with deleted_at, or nobody is to hear of it",
+    "field_option",
+    "deleted_by deleted_by_token deleted_token_name kept_in",
+  ),
+  ...columns("told with its field", "project_field", "trashed"),
+  ...columns(
     KEPT,
     "field_option",
     "id workspace_id definition_id created_at version",

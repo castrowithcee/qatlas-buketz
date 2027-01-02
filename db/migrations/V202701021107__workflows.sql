@@ -378,7 +378,16 @@ AS $$
                   UNION ALL
                   SELECT r.workspace_id, r.deleted_at FROM app.automation r
                    WHERE r.deleted_at IS NOT NULL
-                     AND NOT app.is_private_place(r.place_id)) e
+                     AND NOT app.is_private_place(r.place_id)
+                  UNION ALL
+                  SELECT fd.workspace_id, fd.deleted_at FROM app.field_definition fd
+                   WHERE fd.deleted_at IS NOT NULL AND fd.purge_started_at IS NULL
+                     AND (fd.project_id IS NULL OR NOT app.is_private_place(fd.project_id))
+                  UNION ALL
+                  SELECT fo.workspace_id, fo.deleted_at FROM app.field_option fo
+                    JOIN app.field_definition od ON od.id = fo.definition_id AND od.deleted_at IS NULL
+                   WHERE fo.deleted_at IS NOT NULL
+                     AND (od.project_id IS NULL OR NOT app.is_private_place(od.project_id))) e
             JOIN app.workspace_setting s ON s.workspace_id = e.workspace_id
            WHERE (ws IS NULL OR e.workspace_id = ws)
              AND app.trash_end(e.deleted_at, app.effective_trash_days(
@@ -399,6 +408,8 @@ BEGIN
   UPDATE app.base_field_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.base_entry_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.base_app SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
+  UPDATE app.field_definition SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
+  UPDATE app.field_option SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.automation SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   RETURN NULL;
 END;
@@ -713,21 +724,44 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION app.follow_copied_field(p uuid, f uuid, ids jsonb) RETURNS jsonb
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  field_key CONSTANT text := 'customFields.' || f;
+  changed   jsonb;
+BEGIN
+  WITH turned AS (
+    UPDATE app.saved_view s SET options = app.swap_ids(s.options::text, ids)::jsonb
+     WHERE s.project_id = p AND strpos(s.options::text, f::text) > 0
+    RETURNING s.id, s.version, s.shared, s.created_by
+  )
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'id', c.id, 'version', c.version, 'onlyFor', CASE WHEN NOT c.shared THEN c.created_by END)), '[]')
+    INTO changed FROM turned c;
+  UPDATE app.automation r
+     SET published = app.swap_ids(r.published::text, ids)::jsonb, draft = app.swap_ids(r.draft::text, ids)::jsonb
+   WHERE r.place_id = p AND strpos(concat(r.published, r.draft), field_key) > 0;
+  UPDATE app.automation_version v SET document = app.swap_ids(v.document::text, ids)::jsonb
+    FROM app.automation r
+   WHERE r.place_id = p AND v.automation_id = r.id AND strpos(v.document::text, field_key) > 0;
+  RETURN changed;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION app.detach_field(f uuid, p uuid, expected_version integer) RETURNS jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  own_field     CONSTANT uuid := gen_random_uuid();
   field_key     CONSTANT text := 'customFields.' || f;
   its           app.field_definition;
   bound         app.project_field;
   held          uuid[];
   -- Those of held that keep their value of f.
   elsewhere     uuid[];
-  option_map    jsonb;
-  id_map        jsonb;
-  made_options  jsonb;
+  own           record;
   changed_tasks jsonb;
   changed_views jsonb;
 BEGIN
@@ -771,7 +805,7 @@ BEGIN
 
   -- Before the version: nothing is told of a field that the project does not use.
   SELECT b.* INTO bound FROM app.project_field b
-   WHERE b.project_id = p AND b.definition_id = f AND b.target = 'task';
+   WHERE b.project_id = p AND b.definition_id = f AND b.target = 'task' AND NOT b.trashed;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'not_bound');
   END IF;
@@ -779,7 +813,7 @@ BEGIN
   IF its.version <> expected_version THEN
     RETURN jsonb_build_object('status', 'version_conflict', 'currentVersion', its.version);
   END IF;
-  IF its.project_id IS NOT NULL OR its.archived THEN
+  IF its.project_id IS NOT NULL OR its.archived OR its.deleted_at IS NOT NULL THEN
     RAISE EXCEPTION 'only a field of the workspace in use can be detached' USING ERRCODE = 'check_violation';
   END IF;
   -- The rules would change with it, and this function passes their policies by.
@@ -790,27 +824,13 @@ BEGIN
   END IF;
 
   BEGIN
-    INSERT INTO app.field_definition (id, workspace_id, project_id, name, description, type)
-    VALUES (own_field, its.workspace_id, p, its.name, its.description, its.type);
-    -- Another type only has options of a former one, which keep the history of f readable.
-    option_map := (
-      SELECT COALESCE(jsonb_object_agg(o.id, gen_random_uuid()), '{}') FROM app.field_option o
-       WHERE o.definition_id = f AND its.type IN ('single_select', 'multi_select'));
-    id_map := option_map || jsonb_build_object(f::text, own_field);
-    WITH made AS (
-      INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, icon, position, active)
-      SELECT (option_map ->> o.id::text)::uuid, o.workspace_id, own_field, o.name, o.color, o.icon, o.position, o.active
-        FROM app.field_option o WHERE o.definition_id = f AND option_map ? o.id::text
-      RETURNING id, version
-    )
-    SELECT COALESCE(jsonb_agg(jsonb_build_object('id', m.id, 'version', m.version)), '[]') INTO made_options FROM made m;
-
+    SELECT c.* INTO own FROM app.copy_field(f, p) c;
     -- Anew with its id, so that the audit log tells that one field goes and another one comes.
     DELETE FROM app.project_field b WHERE b.id = bound.id;
     INSERT INTO app.project_field (id, workspace_id, project_id, definition_id, target, required, always_shown, position,
                                    default_value, version, created_at)
-    VALUES (bound.id, bound.workspace_id, p, own_field, bound.target, bound.required, bound.always_shown, bound.position,
-            app.swap_ids(bound.default_value::text, option_map)::jsonb, bound.version + 1, bound.created_at);
+    VALUES (bound.id, bound.workspace_id, p, own.made, bound.target, bound.required, bound.always_shown, bound.position,
+            app.swap_ids(bound.default_value::text, own.option_ids)::jsonb, bound.version + 1, bound.created_at);
 
     -- A project in a personal area only counts where the field means something to it. Otherwise a value that stays would
     -- tell the team of it.
@@ -823,19 +843,15 @@ BEGIN
                      ELSE NOT app.is_private_place(o.project_id) OR EXISTS (
                        SELECT 1 FROM app.project_field b
                         WHERE b.project_id = o.project_id AND b.definition_id = f AND b.target = 'task') END));
-    INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, text_value, number_value, date_value,
-                                 boolean_value, option_id, option_ids, account_id)
-    SELECT v.workspace_id, own_field, v.type, v.task_id, v.text_value, v.number_value, v.date_value, v.boolean_value,
-           (option_map ->> v.option_id::text)::uuid,
-           CASE WHEN v.option_ids IS NOT NULL THEN ARRAY(
-             SELECT (option_map ->> o.id::text)::uuid FROM unnest(v.option_ids) WITH ORDINALITY o (id, n) ORDER BY o.n) END,
-           v.account_id
-      FROM app.field_value v WHERE v.definition_id = f AND v.task_id = ANY (elsewhere);
+    PERFORM app.copy_field_values(ARRAY(
+      SELECT v.id FROM app.field_value v WHERE v.definition_id = f AND v.task_id = ANY (elsewhere)),
+      own.made, own.option_ids);
     UPDATE app.field_value v
-       SET definition_id = own_field,
-           option_id = (option_map ->> v.option_id::text)::uuid,
+       SET definition_id = own.made,
+           option_id = (own.option_ids ->> v.option_id::text)::uuid,
            option_ids = CASE WHEN v.option_ids IS NOT NULL THEN ARRAY(
-             SELECT (option_map ->> o.id::text)::uuid FROM unnest(v.option_ids) WITH ORDINALITY o (id, n) ORDER BY o.n) END
+             SELECT (own.option_ids ->> o.id::text)::uuid
+               FROM unnest(v.option_ids) WITH ORDINALITY o (id, n) ORDER BY o.n) END
      WHERE v.definition_id = f AND v.task_id = ANY (held) AND v.task_id <> ALL (elsewhere);
     -- What the team no longer uses f for belongs to the personal areas that do.
     UPDATE app.field_value v SET private_in = app.private_field_projects(v.task_id, f)
@@ -846,32 +862,79 @@ BEGIN
       UPDATE app.task t SET updated_at = clock_timestamp()
        WHERE t.id = ANY (held) AND EXISTS (
          SELECT 1 FROM app.field_value v
-          WHERE v.task_id = t.id AND v.definition_id = own_field AND NOT app.is_hidden_value(v))
+          WHERE v.task_id = t.id AND v.definition_id = own.made AND NOT app.is_hidden_value(v))
       RETURNING t.id
     )
     SELECT COALESCE(jsonb_agg(c.id ORDER BY c.id), '[]') INTO changed_tasks FROM counted c;
-
-    -- Also the personal views of others. A rule goes on acting for whom it did.
-    WITH turned AS (
-      UPDATE app.saved_view s SET options = app.swap_ids(s.options::text, id_map)::jsonb
-       WHERE s.project_id = p AND strpos(s.options::text, f::text) > 0
-      RETURNING s.id, s.version, s.shared, s.created_by
-    )
-    SELECT COALESCE(jsonb_agg(jsonb_build_object(
-             'id', c.id, 'version', c.version, 'onlyFor', CASE WHEN NOT c.shared THEN c.created_by END)), '[]')
-      INTO changed_views FROM turned c;
-    UPDATE app.automation r
-       SET published = app.swap_ids(r.published::text, id_map)::jsonb,
-           draft = app.swap_ids(r.draft::text, id_map)::jsonb
-     WHERE r.place_id = p AND strpos(concat(r.published, r.draft), field_key) > 0;
-    UPDATE app.automation_version v SET document = app.swap_ids(v.document::text, id_map)::jsonb
-      FROM app.automation r
-     WHERE r.place_id = p AND v.automation_id = r.id AND strpos(v.document::text, field_key) > 0;
+    changed_views := app.follow_copied_field(p, f, own.ids);
   EXCEPTION WHEN OTHERS THEN
     RAISE EXCEPTION 'the field could not be detached' USING ERRCODE = SQLSTATE;
   END;
-  RETURN jsonb_build_object('status', 'detached', 'fieldId', own_field, 'projectFieldId', bound.id,
-                            'options', made_options, 'tasks', changed_tasks, 'views', changed_views);
+  RETURN jsonb_build_object('status', 'detached', 'fieldId', own.made, 'projectFieldId', bound.id,
+                            'options', own.options, 'tasks', changed_tasks, 'views', changed_views);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.hold_field(f uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  field_key CONSTANT text := 'customFields.' || f;
+  ws        CONSTANT uuid := (SELECT d.workspace_id FROM app.field_definition d WHERE d.id = f);
+  places    uuid[];
+  -- Tasks, projects and pages.
+  held      uuid[];
+BEGIN
+  IF NOT app.can_convert_field(f) OR app.acting_token_is_read_only() THEN
+    RAISE EXCEPTION 'no permission to delete or restore the field' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  LOOP
+    -- Leaving the block with an error gives back the locks taken in it.
+    BEGIN
+      -- Pages are changed under the lock of their tree, which comes before that of any page.
+      IF EXISTS (SELECT 1 FROM app.field_value v WHERE v.definition_id = f AND v.page_id IS NOT NULL)
+         AND NOT pg_try_advisory_xact_lock(hashtextextended('page_tree:' || ws, 0)) THEN
+        RAISE lock_not_available;
+      END IF;
+      places := ARRAY(
+        SELECT b.project_id FROM app.project_field b WHERE b.definition_id = f
+        UNION SELECT v.project_id FROM app.field_value v WHERE v.definition_id = f AND v.project_id IS NOT NULL
+        UNION SELECT g.place_id FROM app.field_value v JOIN app.page g ON g.id = v.page_id WHERE v.definition_id = f
+        ORDER BY 1);
+      PERFORM 1 FROM app.automation r
+        WHERE r.place_id = ANY (places) AND strpos(concat(r.published, r.draft), field_key) > 0
+          FOR NO KEY UPDATE NOWAIT;
+      PERFORM 1 FROM app.saved_view s
+        WHERE s.project_id = ANY (places) AND strpos(s.options::text, f::text) > 0 FOR NO KEY UPDATE NOWAIT;
+      held := ARRAY(
+        SELECT t.id FROM app.task t
+         WHERE t.id IN (SELECT v.task_id FROM app.field_value v WHERE v.definition_id = f)
+           FOR NO KEY UPDATE OF t NOWAIT);
+      held := held || ARRAY(
+        SELECT j.id FROM app.project j
+         WHERE j.id IN (SELECT v.project_id FROM app.field_value v WHERE v.definition_id = f)
+           FOR NO KEY UPDATE OF j NOWAIT);
+      held := held || ARRAY(
+        SELECT g.id FROM app.page g
+         WHERE g.id IN (SELECT v.page_id FROM app.field_value v WHERE v.definition_id = f)
+           FOR UPDATE OF g NOWAIT);
+      PERFORM 1 FROM app.field_definition d WHERE d.id = f FOR UPDATE NOWAIT;
+      PERFORM 1 FROM app.project_field b WHERE b.definition_id = f FOR UPDATE NOWAIT;
+      -- The locks of the lists of bindings, as in src/lib/fields. And nothing may have got a value or a binding before
+      -- the definition was locked.
+      IF EXISTS (SELECT 1 FROM unnest(places) x (id)
+                  WHERE NOT pg_try_advisory_xact_lock(hashtextextended('project_field:' || x.id, 0)))
+         OR EXISTS (SELECT b.project_id FROM app.project_field b WHERE b.definition_id = f EXCEPT SELECT unnest(places))
+         OR EXISTS (SELECT COALESCE(v.task_id, v.project_id, v.page_id) FROM app.field_value v WHERE v.definition_id = f
+                    EXCEPT SELECT unnest(held)) THEN
+        RAISE lock_not_available;
+      END IF;
+      RETURN;
+    EXCEPTION WHEN lock_not_available THEN
+      PERFORM pg_sleep(0.05);
+    END;
+  END LOOP;
 END;
 $$;
 

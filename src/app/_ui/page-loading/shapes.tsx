@@ -56,6 +56,11 @@ export type Shape = {
   Content: ComponentType<ContentProps>;
   /** A part of it can be used already. Everything else in it is marked with OUT_OF_REACH. */
   isUsable?: true;
+  /**
+   * Left, the page is kept for the next visit, see kept-pages.ts. Only what shows its content with the answer of the
+   * server, what the stream of one workspace tells the loss of, and no settings, which may show secrets.
+   */
+  isKept?: true;
 };
 
 const IDS = new RegExp(`(?<=/)${ID}(?=/|$)`, "gi");
@@ -157,24 +162,30 @@ const inPlace = (page: Pick<Shape, "Bar" | "Content">): Shape => ({
   Frame: PlaceFrame,
   isInPlace: true,
 });
+const kept = (shape: Shape): Shape => ({ ...shape, isKept: true });
 const PLACE_SETTINGS = inPlace({
   Bar: SettingsBarBones,
   Content: SettingsBones,
 });
-const ENTRIES = inPlace({ Bar: ViewBarBones, Content: viewBones("table") });
+const ENTRIES = kept(
+  inPlace({ Bar: ViewBarBones, Content: viewBones("table") }),
+);
 const PLAIN = inPlace({ Content: RowBones });
 
 const filesOf = (place: string): Record<string, Shape> => ({
-  [`${place}/dateien`]: inPlace({ Content: TableBones }),
+  [`${place}/dateien`]: kept(inPlace({ Content: TableBones })),
   [`${place}/dateien/*`]: inPlace({ Content: FileBones }),
-  [`${place}/dateien/ordner/*`]: inPlace({ Content: FolderBones }),
+  [`${place}/dateien/ordner/*`]: kept(inPlace({ Content: FolderBones })),
 });
 /** What a place for pages and boards has below its address. */
 const contentOf = (place: string, pages: string): Record<string, Shape> => ({
   ...filesOf(place),
-  [`${place}/boards`]: inPlace({ Content: TileBones }),
+  [`${place}/boards`]: kept(inPlace({ Content: TileBones })),
   [`${place}/boards/*`]: inPlace({ Content: BoardBones }),
-  [`${place}/${pages}/*`]: { Frame: SinglePageFrame, Content: PageBones },
+  [`${place}/${pages}/*`]: kept({
+    Frame: SinglePageFrame,
+    Content: PageBones,
+  }),
 });
 
 const CHAT: Shape = { Frame: PlainFrame, Content: ChatBones };
@@ -190,11 +201,11 @@ const SEARCH: Shape = {
  * until the new one is there. An item that opens over a view, such as a task, has none.
  */
 const SHAPES: Record<string, Shape> = {
-  aufgaben: {
+  aufgaben: kept({
     Frame: titled("nav.tasks.title"),
     Bar: ViewBarBones,
     Content: viewBones("list"),
-  },
+  }),
   suche: SEARCH,
   papierkorb: SEARCH,
   hinweise: {
@@ -211,18 +222,20 @@ const SHAPES: Record<string, Shape> = {
     Content: FieldBones,
   },
 
-  projekte: {
+  projekte: kept({
     Frame: titled("nav.projects.title"),
     Bar: ViewBarBones,
     Content: viewBones("table"),
-  },
+  }),
   ...contentOf("projekte/*", "dokumentation"),
-  "projekte/*": inPlace({ Bar: ViewBarBones, Content: viewBones("list") }),
-  "projekte/*/dokumentation": inPlace({ Content: TreeBones }),
+  "projekte/*": kept(
+    inPlace({ Bar: ViewBarBones, Content: viewBones("list") }),
+  ),
+  "projekte/*/dokumentation": kept(inPlace({ Content: TreeBones })),
   "projekte/*/chat": inPlace({ Content: ConversationBones }),
   "projekte/*/einstellungen/**": PLACE_SETTINGS,
 
-  wissen: {
+  wissen: kept({
     Frame: titled("nav.knowledge.title"),
     Content: () => (
       <div className="flex min-w-0 flex-col gap-4">
@@ -234,9 +247,9 @@ const SHAPES: Record<string, Shape> = {
         <TableBones />
       </div>
     ),
-  },
+  }),
   ...contentOf("wissen/*", "seiten"),
-  "wissen/*": inPlace({ Content: TreeBones }),
+  "wissen/*": kept(inPlace({ Content: TreeBones })),
   "wissen/*/chat": inPlace({ Content: ConversationBones }),
   "wissen/*/einstellungen/**": PLACE_SETTINGS,
   geteilt: {
@@ -247,10 +260,10 @@ const SHAPES: Record<string, Shape> = {
 
   persoenlich: { Frame: PersonalEntryFrame, Content: PersonalBones },
   ...contentOf("persoenlich/*", "seiten"),
-  "persoenlich/*": inPlace({ Content: PersonalBones }),
+  "persoenlich/*": kept(inPlace({ Content: PersonalBones })),
   "persoenlich/*/einstellungen/**": inPlace({ Content: FieldBones }),
 
-  bases: { Frame: titled("nav.bases.title"), Content: TableBones },
+  bases: kept({ Frame: titled("nav.bases.title"), Content: TableBones }),
   ...filesOf("bases/*"),
   // Leads on to the first table, whose address is not that of the place.
   "bases/*": ENTRIES,
@@ -263,7 +276,7 @@ const SHAPES: Record<string, Shape> = {
   "bases/*/verwendung": PLAIN,
   "bases/*/einstellungen/**": PLACE_SETTINGS,
 
-  boards: {
+  boards: kept({
     Frame: titled("nav.boards.title"),
     Content: ({ presentation }) => (
       <div className="flex min-w-0 flex-col gap-3">
@@ -271,12 +284,12 @@ const SHAPES: Record<string, Shape> = {
         {presentation === "table" ? <TableBones /> : <TileBones />}
       </div>
     ),
-  },
+  }),
   "boards/*": { Frame: PlainFrame, Content: BoardBones },
 
-  dateien: { Frame: titled("nav.files.title"), Content: TableBones },
+  dateien: kept({ Frame: titled("nav.files.title"), Content: TableBones }),
   "dateien/*": { Frame: PlainFrame, Content: FileBones },
-  "dateien/ordner/*": { Frame: PlainFrame, Content: FolderBones },
+  "dateien/ordner/*": kept({ Frame: PlainFrame, Content: FolderBones }),
 
   chat: CHAT,
   "chat/*": CHAT,

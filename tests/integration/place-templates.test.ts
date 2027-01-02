@@ -498,11 +498,11 @@ describe("a template of a project", () => {
         ...{ projectId: project, leaveOut: ["tasks", "pages", "boards"] },
       });
       expect(
-        template.omitted.filter(({ kind }) => kind.startsWith("workflow")),
-      ).toEqual([
-        { kind: "workflow_draft", name: "Mit Webhook" },
-        { kind: "workflow_draft", name: "Nur Webhook" },
-      ]);
+        template.omitted
+          .filter(({ kind }) => kind.startsWith("workflow"))
+          .map(({ kind, name }) => `${kind}: ${name}`)
+          .sort(),
+      ).toEqual(["workflow_draft: Mit Webhook", "workflow_draft: Nur Webhook"]);
       const { id, omitted } = await made(template.id, "Mit Workflows");
       expect(omitted.map(({ kind }) => kind)).toEqual(["instructions"]);
       const own = sql(

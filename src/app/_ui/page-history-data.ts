@@ -123,7 +123,9 @@ export async function pageHistory(
     : () => "";
   const ids = [...new Set(list.items.flatMap(changedOf))];
   const fields =
-    ids.length > 0 ? await listPageFields(actor, pageId, { ids }) : null;
+    ids.length > 0
+      ? await listPageFields(actor, pageId, { ids, withDeleted: true })
+      : null;
   const names = new Map(fields?.items.map(({ id, name }) => [id, name]));
   return {
     items: list.items.map((entry) =>

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Actor } from "@/lib/auth/actor";
 import { BoardTrash } from "./board-trash";
+import { FieldTrash } from "./field-trash";
 import { FileTrash } from "./file-trash";
 import { PageTrash } from "./page-trash";
 import { TaskTrash } from "./task-trash";
@@ -21,4 +22,5 @@ export const TRASH_KINDS: readonly TrashKind[] = [
   BoardTrash,
   FileTrash,
   WorkflowTrash,
+  FieldTrash,
 ];

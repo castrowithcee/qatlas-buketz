@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, hydrated, sql, test, type Member } from "./fixtures";
+import { formOf, holdPages, noteHearing, push } from "./held-pages";
 
 const WIDTHS = [390, 1280];
 
-const formOf = (page: Page) => page.locator("[data-loading-spot] > div");
 const barOf = (page: Page) =>
   page.getByRole("navigation", { name: "Hauptnavigation" });
 const areaOf = (page: Page, name: string) =>
@@ -16,66 +16,7 @@ const TASK = "Fundament prüfen";
 const taskOf = (page: Page) =>
   page.locator("main").locator("a", { hasText: TASK }).first();
 
-// A link counts as hydrated before the whole page does, and only then is a navigation heard.
-test.beforeEach(({ page }) =>
-  page.context().addInitScript(() => {
-    const add = window.addEventListener.bind(window);
-    window.addEventListener = (...args: Parameters<typeof add>) => {
-      if (args[0] === "qatlas-one:navigation") {
-        Object.assign(window, { hears: true });
-      }
-      add(...args);
-    };
-  }),
-);
-
-/** What the app asks the router for, as a button of it does. */
-async function push(page: Page, path: string) {
-  await page.waitForFunction(() => "hears" in window);
-  await page.evaluate((path) => {
-    const { next } = window as unknown as {
-      next: { router: { push: (path: string) => void } };
-    };
-    next.router.push(path);
-  }, path);
-}
-
-/** Keeps back the answers for other pages, all but those loaded ahead of a click. */
-async function holdPages(page: Page) {
-  let isHeld = true;
-  let count = 0;
-  const asked: Request[] = [];
-  page.on("request", (request) => asked.push(request));
-  const { promise, resolve } = Promise.withResolvers<void>();
-  await page.route(
-    (url) => url.searchParams.has("_rsc"),
-    async (route) => {
-      if (route.request().headers()["next-router-prefetch"] === undefined) {
-        count++;
-        if (isHeld) await promise;
-      }
-      // The router gives up a request when another click follows.
-      await route.continue().catch(() => {});
-    },
-  );
-  return {
-    asked: () => count,
-    release: () => {
-      isHeld = false;
-      resolve();
-    },
-    /** Waits for the answers, because WebKit lets one that is still coming in cut off what the test opens next. */
-    end: async (url: RegExp) => {
-      await expect(page).toHaveURL(url);
-      await Promise.all(
-        asked
-          .filter((one) => one.url().includes("_rsc="))
-          .map(async (one) => (await one.response())?.finished()),
-      ).catch(() => {});
-      await page.unrouteAll();
-    },
-  };
-}
+test.beforeEach(({ page }) => noteHearing(page));
 
 /** A teamspace, a base and a board that the account may edit. */
 function addPlaces({ workspace, project, userId }: Member) {
