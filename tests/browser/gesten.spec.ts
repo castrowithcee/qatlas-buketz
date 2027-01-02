@@ -15,7 +15,8 @@ const task = (page: Page, title: string) =>
   page.getByRole("main").getByRole("link", { name: title });
 const button = (page: Page, name: string) =>
   layer(page).locator("button", { hasText: name });
-const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
+const undo = (page: Page) =>
+  page.getByRole("button", { name: "Rückgängig" }).first();
 
 /** Keeps whether the page took the last event of the finger away from the browser. */
 const watch = (page: Page) =>

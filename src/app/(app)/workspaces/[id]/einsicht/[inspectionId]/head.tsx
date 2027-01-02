@@ -35,7 +35,7 @@ export function InspectionHead({
     // On a low window it would take the room of the content.
     <section
       aria-label="Zugriff"
-      className="border-line md:rounded-t-content @container sticky top-0 z-5 border-b md:overflow-hidden [@media(max-height:26rem)]:static"
+      className="border-line md:rounded-t-content @container sticky top-(--top-bar) z-5 border-b md:overflow-hidden [@media(max-height:26rem)]:static"
     >
       <BarLine
         title={`Persönlicher Bereich von ${name}`}

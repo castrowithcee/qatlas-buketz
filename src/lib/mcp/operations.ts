@@ -32,6 +32,7 @@ const change = <M extends Exclude<Endpoint["method"], "GET">>(
 
 const WORKSPACE = "/api/v1/workspaces/{workspaceId}";
 const TASK = "/api/v1/tasks/{taskId}";
+const PLACED = `${TASK}/projects/{projectId}`;
 const PAGE = "/api/v1/pages/{pageId}";
 const SHARED_PAGE = "/api/v1/shared-pages/{pageId}";
 const BASE = "/api/v1/bases/{baseId}";
@@ -151,6 +152,51 @@ export const OPERATIONS = {
     TASK,
     () => import("@/app/api/v1/tasks/[taskId]/route"),
   ),
+  createSubtask: change(
+    "POST",
+    `${TASK}/subtasks`,
+    () => import("@/app/api/v1/tasks/[taskId]/subtasks/route"),
+  ),
+  setTaskParent: change(
+    "PUT",
+    `${TASK}/parent`,
+    () => import("@/app/api/v1/tasks/[taskId]/parent/route"),
+  ),
+  addDependency: change(
+    "PUT",
+    `${TASK}/blocked-by/{blockerId}`,
+    () => import("@/app/api/v1/tasks/[taskId]/blocked-by/[blockerId]/route"),
+  ),
+  removeDependency: change(
+    "DELETE",
+    `${TASK}/blocked-by/{blockerId}`,
+    () => import("@/app/api/v1/tasks/[taskId]/blocked-by/[blockerId]/route"),
+  ),
+  previewSharing: get(
+    `${PLACED}/preview`,
+    () =>
+      import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/preview/route"),
+  ),
+  previewMove: get(
+    `${PLACED}/move/preview`,
+    () =>
+      import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/move/preview/route"),
+  ),
+  addTaskToProject: change(
+    "PUT",
+    PLACED,
+    () => import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/route"),
+  ),
+  removeTaskFromProject: change(
+    "DELETE",
+    PLACED,
+    () => import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/route"),
+  ),
+  moveTaskToProject: change(
+    "POST",
+    `${PLACED}/move`,
+    () => import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/move/route"),
+  ),
   addComment: change(
     "POST",
     `${TASK}/comments`,
@@ -201,6 +247,12 @@ export const OPERATIONS = {
     `${TABLE}/entries/{entryId}`,
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
+  ),
+  writeEntries: change(
+    "POST",
+    `${TABLE}/entries/batch`,
+    () =>
+      import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/batch/route"),
   ),
   createTaskField: change(
     "POST",

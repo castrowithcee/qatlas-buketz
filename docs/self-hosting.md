@@ -136,7 +136,7 @@ docker compose exec app node create-admin.js --email you@example.com --name "You
    (“Weiter”), add the key to an authenticator app, keep the backup codes in a safe place, and confirm with a code from
    the app (“Bestätigen”). Without it nobody can administer the instance.
 4. Still under `/admin`, create a workspace (“Workspace”) and enter your own address as its first owner. It then
-   appears in the sidebar of the app, ready for projects, tasks and pages.
+   appears in the bar at the top of the app (on a phone under “Mehr”), ready for projects, tasks and pages.
 
 Everybody else joins by invitation. An owner invites people into the workspace, an admin of the instance invites
 accounts and creates workspaces. An admin of the instance does not see what is in a workspace without being a

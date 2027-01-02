@@ -76,6 +76,9 @@ export function useUnreadCount(pathname: string): number {
 
 const atMost = MAX_UNREAD_COUNT - 1;
 
+export const unreadNumber = (count: number) =>
+  count > atMost ? `${atMost}+` : count;
+
 /** The number at the bell, for the eye. */
 export function UnreadBadge({ count }: { count: number }) {
   if (count === 0) return null;
@@ -84,7 +87,7 @@ export function UnreadBadge({ count }: { count: number }) {
       aria-hidden="true"
       className="bg-accent text-accent-fg absolute top-0.5 left-1/2 ml-1 rounded-full px-1 text-[0.625rem] leading-4 font-semibold whitespace-nowrap md:static md:ml-auto"
     >
-      {count > atMost ? `${atMost}+` : count}
+      {unreadNumber(count)}
     </span>
   );
 }

@@ -36,9 +36,7 @@ const contentOf = async (page: Page, id: string) =>
 
 const saved = (page: Page) => expect(saveMark(page)).toBeAttached();
 const bell = (page: Page) =>
-  page
-    .getByRole("navigation", { name: "Hauptnavigation" })
-    .getByRole("link", { name: /^Hinweise/ });
+  page.getByRole("banner").getByRole("link", { name: /^Hinweise/ });
 
 /** Lets the worker tell now, as if nobody had written for a minute. */
 async function rest(id: string) {

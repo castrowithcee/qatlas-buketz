@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { AreaNav, NAV_ROW } from "./area-nav";
 import { Icon } from "./icons";
 import { entriesOf, settingsAddress, type SettingsFrame } from "./settings-nav";
@@ -14,32 +13,20 @@ type Props = {
 };
 
 /** The first line of the sidebar in a frame with a way back. */
-export const BackRow = ({
-  back,
-  collapse,
-}: Pick<Props, "back"> & {
-  /** The button that folds the sidebar. */
-  collapse: ReactNode;
-}) => (
-  <div className="flex items-center gap-1 p-2 pb-0">
-    <Link href={back.href} className={`${NAV_ROW} min-w-0 flex-1`}>
+export const BackRow = ({ back }: Pick<Props, "back">) => (
+  <div className="p-2 pb-0">
+    <Link href={back.href} className={NAV_ROW}>
       <Icon name="back" />
       <span className="min-w-0 truncate">{back.title}</span>
     </Link>
-    {collapse}
   </div>
 );
 
 /** Takes the place of the sidebar in the settings of the own account. */
-export function SettingsSidebar({
-  frame,
-  pathname,
-  back,
-  collapse,
-}: Props & { collapse: ReactNode }) {
+export function SettingsSidebar({ frame, pathname, back }: Props) {
   return (
     <>
-      <BackRow back={back} collapse={collapse} />
+      <BackRow back={back} />
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 pt-3">
         <p className="text-faint px-2 pb-1 text-xs wrap-anywhere">
           {frame.title}

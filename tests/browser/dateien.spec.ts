@@ -8,7 +8,7 @@ const tableOf = (page: Page) =>
 const entry = (page: Page, name: string) =>
   tableOf(page).getByRole("link", { name });
 const undo = (page: Page) =>
-  page.getByRole("button", { name: "Rückgängig", exact: true });
+  page.getByRole("button", { name: "Rückgängig", exact: true }).first();
 
 /** Chooses from a menu, with the keyboard: the button in a row shows only below a mouse. */
 async function choose(page: Page, trigger: Locator, name: string) {

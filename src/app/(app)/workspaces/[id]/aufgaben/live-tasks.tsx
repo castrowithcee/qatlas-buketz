@@ -23,6 +23,7 @@ import {
 import { Notice } from "@/app/_ui/form";
 import { ItemSheet } from "@/app/_ui/item-view";
 import { AccessLost, ConnectionBanner, takeLost } from "@/app/_ui/live-place";
+import { ConnectionTold } from "@/app/_ui/save-state";
 import {
   dropPageData,
   handOver,
@@ -244,15 +245,17 @@ export function LiveTasks({
   }
   return (
     <LoseContext value={loseOpen}>
-      <RescuedTextSheet />
-      <LostBefore accountId={accountId} />
-      {clearing ? <p role="status">Wird aktualisiert …</p> : children}
+      <ConnectionTold value={workspaceId ? connection : null}>
+        <RescuedTextSheet />
+        <LostBefore accountId={accountId} />
+        {clearing ? <p role="status">Wird aktualisiert …</p> : children}
+        {isOpen && (
+          <TaskSheet workspaceId={workspaceId!} only={only} project={project}>
+            {task}
+          </TaskSheet>
+        )}
+      </ConnectionTold>
       {workspaceId && <ConnectionBanner connection={connection} />}
-      {isOpen && (
-        <TaskSheet workspaceId={workspaceId!} only={only} project={project}>
-          {task}
-        </TaskSheet>
-      )}
       {lastProject && <UndoNotice key={lastProject} projectId={lastProject} />}
     </LoseContext>
   );

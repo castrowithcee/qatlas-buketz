@@ -24,7 +24,8 @@ const link = (page: Page, title: string) =>
   page.getByRole("main").getByRole("link", { name: new RegExp(title) });
 const filter = (page: Page, name: RegExp) =>
   page.getByRole("navigation", { name: "Auswahl" }).getByRole("link", { name });
-const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
+const undo = (page: Page) =>
+  page.getByRole("button", { name: "Rückgängig" }).first();
 
 test("reads, filters and marks all as read", async ({ page, member }) => {
   const [first, second] = [1, 2].map(

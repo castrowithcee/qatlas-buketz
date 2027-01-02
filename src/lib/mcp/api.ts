@@ -18,6 +18,8 @@ type Call = {
   /** Lists are sent comma separated, undefined is left out. */
   query?: Record<string, QueryValue>;
   body?: object;
+  /** The version that a change without a body is based on. */
+  ifMatch?: number;
   /** Of a batch alone, see sendAs. */
   sent?: Sent;
 };
@@ -74,7 +76,7 @@ export function createApi(
 ): Api {
   async function send(
     name: OperationName,
-    { params = {}, query = {}, body, sent }: Call = {},
+    { params = {}, query = {}, body, sent, ifMatch }: Call = {},
   ): Promise<Response> {
     const { method, path, load }: Operation = OPERATIONS[name];
     if (method !== "GET" && idempotencyKey === undefined) {
@@ -99,6 +101,7 @@ export function createApi(
         Authorization: assistant ? "Bearer" : headers.get("authorization")!,
         ...(method !== "GET" && { [IDEMPOTENCY_HEADER]: idempotencyKey! }),
         ...(body && { "Content-Type": "application/json" }),
+        ...(ifMatch !== undefined && { "If-Match": String(ifMatch) }),
       },
       body: body && JSON.stringify(body),
       signal,

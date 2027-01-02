@@ -27,26 +27,34 @@ function deletedText(deleted: number, kept: number): string {
   ].join(" ");
 }
 
+const refused = (message: string) => ({ ok: false, message });
+
 /** Deletes the examples of a base or keeps them. The notice of them is gone for everybody then. */
 export async function endExamplesAction(
   baseId: string,
   deletes: boolean,
 ): ReturnType<EndExamples> {
   const actor = await getSessionActor(await headers());
-  if (!actor) return "Du bist nicht mehr angemeldet. Lade die Seite neu.";
+  if (!actor)
+    return refused("Du bist nicht mehr angemeldet. Lade die Seite neu.");
   const input = INPUT.safeParse([baseId, deletes]);
   if (!input.success)
-    return "Die Anfrage ist unvollständig. Lade die Seite neu.";
+    return refused("Die Anfrage ist unvollständig. Lade die Seite neu.");
   const [id, isWanted] = input.data;
   const result = await endBaseExamples(actor, id, { deletes: isWanted });
   // Also after a refusal: whoever sees the notice then sees what holds now.
   refresh();
   if (result.status !== "ended") {
-    return result.status === "not_found"
-      ? "Diese Base gibt es nicht mehr, oder du siehst sie nicht."
-      : whyNot(result.status);
+    return refused(
+      result.status === "not_found"
+        ? "Diese Base gibt es nicht mehr, oder du siehst sie nicht."
+        : whyNot(result.status),
+    );
   }
-  return isWanted
-    ? deletedText(result.deleted, result.kept)
-    : "Die Beispiele bleiben als gewöhnliche Einträge stehen.";
+  return {
+    ok: true,
+    message: isWanted
+      ? deletedText(result.deleted, result.kept)
+      : "Die Beispiele bleiben als gewöhnliche Einträge stehen.",
+  };
 }

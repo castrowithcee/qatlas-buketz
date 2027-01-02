@@ -156,11 +156,14 @@ describe("the app frame", () => {
     for (const path of [projectsPath, "/hinweise"]) {
       const owner = await page(path, "boss");
       expect(owner, path).toContain(`href="${projectHref}"`);
-      expect(owner, path).toContain(`href="${teamspaceHref}"`);
       const admin = await page(path, "admin");
       expect(admin, path).not.toContain(projectName);
       expect(admin, path).not.toContain(teamspaceName);
     }
+    // The sidebar lists one area at a time.
+    expect(await page(`/workspaces/${ws.own}/wissen`, "boss")).toContain(
+      `href="${teamspaceHref}"`,
+    );
   });
 
   it("lets such an owner manage a project and a teamspace", async () => {

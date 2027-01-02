@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -8,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "./button";
+import type { Connection } from "./follow-changes";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { useAllSaved } from "./use-save";
@@ -49,6 +52,9 @@ function followConnection(listener: () => void) {
     window.removeEventListener("offline", listener);
   };
 }
+
+/** The connection that a notice above the page tells about, null without such a notice. */
+export const ConnectionTold = createContext<Connection | null>(null);
 
 /**
  * Whether to say that all is well again: for a moment, after trouble that could be seen, and only
@@ -102,8 +108,11 @@ export function SaveLook({
   const pending = state === "local" || state === "saving";
   const cut = isOffline ?? (!online && pending);
   const slow = useSlow(pending);
+  const told = useContext(ConnectionTold);
+  // isOffline is about a connection of its own, which can break while that of the page is fine.
+  const isTold = isOffline === undefined ? told !== null : told === "offline";
   const { had, restored } = useRestored(
-    state === "failed" || cut,
+    state === "failed" || (cut && !isTold),
     state === "confirmed",
   );
   const look = restored

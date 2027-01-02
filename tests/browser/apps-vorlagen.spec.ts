@@ -128,7 +128,7 @@ test("adds pages with views, and fills one anew with another table", async ({
   await sheet.getByRole("button", { name: "Wechseln und neu füllen" }).click();
   await expect(block(page, /^Feld „Nummer“/)).toContainText("B-1039");
   await expect(block(page, /^Feld „Weingut“/)).toHaveCount(0);
-  await button(page, "Rückgängig").click();
+  await button(page, "Rückgängig").first().click();
   await expect(block(page, /^Feld „Weingut“/)).toContainText("Weingut Sander");
   await expect(block(page, /^Feld „Nummer“/)).toHaveCount(0);
   await saved(page);

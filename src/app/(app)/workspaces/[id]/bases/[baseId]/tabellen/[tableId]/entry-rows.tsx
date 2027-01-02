@@ -150,7 +150,7 @@ export function EntryMenu({
         if (id === "open") return onOpen();
         const said = await runEntryAction(id, entry, source);
         // The row may be gone by then.
-        if (said) offerUndo({ text: said.text });
+        if (said) offerUndo({ text: said.text, failed: said.tone === "error" });
       }}
     />
   );

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  AREAS_SHOWN_COOKIE,
   devicePrefs,
   lastWorkspace,
-  SIDEBAR_CLOSED_COOKIES,
   SIDEBAR_WIDTH_COOKIE,
 } from "./device-prefs";
 
@@ -20,14 +20,14 @@ describe("devicePrefs", () => {
     }
   });
 
-  it("folds only the groups that were folded", () => {
-    const closed = (name: string) =>
-      name === SIDEBAR_CLOSED_COOKIES.teamspaces ? "1" : undefined;
-    expect(devicePrefs(closed).closed).toEqual({
-      projects: false,
-      teamspaces: true,
-      bases: false,
-    });
+  it("takes a number of areas and nothing else", () => {
+    const shown = (value: string | undefined) =>
+      devicePrefs((name) => (name === AREAS_SHOWN_COOKIE ? value : undefined))
+        .areasShown;
+    expect(shown("3")).toBe(3);
+    for (const value of [undefined, "", "-1", "1.5", "viele", "1000"]) {
+      expect(shown(value), value).toBeNull();
+    }
   });
 
   it("takes the remembered workspace only if the account has it", () => {

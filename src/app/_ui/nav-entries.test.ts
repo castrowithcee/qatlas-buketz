@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { currentEntry, navEntries, workspaceHome } from "./nav-entries";
+import {
+  currentEntry,
+  navAreas,
+  navEntries,
+  workspaceHome,
+} from "./nav-entries";
 
 const titles = (workspaceId: string | null, hasPersonal?: boolean) =>
   navEntries(workspaceId, hasPersonal).map((entry) => entry.title);
@@ -105,5 +110,26 @@ describe("the chat", () => {
     ]);
     const entry = navEntries("w").find(({ title }) => title === "Chat")!;
     expect(currentEntry(entry, "w", "/workspaces/w/chat/c")).toBe("true");
+  });
+});
+
+describe("the areas", () => {
+  it("stand in the head of the frame and nowhere in the sidebar", () => {
+    const areas = navAreas("w");
+    expect(areas.map(({ title }) => title)).toEqual([
+      "Projekte",
+      "Wissen",
+      "Bases",
+      "Boards",
+      "Dateien",
+    ]);
+    expect(new Set(areas.map(({ area }) => area)).size).toBe(areas.length);
+    for (const entry of navEntries("w", true)) {
+      expect(!!entry.section, entry.title).toBe(!entry.area);
+    }
+    expect(navAreas(null).map(({ title }) => title)).toEqual([
+      "Projekte",
+      "Wissen",
+    ]);
   });
 });

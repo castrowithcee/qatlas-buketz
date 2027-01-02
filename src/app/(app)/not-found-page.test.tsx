@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seekAreaPage } from "@/app/_ui/area-return";
 import { draftOf } from "@/app/_ui/chat/kept-text";
 import { QUIET_MS } from "@/app/_ui/follow-changes";
 import { readChanges, writeChange } from "@/app/_ui/local-changes";
@@ -18,7 +19,11 @@ import { noteShownPage } from "@/app/_ui/page-tree-store";
 import { NotFoundPage } from "./not-found-page";
 
 const next = vi.hoisted(() => ({ pathname: "" }));
-vi.mock("next/navigation", () => ({ usePathname: () => next.pathname }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => next.pathname,
+  useRouter: () => router,
+}));
 
 const fetched = vi.fn();
 beforeEach(() => vi.stubGlobal("fetch", fetched));
@@ -55,6 +60,23 @@ const offered = () =>
 const heading = () => screen.getByRole("heading").textContent;
 
 describe("NotFoundPage", () => {
+  it("gives way to the overview for who only chose the area, unless there is something entered", async () => {
+    const page = "/workspaces/w/projekte/p/aufgaben/one";
+    window.history.replaceState(null, "", page);
+    seekAreaPage(page, "/workspaces/w/projekte");
+    await open(page, 404);
+    expect(router.replace).toHaveBeenCalledWith("/workspaces/w/projekte");
+    expect(document.body.textContent).toBe("");
+    cleanup();
+    router.replace.mockClear();
+    enter("one", "Eins");
+    seekAreaPage(page, "/workspaces/w/projekte");
+    await open(page, 404);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(offered()).toEqual(["Eins"]);
+    window.history.replaceState(null, "", "/");
+  });
+
   it("says of a page that was just open that it is gone, of no other", async () => {
     noteShownPage("/workspaces/w/wissen/t/seiten/one");
     await open("/workspaces/w/wissen/t/seiten/two", 200);
