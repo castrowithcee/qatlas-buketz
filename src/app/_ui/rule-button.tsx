@@ -1,14 +1,12 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
 import type { ButtonRun } from "@/lib/automations/buttons";
 import { buttonClass } from "./button";
-import { followRun, NO_ANSWER, NO_RULE } from "./button-run";
+import { followRun, isFailedRun, NO_ANSWER, NO_RULE } from "./button-run";
 import { offerUndo } from "./undo";
 
 export type PressAnswer =
   | { status: "pressed"; runId: string }
   | { status: "unavailable" | "forbidden" | "gone" };
-
-const say = (text: string) => offerUndo({ text });
 
 /** A button that sets off a rule for an entry, wherever it stands, and tells what became of it. */
 export function RuleButton({
@@ -40,6 +38,10 @@ export function RuleButton({
   const running = useRef(false);
   const reasonId = useId();
 
+  const say = (text: string, failed = false) =>
+    offerUndo({ text, failed, key: `rule:${reasonId}` });
+  const told = (text: string) => `„${label}“: ${text}`;
+
   async function start() {
     if (reason) return say(reason);
     if (running.current) return;
@@ -49,20 +51,22 @@ export function RuleButton({
       const pressed = await press();
       if (pressed.status === "gone") {
         onSettled?.();
-        return say(gone);
+        return say(gone, true);
       }
       if (pressed.status !== "pressed") {
         return say(
           pressed.status === "unavailable"
             ? NO_RULE
             : "Du darfst diesen Knopf nicht drücken.",
+          true,
         );
       }
-      say("Die Regel läuft.");
-      say(await followRun(() => run(pressed.runId), leaves));
+      say(told("Die Regel läuft."));
+      const outcome = await followRun(() => run(pressed.runId), leaves);
+      say(told(outcome), isFailedRun(outcome));
       onSettled?.();
     } catch {
-      say(NO_ANSWER);
+      say(NO_ANSWER, true);
     } finally {
       running.current = false;
       setBusy(false);

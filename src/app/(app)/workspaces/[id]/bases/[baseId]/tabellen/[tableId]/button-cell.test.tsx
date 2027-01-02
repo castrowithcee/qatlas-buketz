@@ -69,7 +69,7 @@ describe("ButtonCell", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(pressButtonAction).toHaveBeenCalledTimes(1);
-    expect(said()).toEqual(["Regel ausgeführt"]);
+    expect(said()).toEqual(["„Knopf“: Regel ausgeführt"]);
     expect(button.getAttribute("aria-busy")).toBe("false");
   });
 
@@ -90,7 +90,7 @@ describe("ButtonCell", () => {
     vi.mocked(buttonRunAction).mockResolvedValue({ id: "r", ...run });
     fireEvent.click(show());
     await act(() => vi.advanceTimersByTimeAsync(500));
-    expect(said()).toEqual([text]);
+    expect(said()).toEqual([`„Knopf“: ${text}`]);
   });
 
   it.each([

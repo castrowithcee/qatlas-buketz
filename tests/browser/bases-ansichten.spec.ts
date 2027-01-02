@@ -420,7 +420,6 @@ test("chooses entries and adds a field on a phone", async ({
   await expect(wine(page, "Barbera")).toContainText("8, Rot");
   await expect(wine(page, "Merlot")).toContainText("8, Rot");
   await expect(wine(page, "Riesling")).toContainText("2, Weiß");
-  await button(page, "Hinweis schließen").click();
   await button(page, "Auswahl aufheben").click();
   await expect(bar).toHaveCount(0);
 
