@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useOverviewInstead } from "@/app/_ui/area-return";
 import { Button } from "@/app/_ui/button";
 import { restoreBaseAction } from "@/app/_ui/base-trash-actions";
 import { Notice } from "@/app/_ui/form";
@@ -11,6 +12,7 @@ import {
   UNAVAILABLE,
   type OwnText,
 } from "@/app/_ui/own-text";
+import { unsentBelow } from "@/app/_ui/use-save";
 import { inputsKey, useSource } from "./source";
 
 /** Above the last state of an open entry that somebody has deleted, for who may restore it. */
@@ -19,9 +21,10 @@ export function DeletedEntry({ id, version }: { id: string; version: number }) {
   const [isBusy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const box = useRef<HTMLElement>(null);
+  const isLeaving = useOverviewInstead();
   useEffect(() => {
     // The inputs are gone, and with them the focus.
-    if (document.activeElement === document.body) box.current!.focus();
+    if (document.activeElement === document.body) box.current?.focus();
   }, []);
 
   async function restore() {
@@ -41,6 +44,7 @@ export function DeletedEntry({ id, version }: { id: string; version: number }) {
     );
   }
 
+  if (isLeaving) return null;
   return (
     <section
       ref={box}
@@ -61,6 +65,7 @@ export function DeletedEntry({ id, version }: { id: string; version: number }) {
 export function LostEntry({ id }: { id: string }) {
   const prefix = `${inputsKey(useSource().place)}${id}:`;
   const [texts, setTexts] = useState<OwnText[]>([]);
+  const isLeaving = useOverviewInstead(unsentBelow(prefix).length > 0);
   useEffect(() => {
     const own = takeOwnTexts(prefix);
     // Taking them changes the store, so it cannot happen while rendering.
@@ -68,6 +73,7 @@ export function LostEntry({ id }: { id: string }) {
     setTexts((all) => [...all, ...own]);
     dropPageData();
   }, [prefix]);
+  if (isLeaving) return null;
   return (
     <div className="flex flex-col gap-4">
       <div role="alert">

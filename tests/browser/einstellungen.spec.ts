@@ -12,9 +12,7 @@ async function openAccount(page: Page, name: keyof typeof viewports) {
   const opener =
     name === "phone"
       ? page.getByRole("button", { name: "Mehr", exact: true })
-      : page
-          .getByRole("group", { name: "Seitenleiste" })
-          .getByRole("button", { name: /Browser$/ });
+      : page.getByRole("banner").getByRole("button", { name: /Browser$/ });
   await hydrated(opener);
   await opener.click();
   await page
@@ -53,11 +51,11 @@ for (const name of ["desktop", "phone"] as const) {
 async function openReadable(
   page: Page,
   name: keyof typeof viewports,
-  workspace: string,
   area: string,
 ) {
+  // The gear of who manages nothing opens what can be read.
   const opener = page.getByRole("button", {
-    name: name === "phone" ? "Mehr" : `Aktionen für ${workspace}`,
+    name: name === "phone" ? "Mehr" : "Workspace ansehen",
     exact: true,
   });
   await hydrated(opener);
@@ -84,7 +82,7 @@ for (const name of ["desktop", "phone"] as const) {
       ["Felder und Kataloge", /\/felder$/],
     ] as const) {
       await goTo(page, member.project.path);
-      await openReadable(page, name, member.workspace.name, area);
+      await openReadable(page, name, area);
       await expect(page).toHaveURL(address);
       await expect(readOnly.filter({ visible: true })).toHaveCount(1);
     }
@@ -121,7 +119,7 @@ UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspa
       await hydrated(more);
       await more.click();
     }
-    await (isPhone ? sheet : sidebar)
+    await (isPhone ? sheet : page.getByRole("banner"))
       .getByRole("link", { name: "Verwaltung", exact: true })
       .click();
     await expect(page).toHaveURL(/\/einstellungen\/uebersicht$/);
@@ -170,7 +168,7 @@ for (const name of ["desktop", "phone"] as const) {
     await page.setViewportSize(viewports[name]);
     await member.signIn();
     await page.goto(member.project.path);
-    await openReadable(page, name, member.workspace.name, "Export");
+    await openReadable(page, name, "Export");
     await expect(page).toHaveURL(/\/einstellungen\/export$/);
     await expect(
       page.getByRole("link", { name: "ZIP mit Dateien herunterladen" }),

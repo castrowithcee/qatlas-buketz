@@ -1,114 +1,160 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
-import { ADMIN_PATH } from "@/lib/auth/routes";
-import { AccountMenu, type NavAccount } from "./account-menu";
-import type { DeletedPlace } from "./deleted-workspaces";
-import type { DevicePrefs } from "./device-prefs";
-import { Icon } from "./icons";
-import { Menu } from "./menu";
-import { useRestoreWorkspace } from "./restore-workspace";
+import { useState, useSyncExternalStore, type ComponentType } from "react";
+import { AddBoardSheet, AddFolderSheet, type AddSheetProps } from "./area-add";
+import { BoardLinks, FolderLinks } from "./area-links";
+import { useDragPeek } from "./drag";
+import { CountBadge, CountText } from "./nav-count";
 import {
   currentEntry,
+  navAreas,
   navEntries,
+  type NavArea,
   type NavCounts,
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
 import { BaseLinks, ProjectLinks, TeamspaceLinks } from "./nav-places";
-import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
-import { CountBadge, CountText } from "./nav-count";
-import { SymbolTile } from "./symbol";
-import { administrationStart } from "./settings-nav";
+import { Icon } from "./icons";
+import {
+  AddPlace,
+  useRowActions,
+  type Kind,
+  type RowActions,
+} from "./sidebar-actions";
 
 const ROW =
   "hover:bg-hover aria-[current]:bg-active rounded-control min-h-target relative flex w-full items-center gap-2 px-2 py-1 text-sm aria-[current]:font-semibold";
 
-/** The heading of a group: its fold, the link to its overview and "+". */
-function PlaceGroup({
-  entry,
+type ListProps = {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+  /** Opens the sheet of "+", missing for who may not add. */
+  onAdd: (() => void) | undefined;
+};
+
+const takesContent = (places: { canEdit: boolean }[]) =>
+  places.some(({ canEdit }) => canEdit);
+
+/** What the sidebar lists for an area, and what "+" adds to it: a new place, or what a sheet asks for. */
+const LISTS: Record<
+  string,
+  {
+    List: ComponentType<ListProps>;
+    add: {
+      label: string;
+      isAllowed: (workspace: NavWorkspace) => boolean;
+    } & ({ kind: Kind } | { Sheet: ComponentType<AddSheetProps> });
+  }
+> = {
+  projects: {
+    List: ProjectLinks,
+    add: {
+      kind: "project",
+      label: "Neues Projekt anlegen",
+      isAllowed: ({ canCreate }) => canCreate,
+    },
+  },
+  knowledge: {
+    List: TeamspaceLinks,
+    add: {
+      kind: "teamspace",
+      label: "Neuen Teamspace anlegen",
+      isAllowed: ({ canCreateTeamspace }) => canCreateTeamspace,
+    },
+  },
+  bases: {
+    List: BaseLinks,
+    add: {
+      kind: "base",
+      label: "Neue Base anlegen",
+      isAllowed: ({ canCreateBase }) => canCreateBase,
+    },
+  },
+  boards: {
+    List: BoardLinks,
+    add: {
+      Sheet: AddBoardSheet,
+      label: "Neues Board anlegen",
+      // The own personal area takes content, too.
+      isAllowed: ({ projects, teamspaces, ownPlaces }) =>
+        takesContent(projects) ||
+        takesContent(teamspaces) ||
+        !!ownPlaces?.length,
+    },
+  },
+  files: {
+    List: FolderLinks,
+    add: {
+      Sheet: AddFolderSheet,
+      label: "Neuen Ordner anlegen",
+      isAllowed: ({ projects, teamspaces, bases, ownPlaces }) =>
+        takesContent(projects) ||
+        takesContent(teamspaces) ||
+        takesContent(bases) ||
+        !!ownPlaces?.length,
+    },
+  },
+};
+
+/** The content of an area, below the way to its overview. */
+function AreaList({
+  area,
   workspace,
+  isHidden,
   pathname,
-  open,
-  onToggle,
   rows,
 }: {
-  entry: NavEntry;
+  area: NavArea;
   workspace: NavWorkspace | undefined;
+  /** Still there while a drag shows another one: what is dragged may come from it. */
+  isHidden: boolean;
   pathname: string;
-  open: boolean;
-  onToggle: (open: boolean) => void;
   rows: RowActions;
 }) {
-  const kind = (
-    { projects: "project", teamspaces: "teamspace", bases: "base" } as const
-  )[entry.places!];
+  const { List, add } = LISTS[area.area] ?? {};
   const workspaceId = workspace?.id ?? null;
-  const allowed = {
-    project: workspace?.canCreate,
-    teamspace: workspace?.canCreateTeamspace,
-    base: workspace?.canCreateBase,
-  }[kind];
+  const [isAdding, setAdding] = useState(false);
+  const onAdd =
+    workspace && add?.isAllowed(workspace)
+      ? "kind" in add
+        ? () => void rows.create(add.kind)
+        : () => setAdding(true)
+      : undefined;
   return (
-    <div>
-      {/* Folded, the group stands for what is open below it. */}
-      <div
-        data-drag-row
-        className={`group hover:bg-hover rounded-control flex items-center ${open ? "has-[[aria-current=page]]:bg-active" : "has-[[aria-current]]:bg-active"}`}
-      >
-        {workspace && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`${entry.title} auf- oder zuklappen`}
-            data-drag-unfold
-            onClick={() => onToggle(!open)}
-            className="rounded-control text-muted hover:text-fg min-h-target flex min-w-[24px] shrink-0 items-center justify-center pointer-coarse:min-w-[44px]"
-          >
-            <Icon
-              name="chevron"
-              className={`size-3 ${open ? "" : "-rotate-90"}`}
-            />
-          </button>
-        )}
+    <div hidden={isHidden}>
+      <div className="group hover:bg-hover has-[[aria-current=page]]:bg-active rounded-control flex items-center">
         <Link
-          href={entry.href(workspaceId)}
+          href={area.href(workspaceId)}
           aria-current={currentEntry(
-            entry,
+            area,
             workspaceId,
             pathname,
             workspace?.personalPlaces,
           )}
-          className="min-h-target flex min-w-0 flex-1 items-center px-1 py-1 text-sm font-semibold"
+          className="min-h-target flex min-w-0 flex-1 items-center px-2 py-1 text-sm font-semibold"
         >
-          <span className="min-w-0 truncate">{entry.title}</span>
+          <span className="min-w-0 truncate">{area.title}</span>
         </Link>
-        {allowed && (
-          <AddPlace
-            label={
-              {
-                project: "Neues Projekt anlegen",
-                teamspace: "Neuen Teamspace anlegen",
-                base: "Neue Base anlegen",
-              }[kind]
-            }
-            onClick={() => {
-              onToggle(true);
-              void rows.create(kind);
-            }}
-          />
-        )}
+        {onAdd && <AddPlace label={add!.label} onClick={onAdd} />}
       </div>
-      {workspace && open && kind === "project" && (
-        <ProjectLinks workspace={workspace} pathname={pathname} rows={rows} />
+      {workspace && List && (
+        // Another workspace starts with an empty filter.
+        <List
+          key={workspace.id}
+          workspace={workspace}
+          pathname={pathname}
+          rows={rows}
+          onAdd={onAdd}
+        />
       )}
-      {workspace && open && kind === "teamspace" && (
-        <TeamspaceLinks workspace={workspace} pathname={pathname} rows={rows} />
-      )}
-      {workspace && open && kind === "base" && (
-        <BaseLinks workspace={workspace} pathname={pathname} rows={rows} />
+      {workspace && isAdding && add && "Sheet" in add && (
+        <add.Sheet
+          workspaceId={workspace.id}
+          onClose={() => setAdding(false)}
+        />
       )}
     </div>
   );
@@ -174,181 +220,59 @@ function EntryLink({
   );
 }
 
-const RESTORE = "restore:";
-
-export function WorkspaceSwitcher({
-  workspaces,
-  deleted = [],
-  selected,
-  admin,
-  onChoose,
-  onRestore,
-}: {
-  workspaces: NavWorkspace[];
-  deleted?: DeletedPlace[];
-  /** Missing: all the account has are deleted ones. */
-  selected: NavWorkspace | undefined;
-  admin: boolean;
-  onChoose: (workspaceId: string) => void;
-  onRestore?: (workspace: DeletedPlace) => void;
-}) {
-  const router = useRouter();
-  return (
-    <Menu
-      label="Workspace wechseln"
-      look="quiet"
-      className="text-fg! min-w-0 flex-1 justify-start! px-2! text-left"
-      items={[
-        ...workspaces.map(({ id, name }) => ({
-          id,
-          label: (
-            <span className="flex items-center gap-2">
-              <SymbolTile kind="workspace" id={id} name={name} size="mark" />
-              <span className="min-w-0 wrap-anywhere">{name}</span>
-            </span>
-          ),
-          checked: id === selected?.id,
-        })),
-        ...deleted.map(({ id, name, left }, at) => ({
-          id: `${RESTORE}${id}`,
-          group: "Gelöscht",
-          separated: at === 0,
-          label: (
-            <span className="flex flex-wrap items-center gap-x-2">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="wrap-anywhere">{name}</span>
-                <span className="text-muted text-xs">{left}</span>
-              </span>
-              <span className="text-accent">Zurückholen</span>
-            </span>
-          ),
-        })),
-        ...(admin
-          ? [
-              {
-                id: ADMIN_PATH,
-                label: "Workspace anlegen",
-                icon: "plus" as const,
-                separated: true,
-              },
-            ]
-          : []),
-      ]}
-      onSelect={(id) => {
-        if (id === ADMIN_PATH) router.push(ADMIN_PATH);
-        else if (id.startsWith(RESTORE)) {
-          onRestore?.(deleted.find((one) => RESTORE + one.id === id)!);
-        } else onChoose(id);
-      }}
-    >
-      {selected && (
-        <SymbolTile
-          kind="workspace"
-          id={selected.id}
-          name={selected.name}
-          size="mark"
-        />
-      )}
-      <span className="min-w-0 truncate" data-tip={selected?.name}>
-        {selected?.name ?? "Kein Workspace"}
-      </span>
-      <Icon name="chevronsUpDown" className="text-muted size-3.5" />
-    </Menu>
-  );
-}
-
+/** Beside a page of working: what is always there, and between it the content of the chosen area. */
 export function Sidebar({
-  workspaces,
-  deleted,
   selected,
-  account,
   pathname,
   counts,
-  closed,
-  onFold,
-  collapse,
-  onChoose,
+  area,
   onSearch,
 }: {
-  workspaces: NavWorkspace[];
-  deleted: DeletedPlace[];
   selected: NavWorkspace | undefined;
-  account: NavAccount;
   pathname: string;
   counts: NavCounts;
-  closed: DevicePrefs["closed"];
-  onFold: (places: keyof DevicePrefs["closed"], open: boolean) => void;
-  /** The button that folds the sidebar. */
-  collapse: ReactNode;
-  onChoose: (workspaceId: string) => void;
+  /** The chosen one, which stays while somebody is outside of all areas. */
+  area: NavArea;
   onSearch: () => void;
 }) {
   const rows = useRowActions(selected, pathname);
-  const restore = useRestoreWorkspace();
-  const administration = selected && administrationStart(selected);
-  const entries = (section: NavEntry["section"]) =>
-    navEntries(selected?.id ?? null, selected?.hasPersonal).filter(
-      (entry) => entry.section === section,
-    );
-  const link = (entry: NavEntry) => (
-    <EntryLink
-      key={entry.title}
-      entry={entry}
-      workspaceId={selected?.id ?? null}
-      personalPlaces={selected?.personalPlaces}
-      pathname={pathname}
-      counts={counts}
-      onSearch={onSearch}
-    />
+  const peeked = useDragPeek();
+  const other = navAreas(selected?.id ?? null).find(
+    (one) => one.area === peeked && one.area !== area.area,
   );
+  const links = (section: NavEntry["section"]) =>
+    navEntries(selected?.id ?? null, selected?.hasPersonal)
+      .filter((entry) => entry.section === section && !entry.isInHead)
+      .map((entry) => (
+        <EntryLink
+          key={entry.title}
+          entry={entry}
+          workspaceId={selected?.id ?? null}
+          personalPlaces={selected?.personalPlaces}
+          pathname={pathname}
+          counts={counts}
+          onSearch={onSearch}
+        />
+      ));
   return (
     <>
-      <div className="flex flex-col gap-0.5 p-2 pb-0">
-        <div className="group flex items-center gap-1">
-          {selected || deleted.length > 0 ? (
-            <WorkspaceSwitcher
-              workspaces={workspaces}
-              deleted={deleted}
-              selected={selected}
-              admin={account.admin}
-              onChoose={onChoose}
-              onRestore={restore.ask}
-            />
-          ) : (
-            <p className="text-muted min-w-0 flex-1 px-2 text-sm">
-              Noch kein Workspace.
-            </p>
-          )}
-          {rows.workspaceMenu()}
-          {collapse}
-        </div>
-        {entries("top").map(link)}
-      </div>
-      {restore.sheet}
+      <div className="flex flex-col gap-0.5 p-2 pt-0.5">{links("top")}</div>
       {/* Above the rows, which come and go with every reload. */}
       {rows.messages}
-      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2">
-        {entries("places").map((entry) => (
-          <PlaceGroup
-            key={entry.title}
-            entry={entry}
+      <div className="border-line mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto border-t py-2">
+        {[area, ...(other ? [other] : [])].map((one) => (
+          <AreaList
+            key={one.area}
+            area={one}
             workspace={selected}
+            isHidden={!!other && one === area}
             pathname={pathname}
-            open={!closed[entry.places!]}
-            onToggle={(open) => onFold(entry.places!, open)}
             rows={rows}
           />
         ))}
-        {entries("rest").length > 0 && <div>{entries("rest").map(link)}</div>}
       </div>
       <div className="border-line flex flex-col gap-0.5 border-t p-2">
-        {administration && (
-          <Link href={administration.href} className={`${ROW} text-muted`}>
-            <Icon name="settings" />
-            Verwaltung
-          </Link>
-        )}
-        <AccountMenu account={account} />
+        {links("foot")}
       </div>
     </>
   );

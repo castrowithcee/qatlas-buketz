@@ -125,7 +125,7 @@ export function ValueHost({
       <FilesContext value={openFiles}>
         <div ref={host} className="contents">
           {!isQuiet && (unsent.length > 0 || (unread && canEdit)) && (
-            <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
+            <div className="sticky top-(--top-bar) z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
               {unsent.map((name) => (
                 <UnsavedInput key={name} name={name} />
               ))}

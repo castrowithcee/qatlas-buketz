@@ -546,7 +546,7 @@ export function PageCommands({
             {message?.look === "hidden" && message.text}
           </p>
           {message && message.look !== "hidden" && (
-            <div className="bg-raise rounded-box sticky top-0 z-10 mb-2">
+            <div className="bg-raise rounded-box sticky top-(--top-bar) z-10 mb-2">
               <Notice tone={message.look}>{message.text}</Notice>
             </div>
           )}

@@ -1,8 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { AccountMenu, type NavAccount } from "./account-menu";
 import { AreaNav, READ_ONLY } from "./area-nav";
 import { Icon } from "./icons";
 import type { SettingsFrame } from "./settings-nav";
@@ -33,18 +31,11 @@ const WorkspaceMark = ({ frame }: Pick<Props, "frame">) => (
 export function WorkspaceSidebar({
   frame,
   back,
-  account,
   pathname,
-  collapse,
-}: Props & {
-  account: NavAccount;
-  pathname: string;
-  /** The button that folds the sidebar. */
-  collapse: ReactNode;
-}) {
+}: Props & { pathname: string }) {
   return (
     <>
-      <BackRow back={back} collapse={collapse} />
+      <BackRow back={back} />
       <div className="flex items-center gap-2 px-4 pt-2">
         <WorkspaceMark frame={frame} />
         <span className="min-w-0 flex-1">
@@ -59,9 +50,6 @@ export function WorkspaceSidebar({
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2 pt-3">
         <AreaNav groups={frame.groups} pathname={pathname} />
-      </div>
-      <div className="border-line border-t p-2">
-        <AccountMenu account={account} />
       </div>
     </>
   );

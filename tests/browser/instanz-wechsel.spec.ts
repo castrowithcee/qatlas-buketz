@@ -3,7 +3,6 @@ import { expect, goTo, hydrated, type Member, sql, test } from "./fixtures";
 
 // Another file may leave the stack with a trouble, which only changes the name of the link.
 const INSTANCE = /^Instanz( ?, Störung)?$/;
-const SWITCH = "Zwischen Arbeiten und Instanz wechseln";
 
 function makeAdmin({ userId }: Member) {
   sql(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${userId}', true);
@@ -20,6 +19,23 @@ const at = (page: Page, address: string) =>
       return url.pathname + url.search;
     })
     .toBe(address);
+
+/** On a computer the instance is at the top of the menu of the account. */
+async function toInstance(page: Page, address: string) {
+  const account = page
+    .getByRole("banner")
+    .getByRole("button", { name: /Browser( ?, Störung)?$/ });
+  await hydrated(account);
+  await account.focus();
+  await page.keyboard.press("Enter");
+  const item = page.getByRole("menuitem", { name: /^Instanzverwaltung/ });
+  // The menu begins at the chosen theme.
+  await expect(page.getByRole("menu").locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Home");
+  await expect(item).toBeFocused();
+  await page.keyboard.press("Enter");
+  await at(page, address);
+}
 
 /** With the keyboard, once the link knows where the other area was left. */
 async function follow(page: Page, name: string | RegExp, address: string) {
@@ -41,31 +57,24 @@ test("changes between working and the instance on a desktop", async ({
     const work = "/hinweise?probe=rechner";
     await page.setViewportSize({ width: 1280, height: 800 });
     await member.signIn();
-    const modes = page.getByRole("group", { name: SWITCH });
+    const sidebar = page.getByRole("group", { name: "Seitenleiste" });
 
     await page.goto(instance);
-    await expect(modes.getByRole("link", { name: INSTANCE })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
-    await hydrated(modes.getByRole("link", { name: INSTANCE }));
+    await hydrated(sidebar.getByRole("link", { name: "Konten" }));
     await goTo(page, work);
-    await expect(modes.getByRole("link", { name: "Arbeiten" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
 
-    await follow(page, INSTANCE, instance);
-    await follow(page, "Arbeiten", work);
+    await toInstance(page, instance);
+    await follow(page, "Zurück zur App", work);
 
     const collapse = page.getByRole("button", {
       name: "Seitenleiste einklappen",
     });
     await hydrated(collapse);
     await collapse.click();
-    await expect(modes).toBeHidden();
-    await follow(page, /^Zur Instanzverwaltung(, Störung)?$/, instance);
-    await follow(page, "Zurück zum Arbeiten", work);
+    await expect(sidebar).toBeHidden();
+    await toInstance(page, instance);
+    await page.getByRole("button", { name: "Seitenleiste ausklappen" }).click();
+    await follow(page, "Zurück zur App", work);
   } finally {
     dropAdmin(member);
   }
@@ -132,7 +141,9 @@ test("keeps an instance admin without a workspace in the instance", async ({
     await at(page, "/admin/uebersicht");
     const sidebar = page.getByRole("group", { name: "Seitenleiste" });
     await expect(sidebar.getByRole("link", { name: "Konten" })).toBeVisible();
-    await expect(page.getByRole("group", { name: SWITCH })).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "Bereiche", exact: true }),
+    ).toHaveCount(0);
 
     await goTo(page, "/admin/protokoll?art=locked");
     await hydrated(sidebar.getByRole("link", { name: "Konten" }));
