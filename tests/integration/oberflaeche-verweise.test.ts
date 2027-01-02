@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { formOf, postForm, type Entered } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // Links between pages, tasks and projects on their pages in the interface.
 const run = randomBytes(4).toString("hex");
@@ -184,11 +185,11 @@ describe("links in the interface", () => {
     const read = () => api("GET", `/api/v1/pages/${source}/content`);
     psql("postgres", `DELETE FROM app.page WHERE id = '${pages.gone}'`);
     const text = await read();
-    expect(text).toContain("Gelöscht");
+    expect(visible(text)).toContain("Gelöscht");
     expect(text).not.toContain("Keine Berechtigung");
     const asReader = await view("reader", pagePath(source));
     expect(asReader).toContain("Keine Berechtigung");
-    expect(asReader).toContain("Gelöscht");
+    expect(visible(asReader)).toContain("Gelöscht");
     expect(asReader).not.toContain(secret);
   });
 

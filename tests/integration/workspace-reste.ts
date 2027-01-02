@@ -8,6 +8,7 @@ import { psql, psqlSession } from "./stack";
  * foreign key also has to go in app.purge_workspace.
  */
 export const IN_NO_WORKSPACE: Record<string, string> = {
+  account_language: "a choice of the account",
   account_open_as: "a choice of the account",
   account_phone_bar: "a choice of the account",
   account_time_zone: "a choice of the account",

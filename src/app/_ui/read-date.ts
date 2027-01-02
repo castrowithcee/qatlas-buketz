@@ -1,3 +1,5 @@
+import { dateTimeFormat } from "@/i18n/formats";
+import { SOURCE_LOCALE } from "@/i18n/locales";
 import { addDays, dateOfDay, dayNumber } from "@/lib/tasks/calendar-days";
 
 /** What people type for a day or a time. A day is YYYY-MM-DD here, without a time zone, and a time HH:MM. */
@@ -90,7 +92,7 @@ export function typedDate(value: string): string {
   return `${+date!}.${+month!}.${year}${time ? ` ${time}` : ""}`;
 }
 
-const format = new Intl.DateTimeFormat("de-DE", {
+const format = dateTimeFormat(SOURCE_LOCALE, {
   timeZone: "UTC",
   weekday: "short",
   day: "numeric",

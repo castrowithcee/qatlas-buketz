@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import {
@@ -40,9 +41,15 @@ import { Rename } from "./rename";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
 import { SaveTemplateSheet } from "./templates/save-sheet";
 import { SAVE_TEMPLATE } from "./templates/words";
-import { useTableActions } from "./table-menu";
+import { useTableActions, type MenuTexts } from "./table-menu";
 import { useScript } from "./use-script";
-import { useWatch, withWatch, type Tell, type WatchTarget } from "./watch";
+import {
+  useWatch,
+  useWatchTexts,
+  withWatch,
+  type Tell,
+  type WatchTarget,
+} from "./watch";
 
 export type Kind = "project" | "teamspace" | "base";
 
@@ -92,8 +99,11 @@ export function RowMenu({
   /** What can also be watched, and where the answer to that goes. */
   watched?: { target: WatchTarget; tell: Tell };
 }) {
-  const watch = useWatch(watched?.target ?? null, (tone, text) =>
-    watched?.tell(tone, text),
+  const t = useTranslations("frame.menu");
+  const watch = useWatch(
+    watched?.target ?? null,
+    (tone, text) => watched?.tell(tone, text),
+    useWatchTexts(),
   );
   return (
     <span
@@ -101,7 +111,7 @@ export function RowMenu({
     >
       {useScript() && (
         <Menu
-          label={`Aktionen für ${name}`}
+          label={t("actionsFor", { name })}
           look="quiet"
           items={withWatch(items, watch.items)}
           onSelect={(id) => void (watch.select(id) || onSelect(id))}
@@ -199,10 +209,12 @@ export function placeItems(
   /** Whether it lies in the own personal area. */
   isOwn: boolean,
   canSaveTemplate = false,
+  /** Without it in German, for a page whose texts are not moved yet. */
+  t?: MenuTexts,
 ): MenuItem[] {
   const path = (page?: string) =>
     placeSettingsPath(workspaceId, { kind, id: place.id }, page);
-  return [
+  const items: MenuItem[] = [
     ...(canManage
       ? [
           RENAME,
@@ -257,6 +269,30 @@ export function placeItems(
     ...(canSaveTemplate ? [SAVE_TEMPLATE] : []),
     ...(canManage ? endingItems(place) : []),
   ];
+  if (!t) return items;
+  // Items that lead to a page have its address as id.
+  const keys: Record<string, Parameters<MenuTexts>[0]> = {
+    [RENAME.id]: "rename",
+    [SYMBOL.id]: "symbol",
+    [path("/personen")]: !canManage
+      ? "people"
+      : kind === "teamspace"
+        ? "share"
+        : "invite",
+    [PUBLISH.id]: "publish",
+    [path()]: "settings",
+    [path("/anweisungen")]: "instructions",
+    [path("/export")]: "export",
+    [path("/import")]: "import",
+    [path("/seiten-import")]: "importPages",
+    [EMBED.id]: "embed",
+    [HANDOVER.id]: "handover",
+    [COPY.id]: "copyLink",
+    [SAVE_TEMPLATE.id]: "saveTemplate",
+    [ARCHIVE.id]: "archive",
+    [DELETE.id]: "delete",
+  };
+  return items.map((item) => ({ ...item, label: t(keys[item.id]!) }));
 }
 
 export function placeForm(
@@ -304,6 +340,7 @@ export function useRowActions(
   pathname: string,
 ) {
   const router = useRouter();
+  const t = useTranslations("frame.menu");
   const openSymbol = useSymbolWindow();
   const creating = useRef(false);
   const tables = useTableActions({
@@ -348,7 +385,7 @@ export function useRowActions(
       setRenaming({ kind, id, name, version, at });
       router.push(at);
     } catch {
-      tell("error", "Anlegen fehlgeschlagen.");
+      tell("error", t("createFailed"));
     } finally {
       creating.current = false;
     }
@@ -360,7 +397,7 @@ export function useRowActions(
       const state = await KINDS[kind].archive(null, placeForm(kind, place));
       if (state) tell(state.tone, state.message);
     } catch {
-      tell("error", "Archivieren fehlgeschlagen.");
+      tell("error", t("archiveFailed"));
     }
   }
 
@@ -375,7 +412,8 @@ export function useRowActions(
     return (
       <Rename
         name={target.name}
-        label={KINDS[kind].label}
+        label={t(`${kind}Name`)}
+        failed={t("saveFailed")}
         maxLength={100}
         save={async (name) => {
           const state = await KINDS[kind].rename(
@@ -411,6 +449,7 @@ export function useRowActions(
           place.canManage &&
             templates.has(workspace!.id) &&
             (kind === "base" || !personal.has(place.id)),
+          t,
         )}
         onSelect={(id) => {
           if (id === "rename") {

@@ -4,6 +4,7 @@ import { addressCounterKeys } from "@/lib/auth/attempts";
 import { idOf } from "./forms";
 import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, waitFor } from "./stack";
+import { visible } from "./visible";
 
 // Needs a stack without instance admin whose PUBLIC_URL equals QONE_TEST_URL, and Mailpit
 // as its SMTP server (QONE_MAILPIT_URL, default the local Traefik route).
@@ -463,7 +464,7 @@ describe("sign-in", () => {
     expect(replayed.status).toBe(401);
     const admin = await request("/admin", { jar });
     expect(admin.status).toBe(200);
-    expect(await admin.text()).toContain("Instanzverwaltung");
+    expect(visible(await admin.text())).toContain("Instanzverwaltung");
     expect(await sessionUser(other)).toBeNull();
 
     const disable = await post(
@@ -632,7 +633,7 @@ describe("sign-in", () => {
       const home = await request("/", { jar: inviteeJar });
       expect(home.status).toBe(200);
       const account = await request("/konto", { jar: inviteeJar });
-      expect(await account.text()).not.toContain("Instanzverwaltung");
+      expect(visible(await account.text())).not.toContain("Instanzverwaltung");
       expect(accounts(invited)).toBe("1");
     });
 

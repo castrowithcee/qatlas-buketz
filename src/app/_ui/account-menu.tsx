@@ -1,9 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { ACCOUNT_PATH, NOTIFICATIONS_PATH } from "@/lib/auth/routes";
 import { Menu, type MenuItem } from "./menu";
-import { TROUBLE, TroubleDot } from "./mode-switch";
+import { TroubleDot } from "./mode-switch";
 import { useSignOut } from "./sign-out-button";
 import { chooseTheme, useTheme } from "./theme-switch";
 import { THEMES, type Theme } from "./theme";
@@ -19,11 +20,7 @@ export type NavAccount = {
   hasTotp?: boolean;
 };
 
-const THEME_ITEMS = {
-  system: { label: "Wie das System", icon: "monitor" },
-  light: { label: "Hell", icon: "sun" },
-  dark: { label: "Dunkel", icon: "moon" },
-} as const;
+const THEME_ICONS = { system: "monitor", light: "sun", dark: "moon" } as const;
 
 export function AccountMenu({
   account,
@@ -46,6 +43,7 @@ export function AccountMenu({
   hasTrouble?: boolean;
 }) {
   const router = useRouter();
+  const t = useTranslations("frame");
   const theme = useTheme("system");
   const { signOut, dialog } = useSignOut(account.id, signOutTo);
   const items: MenuItem[] = [
@@ -55,9 +53,11 @@ export function AccountMenu({
             id: instance,
             label: (
               <span className="flex flex-col">
-                <span className="font-semibold">Instanzverwaltung</span>{" "}
+                <span className="font-semibold">
+                  {t("instanceAdministration")}
+                </span>{" "}
                 <span className="text-muted text-xs">
-                  {hasTrouble ? "Eine Störung" : "Du bist Instanz-Admin"}
+                  {t(hasTrouble ? "oneTrouble" : "instanceAdmin")}
                 </span>
               </span>
             ),
@@ -67,8 +67,9 @@ export function AccountMenu({
       : []),
     ...THEMES.map((id) => ({
       id,
-      ...THEME_ITEMS[id],
-      group: "Darstellung",
+      label: t(`theme.${id}`),
+      icon: THEME_ICONS[id],
+      group: t("appearance"),
       separated: !!instance && id === THEMES[0],
       checked: id === theme,
     })),
@@ -80,7 +81,7 @@ export function AccountMenu({
             label: (
               <span className="flex items-center gap-2">
                 <span>
-                  Hinweise
+                  {t("nav.notifications.title")}
                   <UnreadText count={unread} />
                 </span>
                 <UnreadBadge count={unread} />
@@ -92,16 +93,21 @@ export function AccountMenu({
         ]),
     {
       id: ACCOUNT_PATH,
-      label: "Persönliche Einstellungen",
+      label: t("accountSettings"),
       icon: "account",
       separated: unread === undefined,
     },
-    { id: "sign-out", label: "Abmelden", icon: "signOut", separated: true },
+    {
+      id: "sign-out",
+      label: t("signOut.action"),
+      icon: "signOut",
+      separated: true,
+    },
   ];
   return (
     <>
       <Menu
-        label="Konto"
+        label={t("account")}
         items={items}
         look="quiet"
         className={
@@ -118,7 +124,7 @@ export function AccountMenu({
         </span>
         <span className={isCompact ? "sr-only" : "min-w-0 flex-1 truncate"}>
           {account.name}
-          {hasTrouble && <span className="sr-only">{TROUBLE}</span>}
+          {hasTrouble && <span className="sr-only">{t("trouble")}</span>}
         </span>
         {hasTrouble && (
           <TroubleDot className="outline-ground absolute top-0.5 right-0.5 outline-2" />

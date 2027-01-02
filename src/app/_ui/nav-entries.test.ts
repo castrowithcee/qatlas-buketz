@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import frame from "@/i18n/messages/de/frame.json";
 import {
   barChoice,
   barEntries,
@@ -6,10 +7,13 @@ import {
   navAreas,
   navEntries,
   workspaceHome,
+  type NavEntry,
 } from "./nav-entries";
 
+const titleOf = ({ id }: NavEntry) => frame.nav[id].title;
+
 const titles = (workspaceId: string | null, hasPersonal?: boolean) =>
-  navEntries(workspaceId, hasPersonal).map((entry) => entry.title);
+  navEntries(workspaceId, hasPersonal).map(titleOf);
 
 describe("the entry of the personal area", () => {
   it("is only there for who has one or may have one", () => {
@@ -34,7 +38,7 @@ describe("shared pages", () => {
   const nothing = { id: "w", projects: [], teamspaces: [], bases: [] };
 
   it("belong to the knowledge", () => {
-    const entry = navEntries("w").find(({ title }) => title === "Wissen")!;
+    const entry = navEntries("w").find((entry) => titleOf(entry) === "Wissen")!;
     expect(currentEntry(entry, "w", "/workspaces/w/geteilt/s")).toBe("true");
   });
 
@@ -63,7 +67,7 @@ describe("a project or base in a personal area", () => {
     const marked = (path: string) =>
       entries
         .filter((entry) => currentEntry(entry, "w", path, ["own"]))
-        .map((entry) => entry.title);
+        .map(titleOf);
     expect(marked("/workspaces/w/projekte/own/einstellungen")).toEqual([
       "Persönlicher Bereich",
     ]);
@@ -84,9 +88,7 @@ describe("the boards of the workspace", () => {
   it("take no board of a place for theirs", () => {
     const entries = navEntries("w");
     const marked = (path: string) =>
-      entries
-        .filter((entry) => currentEntry(entry, "w", path))
-        .map((entry) => entry.title);
+      entries.filter((entry) => currentEntry(entry, "w", path)).map(titleOf);
     expect(marked("/workspaces/w/boards/b")).toEqual(["Boards"]);
     expect(marked("/workspaces/w/projekte/p/boards/b")).toEqual(["Projekte"]);
   });
@@ -104,14 +106,14 @@ describe("the chat", () => {
     const inBar = navEntries("w")
       .filter(({ bar }) => bar !== undefined)
       .sort((a, b) => a.bar! - b.bar!);
-    expect(inBar.map(({ title }) => title)).toEqual([
+    expect(inBar.map(titleOf)).toEqual([
       "Meine Aufgaben",
       "Projekte",
       "Wissen",
       "Chat",
       "Bases",
     ]);
-    const entry = navEntries("w").find(({ title }) => title === "Chat")!;
+    const entry = navEntries("w").find((entry) => titleOf(entry) === "Chat")!;
     expect(currentEntry(entry, "w", "/workspaces/w/chat/c")).toBe("true");
   });
 });
@@ -119,7 +121,7 @@ describe("the chat", () => {
 describe("the areas", () => {
   it("stand in the head of the frame and nowhere in the sidebar", () => {
     const areas = navAreas("w");
-    expect(areas.map(({ title }) => title)).toEqual([
+    expect(areas.map(titleOf)).toEqual([
       "Projekte",
       "Wissen",
       "Bases",
@@ -128,12 +130,9 @@ describe("the areas", () => {
     ]);
     expect(new Set(areas.map(({ area }) => area)).size).toBe(areas.length);
     for (const entry of navEntries("w", true)) {
-      expect(!!entry.section, entry.title).toBe(!entry.area);
+      expect(!!entry.section, entry.id).toBe(!entry.area);
     }
-    expect(navAreas(null).map(({ title }) => title)).toEqual([
-      "Projekte",
-      "Wissen",
-    ]);
+    expect(navAreas(null).map(titleOf)).toEqual(["Projekte", "Wissen"]);
   });
 });
 

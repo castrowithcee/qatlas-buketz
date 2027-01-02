@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
+import { renderWithTexts as render } from "@/i18n/test-texts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamspaceTable, type TeamspaceRow } from "./teamspace-table";
 import { TeamspaceHeader } from "./[teamspaceId]/teamspace-header";

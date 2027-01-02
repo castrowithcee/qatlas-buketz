@@ -10,6 +10,8 @@ import {
   clientWorkspaceAdministrationDenied,
   type AdministrationDenied,
 } from "@/lib/permissions";
+// Not from the index of the module, which imports the fields itself.
+import { recordTasks } from "@/lib/tasks/record";
 import { normalizeTeamspaceDescription as normalizeFieldDescription } from "@/lib/teamspaces/rules";
 import {
   FIELD_COLUMNS,
@@ -772,6 +774,13 @@ async function insertBinding(
     [projectId, fieldId, input.target],
   );
   if (bound.rows[0]) return { status: "already_bound" };
+  const hidden =
+    input.target === "task"
+      ? await client.query<{ tasks: string[] }>(
+          "SELECT app.hold_hidden_values($1, $2) AS tasks",
+          [projectId, fieldId],
+        )
+      : null;
   const id = randomUUID();
   await client.query(
     `INSERT INTO project_field
@@ -791,6 +800,14 @@ async function insertBinding(
       input.position ?? null,
     ],
   );
+  if (hidden?.rows[0]!.tasks.length) {
+    // The team sees their values from now on.
+    const shown = await client.query<{ tasks: string[] }>(
+      "SELECT app.count_shown_values($1, $2, $3::uuid[]) AS tasks",
+      [projectId, fieldId, hidden.rows[0]!.tasks],
+    );
+    await recordTasks(client, shown.rows[0]!.tasks);
+  }
   const projectField = (await selectProjectField(client, projectId, id))!;
   await record(client, "project_field", workspaceId, projectId, projectField);
   return { status: "created", projectField };

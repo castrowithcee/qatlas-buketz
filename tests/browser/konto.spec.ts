@@ -341,3 +341,53 @@ test("creates, renews and switches off the address of the calendar", async ({
   await off.getByRole("button", { name: "Ausschalten", exact: true }).click();
   await expect(create).toBeVisible();
 });
+
+test("shows the navigation in the language of the account, on every device of it", async ({
+  page,
+  member,
+  browser,
+}) => {
+  await member.signIn();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/konto/darstellung");
+  const english = page.getByRole("radio", {
+    name: "English (noch unvollständig)",
+  });
+  await hydrated(english);
+  const areas = (on: Page, name: string) =>
+    on.getByRole("navigation", { name });
+  await page.getByText("English (noch unvollständig)", { exact: true }).click();
+  // Without loading the page again.
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    areas(page, "Areas").getByRole("link", { name: "Projects" }),
+  ).toBeVisible();
+  // The settings of the account have a navigation of their own.
+  await expect(
+    page.getByRole("link", { name: "Agents and tokens" }).first(),
+  ).toBeVisible();
+
+  const context = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    const other = await context.newPage();
+    await signInByForm(other, member);
+    await other.goto("/konto/darstellung");
+    await expect(other.locator("html")).toHaveAttribute("lang", "en");
+    await expect(
+      areas(other, "Areas").getByRole("link", { name: "Knowledge" }),
+    ).toBeVisible();
+    await hydrated(other.getByRole("radio", { name: "Deutsch" }));
+    await other.getByText("Deutsch", { exact: true }).click();
+    await expect(other.locator("html")).toHaveAttribute("lang", "de");
+    await expect(
+      areas(other, "Bereiche").getByRole("link", { name: "Wissen" }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+  await reload(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+});

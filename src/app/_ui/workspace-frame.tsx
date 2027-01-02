@@ -1,22 +1,28 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { AreaNav, READ_ONLY } from "./area-nav";
+import { AreaNav } from "./area-nav";
 import { Icon } from "./icons";
 import type { SettingsFrame } from "./settings-nav";
 import { BackRow } from "./settings-sidebar";
 import { SymbolTile } from "./symbol";
 
 /** The frame of a workspace in `settingsFrame`. */
-export type WorkspaceAreas = SettingsFrame & { workspaceId: string };
+export type WorkspaceAreas = SettingsFrame & {
+  workspaceId: string;
+  title: string;
+};
 
 type Props = {
   frame: WorkspaceAreas;
   back: { href: string; title: string };
 };
 
-const kindOf = ({ isReadOnly }: WorkspaceAreas) =>
-  isReadOnly ? READ_ONLY : "Verwaltung";
+function Kind({ frame }: Pick<Props, "frame">) {
+  const t = useTranslations("frame");
+  return t(frame.isReadOnly ? "readOnly" : "administration");
+}
 
 const WorkspaceMark = ({ frame }: Pick<Props, "frame">) => (
   <SymbolTile
@@ -45,7 +51,9 @@ export function WorkspaceSidebar({
           >
             {frame.title}
           </span>
-          <span className="text-faint block text-xs">{kindOf(frame)}</span>
+          <span className="text-faint block text-xs">
+            <Kind frame={frame} />
+          </span>
         </span>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2 pt-3">
@@ -80,7 +88,9 @@ export function WorkspaceStrip({
       {/* With large text on a phone both need a line of their own. */}
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
         <span className="max-w-full truncate font-semibold">{frame.title}</span>
-        <span className="text-muted ml-auto">{kindOf(frame)}</span>
+        <span className="text-muted ml-auto">
+          <Kind frame={frame} />
+        </span>
       </span>
     </div>
   );

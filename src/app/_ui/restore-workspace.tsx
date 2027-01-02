@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -96,11 +97,12 @@ export function DeletedWorkspaceList({
   onRestored?: () => void;
 }) {
   const { ask, sheet } = useRestoreWorkspace(onRestored);
+  const t = useTranslations("frame");
   return (
     <>
       {workspaces.length > 0 && (
-        <section aria-label="Gelöschte Workspaces">
-          <h3 className="text-faint px-3 pt-2 pb-1 text-sm">Gelöscht</h3>
+        <section aria-label={t("deletedWorkspaces")}>
+          <h3 className="text-faint px-3 pt-2 pb-1 text-sm">{t("deleted")}</h3>
           <ul>
             {workspaces.map((workspace) => (
               <li
@@ -109,14 +111,18 @@ export function DeletedWorkspaceList({
               >
                 <span className="flex min-w-0 flex-1 basis-40 flex-col">
                   <span className="wrap-anywhere">{workspace.name}</span>
-                  <span className="text-muted text-sm">{workspace.left}</span>
+                  <span className="text-muted text-sm">
+                    {t(`remaining.${workspace.left.unit}`, {
+                      count: workspace.left.count,
+                    })}
+                  </span>
                 </span>
                 <Button
                   aria-haspopup="dialog"
-                  aria-label={`Zurückholen: ${workspace.name}`}
+                  aria-label={t("restoreNamed", { name: workspace.name })}
                   onClick={() => ask(workspace)}
                 >
-                  Zurückholen
+                  {t("restore")}
                 </Button>
               </li>
             ))}
