@@ -15,11 +15,11 @@ import { Menu } from "./menu";
 import {
   ChosenChips,
   ChosenProperty,
-  namedChoices,
   PropertySaveBar,
   PropertySaveMark,
   REMOVE,
 } from "./page-choice";
+import { namedChoices } from "./named-choices";
 import { savePageFieldAction } from "./page-field-actions";
 import { PropertyLine, type PropertyState } from "./page-property";
 import { reloadPlace } from "./page-tree-store";

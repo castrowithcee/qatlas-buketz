@@ -1,9 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, goTo, hydrated, type Member, sql, test } from "./fixtures";
 
-// Another file may leave the stack with a trouble, which only changes the name of the link.
-const INSTANCE = /^Instanz( ?, Störung)?$/;
-
 function makeAdmin({ userId }: Member) {
   sql(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${userId}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${userId}';
@@ -44,6 +41,21 @@ async function follow(page: Page, name: string | RegExp, address: string) {
   await hydrated(link);
   await link.focus();
   await page.keyboard.press("Enter");
+  await at(page, address);
+}
+
+/** On a phone the instance is at the top of "Mehr". */
+async function toInstanceFromMore(page: Page, address: string) {
+  const more = page
+    .getByRole("list", { name: "Menüleiste" })
+    .getByRole("button", { name: /^Mehr/ });
+  await hydrated(more);
+  await more.click();
+  const item = page
+    .getByRole("dialog", { name: "Mehr" })
+    .getByRole("link", { name: /^Instanzverwaltung/ });
+  await expect(item).toHaveAttribute("href", address);
+  await item.click();
   await at(page, address);
 }
 
@@ -101,7 +113,7 @@ test("changes between working and the instance on a phone", async ({
     ]);
     await hydrated(bar.getByRole("link", { name: "Arbeiten" }));
     await goTo(page, work);
-    await follow(page, INSTANCE, instance);
+    await toInstanceFromMore(page, instance);
 
     const more = bar.getByRole("button", { name: /^Mehr/ });
     await hydrated(more);
@@ -122,7 +134,7 @@ test("changes between working and the instance on a phone", async ({
     await expect(sheet).toBeHidden();
 
     await follow(page, "Arbeiten", work);
-    await follow(page, INSTANCE, "/admin/virenscan");
+    await toInstanceFromMore(page, "/admin/virenscan");
   } finally {
     dropAdmin(member);
   }

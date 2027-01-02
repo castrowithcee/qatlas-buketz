@@ -288,7 +288,7 @@ describe("the CSV export of a base", () => {
     version: 1,
   });
   const option = (id: string, name: string): BaseFieldOption => ({
-    ...{ id, name, color: "blue", active: true, version: 1 },
+    ...{ id, name, color: "blue", icon: null, active: true, version: 1 },
   });
   const columns = [
     toColumn(field("Name", "text"), null, []),

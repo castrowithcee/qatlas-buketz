@@ -20,6 +20,8 @@ type Call = {
   body?: object;
   /** The version that a change without a body is based on. */
   ifMatch?: number;
+  /** Names a change in front of the one that the call is about, which gets a key of its own: the API ties a key to one request. */
+  step?: string;
   /** Of a batch alone, see sendAs. */
   sent?: Sent;
 };
@@ -76,7 +78,7 @@ export function createApi(
 ): Api {
   async function send(
     name: OperationName,
-    { params = {}, query = {}, body, sent, ifMatch }: Call = {},
+    { params = {}, query = {}, body, sent, ifMatch, step }: Call = {},
   ): Promise<Response> {
     const { method, path, load }: Operation = OPERATIONS[name];
     if (method !== "GET" && idempotencyKey === undefined) {
@@ -84,6 +86,12 @@ export function createApi(
         "Only a tool with an idempotency key may change something",
       );
     }
+    const key =
+      step === undefined
+        ? idempotencyKey
+        : createHash("sha256")
+            .update(JSON.stringify([idempotencyKey, step]))
+            .digest("hex");
     const filled = path.replace(/\{(.+?)\}/g, (_, param: string) =>
       encodeURIComponent(params[param]!),
     );
@@ -99,7 +107,7 @@ export function createApi(
         // Without a credential, so that the API treats it like a call with a token: no session, and no
         // account management.
         Authorization: assistant ? "Bearer" : headers.get("authorization")!,
-        ...(method !== "GET" && { [IDEMPOTENCY_HEADER]: idempotencyKey! }),
+        ...(method !== "GET" && { [IDEMPOTENCY_HEADER]: key! }),
         ...(body && { "Content-Type": "application/json" }),
         ...(ifMatch !== undefined && { "If-Match": String(ifMatch) }),
       },

@@ -18,17 +18,9 @@ export type Choice = {
   id: string;
   name: string;
   color: string;
+  icon?: string | null;
   active: boolean;
 };
-
-/** Those that can be chosen, or taken away, as the lists of tasks name them. */
-export const namedChoices = <T extends Pick<Choice, "name" | "active">>(
-  choices: readonly T[],
-) =>
-  choices.map((choice) => ({
-    ...choice,
-    name: choice.active ? choice.name : `${choice.name} (deaktiviert)`,
-  }));
 
 /** What is chosen, in the order of the choices. */
 export function ChosenChips({
@@ -36,7 +28,7 @@ export function ChosenChips({
   ids,
   none,
 }: {
-  choices: readonly Pick<Choice, "id" | "name" | "color">[];
+  choices: readonly Pick<Choice, "id" | "name" | "color" | "icon">[];
   ids: readonly string[];
   /** What stands there without any. */
   none: string;
@@ -46,9 +38,13 @@ export function ChosenChips({
   // Set by somebody else just now, the page brings its name in a moment.
   const unknown = ids.filter((id) => !known.some((one) => one.id === id));
   return [
-    ...known.map(({ id, name, color }) => ({
+    ...known.map(({ id, name, color, icon }) => ({
       id,
-      mark: <ColorChip color={color}>{name}</ColorChip>,
+      mark: (
+        <ColorChip color={color} icon={icon}>
+          {name}
+        </ColorChip>
+      ),
     })),
     ...unknown.map((id) => ({ id, mark: <Chip>Unbekannt</Chip> })),
   ].map(({ id, mark }, at) => (

@@ -44,13 +44,21 @@ const act = (name: string, who: Name, input: object) =>
 const isTrashed = (id: string) =>
   sql(`SELECT count(*) FROM app.trashed_place WHERE place_id = '${id}'`) ===
   "1";
-const deletion = (kind: Kind, id: string, name: string) => ({
-  kind,
-  id,
-  name,
-  version: versionOf(kind, id),
-  leaves: true,
-});
+/** As the manager confirms it after the question. */
+async function deletion(kind: Kind, id: string) {
+  const question = await act("previewPlaceDeletionAction", "manager", {
+    kind,
+    id,
+  });
+  const seen = question.match(/"seen":("(?:[^"\\]|\\.)*")/)![1]!;
+  return {
+    kind,
+    id,
+    seen: JSON.parse(seen) as string,
+    version: versionOf(kind, id),
+    leaves: true,
+  };
+}
 
 describe.each(KINDS)("a %s", (kind) => {
   it("offers its deletion only to who manages it", async () => {
@@ -70,30 +78,23 @@ describe.each(KINDS)("a %s", (kind) => {
     }
   });
 
-  it("is deleted only by who manages it, under its name and version", async () => {
+  it("is deleted only by who manages it, as it was shown", async () => {
     const name = `Bleibt ${randomUUID()}`;
     const id = await place(kind, name, "member");
-    const input = deletion(kind, id, name);
+    const input = await deletion(kind, id);
     for (const who of ["member", ...WITHOUT] as const) {
       for (const answer of [
         await act("previewPlaceDeletionAction", who, { kind, id }),
         await act("deletePlaceAction", who, input),
-        // A wrong name must not tell the right one.
-        ...(who === "member"
-          ? []
-          : [
-              await act("deletePlaceAction", who, { ...input, name: "Falsch" }),
-            ]),
+        await act("deletePlaceAction", who, { ...input, seen: "" }),
       ]) {
         expect(answer, who).toContain('"status":"refused"');
         expect(answer, who).not.toContain(name);
       }
     }
     for (const changed of [
-      { name: "Falsch" },
-      { name: "" },
+      { seen: "" },
       { version: input.version + 1 },
-      { version: input.version + 1, name: "Falsch" },
       { kind: KINDS.find((other) => other !== kind)! },
       { kind: "personal" },
       { id: "keine-id" },
@@ -109,15 +110,9 @@ describe.each(KINDS)("a %s", (kind) => {
   it("goes into the trash and comes back with one click", async () => {
     const name = `Geht ${randomUUID()}`;
     const id = await place(kind, name, "member");
-    const { version } = deletion(kind, id, name);
-    expect(
-      await act("previewPlaceDeletionAction", "manager", { kind, id }),
-    ).toContain('"status":"ok"');
-    const answer = await act(
-      "deletePlaceAction",
-      "manager",
-      deletion(kind, id, name),
-    );
+    const input = await deletion(kind, id);
+    const { version } = input;
+    const answer = await act("deletePlaceAction", "manager", input);
     expect(answer).toContain('"status":"deleted"');
     expect(answer).toContain(`"href":"${overview(kind)}"`);
     expect(isTrashed(id)).toBe(true);
@@ -178,7 +173,7 @@ describe.each(KINDS)("a %s", (kind) => {
 
   it("comes back from the message about its deletion, once", async () => {
     const id = await place(kind, "Rückgängig");
-    const input = deletion(kind, id, "Rückgängig");
+    const input = await deletion(kind, id);
     await act("deletePlaceAction", "manager", input);
     expect(await act("restorePlaceAction", "manager", input)).toContain(
       '"ok":true',
@@ -203,4 +198,19 @@ it("says how much goes and what stays in another project", async () => {
     id,
   });
   expect(answer).toContain('"tasks":2,"tasksElsewhere":1');
+
+  const input = await deletion("project", id);
+  await post(`/projects/${id}/tasks`, { title: "Inzwischen" });
+  const late = await act("deletePlaceAction", "manager", input);
+  expect(late).toContain('"status":"refused"');
+  expect(late).toContain('"tasks":3,"tasksElsewhere":1');
+  expect(isTrashed(id)).toBe(false);
+  const current = await deletion("project", id);
+  sql(
+    `UPDATE app.project SET name = 'Umbenannt', version = version + 1 WHERE id = '${id}'`,
+  );
+  const renamed = await act("deletePlaceAction", "manager", current);
+  expect(renamed).toContain('"status":"refused"');
+  expect(renamed).toContain("Umbenannt");
+  expect(isTrashed(id)).toBe(false);
 });

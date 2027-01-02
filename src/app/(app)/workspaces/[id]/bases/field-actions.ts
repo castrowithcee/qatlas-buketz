@@ -3,8 +3,7 @@
 import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import type { FieldFormState } from "@/app/_ui/field-admin";
-import { actor, answer, choice, field } from "@/app/_ui/field-actions";
+import { actor, choice, field } from "@/app/_ui/field-actions";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   changeBaseField,
@@ -32,6 +31,8 @@ import {
   type BaseFieldType,
   type FieldValue,
 } from "@/lib/fields/value";
+import { formOptions } from "@/app/_ui/new-options-schema";
+import type { Outcome } from "@/app/_ui/entry-table";
 import { MAX_STORED_LENGTH, type FormulaError } from "@/lib/formulas";
 
 export type BaseFieldState = {
@@ -65,6 +66,7 @@ const REFUSALS = {
   version_conflict:
     "Das Feld wurde inzwischen geändert. Prüfe den Stand und versuche es erneut.",
   no_options: "Dieses Feld hat keine Optionen.",
+  invalid_icon: "Dieses Symbol gibt es nicht. Wähle ein anderes.",
   formula_in_use:
     "Eine Formel oder ein Wert aus Verknüpfung nutzt dieses Feld und passt nicht zu dieser Änderung.",
   unknown_target: "Dieses Ziel gibt es nicht oder du darfst es nicht sehen.",
@@ -169,6 +171,7 @@ export async function createBaseFieldAction(
       type === "button" ? field(form, "label").trim() || undefined : undefined,
     required: field(form, "required") === "true",
     defaultValue: defaultOf(type, form),
+    options: formOptions(form),
     link: type === "link" ? linkOf(form) : undefined,
     lookup: type === "lookup" ? lookupOf(form) : undefined,
   });
@@ -506,14 +509,13 @@ export async function saveLinkFieldAction(
   };
 }
 
-export async function createBaseOptionAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  const entered = {
-    name: field(form, "name"),
-    color: choice(form, "color", COLORS),
-  };
+/** What a value of a list gets for a refused change. */
+const refused = (status: Parameters<typeof refusal>[0]) => {
+  if (status === "version_conflict") refresh();
+  return { message: refusal(status) };
+};
+
+export async function createBaseOptionAction(form: FormData): Outcome {
   const found = await target(form);
   const result = found
     ? await createBaseFieldOption(
@@ -521,34 +523,24 @@ export async function createBaseOptionAction(
         found.baseId,
         found.tableId,
         field(form, "fieldId"),
-        entered,
+        { name: field(form, "name"), color: choice(form, "color", COLORS) },
       )
     : ({ status: "not_found" } as const);
-  if (result.status !== "created") {
-    return answer(previous, "error", refusal(result.status), entered);
-  }
+  if (result.status !== "created") return refused(result.status);
   refresh();
-  return answer(previous, "info", `„${result.option.name}“ angelegt.`);
 }
 
-/** Saves name and color, or does what the pressed button or the drop says. */
-export async function changeBaseOptionAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  const intent = form.get("intent");
-  const change: { name?: string; color?: (typeof COLORS)[number] } & {
-    active?: boolean;
-    after?: string | null;
-  } = {};
-  if (intent === "up") change.after = field(form, "upAfter") || null;
-  else if (intent === "down") change.after = field(form, "downAfter");
-  else if (intent === "move") change.after = field(form, "after") || null;
-  else if (intent === "deactivate") change.active = false;
-  else if (intent === "activate") change.active = true;
-  else {
-    change.name = field(form, "name");
-    change.color = choice(form, "color", COLORS);
+/** Changes what the form names: name, color, icon, place or activity. */
+export async function changeBaseOptionAction(form: FormData): Outcome {
+  const change: Omit<Parameters<typeof changeBaseFieldOption>[5], "version"> =
+    {};
+  if (form.has("name")) change.name = field(form, "name");
+  if (form.has("color")) change.color = choice(form, "color", COLORS);
+  if (form.has("icon")) change.icon = field(form, "icon") || null;
+  // Empty is the front.
+  if (form.has("after")) change.after = field(form, "after") || null;
+  if (form.has("active")) {
+    change.active = choice(form, "active", ["true", "false"]) === "true";
   }
   const found = await target(form);
   const result = found
@@ -561,18 +553,6 @@ export async function changeBaseOptionAction(
         { ...change, version: Number(field(form, "version")) },
       )
     : ({ status: "not_found" } as const);
-  if (result.status === "changed") {
-    refresh();
-    return answer(previous, "info", "Gespeichert.");
-  }
-  if (result.status === "version_conflict") refresh();
-  // Only what was changed, so that the rest follows the current state.
-  const edited = (name: "name" | "color", base: string) =>
-    form.has(name) && field(form, name) !== field(form, base)
-      ? field(form, name)
-      : undefined;
-  return answer(previous, "error", refusal(result.status), {
-    name: edited("name", "baseName"),
-    color: edited("color", "baseColor") as (typeof COLORS)[number] | undefined,
-  });
+  if (result.status !== "changed") return refused(result.status);
+  refresh();
 }

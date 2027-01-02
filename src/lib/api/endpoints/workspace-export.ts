@@ -450,7 +450,13 @@ const exportedTemplatePlaceSchema = z.object({
           isOwn: z
             .boolean()
             .meta({ description: "Whether it was of the project alone." }),
-          options: z.array(z.object({ ...named, color: z.enum(COLORS) })),
+          options: z.array(
+            z.object({
+              ...named,
+              color: z.enum(COLORS),
+              icon: z.string().optional(),
+            }),
+          ),
         }),
       ),
     })
@@ -529,6 +535,7 @@ const exportedTemplateBaseSchema = z.object({
                 z.object({
                   ...named,
                   color: z.enum(COLORS),
+                  icon: z.string().optional(),
                   active: z.boolean(),
                 }),
               )

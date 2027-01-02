@@ -25,7 +25,7 @@ import { unnamedBoards } from "./new-board";
 
 // The phone gives the surface all between the head of the place and its bar of areas.
 const INLINE =
-  "h-[calc(100dvh-var(--place-head,7.5rem)-var(--phone-bar,3.5rem)-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-80 md:h-[calc(100dvh-var(--top-bar)-0.5rem-2px-var(--place-head,7.5rem))]";
+  "h-[calc(100dvh-var(--place-head,7.5rem)-var(--phone-room)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-80 md:h-[calc(100dvh-var(--top-bar)-0.5rem-2px-var(--place-head,7.5rem))]";
 const FULL =
   "bg-bg fixed inset-0 z-20 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]";
 

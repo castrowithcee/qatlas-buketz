@@ -39,7 +39,7 @@ export function BaseFrame({
       <div
         // Otherwise a click beside the entries would put the focus into the text around the block.
         tabIndex={-1}
-        className={`border-line flex min-h-0 flex-1 flex-col gap-2 overflow-auto border-t px-3 py-2 [--phone-bar:calc(0px_-_env(safe-area-inset-bottom))] max-md:pb-0 ${hasMargin ? "md:pl-8" : ""}`}
+        className={`border-line flex min-h-0 flex-1 flex-col gap-2 overflow-auto border-t px-3 py-2 [--phone-room:calc(0px_-_env(safe-area-inset-bottom))] max-md:pb-0 ${hasMargin ? "md:pl-8" : ""}`}
       >
         {children}
       </div>

@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 import type { Locator, Page } from "@playwright/test";
+import { addTaskValue } from "./choose-option";
 import { expect, hydrated, reload, test } from "./fixtures";
 
 const DRAFT = "Halb fertig";
@@ -87,8 +88,7 @@ for (const { as, width } of [
 async function addOwnField(sheet: Locator, name: string) {
   const add = sheet.getByRole("button", { name: "Feld", exact: true });
   await hydrated(add);
-  await add.click();
-  await sheet.getByRole("option", { name, exact: true }).click();
+  await addTaskValue(add, name);
 }
 
 test("keeps what is written in a field that somebody archives", async ({

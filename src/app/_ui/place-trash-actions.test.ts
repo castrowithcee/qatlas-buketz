@@ -32,7 +32,17 @@ vi.mock("@/lib/teamspaces", () => ({ getTeamspace: vi.fn() }));
 const id = "0197a000-0000-7000-8000-000000000001";
 const actor = { accountId: "a" };
 const place = { kind: "project" as const, id };
-const deletion = { ...place, version: 3, name: "Dach  neu ", leaves: false };
+const contents = {
+  tasks: 2,
+  tasksElsewhere: 1,
+  pages: 0,
+  files: 0,
+  boards: 0,
+  tables: 0,
+  entries: 0,
+};
+const seen = JSON.stringify({ contents, shownOn: null, guestLinks: 2 });
+const deletion = { ...place, version: 3, seen, leaves: false };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -42,13 +52,20 @@ beforeEach(() => {
     name: "Dach neu",
     version: 3,
   } as Project);
+  vi.mocked(previewPlaceDeletion).mockResolvedValue({
+    status: "ok",
+    restorableUntil: null,
+    shownOn: null,
+    ...contents,
+  });
+  vi.mocked(countGuestLinks).mockResolvedValue(2);
   vi.mocked(deletePlace).mockResolvedValue({
     status: "deleted",
     place: { version: 3 } as TrashedPlace,
   });
 });
 
-it("deletes a place whose name was typed, and says where the others are", async () => {
+it("deletes a place as it was shown, and says where the others are", async () => {
   expect(await deletePlaceAction(deletion)).toEqual({
     status: "deleted",
     message: "Projekt „Dach neu“ gelöscht.",
@@ -74,13 +91,18 @@ it("leads from an own project back to the personal area", async () => {
   });
 });
 
-it("deletes nothing under a wrong name", async () => {
-  for (const name of ["", "dach neu", "Dach"]) {
-    expect(await deletePlaceAction({ ...deletion, name })).toMatchObject({
-      status: "refused",
-      message: expect.stringContaining("Der Name stimmt nicht"),
-    });
-  }
+it("deletes nothing once more would go than was shown", async () => {
+  vi.mocked(previewPlaceDeletion).mockResolvedValue({
+    status: "ok",
+    restorableUntil: null,
+    shownOn: null,
+    ...contents,
+    tasks: 3,
+  });
+  expect(await deletePlaceAction(deletion)).toMatchObject({
+    status: "refused",
+    now: { version: 3, preview: { contents: { tasks: 3 } } },
+  });
   expect(deletePlace).not.toHaveBeenCalled();
 });
 
@@ -89,9 +111,10 @@ it("tells the name and version there are now after a change", async () => {
     status: "version_conflict",
     currentVersion: 3,
   });
-  expect(
-    await deletePlaceAction({ ...deletion, version: 2, name: "Dach" }),
-  ).toMatchObject({ status: "refused", now: { name: "Dach neu", version: 3 } });
+  expect(await deletePlaceAction({ ...deletion, version: 2 })).toMatchObject({
+    status: "refused",
+    now: { name: "Dach neu", version: 3, preview: { seen } },
+  });
 });
 
 it("refuses without a session, a place or the right, and what is no place", async () => {
@@ -118,28 +141,13 @@ it("refuses without a session, a place or the right, and what is no place", asyn
 });
 
 it("shows what is in the place", async () => {
-  const contents = {
-    tasks: 2,
-    tasksElsewhere: 1,
-    pages: 0,
-    files: 0,
-    boards: 0,
-    tables: 0,
-    entries: 0,
-  };
-  vi.mocked(previewPlaceDeletion).mockResolvedValue({
-    status: "ok",
-    restorableUntil: null,
-    shownOn: null,
-    ...contents,
-  });
-  vi.mocked(countGuestLinks).mockResolvedValue(2);
   expect(await previewPlaceDeletionAction(place)).toEqual({
     status: "ok",
     contents,
     shownOn: null,
     guestLinks: 2,
     until: null,
+    seen,
   });
 });
 

@@ -376,7 +376,7 @@ export function UndoHost({ inSheet = false }: { inSheet?: boolean }) {
       ref={region}
       role="status"
       aria-atomic="false"
-      className="pointer-events-none fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-2 z-40 flex flex-col-reverse items-center gap-2 md:bottom-4"
+      className="pointer-events-none fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+max(var(--phone-room),4.5rem))] left-2 z-40 flex flex-col-reverse items-center gap-2 md:bottom-4"
       onFocus={({ relatedTarget, currentTarget }) => {
         if (
           relatedTarget instanceof HTMLElement &&

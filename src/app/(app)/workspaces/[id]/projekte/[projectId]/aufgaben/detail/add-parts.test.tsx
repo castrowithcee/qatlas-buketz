@@ -95,7 +95,7 @@ const task = (mayEdit: boolean, filled = false) => (
       canAttach={mayEdit}
       maxBytes={10}
     />
-    <AddMenu />
+    <AddMenu label="Weiteres" />
     <ProjectList
       target={target}
       projects={[{ id: "p", name: "Umzug", removable: false }]}
@@ -115,7 +115,7 @@ const headings = () =>
 const entries = () =>
   screen
     .queryAllByRole("menuitem", { hidden: true })
-    .filter((item) => item.closest('[aria-label="Hinzufügen"]'));
+    .filter((item) => item.closest('[aria-label="Weiteres"]'));
 const choose = (name: string) =>
   fireEvent.click(entries().find((item) => item.textContent === name)!);
 
@@ -123,14 +123,14 @@ describe("the sections of a task", () => {
   it("are not there while empty, and each comes with its choice and goes again", () => {
     render(task(true));
     expect(headings()).toEqual([]);
+    // Always ready to be typed in.
+    expect(shown(screen.getByLabelText("Neue Unteraufgabe"))).toBe(true);
     expect(entries().map((item) => item.textContent)).toEqual([
-      "Unteraufgabe",
       "Verknüpfung",
       "Abhängigkeit",
       "Datei",
     ]);
     for (const [name, heading] of [
-      ["Unteraufgabe", "Unteraufgaben"],
       ["Verknüpfung", "Verknüpfte Inhalte"],
       ["Abhängigkeit", "Abhängigkeiten"],
       ["Datei", "Anhänge"],

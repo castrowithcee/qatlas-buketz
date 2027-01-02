@@ -214,7 +214,7 @@ vi.mock("@/lib/fields", () => ({
       archived: true,
       version: 2,
     }),
-  listOptionsPage: async () => page({ ...entry, color: "red" }),
+  listOptionsPage: async () => page({ ...entry, color: "red", icon: null }),
   listProjectFieldsPage: async (_actor: unknown, projectId: string) =>
     page(
       ...[person.id, id(77), null].map((defaultValue) => ({

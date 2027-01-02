@@ -64,8 +64,8 @@ export type Control = {
   archived?: boolean;
   /** Of a custom field that has one. */
   description?: string;
-  /** Type of the custom field behind the control, whose id is fieldId. */
-  field?: { id: string; type: FieldType };
+  /** The custom field behind the control. `own`: of a project, not of the workspace. */
+  field?: { id: string; type: FieldType; own?: boolean };
   /** Says that the task needs the field to get done. */
   duty?: string;
   /** Required and empty. */
@@ -127,6 +127,7 @@ type Entry = {
   active: boolean;
   category?: string | null;
   color?: string | null;
+  icon?: string | null;
   listId?: string;
 };
 type ShownTask = {
@@ -151,6 +152,8 @@ type ShownField = {
   type: FieldType;
   archived: boolean;
   alwaysShown?: boolean;
+  /** Of a project, not of the workspace. */
+  own?: boolean;
   defaultValue: FieldValue;
   options: Entry[];
 };
@@ -173,10 +176,12 @@ export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
   const ids = [chosen].flat();
   return entries
     .filter(({ id, active }) => active || ids.includes(id))
-    .map(({ id, name, active, category, color, listId }) => ({
+    .map(({ id, name, active, category, color, icon, listId }) => ({
       id,
       name: active ? name : `${name} (deaktiviert)`,
-      ...(category && { category, active, color, listId }),
+      ...(category && { category, active, listId }),
+      ...(color && { color }),
+      ...(icon && { icon }),
     }));
 }
 
@@ -251,7 +256,11 @@ export function controlsOf(source: FormSource): Control[] {
       archived: field.archived,
       ...(field.description && { description: field.description }),
       ...(field.alwaysShown && { alwaysShown: true }),
-      field: { id: field.fieldId, type: field.type },
+      field: {
+        id: field.fieldId,
+        type: field.type,
+        ...(field.own && { own: true }),
+      },
       ...fieldControl(field, value),
       ...(field.type === "person" && {
         choices: people,

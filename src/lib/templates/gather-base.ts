@@ -91,7 +91,7 @@ async function selectOptions(
   baseId: string,
 ): Promise<Map<string, Options>> {
   const { rows } = await client.query<{ fieldId: string } & Options[number]>(
-    `SELECT field_id AS "fieldId", id, name, color, active FROM base_field_option
+    `SELECT field_id AS "fieldId", id, name, color, icon, active FROM base_field_option
       WHERE base_id = $1 ORDER BY position, id`,
     [baseId],
   );
@@ -123,8 +123,9 @@ function partOf(
         : field.defaultValue,
     ...(format && { format }),
     ...(hasOptions(type) && {
-      options: options.map(({ id, name, color, active }) => ({
+      options: options.map(({ id, name, color, icon, active }) => ({
         ...{ id, name, color, active },
+        ...(icon && { icon }),
       })),
     }),
     ...(link && {

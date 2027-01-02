@@ -29,7 +29,7 @@ export function ChosenBar({
       data-chosen
       role="group"
       aria-label="Auswahl"
-      className="border-control bg-surface rounded-box z-4 mt-2 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border p-1.5 pl-3 max-md:sticky max-md:bottom-[calc(var(--phone-bar,3.5rem)+env(safe-area-inset-bottom)+0.25rem)] max-md:shadow-lg"
+      className="border-control bg-surface rounded-box z-4 mt-2 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border p-1.5 pl-3 max-md:sticky max-md:bottom-[calc(var(--phone-room)+env(safe-area-inset-bottom))] max-md:shadow-lg"
     >
       <p role="status" className="min-w-0 flex-1 basis-32 text-sm">
         <span className="font-semibold">

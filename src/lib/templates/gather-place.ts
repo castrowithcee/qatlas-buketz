@@ -210,7 +210,8 @@ async function selectCatalogs(
        'fields', (SELECT COALESCE(json_agg(json_build_object(
                     'id', f.id, 'name', f.name, 'description', f.description, 'type', f.type,
                     'isOwn', f.project_id IS NOT NULL,
-                    'options', (SELECT COALESCE(json_agg(json_build_object('id', o.id, 'name', o.name, 'color', o.color)
+                    'options', (SELECT COALESCE(json_agg(json_strip_nulls(json_build_object(
+                                                           'id', o.id, 'name', o.name, 'color', o.color, 'icon', o.icon))
                                                          ORDER BY o.position, o.id), '[]')
                                   FROM field_option o
                                  WHERE o.definition_id = f.id AND (o.active OR o.id = ANY ($1::uuid[]))))

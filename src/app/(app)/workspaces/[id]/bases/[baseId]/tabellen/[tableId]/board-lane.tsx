@@ -6,8 +6,8 @@ import {
   useRef,
   type CSSProperties,
 } from "react";
+import { OptionSign } from "@/app/_ui/option-sign";
 import { Button } from "@/app/_ui/button";
-import { ColorDot } from "@/app/_ui/color";
 import { isPlainClick } from "@/app/_ui/item-view";
 import { BoardColumn, laneId } from "@/app/_ui/lane";
 import { baseEntryPath } from "@/lib/auth/routes";
@@ -141,7 +141,7 @@ const LaneCard = memo(function LaneCard({
  * The others leave their room.
  */
 export const BoardLane = memo(function BoardLane({
-  lane: { key, name, color, section, texts },
+  lane: { key, name, color, icon, section, texts },
   lanes,
   windows,
   shown,
@@ -229,7 +229,7 @@ export const BoardLane = memo(function BoardLane({
   return (
     <BoardColumn
       id={laneId(key)}
-      sign={color && <ColorDot color={color} />}
+      sign={color && <OptionSign color={color} icon={icon} />}
       name={name}
       count={count}
       drop={

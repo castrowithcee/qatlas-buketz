@@ -12,7 +12,14 @@ const field = (id: string, more: Partial<PageField>): PageField => ({
   ...more,
 });
 const option = (id: string, active = true) => ({
-  ...{ id, name: `Option ${id}`, active, color: "red" as const, version: 1 },
+  ...{
+    id,
+    name: `Option ${id}`,
+    active,
+    color: "red" as const,
+    icon: null,
+    version: 1,
+  },
 });
 const known = {
   fields: [

@@ -182,7 +182,7 @@ export function ConnectionBanner({ connection }: { connection: Connection }) {
   );
   // Fixed at the top: it moves nothing of the page.
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-40 flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(max(env(safe-area-inset-top),var(--top-bar))+0.5rem)] z-40 flex flex-col items-center gap-2 px-4">
       <div role="status">
         {connection === "offline" && (
           <p className={`${BANNER} bg-notice-soft text-notice`}>

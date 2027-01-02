@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { createField, createOption, listPageFields } from "@/lib/fields";
+import { createField, listPageFields } from "@/lib/fields";
 import { changePage, getPageView } from "@/lib/pages";
 import {
   createPageFieldAction,
@@ -17,7 +17,6 @@ vi.mock("@/lib/pages", () => ({
 vi.mock("@/lib/fields", async () => ({
   ...(await vi.importActual<object>("@/lib/fields")),
   createField: vi.fn(),
-  createOption: vi.fn(),
   listPageFields: vi.fn(),
 }));
 
@@ -111,17 +110,17 @@ it("says why a value is not taken", async () => {
   });
 });
 
-it("defines a field with its options, without a value", async () => {
+it("defines a field with its options in one step, without a value", async () => {
   offered("single_select");
   vi.mocked(createField).mockResolvedValue({
     status: "created",
     field: { id: id(1), name: "Etat" },
   } as never);
-  vi.mocked(createOption).mockResolvedValue({ status: "created" } as never);
+  const options = [{ name: "Offen", color: "red" as const, icon: null }];
   const create = (more: object) =>
     createPageFieldAction({
       ...{ ...at, name: "Stand", type: "single_select" },
-      ...{ options: ["Offen", " ", "Offen ", "Fertig"], scope: "project" },
+      ...{ options, scope: "project" },
       ...more,
     });
   expect(await create({})).toEqual({
@@ -129,26 +128,19 @@ it("defines a field with its options, without a value", async () => {
     field: expect.objectContaining({ id: id(1) }),
   });
   expect(createField).toHaveBeenCalledWith({}, "w", {
-    ...{ name: "Stand", type: "single_select", projectId: id(9) },
+    ...{ name: "Stand", type: "single_select", options, projectId: id(9) },
   });
-  expect(
-    vi.mocked(createOption).mock.calls.map(([, , , option]) => option),
-  ).toEqual([
-    { name: "Offen", color: "red" },
-    { name: "Fertig", color: "orange" },
-  ]);
   await create({ scope: "workspace", type: "text" });
   expect(createField).toHaveBeenLastCalledWith(
     {},
     "w",
-    expect.objectContaining({ projectId: null }),
+    expect.objectContaining({ projectId: null, options: [] }),
   );
-  expect(createOption).toHaveBeenCalledTimes(2);
 
   vi.mocked(createField).mockClear();
   for (const wrong of [
-    { options: [" "] },
-    { options: ["x".repeat(101)] },
+    { options: [] },
+    { options: [{ name: "A", color: "beige" }] },
     { place: { kind: "teamspace", id: id(9) } },
   ]) {
     expect(await create(wrong)).toMatchObject({ status: "refused" });

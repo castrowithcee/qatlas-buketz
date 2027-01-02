@@ -580,6 +580,7 @@ describe("AppFrame", () => {
       "Projekte",
       "Wissen",
       "Chat",
+      "Bases",
       "Mehr",
     ]);
     const inMore = () => {
@@ -1304,9 +1305,11 @@ describe("the instance", () => {
     location.query = "";
     view.goTo("/workspaces/w/projekte/p");
     expect(toInstance()).toBe("/admin/konten?suche=mira");
-    expect(
-      bar().getByRole("link", { name: "Instanz" }).getAttribute("href"),
-    ).toBe("/admin/konten?suche=mira");
+    fireEvent.click(bar().getByRole("button", { name: "Mehr" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
+    const first = sheet.getAllByRole("link")[0]!;
+    expect(first.textContent).toMatch(/^Instanzverwaltung/);
+    expect(first.getAttribute("href")).toBe("/admin/konten?suche=mira");
     // Opening it again would be noted.
     view.goTo("/workspaces/w/einsicht/i");
     view.goTo("/admin/konten");
@@ -1413,7 +1416,7 @@ describe("the instance", () => {
     ).toBeTruthy();
     expect(inAccountMenu()!.textContent).toContain("Eine Störung");
     expect(
-      bar().getByRole("link", { name: /^Instanz ?, Störung$/ }),
+      bar().getByRole("button", { name: /^Mehr ?, Störung$/ }),
     ).toBeTruthy();
     answer.trouble = false;
     view.goTo("/admin/uebersicht");

@@ -12,7 +12,7 @@ import type { Summaries } from "./request";
 import type { EntryField } from "./types";
 
 const STAYS =
-  "max-md:sticky max-md:bottom-[calc(var(--phone-bar,3.5rem)+env(safe-area-inset-bottom))]";
+  "max-md:sticky max-md:bottom-[calc(var(--phone-room)+env(safe-area-inset-bottom))]";
 const CELL = "border-line bg-bg border-t";
 
 /** What the values of one column come to, and the menu to choose that. */

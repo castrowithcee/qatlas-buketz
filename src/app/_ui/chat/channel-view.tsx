@@ -226,7 +226,12 @@ export function ChannelView({
           }
         />
       )}
-      <div ref={area} className={`${CHAT_CONTENT} relative flex`}>
+      {/* On a phone the bar makes way for it, see globals.css. */}
+      <div
+        ref={area}
+        data-conversation
+        className={`${CHAT_CONTENT} relative flex`}
+      >
         {conversation && (
           <ConversationView
             chat={chat}
