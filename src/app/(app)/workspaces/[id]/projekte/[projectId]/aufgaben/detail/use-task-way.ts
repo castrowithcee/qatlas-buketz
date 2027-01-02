@@ -2,6 +2,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 /**
+ * Whether the page has this address already. Going there again empties the view behind an open task: Next.js loads all
+ * of the page anew for its own address, and the server knows no view behind the task then.
+ */
+export function isHere(address: string): boolean {
+  const { pathname, search } = window.location;
+  return [pathname, pathname + search].includes(address);
+}
+
+/**
  * The way from an open task to another one and back to the view, which stays behind it. Another task takes the
  * place of the open one, so that going back still leads to the view. Returns what closes the task.
  */
@@ -24,15 +33,7 @@ export function useTaskWay(
       chosen.current = address;
       return;
     }
-    const { pathname, search } = window.location;
-    // The open one stays as it is. Next.js loads all of the page anew for its own address, and the
-    // server knows no view behind the task then.
-    if (
-      way.current === "open" &&
-      [pathname, pathname + search].includes(address)
-    ) {
-      return;
-    }
+    if (way.current === "open" && isHere(address)) return;
     const how = way.current === "left" ? "push" : "replace";
     way.current = "open";
     router[how](address, { scroll: false });

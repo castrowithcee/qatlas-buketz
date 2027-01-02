@@ -140,6 +140,15 @@ for (const [view, query] of [
     await expect(comment).toHaveText("Halb fertig");
     await expect(page).toHaveURL(baseUrl + addresses[0]);
 
+    if (view === "the calendar") {
+      // The menu of a day opens tasks as well, without a link.
+      await main.getByRole("button", { name: /^Dienstag, 4\. März/ }).click();
+      await page.getByRole("menuitem", { name: first }).click();
+      await page.waitForTimeout(1_000);
+      await expect(link(first)).toBeVisible();
+      await expect(comment).toHaveText("Halb fertig");
+    }
+
     await link(second).click();
     await expect(
       taskOf(page).getByRole("heading", { name: second }),
