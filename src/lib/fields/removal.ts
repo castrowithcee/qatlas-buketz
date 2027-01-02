@@ -5,7 +5,6 @@ import { recordChange } from "@/lib/sync";
 // Not from the index of the module, which imports the fields itself.
 import { recordTasks } from "@/lib/tasks/record";
 import {
-  lockList,
   managedProject,
   record,
   selectField,
@@ -14,7 +13,7 @@ import {
   type ProjectDenied,
 } from "./definitions";
 import type { FieldValue } from "./value";
-import { checkProjectFieldValue, holdFieldTypes } from "./values";
+import { checkProjectFieldValue } from "./values";
 
 /** Taking a field from the tasks of a project. */
 
@@ -60,10 +59,15 @@ export function removeProjectField(
     const project = await managedProject(client, projectId);
     if (project.status !== "ok") return project;
     const { workspaceId } = project;
-    await lockList(client, `project_field:${project.id}`);
     const found = await selectProjectField(client, project.id, bindingId);
     if (!found) return { status: "not_found" as const };
-    await holdFieldTypes(client, [found.fieldId]);
+    await client.query("SELECT app.hold_field_tasks($1, $2)", [
+      project.id,
+      found.fieldId,
+    ]);
+    if (!(await selectProjectField(client, project.id, bindingId))) {
+      return { status: "not_found" as const };
+    }
     const conflict = await lockVersion(
       client,
       "project_field",
