@@ -245,9 +245,10 @@ describe("who may change", () => {
     expect(await names()).not.toContain("describe_base");
 
     const levelOfProjects = (level: "read" | "comment") =>
-      admin(
-        `UPDATE app.api_token SET projects_level = '${level}', read_only = ${level === "read"} WHERE token_hash = '${tokens.commenter.hash}';`,
-      );
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.member}', true);
+UPDATE app.api_token SET projects_level = '${level}', read_only = ${level === "read"} WHERE token_hash = '${tokens.commenter.hash}';
+COMMIT;`);
     levelOfProjects("read");
     expect(await names()).not.toContain("comment_task");
     const { text } = await change("commenter", "comment_task", {
