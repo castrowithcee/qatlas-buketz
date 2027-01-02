@@ -131,6 +131,9 @@ test("embeds a base with the keyboard, keeps its filter and changes an entry in 
   await input.fill("4");
   await input.press("Enter");
   await expect.poll(base.held).toBe("4");
+  // The value is there before the answer, until which the input keeps the focus.
+  await expect(input).toBeHidden();
+  await expect(cell).toBeFocused();
   await expect(cell).toContainText("4");
   await page.keyboard.press("Delete");
   await expect.poll(base.held).not.toBe("4");

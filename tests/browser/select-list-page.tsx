@@ -1,7 +1,8 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
+import { OptionPopover } from "@/app/_ui/option-popover";
 import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { ColorDot } from "@/app/_ui/color";
 import { Sheet } from "@/app/_ui/sheet";
@@ -46,6 +47,39 @@ const find = finderOf(
   })),
 );
 
+/** A button that opens a list, and says what was picked there. */
+function Picker() {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [isOpen, setOpen] = useState(false);
+  const [picked, setPicked] = useState("nichts");
+  return (
+    <div>
+      <Button
+        ref={trigger}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => setOpen(true)}
+      >
+        Farbe wählen
+      </Button>
+      {isOpen && (
+        <OptionPopover
+          label="Farben"
+          options={COLORS}
+          chosen={[]}
+          anchor={() => trigger.current!.getBoundingClientRect()}
+          onClose={() => {
+            trigger.current!.focus();
+            setOpen(false);
+          }}
+          onPick={setPicked}
+        />
+      )}
+      <p>Gewählt: {picked}</p>
+    </div>
+  );
+}
+
 function Page() {
   const [isOpen, setOpen] = useState(false);
   const [sent, setSent] = useState("");
@@ -65,6 +99,7 @@ function Page() {
           defaultValue="gone"
         />
       </WithPeople>
+      <Picker />
       <output>{sent}</output>
       {isOpen && (
         <Sheet title="Blatt" onClose={() => setOpen(false)}>
