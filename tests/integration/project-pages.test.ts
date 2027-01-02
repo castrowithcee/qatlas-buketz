@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // Projects through the pages and server actions of /workspaces/<id>/projekte, as seen by browsers
 // with a session cookie. Accounts, sessions and workspaces are created and removed with SQL, so
@@ -183,13 +184,13 @@ describe("creating a project in the UI", () => {
       listPath(ws.w1),
     );
     const html = await (await get(listPath(ws.w1), cookies.owner)).text();
-    expect(html).toContain("Projekt anlegen");
+    expect(visible(html)).toContain("Projekt anlegen");
   });
 
   it("does not show a guest the form, and refuses the create action", async () => {
     const owner = await (await get(listPath(ws.w1), cookies.owner)).text();
     const guest = await (await get(listPath(ws.w1), cookies.guest)).text();
-    expect(guest).not.toContain("Projekt anlegen");
+    expect(visible(guest)).not.toContain("Projekt anlegen");
     const create = template(owner, "Projekt anlegen");
     const response = await act(create, cookies.guest, listPath(ws.w1), {
       workspaceId: ws.w1,

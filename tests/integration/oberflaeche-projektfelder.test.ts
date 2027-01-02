@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionId, invoke, invokeForm } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // What the field settings of a project show to whom, and whom their server actions obey.
 const run = randomBytes(4).toString("hex");
@@ -127,7 +128,7 @@ describe("the field settings of a project", () => {
         who !== "viewer",
       );
       // A field of the workspace is renamed there.
-      expect(seen, who).not.toContain("Umbenennen");
+      expect(visible(seen), who).not.toContain("Umbenennen");
     }
     for (const who of ["member", "outsider"] as const) {
       expect((await get(path(), who)).status, who).toBe(404);

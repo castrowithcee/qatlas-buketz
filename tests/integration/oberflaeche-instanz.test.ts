@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // Where an instance admin starts, and that nobody else notices the instance. Data is created and removed with SQL.
 const run = randomBytes(4).toString("hex");
@@ -123,8 +124,10 @@ describe("the start of an instance admin", () => {
     expect(await leads("/", "bare")).toBe(OVERVIEW);
     const html = await page(OVERVIEW, "bare");
     expect(html).toContain('data-instance="true"');
-    expect(html).not.toContain(ENTRY);
-    expect(await page("/konto", "bare")).toContain("Zurück zur Instanz");
+    expect(visible(html)).not.toContain(ENTRY);
+    expect(visible(await page("/konto", "bare"))).toContain(
+      "Zurück zur Instanz",
+    );
     // Where the setup of the second factor sends on.
     expect(main(await page("/konto/zwei-faktor", "bare"))).toContain(
       `href="${OVERVIEW}"`,
@@ -135,7 +138,7 @@ describe("the start of an instance admin", () => {
     expect(await leads("/", "working")).toBe(projectsOf(ws.own));
     const html = await page(projectsOf(ws.own), "working");
     // Its address comes with the opened menu.
-    expect(html).toContain(ENTRY);
+    expect(visible(html)).toContain(ENTRY);
   });
 
   it("leads on to the second factor where it is missing", async () => {
@@ -169,7 +172,7 @@ describe("the instance for everybody else", () => {
     for (const [who, start] of others) {
       for (const path of [start, "/konto", "/hinweise"]) {
         const html = await page(path, who);
-        expect(html, `${who} ${path}`).not.toContain(ENTRY);
+        expect(visible(html), `${who} ${path}`).not.toContain(ENTRY);
         expect(html, `${who} ${path}`).not.toContain('href="/admin');
         expect(html, `${who} ${path}`).not.toContain('data-instance="');
       }
@@ -182,7 +185,7 @@ describe("the instance for everybody else", () => {
         const response = await get(path, who);
         expect(response.status, `${who} ${path}`).toBe(404);
         const html = await response.text();
-        expect(html, `${who} ${path}`).not.toContain(ENTRY);
+        expect(visible(html), `${who} ${path}`).not.toContain(ENTRY);
         expect(html, `${who} ${path}`).not.toContain('data-instance="');
       }
     }

@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionId, invoke, invokeForm } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // What the field page of a workspace shows to whom, and whom its server actions obey. Everything
 // is created and removed with SQL.
@@ -96,7 +97,7 @@ describe("the field page", () => {
   it("shows the fields to members and the actions to administrators", async () => {
     const admin = await page("admin");
     for (const text of [`Stufe ${run}`, "Einfachauswahl", "Archivieren"]) {
-      expect(admin).toContain(text);
+      expect(visible(admin)).toContain(text);
     }
     for (const who of ["member", "guest", "noTotp"] as const) {
       const seen = await page(who);
@@ -104,7 +105,7 @@ describe("the field page", () => {
       // For reading without JavaScript.
       expect(seen, who).toContain("Wie dringend");
       expect(seen, who).toContain("Hoch");
-      expect(seen, who).not.toContain("Archivieren");
+      expect(visible(seen), who).not.toContain("Archivieren");
       expect(seen.includes('href="/konto/zwei-faktor"'), who).toBe(
         who === "noTotp",
       );

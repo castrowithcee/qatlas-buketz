@@ -9,6 +9,7 @@ import {
   type Fields,
 } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // Tasks through the pages and server actions, as a browser without JavaScript uses them, next to
 // the API. Everything is created and removed with SQL, so the stack stays free of test data.
@@ -423,7 +424,7 @@ describe("who sees and changes what", () => {
     expect(html).toContain("2,5");
     expect(html).not.toContain("<form");
     const list = await page(projectPath, "reader");
-    expect(list).toContain("Nur lesen");
+    expect(visible(list)).toContain("Nur lesen");
     expect(list).not.toContain("Erledigt: ");
     expect(list).not.toContain("Neue Aufgabe");
     expect((await get(newPath, "reader")).status).toBe(404);
