@@ -30,6 +30,7 @@ export function OptionPopover({
   multiple = false,
   typed = "",
   lookup,
+  extra,
   anchor,
   onPick,
   onClose,
@@ -46,6 +47,8 @@ export function OptionPopover({
   typed?: string;
   /** The entries are found elsewhere. There is always a search then. */
   lookup?: Lookup;
+  /** Entries below what was found, such as one to add what is typed. There is always a search then. */
+  extra?: (query: string) => readonly Option[];
   anchor: () => Anchor;
   /** The list is closed by then, unless several can be chosen. */
   onPick: (id: string) => void;
@@ -56,15 +59,19 @@ export function OptionPopover({
   const [query, setQuery] = useState(typed);
   const { state, part: loaded } = useList();
   const [hasSearch] = useState(
-    lookup !== undefined || options.length >= SEARCH_FROM,
+    lookup !== undefined ||
+      extra !== undefined ||
+      options.length >= SEARCH_FROM,
   );
   /** Whether the arrows went to an entry since the last letter. */
   const hasMoved = useRef(false);
-  /** Pressed before there was a list. */
+  /** Pressed before the focus was in a list, or while such keys are still handed on to it. */
   const early = useRef<string[]>([]);
+  const isHandingOn = useRef(false);
   /** Enter came before the answer that has the first hit. */
   const awaitsFirst = useRef(false);
-  const shown = hasSearch && !lookup ? findOptions(options, query) : options;
+  const found = hasSearch && !lookup ? findOptions(options, query) : options;
+  const shown = extra ? [...found, ...extra(query)] : found;
   const isLong = lookup !== undefined || loaded?.isLong(options);
   /** Its size goes by the first answer, and then it stays. */
   const [isFilled, setFilled] = useState(false);
@@ -99,10 +106,9 @@ export function OptionPopover({
     style.height = hasSearch ? `${height}px` : "";
   }
   useEffect(() => {
-    if (state !== "ready") return;
-    const keys = early.current;
-    early.current = [];
-    if (keys.length > 0) void replay(box.current!, keys);
+    if (state === "ready" && early.current.length > 0) {
+      void replay(box.current!, early.current, isHandingOn);
+    }
   }, [state]);
 
   const isPending = lookup?.isPending ?? false;
@@ -140,9 +146,22 @@ export function OptionPopover({
       take();
       return onClose();
     }
-    if (state === "loading" && key !== "Tab") {
+    // React Aria moves the focus into the list only after what is moving on the page has come to rest.
+    const isBefore =
+      state === "loading" ||
+      (state === "ready" && !hasSearch && event.target === box.current);
+    const isWaiting = early.current.length > 0;
+    const isForBrowser =
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      /^(Tab|F\d+)$/.test(key);
+    if ((isBefore || isWaiting) && !isHandingOn.current && !isForBrowser) {
       if (hasSearch && !/^(Enter|Arrow(Up|Down))$/.test(key)) return;
       early.current.push(key);
+      if (state === "ready" && !isWaiting) {
+        void replay(box.current!, early.current, isHandingOn);
+      }
       return take();
     }
     if (/^(Arrow(Up|Down)|Home|End|Page(Up|Down))$/.test(key)) {
@@ -214,23 +233,33 @@ export function OptionPopover({
   );
 }
 
-/** Each key where the one before has led, as if it were pressed now. */
-async function replay(box: HTMLElement, keys: string[]) {
+/** Each key where the one before has led, as if it were pressed now. Empties `keys`, to which more may come meanwhile. */
+async function replay(
+  box: HTMLElement,
+  keys: string[],
+  isHandingOn: { current: boolean },
+) {
   const frame = () => new Promise(requestAnimationFrame);
   // Until the list has taken the focus from the box.
   for (let n = 0; n < 30 && document.activeElement === box; n++) await frame();
-  for (const key of keys) {
+  while (keys.length > 0) {
     await frame();
     const target = document.activeElement;
-    if (!box.contains(target)) return;
+    if (!target || target === box || !box.contains(target)) {
+      keys.length = 0;
+      return;
+    }
+    isHandingOn.current = true;
     for (const type of ["keydown", "keyup"]) {
-      target!.dispatchEvent(
+      target.dispatchEvent(
         new window.KeyboardEvent(type, {
-          key,
+          key: keys[0],
           bubbles: true,
           cancelable: true,
         }),
       );
     }
+    isHandingOn.current = false;
+    keys.shift();
   }
 }

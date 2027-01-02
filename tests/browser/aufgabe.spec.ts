@@ -378,6 +378,7 @@ for (const width of [375, 1280]) {
 
     await typeTaskValue(add, "Neues");
     const dialog = page.getByRole("dialog", { name: "Neues Feld" });
+    await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox", { name: "Name" }).fill("Aufwand");
     await typeOption(dialog.getByRole("combobox", { name: "Art" }), "Zahl");
     await dialog.getByRole("button", { name: "Anlegen" }).press("Enter");

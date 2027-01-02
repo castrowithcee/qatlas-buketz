@@ -27,6 +27,7 @@ const EXCEPTIONS: { reason: string; calls: RegExp[] }[] = [
       /^DELETE .*\/entries\/\{entryId\}\/attachments\/\{fileId\}$/,
       /^DELETE \/api\/v1\/notifications\/devices\/\{deviceId\}$/,
       /^DELETE \/api\/v1\/me\/calendars\/\{calendarId\}$/,
+      /^POST \/api\/v1\/projects\/\{projectId\}\/fields\/\{projectFieldId\}\/removal$/,
     ],
   },
   {

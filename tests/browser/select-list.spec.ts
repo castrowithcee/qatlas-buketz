@@ -100,6 +100,32 @@ test("has the focus on its entry each time it opens with a key", async ({
   }
 });
 
+test("takes what is typed before the focus is in the list", async ({
+  page,
+}) => {
+  const button = page.getByRole("button", { name: "Farbe wählen" });
+  const list = page.getByRole("listbox", { name: "Farben" });
+  // The second time its code is there.
+  await button.click();
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+
+  // Opened with a key, the focus waits for what is moving on the page.
+  await button.evaluate((element: HTMLElement) => {
+    element.style.transition = "margin-left 200ms";
+    element.style.marginLeft = "0";
+    void element.offsetLeft;
+    element.style.marginLeft = "40px";
+  });
+  await page.keyboard.press("Enter");
+  await expect(button).not.toBeFocused();
+  await page.keyboard.type("Grün");
+  await page.keyboard.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(page.getByText("Gewählt: Grün")).toBeVisible();
+});
+
 test("closes with a second click and with one beside it", async ({ page }) => {
   const color = control(page, "Farbe");
   await color.click();
