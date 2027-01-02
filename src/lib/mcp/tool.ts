@@ -23,7 +23,7 @@ export type Tool = {
   description: string;
   /**
    * read: changes nothing and calls GET alone. write and destructive take an idempotency key, which goes with every
-   * change of the call, so such a tool sends one write request. destructive: something is gone or overwritten afterwards.
+   * change of the call, so such a tool sends one write request. One in front that nobody notices is a step, see Call. destructive: something is gone or overwritten afterwards.
    */
   effect: "read" | "write" | "destructive";
   needs: Needs;
