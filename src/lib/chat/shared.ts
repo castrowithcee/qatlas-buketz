@@ -476,3 +476,4 @@ export function pageOf<Row extends { id: string; sortName: string }>(
       rows.length > limit && last ? { name: last.sortName, id: last.id } : null,
   };
 }
+// Proof of a narrow selection.
