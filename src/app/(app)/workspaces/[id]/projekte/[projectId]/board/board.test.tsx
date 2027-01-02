@@ -147,20 +147,43 @@ const show = (
   groups: ListGroup[],
   {
     canEdit = true,
+    source: of = source,
     ...options
-  }: Partial<ViewOptions> & { canEdit?: boolean } = {},
+  }: Partial<ViewOptions> & { canEdit?: boolean; source?: ViewSource } = {},
 ) =>
   render(
     <Board
       place={place(canEdit)}
       groups={groups}
-      source={source}
+      source={of}
       options={{ ...DEFAULT_VIEW, ...options }}
       more={[]}
       quickAdd={canEdit ? { required: [], priorities: [] } : null}
       sections={[{ id: "s1", name: "Planung", version: 1 }]}
     />,
   );
+/** Carries the card onto the heading of the column, as the mouse does. */
+async function dropOn(title: string, lane: string) {
+  const card = screen
+    .getByRole("link", { name: new RegExp(`^Titel ${title}`) })
+    .closest("li")!;
+  const column = document.getElementById(`spalte-${lane}`)!;
+  const list = column.querySelector<HTMLElement>("[data-drag-list]")!;
+  // Only the column lies below the pointer.
+  const box = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      const size = this === list || this.contains(list) ? 100 : 0;
+      return new DOMRect(0, 0, size, size);
+    });
+  const at = (clientX: number) => ({ pointerId: 1, clientX, clientY: 50 });
+  await act(async () => {
+    fireEvent.pointerDown(card, { ...at(10), button: 0 });
+    fireEvent.pointerMove(window, at(50));
+    fireEvent.pointerUp(window, at(50));
+  });
+  box.mockRestore();
+}
 const byStatus = () => [
   group("open", "Offen", "open", [task("a")]),
   group("doing", "In Arbeit", "doing", []),
@@ -233,5 +256,90 @@ describe("a new task on the board", () => {
     expect(
       screen.getByRole("link", { name: "Einblenden: Erledigt" }),
     ).toBeTruthy();
+  });
+});
+
+describe("a board with tasks of another list", () => {
+  const listed = (listId: string, id: string, name: string, more = {}) => ({
+    ...{ ...entry, id, name, listId, category: "open" },
+    ...more,
+  });
+  const mixed = {
+    ...source,
+    statuses: [
+      listed("m", "open", "Offen"),
+      listed("m", "doing", "In Arbeit"),
+      listed("s", "lead", "Lead"),
+      listed("s", "busy", "In Arbeit"),
+      listed("s", "gone", "Alt", { active: false }),
+    ],
+    lists: { status: "m" },
+    listsElsewhere: ["s"],
+  } as unknown as ViewSource;
+  const showMixed = () =>
+    show(
+      [
+        group("open", "Offen", "open", [
+          task("a"),
+          task("lead", { status: "lead" }),
+        ]),
+        group("doing", "In Arbeit", "doing", [
+          task("busy", { status: "busy" }),
+          task("gone", { status: "gone" }),
+        ]),
+      ],
+      { source: mixed },
+    );
+  const cardOf = (id: string) =>
+    screen
+      .getByRole("link", { name: new RegExp(`^Titel ${id}`) })
+      .closest("li")!;
+
+  it("says the status of a task that the column does not say", () => {
+    showMixed();
+    const said = (id: string) =>
+      cardOf(id).querySelector("[data-category]")?.parentElement?.textContent;
+    expect(["a", "lead", "busy", "gone"].map(said)).toEqual([
+      undefined,
+      "Lead",
+      undefined,
+      "Alt",
+    ]);
+  });
+
+  it("sets the status of its own list on a drop, and nothing in its own column", async () => {
+    showMixed();
+    await dropOn("lead", "open");
+    expect(actions.setStatusAction).not.toHaveBeenCalled();
+    await dropOn("lead", "doing");
+    const sent = () =>
+      Object.fromEntries(
+        actions.setStatusAction.mock.calls.at(-1)![1] as FormData,
+      );
+    expect(sent()).toMatchObject({ taskId: "lead", status: "busy" });
+    await dropOn("busy", "open");
+    expect(sent()).toMatchObject({ taskId: "busy", status: "lead" });
+    await dropOn("a", "doing");
+    expect(sent()).toMatchObject({ taskId: "a", status: "doing" });
+  });
+
+  it("offers the statuses of the list in the menu, also beside a deactivated one", () => {
+    showMixed();
+    fireEvent.click(
+      within(cardOf("gone")).getByRole("button", {
+        name: "Aktionen für Titel gone",
+      }),
+    );
+    fireEvent.click(
+      within(cardOf("gone")).getByRole("menuitem", {
+        name: "Status",
+        hidden: true,
+      }),
+    );
+    expect(
+      within(cardOf("gone"))
+        .getAllByRole("menuitemradio", { hidden: true })
+        .map((item) => item.textContent),
+    ).toEqual(["Lead", "In Arbeit"]);
   });
 });

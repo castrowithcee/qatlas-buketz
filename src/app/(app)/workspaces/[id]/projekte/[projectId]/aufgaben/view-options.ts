@@ -15,10 +15,12 @@ import {
   ME_CHOICE,
   namedEntries,
   narrowTo,
+  narrowToAny,
   NO_VALUE,
   NOBODY,
   NOBODY_CHOICE,
   oneMore,
+  optionOf,
   readDisplay,
   YES_NO,
   type DisplayChoices,
@@ -29,7 +31,7 @@ import {
 } from "@/app/_ui/display-options";
 import type { FilterGroup } from "@/app/_ui/filter";
 import type { CatalogEntry } from "@/lib/catalogs";
-import type { Color } from "@/lib/catalogs/rules";
+import { statusMark, type Color } from "@/lib/catalogs/rules";
 import type {
   TaskFilter,
   TaskGroup,
@@ -50,6 +52,13 @@ import {
   type AgentEntry,
   type Choice,
 } from "./values";
+import {
+  columnsOf,
+  inStages,
+  joinNamed,
+  type Joined,
+  type ListIds,
+} from "./task-lists";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
@@ -62,6 +71,10 @@ export type ViewSource = {
   me: string;
   statuses: CatalogEntry[];
   types: CatalogEntry[];
+  /** On the page of a project: its lists. */
+  lists?: ListIds;
+  /** There, too: the other lists that tasks in it have their status or type from. */
+  listsElsewhere?: string[];
   labels: CatalogEntry[];
   sections: Choice[];
   /** Those whose names are known: whom the filters choose by, whom the shown tasks name, and `outside`. */
@@ -202,15 +215,38 @@ export const defaultColumns = (source: ViewSource): string[] => [
   ...source.fields.filter(({ archived }) => !archived).map(fieldKey),
 ];
 
+/** The statuses or types to filter by. On the page of a project only those that a task in it can have. */
+function joinedEntries(
+  { lists, listsElsewhere = [], ...source }: ViewSource,
+  kind: "statuses" | "types",
+): Joined<CatalogEntry>[] {
+  const home = lists?.[kind === "statuses" ? "status" : "type"];
+  const joined = joinNamed(source[kind], home);
+  if (!lists) return joined;
+  const met = new Set(
+    source[kind].flatMap(({ id, listId = home }) =>
+      listId === home || listsElsewhere.includes(listId!) ? [id] : [],
+    ),
+  );
+  return joined.filter(({ ids }) => ids.some((id) => met.has(id)));
+}
+
+/** What an option that stands for several has to tell. */
+const meaning = ({ ids }: { ids: string[] }) => (ids.length > 1 ? { ids } : {});
+
 export function filterGroups(source: ViewSource): FilterGroup[] {
+  const statuses = joinedEntries(source, "statuses");
+  const types = joinedEntries(source, "types");
   const people = { scope: source.peopleScope, outside: source.outside };
   return [
     {
       id: "status",
       name: "Status",
-      options: namedEntries(source.statuses).map((choice, at) => {
-        const { category, active, color, listId } = source.statuses[at]!;
-        return { ...choice, category, active, color, listId };
+      options: namedEntries(statuses).map((choice, at) => {
+        const status = statuses[at]!;
+        const { id, category, active, color } = status;
+        const mark = category && statusMark(source.statuses, id, category);
+        return { ...choice, ...meaning(status), category, active, color, mark };
       }),
     },
     {
@@ -266,7 +302,10 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
       id: "typ",
       name: "Typ",
       options: [
-        ...namedEntries(source.types),
+        ...namedEntries(types).map((choice, at) => ({
+          ...choice,
+          ...meaning(types[at]!),
+        })),
         { id: NO_VALUE, name: "Ohne Typ" },
       ],
     },
@@ -334,6 +373,21 @@ export const readView = (params: URLSearchParams, source: ViewSource) =>
     defaultView(source),
   ) as ViewOptions;
 
+/**
+ * The filters in which the address names a status or type that is not offered here. They have to be told: without that
+ * value the page shows other tasks than the address was made for.
+ */
+export const unknownFilters = (
+  params: URLSearchParams,
+  source: ViewSource,
+): { key: string }[] =>
+  filterGroups(source).flatMap((group) =>
+    (group.id === "status" || group.id === "typ") &&
+    params.getAll(group.id).some((raw) => raw !== "" && !optionOf(group, raw))
+      ? [{ key: group.id }]
+      : [],
+  );
+
 /** The query of the address for these options, see displayQuery. */
 export const viewQuery = (options: ViewOptions, current?: URLSearchParams) =>
   displayQuery(
@@ -370,9 +424,15 @@ export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
   const filter: ViewFilter = {};
   const orNull = (values: string[], empty: string) =>
     idsOrNull(values, empty, source.me);
+  const allOf = (kind: "statuses" | "types", values: string[]) => {
+    const joined = joinedEntries(source, kind);
+    return values.flatMap(
+      (value) => joined.find(({ id }) => id === value)?.ids ?? [value],
+    );
+  };
 
   // A chosen status shows its tasks, whatever its category is.
-  if (filters.status) filter.status = filters.status;
+  if (filters.status) filter.status = allOf("statuses", filters.status);
   else {
     const shown = filters.zeige ?? [];
     const closed = [
@@ -402,7 +462,9 @@ export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
   if (filters.prioritaet) {
     filter.priority = PRIORITIES.filter((p) => filters.prioritaet!.includes(p));
   }
-  if (filters.typ) filter.type = orNull(filters.typ, NO_VALUE);
+  if (filters.typ) {
+    filter.type = orNull(allOf("types", filters.typ), NO_VALUE);
+  }
   if (filters.etikett) filter.label = orNull(filters.etikett, NO_VALUE);
   const deadline = filters.deadline?.[0];
   if (deadline) {
@@ -456,6 +518,28 @@ export function groupingOf(
 
 export type ViewGroup = DisplayGroup<ViewFilter>;
 
+/**
+ * What tasks are grouped by as their status: on the page of a project its statuses, over several projects those of all
+ * lists. A retired one is only there while it holds tasks.
+ */
+export function statusGroups(
+  source: ViewSource,
+): (Joined<CatalogEntry> & { retired: boolean })[] {
+  const { statuses, lists, acrossProjects } = source;
+  const joined = acrossProjects
+    ? inStages(joinNamed(statuses), statuses)
+    : columnsOf(statuses, lists?.status);
+  // Over several projects the first list of the workspace is the one that is always there.
+  const home = acrossProjects ? statuses[0]?.listId : lists?.status;
+  const own = new Set(
+    statuses.flatMap(({ id, listId }) => (listId === home ? [id] : [])),
+  );
+  return joined.map((status) => ({
+    ...status,
+    retired: !status.active || !status.ids.some((id) => own.has(id)),
+  }));
+}
+
 function groupEntries(source: ViewSource, group: string): GroupEntry[] {
   switch (group) {
     case "deadline":
@@ -465,8 +549,13 @@ function groupEntries(source: ViewSource, group: string): GroupEntry[] {
       return choiceGroups(source.projects ?? []);
     case "abschnitt":
       return [...choiceGroups(source.sections), groupWithout("Ohne Abschnitt")];
-    case "status":
-      return catalogGroups(source.statuses);
+    case "status": {
+      const statuses = statusGroups(source);
+      return catalogGroups(statuses).map((entry, at) => ({
+        ...entry,
+        retired: statuses[at]!.retired,
+      }));
+    }
     case "zustaendig":
       return [...choiceGroups(source.people), groupWithout("Niemand")];
     case "agent":
@@ -476,7 +565,10 @@ function groupEntries(source: ViewSource, group: string): GroupEntry[] {
         .reverse()
         .map((value) => ({ value, name: PRIORITY_LABELS[value] }));
     case "typ":
-      return [...catalogGroups(source.types), groupWithout("Ohne Typ")];
+      return [
+        ...catalogGroups(joinNamed(source.types, source.lists?.type)),
+        groupWithout("Ohne Typ"),
+      ];
   }
   return fieldGroups(source.people, fieldOf(source.fields, group)!);
 }
@@ -487,6 +579,8 @@ function narrowed(
   group: string,
   filter: ViewFilter,
   value: GroupEntry["value"],
+  /** All that the group holds. */
+  all: GroupEntry["value"][],
 ): ViewFilter | null {
   const id = value as string | null;
   switch (group) {
@@ -501,12 +595,15 @@ function narrowed(
     case "abschnitt":
       return { ...filter, section: [id] };
     case "status": {
-      const category = source.statuses.find((s) => s.id === id)?.category;
-      const status = narrowTo(filter.status, id!);
-      return status &&
-        (!filter.statusCategory || filter.statusCategory.includes(category!))
-        ? { ...filter, status }
-        : null;
+      const status = narrowToAny(filter.status, all as string[]);
+      const shown = filter.statusCategory;
+      const known = source.statuses.filter(({ id }) => status?.includes(id));
+      // One that is not known here was counted with this filter, so the filter does not hide it.
+      const isHidden =
+        shown &&
+        known.length > 0 &&
+        !known.some(({ category }) => shown.includes(category!));
+      return status && !isHidden ? { ...filter, status } : null;
     }
     case "zustaendig": {
       const assignee = narrowTo(filter.assignee, id);
@@ -524,7 +621,7 @@ function narrowed(
       return priority && { ...filter, priority };
     }
     case "typ": {
-      const type = narrowTo(filter.type, id);
+      const type = narrowToAny(filter.type, all as (string | null)[]);
       return type && { ...filter, type };
     }
   }
@@ -553,8 +650,8 @@ export function viewGroups(
     const count = counts.reduce((sum, c) => sum + c.count, 0);
     return [{ key: "alle", name: "Aufgaben", value: null, filter, count }];
   }
-  return countedGroups(groupEntries(source, group), counts, (value) =>
-    narrowed(source, group, filter, value),
+  return countedGroups(groupEntries(source, group), counts, (value, all) =>
+    narrowed(source, group, filter, value, all),
   );
 }
 
@@ -568,8 +665,8 @@ export function hiddenStatuses(
 ): { id: string; query: string }[] {
   const shown = taskQuery(options, source).filter.statusCategory;
   if (!shown) return [];
-  return source.statuses.flatMap(({ id, active, category }) => {
-    if (!active || !category || shown.includes(category)) return [];
+  return statusGroups(source).flatMap(({ id, retired, category }) => {
+    if (retired || !category || shown.includes(category)) return [];
     const chosen = options.filters.zeige ?? [];
     // Showing the open ones keeps what of the closed ones is shown.
     const zeige =

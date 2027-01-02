@@ -1,4 +1,6 @@
 import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
 import { notInList } from "@/lib/catalogs/rules";
 
 /**
@@ -131,6 +133,47 @@ export async function selectAllInTaskLists(
     ],
   );
   return new Map(rows.map(({ taskId, ...found }) => [taskId, found]));
+}
+
+/** The list of types that applies to each task that the actor sees, by task. */
+export async function getTypeLists(
+  actor: Actor,
+  taskIds: string[],
+): Promise<Record<string, string>> {
+  if (taskIds.length === 0) return {};
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ task: string; list: string }>(
+      "SELECT task_id AS task, type_list_id AS list FROM app.task_lists($1::uuid[])",
+      [taskIds],
+    ),
+  );
+  return Object.fromEntries(rows.map(({ task, list }) => [task, list]));
+}
+
+/**
+ * The statuses and types that stand for these in the lists of the project, see app.status_in_list. Null where none is
+ * named, nothing stands for it or the actor does not see the project.
+ */
+export async function getInProjectLists(
+  actor: Actor,
+  projectId: string,
+  wanted: Partial<Record<ListedField, string>>,
+): Promise<Record<ListedField, string | null>> {
+  const none = { status: null, type: null };
+  const id = (value: string | undefined) =>
+    value && UUID.test(value) ? value : null;
+  if (!UUID.test(projectId) || (!id(wanted.status) && !id(wanted.type))) {
+    return none;
+  }
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<Record<ListedField, string | null>>(
+      `SELECT app.status_in_list($2::uuid, status_list_id) AS status,
+              app.type_in_list($3::uuid, type_list_id) AS type
+         FROM project WHERE id = $1`,
+      [projectId, id(wanted.status), id(wanted.type)],
+    ),
+  );
+  return rows[0] ?? none;
 }
 
 /** SQL for the status that a new task in the project, itself SQL, gets when none is named. */
