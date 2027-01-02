@@ -32,6 +32,7 @@ export function TaskCheck({
   done,
   color,
   nextStatus,
+  projectId,
 }: {
   taskId: string;
   version: number;
@@ -40,11 +41,17 @@ export function TaskCheck({
   /** Of the current status. */
   color?: Color;
   nextStatus: string;
+  /** Left out it is the one that the surrounding view changes the task in. */
+  projectId?: string;
 }) {
   const { action, projectOf, remember } = useStatusChange();
   return (
     <form action={action} onSubmit={remember} className="contents">
-      <input type="hidden" name="projectId" value={projectOf(taskId)} />
+      <input
+        type="hidden"
+        name="projectId"
+        value={projectId ?? projectOf(taskId)}
+      />
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="version" value={version} />
       <input type="hidden" name="status" value={nextStatus} />

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SubtaskNode } from "@/lib/tasks";
 import { TaskCard } from "../board/card";
 import type { ListTask } from "./list-data";
-import { SubtaskButton, SubtaskTree } from "./subtask-tree";
+import { StatusChangeProvider } from "./status-change";
+import { SubtaskArrow, SubtaskButton, SubtaskTree } from "./subtask-tree";
 import { RowFold } from "./task-row-parts";
 import type { ViewSource } from "./view-options";
 
@@ -15,7 +16,10 @@ const node = (id: string, parentId: string, more = {}): SubtaskNode => ({
   shortId: `BAD-${id}`,
   parentId,
   title: `Titel ${id}`,
+  status: "new",
   statusCategory: "open",
+  version: 3,
+  canEdit: true,
   projectId: "p",
   hiddenSubtasks: 0,
   openSubtasks: 0,
@@ -40,11 +44,25 @@ const task = (more: Partial<ListTask> = {}) =>
     ...more,
   }) as ListTask;
 
+const source = {
+  statuses: [
+    { id: "new", name: "Offen", category: "open" },
+    { id: "ok", name: "Erledigt", category: "done", isDefaultDone: true },
+  ].map((status) => ({ ...status, active: true, listId: "l" })),
+  labels: [],
+  people: [],
+} as unknown as ViewSource;
+
 describe("parts in the list", () => {
   it("folds out every visible level and counts the hidden ones", () => {
     const below = [
-      node("a", "main", { openSubtasks: 1 }),
-      node("b", "a", { statusCategory: "done", projectId: null }),
+      node("a", "main", { openSubtasks: 1, hiddenSubtasks: 1 }),
+      node("b", "a", {
+        status: "ok",
+        statusCategory: "done",
+        projectId: null,
+        canEdit: false,
+      }),
     ];
     const main = task({
       subtasks: [below[0]!],
@@ -53,32 +71,60 @@ describe("parts in the list", () => {
       below,
     });
     const { container } = render(
-      <RowFold>
-        <SubtaskButton task={main} />
-        <SubtaskTree workspaceId="w" task={main} />
-      </RowFold>,
+      <StatusChangeProvider projectId={{}}>
+        <RowFold>
+          <SubtaskArrow task={main} />
+          <SubtaskButton task={main} />
+          <SubtaskTree workspaceId="w" task={main} source={source} />
+        </RowFold>
+      </StatusChangeProvider>,
     );
-    const button = screen.getByRole("button", {
+    const counter = screen.getByRole("button", {
       name: "Unteraufgaben: 0 von 2 abgeschlossen (Haupt)",
     });
-    expect(button.textContent).toBe("0 von 2");
-    const parts = screen.getByText("Titel a").closest("[id]")!;
-    expect(button.getAttribute("aria-controls")).toBe(parts.id);
+    const arrow = screen.getByRole("button", {
+      name: "Unteraufgaben von Haupt anzeigen",
+    });
+    expect(counter.textContent).toBe("0 von 2");
+    const parts = document.getElementById(
+      arrow.getAttribute("aria-controls")!,
+    )!;
     expect(parts).toHaveProperty("hidden", true);
-    fireEvent.click(button);
+    fireEvent.click(arrow);
     expect(parts).toHaveProperty("hidden", false);
-    expect(container.querySelectorAll("details")).toHaveLength(1);
-    expect(container.querySelector("details")!.open).toBe(false);
+    expect(arrow.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(counter);
+    expect(parts).toHaveProperty("hidden", true);
+    fireEvent.click(counter);
+
     expect(container.textContent).toContain("1 Unteraufgabe ohne Zugriff");
     expect(screen.getByText("Titel a").closest("a")).not.toBeNull();
-    expect(screen.getByText("Titel b (abgeschlossen)").closest("a")).toBeNull();
+    const check = screen.getByRole("checkbox", { name: "Erledigt: Titel a" });
+    expect(Object.fromEntries(new FormData(check.closest("form")!))).toEqual({
+      projectId: "p",
+      taskId: "a",
+      version: "3",
+      status: "ok",
+    });
+
+    expect(screen.queryByRole("link", { name: "Titel b" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Unteraufgaben von Titel a anzeigen",
+      }),
+    );
+    const inner = screen.getByText("Titel b");
+    expect(inner.closest("a")).toBeNull();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(inner.closest("li")!.textContent).toContain("Status: Erledigt");
   });
 
   it("shows nothing for a task without parts", () => {
     const { container } = render(
       <>
+        <SubtaskArrow task={task()} />
         <SubtaskButton task={task()} />
-        <SubtaskTree workspaceId="w" task={task()} />
+        <SubtaskTree workspaceId="w" task={task()} source={source} />
       </>,
     );
     expect(container.innerHTML).toBe("");

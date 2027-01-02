@@ -13,7 +13,13 @@ import {
   projectOf,
   type TaskPlace,
 } from "./place";
-import { SubtaskButton, SubtaskTree } from "./subtask-tree";
+import {
+  checkPlace,
+  rowClass,
+  SubtaskArrow,
+  SubtaskButton,
+  SubtaskTree,
+} from "./subtask-tree";
 import { TaskCheck } from "./task-check";
 import { checkedStatus, StatusFact, statusOf, TaskFacts } from "./task-facts";
 import { TaskItemMenu } from "./task-item-menu";
@@ -56,15 +62,16 @@ export function TaskRow({
         <div
           data-task-row
           data-drag-card={canDrag || undefined}
-          className="hover:bg-raise relative flex min-h-[2.625rem] items-center gap-2.5 py-1 pl-2 max-md:min-h-[3.25rem] max-md:pl-0"
+          className={rowClass}
         >
           {canDrag && (
-            // In the margin of the page, so that it takes no room.
-            <DragHandle className="absolute inset-y-0 -left-4 w-4 opacity-0 group-hover:opacity-100 md:-left-6 md:w-6" />
+            // In the margin of the page, beside the arrow.
+            <DragHandle className="absolute inset-y-0 -left-4 w-3 opacity-0 group-hover:opacity-100 md:-left-6" />
           )}
+          <SubtaskArrow task={task} />
           {hasCheck && (
             // The target is larger than the sign, which stands where the line begins.
-            <span className="relative z-1 mx-[calc((1.125rem-var(--target))/2)] flex shrink-0">
+            <span className={checkPlace}>
               <TaskCheck
                 taskId={task.id}
                 version={task.version}
@@ -125,7 +132,11 @@ export function TaskRow({
             </span>
           )}
         </div>
-        <SubtaskTree workspaceId={place.workspaceId} task={task} />
+        <SubtaskTree
+          workspaceId={place.workspaceId}
+          task={task}
+          source={source}
+        />
       </RowFold>
     </li>
   );
