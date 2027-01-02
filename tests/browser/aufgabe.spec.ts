@@ -437,8 +437,7 @@ test("creates a choice field with eleven values without a mouse", async ({
   await dialog.getByRole("button", { name: "Anlegen" }).press("Enter");
   await expect(dialog).toHaveCount(0);
 
-  await expect(page.locator(":focus")).toHaveAccessibleName("Area");
-  await page.keyboard.press("Enter");
+  await expect(page.locator(":focus")).toHaveAccessibleName("Area durchsuchen");
   for (const area of areas.split(" ")) {
     await expect(
       page.getByRole("option", { name: area, exact: true }),

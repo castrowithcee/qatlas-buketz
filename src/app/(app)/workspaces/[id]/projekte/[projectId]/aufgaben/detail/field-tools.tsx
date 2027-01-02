@@ -228,7 +228,7 @@ export function FieldTools({
     } else onSheet(id as FieldSheetKind);
   }
   return (
-    <div className="flex shrink-0 items-center py-1 noscript:hidden">
+    <div className="flex shrink-0 items-center noscript:hidden">
       {draggable && <DragHandle className={`w-6 ${onRowHover}`} />}
       {items.length > 0 && (
         <span data-drag-menu className={onRowHover}>

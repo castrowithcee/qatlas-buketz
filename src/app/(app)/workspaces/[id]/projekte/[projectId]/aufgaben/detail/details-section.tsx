@@ -35,7 +35,7 @@ export async function DetailsSection(context: TaskContext) {
       !editable.includes(control) &&
       (!control.field ||
         control.missing ||
-        control.alwaysShown ||
+        (control.alwaysShown && !control.archived) ||
         !isEmpty(control, values)),
   );
   if (own.length === 0) return null;
