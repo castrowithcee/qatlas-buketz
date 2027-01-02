@@ -1540,6 +1540,55 @@ describe("a lean answer", () => {
       `/workspaces/${ws}/chat/${b}?thread=${type}&nachricht=${a}`,
     );
   });
+
+  it("opens the conversation with its person for a message without a channel, in a short answer", async () => {
+    const own = {
+      ...{ idempotencyKey: "key-12345", workspace: ws, text: "Hallo" },
+    };
+    const keys: (string | null)[] = [];
+    const given: Answers = {
+      readMe: () => ({ agent: { id: type } }),
+      openAgentConversation: (_, path, { headers }) => {
+        expect(path).toContain(`/${ws}/chat-agents/${type}/`);
+        keys.push(headers.get("idempotency-key"));
+        return { id: b };
+      },
+      writeChatMessage: (_, path, { headers }) => {
+        expect(path).toContain(`/chat-channels/${b}/`);
+        keys.push(headers.get("idempotency-key"));
+        return {
+          ...{ id: a, threadId: null },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        };
+      },
+    };
+    const output = await run("write_chat_message", own, given);
+    expect(calls).toEqual([
+      "readMe",
+      "openAgentConversation",
+      "writeChatMessage",
+    ]);
+    expect(new Set(keys).size).toBe(2);
+    expect(decode(output.text)).toMatchObject({
+      message: { id: a, channel: b },
+    });
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThanOrEqual(500);
+
+    await expect(
+      run("write_chat_message", { ...own, thread: a }, given),
+    ).rejects.toMatchObject({ error: { field: "channel" } });
+    expect(calls).toEqual([]);
+
+    await expect(
+      run("write_chat_message", own, {
+        ...given,
+        openAgentConversation: missing,
+      }),
+    ).rejects.toMatchObject({
+      error: { code: "not_found", next: expect.stringContaining("token") },
+    });
+    expect(calls).not.toContain("writeChatMessage");
+  });
 });
 
 describe("people, subtasks, dependencies and projects", () => {

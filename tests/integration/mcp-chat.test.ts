@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createChatChannel,
   inviteToChatChannel,
+  listChatConversations,
+  listChatMessages,
   openAgentConversation,
   openChatConversation,
   writeChatMessage,
@@ -18,6 +20,7 @@ import {
   ids,
   setUp,
   sql,
+  team,
   tearDown,
   ws,
 } from "./persoenlicher-bereich-daten";
@@ -75,6 +78,39 @@ INSERT INTO app.api_token (user_id, agent_id, name, token_hash, prefix, workspac
   ${LEVELS.map((level) => `('${ids.member}', '${agent.id}', 'mcp ${level}', '${tokens[level].hash}', '${tokens[level].displayPrefix}', '{${workspace}}', '{}', '${level}')`).join(",")};`);
 });
 afterAll(tearDown);
+
+/** An agent of the member that nobody has a conversation with yet. */
+function newAgent(
+  chat: ChatLevel = "write",
+  { workspaces = [workspace], places = [] as string[] } = {},
+) {
+  const value = createApiTokenValue();
+  const [id, tokenId] = [randomUUID(), randomUUID()];
+  admin(`INSERT INTO app.agent (id, user_id, name) VALUES ('${id}', '${ids.member}', 'Neuer ${id.slice(0, 8)}');
+INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, workspace_ids, project_ids, chat_level) VALUES
+  ('${tokenId}', '${ids.member}', '${id}', 'mcp ${id.slice(0, 8)}', '${value.hash}', '${value.displayPrefix}', '{${workspaces.join(",")}}', '{${places.join(",")}}', '${chat}');`);
+  const { tool } = mcpClient({ own: value });
+  return {
+    ...{ id, tokenId },
+    /** To its person, which takes no channel. */
+    write: (text: string, input: object = {}, idempotencyKey = randomUUID()) =>
+      tool("own", "write_chat_message", {
+        ...{ workspace, text, idempotencyKey },
+        ...input,
+      }),
+  };
+}
+const channelIn = (text: string) =>
+  (inside(text).message as { channel: string }).channel;
+const conversationsWith = (agent: string) =>
+  sql(`SELECT count(*) FROM app.chat_with_agent WHERE agent_id = '${agent}'`);
+/** What a person reads there, the oldest first. */
+const readBy = async (who: Actor, channel: string) =>
+  (await listChatMessages(who, workspace, channel, {
+    ...{ limit: 100, before: null },
+  }))!.items
+    .map(({ body }) => body)
+    .reverse();
 
 describe("the tools for the chat", () => {
   it.each([
@@ -193,6 +229,70 @@ describe("the tools for the chat", () => {
     expect(
       (await change("write_chat_message", { channel, text })).isError,
     ).toBe(false);
+  });
+
+  it("write to the own person without a channel, in a conversation that begins with it", async () => {
+    const own = newAgent();
+    const key = randomUUID();
+    const first = await own.write("Fertig.", {}, key);
+    expect(first.isError, first.text).toBe(false);
+    expect(Buffer.byteLength(first.text)).toBeLessThanOrEqual(500);
+    const channel = channelIn(first.text);
+    expect(channelIn((await own.write("Fertig.", {}, key)).text)).toBe(channel);
+    expect(channelIn((await own.write("Noch etwas.")).text)).toBe(channel);
+    expect(conversationsWith(own.id)).toBe("1");
+
+    const me = actor("member");
+    expect(await readBy(me, channel)).toEqual(["Fertig.", "Noch etwas."]);
+    const list = await listChatConversations(me, workspace, {
+      ...{ limit: 100, after: null },
+    });
+    expect(list!.items.find(({ id }) => id === channel)).toMatchObject({
+      unread: 2,
+    });
+    expect(
+      await listChatMessages(actor("colleague"), workspace, channel, {
+        ...{ limit: 100, before: null },
+      }),
+    ).toBeNull();
+  });
+
+  it("write once when at first only the conversation was opened", async () => {
+    const own = newAgent();
+    const setLimit = (limit: string) =>
+      admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.member}', true);
+UPDATE app.api_token SET change_limit = ${limit} WHERE id = '${own.tokenId}';
+DELETE FROM app.rate_limit_counter WHERE key LIKE 'token:${own.tokenId}:%';
+COMMIT;`);
+    setLimit("1");
+    const key = randomUUID();
+    const stopped = await own.write("Hallo", {}, key);
+    expect(stopped.isError, stopped.text).toBe(true);
+    expect(conversationsWith(own.id)).toBe("1");
+    setLimit("NULL");
+    for (let times = 0; times < 2; times++) {
+      const { text, isError } = await own.write("Hallo", {}, key);
+      expect(isError, text).toBe(false);
+      expect(await readBy(actor("member"), channelIn(text))).toEqual(["Hallo"]);
+    }
+  });
+
+  it("write to the own person only with the rights for it, and say what may be missing", async () => {
+    const reader = newAgent("read");
+    expect((await reader.write("Hallo")).text).toMatch(/^Error token_rights\./);
+    const narrow = newAgent("write", {
+      ...{ workspaces: [], places: [team.project] },
+    });
+    const refused = await narrow.write("Hallo");
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/^Error not_found\..*token may lack rights/);
+    const own = newAgent();
+    const reply = await own.write("Hallo", { thread: randomUUID() });
+    expect(reply.text).toMatch(/^Error invalid_request\..*channel/);
+    for (const { id } of [reader, narrow, own]) {
+      expect(conversationsWith(id)).toBe("0");
+    }
   });
 
   it("say nothing of what the token may not read, not even that it is there", async () => {

@@ -567,6 +567,21 @@ describe("the MCP endpoint", () => {
     );
   });
 
+  it("lets an assistant write to its person without a channel", async () => {
+    const it = await connect("member", CLAUDE, { ...here, chat: "write" });
+    const sent = await tool(it.access, "write_chat_message", {
+      ...{ workspace: ws.own, text: "Erledigt" },
+      idempotencyKey: randomUUID(),
+    });
+    expect(sent.isError, sent.text).toBe(false);
+    expect(
+      sql(`SELECT p.user_id FROM app.chat_message m
+             JOIN app.chat_with_agent p ON p.channel_id = m.channel_id
+             JOIN app.api_token t ON t.agent_id = p.agent_id
+            WHERE t.id = '${it.connectionId}'`),
+    ).toBe(ids.member);
+  });
+
   it("keeps an assistant that may only read from writing", async () => {
     const levels = { projects: "read", knowledge: "read", bases: "read" };
     const it = await connect("admin", CLAUDE, {

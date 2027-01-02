@@ -48,6 +48,7 @@ import { search } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import type { ChatLevel } from "@/lib/tokens/levels";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { mcpClient } from "./mcp-client";
 import {
   actor,
   admin,
@@ -607,6 +608,25 @@ describe("an agent of somebody else", () => {
 });
 
 describe("an agent of the workspace", () => {
+  it("writes to whoever looks after it over MCP, without naming a channel", async () => {
+    const agent = await workspaceAgent();
+    const { good } = mcpClient({ own: agent });
+    await good("own", "write_chat_message", {
+      ...{ workspace: ws.own, text: "Guten Morgen" },
+      idempotencyKey: randomUUID(),
+    });
+    const channel = sql(
+      `SELECT channel_id FROM app.chat_with_agent WHERE agent_id = '${agent.id}'`,
+    );
+    const read = await listChatMessages(
+      actor("colleague"),
+      ws.own,
+      channel,
+      PAGE,
+    );
+    expect(read!.items).toMatchObject([{ body: "Guten Morgen" }]);
+  });
+
   it("is written to by every member, and begins only with whoever looks after it", async () => {
     const agent = await workspaceAgent();
     expect(

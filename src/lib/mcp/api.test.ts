@@ -75,6 +75,20 @@ it("changes something only with a key, which goes along", async () => {
   expect(sent().headers.has("idempotency-key")).toBe(false);
 });
 
+it("gives a change in front its own key, the same with every repetition", async () => {
+  const keyOf = async (idempotencyKey: string, step?: string) => {
+    const api = createApi(incoming, { onCall, idempotencyKey });
+    await api.read(post, { step });
+    return sent().headers.get("idempotency-key");
+  };
+  const first = await keyOf("k".repeat(200), "open");
+  expect(first).toMatch(/^[0-9a-f]{64}$/);
+  expect(await keyOf("k".repeat(200), "open")).toBe(first);
+  expect(await keyOf("k".repeat(200), "other")).not.toBe(first);
+  expect(await keyOf("other-key", "open")).not.toBe(first);
+  expect(await keyOf("other-key")).toBe("other-key");
+});
+
 it("throws what the API refuses", async () => {
   const error = { code: "not_found", message: "Nothing.", next: "Look." };
   route.mockResolvedValue(Response.json({ error }, { status: 404 }));
