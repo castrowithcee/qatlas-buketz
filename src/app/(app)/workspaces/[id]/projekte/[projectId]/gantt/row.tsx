@@ -157,6 +157,7 @@ export function Row({
             />
           )}
           <Link
+            prefetch={false}
             href={href}
             data-tip={bar ? task.title : `${task.title}\n${facts}`}
             className={`${NAME_LINK} ${isClosed ? "text-faint line-through" : ""}`}

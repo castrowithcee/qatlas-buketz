@@ -61,6 +61,7 @@ function PartList({ workspaceId, id, title, hidden, below, level }: Parts) {
             <li key={part.id} className="min-w-0">
               {part.projectId ? (
                 <Link
+                  prefetch={false}
                   href={taskPath(workspaceId, part.projectId, part.id)}
                   className="min-h-target flex items-center px-2 break-words underline"
                 >

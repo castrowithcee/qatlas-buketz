@@ -171,6 +171,7 @@ export function ShareSheet({
                   detail={`${share.role.name}, übernommen von „${share.page.title}“`}
                 />
                 <Link
+                  prefetch={false}
                   href={pagePath(workspaceId, place, share.page.id)}
                   aria-label={`Dort ändern: „${share.page.title}“`}
                   onClick={onClose}

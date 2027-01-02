@@ -21,6 +21,7 @@ export function LinkRows({
       {rows.map(({ key, href, sign, name, detail, value }) => (
         <li key={key} className="border-rule border-t">
           <Link
+            prefetch={false}
             href={href}
             className="hover:bg-raise flex min-h-12 items-center gap-2.5 px-1 py-1.5 text-sm"
           >

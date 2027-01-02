@@ -172,6 +172,7 @@ export function LinkList({
       {item.named &&
         (item.named.href ? (
           <Link
+            prefetch={false}
             href={item.named.href}
             className="min-h-target inline-flex items-center underline"
             aria-label={`${item.title} im Text genannt, zur Stelle`}
@@ -320,6 +321,7 @@ export function LinkList({
                       <ShortId copy id={item.shortId} className="me-1.5" />
                       {item.href ? (
                         <Link
+                          prefetch={false}
                           href={item.href}
                           className="min-h-target inline-flex items-center hover:underline"
                         >

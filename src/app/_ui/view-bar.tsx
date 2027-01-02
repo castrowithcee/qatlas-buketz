@@ -351,6 +351,7 @@ export function ViewBar<Options extends DisplayOptions>({
                     </span>
                   ) : (
                     <Link
+                      prefetch={false}
                       href={keep(item.href)}
                       scroll={false}
                       aria-current={item === view ? "page" : undefined}

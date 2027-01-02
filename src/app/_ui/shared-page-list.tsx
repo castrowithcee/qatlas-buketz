@@ -17,6 +17,7 @@ export function SharedPageList({
       {pages.map(({ id, title, canEdit }) => (
         <li key={id}>
           <Link
+            prefetch={false}
             href={sharedPagePath(workspaceId, id)}
             className="hover:bg-hover flex min-h-12 items-center gap-2.5 px-2 py-1 text-sm"
           >

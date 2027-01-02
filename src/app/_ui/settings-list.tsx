@@ -56,7 +56,11 @@ export function SettingsRow({
         <p className="text-sm font-semibold break-words">
           {href ? (
             // Stretched over the row; the action lies above it.
-            <Link href={href} className="after:absolute after:inset-0">
+            <Link
+              prefetch={false}
+              href={href}
+              className="after:absolute after:inset-0"
+            >
               {title}
             </Link>
           ) : (
