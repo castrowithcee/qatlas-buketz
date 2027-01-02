@@ -8,6 +8,8 @@ import {
   readBoardVersionForExport,
 } from "@/lib/boards";
 import { listCatalogPage } from "@/lib/catalogs";
+import { listEntryLists } from "@/lib/catalogs/lists";
+import { LISTED_CATALOGS, type ListedCatalog } from "@/lib/catalogs/rules";
 import type { ExportedChat } from "@/lib/chat";
 import type { EntryCursor } from "@/lib/db/entries";
 import {
@@ -39,6 +41,7 @@ import {
   listSections,
   listTaskReferencesForExport,
   listTasksForExport,
+  listUsedEntriesForExport,
   listVersionsForExport,
   type HistoryEntry,
 } from "@/lib/tasks";
@@ -163,17 +166,81 @@ function symbolJson(symbol: ExportedSymbol | null) {
   );
 }
 
+const privateProjects = async ({ actor, workspaceId }: ExportContext) =>
+  new Set(await listPrivateProjectIds(actor, workspaceId));
+
+const entryLists = (
+  { actor, workspaceId }: ExportContext,
+  name: ListedCatalog,
+) =>
+  allPages((after: string | null) =>
+    listEntryLists(actor, workspaceId, name, { limit: PAGE, after }),
+  );
+
+/**
+ * The lists of statuses or types that the account sees. Those of projects in personal areas are only part of the export
+ * of the own one, which has the lists that something before them names.
+ */
+async function* lists(
+  context: ExportContext,
+  name: ListedCatalog,
+  named: Named,
+) {
+  const own = context.scope === "own";
+  const left = own ? new Set<string>() : await privateProjects(context);
+  for await (const { id, name: title, projectId } of entryLists(
+    context,
+    name,
+  )) {
+    if (projectId !== null && left.has(projectId)) continue;
+    if (own && !named.has(id) && !named.has(projectId ?? "")) continue;
+    yield { id, name: title, projectId };
+  }
+}
+
+/**
+ * The lists whose entries are not part of the export as a whole: for the team those of projects in personal areas,
+ * of which only what stands at a task is there, and for the own area those that own projects have for themselves,
+ * which are there as a whole.
+ */
+async function specialLists(
+  context: ExportContext,
+  name: ExportedCatalog,
+  named: Named,
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  const listed = LISTED_CATALOGS.find((catalog) => catalog === name);
+  if (!listed) return found;
+  const projects =
+    context.scope === "own" ? named : await privateProjects(context);
+  for await (const { id, projectId } of entryLists(context, listed)) {
+    if (projectId !== null && projects.has(projectId)) found.add(id);
+  }
+  return found;
+}
+
 async function* catalog(
-  { actor, workspaceId, scope }: ExportContext,
+  context: ExportContext,
   name: ExportedCatalog,
   named: Named,
 ) {
+  const { actor, workspaceId, scope } = context;
+  const special = await specialLists(context, name, named);
+  const used =
+    scope !== "own" && special.size > 0
+      ? await listUsedEntriesForExport(actor, workspaceId, [...special])
+      : new Set<string>();
   for await (const entry of allPages((after: PositionCursor | null) =>
     name === "page-types"
       ? listPageTypes(actor, workspaceId, { limit: PAGE, after })
       : listCatalogPage(actor, workspaceId, name, { limit: PAGE, after }),
   )) {
-    if (scope === "own" && !named.has(entry.id)) continue;
+    const listId = "listId" in entry ? entry.listId : undefined;
+    const isSpecial = listId !== undefined && special.has(listId);
+    if (scope === "own") {
+      if (!named.has(entry.id) && !isSpecial) continue;
+      if (listId) named.add(listId);
+    } else if (isSpecial && !used.has(entry.id)) continue;
     yield { ...entry, ...WITHOUT_VERSION };
   }
 }
@@ -263,6 +330,8 @@ async function* projects(context: ExportContext, named: Named) {
     noteIds(named, [
       project.id,
       project.statusId,
+      project.statusListId,
+      project.typeListId,
       Object.keys(project.customFields),
     ]);
     yield {
@@ -595,6 +664,13 @@ export function workspaceLists(context: ExportContext) {
         new StreamedList(catalog(context, name, named)),
       ]),
     ),
+    // Behind the entries, which name their lists.
+    entryLists: Object.fromEntries(
+      LISTED_CATALOGS.map((name) => [
+        name,
+        new StreamedList(lists(context, name, named)),
+      ]),
+    ),
     fields: new StreamedList(fields(context, named)),
     projects: new StreamedList(projects(context, named)),
     teamspaces: new StreamedList(teamspaces(context)),
@@ -619,7 +695,7 @@ export function workspaceLists(context: ExportContext) {
  */
 export function ownAreaLists(context: Omit<ExportContext, "scope">) {
   const own: ExportContext = { ...context, scope: "own" };
-  const { catalogs, fields, ...content } = workspaceLists(own);
+  const { catalogs, entryLists, fields, ...content } = workspaceLists(own);
   return {
     ...content,
     teamspaces: [],
@@ -629,6 +705,7 @@ export function ownAreaLists(context: Omit<ExportContext, "scope">) {
     directMessages: new StreamedList(chatList(own)),
     taskReferences: new StreamedList(taskReferences(own)),
     catalogs,
+    entryLists,
     fields,
   };
 }

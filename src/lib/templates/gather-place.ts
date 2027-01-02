@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { listAutomations } from "@/lib/automations";
+import { selectProjectCatalogs } from "@/lib/catalogs/lists";
 import { withActingAccount } from "@/lib/db";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import { fieldValuesSql, type FieldValues } from "@/lib/fields/values";
@@ -14,6 +15,7 @@ import {
   LEFT_OUT,
   type GatherRefusal,
 } from "./gather";
+import { selectStandIns } from "./lists";
 import type {
   Part,
   PartCatalogs,
@@ -31,7 +33,13 @@ import {
   type TemplatePart,
 } from "./rules";
 import { idsIn } from "./shared";
-import { isPersonalRule, ruleName, viewWithoutPeople } from "./views-and-rules";
+import {
+  isPersonalRule,
+  ruleName,
+  ruleWithIds,
+  viewWithIds,
+  viewWithoutPeople,
+} from "./views-and-rules";
 
 /**
  * Reads a whole project or teamspace as the actor sees it now, as parts that still have the ids of the originals. What
@@ -173,28 +181,32 @@ async function selectFiles(
   return { folders: folders.rows, files: files.rows };
 }
 
-/** Of all entries and fields whose ids are in the value. Archived fields stay out, nobody can bind them again. */
+/**
+ * Of all labels and fields whose ids are in the value. Archived fields stay out, nobody can bind them again. The lists of
+ * a project come as a whole. ids: of what the template may name by what the value does. typesGone: the types for which
+ * there is none.
+ */
 async function selectCatalogs(
   client: PoolClient,
   placeId: string,
   value: unknown,
-): Promise<{ catalogs: PartCatalogs; types: Types }> {
+): Promise<{
+  catalogs: PartCatalogs;
+  types: Types;
+  ids: Map<string, string>;
+  typesGone: { id: string; name: string }[];
+}> {
+  const named = [...idsIn(value)];
   const { rows } = await client.query<{
-    catalogs: PartCatalogs;
+    catalogs: Pick<PartCatalogs, "labels" | "fields">;
     types: Record<string, FieldType> | null;
   }>(
     `WITH fields AS (
        SELECT * FROM field_definition f WHERE f.id = ANY ($1::uuid[]) AND (f.project_id IS NULL OR f.project_id = $2))
      SELECT json_build_object(
-       'statuses', (SELECT COALESCE(json_agg(json_build_object('id', s.id, 'name', s.name, 'category', s.category,
-                                                              'color', s.color) ORDER BY s.position, s.id), '[]')
-                      FROM task_status s WHERE s.id = ANY ($1::uuid[])),
        'labels', (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color)
                                            ORDER BY l.position, l.id), '[]')
                     FROM label l WHERE l.id = ANY ($1::uuid[])),
-       'taskTypes', (SELECT COALESCE(json_agg(json_build_object('id', y.id, 'name', y.name)
-                                              ORDER BY y.position, y.id), '[]')
-                       FROM task_type y WHERE y.id = ANY ($1::uuid[])),
        'fields', (SELECT COALESCE(json_agg(json_build_object(
                     'id', f.id, 'name', f.name, 'description', f.description, 'type', f.type,
                     'isOwn', f.project_id IS NOT NULL,
@@ -206,10 +218,43 @@ async function selectCatalogs(
                     ORDER BY f.name, f.id), '[]')
                     FROM fields f WHERE NOT f.archived)) AS catalogs,
        (SELECT json_object_agg(f.id, f.type) FROM fields f) AS types`,
-    [[...idsIn(value)], placeId],
+    [named, placeId],
   );
   const { catalogs, types } = rows[0]!;
-  return { catalogs, types: new Map(Object.entries(types ?? {})) };
+  // None of a teamspace.
+  const lists = await selectProjectCatalogs(client, placeId);
+  const standIns = lists ? await selectStandIns(client, named, lists) : [];
+  return {
+    catalogs: {
+      ...catalogs,
+      lists: lists && {
+        statuses: { id: lists.statuses.listId, name: lists.statuses.listName },
+        "task-types": {
+          id: lists.taskTypes.listId,
+          name: lists.taskTypes.listName,
+        },
+      },
+      statuses: (lists?.statuses.entries ?? []).map(
+        ({ id, name, category, color, isDefaultDone }) => ({
+          ...{ id, name, category: category!, color: color! },
+          ...(isDefaultDone && { isDefaultDone }),
+        }),
+      ),
+      taskTypes: (lists?.taskTypes.entries ?? []).map(({ id, name }) => ({
+        ...{ id, name },
+      })),
+    },
+    types: new Map(Object.entries(types ?? {})),
+    ids: new Map([
+      ...[
+        ...catalogs.labels,
+        ...catalogs.fields,
+        ...catalogs.fields.flatMap(({ options }) => options),
+      ].map(({ id }) => [id, id] as const),
+      ...standIns.flatMap(({ id, to }) => (to ? [[id, to] as const] : [])),
+    ]),
+    typesGone: standIns.filter(({ kind, to }) => kind === "task-types" && !to),
+  };
 }
 
 export async function gatherPlace(
@@ -294,18 +339,26 @@ export async function gatherPlace(
     ? await getInstructions(actor, { kind: "project", id })
     : null;
 
-  const { catalogs, types } = await withActingAccount(actor, (client) =>
-    selectCatalogs(client, id, [
-      project && [project.project.customFields, project.bindings],
-      project?.views,
-      tasks.map((task) => [task.labels, task.type, task.customFields]),
-      pages.parts.map(({ labels, fields }) => [labels, fields]),
-      rules?.status === "ok" && rules.items,
-    ]),
+  const { catalogs, types, ids, typesGone } = await withActingAccount(
+    actor,
+    (client) =>
+      selectCatalogs(client, id, [
+        project && [project.project.customFields, project.bindings],
+        project?.views,
+        tasks.map((task) => [task.labels, task.type, task.customFields]),
+        pages.parts.map(({ labels, fields }) => [labels, fields]),
+        rules?.status === "ok" && rules.items,
+      ]),
   );
-  const omitted: Omitted[] = [];
+  const typesLost = typesGone.filter(({ id }) =>
+    tasks.some(({ type }) => type === id),
+  );
+  const omitted = [...new Set(typesLost.map(({ name }) => name))].map(
+    (name): Omitted => ({ kind: "task_type", name }),
+  );
   const views = (project?.views ?? []).flatMap((view) => {
-    const options = viewWithoutPeople(view.options, types);
+    const kept = viewWithoutPeople(view.options, types);
+    const options = kept && viewWithIds(kept, types, ids);
     if (options) return [{ ...view, options }];
     omitted.push({ kind: "view", name: view.name });
     return [];
@@ -313,7 +366,10 @@ export async function gatherPlace(
   const keptRules = (rules?.status === "ok" ? rules.items : []).flatMap(
     ({ trigger, action }) => {
       const rule = { trigger, action } as PartRule;
-      if (!isPersonalRule(rule, types)) return [rule];
+      const kept = isPersonalRule(rule, types)
+        ? null
+        : ruleWithIds(rule, types, ids);
+      if (kept) return [kept];
       omitted.push({ kind: "rule", name: ruleName(rule) });
       return [];
     },
@@ -355,6 +411,7 @@ export async function gatherPlace(
       ...task,
       kind: "task",
       symbol: null,
+      type: task.type && (ids.get(task.type) ?? null),
       // Below a task that is only in other projects it stands alone.
       parentId: parentId && known.has(parentId) ? parentId : null,
       fields: kept(customFields, types),

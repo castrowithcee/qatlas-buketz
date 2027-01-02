@@ -86,6 +86,16 @@ const catalogs = Object.fromEntries(
   ]),
 ) as Record<ExportedCatalog, z.ZodArray<z.ZodObject>>;
 
+const exportedListSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  projectId: z.uuid().nullable().meta({
+    description:
+      "The only project that can use it; null for a list of the workspace.",
+  }),
+});
+const listId = z.uuid().meta({ description: "Of a list in entryLists." });
+
 const exportedProjectSchema = projectSchema
   .omit({
     personalAreaId: true,
@@ -97,6 +107,8 @@ const exportedProjectSchema = projectSchema
   .extend({
     symbol: symbolField,
     instructions: instructionsField,
+    statusListId: listId,
+    typeListId: listId,
     customFields: z.record(z.uuid(), valueWithPerson).meta({
       description:
         "Values of the custom fields of the project itself by field id, also of archived ones. An account is an object with id and name, an option its id. A field that is missing here is empty.",
@@ -411,11 +423,21 @@ const exportedTemplatePlaceSchema = z.object({
   description: z.string(),
   catalogs: z
     .object({
+      lists: z
+        .object({ statuses: z.object(named), "task-types": z.object(named) })
+        .nullable()
+        .meta({
+          description:
+            "The lists that the project used. statuses and taskTypes are all active entries of them, in their order. null for a teamspace and for a template of an earlier version, which has only those that something in it names.",
+        }),
       statuses: z.array(
         z.object({
           ...named,
           category: z.enum(STATUS_CATEGORIES),
           color: z.enum(COLORS),
+          isDefaultDone: z.literal(true).optional().meta({
+            description: "Only at the one that checking a task off sets.",
+          }),
         }),
       ),
       labels: z.array(z.object({ ...named, color: z.enum(COLORS) })),
@@ -460,6 +482,7 @@ const exportedTemplatePlaceSchema = z.object({
           fieldId: z.uuid(),
           target: z.enum(["task", "project"]),
           required: z.boolean(),
+          alwaysShown: z.boolean(),
           defaultValue: valueField,
         }),
       ),
@@ -938,8 +961,17 @@ export const workspaceExportSchema = z.object({
     }),
   catalogs: z.object(catalogs).meta({
     description:
-      "The catalogs of the workspace, each in its order, inactive entries included.",
+      "The catalogs of the workspace, each in its order, inactive entries included. A status or task type names its list with listId.",
   }),
+  entryLists: z
+    .object({
+      statuses: z.array(exportedListSchema),
+      "task-types": z.array(exportedListSchema),
+    })
+    .meta({
+      description:
+        "The lists of statuses and of task types that the account sees, without those of projects in personal areas except in the export of the own one. A task can have a status or type of a list that is not here: its entry is in catalogs without the list, and nothing tells whose it is.",
+    }),
   fields: z
     .array(
       fieldSchema.omit({ version: true }).extend({
@@ -1016,7 +1048,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     path: EXPORT,
     right: "export",
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. It holds the templates of the workspace too, for whoever sees them. It also holds the channels of the chat that the account reads, with their messages, threads and reactions, unless a token asks, whatever its level for the chat: with one it reads them over the API. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces, bases and channels are missing. Direct messages are never part of it, not even the own ones, and nothing tells whether there are any. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, the lists of statuses and task types, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. It holds the templates of the workspace too, for whoever sees them. It also holds the channels of the chat that the account reads, with their messages, threads and reactions, unless a token asks, whatever its level for the chat: with one it reads them over the API. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces, bases and channels are missing. Direct messages are never part of it, not even the own ones, and nothing tells whether there are any. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,

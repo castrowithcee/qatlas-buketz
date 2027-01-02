@@ -12,6 +12,7 @@ const PROJECT = id(4);
 const BASE = id(6);
 const STATUS = { now: id(10), before: id(11), unused: id(12) };
 const FIELD = { used: id(20), own: id(21), foreign: id(22) };
+const LIST = { own: id(40), used: id(41), other: id(42) };
 
 const steps: string[] = [];
 const leave = vi.fn(async () => {
@@ -79,9 +80,28 @@ vi.mock("@/lib/catalogs", async () => ({
   ...(await vi.importActual<object>("@/lib/catalogs/rules")),
   listCatalogPage: async (_a: unknown, _w: unknown, catalog: string) =>
     page(
-      ...(catalog === "statuses" ? Object.values(STATUS) : []).map((it) => ({
-        id: it,
-      })),
+      ...(catalog === "statuses"
+        ? [
+            ...Object.values(STATUS).map((it) => ({
+              id: it,
+              listId: LIST.used,
+            })),
+            // Nothing names it, but it is in the list of an own project.
+            { id: id(49), listId: LIST.own },
+          ]
+        : []),
+    ),
+}));
+vi.mock("@/lib/catalogs/lists", () => ({
+  listEntryLists: async (_a: unknown, _w: unknown, catalog: string) =>
+    page(
+      ...(catalog === "statuses"
+        ? [
+            { id: LIST.own, name: "Eigene", projectId: PROJECT },
+            { id: LIST.used, name: "Genannt", projectId: null },
+            { id: LIST.other, name: "Andere", projectId: null },
+          ]
+        : []),
     ),
 }));
 vi.mock("@/lib/fields", () => ({
@@ -330,7 +350,12 @@ it("is about the own area alone, and names what it needs of the workspace", asyn
   expect(new Set(chatScopes)).toEqual(new Set(["own"]));
   const ids = (list: { id: string }[]) => list.map((it) => it.id);
   // Also the status that only the history names, and the field that only the project has.
-  expect(ids(document.catalogs.statuses)).toEqual([STATUS.now, STATUS.before]);
+  expect(ids(document.catalogs.statuses)).toEqual([
+    STATUS.now,
+    STATUS.before,
+    id(49),
+  ]);
+  expect(ids(document.entryLists.statuses)).toEqual([LIST.own, LIST.used]);
   expect(ids(document.fields)).toEqual([FIELD.used, FIELD.own]);
 });
 

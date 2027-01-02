@@ -17,7 +17,9 @@ import {
 import {
   LISTED_CATALOGS,
   normalizeEntryName,
+  type Color,
   type ListedCatalog,
+  type StatusCategory,
 } from "./rules";
 
 /**
@@ -341,22 +343,30 @@ export type ProjectCatalogs = {
   taskTypes: AppliedList;
 };
 
-const appliedSql = (catalog: ListedCatalog, own: string) => {
-  const { lists, entries } = KINDS[catalog];
-  return `(SELECT json_build_object('listId', l.id, 'listName', l.name, 'isOwn', l.project_id IS NOT NULL, 'entries',
-             (SELECT COALESCE(json_agg(json_build_object('id', e.id, 'name', e.name${own}) ORDER BY e.position, e.id), '[]')
-                FROM ${entries} e WHERE e.list_id = l.id AND e.active))
+/** SQL for the active entries of the list l in their order. */
+const activeSql = (catalog: ListedCatalog) =>
+  `(SELECT COALESCE(json_agg(json_build_object('id', e.id, 'name', e.name${
+    catalog === "statuses"
+      ? ", 'category', e.category, 'color', e.color, 'isDefaultDone', e.is_default_done"
+      : ""
+  }) ORDER BY e.position, e.id), '[]')
+      FROM ${KINDS[catalog].entries} e WHERE e.list_id = l.id AND e.active)`;
+
+const appliedSql = (catalog: ListedCatalog) => {
+  const { lists } = KINDS[catalog];
+  return `(SELECT json_build_object('listId', l.id, 'listName', l.name, 'isOwn', l.project_id IS NOT NULL,
+                                    'entries', ${activeSql(catalog)})
              FROM ${lists} l WHERE l.id = p.${lists}_id)`;
 };
 
-const selectProjectCatalogs = async (
+export const selectProjectCatalogs = async (
   client: PoolClient,
   projectId: string,
 ): Promise<ProjectCatalogs | null> =>
   (
     await client.query<ProjectCatalogs>(
-      `SELECT p.version, ${appliedSql("statuses", ", 'category', e.category, 'color', e.color, 'isDefaultDone', e.is_default_done")} AS statuses,
-              ${appliedSql("task-types", "")} AS "taskTypes"
+      `SELECT p.version, ${appliedSql("statuses")} AS statuses,
+              ${appliedSql("task-types")} AS "taskTypes"
          FROM project p WHERE p.id = $1`,
       [projectId],
     )
@@ -438,5 +448,80 @@ export function setProjectLists(
       tasks: switched.rows[0]!.tasks,
     });
     return { status: "changed" as const, catalogs };
+  });
+}
+
+export type ListEntry = {
+  id: string;
+  name: string;
+  /** Statuses only, like the next ones. */
+  category?: StatusCategory;
+  color?: Color;
+  isDefaultDone?: boolean;
+};
+export type ListWithEntries = {
+  id: string;
+  name: string;
+  /** The active ones in their order. */
+  entries: ListEntry[];
+};
+
+/** The lists of the workspace, the first one in front. */
+export const selectWorkspaceLists = async (
+  client: PoolClient,
+  workspaceId: string,
+  catalog: ListedCatalog,
+): Promise<ListWithEntries[]> =>
+  (
+    await client.query<ListWithEntries>(
+      `SELECT l.id, l.name, ${activeSql(catalog)} AS entries FROM ${KINDS[catalog].lists} l
+        WHERE l.workspace_id = $1 AND l.project_id IS NULL ORDER BY l.created_at, l.id`,
+      [workspaceId],
+    )
+  ).rows;
+
+/**
+ * Adds a list for the project alone, with entries whose ids are new. The project only uses it once setProjectLists says
+ * so. For a caller that holds the catalog, and only with the right to manage the project.
+ */
+export async function addProjectList(
+  client: PoolClient,
+  { workspaceId, projectId }: { workspaceId: string; projectId: string },
+  catalog: ListedCatalog,
+  { id, name, entries }: ListWithEntries,
+): Promise<void> {
+  const { lists, entries: table } = KINDS[catalog];
+  await client.query(
+    `INSERT INTO ${lists} (id, workspace_id, project_id, name) VALUES ($1, $2, $3, $4)`,
+    [id, workspaceId, projectId, name],
+  );
+  const isStatus = catalog === "statuses";
+  const done =
+    entries.find((entry) => entry.isDefaultDone) ??
+    entries.find((entry) => entry.category === "done");
+  // The audit log tells of the list, not of what it begins with.
+  await client.query("SELECT set_config('app.is_consequence', 'on', true)");
+  await client.query(
+    `INSERT INTO ${table} (workspace_id, list_id, id, name, position${isStatus ? ", category, color, is_default_done" : ""})
+     SELECT $1, $2, u.id, u.name, u.n${isStatus ? ", u.category, u.color, u.id IS NOT DISTINCT FROM $7::uuid" : ""}
+       FROM unnest($3::uuid[], $4::text[]${isStatus ? ", $5::text[], $6::text[]" : ""})
+            WITH ORDINALITY AS u (id, name${isStatus ? ", category, color" : ""}, n)`,
+    [
+      ...[workspaceId, id],
+      ...[entries.map((entry) => entry.id), entries.map((it) => it.name)],
+      ...(isStatus
+        ? [
+            entries.map((entry) => entry.category),
+            entries.map((entry) => entry.color),
+            done?.id ?? null,
+          ]
+        : []),
+    ],
+  );
+  await client.query("SELECT set_config('app.is_consequence', '', true)");
+  await recordLists(client, workspaceId, catalog, {
+    lists: [id],
+    tasks: [],
+    views: [],
   });
 }

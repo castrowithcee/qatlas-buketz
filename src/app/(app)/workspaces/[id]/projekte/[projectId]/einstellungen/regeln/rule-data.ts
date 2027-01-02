@@ -7,7 +7,8 @@ import {
   type Automation,
   type AutomationRun,
 } from "@/lib/automations";
-import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { getWorkspaceCatalogs, type CatalogEntry } from "@/lib/catalogs";
+import { getProjectCatalogs } from "@/lib/catalogs/lists";
 import { getProjectFields } from "@/lib/fields";
 import { checkPeople } from "@/lib/people";
 import { hasProjectPermission } from "@/lib/permissions";
@@ -40,7 +41,7 @@ export async function loadRules(
   if (result.status !== "ok") return result.status;
   const peopleAt = { placeIds: [projectId] };
   const peopleScope = { kind: "viewers", at: peopleAt } as const;
-  const [people, data, custom, projects, webhooks] = await Promise.all([
+  const [people, data, lists, custom, projects, webhooks] = await Promise.all([
     // Of all values only the ids of accounts find somebody.
     checkPeople(
       actor,
@@ -54,11 +55,12 @@ export async function loadRules(
         .filter((value) => typeof value === "string"),
     ),
     getWorkspaceCatalogs(actor, workspaceId),
+    getProjectCatalogs(actor, projectId),
     getProjectFields(actor, projectId, "task"),
     listProjects(actor, workspaceId),
     listWebhooks(actor, projectId),
   ]);
-  if (!data || webhooks.status !== "ok") return "forbidden";
+  if (!data || !lists || webhooks.status !== "ok") return "forbidden";
   const editable = await Promise.all(
     projects.map(
       async (project) =>
@@ -67,21 +69,32 @@ export async function loadRules(
     ),
   );
   const named = ({ id, name }: { id: string; name: string }) => ({ id, name });
-  const choices: RuleChoices = {
-    fields: ruleFields({
-      statuses: data.catalogs.statuses,
-      types: data.catalogs["task-types"],
+  const fieldsWith = (statuses: CatalogEntry[], types: CatalogEntry[]) =>
+    ruleFields({
+      statuses,
+      types,
       labels: data.catalogs.labels,
       people: people.map(named),
       peopleAt,
       custom,
-    }),
+    });
+  const { statuses, "task-types": types } = data.catalogs;
+  const choices: RuleChoices = {
+    fields: fieldsWith(
+      statuses.filter(({ listId }) => listId === lists.statuses.listId),
+      types.filter(({ listId }) => listId === lists.taskTypes.listId),
+    ),
     projects: projects.filter((_, at) => editable[at]).map(named),
     people: people.map(named),
     peopleScope,
     webhooks: webhooks.items.map(({ id, url }) => ({ id, name: url })),
   };
-  const context = { ...choices, projects: projects.map(named) };
+  // A rule keeps its value when the project takes another list, so its name can be in any.
+  const context = {
+    ...choices,
+    fields: fieldsWith(statuses, types),
+    projects: projects.map(named),
+  };
   return {
     choices,
     rules: result.items.map((rule) => ruleItem(rule, context)),
