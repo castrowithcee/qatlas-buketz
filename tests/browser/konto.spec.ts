@@ -311,7 +311,8 @@ test("chooses colours and how items open under Darstellung", async ({
   await reload(page);
   await expect(popup).toBeChecked();
 
-  await page.getByText("Dunkel", { exact: true }).click();
+  // The menu of the account offers it, too.
+  await page.getByRole("main").getByText("Dunkel", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 

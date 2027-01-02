@@ -575,7 +575,7 @@ describe("the MCP endpoint", () => {
     });
     const made = await tool(it.access, "create_task", newTask("Zaun"));
     expect(made).toMatchObject({ isError: true });
-    expect(made.text).toContain("token_read_only");
+    expect(made.text).toContain("token_rights");
   });
 
   it("asks everybody else to sign in", async () => {

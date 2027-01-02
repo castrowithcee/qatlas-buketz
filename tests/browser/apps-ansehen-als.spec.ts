@@ -155,7 +155,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
     await hydrated(stock);
     await stock.fill("80");
     await stock.press("Enter");
-    const undo = page.getByRole("button", { name: "Rückgängig" });
+    const undo = page.getByRole("button", { name: "Rückgängig" }).first();
     await expect(undo).toBeVisible();
     const changed = await store.readEntry("wines", FIRST);
     expect(changed.values[store.field.stock]).toBe(80);

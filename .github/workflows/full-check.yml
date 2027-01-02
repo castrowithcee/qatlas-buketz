@@ -4,8 +4,10 @@ name: Full check
 on:
   workflow_call:
     inputs:
-      repeat-tests-since:
-        description: Commit since which new and changed tests run several times, empty to skip that
+      changed-since:
+        description: >-
+          Commit since which the changed files choose the integration and browser tests, and the new and changed
+          tests run several times. Empty runs every test once.
         type: string
         default: ""
     outputs:
@@ -18,15 +20,43 @@ permissions:
   contents: read
 
 jobs:
+  select:
+    name: Select the tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      integration: ${{ steps.select.outputs.integration }}
+      integration-parts: ${{ steps.select.outputs.integration-parts }}
+      browser: ${{ steps.select.outputs.browser }}
+      browser-parts: ${{ steps.select.outputs.browser-parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Select the tests
+        id: select
+        shell: bash .github/scripts/logged-step.sh select-the-tests {0}
+        env:
+          BASE: ${{ inputs.changed-since }}
+        run: node tests/select-tests.ts "$BASE"
+
+      - name: Report the failed step
+        if: failure()
+        run: .github/scripts/report-failed-step.sh
+
   static:
-    name: Lint, types, unit tests and builds
+    name: Lint, types and builds
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The checks of migrations and API compare against the last release tag.
+          # The check of the API compares against the last release tag.
           fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -40,8 +70,6 @@ jobs:
         shell: bash .github/scripts/logged-step.sh lint {0}
       - run: npm run typecheck
         shell: bash .github/scripts/logged-step.sh typecheck {0}
-      - run: npm test
-        shell: bash .github/scripts/logged-step.sh unit-tests {0}
 
       - name: Install oasdiff
         shell: bash .github/scripts/logged-step.sh install-oasdiff {0}
@@ -67,6 +95,31 @@ jobs:
         shell: bash .github/scripts/logged-step.sh build-collab {0}
       - run: npm run build:cli
         shell: bash .github/scripts/logged-step.sh build-cli {0}
+
+      - name: Report the failed step
+        if: failure()
+        run: .github/scripts/report-failed-step.sh
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The checks of migrations compare against the last release tag.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+        shell: bash .github/scripts/logged-step.sh npm-ci {0}
+      - run: npm test
+        shell: bash .github/scripts/logged-step.sh unit-tests {0}
 
       - name: Report the failed step
         if: failure()
@@ -105,14 +158,14 @@ jobs:
         run: .github/scripts/report-failed-step.sh
 
   integration:
-    name: Integration tests (${{ matrix.part }}/7)
-    needs: images
+    name: Integration tests (${{ matrix.part }}/${{ strategy.job-total }})
+    needs: [select, images]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: ${{ fromJSON(needs.select.outputs.integration-parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,22 +174,25 @@ jobs:
 
       - name: Integration tests
         shell: bash .github/scripts/logged-step.sh integration-tests {0}
-        run: npm run test:integration -- --shard=${{ matrix.part }}/7
+        env:
+          # File names, all tests without any.
+          TESTS: ${{ needs.select.outputs.integration }}
+        run: npm run test:integration -- $TESTS --shard=${{ matrix.part }}/${{ strategy.job-total }}
 
       - name: Report the failure
         if: failure()
         run: .github/scripts/report-stack-failure.sh
 
   browser:
-    name: Browser tests (${{ matrix.browser }}, ${{ matrix.part }}/2)
-    needs: images
+    name: Browser tests (${{ matrix.browser }}, ${{ matrix.part }})
+    needs: [select, images]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-        part: [1, 2]
+        part: ${{ fromJSON(needs.select.outputs.browser-parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,7 +224,11 @@ jobs:
         run: .github/scripts/start-browsers.sh
       - name: Browser tests
         shell: bash .github/scripts/logged-step.sh browser-tests {0}
-        run: npm run test:browser -- --project=${{ matrix.browser }} --shard=${{ matrix.part }}/2
+        env:
+          # File names, all tests without any.
+          TESTS: ${{ needs.select.outputs.browser }}
+          PARTS: ${{ join(fromJSON(needs.select.outputs.browser-parts)) }}
+        run: npm run test:browser -- $TESTS --project=${{ matrix.browser }} --shard=${{ matrix.part }}/${PARTS##*,}
 
       - name: Report the failure
         if: failure()
@@ -180,7 +240,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BASE: ${{ inputs.repeat-tests-since }}
+      BASE: ${{ inputs.changed-since }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

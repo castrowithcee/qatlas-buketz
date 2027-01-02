@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import { UndoNotice } from "../../einstellungen/papierkorb/undo-notice";
 import { DeleteTask } from "./delete-task";
 
@@ -32,6 +33,7 @@ vi.mock("../../einstellungen/papierkorb/actions", () => ({
 }));
 
 afterEach(() => {
+  offerUndo(null);
   cleanup();
   vi.clearAllMocks();
   sessionStorage.clear();
@@ -66,10 +68,15 @@ describe("DeleteTask", () => {
     cleanup();
 
     // Also a notice that is mounted only now, as after a reload.
-    render(<UndoNotice projectId="p" />);
+    render(
+      <>
+        <UndoNotice projectId="p" />
+        <UndoHost />
+      </>,
+    );
     expect(router.refresh).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
-    await screen.findByText("Die Aufgabe ist wiederhergestellt.");
+    await screen.findByText(/ ist wiederhergestellt\./);
     expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
   });
 

@@ -1,6 +1,21 @@
 import type { z } from "zod";
+import type {
+  ChatLevel,
+  TokenArea,
+  TokenLevel,
+  TokenRight,
+} from "@/lib/tokens/levels";
 import type { Output } from "./answer";
 import type { Api } from "./api";
+
+/**
+ * What a token needs for a tool: of the areas and the chat one that is named is enough, right is needed besides. Empty
+ * for what every token can use. As much as the endpoints of the tool ask for, never more.
+ */
+export type Needs = Partial<Record<TokenArea, Exclude<TokenLevel, "none">>> & {
+  chat?: Exclude<ChatLevel, "none">;
+  right?: TokenRight;
+};
 
 export type Tool = {
   name: string;
@@ -11,8 +26,7 @@ export type Tool = {
    * change of the call, so such a tool sends one write request. destructive: something is gone or overwritten afterwards.
    */
   effect: "read" | "write" | "destructive";
-  /** Only for whoever has a level in the chat: read for what reads, write for what changes something. */
-  inChat?: true;
+  needs: Needs;
   input: z.ZodObject;
   run: (api: Api, input: Record<string, unknown>) => Promise<Output>;
 };

@@ -214,7 +214,9 @@ export function TaskMenusProvider({
       {said && (
         <div
           className={
-            said.quiet ? "sr-only" : "bg-bg rounded-box sticky top-0 z-10"
+            said.quiet
+              ? "sr-only"
+              : "bg-bg rounded-box sticky top-(--top-bar) z-10"
           }
         >
           <Notice tone={said.tone}>{said.text}</Notice>

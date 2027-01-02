@@ -72,7 +72,8 @@ export function BoardView({
     if (answer.status !== "refused") return;
     const isLate = "current" in answer && answer.current !== undefined;
     offerUndo({
-      text: `Nicht verschoben. ${isLate ? "Der Eintrag wurde inzwischen geändert. Prüfe den Stand und versuche es erneut." : answer.message === NO_ANSWER ? NO_ANSWER : "Das ist hier nicht möglich."}`,
+      failed: true,
+      text: `„${entry.name ?? "Ohne Namen"}“ nicht verschoben. ${isLate ? "Der Eintrag wurde inzwischen geändert. Prüfe den Stand und versuche es erneut." : answer.message === NO_ANSWER ? NO_ANSWER : "Das ist hier nicht möglich."}`,
     });
   }
 

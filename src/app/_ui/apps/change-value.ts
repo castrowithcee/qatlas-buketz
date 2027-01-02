@@ -7,7 +7,7 @@ import {
 import type { AppEntry } from "@/lib/apps";
 import type { BasePerson } from "@/lib/bases";
 import { readFieldValue } from "../field-value";
-import { offerUndo } from "../undo";
+import { dismissNotice, offerUndo } from "../undo";
 import type { SaveAnswer } from "../use-save";
 import { valueReason } from "../value-reason";
 import type { AppScene } from "./data";
@@ -117,6 +117,8 @@ export async function changeValue(
   if (entry) known.note(blockId, [entry], version);
   if (answer.status === "conflict") return against(answer.entry);
 
+  // One message per value: an older one could not take back what was changed since.
+  const key = `value:${entryId}:${fieldId}`;
   const named = `„${field.name}“ von „${now.name ?? "Ohne Namen"}“`;
   const told = (some: string[]) => {
     const text = valueTexts(
@@ -131,6 +133,7 @@ export async function changeValue(
     place.onLeft?.(entryId);
     // The server takes back nothing of an entry that is not shown there.
     offerUndo({
+      key,
       text: `${named} ist gespeichert. ${leftText(place)}`,
     });
     return { status: "saved", value: { [fieldId]: texts }, version };
@@ -138,7 +141,7 @@ export async function changeValue(
   const stored = textsIn(entry, fieldId, scene);
   if (!isWanted(stored)) {
     // Somebody else was faster than the answer, so there is nothing of it to be taken back.
-    offerUndo(null);
+    dismissNotice(key);
     return { status: "saved", value: { [fieldId]: texts }, version };
   }
 
@@ -167,11 +170,11 @@ export async function changeValue(
       invalid: `${named}: Der vorige Wert lässt sich nicht mehr setzen.`,
       refused: NOT_HERE,
     }[back.status];
-    // Another try would end the same, wherever the offer is shown.
-    offerUndo({ text: message });
-    return { ok: back.status === "changed", message };
+    // Another try would end the same.
+    return { ok: back.status === "changed", message, final: true };
   }
   offerUndo({
+    key,
     text: `${named} ist jetzt ${told(stored)}.`,
     ...(canReturn && { undo }),
   });

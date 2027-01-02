@@ -95,6 +95,10 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "how the tasks of a project are arranged, not a setting",
     "project_section",
   ),
+  ...because(
+    "comes with the workspace, and no operation changes one yet",
+    "status_list type_list",
+  ),
 };
 
 // The tables whose columns are settings. A source names the columns it tells of, in UPDATE OF or, where it reads
@@ -148,6 +152,11 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "status_id lead_id start_date target_date color description web_links",
   ),
   ...columns(
+    "come with the project, and no operation changes them yet",
+    "project",
+    "status_list_id status_list_owner_id type_list_id type_list_owner_id",
+  ),
+  ...columns(
     KEPT,
     "teamspace",
     "id workspace_id created_at updated_at version",
@@ -174,8 +183,8 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("told as the actor", "webhook", "token_id token_name"),
   ...columns("told as the actor", "automation", "token_id token_name"),
   ...columns("follows from the rule", "automation", "watches active_since"),
-  ...columns(KEPT, "task_status", "id workspace_id created_at version"),
-  ...columns(KEPT, "task_type", "id workspace_id created_at version"),
+  ...columns(KEPT, "task_status", "id workspace_id list_id created_at version"),
+  ...columns(KEPT, "task_type", "id workspace_id list_id created_at version"),
   ...columns(KEPT, "label", "id workspace_id created_at version"),
   ...columns(KEPT, "page_type", "id workspace_id created_at version"),
   ...columns(KEPT, "project_status", "id workspace_id created_at version"),

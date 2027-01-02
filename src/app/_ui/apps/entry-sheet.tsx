@@ -73,7 +73,7 @@ export function EntrySheet({
         </div>
       )}
       {/* The one of the page lies behind the sheet. */}
-      {editable.length > 0 && <UndoHost />}
+      {editable.length > 0 && <UndoHost inSheet />}
     </Sheet>
   );
 }

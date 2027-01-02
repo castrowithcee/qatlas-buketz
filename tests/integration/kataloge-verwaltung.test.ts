@@ -578,6 +578,58 @@ describe("minimum stock of statuses", () => {
         .map((s) => s.name),
     ).toEqual(["Fertig"]);
   });
+
+  it("judges every list by itself", async () => {
+    const other = randomUUID();
+    const before = await list("statuses");
+    const added = psqlSession(
+      "postgres",
+      `INSERT INTO app.status_list (id, workspace_id, name) VALUES ('${other}', '${ws.own}', 'Andere');
+INSERT INTO app.task_status (workspace_id, list_id, name, position, category, is_default_done) VALUES
+  ('${ws.own}', '${other}', 'Idee', 101, 'open', false), ('${ws.own}', '${other}', 'Live', 102, 'done', true),
+  ('${ws.own}', '${other}', 'Gemessen', 103, 'done', false);`,
+    );
+    expect(added).toBe("");
+    try {
+      const idea = await find("statuses", "Idee");
+      const error = await refusal(
+        await change("statuses", idea, { active: false }),
+        409,
+        "conflict",
+      );
+      expect(error.field).toBe("active");
+      await refusal(
+        await change("statuses", idea, { after: before[0]!.id }),
+        400,
+        "invalid_request",
+      );
+      await changed("statuses", await find("statuses", "Gemessen"), {
+        isDefaultDone: true,
+      });
+      expect(
+        (await list("statuses"))
+          .filter((s) => s.isDefaultDone)
+          .map((s) => s.name),
+      ).toEqual(["Fertig", "Gemessen"]);
+      // Without a list, so at the end of the first one.
+      const last = await add("statuses", "Ganz hinten");
+      expect(
+        psql(
+          "postgres",
+          `SELECT s.list_id = app.first_status_list(s.workspace_id) AND s.position < 101
+             FROM app.task_status s WHERE s.id = '${last.id}'`,
+        ),
+      ).toBe("t");
+      await changed("statuses", last, { active: false });
+      expect(
+        (await list("statuses")).filter(({ id }) =>
+          before.some((entry) => entry.id === id),
+        ),
+      ).toEqual(before);
+    } finally {
+      psql("postgres", `DELETE FROM app.status_list WHERE id = '${other}'`);
+    }
+  });
 });
 
 describe("the pages", () => {

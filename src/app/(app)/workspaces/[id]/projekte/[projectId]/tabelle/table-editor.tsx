@@ -164,7 +164,7 @@ export function TableEditor({
 
   return (
     <EditingContext value={editing}>
-      <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
+      <div className="sticky top-(--top-bar) z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
         <p
           role="status"
           className={
@@ -322,6 +322,7 @@ export function EditedRow({
       <tr
         role="row"
         data-drag-item={draggable ? id : undefined}
+        data-drag-card={draggable || undefined}
         className={rowLook}
       >
         {children}

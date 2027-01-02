@@ -3,10 +3,11 @@ import { z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
 import { appVersion } from "@/lib/health/version";
 import { errorFields, log } from "@/lib/log";
-import type { ChatLevel } from "@/lib/tokens/levels";
 import { toAnswer, toFailure, toRefusal, type ToolAnswer } from "./answer";
 import { ApiRefusal, createApi } from "./api";
-import { toolsFor } from "./tools";
+import { missingFor, type Access } from "./rights";
+import { shown } from "./schema";
+import { TOOLS, toolsFor } from "./tools";
 import type { Tool } from "./tool";
 
 /** Assistants give up after 60 seconds. */
@@ -30,7 +31,7 @@ const idempotencyKey = z
   .regex(/^[\x21-\x7e]{8,200}$/)
   .meta({
     description:
-      "Makes sure that the change happens once: a new random value for every change, such as a UUID, and the same one again only to repeat a call that got no answer.",
+      "A new UUID for every change, the same one again only to repeat a call that got no answer.",
   });
 
 const ANNOTATIONS = {
@@ -46,6 +47,9 @@ export const annotationsOf = ({ effect }: Tool) => ({
 });
 export const inputOf = ({ effect, input }: Tool) =>
   input.extend({ ...(effect === "read" ? { offset } : { idempotencyKey }) });
+
+/** Made once: a server is made for every request. */
+const INPUTS = new Map(TOOLS.map((tool) => [tool, shown(inputOf(tool))]));
 
 type Input = { offset?: number; idempotencyKey?: string };
 
@@ -87,11 +91,20 @@ export async function runTool(
   }
 }
 
-/** A server for one HTTP request. The tools act with its token, or for the assistant that was let in. */
+const refusalOf = ({ name }: Tool, missing: string) =>
+  toFailure(
+    `Error token_rights. ${name} needs ${missing}. Your person can change that in Qatlas One under "Agents und Tokens". Do not repeat the call until then.`,
+  );
+
+/**
+ * A server for one HTTP request. The tools act with its token, or for the assistant that was let in. Of those that the
+ * access does not reach it knows only the ones in called, to say what is missing instead of calling them unknown.
+ */
 export function mcpServerFor(
   request: Request,
   onCall: () => void,
-  chat: ChatLevel,
+  access: Access,
+  called: ReadonlySet<string>,
   assistant?: Actor,
 ): McpServer {
   const server = new McpServer(
@@ -101,16 +114,26 @@ export function mcpServerFor(
       capabilities: { tools: { listChanged: false } },
     },
   );
-  for (const tool of toolsFor(chat)) {
+  for (const tool of toolsFor(access)) {
     server.registerTool(
       tool.name,
       {
         title: tool.title,
         description: tool.description,
-        inputSchema: inputOf(tool),
+        inputSchema: INPUTS.get(tool)!,
         annotations: annotationsOf(tool),
       },
       (input) => runTool(tool, input, request, onCall, assistant),
+    );
+  }
+  for (const tool of TOOLS.filter(({ name }) => called.has(name))) {
+    const missing = missingFor(tool, access);
+    if (missing === null) continue;
+    server.registerTool(
+      tool.name,
+      // Whatever the arguments are, the answer is what is missing.
+      { title: tool.title, inputSchema: z.looseObject({}) },
+      () => refusalOf(tool, missing),
     );
   }
   return server;

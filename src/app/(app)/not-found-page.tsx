@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppPage } from "@/app/_ui/app-page";
+import { useOverviewInstead } from "@/app/_ui/area-return";
 import { toShown } from "@/app/_ui/chat/message-text";
 import { chatOf } from "@/app/_ui/chat/workspace-chat";
 import { followPlaces } from "@/app/_ui/follow-changes";
@@ -27,6 +28,11 @@ const PLACE =
 const CHANNEL = /^\/workspaces\/([^/]+)\/chat\/([^/]+)/;
 const WORKSPACE = /^\/workspaces\/([^/]+)\/./;
 
+function hasInputs(accountId: string, pathname: string): boolean {
+  const placeId = PLACE.exec(pathname)?.[2];
+  return !!placeId && unsentBelow(projectKey(accountId, placeId)).length > 0;
+}
+
 /**
  * An address without a page. It is also what is left of a project, base, task or channel that got lost while it was
  * open, once the page is loaded again, so it offers what was entered there.
@@ -39,7 +45,12 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
   // Only what this tab showed itself: the server tells nobody else that there was a page.
   const [wasPage] = useState(() => wasPageAt(pathname));
 
+  const isLeaving = useOverviewInstead(
+    !!accountId && hasInputs(accountId, pathname),
+  );
+
   useEffect(() => {
+    if (isLeaving) return;
     const awaited = accountId && strayedFrom(accountId);
     if (awaited) return window.location.replace(awaited);
     // A refresh leads here, too, without a load of its own.
@@ -86,7 +97,7 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
     return () => {
       left = true;
     };
-  }, [accountId, pathname]);
+  }, [accountId, pathname, isLeaving]);
 
   // Next.js keeps this page at its address, so only a load brings back a place that was restored.
   // Texts are only here, so they stay.
@@ -102,6 +113,7 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
     );
   }, [workspaceId, pathname, canReload]);
 
+  if (isLeaving) return null;
   return (
     <AppPage title={texts || wasPage ? UNAVAILABLE : notFoundTitle}>
       {texts && <OfferedTexts texts={texts} />}

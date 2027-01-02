@@ -27,6 +27,7 @@ export function shownTask({ workspaceId, names, ...task }: Row): Row {
     ...task,
     ...namedBy(task, names as TaskNames | null | undefined),
     hiddenDependencies: lean((task.hiddenDependencies ?? {}) as Row),
+    links: lean((task.links ?? {}) as Row),
     ...(task.statusCategory === "open" && { statusCategory: null }),
     planned: shortDate(task.planned as TaskDate),
     deadline: shortDate(task.deadline as TaskDate),

@@ -15,6 +15,7 @@ import { MenuPopover, type MenuItem } from "@/app/_ui/menu";
 import { StatusSign, type StatusMark } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
 import type { Color } from "@/lib/catalogs/rules";
+import { isHere } from "../aufgaben/detail/use-task-way";
 import { useAddTask } from "./add-task";
 import { dayTasksAction } from "./day-actions";
 import { longDay } from "./address";
@@ -260,7 +261,8 @@ export function MonthDays({
               : void load(day, known.tasks.length);
           }
           const task = known.tasks.find((one) => `task:${one.id}` === id)!;
-          router.push(taskPath(workspaceId, task.projectId, task.id));
+          const address = taskPath(workspaceId, task.projectId, task.id);
+          if (!isHere(address)) router.push(address);
         }}
       />
     </Context>

@@ -183,7 +183,7 @@ export function ProjectMessages() {
         {pending ? "Wird gespeichert." : ""}
       </p>
       {message && (
-        <div className="bg-bg sticky top-0 z-10 wrap-anywhere">
+        <div className="bg-bg sticky top-(--top-bar) z-10 wrap-anywhere">
           <Notice tone={message.tone}>
             {message.text}
             {message.href && (

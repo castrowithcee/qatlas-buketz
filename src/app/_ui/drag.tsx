@@ -4,10 +4,12 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
+import { coveredTop } from "./covered-top";
 import { Icon } from "./icons";
 import { takeTouch } from "./touch";
 
@@ -15,7 +17,8 @@ import { takeTouch } from "./touch";
  * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
  * server rendered rows work: a list is `data-drag-list="id"`, an entry in it `data-drag-item="id"`
  * and it is picked up at its `DragHandle`, or anywhere by a finger that is held on it. With
- * `data-drag-card` the mouse picks it up anywhere, too, and a click on it stays a click.
+ * `data-drag-card` on it or on a part of it the mouse picks it up anywhere there, too, and a click on
+ * it stays a click.
  * `data-drag-more` marks a list that continues beyond what is shown, `data-drag-whole` one whose
  * order is fixed, so that only the list is chosen. `data-drag-scroll` marks what scrolls up and down
  * around the entries of a list, which then goes along. It is never the only way: the page offers the
@@ -28,8 +31,28 @@ import { takeTouch } from "./touch";
  * With `label` an area reaches beyond itself. Everything marked with `dropZone`, anywhere in the
  * window, is then offered to it, as are the lists in there. Of zones in each other it is the innermost
  * that `label` takes. `data-drag-unfold` marks the button that opens the row it is in: resting there
- * does so.
+ * does so. Resting on a `data-drag-peek` asks for what it names to be shown while the drag lasts.
  */
+
+let peeked: string | null = null;
+const peekListeners = new Set<() => void>();
+
+function peek(name: string | null) {
+  if (peeked === name) return;
+  peeked = name;
+  for (const listener of peekListeners) listener();
+}
+
+/** The `data-drag-peek` that the drag on its way has rested on, null without one. */
+export const useDragPeek = () =>
+  useSyncExternalStore(
+    (listener) => {
+      peekListeners.add(listener);
+      return () => void peekListeners.delete(listener);
+    },
+    () => peeked,
+    () => null,
+  );
 
 /** Something outside of the area that may take the entry, such as a row of the sidebar. */
 export type DropZone = { kind: string; id: string; name: string };
@@ -314,18 +337,21 @@ export function useDrag<T>(
       setMark(found?.mark ?? null);
     };
     const unfold = (shown: Element | null, now: number) => {
+      const tab = shown?.closest<HTMLElement>("[data-drag-peek]");
       const row = shown?.closest("[data-drag-row]");
       const fold =
-        !row || element?.contains(row)
+        tab ??
+        (!row || element?.contains(row)
           ? null
           : row.querySelector<HTMLElement>(
               "[data-drag-unfold][aria-expanded=false]",
-            );
+            ));
       if (!fold) resting = null;
       else if (resting?.on !== fold) resting = { on: fold, since: now };
       else if (now - resting.since >= UNFOLD_MS) {
         resting = null;
-        fold.click();
+        if (tab) peek(tab.dataset.dragPeek!);
+        else fold.click();
       }
     };
     const scroll = (now: number) => {
@@ -340,7 +366,7 @@ export function useDrag<T>(
           : own;
       if (reaches) unfold(shown, now);
       const edges = scroller?.getBoundingClientRect() ?? {
-        top: 0,
+        top: coveredTop(),
         bottom: window.innerHeight,
       };
       const by =
@@ -393,6 +419,7 @@ export function useDrag<T>(
       if (element) element.style.opacity = "";
       area.current?.style.removeProperty("scroll-snap-type");
       setMark(null);
+      peek(null);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -563,7 +590,7 @@ export function DragArea({
     const isBusy = area.current!.contains(target.closest(NO_HOLD));
     if (isBusy) return;
     if (event.pointerType !== "touch") {
-      const isCard = element.dataset.dragCard !== undefined;
+      const isCard = element.contains(target.closest("[data-drag-card]"));
       if (isCard && !target.closest("button, [data-drag-menu]")) {
         start(event, locate, element, undefined, true);
       }
