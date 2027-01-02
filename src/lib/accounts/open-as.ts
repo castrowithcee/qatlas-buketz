@@ -1,16 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { DEFAULT_OPEN_AS, OPEN_AS, type OpenAs } from "./open-as-rules";
-
-export function getOpenAs(actor: Actor): Promise<OpenAs> {
-  return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{ openAs: OpenAs }>(
-      `SELECT open_as AS "openAs" FROM account_open_as WHERE account_id = $1`,
-      [actor.accountId],
-    );
-    return rows[0]?.openAs ?? DEFAULT_OPEN_AS;
-  });
-}
+import { OPEN_AS } from "./open-as-rules";
 
 /** False for a value that there is not. */
 export async function setOpenAs(

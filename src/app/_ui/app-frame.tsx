@@ -201,7 +201,7 @@ function useAreas({
 }
 
 /**
- * The frame of the signed-in pages: a sticky bar at the bottom on small screens, from `md` on a bar
+ * The frame of the signed-in pages: a floating bar at the bottom on small screens, from `md` on a bar
  * at the top with the areas of the chosen workspace and a sidebar with the content of one of them.
  * Settings pages and the administration of the instance have their own navigation in its place. Not
  * an access barrier.
@@ -324,7 +324,7 @@ export function AppFrame({
               data-app-nav
               data-instance={isInstance || undefined}
               aria-label="Hauptnavigation"
-              className={`border-line md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-(--top-bar) md:order-none md:h-[calc(100dvh-var(--top-bar))] md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pr-0 ${isInstance ? "bg-ground" : "bg-bg"} ${collapsed ? "md:hidden" : "md:flex"}`}
+              className={`border-line md:bg-ground z-10 order-last max-md:fixed max-md:right-[max(0.75rem,env(safe-area-inset-right))] max-md:bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] max-md:left-[max(0.75rem,env(safe-area-inset-left))] max-md:z-20 md:sticky md:top-(--top-bar) md:bottom-0 md:order-none md:h-[calc(100dvh-var(--top-bar))] md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:pb-[env(safe-area-inset-bottom)] md:pl-[env(safe-area-inset-left)] ${collapsed ? "md:hidden" : "md:flex"}`}
             >
               <div
                 role="group"
@@ -378,7 +378,7 @@ export function AppFrame({
             <div
               id={CONTENT_ID}
               tabIndex={-1}
-              className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:mr-2 md:mb-2 md:border md:pt-0 md:pl-0 ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? "md:ml-2" : ""}`}
+              className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] max-md:pb-[calc(var(--phone-room)+env(safe-area-inset-bottom))] md:mr-2 md:mb-2 md:border md:pt-0 md:pl-0 ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? "md:ml-2" : ""}`}
             >
               {isInstance && !frame && (
                 <InstanceStrip address={instanceAddress} />

@@ -69,7 +69,7 @@ export function UndoBar({
     // Always there, so that screen readers announce what appears in it.
     <div
       role="status"
-      className="fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-2 z-40 md:bottom-4 md:left-auto md:max-w-sm"
+      className="fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+max(var(--phone-room),4.5rem))] left-2 z-40 md:bottom-4 md:left-auto md:max-w-sm"
     >
       {text !== null && (
         <div className="bg-surface text-fg border-control rounded-box flex flex-wrap items-center justify-end gap-2 border p-2 shadow-lg">

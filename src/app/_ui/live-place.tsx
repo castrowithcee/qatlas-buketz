@@ -175,7 +175,7 @@ export function LivePlace({
 export function ConnectionBanner({ connection }: { connection: Connection }) {
   // Stays above the navigation bar of small screens and hides nothing at the end of the page.
   return (
-    <div className="pointer-events-none sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">
+    <div className="pointer-events-none sticky bottom-[calc(max(var(--phone-room),4.5rem)+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">
       <div role="status">
         {connection === "offline" && (
           <p className={BANNER}>

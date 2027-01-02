@@ -131,7 +131,7 @@ export function EntryBoard({
     const top = region.current!.getBoundingClientRect().top + window.scrollY;
     region.current!.style.setProperty(
       "--room",
-      `max(24rem, calc(100dvh - ${Math.round(top)}px - var(--phone-bar, 0px)))`,
+      `max(24rem, calc(100dvh - ${Math.round(top)}px - var(--phone-room) - env(safe-area-inset-bottom)))`,
     );
   });
 

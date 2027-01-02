@@ -13,11 +13,6 @@ export type Modes = {
   hasTrouble: boolean;
 };
 
-const AREAS = {
-  work: { title: "Arbeiten", icon: "briefcase" },
-  instance: { title: "Instanz", icon: "server" },
-} as const;
-
 export const TROUBLE = ", Störung";
 
 export function TroubleDot({ className = "" }: { className?: string }) {
@@ -30,36 +25,55 @@ export function TroubleDot({ className = "" }: { className?: string }) {
   );
 }
 
-const other = ({ current }: Modes): Area =>
-  current === "work" ? "instance" : "work";
-
-/** The last place in the bar of a phone. */
-export function ModeBarItem({
-  modes,
+/** In the bar of the instance, the last place: back to working. */
+export function WorkBarItem({
+  href,
   className,
 }: {
-  modes: Modes;
+  href: string;
   className: string;
 }) {
-  const area = other(modes);
-  const hasTrouble = area === "instance" && modes.hasTrouble;
   return (
     <li className="border-line min-w-0 flex-1 border-l">
       <Link
-        href={modes.pages[area]}
+        href={href}
         // Not the next page, but one that somebody has left.
         prefetch={false}
         className={`${className} text-fg!`}
       >
-        <Icon name={AREAS[area].icon} className="size-5" />
-        <span className="max-w-full break-words hyphens-auto">
-          {AREAS[area].title}
-          {hasTrouble && <span className="sr-only">{TROUBLE}</span>}
-        </span>
-        {hasTrouble && (
-          <TroubleDot className="absolute top-1.5 right-[max(0px,calc(50%-1.125rem))]" />
-        )}
+        <Icon name="briefcase" className="size-5" />
+        <span className="max-w-full break-words hyphens-auto">Arbeiten</span>
       </Link>
     </li>
+  );
+}
+
+/** At the top of "Mehr" of an instance admin who is working: the way to the instance. */
+export function InstanceRow({
+  modes,
+  onOpen,
+}: {
+  modes: Modes | null;
+  onOpen: () => void;
+}) {
+  if (modes?.current !== "work") return null;
+  return (
+    <Link
+      href={modes.pages.instance}
+      prefetch={false}
+      onClick={onOpen}
+      className="bg-raise hover:bg-hover rounded-control flex min-h-15 w-full shrink-0 items-center gap-3 px-3 py-2"
+    >
+      <Icon name="server" />
+      <span className="min-w-0 flex-1 break-words">
+        <span className="block font-semibold">Instanzverwaltung</span>
+        <span className="text-muted block text-sm">
+          {modes.hasTrouble
+            ? "Eine Störung, du bist Instanz-Admin"
+            : "Du bist Instanz-Admin"}
+        </span>
+      </span>
+      {modes.hasTrouble && <TroubleDot />}
+    </Link>
   );
 }

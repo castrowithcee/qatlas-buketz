@@ -88,7 +88,7 @@ export type NavCounts = {
 
 export type NavEntry = {
   title: string;
-  /** How the title ends, all that fits into the bar of a phone. */
+  /** The part of the title that fits into the bar of a phone. */
   short?: string;
   icon: IconName;
   /** Of the chosen workspace; null for an account without one. */
@@ -101,7 +101,9 @@ export type NavEntry = {
   area?: string;
   /** On a computer it is a button in the head of the frame, not a line of the sidebar. */
   isInHead?: true;
-  /** Place in the bar of a phone, ascending; without it the entry is in "Mehr". */
+  /** The name under which an account keeps it in the bar of its phone; without one it cannot be there. */
+  barName?: string;
+  /** Place in that bar by default, ascending. */
   bar?: number;
   count?: keyof NavCounts;
   /** Without a workspace there is nothing to show. */
@@ -143,6 +145,7 @@ export const workspaceHome = ({
 const NAV_ENTRIES: readonly NavEntry[] = [
   {
     title: "Suchen",
+    barName: "search",
     icon: "search",
     href: () => SEARCH_PATH,
     owns: (pathname) => within(pathname, SEARCH_PATH),
@@ -151,6 +154,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Hinweise",
+    barName: "notifications",
     icon: "bell",
     href: () => NOTIFICATIONS_PATH,
     owns: (pathname) => within(pathname, NOTIFICATIONS_PATH),
@@ -160,6 +164,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Meine Aufgaben",
+    barName: "tasks",
     short: "Aufgaben",
     icon: "taskDone",
     href: (id) => (id ? myTasksPath(id) : HOME_PATH),
@@ -171,6 +176,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Chat",
+    barName: "chat",
     icon: "chat",
     href: (id) => (id ? chatPath(id) : HOME_PATH),
     owns: (pathname) => CHAT_PAGES.test(pathname),
@@ -181,6 +187,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Projekte",
+    barName: "projects",
     icon: "projects",
     href: (id) => (id ? workspaceProjectsPath(id) : HOME_PATH),
     owns: (pathname) => pathname === HOME_PATH || PROJECT_PAGES.test(pathname),
@@ -189,6 +196,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Wissen",
+    barName: "knowledge",
     icon: "knowledge",
     href: (id) => (id ? workspaceTeamspacesPath(id) : KNOWLEDGE_PATH),
     owns: (pathname) =>
@@ -198,14 +206,17 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Bases",
+    barName: "bases",
     icon: "database",
     href: (id) => (id ? workspaceBasesPath(id) : HOME_PATH),
     owns: (pathname) => BASE_PAGES.test(pathname),
     area: "bases",
+    bar: 5,
     needsWorkspace: true,
   },
   {
     title: "Boards",
+    barName: "boards",
     icon: "layers",
     href: (id) => (id ? placeBoardsPath(id, null) : HOME_PATH),
     owns: (pathname) => BOARD_PAGES.test(pathname),
@@ -214,6 +225,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Dateien",
+    barName: "files",
     icon: "files",
     href: (id) => (id ? filesPath(id, null) : HOME_PATH),
     owns: (pathname) => FILE_PAGES.test(pathname),
@@ -222,6 +234,8 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Persönlicher Bereich",
+    barName: "personal",
+    short: "Persönlich",
     icon: "lock",
     href: (id) => (id ? workspacePersonalPath(id) : HOME_PATH),
     owns: (pathname) => PERSONAL_PAGES.test(pathname),
@@ -244,6 +258,40 @@ export const navEntries = (workspaceId: string | null, hasPersonal = false) =>
       (workspaceId || !entry.needsWorkspace) &&
       (hasPersonal || !entry.needsPersonal),
   );
+
+/** The title where space is short. One that begins with its short form stays whole. */
+export const shortTitle = ({ title, short }: NavEntry) =>
+  short && title.endsWith(short) ? short : title;
+
+/** The names that an account can choose from for the bar of its phone. */
+export const barNames = () =>
+  NAV_ENTRIES.flatMap(({ barName }) => barName ?? []);
+
+/** What is chosen: the kept names that there are, and without any the default. */
+export function barChoice(kept: readonly string[]): string[] {
+  const known = new Set(barNames());
+  const chosen = kept.filter((name) => known.has(name));
+  if (chosen.length > 0) return chosen;
+  return NAV_ENTRIES.filter((entry) => entry.bar !== undefined)
+    .sort((a, b) => a.bar! - b.bar!)
+    .map((entry) => entry.barName!);
+}
+
+/**
+ * The entries of the bar, in the chosen order. What there is none of for the account is left out; with
+ * nothing left the default stands there.
+ */
+export function barEntries(
+  kept: readonly string[],
+  workspaceId: string | null,
+  hasPersonal = false,
+): NavEntry[] {
+  const there = navEntries(workspaceId, hasPersonal);
+  const pick = (names: string[]) =>
+    names.flatMap((name) => there.find((e) => e.barName === name) ?? []);
+  const chosen = pick(barChoice(kept));
+  return chosen.length > 0 ? chosen : pick(barChoice([]));
+}
 
 export type NavArea = NavEntry & { area: string };
 
