@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { boardPath, fileFolderPath } from "@/lib/auth/routes";
@@ -39,12 +40,13 @@ function ReadList<Row extends { id: string; name: string }>({
   onAdd: Props["onAdd"];
   children: (row: Row) => ReactNode;
 }) {
+  const t = useTranslations("frame.list");
   if (failed && !rows) {
     return (
       <div className="flex flex-col items-start gap-1 px-2">
-        <Notice tone="error">Die Liste konnte nicht geladen werden.</Notice>
+        <Notice tone="error">{t("loadFailed")}</Notice>
         <Button look="quiet" onClick={reload}>
-          Erneut laden
+          {t("reload")}
         </Button>
       </div>
     );
@@ -52,7 +54,7 @@ function ReadList<Row extends { id: string; name: string }>({
   if (!rows) {
     return (
       <p role="status" className="text-muted px-2 text-sm">
-        Wird geladen.
+        {t("loading")}
       </p>
     );
   }
@@ -110,6 +112,7 @@ function RowLink({
 
 /** The boards of all places that the account sees, as the overview has them. */
 export function BoardLinks({ workspace, pathname, onAdd }: Props) {
+  const t = useTranslations("frame");
   const read = useAreaRows<{
     id: string;
     name: string;
@@ -118,10 +121,10 @@ export function BoardLinks({ workspace, pathname, onAdd }: Props) {
   return (
     <ReadList
       read={read}
-      title="Boards"
-      label={`Boards in ${workspace.name}`}
-      empty="Keine Boards."
-      first="Erstes Board anlegen"
+      title={t("nav.boards.title")}
+      label={t("list.boardsIn", { name: workspace.name })}
+      empty={t("list.noBoards")}
+      first={t("list.firstBoard")}
       onAdd={onAdd}
     >
       {({ id, name, symbol }) => (
@@ -140,6 +143,7 @@ export function BoardLinks({ workspace, pathname, onAdd }: Props) {
 
 /** The folders at the top of all places that the account sees, as the overview has them. */
 export function FolderLinks({ workspace, pathname, onAdd }: Props) {
+  const t = useTranslations("frame");
   const read = useAreaRows<{ id: string; name: string; placeName: string }>(
     workspace.id,
     "file-entries?kind=folder&fields=id,name,placeName",
@@ -148,17 +152,17 @@ export function FolderLinks({ workspace, pathname, onAdd }: Props) {
   return (
     <ReadList
       read={read}
-      title="Dateien"
-      label={`Ordner in ${workspace.name}`}
-      empty="Keine Ordner."
-      first="Ersten Ordner anlegen"
+      title={t("nav.files.title")}
+      label={t("list.foldersIn", { name: workspace.name })}
+      empty={t("list.noFolders")}
+      first={t("list.firstFolder")}
       onAdd={onAdd}
     >
       {({ id, name, placeName }) => (
         <RowLink
           href={fileFolderPath(workspace.id, null, id)}
           pathname={pathname}
-          tip={`${name} in ${placeName}`}
+          tip={t("list.folderIn", { name, place: placeName })}
           sign={<Icon name="projects" />}
         >
           {name}

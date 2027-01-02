@@ -12,6 +12,7 @@ export type Draft = { read: () => string; write: (text: string) => void };
 export function Rename({
   name,
   label = "Name",
+  failed = "Speichern fehlgeschlagen.",
   maxLength,
   placeholder,
   draft,
@@ -20,6 +21,8 @@ export function Rename({
 }: {
   name: string;
   label?: string;
+  /** Shown when `save` throws. */
+  failed?: string;
   maxLength?: number;
   placeholder?: string;
   /** Keeps what is typed while the page renders the field anew elsewhere, such as in another group. */
@@ -67,7 +70,7 @@ export function Rename({
     try {
       message = await save(value);
     } catch {
-      message = "Speichern fehlgeschlagen.";
+      message = failed;
     }
     saving.current = false;
     if (closed.current) return;

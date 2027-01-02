@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // The boards of a workspace as the browser gets them. Data is created and removed with SQL.
 const run = randomBytes(4).toString("hex");
@@ -144,8 +145,8 @@ describe("the boards of a workspace", () => {
     const seen = await html(area, "viewer");
     expect(seen).toContain(inProject);
     expect(seen).not.toContain(inTeamspace);
-    expect(seen).not.toContain("Board anlegen");
-    expect(await html(area)).toContain("Board anlegen");
+    expect(visible(seen)).not.toContain("Board anlegen");
+    expect(visible(await html(area))).toContain("Board anlegen");
   });
 
   it("open a board here, and none of a place that is not seen", async () => {

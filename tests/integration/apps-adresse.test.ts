@@ -42,6 +42,7 @@ import {
   ws,
 } from "./persoenlicher-bereich-daten";
 import { baseUrl, compose, waitFor } from "./stack";
+import { visible } from "./visible";
 
 // The address of an app: who chooses it, where it leads, what its sign-in tells to strangers, and where whoever has
 // nothing but apps begins. The operations run against the runtime role through psql-db.ts. The owner of the workspace
@@ -685,7 +686,7 @@ describe("the start of whoever has nothing but apps", () => {
     expect(await leads("/", cookie)).toBe(`/a/${app.address}`);
     const single = await (await visit(`/a/${app.address}`, cookie)).text();
     expect(single).not.toContain("App verlassen");
-    expect(single).toContain("Abmelden");
+    expect(visible(single)).toContain("Abmelden");
 
     const next = await give(other.id, { accountId: guest });
     expect(await leads("/", cookie)).toBe("/a");
@@ -695,7 +696,7 @@ describe("the start of whoever has nothing but apps", () => {
       expect(list).toContain(`href="/a/${address}"`);
     }
     for (const word of [BASE, base, "Privat 1", "Hauptnavigation"]) {
-      expect(list).not.toContain(word);
+      expect(visible(list)).not.toContain(word);
     }
     const inApp = await (await visit(`/a/${app.address}`, cookie)).text();
     const leave = /<a [^>]*aria-label="App verlassen"[^>]*>/.exec(inApp)![0];

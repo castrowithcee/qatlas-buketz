@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -40,6 +41,7 @@ export function ProjectLinks({
   pathname: string;
   rows: RowActions;
 }) {
+  const t = useTranslations("frame");
   // An archived project is listed only while it is open, so that it can be recognised.
   const projects = workspace.projects.filter(
     (project) =>
@@ -49,15 +51,15 @@ export function ProjectLinks({
   if (projects.length === 0) {
     return workspace.canCreate ? (
       <AddFirst onClick={() => void rows.create("project")}>
-        Erstes Projekt anlegen
+        {t("list.firstProject")}
       </AddFirst>
     ) : (
-      <p className="text-muted px-2 text-sm">Keine Projekte.</p>
+      <p className="text-muted px-2 text-sm">{t("list.noProjects")}</p>
     );
   }
   return (
     <Filtered
-      title="Projekte"
+      title={t("nav.projects.title")}
       rows={projects}
       keep={({ id }) => !!rows.field("project", id)}
     >
@@ -65,7 +67,9 @@ export function ProjectLinks({
         <ul aria-label={workspace.name}>
           {shown.map((project) => {
             const href = projectPath(workspace.id, project.id);
-            const label = `${project.name}${project.archived ? " (archiviert)" : ""}`;
+            const label = project.archived
+              ? t("list.archived", { name: project.name })
+              : project.name;
             const rename = rows.field("project", project.id);
             return (
               <li
@@ -106,6 +110,7 @@ function SharedPagesLink({
   workspaceId: string;
   pathname: string;
 }) {
+  const t = useTranslations("frame");
   const href = sharedPagesPath(workspaceId);
   return (
     <Link
@@ -116,7 +121,7 @@ function SharedPagesLink({
       <span className="flex w-[32px] shrink-0 justify-center pointer-coarse:w-[44px]">
         <Icon name="share" />
       </span>
-      <span className="min-w-0 truncate">Mit mir geteilt</span>
+      <span className="min-w-0 truncate">{t("list.sharedWithMe")}</span>
     </Link>
   );
 }
@@ -131,6 +136,7 @@ export function TeamspaceLinks({
   pathname: string;
   rows: RowActions;
 }) {
+  const t = useTranslations("frame");
   const { open } = usePageTrees();
   const marks = usePublicMarks();
   /** Why the teamspace took no new page. */
@@ -147,7 +153,7 @@ export function TeamspaceLinks({
         {shared}
         {workspace.canCreateTeamspace && (
           <AddFirst onClick={() => void rows.create("teamspace")}>
-            Ersten Teamspace anlegen
+            {t("list.firstTeamspace")}
           </AddFirst>
         )}
       </>
@@ -159,12 +165,12 @@ export function TeamspaceLinks({
       {isUnfolded && <FollowPages workspaceId={workspace.id} />}
       {shared}
       <Filtered
-        title="Wissen"
+        title={t("nav.knowledge.title")}
         rows={workspace.teamspaces}
         keep={({ id }) => !!rows.field("teamspace", id)}
       >
         {(shown) => (
-          <ul aria-label={`Wissen in ${workspace.name}`}>
+          <ul aria-label={t("list.knowledgeIn", { name: workspace.name })}>
             {shown.map((teamspace) => {
               const { id, name, canEdit, canManage } = teamspace;
               const place = { kind: "teamspace", id } as const;
@@ -182,7 +188,7 @@ export function TeamspaceLinks({
                     current={onPage ? undefined : currentPlace(pathname, href)}
                     fold={{
                       open: open.has(id),
-                      label: `Seiten von ${name}`,
+                      label: t("list.pagesOf", { name }),
                       onToggle: () => toggleNode(id),
                     }}
                     rename={rows.field("teamspace", id)}
@@ -194,7 +200,7 @@ export function TeamspaceLinks({
                           <AddPageButton
                             workspaceId={workspace.id}
                             place={place}
-                            label={`Seite in ${name} anlegen`}
+                            label={t("list.addPageIn", { name })}
                             onRefused={(message) => setRefused({ id, message })}
                           />
                         )}
@@ -239,23 +245,25 @@ export function BaseLinks({
   pathname: string;
   rows: RowActions;
 }) {
+  const t = useTranslations("frame");
   const { open } = usePageTrees();
   const { tables: tableActions } = rows;
+  const menu = useTranslations("frame.menu");
   if (workspace.bases.length === 0) {
     return workspace.canCreateBase ? (
       <AddFirst onClick={() => void rows.create("base")}>
-        Erste Base anlegen
+        {t("list.firstBase")}
       </AddFirst>
     ) : null;
   }
   return (
     <Filtered
-      title="Bases"
+      title={t("nav.bases.title")}
       rows={workspace.bases}
       keep={({ id }) => !!rows.field("base", id)}
     >
       {(shown) => (
-        <ul aria-label={`Bases in ${workspace.name}`}>
+        <ul aria-label={t("list.basesIn", { name: workspace.name })}>
           {shown.map((base) => {
             const { id, name, tables, personal } = base;
             const changesTables = base.canManage && base.canEdit;
@@ -276,7 +284,7 @@ export function BaseLinks({
                   current={onTable ? undefined : currentPlace(pathname, href)}
                   fold={{
                     open: open.has(id),
-                    label: `Tabellen von ${name}`,
+                    label: t("list.tablesOf", { name }),
                     onToggle: () => toggleNode(id),
                   }}
                   rename={rows.field("base", id)}
@@ -286,7 +294,7 @@ export function BaseLinks({
                       {rows.baseMenu(base)}
                       {changesTables && (
                         <AddPlace
-                          label={`Tabelle in ${name} anlegen`}
+                          label={t("list.addTableIn", { name })}
                           onClick={() => {
                             if (!open.has(id)) toggleNode(id);
                             void tableActions.create(id);
@@ -304,7 +312,7 @@ export function BaseLinks({
                     }}
                   >
                     <ul
-                      aria-label={`Tabellen von ${name}`}
+                      aria-label={t("list.tablesOf", { name })}
                       data-drag-list={id}
                       className={INDENTED}
                     >
@@ -343,8 +351,13 @@ export function BaseLinks({
                             {changesTables && (
                               <span data-drag-menu className="flex shrink-0">
                                 <RowMenu
-                                  name={`Tabelle ${table.name}`}
-                                  items={tableItems(index, tables.length)}
+                                  name={t("list.table", { name: table.name })}
+                                  items={tableItems(
+                                    index,
+                                    tables.length,
+                                    [],
+                                    menu,
+                                  )}
                                   onSelect={(command) =>
                                     tableActions.select(id, table, command)
                                   }

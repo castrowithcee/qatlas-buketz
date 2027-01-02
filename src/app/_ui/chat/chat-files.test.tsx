@@ -3,7 +3,7 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderBare,
   screen,
   within,
 } from "@testing-library/react";
@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { finderOf, WithPeople } from "../people-test";
 import type { ChatMessage } from "./api";
 import { ChannelView } from "./channel-view";
@@ -30,6 +31,9 @@ import {
 } from "./test-chat";
 import { ThreadsView } from "./threads-view";
 import { createChat } from "./workspace-chat";
+
+const render = (ui: React.ReactElement) =>
+  renderBare(ui, { wrapper: WithFrameTexts });
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/workspaces/w/chat/c",

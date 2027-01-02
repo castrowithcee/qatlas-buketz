@@ -1,5 +1,6 @@
 import { cpSync, rmSync } from "node:fs";
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 import {
   PHASE_DEVELOPMENT_SERVER,
   PHASE_PRODUCTION_BUILD,
@@ -81,9 +82,11 @@ const nextConfig: NextConfig = {
     })),
 };
 
+const withMessages = createNextIntlPlugin("./src/i18n/request.ts");
+
 export default function config(phase: string): NextConfig {
   if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
     copyBoardFonts();
   }
-  return nextConfig;
+  return withMessages(nextConfig);
 }

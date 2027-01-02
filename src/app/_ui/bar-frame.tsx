@@ -1,11 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { ACCOUNT_PATH, NOTIFICATIONS_PATH } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import { Icon, type IconName } from "./icons";
-import { TROUBLE, TroubleDot, WorkBarItem, type Modes } from "./mode-switch";
+import { TroubleDot, WorkBarItem, type Modes } from "./mode-switch";
 import { currentPlace } from "./nav-entries";
 import { SignOutButton } from "./sign-out-button";
 import { ThemeSwitch } from "./theme-switch";
@@ -59,6 +60,7 @@ export function BarFrame({
   modes: Modes | null;
 }) {
   const [isOpen, setOpen] = useState(false);
+  const t = useTranslations("frame");
   const bar = useRef<HTMLUListElement>(null);
   useHeightVar(bar, "--phone-bar");
   const hasTrouble = modes?.current === "work" && modes.hasTrouble;
@@ -66,7 +68,7 @@ export function BarFrame({
     <>
       <ul
         ref={bar}
-        aria-label="Menüleiste"
+        aria-label={t("menuBar")}
         className="border-line bg-surface/90 in-data-instance:bg-ground/90 flex rounded-[2rem] border p-[0.3125rem] shadow-lg backdrop-blur-lg md:hidden"
       >
         {children}
@@ -80,9 +82,9 @@ export function BarFrame({
           >
             <Icon name="menu" className="size-5" />
             <span>
-              Mehr
+              {t("more")}
               <UnreadText count={unread} />
-              {hasTrouble && <span className="sr-only">{TROUBLE}</span>}
+              {hasTrouble && <span className="sr-only">{t("trouble")}</span>}
             </span>
             <UnreadBadge count={unread} />
             {hasTrouble && unread === 0 && (
@@ -115,6 +117,7 @@ export function AccountSection({
   unread?: number;
   onClose: () => void;
 }) {
+  const t = useTranslations("frame");
   return (
     <section className="flex flex-col">
       <h3 className={SHEET_HEADING}>{account.name}</h3>
@@ -130,7 +133,7 @@ export function AccountSection({
           className={`${SHEET_ROW} relative`}
         >
           <span className="min-w-0 flex-1 break-words">
-            Hinweise
+            {t("nav.notifications.title")}
             <UnreadText count={unread} />
           </span>
           <UnreadBadge count={unread} />
@@ -142,7 +145,7 @@ export function AccountSection({
         onClick={onClose}
         className={SHEET_ROW}
       >
-        Persönliche Einstellungen
+        {t("accountSettings")}
       </Link>
       {children}
       <div className="px-3 pt-2">

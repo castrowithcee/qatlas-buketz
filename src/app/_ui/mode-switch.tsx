@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { Area } from "./app-return";
 import { Icon } from "./icons";
@@ -12,8 +13,6 @@ export type Modes = {
   /** Whether the overview of the instance knows of a trouble. */
   hasTrouble: boolean;
 };
-
-export const TROUBLE = ", Störung";
 
 export function TroubleDot({ className = "" }: { className?: string }) {
   return (
@@ -33,6 +32,7 @@ export function WorkBarItem({
   href: string;
   className: string;
 }) {
+  const t = useTranslations("frame");
   return (
     <li className="border-line min-w-0 flex-1 border-l">
       <Link
@@ -42,7 +42,7 @@ export function WorkBarItem({
         className={`${className} text-fg!`}
       >
         <Icon name="briefcase" className="size-5" />
-        <span className="max-w-full break-words hyphens-auto">Arbeiten</span>
+        <span className="max-w-full break-words hyphens-auto">{t("work")}</span>
       </Link>
     </li>
   );
@@ -56,6 +56,7 @@ export function InstanceRow({
   modes: Modes | null;
   onOpen: () => void;
 }) {
+  const t = useTranslations("frame");
   if (modes?.current !== "work") return null;
   return (
     <Link
@@ -66,11 +67,11 @@ export function InstanceRow({
     >
       <Icon name="server" />
       <span className="min-w-0 flex-1 break-words">
-        <span className="block font-semibold">Instanzverwaltung</span>
+        <span className="block font-semibold">
+          {t("instanceAdministration")}
+        </span>
         <span className="text-muted block text-sm">
-          {modes.hasTrouble
-            ? "Eine Störung, du bist Instanz-Admin"
-            : "Du bist Instanz-Admin"}
+          {t(modes.hasTrouble ? "troubleAndAdmin" : "instanceAdmin")}
         </span>
       </span>
       {modes.hasTrouble && <TroubleDot />}

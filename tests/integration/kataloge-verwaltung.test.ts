@@ -5,6 +5,7 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { actionId, invokeForm } from "./forms";
 import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { visible } from "./visible";
 
 // The catalogs of a workspace through the API and the page. Everything is created and removed with
 // SQL, so the stack stays free of test data.
@@ -685,7 +686,7 @@ describe("the pages", () => {
     ).not.toContain("ERROR");
     const member = await html("member", "synonyme");
     expect(member).toContain("Rücksendung, zurück an uns, sofort");
-    expect(member).not.toContain("Löschen");
+    expect(visible(member)).not.toContain("Löschen");
   });
 });
 

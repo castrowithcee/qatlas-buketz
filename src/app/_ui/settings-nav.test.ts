@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import german from "@/i18n/messages/de/frame.json";
 import { appPath } from "./app-return";
 import type { NavWorkspace } from "./nav-entries";
 import {
@@ -8,6 +9,7 @@ import {
   INSTANCE_GROUPS,
   readableAreas,
   settingsFrame,
+  type SettingsEntry,
   workspaceGroups,
 } from "./settings-nav";
 
@@ -35,17 +37,21 @@ const EVERY: Partial<NavWorkspace> = {
   canViewUsage: true,
   canViewAudit: true,
 };
+const named = ({ id }: SettingsEntry) => german.settingsNav[id];
 const titles = (pathname: string, list: NavWorkspace[]): string[] | null => {
   const frame = settingsFrame(pathname, list);
-  return frame && entriesOf(frame.groups).map(({ title }) => title);
+  return frame && entriesOf(frame.groups).map(named);
 };
-const currentTitle = (pathname: string, one: NavWorkspace) =>
-  currentSetting(entriesOf(workspaceGroups(one)), pathname)?.title;
+const currentTitle = (pathname: string, one: NavWorkspace) => {
+  const found = currentSetting(entriesOf(workspaceGroups(one)), pathname);
+  return found && named(found);
+};
+
 /** Each group with its heading; what can only be read ends with "?". */
 const listed = (rights: Partial<NavWorkspace>) =>
   workspaceGroups(workspace(rights)).map(({ title, entries }) => [
-    title,
-    ...entries.map((entry) => entry.title + (entry.isReadOnly ? "?" : "")),
+    title && german.settingsGroups[title],
+    ...entries.map((entry) => named(entry) + (entry.isReadOnly ? "?" : "")),
   ]);
 
 const PEOPLE = "Personen und Zugriff";
@@ -56,7 +62,7 @@ describe("workspaceGroups", () => {
     const templates = (rights: Partial<NavWorkspace>) =>
       entriesOf(
         workspaceGroups(workspace({ seesTemplates: true, ...rights })),
-      ).find(({ title }) => title === "Vorlagen");
+      ).find(({ id }) => id === "templates");
     expect(templates({})).toMatchObject({ isReadOnly: true, hasOwn: true });
     expect(templates(EVERY)).not.toHaveProperty("isReadOnly");
     expect(templates({ seesTemplates: false })).toBeUndefined();
@@ -176,8 +182,8 @@ describe("workspaceGroups", () => {
 
   it("leads an owner to the overview first", () => {
     expect(
-      administrationStart(workspace({ ...EVERY, canRename: true }))?.title,
-    ).toBe("Übersicht");
+      administrationStart(workspace({ ...EVERY, canRename: true }))?.id,
+    ).toBe("overview");
   });
 });
 
@@ -232,7 +238,7 @@ describe("settingsFrame", () => {
     ]);
     // The setup of the second factor keeps its address and belongs to the security area.
     const own = entriesOf(settingsFrame("/konto/zwei-faktor", list)!.groups);
-    expect(currentSetting(own, "/konto/zwei-faktor")?.title).toBe("Sicherheit");
+    expect(currentSetting(own, "/konto/zwei-faktor")?.id).toBe("security");
   });
 
   it("is not around the pages of the instance", () => {
@@ -268,9 +274,7 @@ describe("settingsFrame", () => {
 
 describe("INSTANCE_GROUPS", () => {
   it("leads to every area of the instance", () => {
-    expect(
-      INSTANCE_GROUPS.map((group) => group.map(({ title }) => title)),
-    ).toEqual([
+    expect(INSTANCE_GROUPS.map((group) => group.map(named))).toEqual([
       ["Übersicht"],
       ["Workspaces", "Konten", "Speicher"],
       ["Protokoll", "Schutz der Anmeldung", "Virenscan"],
@@ -279,8 +283,10 @@ describe("INSTANCE_GROUPS", () => {
   });
 
   it("marks the area around the address", () => {
-    const current = (path: string) =>
-      currentSetting(INSTANCE_GROUPS.flat(), path)?.title;
+    const current = (path: string) => {
+      const found = currentSetting(INSTANCE_GROUPS.flat(), path);
+      return found && named(found);
+    };
     expect(current("/admin")).toBe("Workspaces");
     expect(current("/admin/uebersicht")).toBe("Übersicht");
     expect(current("/admin/anmeldung")).toBe("Schutz der Anmeldung");
@@ -315,7 +321,7 @@ describe("appPath", () => {
 describe("readableAreas", () => {
   it("names what the account may not manage", () => {
     const names = (rights: Partial<NavWorkspace>) =>
-      readableAreas(workspace(rights)).map(({ title }) => title);
+      readableAreas(workspace(rights)).map(named);
     expect(names({})).toEqual([
       ...["Gruppen", "Felder und Kataloge", "Anweisungen", "Export"],
     ]);

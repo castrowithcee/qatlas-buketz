@@ -3,7 +3,7 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderBare,
   screen,
   waitFor,
   within,
@@ -24,9 +24,13 @@ import { ChatPerson } from "./chat-person";
 import { ChatStart } from "./chat-start";
 import { ThreadsView } from "./threads-view";
 import { READ_MS } from "./reads";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { finderOf, WithPeople } from "../people-test";
 import { CHANNEL, FakeSource, fakeChat, ME } from "./test-chat";
 import { createChat, type WorkspaceChat } from "./workspace-chat";
+
+const render = (ui: React.ReactElement) =>
+  renderBare(ui, { wrapper: WithFrameTexts });
 
 const location = vi.hoisted(() => ({ pathname: "/workspaces/w/chat/c" }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));

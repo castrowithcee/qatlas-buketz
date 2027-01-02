@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, type KeyboardEvent } from "react";
 import { clampWidth, SIDEBAR_WIDTH } from "./device-prefs";
 
@@ -16,6 +17,7 @@ export function SidebarGrip({
   /** The width to remember. */
   onDone: (width: number) => void;
 }) {
+  const t = useTranslations("frame");
   const dragged = useRef<number | null>(null);
   function done() {
     if (dragged.current === null) return;
@@ -38,7 +40,7 @@ export function SidebarGrip({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Breite der Seitenleiste"
+      aria-label={t("sidebarWidth")}
       aria-valuenow={width}
       aria-valuemin={SIDEBAR_WIDTH.min}
       aria-valuemax={SIDEBAR_WIDTH.max}

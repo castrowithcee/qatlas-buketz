@@ -1,3 +1,4 @@
+import type Texts from "@/i18n/messages/de/frame.json";
 import {
   ACCOUNT_PATH,
   ACCOUNT_SECURITY_PATH,
@@ -39,7 +40,8 @@ import { within, type NavWorkspace } from "./nav-entries";
  */
 
 export type SettingsEntry = {
-  title: string;
+  /** Under which its title stands in the texts of the frame. */
+  id: keyof (typeof Texts)["settingsNav"];
   href: string;
   icon: IconName;
   /** In a frame with a bar on a phone: it has a place there. */
@@ -53,13 +55,13 @@ export type SettingsEntry = {
 };
 
 export type SettingsGroup = {
-  title?: string;
+  title?: keyof (typeof Texts)["settingsGroups"];
   entries: readonly SettingsEntry[];
 };
 
 export type SettingsFrame = {
-  /** Heading of the list: the workspace or the own account. */
-  title: string;
+  /** Heading of the list: the name of the workspace, missing for the own account. */
+  title?: string;
   /** Of the workspace, for its symbol. */
   workspaceId?: string;
   groups: readonly SettingsGroup[];
@@ -95,13 +97,13 @@ export function workspaceGroups({
 
   const overview = [
     ...managed(canViewUsage, {
-      title: "Übersicht",
+      id: "overview",
       href: workspaceUsagePath(id),
       icon: "dashboard",
       isInBar: true,
     }),
     ...managed(canViewAudit, {
-      title: "Protokoll",
+      id: "log",
       href: workspaceLogPath(id),
       icon: "log",
       isInBar: "last",
@@ -109,71 +111,71 @@ export function workspaceGroups({
   ];
   const people = [
     ...managed(canManageMembers, {
-      title: "Mitglieder",
+      id: "members",
       href: workspaceMembersPath(id),
       icon: "account",
       isInBar: true,
     }),
     readable(canManageGroups, {
-      title: "Gruppen",
+      id: "groups",
       href: workspaceGroupsPath(id),
       icon: "users",
     }),
     ...managed(canManageRoles, {
-      title: "Rollen",
+      id: "roles",
       href: workspaceRolesPath(id),
       icon: "shield",
     }),
     ...managed(canManageMembers, {
-      title: "Zugriffe",
+      id: "access",
       href: workspaceAccessPath(id),
       icon: "key",
       isInBar: true,
     }),
     ...managed(canManageMembers, {
-      title: "Agents",
+      id: "agents",
       href: workspaceAgentsPath(id),
       icon: "agent",
     }),
     // The right of owners alone, like renaming.
     ...managed(canRename, {
-      title: "Öffentliche Freigaben",
+      id: "publicShares",
       href: workspacePublicSharesPath(id),
       icon: "globe",
     }),
     // canRename: what makes an owner, who sets the rules.
     ...managed(canRename || canInspect, {
-      title: "Persönliche Bereiche",
+      id: "personalAreas",
       href: personalAreasPath(id),
       icon: "lock",
     }),
   ];
   const settings = [
     ...managed(canManageSettings, {
-      title: "Allgemein",
+      id: "general",
       href: workspaceSettingsPath(id),
       icon: "settings",
     }),
     readable(canManageCatalogs, {
-      title: "Felder und Kataloge",
+      id: "fieldsCatalogs",
       href: workspaceFieldsPath(id),
       alsoAt: workspaceCatalogsPath(id),
       icon: "columns",
     }),
     readable(canManageSettings, {
-      title: "Anweisungen",
+      id: "instructions",
       href: workspaceInstructionsPath(id),
       icon: "comment",
     }),
     // Everybody but a guest changes its own templates there.
     ...managed(seesTemplates, {
-      title: "Vorlagen",
+      id: "templates",
       href: workspaceTemplatesPath(id),
       icon: "template",
       ...(!canManageSettings && { isReadOnly: true, hasOwn: true }),
     }),
     ...managed(canManageSettings, {
-      title: "Schutz vor Bots",
+      id: "bots",
       href: workspaceBotsPath(id),
       icon: "shieldCheck",
     }),
@@ -183,14 +185,14 @@ export function workspaceGroups({
     ({ isReadOnly }) => !isReadOnly,
   );
   const exported = readable(canManageAny, {
-    title: "Export",
+    id: "export",
     href: workspaceExportPath(id),
     icon: "download",
   });
   return [
     { entries: overview },
-    { title: "Personen und Zugriff", entries: people },
-    { title: "Einstellungen", entries: [...settings, exported] },
+    { title: "peopleAccess" as const, entries: people },
+    { title: "settings" as const, entries: [...settings, exported] },
   ].filter(({ entries }) => entries.length > 0);
 }
 
@@ -206,40 +208,40 @@ export const readableAreas = (workspace: NavWorkspace) =>
 export const INSTANCE_GROUPS: readonly (readonly SettingsEntry[])[] = [
   [
     {
-      title: "Übersicht",
+      id: "overview",
       href: ADMIN_OVERVIEW_PATH,
       icon: "dashboard",
       isInBar: true,
     },
   ],
   [
-    { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
+    { id: "workspaces", href: ADMIN_PATH, icon: "building" },
     {
-      title: "Konten",
+      id: "accounts",
       href: ADMIN_ACCOUNTS_PATH,
       icon: "users",
       isInBar: true,
     },
-    { title: "Speicher", href: ADMIN_STORAGE_PATH, icon: "hardDrive" },
+    { id: "storage", href: ADMIN_STORAGE_PATH, icon: "hardDrive" },
   ],
   [
-    { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "log", isInBar: true },
+    { id: "log", href: ADMIN_LOG_PATH, icon: "log", isInBar: true },
     {
-      title: "Schutz der Anmeldung",
+      id: "signInProtection",
       href: ADMIN_SIGN_IN_PATH,
       icon: "shieldCheck",
     },
-    { title: "Virenscan", href: ADMIN_SCAN_PATH, icon: "bug" },
+    { id: "virusScan", href: ADMIN_SCAN_PATH, icon: "bug" },
   ],
-  [{ title: "Einstellungen", href: ADMIN_SETTINGS_PATH, icon: "settings" }],
+  [{ id: "settings", href: ADMIN_SETTINGS_PATH, icon: "settings" }],
 ];
 
 const ACCOUNT: SettingsEntry[] = [
-  { title: "Profil", href: ACCOUNT_PATH, icon: "account" },
-  { title: "Sicherheit", href: ACCOUNT_SECURITY_PATH, icon: "shield" },
-  { title: "Agents und Tokens", href: API_TOKENS_PATH, icon: "agent" },
-  { title: "Kalender", href: ACCOUNT_CALENDAR_PATH, icon: "calendar" },
-  { title: "Darstellung", href: APPEARANCE_PATH, icon: "palette" },
+  { id: "profile", href: ACCOUNT_PATH, icon: "account" },
+  { id: "security", href: ACCOUNT_SECURITY_PATH, icon: "shield" },
+  { id: "agentsTokens", href: API_TOKENS_PATH, icon: "agent" },
+  { id: "calendar", href: ACCOUNT_CALENDAR_PATH, icon: "calendar" },
+  { id: "appearance", href: APPEARANCE_PATH, icon: "palette" },
 ];
 
 /** The setup of the second factor keeps its address, but belongs to the security area. */
@@ -255,7 +257,6 @@ export function settingsFrame(
 ): SettingsFrame | null {
   if (within(pathname, ACCOUNT_PATH)) {
     return {
-      title: "Persönliche Einstellungen",
       groups: [{ entries: ACCOUNT }],
       isReadOnly: false,
     };
