@@ -89,7 +89,13 @@ function databaseThread() {
   return (question: object) => {
     Atomics.store(answered, 0, 0);
     port1.postMessage(question);
-    Atomics.wait(answered, 0, 0);
+    // The time limit of a test does not reach this process while it waits here.
+    if (Atomics.wait(answered, 0, 0, 300_000) === "timed-out") {
+      askDatabase = undefined;
+      throw new Error(
+        "The database gave no answer, or a script left a quote open",
+      );
+    }
     return receiveMessageOnPort(port1)!.message;
   };
 }
