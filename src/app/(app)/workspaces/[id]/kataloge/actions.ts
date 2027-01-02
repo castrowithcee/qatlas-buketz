@@ -10,13 +10,17 @@ import {
   changeCatalogEntry,
   COLORS,
   createCatalogEntry,
-  hasColor,
   STATUS_CATEGORIES,
   type CatalogEntryChange,
-  type ChangeEntryResult,
-  type CreateEntryResult,
+  LISTED_CATALOGS,
+  type Catalog,
+  type ListedCatalog,
   type NewCatalogEntry,
 } from "@/lib/catalogs";
+import {
+  editForProject,
+  type EditForProjectResult,
+} from "@/lib/catalogs/edit-for-project";
 import {
   changeSynonym,
   createSynonym,
@@ -26,6 +30,8 @@ import {
   type DeleteSynonymResult,
 } from "@/lib/search/synonyms";
 import type { Outcome } from "@/app/_ui/entry-table";
+
+type NewListedEntry = Extract<NewCatalogEntry, { catalog: ListedCatalog }>;
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
@@ -47,10 +53,7 @@ async function actor() {
   return current;
 }
 
-type Refusal = Exclude<
-  (CreateEntryResult | ChangeEntryResult)["status"],
-  "created" | "changed"
->;
+type Refusal = Exclude<EditForProjectResult["status"], "created" | "changed">;
 const MESSAGES: Record<Refusal, string> = {
   not_found: "Diesen Eintrag gibt es nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
@@ -63,41 +66,41 @@ const MESSAGES: Record<Refusal, string> = {
     "Die Checkbox setzt diesen Status. Lege zuerst einen anderen Erledigt-Status fest.",
   last_open:
     "Das ist der letzte aktive offene Status. Lege zuerst einen anderen an oder reaktiviere einen.",
-  // Only the API names a list.
-  invalid_list: "Diese Liste gibt es nicht mehr.",
+  invalid_list: "Diese Liste gibt es nicht mehr. Lade die Seite neu.",
+  other_list:
+    "Inzwischen gilt hier eine andere Liste. Prüfe den aktuellen Stand und versuche es erneut.",
+  // Says nothing about the project that it may be.
+  not_at_task:
+    "Diese Änderung lässt sich an dieser Aufgabe nicht auf das Projekt beschränken. Nichts wurde geändert.",
   // Only the API asks for unique names.
   exists: "Diesen Namen gibt es schon.",
   version_conflict:
     "Der Eintrag wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
 };
 
-export async function createCatalogEntryAction(form: FormData): Outcome {
-  const catalog = choice(form, "catalog", CATALOGS);
+/** The new entry in the form. Without `listId` it goes into the first list. */
+function newEntry(form: FormData, catalog: ListedCatalog): NewListedEntry;
+function newEntry(form: FormData, catalog: Catalog): NewCatalogEntry;
+function newEntry(form: FormData, catalog: Catalog): NewCatalogEntry {
   const name = field(form, "name");
-  const input: NewCatalogEntry =
-    catalog === "statuses"
-      ? {
-          catalog,
-          name,
-          category: choice(form, "category", STATUS_CATEGORIES),
-          color: form.has("color") ? choice(form, "color", COLORS) : undefined,
-        }
-      : hasColor(catalog)
-        ? { catalog, name, color: choice(form, "color", COLORS) }
-        : { catalog, name };
-  const result = await createCatalogEntry(
-    await actor(),
-    field(form, "workspaceId"),
-    input,
-  );
-  if (result.status !== "created") return { message: MESSAGES[result.status] };
-  refresh();
+  const listId = field(form, "listId") || undefined;
+  if (catalog === "task-types") return { catalog, name, listId };
+  return catalog === "statuses"
+    ? {
+        catalog,
+        name,
+        listId,
+        category: choice(form, "category", STATUS_CATEGORIES),
+        color: form.has("color") ? choice(form, "color", COLORS) : undefined,
+      }
+    : { catalog, name, color: choice(form, "color", COLORS) };
 }
 
-/** Changes what the form names: name, color, place, activity or the default. */
-export async function changeCatalogEntryAction(form: FormData): Outcome {
-  const catalog = choice(form, "catalog", CATALOGS);
-  const change: Omit<CatalogEntryChange, "version"> = {};
+/** What the form names of it: name, color, place, activity or the default. */
+function entryChange(form: FormData): CatalogEntryChange {
+  const change: CatalogEntryChange = {
+    version: Number(field(form, "version")),
+  };
   if (form.has("name")) change.name = field(form, "name");
   if (form.has("color")) change.color = choice(form, "color", COLORS);
   // Empty is the front.
@@ -106,28 +109,65 @@ export async function changeCatalogEntryAction(form: FormData): Outcome {
     change.active = choice(form, "active", ["true", "false"]) === "true";
   }
   if (form.has("default")) change.isDefaultDone = true;
-  const result = await changeCatalogEntry(
+  return change;
+}
+
+export async function createCatalogEntryAction(form: FormData): Outcome {
+  const result = await createCatalogEntry(
     await actor(),
     field(form, "workspaceId"),
-    catalog,
-    field(form, "entryId"),
-    { ...change, version: Number(field(form, "version")) },
+    newEntry(form, choice(form, "catalog", CATALOGS)),
   );
   return answer(result, MESSAGES);
 }
 
+export async function changeCatalogEntryAction(form: FormData): Outcome {
+  const result = await changeCatalogEntry(
+    await actor(),
+    field(form, "workspaceId"),
+    choice(form, "catalog", CATALOGS),
+    field(form, "entryId"),
+    entryChange(form),
+  );
+  return answer(result, MESSAGES);
+}
+
+/**
+ * The same as both of the above, for the project in the form alone: it gets its own copy of the list `listId`. With an
+ * `entryId` it changes that entry, otherwise it adds one. `taskId` is the task that it is done at.
+ */
+export async function editForProjectAction(form: FormData): Outcome {
+  const catalog = choice(form, "catalog", LISTED_CATALOGS);
+  const result = await editForProject(
+    await actor(),
+    field(form, "projectId"),
+    catalog,
+    {
+      listId: field(form, "listId"),
+      taskId: field(form, "taskId") || undefined,
+      edit: form.has("entryId")
+        ? { entryId: field(form, "entryId"), change: entryChange(form) }
+        : { add: newEntry(form, catalog) },
+    },
+  );
+  return answer(result, MESSAGES);
+}
+
+const DONE = ["created", "changed", "deleted"] as const;
+type Done = (typeof DONE)[number];
+
 /** What the page gets for the result of a change; a lost object is not reloaded. */
 function answer<S extends string>(
   result: { status: S; currentVersion?: number },
-  messages: Record<Exclude<S, "changed" | "deleted">, string>,
+  messages: Record<Exclude<S, Done>, string>,
 ): Awaited<Outcome> {
-  if (result.status === "changed" || result.status === "deleted") {
+  if (DONE.some((status) => status === result.status)) {
     refresh();
     return;
   }
-  if (result.status === "version_conflict") refresh();
+  if (["version_conflict", "other_list"].includes(result.status)) refresh();
   return {
-    message: messages[result.status as Exclude<S, "changed" | "deleted">],
+    message: messages[result.status as Exclude<S, Done>],
     version: result.currentVersion,
   };
 }

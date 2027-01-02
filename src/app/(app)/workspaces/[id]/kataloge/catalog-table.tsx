@@ -9,12 +9,22 @@ import {
 } from "@/lib/catalogs/rules";
 import { Select } from "@/app/_ui/choice";
 import { COLOR_OPTIONS, ColorDot, ColorSelect } from "@/app/_ui/color";
-import { EntryTable, NewEntryRow } from "@/app/_ui/entry-table";
+import { EntryTable, NewEntryRow, type Outcome } from "@/app/_ui/entry-table";
 import { statusMark, StatusSign } from "@/app/_ui/status";
 import { changeCatalogEntryAction, createCatalogEntryAction } from "./actions";
 import { CATEGORY_LABELS } from "./labels";
 
-/** One catalog in the table of entries. */
+/** Where the changes go; the forms name the catalog and the entry or what is new. */
+export type CatalogActions = {
+  create: (form: FormData) => Outcome;
+  change: (form: FormData) => Outcome;
+};
+const ACTIONS: CatalogActions = {
+  create: createCatalogEntryAction,
+  change: changeCatalogEntryAction,
+};
+
+/** One catalog in the table of entries, or one list of it. */
 export function CatalogTable({
   workspaceId,
   catalog,
@@ -24,6 +34,7 @@ export function CatalogTable({
   canManage,
   adding,
   onCloseAdding,
+  actions = ACTIONS,
 }: {
   workspaceId: string;
   catalog: Catalog;
@@ -33,6 +44,7 @@ export function CatalogTable({
   canManage: boolean;
   adding: boolean;
   onCloseAdding: () => void;
+  actions?: CatalogActions;
 }) {
   const form = (values: Record<string, string>) => {
     const data = new FormData();
@@ -46,7 +58,7 @@ export function CatalogTable({
     values: Record<string, string>,
     version = entry.version,
   ) =>
-    changeCatalogEntryAction(
+    actions.change(
       form({ ...values, entryId: entry.id, version: String(version) }),
     );
 
@@ -121,7 +133,7 @@ export function CatalogTable({
             add={(data) => {
               data.set("workspaceId", workspaceId);
               data.set("catalog", catalog);
-              return createCatalogEntryAction(data);
+              return actions.create(data);
             }}
             onClose={onCloseAdding}
           >

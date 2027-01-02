@@ -398,6 +398,7 @@ export function NewEntryRow({
             element.focus();
           }}
           name="name"
+          data-autofocus
           aria-label="Name des neuen Eintrags"
           placeholder="Name"
           autoComplete="off"

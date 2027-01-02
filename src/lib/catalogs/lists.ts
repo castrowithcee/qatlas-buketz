@@ -34,7 +34,7 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The table of the lists is also the object type of their changes, and with _id the column of the project. */
-const KINDS = {
+export const KINDS = {
   statuses: { kind: "status", lists: "status_list", entries: "task_status" },
   "task-types": { kind: "type", lists: "type_list", entries: "task_type" },
 } as const;
