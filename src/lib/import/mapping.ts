@@ -1,3 +1,4 @@
+import { notInList } from "@/lib/catalogs/rules";
 import { hasOptions, type FieldType } from "@/lib/fields";
 import type { ImportedTask } from "./format";
 import type { MappingKind } from "./rules";
@@ -32,7 +33,11 @@ export type TargetField = Target & { type: FieldType; options: Target[] };
 export type Targets = Record<
   "status" | "type" | "label" | "person",
   Target[]
-> & { field: TargetField[] };
+> & {
+  field: TargetField[];
+  /** Statuses and types of lists that the project does not use. They cannot be chosen. */
+  unlisted?: Target[];
+};
 
 export type MappedTask = Pick<
   ImportedTask,
@@ -250,7 +255,14 @@ export function changeDecisions(
       return invalid(index, "target", "Another field is mapped to it already.");
     }
     if (after.get(key) !== target) {
-      return invalid(index, "target", TARGET_MESSAGE[kind]);
+      const isUnlisted =
+        (kind === "status" || kind === "type") &&
+        targets.unlisted?.some(({ id }) => id === target);
+      return invalid(
+        index,
+        "target",
+        isUnlisted ? notInList(kind, targets[kind]) : TARGET_MESSAGE[kind],
+      );
     }
   }
   return { status: "ok", decisions: [...decisions.values()] };

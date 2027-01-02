@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   acting,
-  admin,
   call,
+  admin,
   ids,
   ok,
-  role,
   setUp,
   sql,
   tearDown,
@@ -15,6 +14,22 @@ import {
   type Name,
 } from "./persoenlicher-bereich-daten";
 import { psql, psqlSession } from "./stack";
+import {
+  assign,
+  both,
+  entry,
+  first,
+  give,
+  leave,
+  newLists,
+  newProject,
+  newTask,
+  share,
+  usedBy,
+  versionOf,
+  withOwnLists,
+  type Lists,
+} from "./status-lists-data";
 
 // The lists of statuses and types: whose they are, which of them a project uses and which apply to a task. They are
 // made with SQL, as no operation does it yet.
@@ -22,92 +37,6 @@ import { psql, psqlSession } from "./stack";
 beforeAll(setUp);
 afterAll(tearDown);
 
-type Lists = { status: string; type: string };
-
-/** A project of the team that the member manages and the colleague edits, or with other people. */
-function newProject(
-  name: string,
-  people: Partial<Record<Name, string>> = {
-    member: "project_manager",
-    colleague: "project_editor",
-  },
-): string {
-  const id = randomUUID();
-  admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${ws.own}', '${name}');
-${Object.entries(people)
-  .map(
-    ([n, key]) =>
-      `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${id}', '${ws.own}', 'project', '${ids[n as Name]}', ${role(key)});`,
-  )
-  .join("\n")}`);
-  return id;
-}
-/** A list of each with entries, of the workspace or of a project alone. */
-function newLists(project: string | null = null, workspace = ws.own): Lists {
-  const its = { status: randomUUID(), type: randomUUID() };
-  const owner = `'${workspace}', ${project ? `'${project}'` : "NULL"}, 'Liste'`;
-  const status = `'${workspace}', '${its.status}'`;
-  const type = `'${workspace}', '${its.type}'`;
-  admin(`INSERT INTO app.status_list (id, workspace_id, project_id, name) VALUES ('${its.status}', ${owner});
-INSERT INTO app.type_list (id, workspace_id, project_id, name) VALUES ('${its.type}', ${owner});
-INSERT INTO app.task_status (workspace_id, list_id, name, position, category, is_default_done) VALUES
-  (${status}, 'Idee', 101, 'open', false), (${status}, 'Live', 102, 'done', true),
-  (${status}, 'Erledigt', 103, 'done', false), (${status}, 'Verworfen', 104, 'discarded', false);
-INSERT INTO app.task_type (workspace_id, list_id, name, position) VALUES
-  (${type}, 'Kampagne', 101), (${type}, 'Fehler', 102);`);
-  return its;
-}
-const assign = (project: string, { status, type }: Lists) =>
-  admin(
-    `UPDATE app.project SET status_list_id = '${status}', type_list_id = '${type}' WHERE id = '${project}';`,
-  );
-function withOwnLists(project: string): Lists {
-  const its = newLists(project);
-  assign(project, its);
-  return its;
-}
-const first = (): Lists => ({
-  status: sql(`SELECT app.first_status_list('${ws.own}')`),
-  type: sql(`SELECT app.first_type_list('${ws.own}')`),
-});
-const usedBy = (project: string) =>
-  sql(
-    `SELECT status_list_id || ' ' || type_list_id FROM app.project WHERE id = '${project}'`,
-  );
-const both = ({ status, type }: Lists) => `${status} ${type}`;
-
-const newTask = (project: string) =>
-  ok(
-    call("member", "POST", `/projects/${project}/tasks`, { title: "Aufgabe" }),
-    201,
-  );
-const versionOf = (table: string, id: string) =>
-  sql(`SELECT version FROM app.${table} WHERE id = '${id}'`);
-const share = (task: Doc, project: string) =>
-  ok(
-    call("member", "PUT", `/tasks/${task.id}/projects/${project}`, {
-      version: Number(versionOf("task", task.id)),
-    }),
-  );
-const leave = (task: Doc, project: string) =>
-  ok(
-    call(
-      "member",
-      "DELETE",
-      `/tasks/${task.id}/projects/${project}`,
-      undefined,
-      { "If-Match": versionOf("task", task.id) },
-    ),
-  );
-const entry = (kind: "status" | "type", list: string, name: string) =>
-  sql(
-    `SELECT id FROM app.task_${kind} WHERE list_id = '${list}' AND name = '${name}'`,
-  );
-const give = (task: Doc, { status, type }: Lists, ...names: string[]) =>
-  sql(
-    `UPDATE app.task SET status_id = '${entry("status", status, names[0]!)}', type_id = '${entry("type", type, names[1]!)}'
-      WHERE id = '${task.id}'`,
-  );
 /** What the account gets for the tasks, in their order. */
 const listsOf = (n: Name, ...tasks: { id: string }[]) =>
   acting(

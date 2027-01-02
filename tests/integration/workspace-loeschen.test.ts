@@ -291,9 +291,12 @@ ${ask}`,
   it("happens once, also when two owners do it at the same time", async () => {
     const statuses = (results: { status: string }[]) =>
       results.map((it) => it.status).toSorted();
-    expect(
-      statuses(await Promise.all([remove("owner"), remove("colleague")])),
-    ).toEqual(["deleted", "not_found"]);
+    const [deleted, refused] = statuses(
+      await Promise.all([remove("owner"), remove("colleague")]),
+    );
+    expect(deleted).toBe("deleted");
+    // Forbidden if it goes between the two questions whether this is a member and what it may do.
+    expect(["forbidden", "not_found"]).toContain(refused);
     expect(
       statuses(await Promise.all([bringBack("owner"), bringBack("colleague")])),
     ).toEqual(["not_found", "restored"]);

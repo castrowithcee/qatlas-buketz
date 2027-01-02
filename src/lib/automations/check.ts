@@ -36,9 +36,13 @@ async function checkFixedValue(
 ): Promise<Checked<unknown>> {
   const value = readFieldValue(field, raw);
   if (value === undefined) return { message: `Not a value for ${field}.` };
-  const refused = await checkReferences(client, workspaceId, [placeId], {
-    [field]: value,
-  });
+  const refused = await checkReferences(
+    client,
+    workspaceId,
+    [placeId],
+    { projectId: placeId },
+    { [field]: value },
+  );
   return refused ? { message: refused.message } : { ok: value };
 }
 

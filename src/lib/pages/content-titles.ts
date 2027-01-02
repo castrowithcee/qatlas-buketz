@@ -148,24 +148,23 @@ function hrefOf(
   return kind === "page" ? pagePath(workspace, place, id) : undefined;
 }
 
-/** The sign of the status of each of these tasks, which follows from the catalog of its workspace. */
+/** The sign of the status of each of these tasks, which follows from the list that the status is in. */
 async function selectMarks(client: PoolClient, tasks: TitleRow[]) {
-  const workspaces = [...new Set(tasks.map(({ workspace }) => workspace))];
-  if (workspaces.length === 0) return null;
+  const ids = [...new Set(tasks.map(({ statusId }) => statusId))];
+  if (ids.length === 0) return null;
   const { rows } = await client.query<{
     id: string;
-    workspace: string;
+    listId: string;
     active: boolean;
     category: StatusCategory;
   }>(
-    `SELECT id, workspace_id AS workspace, active, category FROM task_status
-      WHERE workspace_id = ANY ($1::uuid[]) ORDER BY position, id`,
-    [workspaces],
+    `SELECT id, list_id AS "listId", active, category FROM task_status
+      WHERE list_id IN (SELECT s.list_id FROM task_status s WHERE s.id = ANY ($1::uuid[])) ORDER BY position, id`,
+    [ids],
   );
-  return ({ statusId, workspace }: TitleRow) => {
-    const own = rows.filter((status) => status.workspace === workspace);
-    const status = own.find(({ id }) => id === statusId);
-    return status && statusMark(own, status.id, status.category);
+  return ({ statusId }: TitleRow) => {
+    const status = rows.find(({ id }) => id === statusId);
+    return status && statusMark(rows, status.id, status.category);
   };
 }
 

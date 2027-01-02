@@ -22,15 +22,6 @@ export type Choice = {
   active: boolean;
 };
 
-/** Those that can be chosen, or taken away, as the lists of tasks name them. */
-export const namedChoices = <T extends Pick<Choice, "name" | "active">>(
-  choices: readonly T[],
-) =>
-  choices.map((choice) => ({
-    ...choice,
-    name: choice.active ? choice.name : `${choice.name} (deaktiviert)`,
-  }));
-
 /** What is chosen, in the order of the choices. */
 export function ChosenChips({
   choices,

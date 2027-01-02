@@ -1,0 +1,101 @@
+import type { PoolClient } from "pg";
+import { notInList } from "@/lib/catalogs/rules";
+
+/**
+ * The lists of statuses and of types that apply to a task: those of the project it was created in as long as it is
+ * there, otherwise of the one it has been in for longest. The database finds them, also where the actor does not see
+ * that project, and nothing here may tell of it.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A task, or the project in which a new one is created. */
+export type ListOwner = { taskId: string } | { projectId: string };
+
+const ENTRIES = {
+  status: { table: "task_status", column: "status_list_id" },
+  type: { table: "task_type", column: "type_list_id" },
+} as const;
+export type ListedField = keyof typeof ENTRIES;
+
+/** SQL for the one row with both lists, and its parameter. */
+const listsOf = (of: ListOwner): [string, string] =>
+  "taskId" in of
+    ? [
+        "SELECT status_list_id, type_list_id FROM app.task_lists(ARRAY[$1::uuid])",
+        of.taskId,
+      ]
+    : [
+        "SELECT status_list_id, type_list_id FROM project WHERE id = $1",
+        of.projectId,
+      ];
+
+/** The ids of both lists; null when the actor does not see the task or project. */
+export async function selectLists(
+  client: PoolClient,
+  of: ListOwner,
+): Promise<Record<ListedField, string> | null> {
+  const [lists, id] = listsOf(of);
+  const { rows } = await client.query<Record<ListedField, string>>(
+    `SELECT l.status_list_id AS status, l.type_list_id AS type FROM (${lists}) l`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Why the status or type cannot be chosen anew, null when it can. Only for an entry of another list that the actor
+ * sees it names those to choose from: any other one is as good as unknown.
+ */
+export async function refuseEntry(
+  client: PoolClient,
+  workspaceId: string,
+  of: ListOwner,
+  field: ListedField,
+  entryId: string,
+): Promise<string | null> {
+  const { table, column } = ENTRIES[field];
+  const [lists, id] = listsOf(of);
+  const { rows } = UUID.test(entryId)
+    ? await client.query<{ active: boolean; list: string; listed: boolean }>(
+        `SELECT e.active, l.${column} AS list, e.list_id = l.${column} AS listed
+           FROM (${lists}) l JOIN ${table} e ON e.id = $2 AND e.workspace_id = $3`,
+        [id, entryId, workspaceId],
+      )
+    : { rows: [] };
+  const entry = rows[0];
+  if (entry && !entry.listed) {
+    const choices = await client.query<{ id: string; name: string }>(
+      `SELECT id, name FROM ${table} WHERE list_id = $1 AND active ORDER BY position, id`,
+      [entry.list],
+    );
+    return notInList(field, choices.rows);
+  }
+  if (entry?.active) return null;
+  return field === "status"
+    ? "Not an active status of this workspace."
+    : "Not an active task type of this workspace.";
+}
+
+/** SQL for the status that a new task in the project, itself SQL, gets when none is named. */
+export const firstOpenStatusSql = (project: string) => `(
+  SELECT s.id FROM task_status s
+   WHERE s.list_id = (SELECT p.status_list_id FROM project p WHERE p.id = ${project})
+     AND s.active AND s.category = 'open'
+   ORDER BY s.position, s.id LIMIT 1)`;
+
+/**
+ * After tasks came into a project or left one, under the locks of that: gives those whose lists are others now a status
+ * and a type of these, with their history. Returns them, their version has risen. Call it before anything is recorded.
+ */
+export async function fitTasks(
+  client: PoolClient,
+  taskIds: string[],
+): Promise<string[]> {
+  if (taskIds.length === 0) return [];
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT id FROM app.fit_moved_tasks($1::uuid[]) AS r (id)",
+    [taskIds],
+  );
+  return rows.map(({ id }) => id);
+}

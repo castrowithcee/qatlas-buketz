@@ -305,6 +305,9 @@ describe("a custom field", () => {
     expect(await changedBy(change({ color: "teal" }))).toEqual([
       told({ ...its, before: {}, after: { optionColor: "changed" } }),
     ]);
+    expect(await changedBy(change({ icon: "star" }))).toEqual([
+      told({ ...its, before: {}, after: { optionIcon: "changed" } }),
+    ]);
     expect(await changedBy(change({ active: false }))).toEqual([
       told({
         ...its,

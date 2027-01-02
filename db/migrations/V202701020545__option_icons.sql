@@ -172,3 +172,75 @@ BEGIN
       FROM jsonb_each(tables) t CROSS JOIN LATERAL jsonb_each(t.value) f WHERE f.key = ANY (named)));
 END;
 $$;
+
+-- As before, and that an icon changed, as for the color.
+CREATE OR REPLACE FUNCTION app.audit_field_options() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  gone    jsonb := '[]';
+  added   jsonb := '[]';
+  field   app.field_definition;
+  before  jsonb;
+  after   jsonb;
+  colored boolean;
+  signed  boolean;
+BEGIN
+  IF app.acting_account() IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF TG_OP <> 'INSERT' THEN
+    SELECT COALESCE(jsonb_agg(to_jsonb(o)), '[]') INTO gone FROM old_options o;
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    SELECT COALESCE(jsonb_agg(to_jsonb(n)), '[]') INTO added FROM new_options n;
+  END IF;
+  FOR field IN
+    SELECT d.* FROM app.field_definition d
+     WHERE d.id IN (SELECT (e ->> 'definition_id')::uuid FROM jsonb_array_elements(gone || added) e)
+     ORDER BY d.id
+  LOOP
+    CONTINUE WHEN field.project_id IS NOT NULL AND app.place_is_new(field.project_id);
+    WITH changed AS (
+      SELECT g.name AS old_name, g.active AS was_active, a.name AS new_name, a.active AS is_active
+        FROM (SELECT * FROM jsonb_to_recordset(gone) AS r (id uuid, definition_id uuid, name text, active boolean)
+               WHERE r.definition_id = field.id) g
+        FULL JOIN (SELECT * FROM jsonb_to_recordset(added) AS r (id uuid, definition_id uuid, name text, active boolean)
+                    WHERE r.definition_id = field.id) a ON a.id = g.id
+       WHERE (g.name, g.active) IS DISTINCT FROM (a.name, a.active)
+    )
+    SELECT jsonb_build_object(
+             'options', COALESCE(jsonb_agg(old_name ORDER BY old_name) FILTER (WHERE was_active), '[]'),
+             'inactiveOptions', COALESCE(jsonb_agg(old_name ORDER BY old_name) FILTER (WHERE NOT was_active), '[]')),
+           jsonb_build_object(
+             'options', COALESCE(jsonb_agg(new_name ORDER BY new_name) FILTER (WHERE is_active), '[]'),
+             'inactiveOptions', COALESCE(jsonb_agg(new_name ORDER BY new_name) FILTER (WHERE NOT is_active), '[]'))
+      INTO before, after FROM changed;
+    colored := EXISTS (
+      SELECT 1 FROM jsonb_array_elements(gone) g JOIN jsonb_array_elements(added) a ON a ->> 'id' = g ->> 'id'
+       WHERE (a ->> 'definition_id')::uuid = field.id AND a ->> 'color' <> g ->> 'color');
+    signed := EXISTS (
+      SELECT 1 FROM jsonb_array_elements(gone) g JOIN jsonb_array_elements(added) a ON a ->> 'id' = g ->> 'id'
+       WHERE (a ->> 'definition_id')::uuid = field.id AND a ->> 'icon' IS DISTINCT FROM g ->> 'icon');
+    CONTINUE WHEN before = after AND NOT colored AND NOT signed;
+    PERFORM app.write_audit('settings', 'field', false, NULL,
+      ARRAY[ROW(field.workspace_id, CASE WHEN field.project_id IS NOT NULL THEN ARRAY[field.project_id] END, field.id,
+        NULL, field.name, NULL, NULL)::app.audit_object],
+      app.audit_part(before, after),
+      app.audit_part(after, before) || CASE WHEN colored THEN '{"optionColor": "changed"}'::jsonb ELSE '{}' END
+        || CASE WHEN signed THEN '{"optionIcon": "changed"}'::jsonb ELSE '{}' END);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER field_option_audit_added ON app.field_option;
+DROP TRIGGER field_option_audit_changed ON app.field_option;
+DROP TRIGGER field_option_audit_removed ON app.field_option;
+CREATE TRIGGER field_option_audit_added AFTER INSERT ON app.field_option REFERENCING NEW TABLE AS new_options
+  FOR EACH STATEMENT WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION app.audit_field_options('name', 'color', 'icon', 'active');
+CREATE TRIGGER field_option_audit_changed AFTER UPDATE ON app.field_option
+  REFERENCING OLD TABLE AS old_options NEW TABLE AS new_options
+  FOR EACH STATEMENT WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION app.audit_field_options('name', 'color', 'icon', 'active');
+CREATE TRIGGER field_option_audit_removed AFTER DELETE ON app.field_option REFERENCING OLD TABLE AS old_options
+  FOR EACH STATEMENT WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION app.audit_field_options('name', 'color', 'icon', 'active');

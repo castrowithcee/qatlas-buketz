@@ -128,6 +128,7 @@ type Entry = {
   category?: string | null;
   color?: string | null;
   icon?: string | null;
+  listId?: string;
 };
 type ShownTask = {
   title: string;
@@ -175,10 +176,10 @@ export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
   const ids = [chosen].flat();
   return entries
     .filter(({ id, active }) => active || ids.includes(id))
-    .map(({ id, name, active, category, color, icon }) => ({
+    .map(({ id, name, active, category, color, icon, listId }) => ({
       id,
       name: active ? name : `${name} (deaktiviert)`,
-      ...(category && { category, active }),
+      ...(category && { category, active, listId }),
       ...(color && { color }),
       ...(icon && { icon }),
     }));

@@ -457,7 +457,7 @@ export function copyInspectedFile(
   });
 }
 
-/** Title, description, priority and dates. The copy gets the first open status of the workspace. */
+/** Title, description, priority and dates. The copy gets the first open status of its new project. */
 export function copyInspectedTask(
   actor: Actor,
   inspectionId: string,

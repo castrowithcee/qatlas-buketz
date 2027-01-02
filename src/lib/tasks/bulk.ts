@@ -12,6 +12,7 @@ import { recordFileChange } from "@/lib/sync";
 import { lockDependencies } from "./dependencies";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
+import { firstOpenStatusSql } from "./lists";
 import { recordTasks } from "./record";
 import type { Priority } from "./rules";
 
@@ -42,7 +43,7 @@ type Place = { workspaceId: string; projectId: string };
 /** Per statement. Their descriptions can be large. */
 const ROWS = 200;
 
-/** Adds the tasks at the end of the project in their order, all in the first open status. */
+/** Adds the tasks at the end of the project in their order, all in the first open status of the list there. */
 export async function insertTasks(
   client: PoolClient,
   actor: Actor,
@@ -63,15 +64,14 @@ export async function insertTasks(
       `INSERT INTO task (id, workspace_id, title, description, status_id, type_id, priority, milestone, created_by,
                          created_by_token, created_at)
        SELECT u.id, $1, u.title, u.description,
-              (SELECT s.id FROM task_status s WHERE s.workspace_id = $1 AND s.active AND s.category = 'open'
-                ORDER BY s.position, s.id LIMIT 1),
+              ${firstOpenStatusSql("$11")},
               u.type, u.priority::app.task_priority, u.milestone, $2, $3, now() + u.created * interval '1 microsecond'
          FROM unnest($4::uuid[], $5::text[], $6::text[], $7::uuid[], $8::text[], $9::boolean[], $10::integer[])
            AS u (id, title, description, type, priority, milestone, created)`,
       [
         ...[workspaceId, actor.accountId, actor.tokenId ?? null],
         ...[of("id"), of("title"), of("description"), of("type")],
-        ...[of("priority"), of("milestone"), of("created")],
+        ...[of("priority"), of("milestone"), of("created"), projectId],
       ],
     );
     const labels = some.flatMap(({ id, labels }) =>

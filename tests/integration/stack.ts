@@ -1,6 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { resolve } from "node:path";
+import {
+  MessageChannel,
+  receiveMessageOnPort,
+  Worker,
+} from "node:worker_threads";
 
 // Settings: QONE_TEST_URL (published app port, default from compose.override.example.yaml;
 // must equal PUBLIC_URL of the stack) and QONE_COMPOSE_PROJECT (compose project name of the
@@ -44,16 +50,76 @@ function inDatabase(role: "postgres" | "buketz_app", command: string) {
   ];
 }
 
-// Runs inside the db container; passwords stay in its environment and never reach this process.
+/**
+ * Gives the next call a session like a new one. What it has counted goes to the statistics, which the end of a
+ * session would do as well.
+ */
+export const RESET_SESSION = [
+  "ROLLBACK",
+  "SELECT pg_stat_force_next_flush()",
+  "DISCARD ALL",
+];
+
+let askDatabase:
+  ((question: object) => { text: string; error?: string }) | undefined;
+function databaseThread() {
+  const { port1, port2 } = new MessageChannel();
+  const answered = new Int32Array(new SharedArrayBuffer(4));
+  const scriptArgs = {
+    postgres: inDatabase("postgres", "-f - 2>&1"),
+    buketz_app: inDatabase("buketz_app", "-f - 2>&1"),
+  };
+  new Worker(resolve("tests/integration/database-thread.mjs"), {
+    workerData: {
+      port: port2,
+      answered,
+      container: dbContainer,
+      database: docker([
+        "exec",
+        dbContainer!,
+        "printenv",
+        "POSTGRES_DB",
+      ]).trim(),
+      reset: RESET_SESSION,
+      scriptArgs,
+    },
+    transferList: [port2],
+  }).unref();
+  port1.unref();
+  return (question: object) => {
+    Atomics.store(answered, 0, 0);
+    port1.postMessage(question);
+    // The time limit of a test does not reach this process while it waits here.
+    if (Atomics.wait(answered, 0, 0, 300_000) === "timed-out") {
+      askDatabase = undefined;
+      throw new Error(
+        "The database gave no answer, or a script left a quote open",
+      );
+    }
+    return receiveMessageOnPort(port1)!.message;
+  };
+}
+
+/**
+ * One call, one transaction, and a session without anything of the calls before. Blocks this process until the
+ * answer is there. Throws what the database refuses.
+ */
 export function psql(role: "postgres" | "buketz_app", sql: string): string {
-  return docker([...inDatabase(role, '-c "$1"'), "sh", sql]).trim();
+  return answerOf({ role, sql });
+}
+
+function answerOf(question: object): string {
+  askDatabase ??= databaseThread();
+  const { text, error } = askDatabase(question);
+  if (error !== undefined) throw new Error(error);
+  return text;
 }
 
 export async function waitFor<T>(
   read: () => Promise<T>,
   done: (value: T) => boolean,
   timeoutMs: number,
-  intervalMs = 2000,
+  intervalMs = 200,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -156,7 +222,7 @@ export function psqlSession(
   role: "postgres" | "buketz_app",
   sql: string,
 ): string {
-  return docker(inDatabase(role, "-f - 2>&1"), { input: sql }).trim();
+  return answerOf({ role, script: sql });
 }
 
 // A long-lived psql session, by default of the runtime role, for tests that run domain operations:
