@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -14,7 +15,13 @@ import {
   changeOptionAction,
   createFieldAction,
 } from "./actions";
+import {
+  deleteFieldAction,
+  deleteOptionAction,
+  restoreDeletedFieldAction,
+} from "./delete-actions";
 import { FieldScreen } from "./field-screen";
+import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({
@@ -24,6 +31,13 @@ vi.mock("./actions", () => ({
   convertFieldAction: vi.fn(),
   createFieldAction: vi.fn(),
   createOptionAction: vi.fn(),
+}));
+
+vi.mock("./delete-actions", () => ({
+  deleteFieldAction: vi.fn(),
+  deleteOptionAction: vi.fn(),
+  restoreDeletedFieldAction: vi.fn(),
+  restoreDeletedOptionAction: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -37,6 +51,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  act(() => offerUndo(null));
   cleanup();
   vi.resetAllMocks();
 });
@@ -166,7 +181,7 @@ describe("FieldScreen", () => {
     });
   });
 
-  it("only deactivates an option, in the sheet of the field", () => {
+  it("offers deleting an option in the sheet of the field", async () => {
     render(
       screenOf([
         field("Stufe", {
@@ -180,21 +195,109 @@ describe("FieldScreen", () => {
               active: true,
               version: 3,
             },
+            {
+              id: "n",
+              name: "Niedrig",
+              color: "blue",
+              icon: null,
+              active: true,
+              version: 1,
+            },
           ],
         }),
       ]),
     );
     fireEvent.click(item("Details", "Stufe"));
     const menu = screen.getByRole("menu", { name: "Aktionen für Hoch" });
-    expect(menu.textContent).not.toContain("Löschen");
-    fireEvent.click(item("Entfernen", "Hoch"));
-    expect(sent(changeOptionAction)).toEqual({
-      workspaceId: "w",
-      fieldId: "Stufe",
-      optionId: "o",
-      version: "3",
-      active: "false",
+    expect(menu.textContent).not.toContain("Entfernen");
+    vi.mocked(deleteOptionAction).mockResolvedValueOnce({
+      status: "used",
+      preview: {
+        inUse: true,
+        values: { total: 3, tasks: 2, pages: 1, projects: 0, hidden: 0 },
+        defaults: { total: 1, hidden: 0 },
+        restorableUntil: null,
+      },
     });
+    vi.mocked(deleteOptionAction).mockResolvedValueOnce({
+      status: "deleted",
+      version: 4,
+    });
+    await act(async () => {
+      fireEvent.click(item("Löschen", "Hoch"));
+    });
+    const sheet = screen.getByRole("dialog", { name: "„Hoch“ löschen" });
+    expect(sheet.textContent).toContain("2 Aufgaben");
+    expect(sheet.textContent).toContain("Standardwert in 1 Projekt");
+    fireEvent.change(
+      selectOf(within(sheet).getByRole("combobox", { name: "Ersetzen durch" })),
+      { target: { value: "n" } },
+    );
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole("button", { name: "Löschen" }));
+    });
+    expect(deleteOptionAction).toHaveBeenLastCalledWith(
+      "w",
+      "Stufe",
+      "o",
+      3,
+      "n",
+      true,
+    );
+    expect(screen.queryByRole("dialog", { name: "„Hoch“ löschen" })).toBeNull();
+    expect(changeOptionAction).not.toHaveBeenCalled();
+  });
+
+  it("deletes an unused field with two clicks and takes it back", async () => {
+    vi.mocked(deleteFieldAction).mockResolvedValue({
+      status: "deleted",
+      version: 2,
+    });
+    render(
+      <>
+        {screenOf([field("Ort")])}
+        <UndoHost />
+      </>,
+    );
+    await act(async () => {
+      fireEvent.click(item("Löschen", "Ort"));
+    });
+    expect(deleteFieldAction).toHaveBeenCalledWith("w", "Ort", 1, false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    });
+    expect(restoreDeletedFieldAction).toHaveBeenCalledWith("w", "Ort", 2);
+  });
+
+  it("says before deleting a used field what has values", async () => {
+    vi.mocked(deleteFieldAction)
+      .mockResolvedValueOnce({
+        status: "used",
+        preview: {
+          inUse: true,
+          values: { total: 6, tasks: 3, pages: 2, projects: 1, hidden: 0 },
+          projects: { total: 2, hidden: 0, items: [] },
+          restorableUntil: null,
+        },
+      })
+      .mockResolvedValueOnce({ status: "deleted", version: 2 });
+    render(screenOf([field("Ort")]));
+    await act(async () => {
+      fireEvent.click(item("Löschen", "Ort"));
+    });
+    const sheet = screen.getByRole("dialog", { name: "„Ort“ löschen" });
+    expect(sheet.textContent).toContain(
+      "Verwendet an 3 Aufgaben, 2 Seiten und 1 Projekt.",
+    );
+    expect(sheet.textContent).toContain(
+      "2 Projekte nutzen das Feld und behalten es",
+    );
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole("button", { name: "Löschen" }));
+    });
+    expect(deleteFieldAction).toHaveBeenLastCalledWith("w", "Ort", 1, true);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("only shows to who may not change", () => {

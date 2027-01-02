@@ -18,6 +18,7 @@ import {
   type FieldSettings,
   type FieldSheetKind,
 } from "./field-tools";
+import { useFieldDeletion } from "../../../../felder/delete-field";
 import { ListTools } from "./list-tools";
 import { LostInput } from "./lost-input";
 import { isChoice } from "./use-in-place";
@@ -100,6 +101,7 @@ export function ValueList({
     flushSync(() => setSeen([...seen, name]));
     openControl(name);
   }
+  const deletion = useFieldDeletion(task.workspaceId);
   const [sheet, setSheet] = useState<{
     name: string;
     kind: FieldSheetKind;
@@ -135,6 +137,7 @@ export function ValueList({
         workspaceId={task.workspaceId}
         settings={settings!}
         field={field}
+        onDelete={() => deletion.remove(field)}
         draggable={at >= 0 && movable.length > 1}
         up={
           at > 0 ? () => move(control.name, movable[at - 2] ?? null) : undefined
@@ -252,6 +255,7 @@ export function ValueList({
           onClose={() => setOpenList(undefined)}
         />
       )}
+      {deletion.sheet}
     </div>
   );
 }

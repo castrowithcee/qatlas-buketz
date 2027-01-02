@@ -47,7 +47,7 @@ function setRescued(texts: readonly RescuedText[]) {
 }
 
 /** Other tabs of the browser have to forget the texts of an account that signs out, too. */
-const SIGNED_OUT = "qatlas-one-signed-out";
+export const SIGNED_OUT = "qatlas-one-signed-out";
 let channel: BroadcastChannel | null = null;
 
 export function addOpenPage(page: OpenPage): () => void {

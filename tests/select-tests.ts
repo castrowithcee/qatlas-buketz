@@ -20,7 +20,7 @@ const BROWSER = "tests/browser";
 /** The tests of each area, by the name of the file without its ending. */
 const AREAS = {
   tasks:
-    /^(aufgaben?|task|status|milestone|agentenarbeit|felder|field-scope|gantt|kataloge|meine-aufgaben|tabelle|ziehen|ansichten|zusammenarbeit|projekt-angaben|oberflaeche-(ansichten|anzeige|aufgabe\w*|beziehungen|fassungen|feldkatalog|kommentare|liste|meilensteine|papierkorb|pflichtfelder|projektfelder|tabelle|unteraufgaben|verantwortliche-gruppe)|kurz-id|verlauf|export-json-aufgaben|protokoll-kataloge|suche-filter|projekte-gantt)(-|$)/,
+    /^(aufgaben?|task|status|milestone|agentenarbeit|felder|field-scope|field-trash|gantt|kataloge|meine-aufgaben|tabelle|ziehen|ansichten|zusammenarbeit|projekt-angaben|oberflaeche-(ansichten|anzeige|aufgabe\w*|beziehungen|fassungen|feldkatalog|kommentare|liste|meilensteine|papierkorb|pflichtfelder|projektfelder|tabelle|unteraufgaben|verantwortliche-gruppe)|kurz-id|verlauf|export-json-aufgaben|protokoll-kataloge|suche-filter|projekte-gantt)(-|$)/,
   bases: /(^|-)(bases?|formeln?|formel-editor|werte-aus-verknuepfungen)(-|$)/,
   apps: /(^|-)apps?(-|$)/,
   pages:
@@ -50,7 +50,7 @@ const AREAS = {
   instance:
     /(^|-)(instanz|instance|instance-overview|betrieb|einstellungen|plattform|konten|lizenzen|version|uebersicht|speichergrenze)(-|$)/,
   frame:
-    /^(seitenleiste|leiste|page-loading|new-section|instanz-wechsel|iphone|chat-phone|hinweise|hinweise-handy|meine-aufgaben|menue-tastatur|gesten|suche|workspace-overview|workspace-begin|einstellungen|konto|fehlerseite|oberflaeche-rahmen)$/,
+    /^(seitenleiste|leiste|page-loading|visited-pages|new-section|instanz-wechsel|iphone|chat-phone|hinweise|hinweise-handy|meine-aufgaben|menue-tastatur|gesten|suche|workspace-overview|workspace-begin|einstellungen|konto|fehlerseite|oberflaeche-rahmen)$/,
   // One test of each kind of screen, for components that all of them use.
   components:
     /^(aufgabe|aufgabe-beschreibung|aufgabe-darstellung|ansichten|tabelle|bases|bases-ansichten|bases-eintrag|apps-editor|seiten|seite-schreiben|page-fields|dateien|boards-bereich|chat|kalender|meine-aufgaben|mitglieder|regeln|einstellungen|seitenleiste|iphone|gesten|ziehen|menue-tastatur|block-\w+|date-field|field-error|focus-look|own-controls|people-menu|personen-auswahl|select-list|tooltips|quiet-text|hinweise-handy|fehlerseite|oberflaeche-.+)$/,

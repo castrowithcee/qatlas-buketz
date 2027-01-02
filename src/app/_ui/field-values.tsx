@@ -75,9 +75,12 @@ export function SavedFieldValues({
   values,
   create,
   change,
+  onDelete,
 }: {
   label: string;
   values: ListedValue[];
+  /** In place of "Entfernen", which only deactivates. */
+  onDelete?: (value: ListedValue) => Outcome;
   /** Gets `name` and `color`. */
   create?: (form: FormData) => Outcome;
   /** Gets `optionId`, `version` and what changes: name, color, icon, after or active. */
@@ -92,6 +95,7 @@ export function SavedFieldValues({
     <FieldValues
       label={label}
       values={values}
+      onDelete={onDelete}
       onAdd={create && (({ name, color }) => create(formOf({ name, color })))}
       onChange={
         change &&
@@ -164,9 +168,11 @@ export function FieldValues({
   carry,
   onAdd,
   onChange,
+  onDelete,
 }: {
   label: string;
   values: ListedValue[];
+  onDelete?: (value: ListedValue) => Outcome;
   /** Of a hidden input with the values and what is still typed. */
   carry?: string;
   onAdd?: (value: NewValue) => Outcome;
@@ -339,6 +345,7 @@ export function FieldValues({
           label={`${label}: Liste`}
           values={values}
           onChange={onChange}
+          onDelete={onDelete}
           onRemoved={() => input.current?.focus()}
         />
       )}
@@ -350,9 +357,11 @@ function ValueList({
   label,
   values,
   onChange,
+  onDelete,
   onRemoved,
 }: {
   label: string;
+  onDelete?: (value: ListedValue) => Outcome;
   values: ListedValue[];
   onChange?: Parameters<typeof FieldValues>[0]["onChange"];
   onRemoved: () => void;
@@ -371,6 +380,7 @@ function ValueList({
           up={at > 0 ? (values[at - 2]?.id ?? null) : undefined}
           down={values[at + 1]?.id}
           onChange={onChange}
+          onDelete={onDelete}
           onRemoved={onRemoved}
         />
       ))}
@@ -395,9 +405,11 @@ function ValueRow({
   up,
   down,
   onChange,
+  onDelete,
   onRemoved,
 }: {
   value: ListedValue;
+  onDelete?: (value: ListedValue) => Outcome;
   others: ListedValue[];
   /** Where "up" leads: behind this one, null is the front, undefined nowhere. */
   up: string | null | undefined;
@@ -482,10 +494,36 @@ function ValueRow({
     ...(down !== undefined
       ? [{ id: "down", label: "Nach unten", icon: "down" as const }]
       : []),
-    value.active
-      ? { id: "remove", label: "Entfernen", icon: "trash", separated: true }
-      : { id: "restore", label: "Wieder aktivieren", separated: true },
+    ...(!value.active
+      ? [{ id: "restore", label: "Wieder aktivieren", separated: true }]
+      : onDelete
+        ? []
+        : [
+            {
+              id: "remove",
+              label: "Entfernen",
+              icon: "trash" as const,
+              separated: true,
+            },
+          ]),
+    ...(onDelete
+      ? [
+          {
+            id: "delete",
+            label: "Löschen",
+            icon: "trash" as const,
+            danger: true,
+            separated: value.active,
+          },
+        ]
+      : []),
   ];
+
+  async function remove() {
+    setError("");
+    const refusal = await onDelete!(value);
+    if (refusal) setError(refusal.message);
+  }
 
   return (
     <li data-drag-item={value.id} className="px-1 py-1">
@@ -542,6 +580,7 @@ function ValueRow({
                 if (id === "up") void change({ after: up! });
                 else if (id === "down") void change({ after: down! });
                 else if (id === "restore") void change({ active: true });
+                else if (id === "delete") void remove();
                 else {
                   void change({ active: false });
                   onRemoved();

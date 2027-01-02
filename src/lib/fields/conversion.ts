@@ -15,7 +15,12 @@ import {
   type ConversionPlan,
   type ExistingOption,
 } from "./conversion-rules";
-import { managementDenied, selectField, type Field } from "./definitions";
+import {
+  managementDenied,
+  selectField,
+  withFieldTrash,
+  type Field,
+} from "./definitions";
 import type { NameCursor } from "./index";
 import { hasOptions, type FieldType, type FieldValue } from "./value";
 
@@ -132,10 +137,13 @@ async function makePlan(client: PoolClient, field: Field, to: FieldType) {
     "SELECT key, value, concealed FROM app.field_contents($1) ORDER BY concealed, key",
     [field.id],
   );
-  const { rows: options } = await client.query<ExistingOption>(
-    `SELECT id, name, active FROM field_option WHERE definition_id = $1
-      ORDER BY active DESC, position, id`,
-    [field.id],
+  // A value in a personal area can have a deleted one. It is like one that is not active.
+  const { rows: options } = await withFieldTrash(client, () =>
+    client.query<ExistingOption>(
+      `SELECT id, name, active FROM field_option WHERE definition_id = $1
+        ORDER BY active DESC, deleted_at IS NOT NULL, position, id`,
+      [field.id],
+    ),
   );
   const valuesOf = (concealed: boolean) =>
     contents
@@ -493,13 +501,15 @@ export function convertField(
         })),
       ),
     ]);
-    const switched = await client.query<Changed>(
-      hasOptions(to)
-        ? `UPDATE field_option SET active = true
-            WHERE definition_id = $1 AND id = ANY ($2::uuid[]) RETURNING id, version`
-        : `UPDATE field_option SET active = false
-            WHERE definition_id = $1 AND active AND id <> ALL ($2::uuid[]) RETURNING id, version`,
-      [fieldId, plan.reactivatedOptions.map(({ id }) => id)],
+    const switched = await withFieldTrash(client, () =>
+      client.query<Changed>(
+        hasOptions(to)
+          ? `UPDATE field_option SET active = true, deleted_at = NULL, kept_in = NULL
+              WHERE definition_id = $1 AND id = ANY ($2::uuid[]) RETURNING id, version`
+          : `UPDATE field_option SET active = false
+              WHERE definition_id = $1 AND active AND id <> ALL ($2::uuid[]) RETURNING id, version`,
+        [fieldId, plan.reactivatedOptions.map(({ id }) => id)],
+      ),
     );
     options.push(...switched.rows);
     const field = (await selectField(client, workspaceId, fieldId))!;
