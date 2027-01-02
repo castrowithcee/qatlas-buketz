@@ -254,6 +254,10 @@ describe("the display of the tasks", () => {
       ),
     ).toEqual(["T-alpha", "T-beta", "T-gamma"]);
     expect(Object.keys(groups(await page("?gruppe=x")))).toContain("Planung 2");
+    // A status would have left tasks out, so it is told.
+    const said = "Beim Öffnen übergangen";
+    expect(await page(`?status=${randomUUID()}`)).toContain(said);
+    expect(await page("")).not.toContain(said);
   });
 
   it("loads more for each group on its own", async () => {

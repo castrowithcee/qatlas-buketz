@@ -77,6 +77,29 @@ describe("saved view options", () => {
     expect(query).toBe("?unvollstaendig=ja");
   });
 
+  it("finds a status of another list by its name, and names one that nothing stands for", () => {
+    const status = (id: string, name: string, listId: string) => ({
+      ...{ id, name, listId, active: true, version: 1 },
+      category: "open" as const,
+    });
+    const now: ViewSource = {
+      ...source,
+      statuses: [status("new", "Offen", "b"), status("old", "Offen", "a")],
+      types: [],
+      lists: { status: "b", type: "t" },
+    };
+    const at = (value: string) =>
+      resolveOptions(
+        viewOptionsSchema.parse({ filters: { status: [value] } }),
+        now,
+      );
+    expect(at("old")).toMatchObject({ query: "?status=new", ignored: [] });
+    expect(at("gone")).toMatchObject({
+      query: "",
+      ignored: [{ key: "status", value: "gone" }],
+    });
+  });
+
   it("leaves out what no longer exists and names it", () => {
     const gone = "44444444-4444-4444-8444-444444444444";
     const stored = viewOptionsSchema.parse({
