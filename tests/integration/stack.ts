@@ -1,6 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { resolve } from "node:path";
+import {
+  MessageChannel,
+  receiveMessageOnPort,
+  Worker,
+} from "node:worker_threads";
 
 // Settings: QONE_TEST_URL (published app port, default from compose.override.example.yaml;
 // must equal PUBLIC_URL of the stack) and QONE_COMPOSE_PROJECT (compose project name of the
@@ -44,16 +50,46 @@ function inDatabase(role: "postgres" | "buketz_app", command: string) {
   ];
 }
 
-// Runs inside the db container; passwords stay in its environment and never reach this process.
+let askDatabase:
+  ((question: object) => { text: string; error?: string }) | undefined;
+function databaseThread() {
+  const { port1, port2 } = new MessageChannel();
+  const answered = new Int32Array(new SharedArrayBuffer(4));
+  dbContainer ??= compose(["ps", "-q", "db"]).trim();
+  new Worker(resolve("tests/integration/database-thread.mjs"), {
+    workerData: {
+      port: port2,
+      answered,
+      container: dbContainer,
+      database: docker(["exec", dbContainer, "printenv", "POSTGRES_DB"]).trim(),
+    },
+    transferList: [port2],
+  }).unref();
+  port1.unref();
+  return (question: object) => {
+    Atomics.store(answered, 0, 0);
+    port1.postMessage(question);
+    Atomics.wait(answered, 0, 0);
+    return receiveMessageOnPort(port1)!.message;
+  };
+}
+
+/**
+ * One call, one transaction, and a session without anything of the calls before. Blocks this process until the
+ * answer is there. Throws what the database refuses.
+ */
 export function psql(role: "postgres" | "buketz_app", sql: string): string {
-  return docker([...inDatabase(role, '-c "$1"'), "sh", sql]).trim();
+  askDatabase ??= databaseThread();
+  const { text, error } = askDatabase({ role, sql });
+  if (error !== undefined) throw new Error(error);
+  return text;
 }
 
 export async function waitFor<T>(
   read: () => Promise<T>,
   done: (value: T) => boolean,
   timeoutMs: number,
-  intervalMs = 2000,
+  intervalMs = 200,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
