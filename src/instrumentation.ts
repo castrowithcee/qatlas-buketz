@@ -7,6 +7,8 @@ export async function register(): Promise<void> {
     // A wrong value stops the start and does not wait for the first call of the API.
     const { readApiConnections } = await import("@/lib/db");
     readApiConnections();
+    const { readDefaultLocale } = await import("@/i18n/default-locale");
+    readDefaultLocale();
     const { startPreview } = await import("@/preview");
     startPreview();
     const { startDomainCheck } = await import("@/domain-check/server");

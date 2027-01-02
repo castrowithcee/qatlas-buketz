@@ -1,0 +1,9 @@
+{
+  "title": "Appearance",
+  "colors": "Colors",
+  "language": "Language",
+  "incomplete": "{name} (still incomplete)",
+  "openAs": "Open tasks and entries as",
+  "openAsNote": "Always full screen on a phone.",
+  "phoneBar": "Bar on the phone"
+}

@@ -87,9 +87,21 @@ export type NavCounts = {
 };
 
 export type NavEntry = {
-  title: string;
-  /** The part of the title that fits into the bar of a phone. */
-  short?: string;
+  /** Under which its title stands in the texts of the frame. */
+  id:
+    | "search"
+    | "notifications"
+    | "tasks"
+    | "chat"
+    | "projects"
+    | "knowledge"
+    | "bases"
+    | "boards"
+    | "files"
+    | "personal"
+    | "trash";
+  /** Whether it has a short title too, for the bar of a phone. */
+  hasShort?: true;
   icon: IconName;
   /** Of the chosen workspace; null for an account without one. */
   href: (workspaceId: string | null) => string;
@@ -144,7 +156,7 @@ export const workspaceHome = ({
 /** In the order of the sidebar, and the areas in that of the head of the frame. */
 const NAV_ENTRIES: readonly NavEntry[] = [
   {
-    title: "Suchen",
+    id: "search",
     barName: "search",
     icon: "search",
     href: () => SEARCH_PATH,
@@ -153,7 +165,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     quickSearch: true,
   },
   {
-    title: "Hinweise",
+    id: "notifications",
     barName: "notifications",
     icon: "bell",
     href: () => NOTIFICATIONS_PATH,
@@ -163,9 +175,9 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     count: "unread",
   },
   {
-    title: "Meine Aufgaben",
+    id: "tasks",
     barName: "tasks",
-    short: "Aufgaben",
+    hasShort: true,
     icon: "taskDone",
     href: (id) => (id ? myTasksPath(id) : HOME_PATH),
     owns: (pathname) => TASK_PAGES.test(pathname),
@@ -175,7 +187,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsWorkspace: true,
   },
   {
-    title: "Chat",
+    id: "chat",
     barName: "chat",
     icon: "chat",
     href: (id) => (id ? chatPath(id) : HOME_PATH),
@@ -186,7 +198,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsWorkspace: true,
   },
   {
-    title: "Projekte",
+    id: "projects",
     barName: "projects",
     icon: "projects",
     href: (id) => (id ? workspaceProjectsPath(id) : HOME_PATH),
@@ -195,7 +207,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     bar: 2,
   },
   {
-    title: "Wissen",
+    id: "knowledge",
     barName: "knowledge",
     icon: "knowledge",
     href: (id) => (id ? workspaceTeamspacesPath(id) : KNOWLEDGE_PATH),
@@ -205,7 +217,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     bar: 3,
   },
   {
-    title: "Bases",
+    id: "bases",
     barName: "bases",
     icon: "database",
     href: (id) => (id ? workspaceBasesPath(id) : HOME_PATH),
@@ -215,7 +227,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsWorkspace: true,
   },
   {
-    title: "Boards",
+    id: "boards",
     barName: "boards",
     icon: "layers",
     href: (id) => (id ? placeBoardsPath(id, null) : HOME_PATH),
@@ -224,7 +236,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsWorkspace: true,
   },
   {
-    title: "Dateien",
+    id: "files",
     barName: "files",
     icon: "files",
     href: (id) => (id ? filesPath(id, null) : HOME_PATH),
@@ -233,9 +245,9 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsWorkspace: true,
   },
   {
-    title: "Persönlicher Bereich",
+    id: "personal",
     barName: "personal",
-    short: "Persönlich",
+    hasShort: true,
     icon: "lock",
     href: (id) => (id ? workspacePersonalPath(id) : HOME_PATH),
     owns: (pathname) => PERSONAL_PAGES.test(pathname),
@@ -244,7 +256,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsPersonal: true,
   },
   {
-    title: "Papierkorb",
+    id: "trash",
     icon: "trash",
     href: () => TRASH_PATH,
     owns: (pathname) => within(pathname, TRASH_PATH),
@@ -260,7 +272,7 @@ export const navEntries = (workspaceId: string | null, hasPersonal = false) =>
   );
 
 /** The title where space is short. One that begins with its short form stays whole. */
-export const shortTitle = ({ title, short }: NavEntry) =>
+export const shortTitle = (title: string, short: string | undefined) =>
   short && title.endsWith(short) ? short : title;
 
 /** The names that an account can choose from for the bar of its phone. */

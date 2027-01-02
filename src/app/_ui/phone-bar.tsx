@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
@@ -24,6 +25,7 @@ import {
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
+import { useNavTitles } from "./nav-titles";
 import { CountBadge, CountText } from "./nav-count";
 import { PhoneBarSetup, usePhoneBar } from "./phone-bar-setup";
 import { Sheet } from "./sheet";
@@ -74,7 +76,7 @@ export function PhoneBar({ modes, ...props }: Props & { modes: Modes | null }) {
     >
       {inBar.map((entry) => (
         <BarLink
-          key={entry.title}
+          key={entry.id}
           href={entry.href(workspaceId)}
           icon={entry.icon}
           current={isCurrent(entry)}
@@ -89,7 +91,10 @@ export function PhoneBar({ modes, ...props }: Props & { modes: Modes | null }) {
 }
 
 /** The short title, read out as the whole one. */
-function BarTitle({ entry: { title, short } }: { entry: NavEntry }) {
+function BarTitle({ entry }: { entry: NavEntry }) {
+  const titles = useNavTitles();
+  const title = titles.title(entry);
+  const short = titles.short(entry);
   if (!short) return title;
   if (title.endsWith(short)) {
     return (
@@ -127,12 +132,14 @@ function MoreSheet({
   onClose: () => void;
 }) {
   const [isSettingUp, setSettingUp] = useState(false);
+  const t = useTranslations("frame");
+  const titles = useNavTitles();
   const workspaceId = selected?.id ?? null;
   const administration = selected && administrationStart(selected);
   const readable = selected ? readableAreas(selected) : [];
   const entry = (item: NavEntry) => (
     <Link
-      key={item.title}
+      key={item.id}
       href={item.href(workspaceId)}
       aria-current={currentEntry(
         item,
@@ -145,7 +152,7 @@ function MoreSheet({
     >
       <Icon name={item.icon} />
       <span className="min-w-0 flex-1 break-words">
-        {item.title}
+        {titles.title(item)}
         <CountText of={item} counts={counts} />
       </span>
       <CountBadge of={item} counts={counts} />
@@ -169,13 +176,13 @@ function MoreSheet({
   // In its place: closing it leaves both.
   if (isSettingUp) return <PhoneBarSetup onClose={onClose} />;
   return (
-    <Sheet title="Mehr" onClose={onClose} footer={null}>
+    <Sheet title={t("more")} onClose={onClose} footer={null}>
       <InstanceRow modes={modes} onOpen={onClose} />
       <div>{rest.filter(isOnTop).map(entry)}</div>
       <section>
         <h3 className={SHEET_HEADING}>Workspace</h3>
         {!selected && (
-          <p className="text-muted px-3 text-sm">Noch kein Workspace.</p>
+          <p className="text-muted px-3 text-sm">{t("noWorkspaceYet")}</p>
         )}
         {workspaces.map(({ id, name }) => (
           <button
@@ -193,7 +200,7 @@ function MoreSheet({
             {id === workspaceId && <Icon name="check" />}
           </button>
         ))}
-        {account.admin && link(ADMIN_PATH, "Workspace anlegen")}
+        {account.admin && link(ADMIN_PATH, t("createWorkspace"))}
         <DeletedWorkspaceList workspaces={deleted} onRestored={onClose} />
       </section>
       <div>{rest.filter((item) => !isOnTop(item)).map(entry)}</div>
@@ -209,7 +216,7 @@ function MoreSheet({
                   : undefined),
             ),
           )}
-          {administration && link(administration.href, "Verwaltung")}
+          {administration && link(administration.href, t("administration"))}
         </div>
       )}
       <AccountSection account={account} pathname={pathname} onClose={onClose}>
@@ -218,7 +225,7 @@ function MoreSheet({
           className={SHEET_ROW}
           onClick={() => setSettingUp(true)}
         >
-          Leiste anpassen
+          {t("phoneBar.setUp")}
         </button>
       </AccountSection>
     </Sheet>

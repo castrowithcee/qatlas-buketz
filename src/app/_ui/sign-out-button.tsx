@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
@@ -12,6 +13,7 @@ import { dropUnsent } from "./use-save";
 
 /** Signing out, with the question in front if unsaved text of pages lies on this device. */
 export function useSignOut(accountId: string, signInPath = SIGN_IN_PATH) {
+  const t = useTranslations("frame.signOut");
   const [busy, setBusy] = useState(false);
   const [isAsking, setAsking] = useState(false);
 
@@ -37,34 +39,30 @@ export function useSignOut(accountId: string, signInPath = SIGN_IN_PATH) {
     },
     dialog: isAsking && (
       <Sheet
-        title="Trotzdem abmelden?"
+        title={t("askTitle")}
         onClose={() => setAsking(false)}
         footer={
           <>
-            <Button onClick={() => setAsking(false)}>Abbrechen</Button>
+            <Button onClick={() => setAsking(false)}>{t("cancel")}</Button>
             <Button look="danger" onClick={proceed}>
-              Abmelden und Text löschen
+              {t("confirm")}
             </Button>
           </>
         }
       >
-        <p>
-          Auf diesem Gerät liegt Text aus Seiten oder Beschreibungen von
-          Aufgaben, der noch nicht gespeichert ist. Beim Abmelden wird er
-          gelöscht. Öffne die Seite oder Aufgabe mit Verbindung noch einmal,
-          dann wird er gespeichert.
-        </p>
+        <p>{t("warning")}</p>
       </Sheet>
     ),
   };
 }
 
 export function SignOutButton({ accountId }: { accountId: string }) {
+  const t = useTranslations("frame.signOut");
   const { busy, signOut, dialog } = useSignOut(accountId);
   return (
     <>
       <Button disabled={busy} onClick={signOut}>
-        Abmelden
+        {t("action")}
       </Button>
       {dialog}
     </>

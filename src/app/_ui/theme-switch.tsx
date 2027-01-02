@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore } from "react";
 import { classifyPath } from "@/lib/auth/routes";
 import { Segmented } from "./choice";
@@ -81,17 +82,18 @@ export function ThemeSwitch({
   /** Below a heading of its own. */
   compact?: boolean;
 }) {
+  const t = useTranslations("frame.theme");
   const theme = useTheme(initial);
   return (
     <Segmented
-      label="Farbschema"
+      label={t("label")}
       compact={compact}
       name={name}
       value={theme}
       options={[
-        { id: "system", label: "Wie das System" },
-        { id: "light", label: "Hell" },
-        { id: "dark", label: "Dunkel" },
+        { id: "system", label: t("system") },
+        { id: "light", label: t("light") },
+        { id: "dark", label: t("dark") },
       ]}
       onChange={chooseTheme}
     />

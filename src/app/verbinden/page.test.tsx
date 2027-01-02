@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { approveConnection, readConnectionRequest } from "@/lib/assistants";
+import { WithFrameTexts } from "../../../tests/intl";
 import { approveAction } from "./actions";
 import ConnectPage from "./page";
 import { targetOf } from "./words";
@@ -67,7 +68,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = async () => render(await ConnectPage());
+const show = async () =>
+  render(await ConnectPage(), { wrapper: WithFrameTexts });
 
 it("asks with the last workspace and nothing further ticked, and goes to the assistant", async () => {
   vi.mocked(approveConnection).mockResolvedValue({

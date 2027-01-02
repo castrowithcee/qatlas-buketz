@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import { requestLocale } from "@/i18n/request-locale";
 import { sans } from "./_ui/font";
 import { THEME_COOKIE, themeColor, themeOf } from "./_ui/theme";
 import { ThemeSync } from "./_ui/theme-switch";
@@ -41,9 +42,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const theme = await chosenTheme();
+  const locale = await requestLocale();
   return (
     <html
-      lang="de"
+      lang={locale}
       className={sans.variable}
       data-theme={theme === "system" ? undefined : theme}
     >

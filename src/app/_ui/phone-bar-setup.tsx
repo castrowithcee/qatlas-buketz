@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { createContext, useContext, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { MAX_PHONE_BAR } from "@/lib/accounts/phone-bar-rules";
@@ -7,6 +8,7 @@ import { Button } from "./button";
 import { SwitchMark } from "./choice";
 import { Icon } from "./icons";
 import { barChoice, barNames, navEntries, shortTitle } from "./nav-entries";
+import { useNavTitles } from "./nav-titles";
 import { Sheet } from "./sheet";
 
 const PhoneBarContext = createContext<{
@@ -45,18 +47,18 @@ export function PhoneBarProvider({
   );
 }
 
-const EXPLAINED = `Bis zu ${MAX_PHONE_BAR} Bereiche, in deiner Reihenfolge. Alles andere steht unter „Mehr“.`;
-const LAST = "Mindestens ein Bereich bleibt in der Leiste.";
-const FULL = `Es passen ${MAX_PHONE_BAR} Bereiche in die Leiste. Nimm zuerst einen heraus.`;
-
 /** Every area there is, those of the bar first and in their order. */
 function PhoneBarList() {
   const { chosen, choose } = usePhoneBar();
+  const t = useTranslations("frame.phoneBar");
+  const titles = useNavTitles();
   const inBar = barChoice(chosen);
   const [said, setSaid] = useState("");
   const reason = useId();
   const isLast = inBar.length === 1;
   const isFull = inBar.length >= MAX_PHONE_BAR;
+  const last = t("last");
+  const full = t("full", { max: MAX_PHONE_BAR });
   // Of any workspace: the choice holds for all of them, and one without an area leaves it out.
   const entries = navEntries("any", true);
   const names = [
@@ -70,26 +72,28 @@ function PhoneBarList() {
     const next = inBar.filter((one) => one !== name);
     next.splice(at, 0, name);
     choose(next);
-    setSaid(`${label} steht an Stelle ${at + 1} von ${inBar.length}.`);
+    setSaid(t("moved", { label, position: at + 1, count: inBar.length }));
   }
 
   function toggle(name: string, label: string) {
     const on = inBar.includes(name);
     if (on ? isLast : isFull) {
-      setSaid(on ? LAST : FULL);
+      setSaid(on ? last : full);
       return;
     }
     choose(on ? inBar.filter((one) => one !== name) : [...inBar, name]);
-    setSaid(`${label} ist ${on ? "nicht mehr" : "jetzt"} in der Leiste.`);
+    setSaid(t(on ? "removed" : "added", { label }));
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-muted text-sm">{EXPLAINED}</p>
+      <p className="text-muted text-sm">
+        {t("explained", { max: MAX_PHONE_BAR })}
+      </p>
       <ul className="flex flex-col gap-0.5">
         {names.map((name) => {
           const entry = entries.find((one) => one.barName === name)!;
-          const label = shortTitle(entry);
+          const label = shortTitle(titles.title(entry), titles.short(entry));
           const at = inBar.indexOf(name);
           const on = at >= 0;
           const isFixed = on ? isLast : isFull;
@@ -106,7 +110,7 @@ function PhoneBarList() {
                     key={by}
                     look="quiet"
                     icon={by < 0 ? "up" : "down"}
-                    label={`${label} nach ${by < 0 ? "vorn" : "hinten"}`}
+                    label={t(by < 0 ? "forward" : "back", { label })}
                     className="min-h-11 min-w-11 aria-disabled:opacity-25"
                     // Not disabled, which would take the focus away.
                     aria-disabled={at + by < 0 || at + by >= inBar.length}
@@ -117,7 +121,7 @@ function PhoneBarList() {
                 type="button"
                 role="switch"
                 aria-checked={on}
-                aria-label={`${label} in der Leiste`}
+                aria-label={t("inBar", { label })}
                 aria-disabled={isFixed || undefined}
                 aria-describedby={isFixed ? reason : undefined}
                 className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center aria-disabled:opacity-60"
@@ -131,7 +135,7 @@ function PhoneBarList() {
       </ul>
       {(isLast || isFull) && (
         <p id={reason} className="text-muted text-sm">
-          {isLast ? LAST : FULL}
+          {isLast ? last : full}
         </p>
       )}
       <p role="status" className="sr-only">
@@ -142,11 +146,14 @@ function PhoneBarList() {
 }
 
 /** "Leiste anpassen" as a sheet. */
-export const PhoneBarSetup = ({ onClose }: { onClose: () => void }) => (
-  <Sheet title="Leiste anpassen" onClose={onClose}>
-    <PhoneBarList />
-  </Sheet>
-);
+export function PhoneBarSetup({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("frame.phoneBar");
+  return (
+    <Sheet title={t("setUp")} onClose={onClose}>
+      <PhoneBarList />
+    </Sheet>
+  );
+}
 
 /** The same choice as a setting of the account. */
 export const PhoneBarSetting = () => (

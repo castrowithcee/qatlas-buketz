@@ -22,6 +22,7 @@ import { OutlineProvider } from "./page-outline-source";
 import { RescuedTextSheet } from "./rescued-text";
 import { SignOutButton } from "./sign-out-button";
 import { saveMark } from "@/app/_ui/test-save-mark";
+import { WithFrameTexts } from "../../../tests/intl";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -374,7 +375,7 @@ describe("SignOutButton", () => {
     await soon(() => expect(field()).toBeTruthy());
     service.isStoring = false;
     write("Privat ");
-    render(<SignOutButton accountId="anna" />);
+    render(<SignOutButton accountId="anna" />, { wrapper: WithFrameTexts });
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
     // The text of the dialog is there before an effect opens it, and only then it has roles.
@@ -390,7 +391,7 @@ describe("SignOutButton", () => {
 
     // Nothing is left to ask about.
     cleanup();
-    render(<SignOutButton accountId="anna" />);
+    render(<SignOutButton accountId="anna" />, { wrapper: WithFrameTexts });
     fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
     await soon(() => expect(assign).toHaveBeenCalledTimes(2));
   });

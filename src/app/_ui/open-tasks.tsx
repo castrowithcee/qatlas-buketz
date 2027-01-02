@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { followChanges, type Change } from "./follow-changes";
@@ -79,5 +80,8 @@ export function OpenTasksBadge({ count }: { count: number }) {
 
 /** The same for a screen reader, behind the name of the link. */
 export function OpenTasksText({ count }: { count: number }) {
-  return count > 0 && <span className="sr-only">{`, ${count} offen`}</span>;
+  const t = useTranslations("frame");
+  return (
+    count > 0 && <span className="sr-only">{t("openTasks", { count })}</span>
+  );
 }
