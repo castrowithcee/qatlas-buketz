@@ -3,7 +3,7 @@
 import type { NavAccount } from "./account-menu";
 import { AreaNav } from "./area-nav";
 import { AccountSection, BarFrame, BarLink, SHEET_ROW } from "./bar-frame";
-import type { Modes } from "./mode-switch";
+import { InstanceRow, type Modes } from "./mode-switch";
 import { currentPlace } from "./nav-entries";
 import { currentSetting, entriesOf, type SettingsGroup } from "./settings-nav";
 import { Sheet } from "./sheet";
@@ -32,6 +32,7 @@ export function AreaBar({
       isMoreCurrent={!!current && !current.isInBar}
       sheet={(close) => (
         <Sheet title="Mehr" onClose={close} footer={null}>
+          <InstanceRow modes={modes} onOpen={close} />
           <AreaNav
             groups={groups}
             pathname={pathname}

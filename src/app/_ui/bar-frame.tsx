@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ACCOUNT_PATH, NOTIFICATIONS_PATH } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import { Icon, type IconName } from "./icons";
-import { ModeBarItem, type Modes } from "./mode-switch";
+import { TROUBLE, TroubleDot, WorkBarItem, type Modes } from "./mode-switch";
 import { currentPlace } from "./nav-entries";
 import { SignOutButton } from "./sign-out-button";
 import { ThemeSwitch } from "./theme-switch";
@@ -13,7 +13,7 @@ import { UnreadBadge, UnreadText } from "./unread";
 import { useHeightVar } from "./use-height-var";
 
 export const BAR_ITEM =
-  "text-muted aria-[current]:text-accent in-data-instance:aria-[current]:text-fg relative flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold";
+  "text-muted aria-[current]:text-accent aria-[current]:bg-active in-data-instance:aria-[current]:text-fg rounded-[1.625rem] relative flex min-h-13 w-full min-w-0 flex-col items-center justify-center gap-1 px-px py-1 text-center text-[0.6875rem] aria-[current]:font-semibold";
 export const SHEET_ROW =
   "hover:bg-hover aria-[current]:bg-active rounded-control flex min-h-12 w-full items-center gap-3 px-3 py-1 text-left text-base aria-[current]:font-semibold";
 export const SHEET_HEADING = "text-faint px-3 pt-2 pb-1 text-sm";
@@ -42,7 +42,7 @@ export function BarLink({
   );
 }
 
-/** The bar at the bottom of a phone; what has no place in it is in the sheet behind "Mehr". */
+/** The floating bar at the bottom of a phone; what has no place in it is in the sheet behind "Mehr". */
 export function BarFrame({
   children,
   unread,
@@ -61,9 +61,14 @@ export function BarFrame({
   const [isOpen, setOpen] = useState(false);
   const bar = useRef<HTMLUListElement>(null);
   useHeightVar(bar, "--phone-bar");
+  const hasTrouble = modes?.current === "work" && modes.hasTrouble;
   return (
     <>
-      <ul ref={bar} aria-label="Menüleiste" className="flex md:hidden">
+      <ul
+        ref={bar}
+        aria-label="Menüleiste"
+        className="border-line bg-surface/90 in-data-instance:bg-ground/90 flex rounded-[2rem] border p-[0.3125rem] shadow-lg backdrop-blur-lg md:hidden"
+      >
         {children}
         <li className="min-w-0 flex-1">
           <button
@@ -77,11 +82,17 @@ export function BarFrame({
             <span>
               Mehr
               <UnreadText count={unread} />
+              {hasTrouble && <span className="sr-only">{TROUBLE}</span>}
             </span>
             <UnreadBadge count={unread} />
+            {hasTrouble && unread === 0 && (
+              <TroubleDot className="absolute top-1.5 right-[max(0px,calc(50%-1.125rem))]" />
+            )}
           </button>
         </li>
-        {modes && <ModeBarItem modes={modes} className={BAR_ITEM} />}
+        {modes?.current === "instance" && (
+          <WorkBarItem href={modes.pages.work} className={BAR_ITEM} />
+        )}
       </ul>
       {isOpen && sheet(() => setOpen(false))}
     </>
@@ -94,7 +105,10 @@ export function AccountSection({
   pathname,
   unread,
   onClose,
+  children,
 }: {
+  /** Further rows, before signing out. */
+  children?: ReactNode;
   account: NavAccount;
   pathname: string;
   /** Missing where the notifications have a place of their own. */
@@ -130,6 +144,7 @@ export function AccountSection({
       >
         Persönliche Einstellungen
       </Link>
+      {children}
       <div className="px-3 pt-2">
         <SignOutButton accountId={account.id} />
       </div>
