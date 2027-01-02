@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { selectTasks } from "@/lib/tasks";
+import { selectAllInTaskLists, selectTasks } from "@/lib/tasks";
 import { loadTargets, selectMapping } from "./assign";
 import {
   addLinks,
@@ -95,6 +95,41 @@ export async function selectLinks(
   return rows;
 }
 
+/**
+ * What the source says is mapped to the lists of the project of the import, but a task that is there can have those of
+ * another one. Without a type of the same name there it keeps its own.
+ */
+async function fitToTaskLists(
+  client: PoolClient,
+  items: {
+    task: ComparedTask | null;
+    mapped: ReturnType<typeof mapTask>;
+  }[],
+): Promise<void> {
+  const named = (values: ReadonlyMap<string, unknown>, field: string) =>
+    (values.get(field) as string | null | undefined) ?? null;
+  const fitting = await selectAllInTaskLists(
+    client,
+    items.flatMap(({ task, mapped: { values } }) =>
+      task
+        ? {
+            taskId: task.id,
+            status: named(values, "status"),
+            type: named(values, "type"),
+          }
+        : [],
+    ),
+  );
+  for (const { task, mapped } of items) {
+    for (const field of ["status", "type"] as const) {
+      if (!task || !named(mapped.values, field)) continue;
+      const id = fitting.get(task.id)?.[field];
+      if (id) mapped.values.set(field, id);
+      else mapped.values.delete(field);
+    }
+  }
+}
+
 /** Null when the import no longer waits for this job. */
 export async function startComparison(
   job: ImportJob,
@@ -160,10 +195,13 @@ export async function startComparison(
       ],
     );
     const imported = new Set(comments.rows.map(({ id }) => id));
-    return rows.map(({ number, data }) => {
+    const items = rows.map(({ number, data }) => {
       const taskId = known.get(data.id)?.taskId ?? null;
       const task = (taskId && current.get(taskId)) || null;
-      const mapped = mapTask(data, context);
+      return { number, data, taskId, task, mapped: mapTask(data, context) };
+    });
+    await fitToTaskLists(client, items);
+    return items.map(({ number, data, taskId, task, mapped }) => {
       const checked = links.get(data.id);
       // Without a task it came into the trash since the start.
       const compared = checked && (task || !taskId);

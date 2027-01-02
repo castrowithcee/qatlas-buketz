@@ -108,6 +108,31 @@ export async function selectInTaskLists(
   return rows[0]?.id ?? null;
 }
 
+/**
+ * The same for the status and type of many tasks at once, by task. What is not named or has nothing that stands for it
+ * is null.
+ */
+export async function selectAllInTaskLists(
+  client: PoolClient,
+  wanted: ({ taskId: string } & Record<ListedField, string | null>)[],
+): Promise<Map<string, Record<ListedField, string | null>>> {
+  if (wanted.length === 0) return new Map();
+  const { rows } = await client.query<
+    { taskId: string } & Record<ListedField, string | null>
+  >(
+    `SELECT w.task AS "taskId", app.status_in_list(w.status, l.status_list_id) AS status,
+            app.type_in_list(w.type, l.type_list_id) AS type
+       FROM unnest($1::uuid[], $2::uuid[], $3::uuid[]) AS w (task, status, type)
+       JOIN app.task_lists($1::uuid[]) l ON l.task_id = w.task`,
+    [
+      wanted.map(({ taskId }) => taskId),
+      wanted.map(({ status }) => status),
+      wanted.map(({ type }) => type),
+    ],
+  );
+  return new Map(rows.map(({ taskId, ...found }) => [taskId, found]));
+}
+
 /** SQL for the status that a new task in the project, itself SQL, gets when none is named. */
 export const firstOpenStatusSql = (project: string) => `(
   SELECT s.id FROM task_status s
