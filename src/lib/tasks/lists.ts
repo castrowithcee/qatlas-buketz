@@ -91,6 +91,23 @@ export async function refuseEntry(
     : "Not an active task type of this workspace.";
 }
 
+/**
+ * The status or type that stands for this one in the lists that apply to the task, see app.status_in_list; null when
+ * nothing does.
+ */
+export async function selectInTaskLists(
+  client: PoolClient,
+  taskId: string,
+  field: ListedField,
+  entryId: string,
+): Promise<string | null> {
+  const { rows } = await client.query<{ id: string | null }>(
+    `SELECT app.${field}_in_list($1, l.${ENTRIES[field].column}) AS id FROM app.task_lists(ARRAY[$2::uuid]) l`,
+    [entryId, taskId],
+  );
+  return rows[0]?.id ?? null;
+}
+
 /** SQL for the status that a new task in the project, itself SQL, gets when none is named. */
 export const firstOpenStatusSql = (project: string) => `(
   SELECT s.id FROM task_status s
