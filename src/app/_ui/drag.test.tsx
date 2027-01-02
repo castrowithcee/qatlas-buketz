@@ -313,6 +313,31 @@ describe("DragArea with cards", () => {
     expect(onDrop).not.toHaveBeenCalled();
   });
 
+  it("drags an entry only by the part of it that is the card", () => {
+    vi.useFakeTimers();
+    const onDrop = vi.fn();
+    render(
+      <DragArea onDrop={onDrop}>
+        <ul data-drag-list="one" data-drag-whole>
+          <li data-drag-item="a">
+            <div data-drag-card>row</div>
+            <div>below</div>
+          </li>
+        </ul>
+        <ul data-drag-list="two" data-drag-whole>
+          <li data-drag-item="c">c</li>
+        </ul>
+      </DragArea>,
+    );
+    layout();
+    moveTo(screen.getByText("below"), 60);
+    expect(onDrop).not.toHaveBeenCalled();
+    moveTo(screen.getByText("row"), 60);
+    expect(onDrop).toHaveBeenCalledOnce();
+    // Otherwise the next test loses its click.
+    vi.runAllTimers();
+  });
+
   it("keeps the browser from dragging the link", () => {
     const { link } = cards();
     expect(fireEvent.dragStart(link)).toBe(false);

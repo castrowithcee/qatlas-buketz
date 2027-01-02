@@ -68,6 +68,8 @@ test("finds a message in the search and leads to its place, and to a reply in it
   ).toBeFocused();
   await page.keyboard.type("zwanzig Kisten");
   const found = popover(page).getByRole("option");
+  // Until the whole text is answered, Enter chooses nothing.
+  await expect(popover(page).getByRole("status")).toHaveText("1 zur Auswahl");
   await expect(found).toHaveCount(1);
   await expect(found).toContainText("im Thread");
   await page.keyboard.press("Enter");
@@ -78,6 +80,36 @@ test("finds a message in the search and leads to its place, and to a reply in it
       .getByRole("article")
       .filter({ hasText: "Abgemacht, zwanzig Kisten" }),
   ).toBeInViewport();
+});
+
+test("keeps what is typed into the search while newer messages still come", async ({
+  page,
+  member,
+  colleague,
+}) => {
+  const general = generalChannel(member.workspace.id);
+  const old = filled(member.userId, colleague.userId, general);
+  await member.signIn();
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route(/\/messages\?.*\bafter=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const newer = page.waitForResponse(/\/messages\?.*\bafter=/);
+  await page.goto(
+    `${chatOfWorkspace(member.workspace.id)}/${general}?nachricht=${old}`,
+  );
+  const message = article(page, "Den Silvaner nehmen wir im Herbst");
+  await expect(message).toBeFocused();
+  await hydrated(open(page));
+  await open(page).press("Enter");
+  const field = popover(page).getByRole("combobox");
+  await expect(field).toBeFocused();
+  arrive();
+  await newer;
+  await expect(article(page, "Später 30")).toBeAttached();
+  await expect(field).toBeFocused();
 });
 
 test("finds a message in a channel on a phone, and the whole search with its filters", async ({
