@@ -190,10 +190,12 @@ describe("finding people", () => {
   });
 
   it("mentions in the chat whom it found, who is told of it", async () => {
-    const channel = await post(`/workspaces/${ws.own}/chat-channels`, {
-      name: `Runde ${randomUUID().slice(0, 8)}`,
-      kind: "open",
-    });
+    // Who creates it is in it, and so is the agent of that account.
+    const channel = await post(
+      `/workspaces/${ws.own}/chat-channels`,
+      { name: `Runde ${randomUUID().slice(0, 8)}`, kind: "open" },
+      "member",
+    );
     const [found] = await people("chat", "Konto plain");
     await changed("chat", "write_chat_message", {
       workspace: ws.own,
