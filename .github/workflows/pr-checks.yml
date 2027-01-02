@@ -18,7 +18,7 @@ jobs:
     uses: ./.github/workflows/full-check.yml
     with:
       # The checkout is the merge commit of the pull request, its first parent is the tip of main.
-      repeat-tests-since: HEAD^1
+      changed-since: HEAD^1
 
   checks:
     name: checks
