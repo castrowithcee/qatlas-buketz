@@ -19,21 +19,11 @@ type Cost = {
 
 /** Raise a limit only with the reason in the pull request, lower it when a flow has become cheaper for good. */
 const LIMITS = {
-  project: {
-    transactions: 255,
-    statements: 500,
-    requests: 60,
-    bytes: 155_000,
-  },
+  project: { transactions: 175, statements: 418, requests: 34, bytes: 130_000 },
   task: { transactions: 45, statements: 128, requests: 8, bytes: 15_000 },
   page: { transactions: 42, statements: 118, requests: 7, bytes: 9_000 },
   base: { transactions: 216, statements: 570, requests: 36, bytes: 50_000 },
-  myTasks: {
-    transactions: 235,
-    statements: 420,
-    requests: 58,
-    bytes: 140_000,
-  },
+  myTasks: { transactions: 108, statements: 298, requests: 17, bytes: 97_000 },
   chat: { transactions: 35, statements: 70, requests: 7, bytes: 5_000 },
   quickSearch: {
     transactions: 18,

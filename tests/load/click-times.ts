@@ -348,8 +348,10 @@ function arm({ done, limit }: { done: Done; limit: number }) {
     );
   };
 
+  const isLoading = () =>
+    document.querySelector("[data-loading-spot]:not(:empty)") !== null;
   const isDone = () => {
-    if (document.querySelector("[data-loading-spot]:not(:empty)")) return false;
+    if (isLoading()) return false;
     const { pathname } = location;
     if (done.path?.endsWith("*")) {
       if (!pathname.startsWith(done.path.slice(0, -1))) return false;
@@ -398,6 +400,8 @@ function arm({ done, limit }: { done: Done; limit: number }) {
       const frame = () => {
         if (start !== undefined) {
           if (performance.now() - start > limit) return finish();
+          // Its parts may fade in, so they do not count as visible when they are added.
+          changed ||= isLoading();
           const complete = !completing && isDone();
           if (!reacting && (changed || complete)) {
             reacting = true;

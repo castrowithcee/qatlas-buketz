@@ -20,7 +20,7 @@ import { OUT_OF_REACH } from "./bones";
 import { allSpots, LoadingSpot } from "./spot";
 
 /** What arrives before is shown at once. Together with drawing the form it has to stay well below 100 ms. */
-const WAIT_MS = 50;
+const WAIT_MS = 20;
 
 const TASK = /\/projekte\/[^/]+\/aufgaben\/[^/]+$/;
 
