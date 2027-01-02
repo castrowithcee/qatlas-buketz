@@ -10,6 +10,7 @@ import {
   humanAccount,
   revokeToken,
   SUMMARY_COLUMNS,
+  UUID,
   type ApiTokenSummary,
   type Based,
   type ChangeApiTokenResult,
@@ -19,6 +20,7 @@ import {
   type TokenInput,
 } from "@/lib/tokens";
 import type { TokenLevels } from "@/lib/tokens/levels";
+import { normalizeTokenName } from "@/lib/tokens/name";
 import type { ScopeRefusal } from "@/lib/tokens/scope";
 import { assistantApi } from "./api";
 import { assistantOf, type Assistant } from "./catalog";
@@ -29,13 +31,16 @@ import { consentTo } from "./provider";
  * do is stored, checked, counted and logged as for every token. It has no value that could be copied: the assistant gets
  * access of its own (provider.ts), which holds as long as the connection.
  *
+ * A connection has a name of its own, the label of the token, which starts as that of the assistant. It tells the
+ * connections of one assistant apart; the agent keeps its name.
+ *
  * Everybody who consents gets a new connection, also with an assistant they are connected to: the same one runs on
  * several devices, and none of them ends the others. One that has ended leaves its agent to the next.
  */
 
 type AssistantName = Pick<Assistant, "name" | "provider" | "key">;
 
-/** With the name and the empty prefix of the token, which say nothing here: people know it by its agent. */
+/** `name` is its own; the empty prefix of the token says nothing here. */
 export type Connection = ApiTokenSummary & {
   /** Null once this version does not know it any more. Then it has no access either. */
   assistant: AssistantName | null;
@@ -101,6 +106,8 @@ export type ConnectionInput = Omit<
   "name" | "readOnly" | "expiry"
 > & {
   levels: TokenLevels;
+  /** Of the connection. Without one it is called as its assistant. */
+  name?: string;
 };
 
 const inputOf = <T extends ConnectionInput>(input: T) => ({
@@ -163,8 +170,11 @@ export async function approveConnection(
   const asked = await readAsked(request);
   if (!asked) return { status: "invalid_request" };
   const { clientId, name, key } = asked;
+  const own = input.name === undefined ? name : normalizeTokenName(input.name);
+  if (!own) return { status: "invalid_name" };
   const added = await addToken(
     headers,
+    // Of a new agent.
     { ...inputOf(input), name },
     // Not the hash of anything, so no value is the one of the connection. The database takes nothing else.
     {
@@ -172,6 +182,7 @@ export async function approveConnection(
       prefix: "",
       clientId,
       assistant: key,
+      label: own,
     },
     (client, accountId) => agentToGoOn(client, accountId, clientId),
   );
@@ -250,9 +261,35 @@ export async function listConnections(
 export const changeConnection = (
   headers: Headers,
   connectionId: string,
-  input: ConnectionInput & Based,
+  input: Omit<ConnectionInput, "name"> & Based,
 ): Promise<ChangeApiTokenResult> =>
   changeToken(headers, connectionId, { ...inputOf(input), name: null }, true);
+
+export type RenameConnectionResult = {
+  /** not_found also for one that has ended, which does not change any more. */
+  status: "renamed" | "invalid_name" | "not_found" | Denied;
+};
+
+/** Changes the name of a working connection of the signed-in account, and nothing else. */
+export async function renameConnection(
+  headers: Headers,
+  connectionId: string,
+  name: string,
+): Promise<RenameConnectionResult> {
+  const who = await humanAccount(headers);
+  if (!who.ok) return { status: who.reason };
+  const own = normalizeTokenName(name);
+  if (!own) return { status: "invalid_name" };
+  if (!UUID.test(connectionId)) return { status: "not_found" };
+  return withActingAccount(who.actor, async (client) => {
+    const renamed = await client.query(
+      `UPDATE api_token SET label = $3
+        WHERE id = $1 AND user_id = $2 AND client_id IS NOT NULL AND revoked_at IS NULL`,
+      [connectionId, who.actor.accountId, own],
+    );
+    return { status: renamed.rowCount === 1 ? "renamed" : "not_found" };
+  });
+}
 
 /** Ends the access of the assistant with the next call, also what would renew it. */
 export const endConnection = (

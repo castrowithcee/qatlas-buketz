@@ -137,9 +137,15 @@ for (const width of [320, 1280]) {
     await expect(
       page.getByRole("checkbox", { name: member.workspace.name }),
     ).toBeChecked();
-    await noOverflow(page);
+    const named = page.getByRole("textbox", { name: "Name der Verbindung" });
+    await expect(named).toHaveValue("Claude Code");
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await noOverflow(page);
+    }
     const allow = page.getByRole("button", { name: "Erlauben" });
     await hydrated(allow);
+    await named.fill("Notebook Büro");
     await allow.click();
     await expect(page).toHaveURL(/localhost:49813\/callback\?.*code=/);
     expect(new URL(page.url()).searchParams.get("state")).toBe("first");
@@ -174,19 +180,46 @@ for (const width of [320, 1280]) {
         .click();
       await expect(dialog).toBeHidden();
     }
-    const agent = page.getByRole("list", { name: "Agent Claude Code" });
-    await expect(agent).toContainText(member.workspace.name);
-    await noOverflow(page);
-    const actions = agent.getByRole("button", {
-      name: "Aktionen für die Verbindung mit Claude Code",
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Verbindungen" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tokens" }),
+    ).toBeVisible();
+    const agent = page.getByRole("list", {
+      name: "Verbindungen von Agent Claude Code",
     });
-    await hydrated(actions);
+    await expect(agent).toContainText(member.workspace.name);
+    await expect(agent).toContainText("Notebook Büro");
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await noOverflow(page);
+    }
+    const before = agent.getByRole("button", {
+      name: "Aktionen für die Verbindung „Notebook Büro“",
+    });
+    await hydrated(before);
+    await before.click();
+    await page.getByRole("menuitem", { name: "Umbenennen…" }).click();
+    const renaming = page.getByRole("dialog", {
+      name: "Verbindung „Notebook Büro“ umbenennen",
+    });
+    await renaming
+      .getByRole("textbox", { name: "Name der Verbindung" })
+      .fill("Notebook Küche");
+    await noOverflow(page);
+    await renaming.getByRole("button", { name: "Speichern" }).click();
+    await expect(renaming).toBeHidden();
+    await expect(agent).toContainText("Notebook Küche");
+    const actions = agent.getByRole("button", {
+      name: "Aktionen für die Verbindung „Notebook Küche“",
+    });
     await actions.click();
     await page.getByRole("menuitem", { name: "Verbindung trennen…" }).click();
     await page.getByRole("button", { name: "Trennen", exact: true }).click();
     await expect(
       page.getByRole("list", { name: "Getrennte Verbindungen" }),
-    ).toContainText("Claude Code");
+    ).toContainText("Notebook Küche");
     expect((await listPlaces(access)).status).toBe(401);
 
     await page.goto(signInAddress("second"));

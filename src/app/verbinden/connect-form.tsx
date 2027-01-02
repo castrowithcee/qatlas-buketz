@@ -1,7 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ScopeOption } from "@/lib/tokens";
+import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
 import {
   CHAT_LEVELS,
   TOKEN_AREAS,
@@ -12,7 +14,7 @@ import {
 import { AREAS, CHAT_LEVEL_WORDS, LEVELS } from "../(app)/konto/tokens/words";
 import { Button } from "../_ui/button";
 import { Check, Select } from "../_ui/choice";
-import { Notice, SubmitButton } from "../_ui/form";
+import { Field, Notice, SubmitButton } from "../_ui/form";
 import { Named } from "../_ui/symbol";
 import { approveAction, denyAction, type ConnectState } from "./actions";
 
@@ -45,6 +47,7 @@ export function ConnectForm({
   /** What to know before saying yes. */
   children: ReactNode;
 }) {
+  const t = useTranslations("connections");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -73,6 +76,20 @@ export function ConnectForm({
 
   return (
     <form onSubmit={approve} method="post" className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <Field
+          label={t("name")}
+          name="name"
+          defaultValue={assistant}
+          maxLength={TOKEN_NAME_MAX_LENGTH}
+          autoComplete="off"
+          required
+          aria-describedby="connect-name-hint"
+        />
+        <p id="connect-name-hint" className="text-muted text-sm">
+          {t("nameHint")}
+        </p>
+      </div>
       <fieldset className="flex min-w-0 flex-col">
         <legend className="font-semibold">Workspaces</legend>
         {workspaces.length === 0 && (

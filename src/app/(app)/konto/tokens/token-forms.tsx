@@ -226,7 +226,7 @@ export function EditTokenForm({
 }: Pick<Offered, "workspaces" | "most" | "today"> & {
   /** As TokenFields. */
   blocked?: string[];
-  /** The settings of a connection, whose name is that of the assistant. */
+  /** The settings of a connection, whose name has a dialog of its own. */
   isConnection?: boolean;
   token: TokenSettings;
   onDone: () => void;

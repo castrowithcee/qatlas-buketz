@@ -91,6 +91,8 @@ it("asks with the last workspace and nothing further ticked, and goes to the ass
     expect.anything(),
     query.text,
     expect.objectContaining({
+      // Filled in with the assistant.
+      name: "Claude",
       levels: { projects: "edit", knowledge: "edit", bases: "edit" },
       chat: "none",
       rights: { delete: false, export: false, import: false },

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { startTransition, useState } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
@@ -15,8 +16,9 @@ import {
   type RevokeTokenState,
 } from "./actions";
 import { AgentMenu, type AgentRow } from "./agent-forms";
+import { RenameConnectionForm } from "./rename-connection";
 import { SetUpNotice } from "./set-up-notice";
-import { AGENTS_ID } from "./words";
+import { CONNECTIONS_ID } from "./words";
 import { EditTokenForm, type Offered, type TokenSettings } from "./token-forms";
 
 export type TokenRow = {
@@ -41,8 +43,10 @@ export type ConnectionRow = Omit<
   TokenRow,
   "name" | "prefix" | "limits" | "settings"
 > & {
-  /** Of the assistant. */
+  /** Its own, by which the connections of one assistant are told apart. */
   name: string;
+  /** Null once this version does not know it any more. */
+  assistant: string | null;
   settings: TokenSettings;
   /** Workspaces that keep its assistant out. */
   blocked?: string[];
@@ -72,6 +76,8 @@ export function TokenTable({
   tokens: TokenRow[];
   offered: Offered | null;
 }) {
+  const t = useTranslations("connections");
+  const [renaming, setRenaming] = useState<ConnectionRow | null>(null);
   // Above the list: the row moves with its action.
   const [notice, setNotice] = useState<RevokeTokenState>(null);
   const [asked, setAsked] = useState<TokenRow | null>(null);
@@ -174,17 +180,19 @@ export function TokenTable({
           <span className="noscript:hidden">
             <Menu
               look="quiet"
-              label={`Aktionen für die Verbindung mit ${connection.name}`}
+              label={t("actions", { name: connection.name })}
               items={[
-                ...(offered ? [{ id: "edit", label: "Bearbeiten…" }] : []),
+                { id: "rename", label: t("rename") },
+                ...(offered ? [{ id: "edit", label: t("edit") }] : []),
                 {
-                  ...{ id: "end", label: "Verbindung trennen…", danger: true },
-                  separated: !!offered,
+                  ...{ id: "end", label: t("end"), danger: true },
+                  separated: true,
                 },
               ]}
               onSelect={(id) => {
                 if (id === "end") return setEnding(connection);
                 setNotice(null);
+                if (id === "rename") return setRenaming(connection);
                 setEditedId(connection.id);
               }}
             />
@@ -201,68 +209,98 @@ export function TokenTable({
       </span>
       <span className="wrap-anywhere">{connection.rights}</span>
       {connection.revoked && <span>{`Agent „${connection.agent.name}“`}</span>}
-      <span>{`Zuletzt genutzt: ${connection.used} · Verbunden: ${connection.created}`}</span>
+      <span>{`${connection.assistant ?? t("unknown")} · Zuletzt genutzt: ${connection.used} · Verbunden: ${connection.created}`}</span>
       {connection.revoked && <span>{`Getrennt ${connection.revoked}`}</span>}
     </SettingsRow>
+  );
+
+  const agentRow = (agent: AgentRow) => {
+    const own = active.filter((token) => token.agent.id === agent.id);
+    const isConnected = live.some(({ agent: { id } }) => id === agent.id);
+    const hadConnection = connections.some(
+      ({ agent: { id } }) => id === agent.id,
+    );
+    return (
+      <SettingsRow
+        icon={<Avatar name={agent.name} agent />}
+        title={agent.name}
+        action={
+          <AgentMenu
+            agent={agent}
+            tokenIds={own.map(({ id }) => id)}
+            offered={offered}
+            onNotice={setNotice}
+            isConnected={isConnected}
+          />
+        }
+      >
+        <span>{agent.description || "Ohne Beschreibung"}</span>
+        {own.length === 0 && !hadConnection && (
+          <span>Noch kein Token, er kann sich noch nicht anmelden.</span>
+        )}
+        {own.length > 0 &&
+          own.every(({ settings }) => settings.end?.isOver) && (
+            <span>Kein gültiges Token, er kann sich nicht anmelden.</span>
+          )}
+      </SettingsRow>
+    );
+  };
+
+  /** Those with a token, and those that nothing connects, which need a place too. */
+  const withTokens = agents.filter(
+    (agent) =>
+      active.some((token) => token.agent.id === agent.id) ||
+      !live.some((connection) => connection.agent.id === agent.id),
   );
 
   return (
     <div className="flex flex-col gap-3">
       {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
-      <h2 id={AGENTS_ID} className="text-base font-semibold">
-        Deine Agents
+      <h2 id={CONNECTIONS_ID} className="text-base font-semibold">
+        {t("title")}
       </h2>
+      {live.length === 0 && <p className="text-muted text-sm">{t("none")}</p>}
+      {agents.map((agent) => {
+        const connected = live.filter(({ agent: { id } }) => id === agent.id);
+        return (
+          connected.length > 0 && (
+            <SettingsList
+              key={agent.id}
+              label={t("agentList", { agent: agent.name })}
+            >
+              {agentRow(agent)}
+              {connected.map(connectionRow)}
+            </SettingsList>
+          )
+        );
+      })}
+      {ended.length > 0 && (
+        <>
+          <h3 className="text-sm font-semibold">{t("ended")}</h3>
+          <SettingsList label={t("endedList")}>
+            {ended.map(connectionRow)}
+          </SettingsList>
+        </>
+      )}
+      <h2 className="mt-3 text-base font-semibold">{t("tokens")}</h2>
       {agents.length === 0 && (
         <p className="text-muted text-sm">Noch keine Agents.</p>
       )}
-      {agents.map((agent) => {
-        const own = active.filter((token) => token.agent.id === agent.id);
-        const connected = live.filter(({ agent: { id } }) => id === agent.id);
-        const hadConnection = connections.some(
-          ({ agent: { id } }) => id === agent.id,
-        );
-        return (
-          <SettingsList key={agent.id} label={`Agent ${agent.name}`}>
-            <SettingsRow
-              icon={<Avatar name={agent.name} agent />}
-              title={agent.name}
-              action={
-                <AgentMenu
-                  agent={agent}
-                  tokenIds={own.map(({ id }) => id)}
-                  offered={offered}
-                  onNotice={setNotice}
-                  isConnected={connected.length > 0}
-                />
-              }
-            >
-              <span>{agent.description || "Ohne Beschreibung"}</span>
-              {own.length === 0 && !hadConnection && (
-                <span>Noch kein Token, er kann sich noch nicht anmelden.</span>
-              )}
-              {own.length > 0 &&
-                own.every(({ settings }) => settings.end?.isOver) && (
-                  <span>Kein gültiges Token, er kann sich nicht anmelden.</span>
-                )}
-            </SettingsRow>
-            {connected.map(connectionRow)}
-            {own.map(row)}
-          </SettingsList>
-        );
-      })}
-      {(revoked.length > 0 || ended.length > 0) && (
+      {agents.length > 0 && withTokens.length === 0 && (
+        <p className="text-muted text-sm">{t("noTokens")}</p>
+      )}
+      {withTokens.map((agent) => (
+        <SettingsList key={agent.id} label={`Agent ${agent.name}`}>
+          {agentRow(agent)}
+          {active.filter((token) => token.agent.id === agent.id).map(row)}
+        </SettingsList>
+      ))}
+      {revoked.length > 0 && (
         <>
-          <h2 className="text-base font-semibold">Widerrufen</h2>
-          {revoked.length > 0 && (
-            <SettingsList label="Widerrufene Tokens">
-              {revoked.map(row)}
-            </SettingsList>
-          )}
-          {ended.length > 0 && (
-            <SettingsList label="Getrennte Verbindungen">
-              {ended.map(connectionRow)}
-            </SettingsList>
-          )}
+          <h3 className="text-sm font-semibold">{t("revoked")}</h3>
+          <SettingsList label="Widerrufene Tokens">
+            {revoked.map(row)}
+          </SettingsList>
         </>
       )}
       {edited && offered && (
@@ -290,7 +328,7 @@ export function TokenTable({
       )}
       {editedConnection && offered && (
         <Sheet
-          title={`Verbindung mit ${editedConnection.name} bearbeiten`}
+          title={t("editTitle", { name: editedConnection.name })}
           footer={null}
           onClose={() => setEditedId(null)}
         >
@@ -313,15 +351,30 @@ export function TokenTable({
           />
         </Sheet>
       )}
+      {renaming && (
+        <Sheet
+          title={t("renameTitle", { name: renaming.name })}
+          footer={null}
+          onClose={() => setRenaming(null)}
+        >
+          <RenameConnectionForm
+            connection={renaming}
+            onDone={() => setRenaming(null)}
+            onSaved={() => {
+              setRenaming(null);
+              setNotice({ tone: "info", message: t("renamed") });
+            }}
+          />
+        </Sheet>
+      )}
       {ending && (
         <ConfirmSheet
-          title={`${ending.name} trennen?`}
-          confirm="Trennen"
+          title={t("endTitle", { name: ending.name })}
+          confirm={t("endConfirm")}
           onClose={() => setEnding(null)}
           onConfirm={() => end(ending)}
         >
-          {ending.name} verliert sofort den Zugang. Was er geschrieben hat,
-          bleibt.
+          {t("endText", { assistant: ending.assistant ?? t("unknown") })}
         </ConfirmSheet>
       )}
       {asked && (

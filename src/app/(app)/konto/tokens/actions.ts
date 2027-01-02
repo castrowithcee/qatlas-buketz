@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
+import { getTranslations } from "next-intl/server";
 import {
   changeApiToken,
   createApiToken,
@@ -10,7 +11,11 @@ import {
   type CreateApiTokenResult,
   type RevokeApiTokenResult,
 } from "@/lib/tokens";
-import { changeConnection, endConnection } from "@/lib/assistants";
+import {
+  changeConnection,
+  endConnection,
+  renameConnection,
+} from "@/lib/assistants";
 import { gainKey } from "@/lib/tokens/gains";
 import {
   enteredAccess,
@@ -249,6 +254,32 @@ export async function changeConnectionAction(
     ),
     "die Verbindung",
     CONNECTION_MESSAGES,
+  );
+}
+
+/** Null: saved. */
+export async function renameConnectionAction(
+  connectionId: string,
+  name: string,
+): Promise<string | null> {
+  const { status } = await renameConnection(
+    await headers(),
+    connectionId,
+    name,
+  );
+  if (status === "renamed") {
+    refresh();
+    return null;
+  }
+  const t = await getTranslations("connections");
+  return t(
+    status === "invalid_name"
+      ? "invalidName"
+      : status === "not_found"
+        ? "gone"
+        : status === "unauthenticated"
+          ? "signedOut"
+          : "notAllowed",
   );
 }
 

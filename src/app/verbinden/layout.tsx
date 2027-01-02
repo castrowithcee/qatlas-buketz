@@ -6,5 +6,5 @@ export default function ConnectLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <FrameMessages>{children}</FrameMessages>;
+  return <FrameMessages more={["connections"]}>{children}</FrameMessages>;
 }
