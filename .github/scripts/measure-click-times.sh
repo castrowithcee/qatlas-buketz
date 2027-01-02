@@ -28,8 +28,8 @@ stop() {
     docker compose logs --no-color --tail 80 || true
     df -h / || true
   fi
-  # The first of two builds keeps a shared database for the second.
-  if [ "$shared" = true ] && [ "$build" = base ] && [ "$size" = large ]; then
+  # The first of two builds keeps a shared database for the second, unless the filling broke off.
+  if [ "$status" -eq 0 ] && [ "$shared" = true ] && [ "$build" = base ] && [ "$size" = large ]; then
     docker compose down > /dev/null 2>&1 || true
   else
     docker compose down -v > /dev/null 2>&1 || true

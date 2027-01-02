@@ -6,20 +6,41 @@ import { expect, hydrated, sql, test, type Member } from "./fixtures";
 
 // What one click on a link costs in the core flows. Only counts that a slow runner does not change.
 //
-// The transactions are read from the statement log of the database, filtered to the connections of the app:
-// the worker, collab and the tests leave them out, and nothing arrives late as the statistics do.
+// Transactions and statements are read from the statement log of the database, only those of the app: worker, collab
+// and the tests stay out of them, and nothing arrives late as in the statistics.
 
-type Cost = { transactions: number; requests: number; bytes: number };
+type Cost = {
+  transactions: number;
+  /** Also tells a loop within one transaction. */
+  statements: number;
+  requests: number;
+  bytes: number;
+};
 
 /** Raise a limit only with the reason in the pull request, lower it when a flow has become cheaper for good. */
 const LIMITS = {
-  project: { transactions: 255, requests: 60, bytes: 155_000 },
-  task: { transactions: 45, requests: 8, bytes: 15_000 },
-  page: { transactions: 42, requests: 7, bytes: 9_000 },
-  base: { transactions: 220, requests: 36, bytes: 50_000 },
-  myTasks: { transactions: 235, requests: 58, bytes: 140_000 },
-  chat: { transactions: 35, requests: 7, bytes: 5_000 },
-  quickSearch: { transactions: 18, requests: 4, bytes: 1_500 },
+  project: {
+    transactions: 255,
+    statements: 500,
+    requests: 60,
+    bytes: 155_000,
+  },
+  task: { transactions: 45, statements: 128, requests: 8, bytes: 15_000 },
+  page: { transactions: 42, statements: 118, requests: 7, bytes: 9_000 },
+  base: { transactions: 216, statements: 570, requests: 36, bytes: 50_000 },
+  myTasks: {
+    transactions: 235,
+    statements: 420,
+    requests: 58,
+    bytes: 140_000,
+  },
+  chat: { transactions: 35, statements: 70, requests: 7, bytes: 5_000 },
+  quickSearch: {
+    transactions: 18,
+    statements: 40,
+    requests: 4,
+    bytes: 1_500,
+  },
 } satisfies Record<string, Cost>;
 
 /** Enough that a query for every row shows. */
@@ -54,8 +75,8 @@ function mark() {
   return text;
 }
 
-/** The transactions that connections from these addresses ran between the two marks. */
-async function transactionsBetween(
+/** What connections from these addresses ran between the two marks. */
+async function ranBetween(
   database: string,
   addresses: Set<string>,
   since: string,
@@ -66,7 +87,9 @@ async function transactionsBetween(
   await expect
     .poll(() => {
       lines = docker(["logs", "--since", since, database]).stderr.split("\n");
-      return lines.some((line) => line.includes(to));
+      return [from, to].every((text) =>
+        lines.some((line) => line.includes(text)),
+      );
     })
     .toBe(true);
   const window = lines.slice(
@@ -77,7 +100,7 @@ async function transactionsBetween(
     const found = /^<(\S+) (\S+)> LOG: +(?:statement|execute )/.exec(line);
     return found && addresses.has(found[1]!) ? [`${found[1]} ${found[2]}`] : [];
   });
-  return new Set(ran).size;
+  return { transactions: new Set(ran).size, statements: ran.length };
 }
 
 /** The requests of the page; a stream of events never ends and is not waited for. */
@@ -291,22 +314,20 @@ test("a click in the core flows stays within its limits", async ({
         const to = mark();
         runs.push({
           ...(await requests.stop()),
-          transactions: await transactionsBetween(database, addresses, since, [
-            from,
-            to,
-          ]),
+          ...(await ranBetween(database, addresses, since, [from, to])),
         });
       }
       const least = (key: keyof Cost) => Math.min(...runs.map((it) => it[key]));
       const cost = {
         transactions: least("transactions"),
+        statements: least("statements"),
         requests: least("requests"),
         bytes: least("bytes"),
       };
       costs.set(flow.name, cost);
       const limit = LIMITS[flow.name];
       console.log(
-        `click-cost ${flow.name}: transactions=${cost.transactions}/${limit.transactions} requests=${cost.requests}/${limit.requests} bytes=${cost.bytes}/${limit.bytes}`,
+        `click-cost ${flow.name}: transactions=${cost.transactions}/${limit.transactions} statements=${cost.statements}/${limit.statements} requests=${cost.requests}/${limit.requests} bytes=${cost.bytes}/${limit.bytes}`,
       );
     }
   } finally {
