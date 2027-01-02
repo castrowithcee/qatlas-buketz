@@ -9,9 +9,10 @@ import {
   joinNamed,
   saysStatus,
   statusFor,
+  statusForCategory,
 } from "./task-lists";
 import { controlsOf, valuesOf, type FormSource } from "./values";
-import type { ViewSource } from "./view-options";
+import { filterGroups, type ViewSource } from "./view-options";
 
 const status = (
   listId: string,
@@ -174,5 +175,67 @@ describe("statuses of several lists side by side", () => {
     expect(saysStatus(both, "a-Doing", "b-Doing")).toBe(true);
     expect(saysStatus(both, "a-Open", "b-Lead")).toBe(false);
     expect(saysStatus(both, "unknown", "unknown")).toBe(true);
+  });
+});
+
+describe("statusForCategory", () => {
+  const statuses = [
+    status("a", "a-open", "open"),
+    { ...status("a", "a-won", "done"), isDefaultDone: false },
+    status("a", "a-done", "done"),
+    status("b", "b-open", "open"),
+    { ...status("b", "b-dropped", "discarded"), active: false },
+  ];
+
+  it("takes the one for done and else the first active one of the own list", () => {
+    expect(statusForCategory(statuses, "a-open", "done")?.id).toBe("a-done");
+    expect(statusForCategory(statuses, "a-done", "open")?.id).toBe("a-open");
+  });
+
+  it("finds none where the own list has no active one", () => {
+    expect(statusForCategory(statuses, "b-open", "done")).toBeUndefined();
+    expect(statusForCategory(statuses, "b-open", "discarded")).toBeUndefined();
+  });
+});
+
+describe("the filter by status over several lists", () => {
+  const named = (listId: string, id: string, name: string) => ({
+    ...status(listId, id, "open"),
+    name,
+  });
+  const options = (statuses: ReturnType<typeof named>[]) =>
+    filterGroups({
+      acrossProjects: true,
+      statuses,
+      statusLists: [
+        { id: "a", name: "Standard" },
+        { id: "b", name: "Sales" },
+      ],
+      types: [],
+      labels: [],
+      sections: [],
+      people: [],
+      fields: [],
+      projects: [],
+    } as unknown as ViewSource)
+      .find(({ id }) => id === "status")!
+      .options.map(({ id, group }) => [id, group]);
+
+  it("names the lists an option stands for, and none with a single list", () => {
+    expect(
+      options([
+        named("a", "a1", "Offen"),
+        named("a", "a2", "Arbeit"),
+        named("b", "b1", "Offen"),
+        named("b", "b2", "Lead"),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["a1", "Standard, Sales"],
+        ["a2", "Standard"],
+        ["b2", "Sales"],
+      ]),
+    );
+    expect(options([named("a", "a1", "Offen")])).toEqual([["a1", undefined]]);
   });
 });

@@ -357,6 +357,8 @@ async function groupOf(
     return group && `SELECT ${group.key} AS value ${matching.from(group.join)}`;
   }
   switch (groupBy) {
+    case "statusCategory":
+      return `SELECT s.category AS value ${matching.from()}`;
     case "due":
       return `SELECT ${DUE_GROUP_SQL} AS value ${matching.from()}`;
     case "deadline":

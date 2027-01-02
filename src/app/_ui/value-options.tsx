@@ -13,6 +13,8 @@ export type ValueChoice = {
   /** All ids that it means, where it stands for more than itself. */
   ids?: string[];
   active?: boolean;
+  /** The heading it stands under in a menu, in place of the name of its filter. */
+  group?: string;
   /** Of a status, as the list it is in. */
   category?: string | null;
   listId?: string;
