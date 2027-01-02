@@ -139,7 +139,7 @@ async function fieldLooks(
     [ids],
   );
   const { rows: options } = await client.query<AppOption & { fieldId: string }>(
-    `SELECT id, field_id AS "fieldId", name, color FROM base_field_option
+    `SELECT id, field_id AS "fieldId", name, color, icon FROM base_field_option
       WHERE field_id = ANY ($1::uuid[]) AND active ORDER BY position, id`,
     [[...changed]],
   );
@@ -171,7 +171,10 @@ async function fieldLooks(
       ) {
         look.options = options
           .filter(({ fieldId }) => fieldId === id)
-          .map(({ id, name, color }) => ({ id, name, color }));
+          .map(({ id, name, color, icon }) => ({
+            ...{ id, name, color },
+            ...(icon && { icon }),
+          }));
       }
       return [id, look];
     }),
@@ -191,7 +194,8 @@ export async function formLooks(
             CASE WHEN f.number_format IN ('currency', 'percent')
               THEN jsonb_strip_nulls(jsonb_build_object('kind', f.number_format, 'currency', f.currency)) END AS format,
             CASE WHEN f.type IN ('single_select', 'multi_select') THEN (
-              SELECT COALESCE(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'color', o.color)
+              SELECT COALESCE(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+                                          'id', o.id, 'name', o.name, 'color', o.color, 'icon', o.icon))
                                         ORDER BY o.position, o.id), '[]')
                 FROM base_field_option o WHERE o.field_id = f.id AND o.active) END AS options
        FROM base_field f WHERE f.id = ANY ($1::uuid[])`,

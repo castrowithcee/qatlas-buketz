@@ -39,7 +39,13 @@ export type AppPlace = {
   blockId: string | null;
 };
 
-export type AppOption = { id: string; name: string; color: string };
+export type AppOption = {
+  id: string;
+  name: string;
+  color: string;
+  /** Missing without one. */
+  icon?: string;
+};
 export type AppPerson = { id: string; name: string };
 /** In the version that everybody sees. Its content comes from getAppFile. */
 export type AppFile = {

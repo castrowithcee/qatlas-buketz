@@ -75,7 +75,7 @@ export function getMyTaskSetup(
     const bound = await client.query<MyTaskField & { projectId: string }>(
       `SELECT b.project_id AS "projectId", f.id AS "fieldId", f.name, f.description, f.type, f.archived,
               (SELECT COALESCE(json_agg(json_build_object(
-                        'id', o.id, 'name', o.name, 'color', o.color,
+                        'id', o.id, 'name', o.name, 'color', o.color, 'icon', o.icon,
                         'active', o.active, 'version', o.version)
                       ORDER BY o.position, o.id), '[]'::json)
                  FROM field_option o WHERE o.definition_id = f.id) AS options

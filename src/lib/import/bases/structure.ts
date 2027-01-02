@@ -17,6 +17,7 @@ import { nameOperation } from "@/lib/bases/operation";
 import { hasOptions, isComputed, type FieldValue } from "@/lib/fields/value";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { muteWebhooks } from "@/lib/webhooks";
+import { knownSymbol } from "@/lib/symbols/library";
 import type { ImportJob } from "../job";
 import { loadBaseTargets } from "./assign";
 import { mapValue, valueContext, type ValueContext } from "./compare";
@@ -408,7 +409,11 @@ const ADD: Record<
       base.baseId,
       tableId,
       fieldId,
-      { name: newTexts(source).name, color: source.color ?? "gray" },
+      {
+        name: newTexts(source).name,
+        color: source.color ?? "gray",
+        icon: knownSymbol(source.icon ?? null),
+      },
     );
     if (!isDone(result, "created")) return false;
     return added(object, result.option.id);

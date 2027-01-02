@@ -328,8 +328,9 @@ async function selectNames(
     id: string;
     name: string;
     color: string;
+    icon: string | null;
   }>(
-    "SELECT id, name, color FROM base_field_option WHERE field_id = ANY ($1::uuid[])",
+    "SELECT id, name, color, icon FROM base_field_option WHERE field_id = ANY ($1::uuid[])",
     [fieldIds],
   );
   const { rows: accounts } = await client.query<{ id: string; name: string }>(
@@ -337,7 +338,12 @@ async function selectNames(
     [accountIds.filter((id) => UUID.test(id))],
   );
   return {
-    options: new Map(options.map((option) => [option.id, option])),
+    options: new Map(
+      options.map(({ icon, ...option }) => [
+        option.id,
+        { ...option, ...(icon && { icon }) },
+      ]),
+    ),
     accounts: new Map(accounts.map(({ id, name }) => [id, name])),
   };
 }

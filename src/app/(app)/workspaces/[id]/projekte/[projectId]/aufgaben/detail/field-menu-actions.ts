@@ -17,6 +17,7 @@ const MESSAGES = {
   invalid_name: "Der Name ist leer oder länger als 100 Zeichen. Kürze ihn.",
   invalid_options:
     "Nenne mindestens eine Option mit höchstens 100 Zeichen, eine je Zeile.",
+  invalid_icon: "Dieses Symbol gibt es nicht. Wähle ein anderes.",
 };
 
 /** Adds a field to the tasks of a project of this task. The name is that of its control. */

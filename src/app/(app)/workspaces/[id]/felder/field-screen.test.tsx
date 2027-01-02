@@ -176,6 +176,7 @@ describe("FieldScreen", () => {
               id: "o",
               name: "Hoch",
               color: "red",
+              icon: null,
               active: true,
               version: 3,
             },

@@ -50,6 +50,10 @@ export const COLORS = [
 ] as const;
 export type Color = (typeof COLORS)[number];
 
+/** The color of the entry at this place in a list that got none: in turn all but the first, which is the one without any. */
+export const rotatingColor = (at: number): Color =>
+  COLORS[1 + (at % (COLORS.length - 1))]!;
+
 /** The catalogs whose entries carry a color. */
 export const hasColor = (
   catalog: Catalog,

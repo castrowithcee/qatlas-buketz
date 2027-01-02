@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { createCatalogEntry, type NewCatalogEntry } from "@/lib/catalogs";
 import { createField, createOption } from "@/lib/fields";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
+import { knownSymbol } from "@/lib/symbols/library";
 import type { PartCatalogs, PartField } from "./parts";
 import type { Omitted } from "./rules";
 
@@ -123,9 +124,9 @@ export async function matchCatalogs(
       if (known && !used.has(option.id)) continue;
       let next = findEntry(option, choices);
       if (next === null) {
-        const { name: optionName, color } = option;
+        const { name: optionName, color, icon } = option;
         const added = await createOption(actor, workspaceId, id, {
-          ...{ name: optionName, color },
+          ...{ name: optionName, color, icon: knownSymbol(icon ?? null) },
         });
         next = added.status === "created" ? added.option.id : null;
       }

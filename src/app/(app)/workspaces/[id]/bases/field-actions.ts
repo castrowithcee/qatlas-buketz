@@ -65,6 +65,7 @@ const REFUSALS = {
   version_conflict:
     "Das Feld wurde inzwischen geändert. Prüfe den Stand und versuche es erneut.",
   no_options: "Dieses Feld hat keine Optionen.",
+  invalid_icon: "Dieses Symbol gibt es nicht. Wähle ein anderes.",
   formula_in_use:
     "Eine Formel oder ein Wert aus Verknüpfung nutzt dieses Feld und passt nicht zu dieser Änderung.",
   unknown_target: "Dieses Ziel gibt es nicht oder du darfst es nicht sehen.",

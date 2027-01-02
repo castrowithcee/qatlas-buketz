@@ -6,7 +6,7 @@ import { z } from "zod";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import { getSessionActor } from "@/lib/auth/access";
 import {
-  COLORS,
+  rotatingColor,
   ENTRY_NAME_MAX_LENGTH,
   normalizeEntryName,
 } from "@/lib/catalogs/rules";
@@ -127,8 +127,7 @@ export async function createPageFieldAction(
   for (const [at, option] of [...new Set(names)].entries()) {
     const { status } = await createOption(actor, workspaceId, id, {
       name: option!,
-      // The first color is the one without any.
-      color: COLORS[1 + (at % (COLORS.length - 1))]!,
+      color: rotatingColor(at),
     });
     if (status !== "created") isWhole = false;
   }

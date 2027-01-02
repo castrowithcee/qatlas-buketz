@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { normalizeEntryName, type Color } from "@/lib/catalogs";
+import { normalizeEntryName, rotatingColor, type Color } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -19,6 +19,11 @@ import {
   UUID,
   type Field,
 } from "./definitions";
+import {
+  insertFieldOptions,
+  isOptionIcon,
+  type NewFieldOption,
+} from "./new-options";
 import { hasOptions, type FieldType, type FieldValue } from "./value";
 import {
   checkProjectFieldValue,
@@ -30,6 +35,7 @@ export * from "./conversion";
 export { canConvert, CONVERSIONS } from "./conversion-rules";
 export type { Field } from "./definitions";
 export * from "./export";
+export type { NewFieldOption } from "./new-options";
 export * from "./page-values";
 export * from "./required";
 export * from "./value";
@@ -47,6 +53,8 @@ export type FieldOption = {
   id: string;
   name: string;
   color: Color;
+  /** A name of the symbol library, null without one. */
+  icon: string | null;
   active: boolean;
   version: number;
 };
@@ -74,7 +82,7 @@ export type ProjectField = {
   version: number;
 };
 
-const OPTION_COLUMNS = `o.id, o.name, o.color, o.active, o.version`;
+const OPTION_COLUMNS = `o.id, o.name, o.color, o.icon, o.active, o.version`;
 const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.description, f.type, f.archived, b.target,
        b.required, b.always_shown AS "alwaysShown", b.default_value AS "defaultValue", b.version`;
 const PROJECT_FIELD_TABLES =
@@ -190,7 +198,7 @@ export function getWorkspaceFields(
     const result = await client.query<WorkspaceFields["fields"][number]>(
       `SELECT ${FIELD_COLUMNS},
               (SELECT COALESCE(json_agg(json_build_object(
-                        'id', o.id, 'name', o.name, 'color', o.color,
+                        'id', o.id, 'name', o.name, 'color', o.color, 'icon', o.icon,
                         'active', o.active, 'version', o.version)
                       ORDER BY o.position, o.id), '[]'::json)
                  FROM field_option o WHERE o.definition_id = f.id) AS options,
@@ -213,18 +221,25 @@ export function getWorkspaceFields(
 }
 
 export type CreateFieldResult =
-  | { status: "created"; field: Field }
+  /** options: those that were sent, in their order. */
+  | { status: "created"; field: Field; options: FieldOption[] }
   | {
       status:
         | AdministrationDenied
         | "invalid_name"
         | "invalid_description"
-        | "invalid_project";
+        | "invalid_project"
+        /** Of a type without options, a name that is none, or two alike. */
+        | "invalid_options"
+        | "invalid_icon";
     }
   /** With uniqueName alone: a field of this name can be used already. */
   | { status: "exists"; field: Field };
 
-/** Creates a definition for the workspace or, with projectId, for one of its projects. */
+/**
+ * Creates a definition for the workspace or, with projectId, for one of its projects, with its options in one
+ * transaction.
+ */
 export async function createField(
   actor: Actor,
   workspaceId: string,
@@ -234,12 +249,27 @@ export async function createField(
     type: FieldType;
     projectId: string | null;
     uniqueName?: boolean;
+    options?: NewFieldOption[];
   },
 ): Promise<CreateFieldResult> {
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
   const description = normalizeFieldDescription(input.description ?? "");
   if (description === null) return { status: "invalid_description" };
+  const options: NewFieldOption[] = [];
+  const names = new Set<string>();
+  for (const option of input.options ?? []) {
+    const optionName = normalizeEntryName(option.name);
+    if (!optionName || names.has(optionName.toLowerCase())) {
+      return { status: "invalid_options" };
+    }
+    if (!isOptionIcon(option.icon)) return { status: "invalid_icon" };
+    names.add(optionName.toLowerCase());
+    options.push({ ...option, name: optionName });
+  }
+  if (options.length > 0 && !hasOptions(input.type)) {
+    return { status: "invalid_options" };
+  }
   return withActingAccount(actor, async (client) => {
     if (!(await isWorkspaceMember(client, workspaceId))) {
       return { status: "not_found" as const };
@@ -282,7 +312,12 @@ export async function createField(
     );
     const field = (await selectField(client, workspaceId, id))!;
     await record(client, "field_definition", workspaceId, projectId, field);
-    return { status: "created" as const, field };
+    await insertFieldOptions(client, workspaceId, projectId, id, options);
+    const made = await client.query<FieldOption>(
+      `SELECT ${OPTION_COLUMNS} FROM field_option o WHERE o.definition_id = $1 ORDER BY o.position, o.id`,
+      [id],
+    );
+    return { status: "created" as const, field, options: made.rows };
   });
 }
 
@@ -405,17 +440,21 @@ async function selectOption(
 
 export type CreateOptionResult =
   | { status: "created"; option: FieldOption }
-  | { status: AdministrationDenied | "invalid_name" | "no_options" };
+  | {
+      status:
+        AdministrationDenied | "invalid_name" | "invalid_icon" | "no_options";
+    };
 
-/** Adds an active option at the end. */
+/** Adds an active option at the end. Without a color it gets one in turn. */
 export async function createOption(
   actor: Actor,
   workspaceId: string,
   fieldId: string,
-  input: { name: string; color: Color },
+  input: NewFieldOption,
 ): Promise<CreateOptionResult> {
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
+  if (!isOptionIcon(input.icon)) return { status: "invalid_icon" };
   return withActingAccount(actor, async (client) => {
     await holdFieldTypes(client, [fieldId]);
     const field = await selectField(client, workspaceId, fieldId);
@@ -430,11 +469,21 @@ export async function createOption(
     if (!hasOptions(field.type)) return { status: "no_options" as const };
     await lockList(client, `field_option:${field.id}`);
     const id = randomUUID();
+    const color =
+      input.color ??
+      rotatingColor(
+        (
+          await client.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM field_option WHERE definition_id = $1",
+            [field.id],
+          )
+        ).rows[0]!.count,
+      );
     await client.query(
-      `INSERT INTO field_option (id, workspace_id, definition_id, name, color, position)
-       SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, COALESCE(max(position), 0) + 1
+      `INSERT INTO field_option (id, workspace_id, definition_id, name, color, icon, position)
+       SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::text, COALESCE(max(position), 0) + 1
          FROM field_option WHERE definition_id = $3`,
-      [id, workspaceId, field.id, name, input.color],
+      [id, workspaceId, field.id, name, color, input.icon ?? null],
     );
     const option = (await selectOption(client, field.id, id))!;
     await record(client, "field_option", workspaceId, field.projectId, option);
@@ -446,11 +495,15 @@ export type ChangeOptionResult =
   | { status: "changed"; option: FieldOption }
   | {
       status:
-        AdministrationDenied | "invalid_name" | "no_options" | "invalid_after";
+        | AdministrationDenied
+        | "invalid_name"
+        | "invalid_icon"
+        | "no_options"
+        | "invalid_after";
     }
   | VersionConflict;
 
-/** Renames, recolors, moves behind another option (null: to the front), (de)activates. */
+/** Renames, recolors, sets the icon (null: none), moves behind another option (null: to the front), (de)activates. */
 export async function changeOption(
   actor: Actor,
   workspaceId: string,
@@ -460,6 +513,7 @@ export async function changeOption(
     version: number;
     name?: string;
     color?: Color;
+    icon?: string | null;
     active?: boolean;
     after?: string | null;
   },
@@ -467,6 +521,7 @@ export async function changeOption(
   const name =
     change.name === undefined ? undefined : normalizeEntryName(change.name);
   if (name === null) return { status: "invalid_name" };
+  if (!isOptionIcon(change.icon)) return { status: "invalid_icon" };
   return withActingAccount(actor, async (client) => {
     await holdFieldTypes(client, [fieldId]);
     const field = await selectField(client, workspaceId, fieldId);
@@ -507,7 +562,8 @@ export async function changeOption(
     await client.query(
       `UPDATE field_option
           SET name = COALESCE($2::text, name), color = COALESCE($3::text, color),
-              active = COALESCE($4::boolean, active), position = COALESCE($5::numeric, position)
+              active = COALESCE($4::boolean, active), position = COALESCE($5::numeric, position),
+              icon = CASE WHEN $6::boolean THEN $7::text ELSE icon END
         WHERE id = $1`,
       [
         optionId,
@@ -515,6 +571,8 @@ export async function changeOption(
         change.color ?? null,
         change.active ?? null,
         position,
+        change.icon !== undefined,
+        change.icon ?? null,
       ],
     );
     const option = (await selectOption(client, field.id, optionId))!;
@@ -578,7 +636,7 @@ export function getProjectFields(
       `SELECT ${PROJECT_FIELD_COLUMNS},
               f.project_id IS NOT NULL AS own, f.version AS "definitionVersion",
               (SELECT COALESCE(json_agg(json_build_object(
-                        'id', o.id, 'name', o.name, 'color', o.color,
+                        'id', o.id, 'name', o.name, 'color', o.color, 'icon', o.icon,
                         'active', o.active, 'version', o.version)
                       ORDER BY o.position, o.id), '[]'::json)
                  FROM field_option o WHERE o.definition_id = f.id) AS options
@@ -782,7 +840,8 @@ export type AddTaskFieldResult =
         | "archived"
         | "already_bound"
         | "invalid_name"
-        | "invalid_options";
+        | "invalid_options"
+        | "invalid_icon";
     };
 
 /**
@@ -794,7 +853,13 @@ export function addTaskField(
   projectId: string,
   taskId: string,
   input:
-    { fieldId: string } | { name: string; type: FieldType; options?: string[] },
+    | { fieldId: string }
+    | {
+        name: string;
+        type: FieldType;
+        /** A text is the name alone. Of several with one name the first counts, blank ones are left out. */
+        options?: (string | NewFieldOption)[];
+      },
 ): Promise<AddTaskFieldResult> {
   return withActingAccount(actor, async (client) => {
     const project = await managedProject(client, projectId);
@@ -823,14 +888,23 @@ export function addTaskField(
     } else {
       const name = normalizeEntryName(input.name);
       if (!name) return { status: "invalid_name" as const };
-      const options = hasOptions(input.type)
-        ? [...new Set((input.options ?? []).map((o) => o.trim()))].filter(
-            Boolean,
-          )
-        : [];
-      const names = options.map(normalizeEntryName);
+      const given = new Map<string, NewFieldOption>();
+      for (const raw of hasOptions(input.type) ? (input.options ?? []) : []) {
+        const option = typeof raw === "string" ? { name: raw } : raw;
+        const key = option.name.trim();
+        if (key && !given.has(key)) given.set(key, option);
+      }
+      const options: NewFieldOption[] = [];
+      for (const option of given.values()) {
+        const optionName = normalizeEntryName(option.name);
+        if (!optionName) return { status: "invalid_options" as const };
+        if (!isOptionIcon(option.icon)) {
+          return { status: "invalid_icon" as const };
+        }
+        options.push({ ...option, name: optionName });
+      }
       // Without an option the new field could not be filled.
-      if (hasOptions(input.type) && (!names.length || names.includes(null))) {
+      if (hasOptions(input.type) && !options.length) {
         return { status: "invalid_options" as const };
       }
       fieldId = randomUUID();
@@ -840,18 +914,13 @@ export function addTaskField(
       );
       const field = (await selectField(client, workspaceId, fieldId))!;
       await record(client, "field_definition", workspaceId, project.id, field);
-      for (const [index, option] of names.entries()) {
-        const id = randomUUID();
-        await client.query(
-          `INSERT INTO field_option (id, workspace_id, definition_id, name, color, position)
-           VALUES ($1, $2, $3, $4, 'gray', $5)`,
-          [id, workspaceId, fieldId, option, index + 1],
-        );
-        await record(client, "field_option", workspaceId, project.id, {
-          id,
-          version: 1,
-        });
-      }
+      await insertFieldOptions(
+        client,
+        workspaceId,
+        project.id,
+        fieldId,
+        options,
+      );
     }
     const bound = await insertBinding(
       client,

@@ -43,7 +43,7 @@ const field = (more: Partial<PageField>): PageField => ({
   ...more,
 });
 const option = (id: string, name: string, active = true) => ({
-  ...{ id, name, active, color: "blue" as const, version: 1 },
+  ...{ id, name, active, color: "blue" as const, icon: null, version: 1 },
 });
 const text = field({});
 const number = field({ id: "n", name: "Etat", type: "number", own: true });

@@ -69,6 +69,9 @@ export const MESSAGES: Record<Refusal, string> = {
   invalid_project: "Dieses Projekt gibt es nicht. Lade die Seite neu.",
   type_change: "Den Typ ändert nur die Umwandlung des Feldes.",
   no_options: "Dieses Feld hat keine Optionen. Lade die Seite neu.",
+  invalid_options:
+    "Jede Option braucht einen eigenen Namen, und nur ein Auswahlfeld hat Optionen.",
+  invalid_icon: "Dieses Symbol gibt es nicht. Wähle ein anderes.",
   invalid_after: "Dorthin lässt sich nicht verschieben. Lade die Seite neu.",
   // Only the API asks for unique names.
   exists: "Ein Feld mit diesem Namen gibt es schon.",

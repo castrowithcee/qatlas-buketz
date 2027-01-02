@@ -28,6 +28,10 @@ export const MAX_NEW_OPTIONS = 100;
 const colorField = z
   .enum(COLORS)
   .meta({ description: "A named color, its look depends on the theme." });
+export const optionIconField = z.string().nullable().meta({
+  description:
+    "Name of an icon in the library of Qatlas One, a selection of Lucide, null for none.",
+});
 const versionOutput = z
   .int()
   .meta({ description: "Needed to change the object." });
@@ -94,7 +98,11 @@ export const fieldCreationSchema = z.strictObject({
   }),
   options: z
     .array(
-      z.strictObject({ name: nameField, color: colorField.default("gray") }),
+      z.strictObject({
+        name: nameField,
+        color: colorField.default("gray"),
+        icon: optionIconField.optional(),
+      }),
     )
     .max(MAX_NEW_OPTIONS)
     .optional()
@@ -132,14 +140,22 @@ export const OPTION_FIELDS = [
   "id",
   "name",
   "color",
+  "icon",
   "active",
   "version",
 ] as const;
-export const OPTION_CORE_FIELDS = ["id", "name", "color", "active"] as const;
+export const OPTION_CORE_FIELDS = [
+  "id",
+  "name",
+  "color",
+  "icon",
+  "active",
+] as const;
 export const optionSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   color: colorField,
+  icon: optionIconField,
   active: z.boolean().meta({
     description:
       "An inactive option stays readable in existing values, but cannot be chosen anymore.",
@@ -153,6 +169,7 @@ export const optionListQuerySchema = listQuery(
 export const optionCreationSchema = z.strictObject({
   name: nameField,
   color: colorField.default("gray"),
+  icon: optionIconField.optional(),
 });
 export const optionParamsSchema = fieldParamsSchema.extend({
   optionId: z.uuid(),
@@ -162,6 +179,7 @@ export const optionChangeSchema = z
     version: versionField,
     name: nameField.optional(),
     color: colorField.optional(),
+    icon: optionIconField.optional(),
     active: z.boolean().optional(),
     after: afterField,
   })
@@ -479,7 +497,7 @@ export const felderEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${OPTIONS}/{optionId}`,
     summary: "Change an option of a custom field",
-    description: `Renames, recolors, moves, deactivates or reactivates. ${MANAGE} Options cannot be deleted. 409 while the type of the field has no options. Returns the changed option with its new version.`,
+    description: `Renames, recolors, sets the icon, moves, deactivates or reactivates. ${MANAGE} Options cannot be deleted. 409 while the type of the field has no options. Returns the changed option with its new version.`,
     params: optionParamsSchema,
     body: optionChangeSchema,
     responses: { 200: optionSchema },

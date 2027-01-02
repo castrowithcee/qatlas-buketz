@@ -630,9 +630,9 @@ export async function copyFields(
     [fromTableId, toTableId, fieldIds],
   );
   await client.query(
-    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active)
+    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, icon, position, active)
      SELECT ($4::jsonb ->> o.id::text)::uuid, o.workspace_id, o.base_id, $2::uuid,
-            ($3::jsonb ->> o.field_id::text)::uuid, o.name, o.color, o.position, o.active
+            ($3::jsonb ->> o.field_id::text)::uuid, o.name, o.color, o.icon, o.position, o.active
        FROM base_field_option o WHERE o.table_id = $1 AND $4::jsonb ->> o.id::text IS NOT NULL`,
     [fromTableId, toTableId, fieldIds, optionIds],
   );
