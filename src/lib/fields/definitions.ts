@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import type { Color } from "@/lib/catalogs";
 import {
   clientHasProjectPermission,
   clientWorkspaceAdministrationDenied,
@@ -38,6 +39,19 @@ export async function selectField(
     [workspaceId, fieldId],
   );
   return result.rows[0] ?? null;
+}
+
+/** Shows the queries in fn deleted fields and options as well. Others may follow in the same transaction. */
+export async function withFieldTrash<T>(
+  client: Pick<PoolClient, "query">,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const open = (value: "on" | "off") =>
+    client.query("SELECT set_config('app.field_trash', $1, true)", [value]);
+  await open("on");
+  const result = await fn();
+  await open("off");
+  return result;
 }
 
 /** Why the actor may not manage a definition of this scope that it sees. */
@@ -104,6 +118,35 @@ export async function lockList(client: PoolClient, key: string): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     key,
   ]);
+}
+
+// Options
+
+export type FieldOption = {
+  id: string;
+  name: string;
+  color: Color;
+  /** A name of the symbol library, null without one. */
+  icon: string | null;
+  active: boolean;
+  version: number;
+};
+
+export const OPTION_COLUMNS = `o.id, o.name, o.color, o.icon, o.active, o.version`;
+
+/** Not one that is deleted but still readable because of a value in a personal area. */
+export async function selectOption(
+  client: PoolClient,
+  fieldId: string,
+  optionId: string,
+): Promise<FieldOption | null> {
+  if (!UUID.test(optionId)) return null;
+  const result = await client.query<FieldOption>(
+    `SELECT ${OPTION_COLUMNS} FROM field_option o
+      WHERE o.definition_id = $1 AND o.id = $2 AND o.deleted_at IS NULL`,
+    [fieldId, optionId],
+  );
+  return result.rows[0] ?? null;
 }
 
 // Bindings

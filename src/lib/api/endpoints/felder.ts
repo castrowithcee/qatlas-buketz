@@ -8,6 +8,7 @@ import { FIELD_TYPES } from "@/lib/fields/value";
 import { versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import { listQuery } from "../query";
+import { actorSchema } from "./aufgaben";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 export const CONVERSION_NOTICE_CODES = [
@@ -440,6 +441,129 @@ export const removedSchema = z.object({
     }),
 });
 
+const fieldTrashKind = z.enum(["field", "option"]);
+const restorableUntil = z.string().nullable();
+const trashedFieldShape = {
+  kind: fieldTrashKind,
+  id: z.uuid(),
+  name: z.string(),
+  type: typeField.meta({
+    description: "Of the field, or of the one the option belongs to.",
+  }),
+  project: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description:
+      "The only project that the field belongs to, null for one of the workspace.",
+  }),
+  field: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description: "What an option belongs to, null for a field.",
+  }),
+  deletedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. null unless the account may see the history in the project.",
+  }),
+  deletedOn: z
+    .string()
+    .meta({ description: "Date of the deletion in UTC, YYYY-MM-DD." }),
+  deletedBy: actorSchema
+    .nullable()
+    .meta({ description: "null like deletedAt." }),
+  restorableUntil: restorableUntil.meta({
+    description:
+      "ISO 8601 in UTC. After that it is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
+  }),
+  version: z.int().meta({ description: "Needed to restore it." }),
+};
+export const trashedFieldSchema = z.object(trashedFieldShape);
+export const FIELD_TRASH_FIELDS = Object.keys(trashedFieldShape);
+export const fieldTrashListQuerySchema = listQuery(
+  FIELD_TRASH_FIELDS,
+  FIELD_TRASH_FIELDS,
+).extend({
+  projectId: z.uuid().optional().meta({
+    description: "Only what belongs to this project alone. All without it.",
+  }),
+});
+export const fieldTrashCursorSchema = z.object({
+  key: z.string().regex(/^\d{1,18}$/),
+  kind: fieldTrashKind,
+  id: z.uuid(),
+});
+export const fieldRestorationSchema = z.strictObject({ version: versionField });
+
+const valueCounts = z
+  .object({
+    total: countField("All of them."),
+    tasks: countField("Those at tasks."),
+    projects: countField("Those at projects."),
+    pages: countField("Those at pages."),
+    hidden: countField(
+      "Part of total: at tasks and pages in the trash and at everything else the account does not see.",
+    ),
+  })
+  .meta({
+    description:
+      "Values there are. Those in personal areas that the account does not see are not counted.",
+  });
+const previewEnd = restorableUntil.meta({
+  description:
+    "Until when it could be restored, ISO 8601 in UTC. null when the workspace keeps its trash without an end.",
+});
+export const fieldDeletionPreviewSchema = z.object({
+  inUse: z.boolean().meta({
+    description:
+      "false when nothing has a value and, of a field of the workspace, no project uses it.",
+  }),
+  values: valueCounts,
+  projects: z
+    .object({
+      total: countField("All of them."),
+      hidden: countField("Part of total that the account does not see."),
+      items: z
+        .array(z.object({ id: z.uuid(), name: z.string() }))
+        .meta({ description: "The others, by name." }),
+    })
+    .meta({
+      description:
+        "The projects that keep a field of the workspace as one of their own. None for a field of a project.",
+    }),
+  restorableUntil: previewEnd,
+});
+export const optionDeletionPreviewSchema = z.object({
+  inUse: z.boolean().meta({
+    description:
+      "true: without a replacement the option stays and is only deactivated.",
+  }),
+  values: valueCounts,
+  defaults: z
+    .object({
+      total: countField("All of them."),
+      hidden: countField("Part of total that the account does not see."),
+    })
+    .meta({
+      description: "Uses in projects with the option as default value.",
+    }),
+  restorableUntil: previewEnd,
+});
+export const optionDeletionQuerySchema = z.strictObject({
+  replaceWith: z.uuid().optional().meta({
+    description:
+      "Another active option of the field. Every value and default value that has the deleted one gets it instead, also in the trash and where the account does not see them.",
+  }),
+});
+export const deletedOptionSchema = z.object({
+  deleted: z.boolean().meta({
+    description:
+      "false: something still has the option, so it was deactivated and stays readable there. PATCH it with active true to undo.",
+  }),
+  version: z.int().meta({
+    description:
+      "Needed to restore the option, or to change a deactivated one.",
+  }),
+  restorableUntil: restorableUntil.meta({
+    description: "As in the trash. Also null for a deactivated one.",
+  }),
+});
+
 const pairs = (possible: boolean) =>
   FIELD_TYPES.map((from) => ({
     from,
@@ -469,6 +593,8 @@ const OPTIONS = `${FIELDS}/{fieldId}/options`;
 const PROJECT_FIELDS = "/api/v1/projects/{projectId}/fields";
 const MANAGE =
   "A field of the workspace needs the permission to manage its catalogs and an account with two-factor authentication, a field of one project the permission to manage that project.";
+const UNSEEN =
+  "Values and projects that the account does not see are counted, except for those in personal areas, which nothing here tells of.";
 const PROMOTE =
   "Needs the permission to manage the project of the field as well as the one to manage the catalogs of the workspace, and an account with two-factor authentication.";
 
@@ -497,11 +623,49 @@ export const felderEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${FIELDS}/{fieldId}`,
     summary: "Rename, describe or archive a custom field",
-    description: `${MANAGE} Fields cannot be deleted. Their type only changes with /conversion below the field. Returns the changed field with its new version.`,
+    description: `${MANAGE} The type only changes with /conversion below the field. Returns the changed field with its new version.`,
     params: fieldParamsSchema,
     body: fieldChangeSchema,
     responses: { 200: fieldSchema },
     versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: `${FIELDS}/{fieldId}`,
+    right: "delete",
+    summary: "Move a custom field to the trash",
+    description: `${MANAGE} Its values and its use in a project go along. A field of the workspace stays in every project that uses it, for its tasks, for itself or for one of its pages: each gets a field of its own instead, with the same name, description, type and options, all with new ids, which takes over the use there with its settings and default value, the values of the tasks, of the project and of its pages, and the place in its saved views and automations. So only values at pages outside of these projects, and at tasks that are in none of them, go to the trash. This holds for projects that the account does not see as well, which the answer does not tell of. Versions of each task, project and page with a value go up, the history of a task has no entry and goes on naming the field. Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash shows it. PATCH with archived true keeps the field and its values where they are instead.`,
+    params: fieldParamsSchema,
+    responses: { 200: trashedFieldSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${FIELDS}/{fieldId}/deletion-preview`,
+    summary: "What deleting a custom field would change",
+    description: `Changes nothing, and is refused like the deletion. ${MANAGE} ${UNSEEN}`,
+    params: fieldParamsSchema,
+    responses: { 200: fieldDeletionPreviewSchema },
+  },
+  {
+    method: "POST",
+    path: `${FIELDS}/{fieldId}/restore`,
+    summary: "Restore a custom field from the trash",
+    description: `${MANAGE} It comes back with its options and with the values and uses that went to the trash with it. A project that got a field of its own instead keeps that one with its values, add the restored field there to use it again. Another field may have the same name by now. 404 for one that is not in the trash, not any more, or that the account may not restore.`,
+    params: fieldParamsSchema,
+    body: fieldRestorationSchema,
+    responses: { 200: fieldSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/trash/fields",
+    summary: "The deleted custom fields and options of a workspace",
+    description:
+      "Those the account may restore, the last deleted one first, paged with limit and cursor. An option of a field that is in the trash itself is listed again once that is restored. The workspace sets how long one stays, 30 days unless changed.",
+    params: workspaceParamsSchema,
+    query: fieldTrashListQuerySchema,
+    responses: { 200: listSchema(trashedFieldSchema) },
   },
   {
     method: "GET",
@@ -583,9 +747,39 @@ export const felderEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${OPTIONS}/{optionId}`,
     summary: "Change an option of a custom field",
-    description: `Renames, recolors, sets the icon, moves, deactivates or reactivates. ${MANAGE} Options cannot be deleted. 409 while the type of the field has no options. Returns the changed option with its new version.`,
+    description: `Renames, recolors, sets the icon, moves, deactivates or reactivates. ${MANAGE} 409 while the type of the field has no options. Returns the changed option with its new version.`,
     params: optionParamsSchema,
     body: optionChangeSchema,
+    responses: { 200: optionSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: `${OPTIONS}/{optionId}`,
+    right: "delete",
+    summary: "Delete an option of a custom field",
+    description: `${MANAGE} Without replaceWith an option that a value or a default value still has is only deactivated: it stays readable there and cannot be chosen anymore. One that nothing has goes to the trash. With replaceWith everything gets the other option first, which the history of each task and the versions of each page tell, and it is not taken back with the option. Saved views, automations and templates that name the option are not changed. Needs the version in If-Match. 409 while the type of the field has no options.`,
+    params: optionParamsSchema,
+    query: optionDeletionQuerySchema,
+    responses: { 200: deletedOptionSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${OPTIONS}/{optionId}/deletion-preview`,
+    summary: "What deleting an option of a custom field would change",
+    description: `Changes nothing, and is refused like the deletion. ${MANAGE} ${UNSEEN}`,
+    params: optionParamsSchema,
+    responses: { 200: optionDeletionPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${OPTIONS}/{optionId}/restore`,
+    summary: "Restore an option of a custom field from the trash",
+    description: `${MANAGE} It stands where it stood and can be chosen again. Values that were replaced stay as they are. 404 for one that is not in the trash, not any more, or whose field is in the trash itself.`,
+    params: optionParamsSchema,
+    body: fieldRestorationSchema,
     responses: { 200: optionSchema },
     versioned: true,
   },

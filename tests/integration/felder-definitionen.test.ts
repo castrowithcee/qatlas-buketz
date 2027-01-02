@@ -384,7 +384,7 @@ describe("definitions and options", () => {
     expect(state()).toBe(before);
   });
 
-  it("options are ordered, recolored and deactivated, never deleted", async () => {
+  it("options are ordered, recolored and deactivated", async () => {
     const url = optionsOf(shared);
     const [a, b, c] = [
       await create(url, { name: "A", color: "red" }, "admin"),
@@ -411,11 +411,6 @@ describe("definitions and options", () => {
     expect((await list(url)).find(({ id }) => id === b!.id)).toMatchObject({
       active: false,
     });
-    const removal = await fetch(new URL(`${url}/${b!.id}`, baseUrl), {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${tokens.admin.token}` },
-    });
-    expect(removal.status).toBe(405);
     // Not reachable through another field, and only select fields have options.
     await refusal(
       await send("PATCH", `${optionsOf(own)}/${a!.id}`, {

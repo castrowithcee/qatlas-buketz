@@ -77,7 +77,9 @@ export async function knownFields(
 ): Promise<KnownFields> {
   const ids = [...new Set(sets.flatMap((values) => Object.keys(values)))];
   if (ids.length === 0) return { fields: [], people: [] };
-  const fields = (await listPageFields(actor, pageId, { ids }))?.items ?? [];
+  const fields =
+    (await listPageFields(actor, pageId, { ids, withDeleted: true }))?.items ??
+    [];
   return { fields, people: await peopleOf(actor, workspaceId, fields, sets) };
 }
 

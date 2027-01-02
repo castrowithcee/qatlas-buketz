@@ -11,6 +11,7 @@ import {
   type ExportedFieldValues,
   type FieldType,
 } from "@/lib/fields";
+import { withFieldTrash } from "@/lib/fields/definitions";
 import {
   exportedHiddenLinksSql,
   exportedLinksSql,
@@ -419,9 +420,12 @@ export function listHistoryForExport(
         key: [["h.seq", "bigint"]],
       },
     );
-    const visibleFields = await selectFieldTypes(
-      client,
-      rows.map(({ field }) => customFieldOf(field)),
+    // What happened to a field that is deleted by now stays readable, as in the history itself.
+    const visibleFields = await withFieldTrash(client, () =>
+      selectFieldTypes(
+        client,
+        rows.map(({ field }) => customFieldOf(field)),
+      ),
     );
     const people = await selectPeople(
       client,
