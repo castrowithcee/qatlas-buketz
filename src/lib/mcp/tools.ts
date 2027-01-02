@@ -250,7 +250,7 @@ const describeWorkspace = defineTool({
   effect: "read",
   needs: {},
   description:
-    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. With several lists of statuses or types, statusLists and typeLists name them and the ids of the projects that use each, list on an entry says which it is in, and a task takes only entries of the list of its project. isDefaultDone marks the status of a list that the checkbox of a task sets. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
+    "Names what tasks and pages of a workspace refer to by id alone: the statuses and types of tasks, the labels of tasks and pages and the custom fields of tasks and pages with their options. Call it to read the ids in a task or page, or to filter by status or label in search. Inactive ones only stand in older content. Where projects use different lists of statuses or types, statusLists and typeLists say which, and a task takes only entries of its list. Its checkbox sets isDefaultDone. A field with a projectId is only for what lies in that project. Lists and columns that are empty or false throughout are left out.",
   input: z.strictObject({
     workspace: id("Id of the workspace."),
     versions: z.boolean().optional().meta({
