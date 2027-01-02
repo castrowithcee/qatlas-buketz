@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -158,6 +159,7 @@ function PageNode({
   depth: number;
 }) {
   const { workspaceId, place, canEdit, overview } = tree;
+  const t = useTranslations("frame.tree");
   const pathname = usePathname();
   const tell = useTell();
   const open = usePageTrees().open.has(page.id);
@@ -177,7 +179,7 @@ function PageNode({
           page.hasChildren
             ? {
                 open,
-                label: `Unterseiten von ${page.title}`,
+                label: t("subpagesOf", { title: page.title }),
                 onToggle: () => toggleNode(page.id),
               }
             : null
@@ -201,7 +203,7 @@ function PageNode({
             )}
             {overview && page.lastChange && (
               <span className="text-muted w-60 shrink-0 text-sm max-lg:hidden">
-                <span className="sr-only">Zuletzt bearbeitet: </span>
+                <span className="sr-only">{t("lastEdited")} </span>
                 <ShortLastChange {...page.lastChange} />
               </span>
             )}
@@ -218,7 +220,7 @@ function PageNode({
                   workspaceId={workspaceId}
                   place={place}
                   parentId={page.id}
-                  label={`Unterseite in ${page.title} anlegen`}
+                  label={t("addIn", { title: page.title })}
                   onRefused={(message) => tell?.("error", message)}
                 />
               )}
@@ -255,12 +257,15 @@ function PageLevel({
   const parent = parents.at(-1) ?? null;
   const id = parent?.id ?? tree.place.id;
   const level = useLevel(tree.place, parent?.id ?? null, first);
+  const t = useTranslations("frame.tree");
   const { items, next } = level;
   return (
     <div className={depth > 0 && depth <= INDENTED_LEVELS ? INDENTED : ""}>
       {items.length > 0 && (
         <ul
-          aria-label={parent ? `Unterseiten von ${parent.title}` : "Seiten"}
+          aria-label={
+            parent ? t("subpagesOf", { title: parent.title }) : t("pages.label")
+          }
           data-drag-list={id}
           data-drag-nest
           data-drag-more={next ? "" : undefined}

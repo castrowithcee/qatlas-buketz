@@ -333,13 +333,15 @@ describe("a deleted task", () => {
     ] as const;
     for (const [address, who] of others) {
       const answer = await inSheet(address, who);
-      expect(answer.body, `${who} ${address}`).not.toContain('"trash":{');
+      expect(answer.body, `${who} ${address}`).not.toMatch(
+        /"trash":\{"version"/,
+      );
       expect(answer.body).not.toContain(goneTitle);
     }
     // Over for good, whether the worker has been there already or not.
     trash("1000 days");
     const late = await inSheet(path, "member");
-    expect(late.body).not.toContain('"trash":{');
+    expect(late.body).not.toMatch(/"trash":\{"version"/);
   });
 });
 

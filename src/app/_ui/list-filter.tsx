@@ -1,6 +1,8 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
+import { lowerCase } from "@/i18n/formats";
 import { Icon } from "./icons";
 import { useScript } from "./use-script";
 
@@ -23,10 +25,12 @@ export function Filtered<Row extends { name: string }>({
 }) {
   const [typed, setTyped] = useState("");
   const hasScript = useScript();
+  const t = useTranslations("frame.list");
+  const lower = lowerCase(useLocale());
   const isOffered = rows.length >= FILTER_FROM || typed !== "";
-  const wanted = typed.trim().toLocaleLowerCase("de");
+  const wanted = lower(typed.trim());
   const shown = rows.filter(
-    (row) => row.name.toLocaleLowerCase("de").includes(wanted) || keep?.(row),
+    (row) => lower(row.name).includes(wanted) || keep?.(row),
   );
   return (
     <>
@@ -38,8 +42,8 @@ export function Filtered<Row extends { name: string }>({
           <input
             type="search"
             value={typed}
-            aria-label={`${title} filtern`}
-            placeholder={`${title} filtern`}
+            aria-label={t("filter", { title })}
+            placeholder={t("filter", { title })}
             autoComplete="off"
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {
@@ -55,7 +59,7 @@ export function Filtered<Row extends { name: string }>({
       {children(shown)}
       {isOffered && (
         <p role="status" className="text-muted px-2 text-sm empty:hidden">
-          {shown.length === 0 && "Nichts gefunden."}
+          {shown.length === 0 && t("nothingFound")}
         </p>
       )}
     </>

@@ -5,6 +5,7 @@ import { AccountMenu } from "@/app/_ui/account-menu";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
 import { SharedAppList } from "@/app/_ui/shared-app-list";
+import { FrameMessages } from "@/i18n/frame-messages";
 import { listOnlyApps } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
@@ -23,10 +24,12 @@ export default async function OnlyAppsPage() {
       <RefreshOnReturn />
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[1.375rem] leading-7 font-semibold">Deine Apps</h1>
-        <AccountMenu
-          account={{ id: user.id, name: user.name || user.email }}
-          isCompact
-        />
+        <FrameMessages>
+          <AccountMenu
+            account={{ id: user.id, name: user.name || user.email }}
+            isCompact
+          />
+        </FrameMessages>
       </div>
       {apps.length > 0 ? (
         <SharedAppList label="Deine Apps" apps={apps} />

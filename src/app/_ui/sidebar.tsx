@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState, useSyncExternalStore, type ComponentType } from "react";
 import { AddBoardSheet, AddFolderSheet, type AddSheetProps } from "./area-add";
@@ -15,6 +16,7 @@ import {
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
+import { useNavTitles } from "./nav-titles";
 import { BaseLinks, ProjectLinks, TeamspaceLinks } from "./nav-places";
 import { Icon } from "./icons";
 import {
@@ -44,7 +46,7 @@ const LISTS: Record<
   {
     List: ComponentType<ListProps>;
     add: {
-      label: string;
+      label: "project" | "teamspace" | "base" | "board" | "folder";
       isAllowed: (workspace: NavWorkspace) => boolean;
     } & ({ kind: Kind } | { Sheet: ComponentType<AddSheetProps> });
   }
@@ -53,7 +55,7 @@ const LISTS: Record<
     List: ProjectLinks,
     add: {
       kind: "project",
-      label: "Neues Projekt anlegen",
+      label: "project",
       isAllowed: ({ canCreate }) => canCreate,
     },
   },
@@ -61,7 +63,7 @@ const LISTS: Record<
     List: TeamspaceLinks,
     add: {
       kind: "teamspace",
-      label: "Neuen Teamspace anlegen",
+      label: "teamspace",
       isAllowed: ({ canCreateTeamspace }) => canCreateTeamspace,
     },
   },
@@ -69,7 +71,7 @@ const LISTS: Record<
     List: BaseLinks,
     add: {
       kind: "base",
-      label: "Neue Base anlegen",
+      label: "base",
       isAllowed: ({ canCreateBase }) => canCreateBase,
     },
   },
@@ -77,7 +79,7 @@ const LISTS: Record<
     List: BoardLinks,
     add: {
       Sheet: AddBoardSheet,
-      label: "Neues Board anlegen",
+      label: "board",
       // The own personal area takes content, too.
       isAllowed: ({ projects, teamspaces, ownPlaces }) =>
         takesContent(projects) ||
@@ -89,7 +91,7 @@ const LISTS: Record<
     List: FolderLinks,
     add: {
       Sheet: AddFolderSheet,
-      label: "Neuen Ordner anlegen",
+      label: "folder",
       isAllowed: ({ projects, teamspaces, bases, ownPlaces }) =>
         takesContent(projects) ||
         takesContent(teamspaces) ||
@@ -115,6 +117,8 @@ function AreaList({
   rows: RowActions;
 }) {
   const { List, add } = LISTS[area.area] ?? {};
+  const t = useTranslations("frame.add");
+  const titles = useNavTitles();
   const workspaceId = workspace?.id ?? null;
   const [isAdding, setAdding] = useState(false);
   const onAdd =
@@ -136,9 +140,9 @@ function AreaList({
           )}
           className="min-h-target flex min-w-0 flex-1 items-center px-2 py-1 text-sm font-semibold"
         >
-          <span className="min-w-0 truncate">{area.title}</span>
+          <span className="min-w-0 truncate">{titles.title(area)}</span>
         </Link>
-        {onAdd && <AddPlace label={add!.label} onClick={onAdd} />}
+        {onAdd && <AddPlace label={t(add!.label)} onClick={onAdd} />}
       </div>
       {workspace && List && (
         // Another workspace starts with an empty filter.
@@ -164,9 +168,10 @@ const never = () => () => {};
 
 /** Only after hydration: the server does not know the keyboard, and without a script no key works. */
 function SearchKey() {
+  const t = useTranslations("frame");
   const key = useSyncExternalStore(
     never,
-    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Strg K"),
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : t("searchKey")),
     () => null,
   );
   return (
@@ -193,6 +198,7 @@ function EntryLink({
   counts: NavCounts;
   onSearch: () => void;
 }) {
+  const titles = useNavTitles();
   return (
     <Link
       {...(entry.quickSearch && {
@@ -211,7 +217,7 @@ function EntryLink({
     >
       <Icon name={entry.icon} />
       <span className="min-w-0 truncate">
-        {entry.title}
+        {titles.title(entry)}
         <CountText of={entry} counts={counts} />
       </span>
       <CountBadge of={entry} counts={counts} />
@@ -245,7 +251,7 @@ export function Sidebar({
       .filter((entry) => entry.section === section && !entry.isInHead)
       .map((entry) => (
         <EntryLink
-          key={entry.title}
+          key={entry.id}
           entry={entry}
           workspaceId={selected?.id ?? null}
           personalPlaces={selected?.personalPlaces}

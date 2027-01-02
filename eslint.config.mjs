@@ -1,6 +1,8 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { translatedTextConfig } from "./eslint-rules/translated-text.mjs";
+import notTranslated from "./src/i18n/not-translated.json" with { type: "json" };
 
 const restrictedSyntax = [
   {
@@ -63,6 +65,7 @@ export default defineConfig([
       "no-restricted-syntax": ["error", ...restrictedSyntax, nativeTitle],
     },
   },
+  translatedTextConfig(notTranslated),
   globalIgnores([
     ".next/**",
     "dist/**",

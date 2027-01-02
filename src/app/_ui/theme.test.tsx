@@ -11,6 +11,7 @@ import { guestBoardPath, publicSharePath } from "@/lib/auth/routes";
 import RootLayout, { generateViewport } from "../layout";
 import { THEME_COOKIE } from "./theme";
 import { THEME_CHANNEL, ThemeSwitch, ThemeSync } from "./theme-switch";
+import { WithFrameTexts } from "@/i18n/test-texts";
 
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 // What the server receives with the next request is the cookie the browser holds by then.
@@ -23,6 +24,10 @@ vi.mock("next/headers", () => ({
       return found && { name, value: found.slice(name.length + 1) };
     },
   }),
+}));
+
+vi.mock("@/i18n/request-locale", () => ({
+  requestLocale: async () => "de",
 }));
 
 const root = document.documentElement;
@@ -61,7 +66,7 @@ afterEach(() => {
 describe("colour scheme", () => {
   it("applies a choice at once and keeps it over a reload", async () => {
     themeColorTags();
-    render(<ThemeSwitch initial="system" />);
+    render(<ThemeSwitch initial="system" />, { wrapper: WithFrameTexts });
     fireEvent.click(radio("Dunkel"));
     expect(root.dataset.theme).toBe("dark");
     expect(radio("Dunkel").checked).toBe(true);
@@ -86,6 +91,7 @@ describe("colour scheme", () => {
         <ThemeSync />
         <ThemeSwitch initial="system" />
       </>,
+      { wrapper: WithFrameTexts },
     );
     document.cookie = `${THEME_COOKIE}=light; Path=/`;
     const otherTab = new BroadcastChannel(THEME_CHANNEL);
@@ -116,7 +122,7 @@ describe("colour scheme", () => {
   it("tells a second tab about a choice", async () => {
     const otherTab = new BroadcastChannel(THEME_CHANNEL);
     const told = new Promise((resolve) => (otherTab.onmessage = resolve));
-    render(<ThemeSwitch initial="system" />);
+    render(<ThemeSwitch initial="system" />, { wrapper: WithFrameTexts });
     fireEvent.click(radio("Hell"));
     await told;
     otherTab.close();

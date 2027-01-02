@@ -13,6 +13,8 @@ import {
   CalendarHeading,
   I18nProvider,
 } from "react-aria-components";
+import { formatTag } from "@/i18n/formats";
+import { SOURCE_LOCALE } from "@/i18n/locales";
 import { buttonClass } from "./button";
 import { Icon } from "./icons";
 
@@ -53,7 +55,7 @@ export function DateCalendar({
   const isWithin = (day: string) =>
     begin !== "" && end !== "" && begin <= day && day <= end;
   return (
-    <I18nProvider locale="de-DE">
+    <I18nProvider locale={formatTag(SOURCE_LOCALE)}>
       <Calendar
         aria-label={label}
         value={value ? parseDate(value) : null}
