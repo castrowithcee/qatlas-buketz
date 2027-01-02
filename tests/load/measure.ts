@@ -63,7 +63,7 @@ const FILL = `
 BEGIN;
 SET session_replication_role = replica;
 CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
-  AS $$ SELECT md5(kind || n)::uuid $$;
+  AS $$ SELECT overlay(overlay(md5(kind || n) placing '4' from 13) placing '8' from 17)::uuid $$;
 -- Even over 0 to 1 and the same in every run.
 CREATE FUNCTION pg_temp.pick(kind text, n bigint) RETURNS float8 LANGUAGE sql IMMUTABLE
   AS $$ SELECT (hashtextextended(kind || n, 0) & 1048575) / 1048576.0 $$;
@@ -282,7 +282,7 @@ const FILL_FILES = `
 BEGIN;
 SET session_replication_role = replica;
 CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
-  AS $$ SELECT md5(kind || n)::uuid $$;
+  AS $$ SELECT overlay(overlay(md5(kind || n) placing '4' from 13) placing '8' from 17)::uuid $$;
 CREATE TEMP TABLE word AS
   SELECT n, s[1 + n % 30] || s[1 + n / 30 % 30] || CASE WHEN n >= 900 THEN s[1 + n / 900 % 30] ELSE '' END
          || CASE WHEN n >= 27000 THEN 'x' ELSE '' END || (ARRAY['', 'ung', 'en', 'er', 'e', 'keit', 's'])[1 + n % 7] AS word
@@ -346,7 +346,7 @@ const FILL_TRASH = `
 BEGIN;
 SET session_replication_role = replica;
 CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
-  AS $$ SELECT md5(kind || n)::uuid $$;
+  AS $$ SELECT overlay(overlay(md5(kind || n) placing '4' from 13) placing '8' from 17)::uuid $$;
 INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true FROM generate_series(206, 207) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 3), 'Trash');
@@ -423,7 +423,7 @@ const id = (kind: string, n: number) =>
   createHash("md5")
     .update(kind + n)
     .digest("hex")
-    .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+    .replace(/^(.{8})(.{4}).(.{3}).(.{3})/, "$1-$2-4$3-8$4-");
 
 type Statement = { text: string; values: unknown[]; ms: number };
 let statements: Statement[] = [];
