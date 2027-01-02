@@ -19,6 +19,7 @@ export type ProjectState = {
   entered?: string;
   enteredRole?: string;
   enteredGroup?: string;
+  enteredLists?: { statuses: string; "task-types": string };
 } | null;
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
@@ -33,6 +34,8 @@ const CREATE_MESSAGES = {
   invalid_role: "Diese Rolle gibt es für Projekte nicht. Wähle eine andere.",
   role_not_assignable:
     "Diese Rolle umfasst Rechte, die du im Projekt nicht vergeben kannst. Wähle eine andere Rolle.",
+  invalid_list:
+    "Diese Liste gehört nicht mehr dem Workspace. Lade die Seite neu und wähle eine andere.",
 } as const;
 
 /** The acting account of the session; without one the visitor is sent to the sign-in. */
@@ -50,11 +53,20 @@ export async function createProjectAction(
   const entered = field(form, "name");
   const groupId = field(form, "groupId");
   const roleId = field(form, "roleId");
+  const lists = {
+    statuses: field(form, "statusListId"),
+    "task-types": field(form, "typeListId"),
+  };
   const result = await createProject(
     await actor(),
     workspaceId,
     entered,
     groupId === "" ? null : { id: groupId, roleId },
+    undefined,
+    {
+      statuses: lists.statuses || undefined,
+      "task-types": lists["task-types"] || undefined,
+    },
   );
   if (result.status === "created") {
     // Without it the redirect keeps the rendered layout, and the sidebar would miss the project.
@@ -67,6 +79,7 @@ export async function createProjectAction(
     entered,
     enteredGroup: groupId,
     enteredRole: roleId,
+    enteredLists: lists,
   };
 }
 

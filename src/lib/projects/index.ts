@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Actor } from "@/lib/auth/actor";
 import type { PoolClient } from "pg";
+import { refuseForNewProject } from "@/lib/catalogs/lists";
+import type { ListedCatalog } from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
@@ -107,7 +109,16 @@ export type CreateProjectResult =
   | { status: "created"; project: Project }
   /** No member of the workspace. */
   | { status: "not_found" }
-  | { status: "forbidden" | "invalid_name" | NewResponsibleGroupRefusal };
+  | { status: "forbidden" | "invalid_name" | NewResponsibleGroupRefusal }
+  | InvalidNewLists;
+
+/** The lists that a new project begins with. Of a catalog that is not named it is the default one of the workspace. */
+export type NewProjectLists = Partial<Record<ListedCatalog, string>>;
+/** One of them is no list of the workspace. */
+export type InvalidNewLists = {
+  status: "invalid_list";
+  catalog: ListedCatalog;
+};
 
 /**
  * Creates a project in the workspace and makes the actor its manager, and with a group of the actor
@@ -122,6 +133,7 @@ export async function createProject(
   responsibleGroup: NewResponsibleGroup | null = null,
   /** When others name it already. Never one that a client chose. */
   id: string = randomUUID(),
+  lists: NewProjectLists = {},
 ): Promise<CreateProjectResult> {
   const name = normalizeProjectName(rawName);
   if (!name) return { status: "invalid_name" };
@@ -147,9 +159,16 @@ export async function createProject(
       responsibleGroup &&
       (await lockNewResponsibleGroup(client, workspaceId, responsibleGroup));
     if (refused) return { status: refused };
+    const catalog = await refuseForNewProject(client, workspaceId, lists);
+    if (catalog) return { status: "invalid_list", catalog };
+    // The database fills in the lists that are not named.
     await client.query(
-      "INSERT INTO project (id, workspace_id, name) VALUES ($1, $2, $3)",
-      [id, workspaceId, name],
+      `INSERT INTO project (id, workspace_id, name, status_list_id, type_list_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        ...[id, workspaceId, name],
+        ...[lists.statuses ?? null, lists["task-types"] ?? null],
+      ],
     );
     await addFirstManager(client, "project", { id, workspaceId }, actor);
     if (responsibleGroup) {

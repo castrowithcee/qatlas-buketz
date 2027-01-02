@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { Actor } from "@/lib/auth/actor";
+import { refuseForNewProject } from "@/lib/catalogs/lists";
 import { withActingAccount } from "@/lib/db";
 import {
   PROJECT_COLUMNS,
   recordProject,
   withProgress,
+  type InvalidNewLists,
+  type NewProjectLists,
   type Project,
   type ProjectLead,
 } from "./index";
@@ -22,7 +25,8 @@ export type CreateOwnProjectResult =
   | { status: "created"; project: Project }
   /** No member of the workspace. */
   | { status: "not_found" }
-  | { status: "forbidden" | "invalid_name" };
+  | { status: "forbidden" | "invalid_name" }
+  | InvalidNewLists;
 
 /**
  * Creates a project in the personal area of the actor, and the area with it when there is none. Needs
@@ -32,6 +36,7 @@ export async function createOwnProject(
   actor: Actor,
   workspaceId: string,
   rawName: string,
+  lists: NewProjectLists = {},
 ): Promise<CreateOwnProjectResult> {
   if (!UUID.test(workspaceId)) return { status: "not_found" };
   const id = randomUUID();
@@ -43,11 +48,21 @@ export async function createOwnProject(
     if (!member.rows[0]!.allowed) return { status: "not_found" };
     const name = normalizeProjectName(rawName);
     if (!name) return { status: "invalid_name" };
+    const catalog = await refuseForNewProject(client, workspaceId, lists);
+    if (catalog) return { status: "invalid_list", catalog };
     const created = await client.query<{ done: boolean }>(
       "SELECT app.create_own_project($1, $2, $3) AS done",
       [workspaceId, id, name],
     );
     if (!created.rows[0]!.done) return { status: "forbidden" };
+    if (lists.statuses || lists["task-types"]) {
+      // It begins with them, which is no change for the audit log.
+      await client.query("SELECT set_config('app.is_consequence', 'on', true)");
+      await client.query("SELECT app.use_entry_lists($1, $2, $3)", [
+        ...[id, lists.statuses ?? null, lists["task-types"] ?? null],
+      ]);
+      await client.query("SELECT set_config('app.is_consequence', '', true)");
+    }
     const { rows } = await client.query<Project>(
       `SELECT ${PROJECT_COLUMNS} FROM project p WHERE p.id = $1`,
       [id],
