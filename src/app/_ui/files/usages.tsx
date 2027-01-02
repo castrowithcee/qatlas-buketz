@@ -115,6 +115,7 @@ export function FileUsages({
               )}
               {usage.href ? (
                 <Link
+                  prefetch={false}
                   href={usage.href}
                   className="min-h-target inline-flex items-center underline"
                 >

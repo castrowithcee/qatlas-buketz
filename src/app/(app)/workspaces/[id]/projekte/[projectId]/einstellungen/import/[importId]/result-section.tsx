@@ -208,6 +208,7 @@ async function Absent({
         {page.items.map(({ id, taskId }) => (
           <li key={taskId}>
             <Link
+              prefetch={false}
               href={taskPath(workspaceId, projectId, taskId)}
               className="min-h-target flex items-center [overflow-wrap:anywhere] underline"
             >

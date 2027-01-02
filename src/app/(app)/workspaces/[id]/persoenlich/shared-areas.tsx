@@ -35,7 +35,11 @@ export function SharedAreas({
         <ul aria-label="Mit dir geteilte Bereiche" className="flex flex-col">
           {shared.map(({ id, name, roleName }) => (
             <li key={id}>
-              <Link href={personalPath(workspaceId, id)} className={ROW}>
+              <Link
+                prefetch={false}
+                href={personalPath(workspaceId, id)}
+                className={ROW}
+              >
                 <Icon name="lock" />
                 <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
                 <span className="text-muted">{roleName}</span>
@@ -50,7 +54,11 @@ export function SharedAreas({
             <ul key={kind} aria-label={label} className="flex flex-col">
               {listed.map(({ id, name, owner, archived }) => (
                 <li key={id}>
-                  <Link href={path(workspaceId, id)} className={ROW}>
+                  <Link
+                    prefetch={false}
+                    href={path(workspaceId, id)}
+                    className={ROW}
+                  >
                     <Sign kind={kind} id={id} />
                     <span className="min-w-0 flex-1 wrap-anywhere">
                       {name}

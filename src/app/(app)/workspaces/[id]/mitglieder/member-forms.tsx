@@ -450,6 +450,7 @@ export function MemberTable({
                 row.kind === "member" &&
                 row.access && (
                   <Link
+                    prefetch={false}
                     href={workspaceAccessPath(workspaceId, {
                       person: row.userId,
                     })}

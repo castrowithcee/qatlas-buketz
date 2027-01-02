@@ -433,6 +433,7 @@ export function CreatedTaskLink({
     <Link
       {...props}
       href={href}
+      prefetch={false}
       onPointerDown={({
         currentTarget,
         button,

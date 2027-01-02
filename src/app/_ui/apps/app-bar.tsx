@@ -69,7 +69,7 @@ export function AppPages({
               ) : isPlain ? (
                 <a href={href} {...tab} />
               ) : (
-                <Link href={href} {...tab} />
+                <Link prefetch={false} href={href} {...tab} />
               )}
             </li>
           );

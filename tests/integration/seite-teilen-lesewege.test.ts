@@ -292,6 +292,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   automationId: (path) => [
     path.includes("/bases/") ? other.baseAutomation : other.automation,
   ],
+  workflowId: () => [other.automation, other.baseAutomation],
   importId: (path) => [
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,
   ],

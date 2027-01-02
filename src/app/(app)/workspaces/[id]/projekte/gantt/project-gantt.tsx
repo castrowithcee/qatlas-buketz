@@ -83,6 +83,7 @@ function Row({
           </span>
           <ProjectName id={id}>
             <Link
+              prefetch={false}
               href={href}
               data-tip={bar ? name : `${name}\n${facts}`}
               className={`${NAME_LINK} ${archived ? "text-faint" : ""}`}

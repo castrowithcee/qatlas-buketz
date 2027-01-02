@@ -22,21 +22,11 @@ type Cost = {
  * fetched ahead as the load allows, each with its own transactions, so the limits leave room for some requests more.
  */
 const LIMITS = {
-  project: {
-    transactions: 285,
-    statements: 550,
-    requests: 66,
-    bytes: 155_000,
-  },
+  project: { transactions: 175, statements: 418, requests: 34, bytes: 130_000 },
   task: { transactions: 45, statements: 128, requests: 8, bytes: 15_000 },
   page: { transactions: 42, statements: 118, requests: 7, bytes: 9_000 },
   base: { transactions: 235, statements: 620, requests: 36, bytes: 50_000 },
-  myTasks: {
-    transactions: 265,
-    statements: 465,
-    requests: 64,
-    bytes: 140_000,
-  },
+  myTasks: { transactions: 108, statements: 298, requests: 17, bytes: 97_000 },
   chat: { transactions: 35, statements: 70, requests: 7, bytes: 5_000 },
   quickSearch: {
     transactions: 18,

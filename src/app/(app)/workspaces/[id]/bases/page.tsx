@@ -125,6 +125,7 @@ export default async function BasesPage({
                     ([groupId, name]) => (
                       <li key={groupId ?? ""}>
                         <Link
+                          prefetch={false}
                           href={filtered(groupId)}
                           aria-current={groupId === group ? "true" : undefined}
                           className={FILTER}

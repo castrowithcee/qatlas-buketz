@@ -6,7 +6,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { chatChannelPath, chatPath } from "@/lib/auth/routes";
 import { Button, buttonClass } from "../button";
 import { isMomentary } from "./api";
-import { CHAT_CONTENT, ChatHead } from "./channel-view";
+import { ChatHead } from "./channel-view";
+import { CHAT_CONTENT } from "./chat-grid";
 import { asChatError, problemText } from "./chat-text";
 import { chatOf } from "./workspace-chat";
 

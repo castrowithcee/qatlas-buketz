@@ -87,6 +87,7 @@ export function TaskRow({
               <span className="flex max-w-full min-w-0 items-baseline gap-x-1">
                 <ShortId copy id={task.shortId} className="-ms-1.5 shrink-0" />
                 <Link
+                  prefetch={false}
                   href={taskPath(
                     place.workspaceId,
                     projectIdOf(place, task),

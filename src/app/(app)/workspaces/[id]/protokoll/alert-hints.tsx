@@ -50,7 +50,11 @@ export function AlertHints({
                     </span>
                   </span>
                   <span className="flex gap-2 max-md:hidden">
-                    <Link className={buttonClass()} href={hint.href}>
+                    <Link
+                      prefetch={false}
+                      className={buttonClass()}
+                      href={hint.href}
+                    >
                       Ansehen
                     </Link>
                     <CheckButton
@@ -61,6 +65,7 @@ export function AlertHints({
                   </span>
                 </span>
                 <Link
+                  prefetch={false}
                   href={hint.href}
                   aria-label={`Im Protokoll ansehen: ${hint.what}`}
                   className="self-center after:absolute after:inset-0 md:hidden"

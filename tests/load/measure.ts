@@ -90,6 +90,9 @@ INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true
     FROM generate_series(1, 203) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARKER}');
+-- The triggers that give these to a project are off.
+INSERT INTO app.status_list (id, workspace_id, name) VALUES (pg_temp.id('status list', 1), pg_temp.id('workspace', 1), 'Standard');
+INSERT INTO app.type_list (id, workspace_id, name) VALUES (pg_temp.id('type list', 1), pg_temp.id('workspace', 1), 'Standard');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'member';
@@ -97,11 +100,13 @@ INSERT INTO app.project_status (id, workspace_id, name, position, color)
   SELECT pg_temp.id('project status', n), pg_temp.id('workspace', 1), 'State ' || n, n, 'gray'
     FROM generate_series(1, 4) n;
 -- A tenth is without a status, a lead or a target each. The lead is one of the members below.
-INSERT INTO app.project (id, workspace_id, name, code, status_id, lead_id, target_date)
+INSERT INTO app.project (id, workspace_id, name, code, status_id, lead_id, target_date,
+                         status_list_id, status_list_owner_id, type_list_id, type_list_owner_id)
   SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n, 'P' || to_char(n, 'FM0000'),
          CASE WHEN n % 10 <> 0 THEN pg_temp.id('project status', 1 + n % 4) END,
          CASE WHEN n % 10 <> 1 THEN pg_temp.id('account', 3 + (n * 7 + 61) % 198) END,
-         CASE WHEN n % 10 <> 2 THEN DATE '2026-01-01' + (n % 700) END
+         CASE WHEN n % 10 <> 2 THEN DATE '2026-01-01' + (n % 700) END,
+         pg_temp.id('status list', 1), pg_temp.id('workspace', 1), pg_temp.id('type list', 1), pg_temp.id('workspace', 1)
     FROM generate_series(1, 2000) n;
 INSERT INTO app.project_code (project_id, code, workspace_id) SELECT id, code, workspace_id FROM app.project;
 INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project;
@@ -142,11 +147,11 @@ INSERT INTO app.api_token (id, agent_id, user_id, name, label, token_hash, prefi
   (pg_temp.id('token', 2), pg_temp.id('agent', 2), pg_temp.id('account', 202), 'whole workspace', 'whole workspace',
    'load-2', 'x', ARRAY[pg_temp.id('workspace', 1)], '{}');
 
-INSERT INTO app.task_status (id, workspace_id, name, position, color, category)
-  SELECT pg_temp.id('status', n), pg_temp.id('workspace', 1), 'Status ' || n, n, 'blue',
+INSERT INTO app.task_status (id, workspace_id, list_id, name, position, color, category)
+  SELECT pg_temp.id('status', n), pg_temp.id('workspace', 1), pg_temp.id('status list', 1), 'Status ' || n, n, 'blue',
          (ARRAY['open', 'open', 'open', 'done', 'discarded'])[n] FROM generate_series(1, 5) n;
-INSERT INTO app.task_type (id, workspace_id, name, position)
-  SELECT pg_temp.id('type', n), pg_temp.id('workspace', 1), 'Type ' || n, n FROM generate_series(1, 4) n;
+INSERT INTO app.task_type (id, workspace_id, list_id, name, position)
+  SELECT pg_temp.id('type', n), pg_temp.id('workspace', 1), pg_temp.id('type list', 1), 'Type ' || n, n FROM generate_series(1, 4) n;
 INSERT INTO app.label (id, workspace_id, name, position, color)
   SELECT pg_temp.id('label', n), pg_temp.id('workspace', 1), 'Label ' || n, n, 'blue' FROM generate_series(1, 20) n;
 INSERT INTO app.field_definition (id, workspace_id, name, type)
@@ -299,11 +304,15 @@ CREATE TEMP TABLE passage AS
 INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true FROM generate_series(204, 205) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 2), 'Files');
+INSERT INTO app.status_list (id, workspace_id, name) VALUES (pg_temp.id('status list', 2), pg_temp.id('workspace', 2), 'Standard');
+INSERT INTO app.type_list (id, workspace_id, name) VALUES (pg_temp.id('type list', 2), pg_temp.id('workspace', 2), 'Standard');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 2), pg_temp.id('account', n), r.id FROM generate_series(204, 205) n, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'member';
-INSERT INTO app.project (id, workspace_id, name, code)
-  SELECT pg_temp.id('file place', n), pg_temp.id('workspace', 2), 'Files ' || n, 'F' || to_char(n, 'FM0000') FROM generate_series(1, 20) n;
+INSERT INTO app.project (id, workspace_id, name, code, status_list_id, status_list_owner_id, type_list_id, type_list_owner_id)
+  SELECT pg_temp.id('file place', n), pg_temp.id('workspace', 2), 'Files ' || n, 'F' || to_char(n, 'FM0000'),
+         pg_temp.id('status list', 2), pg_temp.id('workspace', 2), pg_temp.id('type list', 2), pg_temp.id('workspace', 2)
+    FROM generate_series(1, 20) n;
 INSERT INTO app.project_code (project_id, code, workspace_id)
   SELECT id, code, workspace_id FROM app.project WHERE workspace_id = pg_temp.id('workspace', 2);
 INSERT INTO app.place (id, workspace_id, kind)
@@ -350,12 +359,16 @@ CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTA
 INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true FROM generate_series(206, 207) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 3), 'Trash');
+INSERT INTO app.status_list (id, workspace_id, name) VALUES (pg_temp.id('status list', 3), pg_temp.id('workspace', 3), 'Standard');
+INSERT INTO app.type_list (id, workspace_id, name) VALUES (pg_temp.id('type list', 3), pg_temp.id('workspace', 3), 'Standard');
 INSERT INTO app.workspace_setting (workspace_id) VALUES (pg_temp.id('workspace', 3));
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 3), pg_temp.id('account', n), r.id FROM generate_series(206, 207) n, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'member';
-INSERT INTO app.project (id, workspace_id, name, code)
-  SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), 'Trash ' || n, 'T' || to_char(n, 'FM0000') FROM generate_series(1, 200) n;
+INSERT INTO app.project (id, workspace_id, name, code, status_list_id, status_list_owner_id, type_list_id, type_list_owner_id)
+  SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), 'Trash ' || n, 'T' || to_char(n, 'FM0000'),
+         pg_temp.id('status list', 3), pg_temp.id('workspace', 3), pg_temp.id('type list', 3), pg_temp.id('workspace', 3)
+    FROM generate_series(1, 200) n;
 INSERT INTO app.project_code (project_id, code, workspace_id)
   SELECT id, code, workspace_id FROM app.project WHERE workspace_id = pg_temp.id('workspace', 3);
 INSERT INTO app.place (id, workspace_id, kind)
@@ -365,8 +378,8 @@ INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
   SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), pg_temp.id('account', a), r.id
     FROM generate_series(1, 200) n, generate_series(206, 207) a, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'project_editor' AND (a = 206 OR n <= 5);
-INSERT INTO app.task_status (id, workspace_id, name, position, color, category)
-  VALUES (pg_temp.id('trash status', 1), pg_temp.id('workspace', 3), 'Open', 1, 'blue', 'open');
+INSERT INTO app.task_status (id, workspace_id, list_id, name, position, color, category)
+  VALUES (pg_temp.id('trash status', 1), pg_temp.id('workspace', 3), pg_temp.id('status list', 3), 'Open', 1, 'blue', 'open');
 INSERT INTO app.label (id, workspace_id, name, position, color)
   VALUES (pg_temp.id('trash label', 1), pg_temp.id('workspace', 3), 'Note', 1, 'blue');
 

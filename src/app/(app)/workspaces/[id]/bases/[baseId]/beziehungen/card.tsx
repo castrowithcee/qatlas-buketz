@@ -167,6 +167,7 @@ export const Card = memo(function Card({
     >
       {href ? (
         <Link
+          prefetch={false}
           href={href}
           draggable={false}
           data-tip={name}

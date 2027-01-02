@@ -42,6 +42,7 @@ export function RecentSection({
             return (
               <li key={row.id}>
                 <Link
+                  prefetch={false}
                   href={`${path}?vorgang=${row.id}`}
                   className="border-rule hover:bg-raise flex min-h-14 items-center gap-3 border-t px-1 py-1.5 text-sm"
                 >
