@@ -59,6 +59,8 @@ export async function choosePerson(control: Locator, name: string) {
   await control.click();
   const list = await listOf(control);
   await list.getByRole("searchbox").fill(name);
+  // Where it stood before the answer, somebody else may stand after it.
+  await expect(list.locator("[aria-busy=true]")).toHaveCount(0);
   await personIn(list, name).click();
   await expect(list).toBeHidden();
   await expect(control).toContainText(name);

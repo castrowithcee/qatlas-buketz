@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -175,6 +176,7 @@ export function usePeopleSearch(
     }
   }
 
+  const pressEnd = usePressEnd(key !== null);
   const start = useRef(ask);
   useEffect(() => {
     if (key === null) return;
@@ -185,6 +187,7 @@ export function usePeopleSearch(
       async () => {
         const scope = JSON.parse(key) as PeopleScope;
         const page = await start.current(scope, { text, recent });
+        await pressEnd();
         if (!isStale) setLast({ recent, ...page, key, text });
       },
       text ? SEARCH_DELAY_MS : 0,
@@ -193,7 +196,7 @@ export function usePeopleSearch(
       isStale = true;
       clearTimeout(timer);
     };
-  }, [key, text, accountId]);
+  }, [key, text, accountId, pressEnd]);
 
   const answer = last?.key === key ? last : null;
   const people = answer?.items ?? NOBODY;
@@ -255,6 +258,38 @@ export function usePeopleSearch(
       rememberPerson(accountId, id);
     },
   };
+}
+
+/** The click of a finger comes a little after it was lifted. */
+const CLICK_MS = 100;
+
+/**
+ * Gives a function to wait with until nothing is pressed any more. If an entry went elsewhere between pressing and
+ * letting go, the browser would take it for no click.
+ */
+function usePressEnd(isOn: boolean): () => Promise<void> {
+  const pressed = useRef<Promise<void>>(undefined);
+  useEffect(() => {
+    if (!isOn) return;
+    let end = () => {};
+    const down = ({ button }: PointerEvent) => {
+      end();
+      if (button !== 0) return;
+      pressed.current = new Promise((resolve) => {
+        end = resolve;
+      });
+    };
+    const up = () => void setTimeout(end, CLICK_MS);
+    const ends = ["pointerup", "pointercancel", "contextmenu"] as const;
+    window.addEventListener("pointerdown", down, true);
+    for (const type of ends) window.addEventListener(type, up, true);
+    return () => {
+      end();
+      window.removeEventListener("pointerdown", down, true);
+      for (const type of ends) window.removeEventListener(type, up, true);
+    };
+  }, [isOn]);
+  return useCallback(async () => pressed.current, []);
 }
 
 const cleaned = (text: string) => text.trim().slice(0, PEOPLE_TEXT_MAX_LENGTH);
