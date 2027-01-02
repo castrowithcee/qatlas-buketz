@@ -173,6 +173,7 @@ export const saveTasks = defineTool({
   name: "save_tasks",
   title: "Create or change many tasks",
   effect: "destructive",
+  needs: { projects: "edit" },
   description:
     "Creates and changes up to 50 tasks in one call. An entry without task creates a task in project, it needs title. An entry with task changes it, it needs the version you read. Values are those of create_task and update_task, but status, type and labels are names or ids. A description is a text for a new task and {text, revision} for a change. Each entry counts for itself: one that is refused does not stop the others, and each counts as one change in the limit. The answer names short id and new version by n, the position in tasks, and why the others were refused. Entries that are still open are done by calling again with the same arguments and idempotencyKey. Correct refused ones in a new call with a new idempotencyKey.",
   input: z.strictObject({

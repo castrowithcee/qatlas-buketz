@@ -67,7 +67,7 @@ const getChatNews = defineTool({
   name: "get_chat_news",
   title: "Read what is new for you in the chat",
   effect: "read",
-  inChat: true,
+  needs: { chat: "read" },
   description: `Tells what concerns you in the chat of a workspace, the oldest first: messages in your conversation with a person, mentions of you and replies in threads you take part in. reason says which. Start without after: it goes on where you have confirmed last. When you have dealt with the entries, call again with the after that the answer named, which confirms them, otherwise they come again. cutOff: only the beginning stands here, read_chat with that thread shows all of it. fromResponsible: the person who answers for you wrote it. A column that is missing is empty or false in all entries. ${NOT_YOURS}`,
   input: z.strictObject({
     workspace,
@@ -116,7 +116,7 @@ const listChatChannels = defineTool({
   name: "list_chat_channels",
   title: "List the channels of the chat",
   effect: "read",
-  inChat: true,
+  needs: { chat: "read" },
   description:
     "Lists the channels of the chat of a workspace that you may read, by name, archived ones left out. canWrite says whether you can write there. kind: open is for everybody in the workspace, private for those in it, place belongs to a project or teamspace. Your conversations with people are not among them: get_chat_news names those.",
   input: z.strictObject({ workspace, limit, cursor }),
@@ -149,7 +149,7 @@ const readChat = defineTool({
   name: "read_chat",
   title: "Read a channel or thread of the chat",
   effect: "read",
-  inChat: true,
+  needs: { chat: "read" },
   description: `Reads the messages of a channel, the newest first, or with thread one message and the replies to it. replies counts those of a message: read them with its id as thread. search with the kind message finds messages by their text and names the channelId and threadId of each. Of files there is only the name. A column that is missing is empty or 0 in all messages. ${NOT_YOURS}`,
   input: z.strictObject({
     workspace,
@@ -206,7 +206,7 @@ const writeChatMessage = defineTool({
   name: "write_chat_message",
   title: "Write in the chat",
   effect: "write",
-  inChat: true,
+  needs: { chat: "write" },
   description:
     "Writes a message in a channel, or with thread a reply to a message. To answer an entry of get_chat_news take its channelId and as thread its threadId, or without one its id. In a conversation answer without thread, unless the entry has a threadId. Returns the id and url of the message. Everybody who reads the channel sees it, under your name as an agent, so write only what your user wants said there. On thread_needs_person only agents have written there for a while: leave the thread to people.",
   input: z.strictObject({
@@ -251,7 +251,7 @@ const reactInChat = defineTool({
   name: "react_in_chat",
   title: "React to a message of the chat",
   effect: "write",
-  inChat: true,
+  needs: { chat: "write" },
   description:
     "Reacts to a message or reply with an emoji, or takes your reaction back. Often enough to say that you have seen something.",
   input: z.strictObject({
