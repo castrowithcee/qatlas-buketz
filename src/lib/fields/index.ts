@@ -18,13 +18,16 @@ import {
   lockList,
   managedProject,
   managementDenied,
+  OPTION_COLUMNS,
   PROJECT_FIELD_COLUMNS,
   PROJECT_FIELD_TABLES,
   record,
   selectField,
+  selectOption,
   selectProjectField,
   UUID,
   type Field,
+  type FieldOption,
   type FieldTarget,
   type ProjectDenied,
   type ProjectField,
@@ -44,13 +47,19 @@ import {
 export * from "./conversion";
 export { canConvert, CONVERSIONS } from "./conversion-rules";
 export { FIELD_TARGETS } from "./definitions";
-export type { Field, FieldTarget, ProjectField } from "./definitions";
+export type {
+  Field,
+  FieldOption,
+  FieldTarget,
+  ProjectField,
+} from "./definitions";
 export * from "./export";
 export type { NewFieldOption } from "./new-options";
 export * from "./page-values";
 export * from "./removal";
 export * from "./required";
 export * from "./scope";
+export * from "./trash";
 export * from "./value";
 export * from "./values";
 
@@ -58,21 +67,10 @@ export * from "./values";
  * Custom fields: definitions with their options, and their bindings to projects. A definition of
  * the workspace is seen by its members and managed with workspace_catalog.manage and a confirmed
  * TOTP. A definition of one project is seen by the members of that project and managed with
- * project.manage there, as are all bindings of the project. Ids never change, definitions are
- * archived and options deactivated instead of deleted.
+ * project.manage there, as are all bindings of the project. Ids never change. What only rests is
+ * archived or deactivated, deleting is in trash.ts.
  */
 
-export type FieldOption = {
-  id: string;
-  name: string;
-  color: Color;
-  /** A name of the symbol library, null without one. */
-  icon: string | null;
-  active: boolean;
-  version: number;
-};
-
-const OPTION_COLUMNS = `o.id, o.name, o.color, o.icon, o.active, o.version`;
 /** One page of a list; next is the sort key of its last entry, null on the last page. */
 export type Page<T, Cursor> = { items: T[]; next: Cursor | null };
 export type NameCursor = { name: string; id: string };
@@ -401,19 +399,6 @@ export function listOptionsPage(
     const { items, last } = toPage<FieldOption>(result.rows, input.limit);
     return { items, next: last && { position: last.sortKey, id: last.id } };
   });
-}
-
-async function selectOption(
-  client: PoolClient,
-  fieldId: string,
-  optionId: string,
-): Promise<FieldOption | null> {
-  if (!UUID.test(optionId)) return null;
-  const result = await client.query<FieldOption>(
-    `SELECT ${OPTION_COLUMNS} FROM field_option o WHERE o.definition_id = $1 AND o.id = $2`,
-    [fieldId, optionId],
-  );
-  return result.rows[0] ?? null;
 }
 
 export type CreateOptionResult =

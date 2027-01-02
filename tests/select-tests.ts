@@ -20,7 +20,7 @@ const BROWSER = "tests/browser";
 /** The tests of each area, by the name of the file without its ending. */
 const AREAS = {
   tasks:
-    /^(aufgaben?|task|status|milestone|agentenarbeit|felder|field-scope|gantt|kataloge|meine-aufgaben|tabelle|ziehen|ansichten|zusammenarbeit|projekt-angaben|oberflaeche-(ansichten|anzeige|aufgabe\w*|beziehungen|fassungen|feldkatalog|kommentare|liste|meilensteine|papierkorb|pflichtfelder|projektfelder|tabelle|unteraufgaben|verantwortliche-gruppe)|kurz-id|verlauf|export-json-aufgaben|protokoll-kataloge|suche-filter|projekte-gantt)(-|$)/,
+    /^(aufgaben?|task|status|milestone|agentenarbeit|felder|field-scope|field-trash|gantt|kataloge|meine-aufgaben|tabelle|ziehen|ansichten|zusammenarbeit|projekt-angaben|oberflaeche-(ansichten|anzeige|aufgabe\w*|beziehungen|fassungen|feldkatalog|kommentare|liste|meilensteine|papierkorb|pflichtfelder|projektfelder|tabelle|unteraufgaben|verantwortliche-gruppe)|kurz-id|verlauf|export-json-aufgaben|protokoll-kataloge|suche-filter|projekte-gantt)(-|$)/,
   bases: /(^|-)(bases?|formeln?|formel-editor|werte-aus-verknuepfungen)(-|$)/,
   apps: /(^|-)apps?(-|$)/,
   pages:
