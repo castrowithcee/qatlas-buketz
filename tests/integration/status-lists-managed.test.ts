@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import {
   admin,
   call,
@@ -566,6 +573,16 @@ describe("a project that uses other lists", () => {
   });
 
   it("does so for thousands of tasks at once", async () => {
+    // The worst the planner can believe: nothing in the search is a task. ANALYZE says so as long as there are only a few.
+    admin(`ALTER TABLE app.search_entry SET (autovacuum_enabled = false);
+ANALYZE app.workspace, app.search_entry;
+SELECT pg_restore_attribute_stats('schemaname', 'app', 'relname', 'search_entry', 'attname', 'kind', 'inherited', false,
+  'null_frac', 0::real, 'avg_width', 5, 'n_distinct', 1::real, 'most_common_vals', '{page}'::text,
+  'most_common_freqs', '{1}'::real[]);`);
+    onTestFinished(() => {
+      admin(`ALTER TABLE app.search_entry RESET (autovacuum_enabled);
+ANALYZE app.search_entry;`);
+    });
     const project = newProject("Groß");
     const own = withOwnLists(project);
     const count = 5_000;
