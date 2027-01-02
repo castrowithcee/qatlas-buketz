@@ -406,3 +406,53 @@ for (const width of [375, 1280]) {
     );
   });
 }
+
+test("creates a choice field with eleven values without a mouse", async ({
+  page,
+  member,
+}) => {
+  const title = `Werte ${member.workspace.name}`;
+  member.addTask(title);
+  sql(
+    `UPDATE app.project_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager') WHERE project_id = '${member.project.id}' AND user_id = '${member.userId}';`,
+  );
+  await member.signIn();
+  const sheet = await openSheet(page, member.project.path, title);
+  const add = sheet.getByRole("button", { name: "Feld", exact: true });
+  await hydrated(add);
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    sheet.getByRole("option", { name: "Neues Feld", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "Neues Feld" });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Area");
+  await typeOption(
+    dialog.getByRole("combobox", { name: "Art" }),
+    "Einfachauswahl",
+  );
+  await page.keyboard.press("Tab");
+  const values = dialog.getByRole("textbox", { name: "Werte", exact: true });
+  await expect(values).toBeFocused();
+  const areas = "Nord Süd Ost West Mitte Hof Lager Büro Dach Keller Garten";
+  for (const area of areas.split(" ")) {
+    await page.keyboard.type(area);
+    await page.keyboard.press("Enter");
+    await expect(values).toHaveValue("");
+  }
+  await expect(dialog.getByRole("textbox", { name: /^Name von / })).toHaveCount(
+    11,
+  );
+  await dialog.getByRole("button", { name: "Anlegen" }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+
+  await expect(page.locator(":focus")).toHaveAccessibleName("Area");
+  await page.keyboard.press("Enter");
+  for (const area of areas.split(" ")) {
+    await expect(
+      page.getByRole("option", { name: area, exact: true }),
+    ).toBeVisible();
+  }
+});

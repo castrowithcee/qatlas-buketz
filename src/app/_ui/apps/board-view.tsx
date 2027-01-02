@@ -1,7 +1,7 @@
 import { useCallback, useRef } from "react";
+import { OptionSign } from "../option-sign";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import type { AppEntryGroup, AppViewSummary } from "@/lib/apps";
-import { ColorDot } from "../color";
 import { DragArea, DragHandle, type Drop } from "../drag";
 import { BoardColumn, laneId } from "../lane";
 import { offerUndo } from "../undo";
@@ -134,11 +134,18 @@ function Lane({
     typeof group.value === "object" &&
     "color" in group.value &&
     group.value.color;
+  const icon =
+    group.value !== null &&
+    typeof group.value === "object" &&
+    "icon" in group.value &&
+    typeof group.value.icon === "string"
+      ? group.value.icon
+      : null;
   const told = summaryTexts(block.options.summaries, group.summary, fields);
   return (
     <BoardColumn
       id={laneId(`${block.id}-${value}`)}
-      sign={color && <ColorDot color={color} />}
+      sign={color && <OptionSign color={color} icon={icon} />}
       name={name}
       count={group.count}
       drop={isMovable ? { list: String(value ?? ""), whole: true } : undefined}

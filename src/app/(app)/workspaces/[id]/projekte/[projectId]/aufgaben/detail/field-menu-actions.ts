@@ -1,11 +1,18 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { addTaskField, FIELD_TYPES, type FieldType } from "@/lib/fields";
+import { NEW_OPTIONS } from "@/app/_ui/new-options-schema";
+import {
+  addTaskField,
+  FIELD_TYPES,
+  type FieldType,
+  type NewFieldOption,
+} from "@/lib/fields";
 import { sessionActor } from "../data";
 
 export type NewTaskField =
-  { fieldId: string } | { name: string; type: FieldType; options?: string[] };
+  | { fieldId: string }
+  | { name: string; type: FieldType; options?: NewFieldOption[] };
 
 const MESSAGES = {
   not_found: "Die Aufgabe oder das Projekt gibt es nicht. Lade die Seite neu.",
@@ -15,8 +22,7 @@ const MESSAGES = {
   archived: "Dieses Feld wurde archiviert. Lade die Seite neu.",
   already_bound: "Das Projekt nutzt dieses Feld schon. Lade die Seite neu.",
   invalid_name: "Der Name ist leer oder länger als 100 Zeichen. Kürze ihn.",
-  invalid_options:
-    "Nenne mindestens eine Option mit höchstens 100 Zeichen, eine je Zeile.",
+  invalid_options: "Nenne mindestens einen Wert mit höchstens 100 Zeichen.",
   invalid_icon: "Dieses Symbol gibt es nicht. Wähle ein anderes.",
 };
 
@@ -37,7 +43,7 @@ export async function addTaskFieldAction(
       : {
           name: String(input.name),
           type: FIELD_TYPES.find((type) => type === input.type) ?? "text",
-          options: input.options?.map(String),
+          options: NEW_OPTIONS.parse(input.options ?? []),
         },
   );
   if (result.status !== "added") {

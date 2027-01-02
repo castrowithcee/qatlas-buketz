@@ -187,12 +187,16 @@ export async function createOptionEntry(
     await actor(),
     field(form, "workspaceId"),
     field(form, "fieldId"),
-    { name: field(form, "name"), color: choice(form, "color", COLORS) },
+    {
+      name: field(form, "name"),
+      color: choice(form, "color", COLORS),
+      icon: field(form, "icon") || null,
+    },
   );
   return outcome(result, forbidden);
 }
 
-/** Changes what the form names: name, color, place or activity. */
+/** Changes what the form names: name, color, icon, place or activity. */
 export async function changeOptionEntry(
   form: FormData,
   forbidden: string,
@@ -200,6 +204,7 @@ export async function changeOptionEntry(
   const change: Omit<Parameters<typeof changeOption>[4], "version"> = {};
   if (form.has("name")) change.name = field(form, "name");
   if (form.has("color")) change.color = choice(form, "color", COLORS);
+  if (form.has("icon")) change.icon = field(form, "icon") || null;
   // Empty is the front.
   if (form.has("after")) change.after = field(form, "after") || null;
   if (form.has("active")) {

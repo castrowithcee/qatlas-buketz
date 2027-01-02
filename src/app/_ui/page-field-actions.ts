@@ -6,18 +6,13 @@ import { z } from "zod";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import { getSessionActor } from "@/lib/auth/access";
 import {
-  rotatingColor,
-  ENTRY_NAME_MAX_LENGTH,
-  normalizeEntryName,
-} from "@/lib/catalogs/rules";
-import {
   createField,
-  createOption,
   FIELD_TYPES,
   hasOptions,
   listPageFields,
   type PageField,
 } from "@/lib/fields";
+import { NEW_OPTIONS } from "./new-options-schema";
 import { getPageCreation } from "@/lib/pages";
 import { message } from "./field-actions";
 import { fieldTexts, readFieldValue } from "./field-value";
@@ -73,8 +68,8 @@ const NEW_FIELD = z.object({
   ...PAGE_AT,
   name: z.string(),
   type: z.enum(FIELD_TYPES),
-  /** Names of the options, for a type that has some. */
-  options: z.array(z.string()).max(500),
+  /** For a type that has values. */
+  options: NEW_OPTIONS,
   scope: z.enum(["project", "workspace"]),
 });
 
@@ -88,8 +83,6 @@ export async function createPageFieldAction(
   | {
       status: "created";
       field: PageField;
-      /** What did not work out. */
-      note?: string;
     }
   | { status: "refused"; message: string }
 > {
@@ -104,33 +97,18 @@ export async function createPageFieldAction(
   if (!workspaceId || (isOfProject && place.kind !== "project")) {
     return no(message("not_found", FORBIDDEN));
   }
-  const names = hasOptions(type)
-    ? asked.options.filter((name) => name.trim()).map(normalizeEntryName)
-    : [];
-  if (names.includes(null)) {
-    return no(
-      `Eine Option ist länger als ${ENTRY_NAME_MAX_LENGTH} Zeichen. Kürze sie.`,
-    );
-  }
-  if (hasOptions(type) && names.length === 0) {
-    return no("Nenne mindestens eine Option.");
+  const options = hasOptions(type) ? asked.options : [];
+  if (hasOptions(type) && options.length === 0) {
+    return no("Nenne mindestens einen Wert.");
   }
   const created = await createField(actor, workspaceId, {
-    ...{ name: asked.name, type },
+    ...{ name: asked.name, type, options },
     projectId: isOfProject ? place.id : null,
   });
   if (created.status !== "created") {
     return no(message(created.status, FORBIDDEN));
   }
   const { id, name } = created.field;
-  let isWhole = true;
-  for (const [at, option] of [...new Set(names)].entries()) {
-    const { status } = await createOption(actor, workspaceId, id, {
-      name: option!,
-      color: rotatingColor(at),
-    });
-    if (status !== "created") isWhole = false;
-  }
   refresh();
   const field = (await listPageFields(actor, pageId, { ids: [id] }))?.items[0];
   if (!field) {
@@ -138,11 +116,5 @@ export async function createPageFieldAction(
       `„${name}“ ist angelegt. Diese Seite gibt es aber nicht mehr, oder du siehst sie nicht mehr.`,
     );
   }
-  return {
-    status: "created",
-    field,
-    ...(!isWhole && {
-      note: `„${name}“ ist angelegt, aber nicht mit allen Optionen. Ergänze sie in den Einstellungen.`,
-    }),
-  };
+  return { status: "created", field };
 }

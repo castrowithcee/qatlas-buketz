@@ -5,7 +5,9 @@ import { flushSync } from "react-dom";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
-import { Field, Notice, TextArea } from "@/app/_ui/form";
+import { Field, Notice } from "@/app/_ui/form";
+import { carriedValues, NewFieldValues } from "@/app/_ui/field-values";
+import { typeSign } from "@/app/_ui/field-table";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Icon } from "@/app/_ui/icons";
 import type { Option } from "@/app/_ui/option";
@@ -24,6 +26,7 @@ export type FieldTargetProject = {
 const TYPES = Object.entries(FIELD_TYPE_LABELS).map(([id, name]) => ({
   id,
   name,
+  sign: typeSign(id as FieldType),
 }));
 
 /**
@@ -179,7 +182,7 @@ function NewFieldSheet({
         onSend(target, {
           name: String(form.get("name")),
           type,
-          options: String(form.get("options") ?? "").split("\n"),
+          options: carriedValues(form),
         })
       }
     >
@@ -197,9 +200,7 @@ function NewFieldSheet({
         value={type}
         onChange={(event) => setType(event.target.value as FieldType)}
       />
-      {hasOptions(type) && (
-        <TextArea label="Optionen, eine je Zeile" name="options" required />
-      )}
+      {hasOptions(type) && <NewFieldValues />}
       {projects.length > 1 ? (
         <Select
           label="Gilt für Projekt"

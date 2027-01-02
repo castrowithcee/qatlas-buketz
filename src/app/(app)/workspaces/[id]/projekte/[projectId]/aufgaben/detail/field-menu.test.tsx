@@ -121,7 +121,7 @@ describe("the menu of the own fields", () => {
     expect(server.add).toHaveBeenCalledWith("p", "t", {
       name: "Aufwand",
       type: "text",
-      options: [""],
+      options: [],
     });
     expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe(
       "Aufwand",

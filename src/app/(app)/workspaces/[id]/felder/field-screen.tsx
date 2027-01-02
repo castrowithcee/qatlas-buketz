@@ -7,7 +7,6 @@ import { Button } from "@/app/_ui/button";
 import { EntryTable } from "@/app/_ui/entry-table";
 import { ChangeFieldForm } from "@/app/_ui/field-admin";
 import { ConvertFieldForm } from "@/app/_ui/field-conversion";
-import { FieldOptionTable } from "@/app/_ui/field-option-table";
 import {
   FIELD_WORDS,
   fieldFilter,
@@ -16,6 +15,7 @@ import {
   NewFieldRow,
   NO_SEARCH,
 } from "@/app/_ui/field-table";
+import { SavedFieldValues } from "@/app/_ui/field-values";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
@@ -178,9 +178,10 @@ export function FieldScreen({
             )
           )}
           {hasOptions(open.type) && (
-            <FieldOptionTable
-              fieldName={open.name}
-              options={open.options}
+            <SavedFieldValues
+              key={open.id}
+              label="Werte"
+              values={open.options}
               {...(canManage && {
                 create: (form: FormData) =>
                   createOptionAction(

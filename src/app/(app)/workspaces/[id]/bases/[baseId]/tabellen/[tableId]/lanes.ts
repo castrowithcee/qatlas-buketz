@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { ColorDot } from "@/app/_ui/color";
+import { OptionSign } from "@/app/_ui/option-sign";
 import type { MenuItem } from "@/app/_ui/menu";
 import type { BasePerson } from "@/lib/bases";
 import { groupText } from "./entry-text";
@@ -14,6 +14,7 @@ export type Lane = {
   name: string;
   /** Of an option. */
   color?: string;
+  icon?: string | null;
   /** Its entries, also when it has none and the server therefore tells of no such group. */
   section: Section;
   /** The value that an entry gets here, as its input holds it. Null: it only keeps those that it has. */
@@ -63,7 +64,7 @@ export function lanesOf(
           : option?.active === false
             ? `${name} (deaktiviert)`
             : name,
-      ...(option && { color: option.color }),
+      ...(option && { color: option.color, icon: option.icon }),
       section: groups.get(key) ?? { key, count: 0, group: { value } },
       texts: presets?.[field.id] ?? null,
     };
@@ -113,10 +114,10 @@ export const cardMoves = (
     : [],
   lanes: lanes
     .filter(({ key, texts }) => key === own || texts)
-    .map(({ key, name, color }) => ({
+    .map(({ key, name, color, icon }) => ({
       id: TO + key,
       label: name,
-      ...(color && { sign: createElement(ColorDot, { color }) }),
+      ...(color && { sign: createElement(OptionSign, { color, icon }) }),
       checked: key === own,
     })),
 });

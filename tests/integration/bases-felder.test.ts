@@ -331,6 +331,44 @@ describe("icons of options", () => {
   });
 });
 
+describe("a field with options", () => {
+  it("is created in one step, or not at all", async () => {
+    const { base, table } = await setup();
+    const create = (
+      options: { name: string; icon?: string }[],
+      type: "single_select" | "text" = "single_select",
+    ) => createBaseField(manager, base, table, { name: "Area", type, options });
+
+    expect(await create([{ name: "A" }, { name: "a" }])).toMatchObject({
+      status: "invalid_name",
+    });
+    expect(await create([{ name: " " }])).toMatchObject({
+      status: "invalid_name",
+    });
+    expect(await create([{ name: "A", icon: "nope" }])).toMatchObject({
+      status: "invalid_icon",
+    });
+    expect(await create([{ name: "A" }], "text")).toMatchObject({
+      status: "no_options",
+    });
+    expect(await fieldsOf(base, table)).toHaveLength(1);
+
+    const made = await create([{ name: "A", icon: "wine" }, { name: "B" }]);
+    if (made.status !== "created") throw new Error(made.status);
+    const page = await listBaseFieldOptions(
+      manager,
+      base,
+      table,
+      made.field.id,
+      { limit: 10, after: null },
+    );
+    expect(page!.items.map(({ name, icon }) => [name, icon])).toEqual([
+      ["A", "wine"],
+      ["B", null],
+    ]);
+  });
+});
+
 describe("access", () => {
   it("is refused to everybody without the right, by every operation", async () => {
     const { base, table } = await setup();

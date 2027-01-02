@@ -1,5 +1,6 @@
 "use client";
 
+import { OptionSign } from "./option-sign";
 import { useState, type ReactNode } from "react";
 import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
 import { MAX_CONDITION_VALUES, MAX_CONDITIONS } from "@/lib/bases/rules";
@@ -21,7 +22,6 @@ import {
   type ConditionValue,
 } from "./conditions";
 import { TypedValue } from "./filter";
-import { ColorDot } from "./color";
 import { ME } from "./display-options";
 import { BACK } from "./filter-level";
 import { Menu, type MenuItem } from "./menu";
@@ -280,8 +280,10 @@ export function useConditionLevel({
 
 /** What stands before a value, like where it is chosen for an entry. */
 function signOf(field: ConditionField, value: ConditionValue) {
-  const color = field.options.find((one) => one.value === value)?.color;
-  return color && <ColorDot color={color} />;
+  const option = field.options.find((one) => one.value === value);
+  return (
+    option?.color && <OptionSign color={option.color} icon={option.icon} />
+  );
 }
 
 const OWN = [{ id: ME, name: "Ich" }];

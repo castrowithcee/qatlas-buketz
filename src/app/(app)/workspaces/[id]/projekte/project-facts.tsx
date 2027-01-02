@@ -1,4 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
+import { ChosenChips, namedChoices } from "@/app/_ui/page-choice";
+import { hasOptions } from "@/lib/fields/value";
 import { Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { fieldOf, namedEntries, type Choice } from "@/app/_ui/display-options";
@@ -175,6 +177,18 @@ export function ProjectCell({
       );
   }
   const field = fieldOf(source.fields, column);
+  const value = field && (project.customFields[field.fieldId] ?? null);
+  if (field && hasOptions(field.type) && [value ?? []].flat().length > 0) {
+    return (
+      <span className="flex flex-wrap gap-1">
+        <ChosenChips
+          choices={namedChoices(field.options)}
+          ids={[value].flat().map(String)}
+          none=""
+        />
+      </span>
+    );
+  }
   return (
     (field &&
       formatFieldValue(

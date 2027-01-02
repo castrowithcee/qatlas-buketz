@@ -6,11 +6,11 @@ import type { PageField } from "@/lib/fields";
 import { FIELD_TYPES, hasOptions, type FieldType } from "@/lib/fields/value";
 import type { PagePlace } from "@/lib/pages";
 import { FieldTypeNote, TYPE_OPTIONS } from "./field-table";
-import { Field, TextArea } from "./form";
+import { Field } from "./form";
+import { carriedValues, NewFieldValues } from "./field-values";
 import { FormSheet } from "./form-sheet";
 import { createPageFieldAction } from "./page-field-actions";
 import { Select } from "./select";
-import { offerUndo } from "./undo";
 
 /** For what a field counts. */
 export type FieldScope = "project" | "workspace";
@@ -59,7 +59,7 @@ export function NewPageFieldSheet({
           pageId,
           name: String(form.get("name")),
           type,
-          options: String(form.get("options") ?? "").split("\n"),
+          options: carriedValues(form),
           scope: (form.get("scope") as FieldScope | null) ?? scopes[0]!,
         }).catch(() => ({
           status: "refused" as const,
@@ -67,7 +67,6 @@ export function NewPageFieldSheet({
             "Der Server hat nicht geantwortet. Prüfe die Verbindung und versuche es erneut.",
         }));
         if (answer.status === "refused") return setError(answer.message);
-        if (answer.note) offerUndo({ text: answer.note });
         onCreated(answer.field);
       }}
     >
@@ -86,9 +85,7 @@ export function NewPageFieldSheet({
         value={type}
         onChange={({ target }) => setType(target.value as FieldType)}
       />
-      {hasOptions(type) && (
-        <TextArea label="Optionen, eine je Zeile" name="options" required />
-      )}
+      {hasOptions(type) && <NewFieldValues />}
       {scopes.length > 1 ? (
         <Select
           label="Gilt für"

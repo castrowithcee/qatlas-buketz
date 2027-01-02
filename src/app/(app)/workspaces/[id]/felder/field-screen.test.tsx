@@ -187,7 +187,7 @@ describe("FieldScreen", () => {
     fireEvent.click(item("Details", "Stufe"));
     const menu = screen.getByRole("menu", { name: "Aktionen für Hoch" });
     expect(menu.textContent).not.toContain("Löschen");
-    fireEvent.click(item("Deaktivieren", "Hoch"));
+    fireEvent.click(item("Entfernen", "Hoch"));
     expect(sent(changeOptionAction)).toEqual({
       workspaceId: "w",
       fieldId: "Stufe",

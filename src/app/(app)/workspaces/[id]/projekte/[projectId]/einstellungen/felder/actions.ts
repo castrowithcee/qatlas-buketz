@@ -29,6 +29,7 @@ import {
   type FieldType,
   type FieldValue,
 } from "@/lib/fields";
+import { formOptions } from "@/app/_ui/new-options-schema";
 import { changeProject } from "@/lib/projects";
 
 const FORBIDDEN =
@@ -94,6 +95,7 @@ export async function createFieldAction(form: FormData): Outcome {
   const created = await createField(who, field(form, "workspaceId"), {
     name: field(form, "name"),
     type: choice(form, "type", FIELD_TYPES),
+    options: formOptions(form),
     projectId,
   });
   if (created.status !== "created") {
