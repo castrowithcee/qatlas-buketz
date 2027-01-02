@@ -23,7 +23,8 @@ const IDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 /**
  * listHistory together with the names of what its entries refer to. Only ids of the returned
  * entries are looked up, and row level security hides what the actor does not see. Accounts have
- * none, which is meant: a former assignee keeps its name in the history. So do a deleted field and option.
+ * none, which is meant: a former assignee keeps its name in the history. So do a deleted field, option, status and
+ * type.
  */
 export async function listNamedHistory(
   actor: Actor,
@@ -42,6 +43,7 @@ export async function listNamedHistory(
       }>(
         `SELECT id, name, NULL AS type FROM task_status WHERE id = ANY($1::uuid[])
        UNION ALL SELECT id, name, NULL FROM task_type WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id, name, NULL FROM deleted_catalog_entry WHERE id = ANY($1::uuid[])
        UNION ALL SELECT id, name, NULL FROM label WHERE id = ANY($1::uuid[])
        UNION ALL SELECT id, name, NULL FROM field_option WHERE id = ANY($1::uuid[])
        UNION ALL SELECT id, name, NULL FROM project WHERE id = ANY($1::uuid[])

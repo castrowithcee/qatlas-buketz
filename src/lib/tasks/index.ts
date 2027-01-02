@@ -102,10 +102,12 @@ export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
 export {
   getInProjectLists,
+  getTaskLists,
   getTypeLists,
   selectAllInTaskLists,
   selectLists,
   type ListOwner,
+  type TaskLists,
 } from "./lists";
 export { recordTaskEvent } from "./record";
 export * from "./projects";

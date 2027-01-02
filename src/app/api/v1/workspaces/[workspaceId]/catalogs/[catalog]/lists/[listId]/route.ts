@@ -5,7 +5,7 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
-import { deleteEntryList, renameEntryList } from "@/lib/catalogs/lists";
+import { changeEntryList, deleteEntryList } from "@/lib/catalogs/lists";
 import { requestedListedCatalog, throwRefusal } from "../../shared";
 
 export const dynamic = "force-dynamic";
@@ -19,13 +19,13 @@ export const PATCH = apiRoute(
       params,
       "parameter",
     );
-    const { version, name } = await parseBody(listChangeSchema, request);
-    const result = await renameEntryList(
+    const { version, ...change } = await parseBody(listChangeSchema, request);
+    const result = await changeEntryList(
       auth.actor,
       workspaceId,
       catalog,
       listId,
-      { name, version: requestedVersion(request, version) },
+      { ...change, version: requestedVersion(request, version) },
     );
     switch (result.status) {
       case "changed":

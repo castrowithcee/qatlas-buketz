@@ -24,7 +24,7 @@ const rank = (name: string) => ORDER.indexOf(name) + 1 || Infinity;
 
 /** The values of a task besides its title and description; archived fields are only read. */
 export async function DetailsSection(context: TaskContext) {
-  const { canEdit, controls, values, statuses } = context;
+  const { canEdit, controls, values, statuses, lists } = context;
   const own = controls
     .filter(({ name }) => name !== "title" && name !== "description")
     .sort((a, b) => rank(a.name) - rank(b.name) || 0);
@@ -62,6 +62,7 @@ export async function DetailsSection(context: TaskContext) {
           late={late}
           adding={await fieldTargets(context)}
           settings={await fieldSettings(context)}
+          lists={lists}
         />
       )}
       {listed.length > 0 && (

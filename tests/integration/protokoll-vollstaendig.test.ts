@@ -53,6 +53,10 @@ const WITHOUT_SOURCE: Record<string, string> = {
      workspace_storage_change`,
   ),
   ...because(
+    "only the name of a status or type whose deletion is told",
+    "deleted_catalog_entry",
+  ),
+  ...because(
     "work of the server, which ends by itself",
     `automation_run webhook_delivery base_conversion base_undo base_undo_entry file_upload file_finding file_open
      deadline_told token_expiry_told page_notified change change_head purged personal_departure personal_export

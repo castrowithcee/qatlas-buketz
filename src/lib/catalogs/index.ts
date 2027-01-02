@@ -25,8 +25,8 @@ export * from "./rules";
  * The catalogs of a workspace: task statuses, task types, labels of tasks and pages, and project statuses.
  * Every member reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Statuses and types are in
  * lists, see lists.ts, and those of a list that one project has for itself are up to whoever manages that project.
- * Entries are deactivated, never deleted: an inactive one stays readable where it is used and must not be offered for
- * new objects.
+ * An inactive entry stays readable where it is used and must not be offered for new objects. Only statuses and types can
+ * be deleted, see delete-entry.ts, all others are deactivated.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,7 +37,7 @@ type StoredCatalog = Catalog | "page-types";
 /**
  * Table and own columns per catalog. The table name is also the object type of its changes. With a table of lists its
  * entries are in these, and order and minimum stock are those of the list. Its name with first_ is also that of the
- * function for the first list of a workspace.
+ * function for the default list of a workspace.
  */
 const DEFINITIONS: Record<
   StoredCatalog,
@@ -77,7 +77,7 @@ export type CatalogEntry = {
 /** The owner is what the entry is ordered in: its list, or the workspace for a catalog without lists. */
 type EntryRow = CatalogEntry & { position: string; ownerId: string };
 
-function toEntry(row: EntryRow): CatalogEntry {
+export function toEntry(row: EntryRow): CatalogEntry {
   const entry: CatalogEntry & Partial<EntryRow> = { ...row };
   delete entry.position;
   delete entry.ownerId;
@@ -88,14 +88,14 @@ const ownerColumn = (catalog: StoredCatalog) =>
   DEFINITIONS[catalog].lists ? "list_id" : "workspace_id";
 
 /**
- * SQL for a text that orders the lists: those of the workspace from the first on, those of single projects, and last any
- * that the actor does not see although it sees the entries, see app.sees_lists_of.
+ * SQL for a text that orders the lists: the default one, the others of the workspace, those of single projects, and last
+ * any that the actor does not see although it sees the entries, see app.sees_lists_of.
  */
 const listKey = (catalog: StoredCatalog, entry: string) => {
   const { lists } = DEFINITIONS[catalog];
   return lists
-    ? `COALESCE((SELECT (l.project_id IS NOT NULL)::int || to_char(l.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') || l.id
-                   FROM ${lists} l WHERE l.id = ${entry}.list_id), '2' || ${entry}.list_id) COLLATE "C"`
+    ? `COALESCE((SELECT CASE WHEN l.is_default THEN '0' WHEN l.project_id IS NULL THEN '1' ELSE '2' END || to_char(l.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') || l.id
+                   FROM ${lists} l WHERE l.id = ${entry}.list_id), '3' || ${entry}.list_id) COLLATE "C"`
     : "''";
 };
 
@@ -243,7 +243,7 @@ export const areActive = async (
 ): Promise<boolean> =>
   (await selectActive(client, catalog, workspaceId, ids)).size === ids.length;
 
-async function selectEntry(
+export async function selectEntry(
   client: PoolClient,
   workspaceId: string,
   catalog: StoredCatalog,
@@ -288,7 +288,7 @@ export async function isMember(
 }
 
 /** Whose the entries of an owner are: of one project alone, or null. Undefined for a list that the actor does not see. */
-async function selectHome(
+export async function selectHome(
   client: PoolClient,
   workspaceId: string,
   catalog: StoredCatalog,
@@ -312,7 +312,7 @@ export type NewCatalogEntry =
       category: StatusCategory;
       /** Left out, the database picks one for the stage. */
       color?: Color;
-      /** Left out, the first list of the workspace. */
+      /** Left out, the default list of the workspace. */
       listId?: string;
     }
   | {
@@ -525,7 +525,7 @@ export async function changeCatalogEntry(
   });
 }
 
-async function hasOtherActiveOpenStatus(
+export async function hasOtherActiveOpenStatus(
   client: PoolClient,
   listId: string,
   statusId: string,

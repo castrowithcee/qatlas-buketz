@@ -63,4 +63,27 @@ describe("a new project", () => {
     );
     expect(screen.queryByRole("combobox")).toBeNull();
   });
+
+  it("offers the lists only where there are several, the default one first", async () => {
+    const lists = {
+      statuses: [
+        { id: "s1", name: "Standard" },
+        { id: "s2", name: "Sales" },
+      ],
+      "task-types": [{ id: "t1", name: "Standard" }],
+    };
+    vi.mocked(createProjectAction).mockResolvedValue({
+      tone: "error",
+      message: "Abgelehnt.",
+      entered: "Neu",
+      enteredLists: { statuses: "s2", "task-types": "" },
+    });
+    render(<CreateProjectForm workspaceId="w" lists={lists} />);
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    const list = selectOf(input("Statusliste"));
+    expect(list.value).toBe("s1");
+    fireEvent.change(list, { target: { value: "s2" } });
+    await send();
+    expect(list.value).toBe("s2");
+  });
 });

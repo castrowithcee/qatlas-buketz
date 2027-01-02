@@ -4,6 +4,7 @@ import {
   LISTED_CATALOGS,
   STATUS_CATEGORIES,
   type Catalog,
+  type ListedCatalog,
 } from "@/lib/catalogs/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
@@ -41,7 +42,7 @@ const listedEntry = {
 const listedCreation = {
   listId: z.uuid().optional().meta({
     description:
-      "The list it goes into. Without it the first list of the workspace.",
+      "The list it goes into. Without it the default list of the workspace.",
   }),
 };
 
@@ -166,7 +167,42 @@ export const catalogEntryParamsSchema = workspaceParamsSchema.extend({
   entryId: z.uuid(),
 });
 
-export const LIST_FIELDS = ["id", "name", "projectId", "projects", "version"];
+/** What takes the place of a deleted entry. */
+export const entryDeletionQueries = {
+  statuses: z.strictObject({
+    replaceWith: z.uuid().optional().meta({
+      description:
+        "Another active status of the same category and list. Every task that has the deleted one gets it instead, also in the trash and where the account does not see it.",
+    }),
+  }),
+  "task-types": z.strictObject({
+    replaceWith: z
+      .union([z.uuid(), z.literal("none")])
+      .optional()
+      .meta({
+        description:
+          "Another active type of the same list, or none for no type. Every task that has the deleted one gets it instead, also in the trash and where the account does not see it.",
+      }),
+  }),
+} satisfies Record<ListedCatalog, z.ZodType>;
+const deletedEntrySchema = z.object({
+  deleted: z.boolean().meta({
+    description:
+      "false: something still has or names the entry, so it was deactivated and stays readable there.",
+  }),
+  version: z.int().nullable().meta({
+    description: "Of a deactivated entry, needed to change it. Otherwise null.",
+  }),
+});
+
+export const LIST_FIELDS = [
+  "id",
+  "name",
+  "projectId",
+  "isDefault",
+  "projects",
+  "version",
+];
 export const LIST_CORE_FIELDS = ["id", "name", "projectId"];
 
 const listSchema = z.object({
@@ -175,6 +211,10 @@ const listSchema = z.object({
   projectId: z.uuid().nullable().meta({
     description:
       "The only project that can use it, null for a list of the workspace.",
+  }),
+  isDefault: z.boolean().meta({
+    description:
+      "New projects begin with it. One list of each kind in a workspace is, never one of a single project.",
   }),
   projects: z.array(z.uuid()).meta({
     description: "The projects you see that use it.",
@@ -192,10 +232,19 @@ export const listCreationSchema = z.strictObject({
       "The list whose active entries it begins with. Without it a list of the workspace begins with the template of a new workspace, and one of a project with everything in the list that it used so far: then nothing but the ids of the statuses or types changes for its tasks.",
   }),
 });
-export const listChangeSchema = z.strictObject({
-  version: versionField,
-  name: nameField,
-});
+export const listChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: nameField.optional(),
+    isDefault: z.literal(true).optional().meta({
+      description:
+        "Makes it the list that new projects begin with, instead of the previous one. Projects that exist keep theirs. A list that a project has for itself becomes one of the workspace with that, which the project goes on using.",
+    }),
+  })
+  .refine(
+    ({ name, isDefault }) => name !== undefined || isDefault !== undefined,
+    "Send 'name', 'isDefault' or both.",
+  );
 export const listParamsSchema = workspaceParamsSchema.extend({
   listId: z.uuid(),
 });
@@ -211,7 +260,7 @@ const listEndpoints = LISTED_CATALOGS.flatMap((catalog): Endpoint[] => {
       method: "GET",
       path,
       summary: `The lists of ${title} of a workspace`,
-      description: `Every project uses one of these lists for its tasks. For every member of the workspace: its own lists with the first one in front, which new projects use, then those that single projects you see have for themselves. Paged with limit and cursor. Without fields only ${LIST_CORE_FIELDS.join(", ")} are returned, projects tells who uses a list.`,
+      description: `Every project uses one of these lists for its tasks. For every member of the workspace: its own lists with the default one in front, which new projects begin with, then those that single projects you see have for themselves. Paged with limit and cursor. Without fields only ${LIST_CORE_FIELDS.join(", ")} are returned, projects tells who uses a list.`,
       params: workspaceParamsSchema,
       query: listQuery(LIST_FIELDS, LIST_CORE_FIELDS),
       responses: {
@@ -235,8 +284,8 @@ const listEndpoints = LISTED_CATALOGS.flatMap((catalog): Endpoint[] => {
     {
       method: "PATCH",
       path: `${path}/{listId}`,
-      summary: `Rename a list of ${title}`,
-      description: `${MANAGES_LIST} Returns the list with its new version.`,
+      summary: `Change a list of ${title}`,
+      description: `Renames it or makes it the default list of the workspace. ${MANAGES_LIST} Making one of a single project the default needs both. Returns the list with its new version.`,
       params: listParamsSchema,
       body: listChangeSchema,
       responses: { 200: listSchema },
@@ -247,7 +296,7 @@ const listEndpoints = LISTED_CATALOGS.flatMap((catalog): Endpoint[] => {
       path: `${path}/{listId}`,
       right: "delete",
       summary: `Delete a list of ${title}`,
-      description: `${MANAGES_LIST} For good, with its entries. A project that uses a list of the workspace keeps it as its own, with every name and category: one project the list itself, each other one a copy with ids of its own, which its tasks, rules and saved views name from then on. When the first list goes, the next oldest is the first one. 409 conflict: a workspace keeps one list, and a project gives up its own one only after it uses another.`,
+      description: `${MANAGES_LIST} For good, with its entries. A project that uses a list of the workspace keeps it as its own, with every name and category: one project the list itself, each other one a copy with ids of its own, which its tasks, rules and saved views name from then on. When the default list goes, the oldest other one of the workspace becomes it. 409 conflict: a workspace keeps one list, and a project gives up its own one only after it uses another.`,
       params: listParamsSchema,
       responses: { 204: null },
       errors: [409],
@@ -283,11 +332,25 @@ export const projectListsSchema = z
     version: versionField,
     statusListId: z.uuid().optional(),
     typeListId: z.uuid().optional(),
+    statusMapping: z.record(z.uuid(), z.uuid()).optional().meta({
+      description:
+        "Only with statusListId. By the id of a status in the list that the project uses so far, the active one of the new list that its tasks get. Both have the same category. Only when the new list has no active discarded status, a discarded one becomes the one with isDefaultDone.",
+    }),
+    typeMapping: z.record(z.uuid(), z.uuid().nullable()).optional().meta({
+      description:
+        "Only with typeListId. The same for the types, null leaves the tasks without one.",
+    }),
   })
   .refine(
     (change) =>
       change.statusListId !== undefined || change.typeListId !== undefined,
     "Send 'statusListId', 'typeListId' or both.",
+  )
+  .refine(
+    (change) =>
+      (!change.statusMapping || change.statusListId !== undefined) &&
+      (!change.typeMapping || change.typeListId !== undefined),
+    "Send 'statusMapping' only with 'statusListId' and 'typeMapping' only with 'typeListId'.",
   );
 
 const projectEndpoints: Endpoint[] = [
@@ -305,7 +368,7 @@ const projectEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}/catalogs",
     summary: "Give a project other lists of statuses or task types",
     description:
-      "Needs the permission to manage the project. Takes lists of the workspace and those that the project has for itself. Every task that was created there, also in the trash, gets the status of the same name and category, otherwise the first of that category, and the type of the same name or none. That is in the history of the tasks, but no webhook, rule or notification is set off. Rules and saved views keep the ids they name. Returns what applies now.",
+      "Needs the permission to manage the project. Takes lists of the workspace and those that the project has for itself. Every task that was created there, also in the trash, gets what statusMapping and typeMapping say. A status they do not name becomes the one of the same name and category, otherwise the first of that category, and such a type the one of the same name or none. That is in the history of the tasks, but no webhook, rule or notification is set off. Rules and saved views keep the ids they name. Returns what applies now.",
     params: projectParamsSchema,
     body: projectListsSchema,
     responses: { 200: projectCatalogsSchema },
@@ -336,7 +399,7 @@ const entryEndpoints: Endpoint[] = (
       method: "GET",
       path,
       summary: `The ${title} of a workspace`,
-      description: `${instead}For every member of the workspace, ${isListed ? "list by list as far as you see them, the first one in front, each in its order" : "in the order of the catalog"}, inactive ones included. Paged with limit and cursor. Without fields only ${coreFields.join(", ")} are returned.`,
+      description: `${instead}For every member of the workspace, ${isListed ? "list by list as far as you see them, the default one in front, each in its order" : "in the order of the catalog"}, inactive ones included. Paged with limit and cursor. Without fields only ${coreFields.join(", ")} are returned.`,
       params: workspaceParamsSchema,
       query: listQuery(fields, coreFields),
       responses: {
@@ -365,7 +428,7 @@ const entryEndpoints: Endpoint[] = (
       path: `${path}/{entryId}`,
       summary: `Change a ${one}`,
       description:
-        `${instead}Renames, moves, deactivates or reactivates, needs the same as adding. A single entry cannot be deleted. Returns the changed entry with its new version.` +
+        `${instead}Renames, moves, deactivates or reactivates, needs the same as adding.${isListed ? "" : " An entry cannot be deleted."} Returns the changed entry with its new version.` +
         (catalog === "statuses"
           ? " 409 conflict: the last active status of the category open in a list and the status the checkbox sets cannot be deactivated."
           : ""),
@@ -377,8 +440,29 @@ const entryEndpoints: Endpoint[] = (
   ];
 });
 
+const deletionEndpoints = LISTED_CATALOGS.map((catalog): Endpoint => {
+  const { one } = catalogContracts[catalog];
+  return {
+    method: "DELETE",
+    path: `/api/v1/workspaces/{workspaceId}/catalogs/${catalog}/{entryId}`,
+    right: "delete",
+    summary: `Delete a ${one}`,
+    description: `${MANAGES_LIST} One that nothing has or names is gone for good. With replaceWith its tasks get that one before, which is in their history, but no webhook, rule or notification is set off, and saved views that name the deleted one name the other. What a task still has, or what a rule or an import that is not done still names, is only deactivated: it stays readable there and cannot be chosen anymore. That can also be in a project you do not see. The history of a task goes on naming a deleted ${one} by its id. Needs the version in If-Match.${
+      catalog === "statuses"
+        ? " 409 conflict: the last active status of the category open in a list and the status the checkbox sets cannot be deleted."
+        : ""
+    }`,
+    params: catalogEntryParamsSchema,
+    query: entryDeletionQueries[catalog],
+    responses: { 200: deletedEntrySchema },
+    ...(catalog === "statuses" && { errors: [409] }),
+    versioned: true,
+  };
+});
+
 export const katalogeEndpoints: Endpoint[] = [
   ...entryEndpoints,
+  ...deletionEndpoints,
   ...listEndpoints,
   ...projectEndpoints,
 ];

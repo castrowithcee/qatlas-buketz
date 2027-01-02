@@ -31,24 +31,47 @@ import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
 import type { NewPlaceGroups } from "@/lib/groups";
 import { renameProjectAction } from "./actions";
 import { useProjects, type ProjectRow } from "./project-actions";
-import { CreateProjectForm } from "./project-forms";
+import {
+  CreateProjectForm,
+  hasListChoice,
+  type NewProjectListChoice,
+} from "./project-forms";
 
-/** The main action: opens the field for a new project, and beside it the way with a group. */
+/** Titles of the ways to a new project that ask for more than its name. */
+const WAYS = {
+  group: "Projekt mit Gruppe anlegen",
+  list: "Projekt mit anderer Liste anlegen",
+} as const;
+
+/** The main action: opens the field for a new project, and beside it the ways with a group or with other lists. */
 export function NewProjectButton({
   choice,
+  lists,
 }: {
   choice: NewPlaceGroups | null;
+  lists?: NewProjectListChoice | null;
 }) {
   const { workspaceId, startAdding } = useProjects();
-  const [withGroup, setWithGroup] = useState(false);
+  const [way, setWay] = useState<keyof typeof WAYS>();
+  const ways: MenuItem[] = [];
+  if (choice && choice.groups.length > 0) {
+    ways.push({ id: "group", label: "Mit Gruppe anlegen", icon: "users" });
+  }
+  if (hasListChoice(lists)) {
+    ways.push({
+      id: "list",
+      label: "Mit anderer Liste anlegen",
+      icon: "circleCheck",
+    });
+  }
   return (
     <div className="flex items-center gap-1">
-      {choice && choice.groups.length > 0 && (
+      {ways.length > 0 && (
         <Menu
           label="Weitere Wege, ein Projekt anzulegen"
           look="quiet"
-          items={[{ id: "group", label: "Mit Gruppe anlegen", icon: "users" }]}
-          onSelect={() => setWithGroup(true)}
+          items={ways}
+          onSelect={(id) => setWay(id as keyof typeof WAYS)}
         />
       )}
       <PlaceTemplateButton kind="project" compact />
@@ -62,13 +85,17 @@ export function NewProjectButton({
       >
         Projekt
       </Button>
-      {withGroup && (
+      {way && (
         <Sheet
-          title="Projekt mit Gruppe anlegen"
+          title={WAYS[way]}
           footer={null}
-          onClose={() => setWithGroup(false)}
+          onClose={() => setWay(undefined)}
         >
-          <CreateProjectForm workspaceId={workspaceId} choice={choice} />
+          <CreateProjectForm
+            workspaceId={workspaceId}
+            choice={choice}
+            lists={lists}
+          />
         </Sheet>
       )}
     </div>

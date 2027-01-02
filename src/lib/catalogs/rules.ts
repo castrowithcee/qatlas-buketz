@@ -49,6 +49,19 @@ export function statusMark(
   return at >= 2 && at === open.length - 1 ? "review" : "active";
 }
 
+/**
+ * What a status of this category can become in a list with these active entries: one of the same category, so that it
+ * stays certain whether a task is done. Only a list without a discarded one takes such a task as done.
+ */
+export function statusTargets<
+  S extends { category?: StatusCategory; isDefaultDone?: boolean },
+>(entries: readonly S[], category: StatusCategory | undefined): S[] {
+  const same = entries.filter((entry) => entry.category === category);
+  return same.length === 0 && category === "discarded"
+    ? entries.filter(({ isDefaultDone }) => isDefaultDone)
+    : same;
+}
+
 /** Why an entry of another list is refused, with those that can be chosen. Says nothing about whose the list is. */
 export const notInList = (
   field: "status" | "type",

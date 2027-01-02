@@ -146,6 +146,7 @@ INSERT INTO app.task_project (task_id, project_id, workspace_id, section_id) VAL
   ('${id("task")}', '${id("project")}', '${ws}', '${id("section")}'), ('${id("task")}', '${id("own project")}', '${ws}', NULL),
   ('${id("subtask")}', '${id("project")}', '${ws}', NULL), ('${id("own task")}', '${id("own project")}', '${ws}', NULL),
   ('${id("trashed task")}', '${id("trashed project")}', '${ws}', NULL);
+INSERT INTO app.deleted_catalog_entry (id, workspace_id, project_id, name) VALUES ('${id("deleted status")}', '${ws}', '${id("project")}', 'Früher');
 INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${id("label")}', '${ws}', 'Dringend', 1, 'red');
 INSERT INTO app.task_label (task_id, label_id, workspace_id) VALUES ('${id("task")}', '${id("label")}', '${ws}');
 INSERT INTO app.task_parent (task_id, parent_id, workspace_id) VALUES ('${id("subtask")}', '${id("task")}', '${ws}');

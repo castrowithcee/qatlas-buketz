@@ -18,14 +18,13 @@ export const PATCH = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { projectId } = parseInput(projectParamsSchema, params, "parameter");
-    const { version, statusListId, typeListId } = await parseBody(
-      projectListsSchema,
-      request,
-    );
+    const { version, statusListId, typeListId, statusMapping, typeMapping } =
+      await parseBody(projectListsSchema, request);
     const result = await setProjectLists(auth.actor, projectId, {
       version: requestedVersion(request, version),
       statuses: statusListId,
       "task-types": typeListId,
+      mapping: { statuses: statusMapping, "task-types": typeMapping },
     });
     switch (result.status) {
       case "changed":
@@ -39,6 +38,19 @@ export const PATCH = apiRoute(
           result.catalog === "statuses" ? "statusListId" : "typeListId";
         throw errors.invalidRequest(
           `'${field}' must name a list of the workspace, or one that the project has for itself.`,
+          field,
+        );
+      }
+      case "invalid_mapping": {
+        const { catalog, entryId, reason } = result;
+        const [field, one, list] =
+          catalog === "statuses"
+            ? ["statusMapping", "status", "statusListId"]
+            : ["typeMapping", "type", "typeListId"];
+        throw errors.invalidRequest(
+          reason === "unknown"
+            ? `'${field}' names ${entryId}, which is no ${one} of the list that the project uses.`
+            : `'${field}' must name an active ${one} of '${list}' for ${entryId}${catalog === "statuses" ? ", with the same category" : ", or null"}.`,
           field,
         );
       }
