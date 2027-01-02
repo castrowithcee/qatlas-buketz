@@ -796,6 +796,23 @@ BEGIN
 END;
 $$;
 
+-- Tells the sequence of changes of the views that app.trash_field has turned, also in projects that the acting account does
+-- not see, which app.record_view_change refuses. Call it last, as that.
+CREATE FUNCTION app.record_turned_views(f uuid, views uuid[]) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT app.can_convert_field(f) OR app.acting_token_is_read_only() THEN
+    RAISE EXCEPTION 'no permission to delete the field' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  PERFORM app.append_change(s.workspace_id, s.project_id, 'saved_view', s.id, 'upsert', s.version,
+                            CASE WHEN NOT s.shared THEN s.created_by END)
+     FROM app.field_definition d JOIN app.saved_view s ON s.workspace_id = d.workspace_id
+    WHERE d.id = f AND d.deleted_at IS NOT NULL AND s.project_id IS NOT NULL AND s.id = ANY (views);
+END;
+$$;
+
 -- Takes the field out of the trash with the values and bindings that it has there. Projects that have got a field of their
 -- own in its place keep that one. Returns what changed, as app.trash_field does.
 CREATE FUNCTION app.restore_field(f uuid, expected_version integer) RETURNS jsonb

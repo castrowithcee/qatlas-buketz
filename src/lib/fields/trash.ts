@@ -3,7 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, runAtEnd, withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import type { AdministrationDenied } from "@/lib/permissions";
-import { recordChange, recordChanges, recordViewChange } from "@/lib/sync";
+import { recordChange, recordChanges } from "@/lib/sync";
 // Not from the index of the module, which imports the fields itself.
 import { recordTasks } from "@/lib/tasks/record";
 import {
@@ -345,7 +345,7 @@ type Deleted = Owners & {
   goneBindings: AtProject[];
   copies: (AtProject & {
     options: Changed[];
-    views: (Changed & { onlyFor: string | null })[];
+    views: Changed[];
   })[];
 };
 
@@ -376,14 +376,20 @@ export function deleteField(
         ...{ ...row, kind: "delete" as const },
       })),
     ]);
+    const turned: string[] = [];
     for (const { options, views, ...copy } of result.copies) {
       const at = { workspaceId, projectId: copy.projectId };
       await record(client, "field_definition", workspaceId, at.projectId, copy);
       await recordOptions(client, workspaceId, at.projectId, options);
-      for (const { id: viewId, version, onlyFor } of views) {
-        const view = { viewId, kind: "upsert" as const, version, onlyFor };
-        await recordViewChange(client, { ...at, ...view });
-      }
+      turned.push(...views.map((view) => view.id));
+    }
+    if (turned.length > 0) {
+      await runAtEnd(client, async () => {
+        await client.query("SELECT app.record_turned_views($1, $2::uuid[])", [
+          id,
+          turned,
+        ]);
+      });
     }
     await recordChange(client, {
       ...{ workspaceId, projectId, objectType: "field_definition" },

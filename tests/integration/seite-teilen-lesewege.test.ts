@@ -171,6 +171,7 @@ const other = {
 // Of the workspace, whose members may know them.
 const common = {
   field: randomUUID(),
+  option: randomUUID(),
   group: randomUUID(),
   preview: randomUUID(),
   workspaceView: randomUUID(),
@@ -273,6 +274,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
       : path.includes("/bases/")
         ? [other.column, other.linkField]
         : [common.field],
+  optionId: () => [common.option],
   runId: () => [other.buttonRun],
   lineId: () => [other.historyLine],
   operationId: () => [other.operation],
@@ -512,7 +514,8 @@ INSERT INTO app.task_import (id, workspace_id, project_id, created_by, source, f
   VALUES ('${other.taskImport}', '${ws.own}', '${T.project}', '${ids.member}', 'I', 1, 0, 0, 'previewed');
 INSERT INTO app.page_import (id, workspace_id, place_id, created_by, source, status, page_count, file_count)
   VALUES ('${other.pageImport}', '${ws.own}', '${T.teamspace}', '${ids.member}', 'I', 'previewed', 0, 0);
-INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${common.field}', '${ws.own}', 'F', 'text');
+INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${common.field}', '${ws.own}', 'F', 'single_select');
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position) VALUES ('${common.option}', '${ws.own}', '${common.field}', 'O', 'red', 1);
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${common.group}', '${ws.own}', 'G');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${common.group}', '${ws.own}', '${ids.guest}');
 INSERT INTO app.link_preview (id, workspace_id, url, url_hash, status, pending, title) VALUES ('${common.preview}', '${ws.own}', 'https://example.org/', repeat('a', 64), 'ready', false, 'Beispiel');

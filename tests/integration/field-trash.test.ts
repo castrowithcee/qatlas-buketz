@@ -451,6 +451,7 @@ describe("a field of the workspace", () => {
         `SELECT options ->> 'group' FROM app.saved_view WHERE id = '${view}'`,
       ),
     ).toBe(`feld.${inOne.id}`);
+    expect(lastTold(view)).toBe("upsert 2");
     expect(versionOf("task", both.id)).toBe(version + 1);
     expect(historyOf(both.id)).toBe(entries);
     expect(lastTold(both.id)).toBe(`upsert ${version + 1}`);
