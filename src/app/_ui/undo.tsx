@@ -56,6 +56,7 @@ let count = 0;
 const listeners = new Set<() => void>();
 /** Pointers and focus that rest on the stack. While there is one, no time passes. */
 const held = new Set<object>();
+const POINTER = {};
 const left = new Map<number, number>();
 const timers = new Map<
   number,
@@ -97,6 +98,8 @@ function forget(id: number) {
   timers.delete(id);
   left.delete(id);
   focusWanted.delete(id);
+  // What goes from below the pointer does not tell that it was left.
+  held.delete(POINTER);
 }
 
 function close(id: number) {
@@ -182,8 +185,9 @@ async function takeBack({ id, offer, busy }: Notice) {
 }
 
 function hold(token: object, on: boolean) {
+  if (held.has(token) === on) return;
   if (on) held.add(token);
-  else if (!held.delete(token)) return;
+  else held.delete(token);
   keepTime();
 }
 
@@ -192,14 +196,11 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-// A click does not count: after it the message may run out although it has the focus.
-function isFocusSeen(element: Element) {
-  try {
-    return element.matches(":focus-visible");
-  } catch {
-    return true;
-  }
-}
+/**
+ * Whether the last thing used was a key. `:focus-visible` is no help: WebKit gives a button that was clicked no focus,
+ * and then shows the one that is set by a script.
+ */
+let byKey = false;
 
 const ACTION =
   "rounded-control hover:bg-surface/20 min-h-target min-w-target inline-flex shrink-0 cursor-pointer items-center justify-center px-2.5 font-semibold disabled:opacity-60";
@@ -259,8 +260,8 @@ function Card({
           aria-keyshortcuts="F8"
           disabled={busy}
           className={ACTION}
-          onClick={(event) => {
-            const dismiss = event.currentTarget.nextElementSibling;
+          onClick={({ currentTarget }) => {
+            const dismiss = currentTarget.nextElementSibling;
             startTransition(async () => {
               await takeBack(notice);
               // The button that was used is gone or was disabled.
@@ -294,18 +295,19 @@ export function UndoHost() {
   );
   const region = useRef<HTMLDivElement>(null);
   const cameFrom = useRef<HTMLElement>(null);
-  const [tokens] = useState(() => ({ pointer: {}, focus: {} }));
+  const [focusToken] = useState(() => ({}));
   const shown = all.slice(0, SHOWN).reverse();
   const isEmpty = shown.length === 0;
 
   useEffect(() => {
     // What is gone says nothing about having been left.
     if (!isEmpty) return;
-    hold(tokens.pointer, false);
-    hold(tokens.focus, false);
-  }, [isEmpty, tokens]);
+    hold(POINTER, false);
+    hold(focusToken, false);
+  }, [isEmpty, focusToken]);
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      byKey = true;
       if (event.key !== "F8") return;
       const button =
         region.current?.querySelector<HTMLElement>("[data-undo]") ??
@@ -314,13 +316,38 @@ export function UndoHost() {
       event.preventDefault();
       button.focus();
     }
-    document.addEventListener("keydown", onKeyDown);
+    let touchedAt = -Infinity;
+    const onTouch = () => void (touchedAt = Date.now());
+    const onPointerDown = () => void (byKey = false);
+    // A message that appears below a pointer at rest is not pointed at. Nor does a finger point, whose tap browsers
+    // follow with events of a mouse.
+    const onPointerMove = ({ pointerType, target }: PointerEvent) =>
+      hold(
+        POINTER,
+        pointerType !== "touch" &&
+          Date.now() - touchedAt > 1_000 &&
+          region.current!.contains(target as Node),
+      );
+    const onPointerLeave = () => hold(POINTER, false);
+    const root = document.documentElement;
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("touchstart", onTouch, {
+      capture: true,
+      passive: true,
+    });
+    document.addEventListener("pointermove", onPointerMove, true);
+    root.addEventListener("pointerleave", onPointerLeave);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      hold(tokens.pointer, false);
-      hold(tokens.focus, false);
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("touchstart", onTouch, true);
+      document.removeEventListener("pointermove", onPointerMove, true);
+      root.removeEventListener("pointerleave", onPointerLeave);
+      hold(POINTER, false);
+      hold(focusToken, false);
     };
-  }, [tokens]);
+  }, [focusToken]);
 
   return (
     // Always there, so that screen readers announce what appears in it, and only that. In the DOM
@@ -330,19 +357,18 @@ export function UndoHost() {
       role="status"
       aria-atomic="false"
       className="pointer-events-none fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-2 z-40 flex flex-col-reverse items-center gap-2 md:bottom-4"
-      onPointerEnter={() => hold(tokens.pointer, true)}
-      onPointerLeave={() => hold(tokens.pointer, false)}
-      onFocus={({ target, relatedTarget, currentTarget }) => {
+      onFocus={({ relatedTarget, currentTarget }) => {
         if (
           relatedTarget instanceof HTMLElement &&
           !currentTarget.contains(relatedTarget)
         ) {
           cameFrom.current = relatedTarget;
         }
-        if (isFocusSeen(target)) hold(tokens.focus, true);
+        // After a click the message may run out although it has the focus.
+        if (byKey) hold(focusToken, true);
       }}
       onBlur={({ relatedTarget, currentTarget }) => {
-        if (!currentTarget.contains(relatedTarget)) hold(tokens.focus, false);
+        if (!currentTarget.contains(relatedTarget)) hold(focusToken, false);
       }}
     >
       {shown.map((notice) => (

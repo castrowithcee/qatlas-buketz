@@ -285,6 +285,8 @@ test("pastes 200 rows and names the two values that do not fit", async ({
   await expect(said).toContainText(
     "1 Eintrag geändert, 199 Einträge angelegt. Nicht übernommen: 2.",
   );
+  // Below the pointer the message waits for the checks.
+  await button(page, "Rückgängig").first().hover();
   await expect(said.getByRole("listitem")).toHaveText([
     "Zeile 10, Bestand: „viele“. Das ist keine Zahl.",
     "Zeile 20, Art: „Blau“. Diese Option gibt es nicht.",
@@ -302,7 +304,7 @@ test("pastes 200 rows and names the two values that do not fit", async ({
   await button(page, "Ergebnis schließen").click();
   await expect(said).toHaveCount(0);
 
-  await button(page, "Rückgängig").click();
+  await button(page, "Rückgängig").first().click();
   await expect(start).toHaveText("Alt");
 });
 
@@ -373,7 +375,7 @@ test("chooses, changes, marks and empties by keyboard alone", async ({
   await expect(stock(2)).toContainText("Ohne Wert");
   await expect(cell(page, ids[3]!, base.field.kind)).toContainText("Ohne Wert");
   await expect(stock(1)).toHaveText("7");
-  await button(page, "Rückgängig").focus();
+  await button(page, "Rückgängig").first().focus();
   await page.keyboard.press("Enter");
   await expect(stock(2)).toHaveText("7");
   await expect(cell(page, ids[3]!, base.field.kind)).toHaveText("Rot");

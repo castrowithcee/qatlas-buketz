@@ -84,10 +84,15 @@ it("waits while the pointer or the focus is on it", () => {
   render(<UndoHost />);
   offer("Eins");
   pass(2000);
-  fireEvent.pointerEnter(screen.getByRole("status"));
+  const point = (at: Element, pointerType = "mouse") =>
+    fireEvent(
+      at,
+      new PointerEvent("pointermove", { bubbles: true, pointerType }),
+    );
+  point(buttons()[0]!);
   pass(NOTICE_MS);
   expect(text()).toContain("Eins");
-  fireEvent.pointerLeave(screen.getByRole("status"));
+  point(document.body);
   act(() => {
     fireEvent.keyDown(document.body, { key: "F8" });
   });
@@ -98,6 +103,21 @@ it("waits while the pointer or the focus is on it", () => {
   pass(2999);
   expect(text()).toContain("Eins");
   pass(1);
+  expect(text()).toBe("");
+});
+
+it("waits for neither a finger nor a focus that no key has set", () => {
+  render(<UndoHost />);
+  act(() => offerUndo({ text: "Gelöscht.", undo: ok(""), focus: true }));
+  fireEvent.pointerDown(document.body);
+  act(() => buttons()[0]!.blur());
+  act(() => buttons()[0]!.focus());
+  fireEvent.touchStart(buttons()[0]!);
+  fireEvent(
+    buttons()[0]!,
+    new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
+  );
+  pass(NOTICE_MS);
   expect(text()).toBe("");
 });
 
