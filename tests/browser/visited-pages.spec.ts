@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, hydrated, sql, test, type Member } from "./fixtures";
-import { formOf, holdPages, push } from "./held-pages";
+import { formOf, holdPages, noteHearing, push } from "./held-pages";
 
 const TASK = "Fundament prüfen";
 const OTHER = "Nebengebäude";
@@ -37,6 +37,8 @@ async function leaveProject(page: Page, member: Member) {
     },
   };
 }
+
+test.beforeEach(({ page }) => noteHearing(page));
 
 test("shows a project as it was left, then what changed there, and follows its links", async ({
   page,

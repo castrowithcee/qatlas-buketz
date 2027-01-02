@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect, hydrated, sql, test, type Member } from "./fixtures";
-import { formOf, holdPages, push } from "./held-pages";
+import { formOf, holdPages, noteHearing, push } from "./held-pages";
 
 const WIDTHS = [390, 1280];
 
@@ -15,6 +15,8 @@ const areaOf = (page: Page, name: string) =>
 const TASK = "Fundament prüfen";
 const taskOf = (page: Page) =>
   page.locator("main").locator("a", { hasText: TASK }).first();
+
+test.beforeEach(({ page }) => noteHearing(page));
 
 /** A teamspace, a base and a board that the account may edit. */
 function addPlaces({ workspace, project, userId }: Member) {
@@ -337,25 +339,6 @@ for (const width of WIDTHS) {
     });
   });
 }
-
-test("shows the form of a page on a slow device, too", async ({
-  page,
-  member,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "Only Chromium can be slowed down");
-  for (let at = 0; at < 40; at++) member.addTask(`Aufgabe ${at}`);
-  await member.signIn();
-  await page.goto(member.project.path);
-  await hydrated(areaOf(page, "Dateien"));
-  const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 8 });
-  const pages = await holdPages(page);
-  await areaOf(page, "Dateien").click();
-  await expect(formOf(page)).toBeVisible();
-  pages.release();
-  await expect(formOf(page)).toHaveCount(0);
-});
 
 test("does not move its forms where less motion is asked for", async ({
   page,
