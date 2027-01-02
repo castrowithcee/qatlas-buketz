@@ -32,7 +32,7 @@ import {
 } from "./status-lists-data";
 
 // The lists of statuses and types: whose they are, which of them a project uses and which apply to a task. They are
-// made with SQL, as no operation does it yet.
+// made with SQL, for the operations see status-lists-managed.test.ts.
 
 beforeAll(setUp);
 afterAll(tearDown);

@@ -246,6 +246,8 @@ const WORDS: Record<string, [string, Format]> = {
   ],
   historyAccess: ["Verlauf sehen", from(HISTORY_ACCESS_NAMES)],
   sharing: ["Aufgaben teilen", from(SHARING_NAMES)],
+  statusList: ["Statusliste", text],
+  typeList: ["Typenliste", text],
   protection: [
     "Schutz",
     from({

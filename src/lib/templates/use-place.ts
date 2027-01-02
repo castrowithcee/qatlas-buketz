@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { changeAutomation, createAutomation } from "@/lib/automations";
 import { markBaseExamples } from "@/lib/bases";
 import { normalizeBaseName } from "@/lib/bases/rules";
+import { lockCatalog } from "@/lib/catalogs";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { bindField } from "@/lib/fields";
 import type { FieldType } from "@/lib/fields/value";
@@ -284,6 +285,10 @@ export function createPlace(
     }
     const { kind, id, symbol, place } = prepared.place;
     const at = { workspaceId, projectId: id };
+    // matchCatalogs may add a type, and the project holds its list from now on, which whoever deletes it locks behind this.
+    if (kind === "project") {
+      await lockCatalog(client, workspaceId, "task-types");
+    }
     const made =
       kind === "project"
         ? await createProject(actor, workspaceId, name, null, id)
