@@ -459,7 +459,7 @@ describe("what is gone since", () => {
 UPDATE app.task_type SET active = ${active} WHERE id = '${type}';
 UPDATE app.field_definition SET archived = ${!active} WHERE id = '${field.phase}';`);
 
-  it("is found by its name, stays out or is made by whoever administers the catalogs", async () => {
+  it("is found by its name, stays out or is made by whoever administers the catalogs, but for types", async () => {
     const { id: template } = await saved({
       ...{ projectId: project, leaveOut: ["pages", "boards", "files"] },
     });
@@ -472,14 +472,13 @@ UPDATE app.field_definition SET archived = ${!active} WHERE id = '${field.phase}
       const { id, omitted } = await made(template, "Ohne Rest");
       expect(omitted).toEqual([
         ...[{ kind: "label", name: "Ruht" }],
-        { kind: "task_type", name: "Gewerk" },
         { kind: "field", name: "Bauphase" },
         { kind: "instructions", name: "Ohne Rest" },
       ]);
       expect(
         structure(id).find(({ title }) => title === "Wände"),
       ).toMatchObject({
-        ...{ labels: ["eilig"], type: null, values: ["Notiz Nassraum"] },
+        ...{ labels: ["eilig"], type: "Gewerk", values: ["Notiz Nassraum"] },
       });
       expect(
         sql(
@@ -487,7 +486,15 @@ UPDATE app.field_definition SET archived = ${!active} WHERE id = '${field.phase}
         ),
       ).toBe(twin);
 
+      // In a list that the project has for itself, for none of the workspace has it any more.
+      const typeList = (of: string) =>
+        sql(
+          `SELECT l.project_id FROM app.type_list l JOIN app.project p ON p.type_list_id = l.id WHERE p.id = '${of}'`,
+        );
+      expect(typeList(id)).toBe(id);
+
       const whole = await made(template, "Mit Rest", "owner");
+      expect(typeList(whole.id)).toBe(whole.id);
       expect(
         whole.omitted.filter(
           ({ kind }) => !["instructions", "rule"].includes(kind),

@@ -8,7 +8,11 @@ import {
   readApp,
   type AppDocument,
 } from "@/lib/apps/format";
-import type { Color, StatusCategory } from "@/lib/catalogs/rules";
+import type {
+  Color,
+  ListedCatalog,
+  StatusCategory,
+} from "@/lib/catalogs/rules";
 import type {
   BaseAutomationAction,
   BaseAutomationTrigger,
@@ -44,7 +48,7 @@ import type { PlaceTemplateKind } from "./rules";
  * Of what a part has besides its content, which has a version of its own. A change here gets a new version and the way
  * from the older ones in readParts, with a sample in tests/compat/templates.
  */
-export const TEMPLATE_FORMAT_VERSION = 1;
+export const TEMPLATE_FORMAT_VERSION = 2;
 
 type Part_<Kind extends string> = {
   kind: Kind;
@@ -89,7 +93,18 @@ export type TaskPart = Part_<"task"> & {
 type Named = { id: string; name: string };
 /** What the parts name of the workspace, with what it takes to make it again somewhere where it is missing. */
 export type PartCatalogs = {
-  statuses: (Named & { category: StatusCategory; color: Color })[];
+  /**
+   * The lists that a project uses. Statuses and taskTypes are all active entries of them then, in their order, and
+   * nothing in the template names any other. Null for a teamspace and for what was saved with format 1, which has only
+   * the statuses and types that something in it names.
+   */
+  lists: Record<ListedCatalog, Named> | null;
+  statuses: (Named & {
+    category: StatusCategory;
+    color: Color;
+    /** Of the one that the checkbox sets. Format 1 does not tell. */
+    isDefaultDone?: boolean;
+  })[];
   labels: (Named & { color: Color })[];
   taskTypes: Named[];
   fields: (Named & {
@@ -376,6 +391,9 @@ export function readParts(format: number, rows: PartRow[]): Part[] | null {
       const read = readApp(content);
       if (!read.ok) return null;
       content = read.app;
+    }
+    if (row.format < 2 && (kind === "project" || kind === "teamspace")) {
+      (content as PlaceContent).catalogs.lists = null;
     }
     parts.push({
       ...{ id, kind, parentId, title },

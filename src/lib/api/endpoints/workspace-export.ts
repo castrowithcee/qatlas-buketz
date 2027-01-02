@@ -423,11 +423,21 @@ const exportedTemplatePlaceSchema = z.object({
   description: z.string(),
   catalogs: z
     .object({
+      lists: z
+        .object({ statuses: z.object(named), "task-types": z.object(named) })
+        .nullable()
+        .meta({
+          description:
+            "The lists that the project used. statuses and taskTypes are all active entries of them, in their order. null for a teamspace and for a template of an earlier version, which has only those that something in it names.",
+        }),
       statuses: z.array(
         z.object({
           ...named,
           category: z.enum(STATUS_CATEGORIES),
           color: z.enum(COLORS),
+          isDefaultDone: z.literal(true).optional().meta({
+            description: "Only at the one that checking a task off sets.",
+          }),
         }),
       ),
       labels: z.array(z.object({ ...named, color: z.enum(COLORS) })),
@@ -466,6 +476,7 @@ const exportedTemplatePlaceSchema = z.object({
           fieldId: z.uuid(),
           target: z.enum(["task", "project"]),
           required: z.boolean(),
+          alwaysShown: z.boolean(),
           defaultValue: valueField,
         }),
       ),

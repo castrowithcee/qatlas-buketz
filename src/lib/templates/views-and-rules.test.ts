@@ -82,6 +82,20 @@ describe("a view in a template", () => {
     );
   });
 
+  it("names an entry once that stands for two", () => {
+    const both = new Map([
+      [LABEL, NEW_LABEL],
+      [OPTION, NEW_LABEL],
+    ]);
+    expect(
+      viewWithIds(
+        filtered({ status: [LABEL, OPTION], typ: [OPTION, "ohne"] }),
+        types,
+        both,
+      ),
+    ).toEqual(filtered({ status: [NEW_LABEL], typ: [NEW_LABEL, "ohne"] }));
+  });
+
   it("goes without an entry or field that decides what it shows", () => {
     for (const options of [
       { filters: { etikett: [LABEL, PERSON] } },

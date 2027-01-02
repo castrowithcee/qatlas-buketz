@@ -181,6 +181,14 @@ const FORMATS: Record<string, Format> = {
           expect(checkPage(part.page)).toMatchObject({ ok: true });
         }
         const stored = rows.find(({ id }: PartRow) => id === part.id);
+        if (version < 2 && part.kind === "project") {
+          const { catalogs, ...place } = JSON.parse(stored.content);
+          const lists = null;
+          stored.content = JSON.stringify({
+            ...place,
+            catalogs: { lists, ...catalogs },
+          });
+        }
         // Whatever the order of its keys.
         const parsed = (row: PartRow) => ({
           ...row,
