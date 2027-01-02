@@ -11,6 +11,16 @@ import { answer } from "./write-tools";
 
 /** Custom fields of tasks with their options, and labels. Each call is one write of the API. */
 
+/**
+ * What belongs to the workspace takes no level of an area, only a token that may change something. A field of a project
+ * takes more, which its endpoint asks for.
+ */
+const ANY_CHANGE = {
+  projects: "comment",
+  knowledge: "comment",
+  bases: "comment",
+} as const;
+
 const name = z.string().min(1).max(100).optional();
 const color = z.enum(COLORS).optional();
 const version = z.int().min(1).optional();
@@ -88,6 +98,7 @@ const saveField = defineTool({
   name: "save_field",
   title: "Create or change a custom field",
   effect: "destructive",
+  needs: ANY_CHANGE,
   description:
     "Custom fields of tasks and pages, one thing per call. Without field: creates a field from name, type and for a choice options, all or nothing. With project it is added to the tasks there and belongs to that project alone, unless shared. With field: name or archived changes it. option with name, color or active changes that option. options adds options. project alone adds the field to the tasks of that project. Changes need version. A field of the workspace needs the permission to manage its catalogs and two-factor authentication, one of a project the permission to manage the project.",
   input: z.strictObject({
@@ -232,6 +243,7 @@ const saveLabel = defineTool({
   name: "save_label",
   title: "Create or change a label",
   effect: "destructive",
+  needs: ANY_CHANGE,
   description:
     "Without label: creates a label of tasks and pages from name and color. With label: changes name, color or active, which needs version. Needs the permission to manage the catalogs of the workspace and two-factor authentication.",
   input: z.strictObject({
