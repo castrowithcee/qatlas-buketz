@@ -126,7 +126,7 @@ export function FormulaInput({
       </span>
       <div
         ref={field}
-        className="border-control bg-bg has-[:focus-visible]:outline-accent rounded-box border has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-1"
+        className="border-control bg-bg in-data-pointer:has-[:focus]:border-muted not-in-data-pointer:has-[:focus-visible]:outline-accent rounded-box border has-[:focus-visible]:-outline-offset-1 not-in-data-pointer:has-[:focus-visible]:outline-2 forced-colors:has-[:focus-visible]:outline-2"
       />
       <div className="mt-2 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
         <p
