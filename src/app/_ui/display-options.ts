@@ -196,7 +196,17 @@ export function fieldFilterGroup(
       return { ...group, options: [...YES_NO, empty] };
     case "single_select":
     case "multi_select":
-      return { ...group, options: [...namedEntries(field.options), empty] };
+      return {
+        ...group,
+        options: [
+          ...namedEntries(field.options).map((choice, at) => {
+            const { color, icon } = field.options[at]!;
+            // `icon` of a choice is one of the interface.
+            return { ...choice, color, symbol: icon };
+          }),
+          empty,
+        ],
+      };
     case "person":
       return {
         ...group,
@@ -515,8 +525,9 @@ export const catalogGroups = (entries: CatalogLike[]): GroupEntry[] =>
     name,
     retired: !entries[at]!.active,
   }));
-export const choiceGroups = (choices: Choice[]): GroupEntry[] =>
-  choices.map(({ id, name }) => ({ value: id, name }));
+export const choiceGroups = (
+  choices: Pick<Choice, "id" | "name">[],
+): GroupEntry[] => choices.map(({ id, name }) => ({ value: id, name }));
 export const groupWithout = (name: string): GroupEntry => ({
   value: null,
   name,

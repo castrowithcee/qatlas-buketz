@@ -444,10 +444,11 @@ function conditionField(
             ...people.map(({ id, name }) => ({ value: id, name })),
           ]
         : (shownAs(field)?.options ?? []).map(
-            ({ id, name, active, color }) => ({
+            ({ id, name, active, color, icon }) => ({
               value: id,
               name: active ? name : `${name} (deaktiviert)`,
               color,
+              icon,
             }),
           );
   // There is no list of what can be linked, files are only there or not, and an address is compared as

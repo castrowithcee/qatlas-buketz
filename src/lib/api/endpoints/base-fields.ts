@@ -28,6 +28,10 @@ const type = z.enum(BASE_FIELD_TYPES);
 const color = z
   .enum(COLORS)
   .meta({ description: "A named color, its look depends on the theme." });
+const optionIcon = z.string().nullable().meta({
+  description:
+    "Name of an icon in the library of Qatlas One, a selection of Lucide, null for none.",
+});
 const currency = z
   .string()
   .regex(/^[A-Z]{3}$/)
@@ -410,6 +414,7 @@ export const baseFieldOptionSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   color,
+  icon: optionIcon,
   active: z.boolean().meta({
     description:
       "An inactive option stays readable in existing values, but cannot be chosen anymore.",
@@ -420,6 +425,7 @@ export const BASE_FIELD_OPTION_CORE_FIELDS = [
   "id",
   "name",
   "color",
+  "icon",
   "active",
 ] as const;
 export const baseFieldOptionListQuerySchema = listQuery(
@@ -429,6 +435,7 @@ export const baseFieldOptionListQuerySchema = listQuery(
 export const baseFieldOptionCreationSchema = z.strictObject({
   name,
   color: color.default("gray"),
+  icon: optionIcon.optional(),
 });
 export const baseFieldOptionParamsSchema = baseFieldParamsSchema.extend({
   optionId: z.uuid(),
@@ -438,6 +445,7 @@ export const baseFieldOptionChangeSchema = z
     version: versionField,
     name: name.optional(),
     color: color.optional(),
+    icon: optionIcon.optional(),
     active: z.boolean().optional(),
     after: after.meta({
       description:
@@ -699,7 +707,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: OPTION,
     summary: "Change an option",
-    description: `${RULE} Renames, recolors, moves or (de)activates it. 409 no_options for one of an earlier type of the field. Returns it with its version.`,
+    description: `${RULE} Renames, recolors, sets the icon, moves or (de)activates it. 409 no_options for one of an earlier type of the field. Returns it with its version.`,
     params: baseFieldOptionParamsSchema,
     body: baseFieldOptionChangeSchema,
     responses: { 200: baseFieldOptionSchema },

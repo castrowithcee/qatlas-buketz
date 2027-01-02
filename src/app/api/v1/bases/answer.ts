@@ -222,6 +222,13 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not manage this base.");
+    case "invalid_icon":
+      throw invalid(
+        "invalid_icon",
+        "Not an icon of the library of Qatlas One.",
+        "icon",
+        "Send a name of the library, or null for none.",
+      );
     case "invalid_name":
       throw invalidName();
     case "invalid_description":

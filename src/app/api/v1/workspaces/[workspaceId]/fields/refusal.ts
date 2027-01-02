@@ -9,6 +9,8 @@ export function throwFieldRefusal(
     | "invalid_name"
     | "invalid_description"
     | "invalid_after"
+    | "invalid_options"
+    | "invalid_icon"
     | "no_options",
 ): never {
   switch (status) {
@@ -34,6 +36,16 @@ export function throwFieldRefusal(
       throw errors.invalidRequest(
         "'after' must name another entry of this list.",
         "after",
+      );
+    case "invalid_options":
+      throw errors.invalidRequest(
+        "Only single_select and multi_select have options, each with its own name.",
+        "options",
+      );
+    case "invalid_icon":
+      throw errors.invalidRequest(
+        "'icon' must be the name of an icon in the library of Qatlas One, or null.",
+        "icon",
       );
     case "no_options":
       throw errors.conflict(

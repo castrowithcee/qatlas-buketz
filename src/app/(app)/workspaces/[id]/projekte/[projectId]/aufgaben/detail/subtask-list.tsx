@@ -3,7 +3,7 @@
 import type { Color } from "@/lib/catalogs/rules";
 import Link from "next/link";
 import { ShortId } from "@/app/_ui/short-id";
-import { useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import {
   CloseAdd,
   PartHeading,
@@ -14,8 +14,10 @@ import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { useFieldError } from "@/app/_ui/field-error";
 import { Notice } from "@/app/_ui/form";
+import { Icon } from "@/app/_ui/icons";
 import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import type { DependentTask } from "@/lib/tasks";
+import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import type { CommentTarget } from "../comment-actions";
 import { searchTasksAction, type SearchAnswer } from "../dependency-actions";
 import { StatusChangeProvider } from "../status-change";
@@ -44,6 +46,13 @@ export type SubtaskEntry = DependentTask & {
     /** Of its current status. */
     color?: Color;
   } | null;
+};
+
+type Refused = {
+  id: number;
+  title: string;
+  message: string;
+  form: FormData;
 };
 
 const lostAdd = (form: FormData): AddSubtaskAnswer => ({
@@ -86,11 +95,23 @@ export function SubtaskList({
   const titleField = useFieldError(undefined, "basis-full");
   const wantedField = useFieldError(undefined, "basis-full");
   const [typed, setTyped] = useState<string | null>(null);
-  const [seen, setSeen] = useState(add.answer);
-  if (add.answer !== seen) {
-    setSeen(add.answer);
-    if (add.answer?.status === "added") setTyped("");
+  /** What did not arrive, with the reason. Several can be on their way at once. */
+  const [refused, setRefused] = useState<Refused[]>([]);
+  const count = useRef(0);
+  function send(form: FormData) {
+    form.set("scripted", "1");
+    startTransition(async () => {
+      const answer = await addSubtaskAction(null, form).catch(() =>
+        lostAdd(form),
+      );
+      if (answer.status === "added") return;
+      const { title, message } = answer;
+      const id = ++count.current;
+      setRefused((all) => [...all, { id, title, message, form }]);
+    });
   }
+  const drop = (id: number) =>
+    setRefused((all) => all.filter((one) => one.id !== id));
   // Without JavaScript the page is new after each form, so the text comes back with the answer.
   const title =
     typed ?? (add.answer?.status === "refused" ? add.answer.title : "");
@@ -102,20 +123,12 @@ export function SubtaskList({
   const progress = subtaskProgress(counts);
   const hidden = counts.hiddenSubtasks;
   const {
-    isOpen: isAddingOpen,
-    open: openAdding,
-    close: closeAdding,
-    panelRef: addingRef,
-    onKeyDown: onAddingKeyDown,
-  } = useAddPanel("subtask", canEdit);
-  const {
     isOpen: isMovingOpen,
     close: closeMoving,
     panelRef: movingRef,
     onKeyDown: onMovingKeyDown,
   } = useAddPanel("parent", canEdit);
   // What an answer says is seen, also in a page that is new without JavaScript.
-  const isAdding = isAddingOpen || add.answer?.status === "refused";
   const isMoving =
     isMovingOpen || search.answer !== null || move.answer !== null;
   const layout = sectionClass.replace("flex ", "");
@@ -140,12 +153,9 @@ export function SubtaskList({
   return (
     <>
       <section
-        className={`group/part ${layout} ${shownClass(progress !== null || isAdding)}`}
+        className={`group/part ${layout} ${shownClass(progress !== null || canEdit)}`}
       >
-        <PartHeading
-          title="Unteraufgaben"
-          onAdd={canEdit && progress ? openAdding : undefined}
-        />
+        {progress && <PartHeading title="Unteraufgaben" />}
         {progress && <p className="text-muted">{progress} abgeschlossen</p>}
         {done && counts.openSubtasks > 0 && (
           <Notice>{openPartsNote(counts.openSubtasks)}</Notice>
@@ -198,50 +208,56 @@ export function SubtaskList({
           </ul>
         )}
         {canEdit && (
-          <div
-            ref={addingRef}
-            onKeyDown={onAddingKeyDown}
-            className={`${shownClass(isAdding)} flex-col gap-1.5`}
-          >
+          <div className="flex flex-col gap-1.5">
             <form
               {...add.form}
               data-control="subtask-add"
               className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                send(new FormData(event.currentTarget));
+                // At once, so that the next one can be typed while this one is on its way.
+                setTyped("");
+              }}
               onBlur={(event) => {
-                // Left empty, the field goes again.
+                // Left empty, what was said about it goes again.
                 if (
                   !title &&
                   !event.currentTarget.contains(event.relatedTarget)
                 ) {
-                  // Also what was said about it.
                   event.currentTarget.reset();
-                  closeAdding();
                 }
               }}
             >
               <Hidden fields={target} />
-              <label className="flex min-w-0 flex-1 basis-40 flex-col">
+              <label className="relative flex min-w-0 flex-1 basis-40 flex-col">
                 <span className="sr-only">Neue Unteraufgabe</span>
+                <Icon
+                  name="plus"
+                  className="text-muted pointer-events-none absolute top-1/2 left-0 size-4 -translate-y-1/2"
+                />
                 <input
                   name="title"
                   placeholder="Unteraufgabe hinzufügen"
                   required
+                  maxLength={TITLE_MAX_LENGTH}
                   autoComplete="off"
-                  readOnly={add.busy}
-                  className={controlClass}
+                  className={`${controlClass} pl-6 not-focus:border-transparent not-focus:bg-transparent`}
                   {...titleField.control}
                   value={title}
                   onChange={({ target: { value } }) => setTyped(value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") setTyped("");
+                    if (event.key !== "Escape" || !title) return;
+                    // A surrounding sheet stays open.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setTyped("");
                   }}
                 />
               </label>
               {/* Enter sends; the button joins once there is something to send. */}
               <span className={title ? "" : "hidden noscript:inline"}>
-                <Button type="submit" disabled={add.busy}>
-                  Anlegen
-                </Button>
+                <Button type="submit">Anlegen</Button>
               </span>
               {titleField.error}
             </form>
@@ -249,6 +265,29 @@ export function SubtaskList({
               {add.answer?.status === "refused" && (
                 <Notice tone="error">{add.answer.message}</Notice>
               )}
+              {refused.map(({ id, title, message, form }) => (
+                <div key={id} className="flex flex-wrap items-center gap-x-2">
+                  <div className="min-w-0 flex-1 basis-40 wrap-anywhere">
+                    <Notice tone="error">{`„${title}“ nicht angelegt. ${message}`}</Notice>
+                  </div>
+                  <Button
+                    look="quiet"
+                    aria-label={`„${title}“ erneut anlegen`}
+                    onClick={() => {
+                      drop(id);
+                      send(form);
+                    }}
+                  >
+                    Erneut versuchen
+                  </Button>
+                  <Button
+                    look="quiet"
+                    icon="close"
+                    label={`„${title}“ verwerfen`}
+                    onClick={() => drop(id)}
+                  />
+                </div>
+              ))}
             </div>
           </div>
         )}

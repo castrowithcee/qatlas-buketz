@@ -51,8 +51,8 @@ export async function listFormTables(
               : [];
             return {
               ...{ id, name, type, ...formTraits(field, baseId) },
-              options: options.map(({ id, name, color, active }) => ({
-                ...{ id, name, color, active },
+              options: options.map(({ id, name, color, icon, active }) => ({
+                ...{ id, name, color, icon, active },
               })),
             };
           }),

@@ -138,10 +138,11 @@ function exportedField(
     defaultValue: field.defaultValue,
     ...(field.conversion && { conversion: field.conversion }),
     ...(hasOptions(type) && {
-      options: options.map(({ id, name, color, active }) => ({
+      options: options.map(({ id, name, color, icon, active }) => ({
         id,
         name,
         color,
+        ...(icon && { icon }),
         active,
       })),
     }),

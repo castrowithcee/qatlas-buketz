@@ -1,4 +1,5 @@
 import { fieldText } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/entry-text";
+import { OptionSign } from "../option-sign";
 import {
   shownAs,
   type EntryField,
@@ -6,7 +7,6 @@ import {
 import { WithoutAccountSign } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/without-account-sign";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import type { CardSize } from "@/lib/bases/rules";
-import { ColorDot } from "../color";
 import { Icon } from "../icons";
 
 /** How the card of an entry looks, wherever its values come from. */
@@ -52,15 +52,16 @@ function Fact({
   const text = fieldText(entry, field, people);
   const as = shownAs(field);
   const value = entry.values[field.id];
-  const color =
-    as?.type === "single_select" &&
-    as.options.find(({ id }) => id === value)?.color;
+  const option =
+    as?.type === "single_select"
+      ? as.options.find(({ id }) => id === value)
+      : undefined;
   const title = `${field.name}: ${text}`;
   return (
     <span className="text-muted flex h-5 min-w-0 items-center gap-1.5 text-[0.8125rem] leading-5">
       {text && (
         <>
-          {color && <ColorDot color={color} />}
+          {option && <OptionSign color={option.color} icon={option.icon} />}
           <span data-tip={title} className="min-w-0 truncate">
             {/* "Ja" alone tells nothing. */}
             <span className={as?.type === "checkbox" ? "" : "sr-only"}>

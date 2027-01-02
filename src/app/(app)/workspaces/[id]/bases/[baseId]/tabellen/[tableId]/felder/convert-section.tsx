@@ -1,5 +1,6 @@
 "use client";
 
+import { typeSign } from "@/app/_ui/field-table";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { conversionStateText } from "@/app/_ui/base-conversion-text";
 import { Check, Select } from "@/app/_ui/choice";
@@ -137,6 +138,7 @@ export function ConvertSection({
                   options={targets.map((id) => ({
                     id,
                     name: BASE_FIELD_TYPE_LABELS[id],
+                    sign: typeSign(id),
                   }))}
                 />
               </div>

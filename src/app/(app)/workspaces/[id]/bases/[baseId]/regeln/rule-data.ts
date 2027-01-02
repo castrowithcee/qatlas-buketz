@@ -49,9 +49,11 @@ export function ruleField(field: EntryField): RuleField {
     id: field.id,
     name: field.name,
     type: valued,
-    options: field.options.map(({ id, name, active }) => ({
+    options: field.options.map(({ id, name, active, color, icon }) => ({
       id,
       name,
+      color,
+      icon,
       active,
     })),
     canEmpty: !field.required && valued !== "checkbox",

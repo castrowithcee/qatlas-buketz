@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { addTaskValue } from "./choose-option";
 import { expect, goTo, hydrated, sql, test } from "./fixtures";
 import { saveMark, SCREENS } from "./save-mark";
 
@@ -109,8 +110,7 @@ test("a field with text and the description of a project look the same", async (
     .getByRole("main")
     .getByRole("button", { name: "Feld", exact: true });
   await hydrated(add);
-  await add.click();
-  await page.getByRole("option", { name: "Notiz", exact: true }).click();
+  await addTaskValue(add, "Notiz");
   const note = page.getByRole("textbox", { name: "Notiz" });
   await isWrittenIn(note);
   await note.fill("Erste Zeile\nZweite Zeile");

@@ -43,7 +43,7 @@ const field = (more: Partial<PageField>): PageField => ({
   ...more,
 });
 const option = (id: string, name: string, active = true) => ({
-  ...{ id, name, active, color: "blue" as const, version: 1 },
+  ...{ id, name, active, color: "blue" as const, icon: null, version: 1 },
 });
 const text = field({});
 const number = field({ id: "n", name: "Etat", type: "number", own: true });
@@ -326,9 +326,12 @@ it("defines a new field with what was searched for, and opens it on the page", a
   fireEvent.change(selectOf(sheet.getByRole("combobox", { name: /^Typ/ })), {
     target: { value: "single_select" },
   });
-  fireEvent.change(sheet.getByLabelText("Optionen, eine je Zeile"), {
-    target: { value: "Entwurf\nGültig" },
-  });
+  for (const name of ["Entwurf", "Gültig"]) {
+    const input = sheet.getByLabelText("Werte");
+    fireEvent.change(input, { target: { value: name } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await settle();
+  }
   fireEvent.change(
     selectOf(sheet.getByRole("combobox", { name: /^Gilt für/ })),
     { target: { value: "workspace" } },
@@ -356,7 +359,10 @@ it("defines a new field with what was searched for, and opens it on the page", a
     pageId: "page",
     name: "Reifegrad",
     type: "single_select",
-    options: ["Entwurf", "Gültig"],
+    options: [
+      { name: "Entwurf", color: "red", icon: null },
+      { name: "Gültig", color: "orange", icon: null },
+    ],
     scope: "workspace",
   });
   expect(screen.queryByRole("dialog", { name: "Neues Feld" })).toBeNull();

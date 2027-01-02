@@ -1,5 +1,6 @@
 "use client";
 
+import { OptionSign } from "@/app/_ui/option-sign";
 import { conversionStateText } from "@/app/_ui/base-conversion-text";
 import {
   useCallback,
@@ -17,7 +18,6 @@ import {
   type SyntheticEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import { ColorDot } from "@/app/_ui/color";
 import { RowSection, WideRow } from "@/app/_ui/data-table";
 import { TableFrame } from "@/app/_ui/table-frame";
 import { useMedia } from "@/app/_ui/use-media";
@@ -506,7 +506,9 @@ export function EntryLines({
                 )
               : ""
           }
-          sign={option && <ColorDot color={option.color} />}
+          sign={
+            option && <OptionSign color={option.color} icon={option.icon} />
+          }
           size={section.count}
           isOpen={!closed.has(section.key)}
           onToggle={() => onToggle(section.key)}

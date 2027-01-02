@@ -1,11 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { normalizeEntryName, type Color } from "@/lib/catalogs/rules";
+import {
+  normalizeEntryName,
+  rotatingColor,
+  type Color,
+} from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { isOptionIcon } from "@/lib/fields/new-options";
 import { hasOptions } from "@/lib/fields/value";
+import { knownSymbol } from "@/lib/symbols/library";
 import { recordChange, recordChanges } from "@/lib/sync";
 import { seesTable, selectBaseField } from "./fields";
 import { isInKeptFormula, outdateFormulas } from "./formula-store";
@@ -20,11 +26,13 @@ export type BaseFieldOption = {
   id: string;
   name: string;
   color: Color;
+  /** A name of the symbol library, null without one. */
+  icon: string | null;
   active: boolean;
   version: number;
 };
 
-const COLUMNS = "o.id, o.name, o.color, o.active, o.version";
+const COLUMNS = "o.id, o.name, o.color, o.icon, o.active, o.version";
 
 async function selectOption(
   client: PoolClient,
@@ -72,10 +80,11 @@ export function listBaseFieldOptions(
     const page = rows.slice(0, input.limit);
     const last = page.at(-1);
     return {
-      items: page.map(({ id, name, color, active, version }) => ({
+      items: page.map(({ id, name, color, icon, active, version }) => ({
         id,
         name,
         color,
+        icon,
         active,
         version,
       })),
@@ -120,31 +129,45 @@ const recordOption = (
 
 export type CreateBaseFieldOptionResult =
   | { status: "created"; option: BaseFieldOption }
-  | { status: "invalid_name" | "no_options" }
+  | { status: "invalid_name" | "invalid_icon" | "no_options" }
   | Refused;
 
-/** Adds an active option at the end. */
+/** Adds an active option at the end. Without a color it gets one in turn. */
 export async function createBaseFieldOption(
   actor: Actor,
   baseId: string,
   tableId: string,
   fieldId: string,
-  input: { name: string; color: Color },
+  input: { name: string; color?: Color; icon?: string | null },
 ): Promise<CreateBaseFieldOptionResult> {
   const name = normalizeEntryName(input.name);
   if (name === null) return { status: "invalid_name" };
+  if (!isOptionIcon(input.icon)) return { status: "invalid_icon" };
   return changingBase<CreateBaseFieldOptionResult>(actor, async (client) => {
     const locked = await lockField(client, baseId, tableId, fieldId);
     if (locked.status !== "ok") return locked;
     const { workspaceId, field } = locked;
     if (!hasOptions(field.type)) return { status: "no_options" };
     const id = randomUUID();
+    const color =
+      input.color ??
+      rotatingColor(
+        (
+          await client.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM base_field_option WHERE field_id = $1",
+            [field.id],
+          )
+        ).rows[0]!.count,
+      );
     await client.query(
-      `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position)
-         SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::text, $7::text,
+      `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, icon, position)
+         SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::text, $7::text, $8::text,
                 COALESCE(max(position), 0) + 1
            FROM base_field_option WHERE field_id = $5`,
-      [id, workspaceId, baseId, tableId, field.id, name, input.color],
+      [
+        ...[id, workspaceId, baseId, tableId, field.id, name],
+        ...[color, input.icon ?? null],
+      ],
     );
     const option = (await selectOption(client, field.id, id))!;
     await recordOption(client, workspaceId, baseId, option);
@@ -161,17 +184,22 @@ export async function insertBaseFieldOptions(
   workspaceId: string,
   baseId: string,
   { id, tableId }: { id: string; tableId: string },
-  options: Pick<BaseFieldOption, "name" | "color" | "active">[],
+  options: (Pick<BaseFieldOption, "name" | "color" | "active"> & {
+    icon?: string | null;
+  })[],
 ): Promise<string[]> {
   const ids = options.map(() => randomUUID() as string);
   await client.query(
-    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, active, position)
-     SELECT u.id, $1, $2, $3, $4, u.name, u.color, u.active, u.n
-       FROM unnest($5::uuid[], $6::text[], $7::text[], $8::boolean[]) WITH ORDINALITY AS u (id, name, color, active, n)`,
+    `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, active, icon, position)
+     SELECT u.id, $1, $2, $3, $4, u.name, u.color, u.active, u.icon, u.n
+       FROM unnest($5::uuid[], $6::text[], $7::text[], $8::boolean[], $9::text[])
+              WITH ORDINALITY AS u (id, name, color, active, icon, n)`,
     [
       ...[workspaceId, baseId, tableId, id, ids],
       ...[options.map(({ name }) => name), options.map(({ color }) => color)],
       options.map(({ active }) => active),
+      // A name that the library no longer has counts as none.
+      options.map(({ icon }) => knownSymbol(icon ?? null)),
     ],
   );
   await recordChanges(
@@ -188,11 +216,11 @@ export async function insertBaseFieldOptions(
 export type ChangeBaseFieldOptionResult =
   | { status: "changed"; option: BaseFieldOption }
   /** no_options: it is one of an earlier type, which stays as it is. */
-  | { status: "invalid_name" | "invalid_after" | "no_options" }
+  | { status: "invalid_name" | "invalid_icon" | "invalid_after" | "no_options" }
   | Refused
   | VersionConflict;
 
-/** Renames, recolors, moves behind another option (null: to the front), (de)activates. */
+/** Renames, recolors, sets the icon (null: none), moves behind another option (null: to the front), (de)activates. */
 export async function changeBaseFieldOption(
   actor: Actor,
   baseId: string,
@@ -203,6 +231,7 @@ export async function changeBaseFieldOption(
     version: number;
     name?: string;
     color?: Color;
+    icon?: string | null;
     active?: boolean;
     after?: string | null;
   },
@@ -210,6 +239,7 @@ export async function changeBaseFieldOption(
   const name =
     change.name === undefined ? undefined : normalizeEntryName(change.name);
   if (name === null) return { status: "invalid_name" };
+  if (!isOptionIcon(change.icon)) return { status: "invalid_icon" };
   return changingBase<ChangeBaseFieldOptionResult>(actor, async (client) => {
     const locked = await lockField(client, baseId, tableId, fieldId);
     if (locked.status !== "ok") return locked;
@@ -241,7 +271,8 @@ export async function changeBaseFieldOption(
     await client.query(
       `UPDATE base_field_option
             SET name = COALESCE($2::text, name), color = COALESCE($3::text, color),
-                active = COALESCE($4::boolean, active), position = COALESCE($5::numeric, position)
+                active = COALESCE($4::boolean, active), position = COALESCE($5::numeric, position),
+                icon = CASE WHEN $6::boolean THEN $7::text ELSE icon END
           WHERE id = $1`,
       [
         before.id,
@@ -249,6 +280,8 @@ export async function changeBaseFieldOption(
         change.color ?? null,
         change.active ?? null,
         position,
+        change.icon !== undefined,
+        change.icon ?? null,
       ],
     );
     const option = (await selectOption(client, field.id, before.id))!;

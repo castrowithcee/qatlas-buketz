@@ -30,6 +30,7 @@ function column(
   };
   const named = options.map(([id, name]): BaseFieldOption => ({
     ...{ id, name, color: "blue", active: id !== "alt", version: 3 },
+    icon: id === "neu" ? "wine" : null,
   }));
   return type === "lookup"
     ? toColumn(field, BASE, [], named)
@@ -91,7 +92,7 @@ describe("a field", () => {
       ...{ id: "z", name: "Feld z", description: "", type: "single_select" },
       ...{ format: null, required: true, defaultValue: "neu" },
       options: [
-        { id: "neu", name: "Neu", color: "blue", active: true },
+        { id: "neu", name: "Neu", color: "blue", icon: "wine", active: true },
         { id: "alt", name: "Alt", color: "blue", active: false },
       ],
     });

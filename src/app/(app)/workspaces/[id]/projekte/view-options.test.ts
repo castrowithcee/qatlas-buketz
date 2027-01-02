@@ -23,6 +23,7 @@ const entry = (n: number, name: string, active = true) => ({
   id: id(n),
   name,
   color: "gray" as const,
+  icon: null,
   active,
   version: 1,
 });
