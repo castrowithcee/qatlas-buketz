@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { startTransition, useOptimistic, useRef, useState } from "react";
+import { Avatar } from "@/app/_ui/actor";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
@@ -90,6 +91,7 @@ export function SeenAsMenu({
         className="max-w-[min(16rem,38vw)] font-normal! md:max-w-[min(16rem,28vw)]"
       >
         <span className="sr-only">{label}: </span>
+        {person && <Avatar name={person.name} id={person.id} />}
         <span className="min-w-0 truncate">{person?.name ?? OWN_NAME}</span>
       </Menu>
     </>

@@ -178,7 +178,11 @@ export function ChannelMembers({
             key={person.id}
             className="min-h-target flex items-center gap-2 text-sm"
           >
-            {person.agent && <Avatar name={person.name} agent />}
+            <Avatar
+              name={person.name}
+              id={person.id}
+              agent={Boolean(person.agent)}
+            />
             <span className="min-w-0 flex-1 break-words">
               {person.name}
               {person.agent && (
