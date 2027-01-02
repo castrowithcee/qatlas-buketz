@@ -143,4 +143,29 @@ describe("SavedFieldValues", () => {
     await act("a", "Entfernen");
     expect(sent()).toEqual({ optionId: "a", version: "3", active: "false" });
   });
+
+  it("keeps every value that was refused, whatever is typed meanwhile", async () => {
+    const create =
+      vi.fn<(form: FormData) => Promise<{ message: string } | void>>();
+    create.mockResolvedValue({ message: "Gerade nicht." });
+    render(<SavedFieldValues label="Werte" values={[]} create={create} />);
+    await type("Ost");
+    expect(input().value).toBe("Ost");
+    await paste("West\nNord");
+    expect(
+      screen.getByText("Nicht hinzugefügt: „OstWest“, „Nord“"),
+    ).toBeTruthy();
+    await type("Süd");
+    fireEvent.change(input(), { target: { value: "Mitte" } });
+    create.mockClear();
+    create.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(create.mock.calls.map(([form]) => form.get("name"))).toEqual([
+      "OstWest",
+      "Nord",
+    ]);
+    expect(input().value).toBe("Mitte");
+    expect(screen.queryByText(/^Nicht hinzugefügt/)).toBeNull();
+  });
 });

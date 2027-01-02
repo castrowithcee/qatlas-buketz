@@ -178,20 +178,30 @@ export function FieldValues({
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
+  const [text, showText] = useState("");
+  /** What the field holds by now, drawn or not. */
+  const typed = useRef("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [added, setAdded] = useState("");
+  /** Refused, and no longer in the field. */
+  const [left, setLeft] = useState<string[]>([]);
   /** Sent and not yet in the list. */
   const pending = useRef(new Set<string>());
   /** Keeps additions in their order. */
   const queue = useRef(Promise.resolve());
   const names = values.map(({ name }) => name);
 
-  function add(entered: string) {
+  function setText(now: string) {
+    typed.current = now;
+    showText(now);
+  }
+
+  /** `remaining` stands in the field afterwards. */
+  function add(entered: string, remaining = "") {
     const taken = [...names, ...pending.current];
     const found = namesIn(entered, taken);
-    setText("");
+    setText(remaining);
     setError("");
     setNote(
       [
@@ -217,10 +227,11 @@ export function FieldValues({
           refusal = { message: FAILED };
         }
         if (refusal) {
-          // What did not arrive stays in the field.
           const rest = found.names.slice(at);
           for (const one of rest) pending.current.delete(one);
-          setText((now) => now || rest[0]!);
+          // A single one goes back to where it can be corrected, unless something else is typed there by now.
+          if (rest.length === 1 && !typed.current) setText(rest[0]!);
+          else setLeft((all) => [...all, ...rest]);
           setError(refusal.message);
           return;
         }
@@ -296,6 +307,32 @@ export function FieldValues({
         <p role="alert" className="text-negative">
           {error}
         </p>
+      )}
+      {left.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-negative min-w-0 wrap-anywhere">
+            Nicht hinzugefügt: {quoted(left)}
+          </p>
+          <Button
+            onClick={() => {
+              input.current!.focus();
+              setLeft([]);
+              add(left.join("\n"), text);
+            }}
+          >
+            Erneut versuchen
+          </Button>
+          <Button
+            look="quiet"
+            onClick={() => {
+              input.current!.focus();
+              setLeft([]);
+              setError("");
+            }}
+          >
+            Verwerfen
+          </Button>
+        </div>
       )}
       {values.length > 0 && (
         <ValueList
