@@ -573,7 +573,8 @@ export function ConversationView({
                 ? "Antworten im Thread"
                 : `Nachrichten ${isConversation ? "mit" : "in"} ${channel.name}`
             }
-            kept={[editing, choosing?.message.id ?? null]}
+            // Drawn anew, the lit one would take the focus from whatever has it by then.
+            kept={[editing, choosing?.message.id ?? null, lit]}
             isFromTop={threadId !== null}
             top={threadId === null && older}
           >
