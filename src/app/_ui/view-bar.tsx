@@ -231,14 +231,14 @@ export function ViewBar<Options extends DisplayOptions>({
   // Such a board cannot be kept. Shown it says itself what it lacks.
   const lacksLanes = (shown: AnyPresentation) =>
     shown === "board" && hasFieldLanes && choices.lanes.length === 0;
-  const create = (shown: AnyPresentation) =>
+  const create = (shown: AnyPresentation, content = query) =>
     lacksLanes(shown)
       ? change({ ...options, presentation: shown })
       : send({
           intent: "create",
           name: NEW_NAME,
           presentation: shown,
-          query,
+          query: content,
         });
 
   function onMenu(item: SavedViewItem, chosen: string) {
@@ -309,7 +309,19 @@ export function ViewBar<Options extends DisplayOptions>({
         icon: PRESENTATION[id].icon,
         disabled: pending,
       }))}
-      onSelect={(id) => create(id as AnyPresentation)}
+      onSelect={(id) =>
+        create(
+          id as AnyPresentation,
+          changed || !choices.newGroup
+            ? query
+            : queryOf({
+                ...options,
+                presentation: undefined,
+                view: undefined,
+                group: choices.newGroup,
+              }),
+        )
+      }
     />
   );
   const bar = (

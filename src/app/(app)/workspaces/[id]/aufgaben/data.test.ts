@@ -115,7 +115,7 @@ describe("the given views", () => {
   it("are what every saved view starts from: options the page offers", () => {
     const bare = myViewOptionsSchema.parse({});
     expect(resolveOptions(bare, source)).toMatchObject({
-      options: { group: "keine", sort: "deadline", columns: "status" },
+      options: { group: "kategorie", sort: "deadline", columns: "kategorie" },
       ignored: [],
     });
     expect(

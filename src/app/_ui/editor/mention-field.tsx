@@ -13,6 +13,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { mentionDirective, mentionMarkdown } from "@/lib/notifications/rules";
+import { Avatar } from "../actor";
+import { choiceItem } from "../menu";
+import { OptionLook } from "../option";
 import { PeopleContext } from "../people-search";
 import { recentPeople, rememberPerson } from "../picked-people";
 import type { MentionStyle } from "./mention-menu";
@@ -163,14 +166,21 @@ export function usePeople(
                 // Keeps the focus and with it the keyboard of a phone.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => pick(person)}
-                className="min-h-target rounded-control aria-selected:bg-active aria-selected:border-accent hover:bg-active flex cursor-pointer items-center gap-2 border-l-4 border-transparent px-2 py-1 wrap-anywhere"
+                className={choiceItem}
               >
-                <span className="min-w-0">{person.name}</span>
-                {person.detail && (
-                  <span className="text-muted ml-auto min-w-0 text-right text-xs">
-                    {person.detail}
-                  </span>
-                )}
+                <OptionLook
+                  option={{
+                    ...{ id: person.id, name: person.name },
+                    detail: person.detail,
+                    sign: (
+                      <Avatar
+                        name={person.name}
+                        id={person.id}
+                        agent={person.agent}
+                      />
+                    ),
+                  }}
+                />
               </li>
             ))}
           </ul>

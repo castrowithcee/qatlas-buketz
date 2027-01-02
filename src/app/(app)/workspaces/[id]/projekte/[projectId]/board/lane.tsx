@@ -49,7 +49,7 @@ export function BoardLane({
   return (
     <BoardColumn
       id={laneId(key)}
-      // Only a column by status can be without its group.
+      // Only a column by status or category can be without its group.
       sign={signOf(source, columns, {
         value: group ? group.value : key,
         name,

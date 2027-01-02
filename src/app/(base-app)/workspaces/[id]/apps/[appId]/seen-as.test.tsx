@@ -113,7 +113,7 @@ describe("the choice in the head of an app", () => {
 
   it("names the person, and leads to another one and back", async () => {
     showHead({ person: people[0]! });
-    expect(trigger().textContent).toBe("Ansehen als: Mia Brandt");
+    expect(trigger().textContent).toBe("Ansehen als: MBMia Brandt");
     await open();
     choose("Omar Aziz");
     expect(at.push).toHaveBeenLastCalledWith(`${OWN}/ansehen-als/omar`);

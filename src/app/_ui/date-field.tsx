@@ -12,7 +12,7 @@ import {
   type Ref,
 } from "react";
 import { CARRIER_CLASS, useCarrier } from "./carrier";
-import { controlClass } from "./control-class";
+import { controlClass, openFieldClass } from "./control-class";
 import { DatePopover, outOfBounds, type DateRules } from "./date-popover";
 import { FieldError } from "./field-error";
 import { Icon } from "./icons";
@@ -223,7 +223,7 @@ export function DateField({
             isEnter.current = false;
           }}
           onClick={onClick}
-          className={`${controlClass} hover:border-muted aria-expanded:border-accent aria-expanded:ring-accent flex items-center gap-2 text-left disabled:opacity-60 aria-expanded:ring-1 pointer-coarse:text-base`}
+          className={`${controlClass} ${openFieldClass} hover:border-muted flex items-center gap-2 text-left disabled:opacity-60 pointer-coarse:text-base`}
         >
           <Icon name="calendar" className="text-muted size-4" />
           {shown ? (

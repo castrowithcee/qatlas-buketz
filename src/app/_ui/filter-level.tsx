@@ -99,7 +99,8 @@ export function useFilterLevel<Options extends DisplayOptions>({
             checked: chosen.includes(value),
             toggle: !group.single,
             keep: true,
-            group: group.name,
+            group:
+              group.options.find(({ id }) => id === value)?.group ?? group.name,
           }))),
       ...(chosen.length > 0
         ? [

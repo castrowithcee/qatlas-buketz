@@ -340,4 +340,4 @@ export function MessageField({
 
 /** The frame of a field for messages. It shows the focus of the text in it. */
 export const fieldBox =
-  "border-control bg-bg rounded-box has-[textarea:focus]:border-accent has-[textarea:focus]:ring-accent flex flex-wrap items-end gap-0.5 border p-[0.3125rem] has-[textarea:focus]:ring-1";
+  "border-control bg-bg rounded-box not-in-data-pointer:has-[textarea:focus]:border-accent in-data-pointer:has-[textarea:focus]:border-muted not-in-data-pointer:has-[textarea:focus]:ring-accent flex flex-wrap items-end gap-0.5 border p-[0.3125rem] not-in-data-pointer:has-[textarea:focus]:ring-1";
