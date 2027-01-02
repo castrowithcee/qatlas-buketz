@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { menuItem } from "../menu";
+import { choiceItem } from "../menu";
 import { SEARCH_CLASS } from "../option";
 import { placeByRoom } from "../place-box";
 import { PopoverBox, type Anchor } from "../popover-box";
@@ -206,7 +206,7 @@ export function FindPopover<T>({
               if (event.pointerType === "mouse") setActive(index);
             }}
             onClick={() => pick(option)}
-            className={`${menuItem} aria-selected:bg-hover cursor-pointer ${index > 0 && index === offered.length ? "before:bg-rule relative mt-[0.5625rem] before:absolute before:inset-x-0 before:-top-[0.3125rem] before:h-px" : ""}`}
+            className={`${choiceItem} ${index > 0 && index === offered.length ? "before:bg-rule relative mt-[0.5625rem] before:absolute before:inset-x-0 before:-top-[0.3125rem] before:h-px" : ""}`}
           >
             {option.look}
           </li>

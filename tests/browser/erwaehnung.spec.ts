@@ -18,9 +18,10 @@ test("mentions a person who follows the bell to the comment", async ({
   // The editor has taken the place of the text field.
   await expect(field).toHaveAttribute("contenteditable", "true");
   await field.pressSequentially("Schau mal @Kol");
-  await expect(
-    sheet.getByRole("option", { name: colleague.name }),
-  ).toBeVisible();
+  const person = sheet.getByRole("option", { name: colleague.name });
+  await expect(person).toBeVisible();
+  // The same picture as in every other list.
+  await expect(person.locator("[data-kind=account]")).toBeVisible();
   await field.press("Escape");
   await expect(sheet.getByRole("listbox")).toHaveCount(0);
   await expect(sheet).toBeVisible();

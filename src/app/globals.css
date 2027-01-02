@@ -589,15 +589,9 @@ body {
       font-weight: 600;
     }
     & aside {
-      border-inline-start: 0.25rem solid var(--accent);
       border-radius: var(--radius-box);
       background: var(--active);
       padding: 0.75rem;
-
-      &[data-kind="tip"] {
-        border-color: var(--positive);
-        background: var(--positive-soft);
-      }
     }
     /* A callout in its colour, known by its icon. Its name stays for screen readers. */
     & aside[data-tone] {
