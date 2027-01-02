@@ -15,6 +15,7 @@ import type { DependentTask } from "./dependencies";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
 import { selectTask, type Task } from "./index";
+import { fitTasks } from "./lists";
 import {
   recordKeptTasks,
   recordLostTasks,
@@ -359,8 +360,9 @@ type Left = {
 
 /**
  * Takes the tasks out of the project, under the locks of lockTasks with their assignees. An
- * assignee who may no longer edit one is no longer assigned, and neither is an agent. changed are further tasks whose version
- * counts along, entering those that just came from personal areas into the team.
+ * assignee who may no longer edit one is no longer assigned, and neither is an agent. Where other lists apply now, the
+ * status and type follow them. changed are further tasks whose version counts along, joined those that just came into
+ * another project, entering those of them that came from personal areas into the team.
  */
 async function leaveProject(
   client: PoolClient,
@@ -368,8 +370,9 @@ async function leaveProject(
   ids: string[],
   {
     changed = [],
+    joined = [],
     entering = [],
-  }: { changed?: string[]; entering?: string[] } = {},
+  }: { changed?: string[]; joined?: string[]; entering?: string[] } = {},
 ): Promise<Left> {
   const known = personal
     ? [...entering, ...(await selectPrivate(client, ids))]
@@ -410,6 +413,7 @@ async function leaveProject(
   const cleared = await releaseAgents(client, [
     ...new Set([...ids, ...entering]),
   ]);
+  const fitted = await fitTasks(client, [...new Set([...ids, ...joined])]);
   // First for the project they left: who reads a task through another one keeps it.
   await recordRemovedTasks(
     client,
@@ -420,7 +424,7 @@ async function leaveProject(
   await recordLostTasks(client);
   return {
     released,
-    counted: [...new Set([...counted, ...cleared])],
+    counted: [...new Set([...counted, ...cleared, ...fitted])],
     shared: ids.filter((id) => !known.includes(id)),
   };
 }
@@ -599,6 +603,7 @@ export function addTaskToProject(
     if (below.status !== "ok") return below;
     const added = ends.assigned ? below.ids : [ends.taskId, ...below.ids];
     let entering: string[] = [];
+    let fitted: string[] = [];
     if (added.length > 0) {
       if (ends.archived) return { status: "archived" as const };
       entering = ends.personal ? [] : await selectPrivate(client, added);
@@ -611,9 +616,13 @@ export function addTaskToProject(
         await countTasks(client, ends.workspaceId, added, released);
         await releaseAgents(client, entering);
       }
+      // Back where it was created, a task follows the lists there again.
+      fitted = await fitTasks(client, added);
     }
     const task = (await selectTask(client, ends.taskId)) as Task;
     const affected = await selectDependentTasks(client, below.ids);
+    // The others hear of a project in a personal area only by this.
+    if (ends.personal) await recordTasks(client, fitted);
     if (added.length > 0) await recordJoined(client, ends, added, entering);
     return {
       status: "ok" as const,
@@ -889,7 +898,7 @@ export type MoveToProjectResult =
  * Moves a task from one project to another in one transaction: it leaves from, is in to
  * afterwards and keeps its other projects. Where it is in to already it only leaves from. Tasks
  * below move along as far as they are in from. An assignee who may not edit it then is no longer
- * assigned.
+ * assigned, and the status and type follow the lists that apply then.
  */
 export function moveTaskToProject(
   actor: Actor,
@@ -1008,6 +1017,7 @@ export function moveTaskToProject(
         ...(target.personal ? [] : source.personal ? joining : all),
         ...(fields.changes.length > 0 ? [main] : []),
       ],
+      joined: joining,
       entering,
     });
     await recordTeamEntry(client, entering);

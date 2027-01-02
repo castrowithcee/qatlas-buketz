@@ -31,7 +31,10 @@ export const findEntry = (
 /** Of today by the ids in the template, of entries, fields and options alike. */
 export type Matched = { ids: Map<string, string>; omitted: Omitted[] };
 
-/** projectId: of the new project, which gets the fields that belonged to the original alone. used: ids that parts name. */
+/**
+ * projectId: of the new project, which gets the fields that belonged to the original alone, and whose lists the statuses
+ * and types are from. used: ids that parts name.
+ */
 export async function matchCatalogs(
   client: PoolClient,
   actor: Actor,
@@ -48,18 +51,20 @@ export async function matchCatalogs(
     taskTypes: Named[];
     fields: NamedField[];
   }>(
-    `SELECT (SELECT COALESCE(json_agg(json_build_object('id', s.id, 'name', s.name, 'category', s.category)
+    // What is made anew goes into the first lists, which a new project uses.
+    `WITH lists AS (SELECT status_list_id, type_list_id FROM project WHERE id = $2)
+     SELECT (SELECT COALESCE(json_agg(json_build_object('id', s.id, 'name', s.name, 'category', s.category)
                                       ORDER BY s.position, s.id), '[]')
-               FROM task_status s WHERE s.workspace_id = $1 AND s.active) AS statuses,
+               FROM task_status s WHERE s.list_id = (SELECT status_list_id FROM lists) AND s.active) AS statuses,
             (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.position, l.id), '[]')
                FROM label l WHERE l.workspace_id = $1 AND l.active) AS labels,
             (SELECT COALESCE(json_agg(json_build_object('id', y.id, 'name', y.name) ORDER BY y.position, y.id), '[]')
-               FROM task_type y WHERE y.workspace_id = $1 AND y.active) AS "taskTypes",
+               FROM task_type y WHERE y.list_id = (SELECT type_list_id FROM lists) AND y.active) AS "taskTypes",
             (SELECT COALESCE(json_agg(json_build_object('id', f.id, 'name', f.name, 'type', f.type)
                                       ORDER BY f.created_at, f.id), '[]')
                FROM field_definition f
               WHERE f.workspace_id = $1 AND f.project_id IS NULL AND NOT f.archived) AS fields`,
-    [workspaceId],
+    [workspaceId, projectId],
   );
   const now = rows[0]!;
 

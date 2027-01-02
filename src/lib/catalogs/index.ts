@@ -66,6 +66,8 @@ export type CatalogEntry = {
   isDefaultDone?: boolean;
   /** Statuses, labels and project statuses only. */
   color?: Color;
+  /** Statuses and task types only, and only from getWorkspaceCatalogs: the list they are in. */
+  listId?: string;
 };
 
 /** The owner is what the entry is ordered in: its list, or the workspace for a catalog without lists. */
@@ -185,7 +187,10 @@ export function getWorkspaceCatalogs(
         null,
         null,
       );
-      catalogs[catalog] = rows.map(toEntry);
+      catalogs[catalog] = rows.map((row) => ({
+        ...toEntry(row),
+        ...(DEFINITIONS[catalog].firstList && { listId: row.ownerId }),
+      }));
     }
     return { workspaceName: name, catalogs, denied };
   });

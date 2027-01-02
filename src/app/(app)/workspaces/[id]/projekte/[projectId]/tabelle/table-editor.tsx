@@ -322,6 +322,7 @@ export function EditedRow({
       <tr
         role="row"
         data-drag-item={draggable ? id : undefined}
+        data-drag-card={draggable || undefined}
         className={rowLook}
       >
         {children}

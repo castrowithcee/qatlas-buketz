@@ -174,4 +174,21 @@ describe("deciding", () => {
       message: "Another field is mapped to it already.",
     });
   });
+
+  it("names what can be chosen in place of an entry of another list", () => {
+    const unlisted = [option("s9", "Idee"), option("t9", "Kampagne")];
+    const messageOf = (target: string) =>
+      changeDecisions(tasks, [], [decision("status", "offen", target)], {
+        ...targets,
+        unlisted,
+      });
+    expect(messageOf("s9")).toMatchObject({
+      field: "entries.0.target",
+      message:
+        "Not in the list of statuses that applies here. Choose one of: Offen (s1), In Arbeit (s2).",
+    });
+    expect(messageOf("s8")).toMatchObject({
+      message: "Not an active status of the workspace.",
+    });
+  });
 });

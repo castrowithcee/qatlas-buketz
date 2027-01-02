@@ -17,7 +17,8 @@ import { takeTouch } from "./touch";
  * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
  * server rendered rows work: a list is `data-drag-list="id"`, an entry in it `data-drag-item="id"`
  * and it is picked up at its `DragHandle`, or anywhere by a finger that is held on it. With
- * `data-drag-card` the mouse picks it up anywhere, too, and a click on it stays a click.
+ * `data-drag-card` on it or on a part of it the mouse picks it up anywhere there, too, and a click on
+ * it stays a click.
  * `data-drag-more` marks a list that continues beyond what is shown, `data-drag-whole` one whose
  * order is fixed, so that only the list is chosen. `data-drag-scroll` marks what scrolls up and down
  * around the entries of a list, which then goes along. It is never the only way: the page offers the
@@ -589,7 +590,7 @@ export function DragArea({
     const isBusy = area.current!.contains(target.closest(NO_HOLD));
     if (isBusy) return;
     if (event.pointerType !== "touch") {
-      const isCard = element.dataset.dragCard !== undefined;
+      const isCard = element.contains(target.closest("[data-drag-card]"));
       if (isCard && !target.closest("button, [data-drag-menu]")) {
         start(event, locate, element, undefined, true);
       }

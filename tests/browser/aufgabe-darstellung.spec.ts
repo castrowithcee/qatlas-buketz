@@ -89,6 +89,88 @@ test("changes how a task is shown in the middle of writing, on every device", as
   await isShownAs(other, "popup");
 });
 
+for (const [view, query] of [
+  ["the list", "?gruppe=status"],
+  ["the board", "?darstellung=kanban"],
+  ["the table", "?darstellung=tabelle"],
+  ["the calendar", "?darstellung=kalender&monat=2031-03"],
+  ["the chart", "?darstellung=gantt&gruppe=keine"],
+  ["the own tasks", null],
+] as const) {
+  test(`stays as it is when the open task is chosen again in ${view}`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    const run = member.workspace.name;
+    const first = `Erste ${run}`;
+    const second = `Zweite ${run}`;
+    const addresses = [first, second].map((title) =>
+      member.addTask(title, { own: true }),
+    );
+    sql(
+      `UPDATE app.task SET deadline_date = '2031-03-04' WHERE workspace_id = '${member.workspace.id}';`,
+    );
+    await member.signIn();
+    const path = query
+      ? member.project.path + query
+      : `/workspaces/${member.workspace.id}/aufgaben?gruppe=status`;
+    const main = page.getByRole("main");
+    const link = (title: string) =>
+      main.getByRole("link", { name: title }).first();
+    await page.goto(path);
+    await hydrated(link(first));
+    await link(first).click();
+    await expect(
+      taskOf(page).getByRole("heading", { name: first }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(baseUrl + addresses[0]);
+    const comment = taskOf(page).getByRole("textbox", {
+      name: "Neuer Kommentar",
+    });
+    await expect(comment).toHaveAttribute("contenteditable", "true");
+    await comment.fill("Halb fertig");
+    const entries = await page.evaluate(() => window.history.length);
+
+    await link(first).click();
+    // Long enough for an answer that would empty the view.
+    await page.waitForTimeout(1_000);
+    await expect(link(first)).toBeVisible();
+    await expect(link(second)).toBeVisible();
+    await expect(comment).toHaveText("Halb fertig");
+    await expect(page).toHaveURL(baseUrl + addresses[0]);
+
+    if (view === "the calendar") {
+      // The menu of a day opens tasks as well, without a link.
+      await main.getByRole("button", { name: /^Dienstag, 4\. März/ }).click();
+      await page.getByRole("menuitem", { name: first }).click();
+      await page.waitForTimeout(1_000);
+      await expect(link(first)).toBeVisible();
+      await expect(comment).toHaveText("Halb fertig");
+    }
+
+    await link(second).click();
+    await expect(
+      taskOf(page).getByRole("heading", { name: second }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(baseUrl + addresses[1]);
+    await expect(link(first)).toBeVisible();
+    expect(await page.evaluate(() => window.history.length)).toBe(entries);
+
+    await taskOf(page)
+      .getByRole("button", { name: "Schließen", exact: true })
+      .click();
+    await expect(taskOf(page)).toHaveCount(0);
+    await expect(page).toHaveURL(baseUrl + path);
+    await expect(link(first)).toBeVisible();
+    await page.goForward();
+    await expect(taskOf(page)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(baseUrl + path);
+    await expect(link(first)).toBeVisible();
+  });
+}
+
 test("opens as a pop-up that leaves the view at its place", async ({
   page,
   member,
