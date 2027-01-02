@@ -1,13 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { DragArea } from "@/app/_ui/drag";
 import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
 import { FieldMenu, type FieldTargetProject } from "./field-menu";
+import {
+  addValue,
+  FieldSheet,
+  FieldTools,
+  moveField,
+  type FieldSetting,
+  type FieldSettings,
+  type FieldSheetKind,
+} from "./field-tools";
 import { LostInput } from "./lost-input";
+import { isChoice } from "./use-in-place";
 import { ValueForm } from "./value-form";
 import type { StatusEntry } from "./value-text";
 
@@ -23,6 +34,7 @@ export function ValueList({
   timeZones,
   late,
   adding = [],
+  settings,
 }: {
   task: EditedTask;
   /** The archived ones only show such an input. */
@@ -32,6 +44,8 @@ export function ValueList({
   late?: string;
   /** The projects whose fields the actor manages. */
   adding?: FieldTargetProject[];
+  /** What the actor may do with the fields of one's own. */
+  settings?: FieldSettings;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [latest, setLatest] = useState(controls);
@@ -81,6 +95,62 @@ export function ValueList({
     flushSync(() => setSeen([...seen, name]));
     openControl(name);
   }
+  const [sheet, setSheet] = useState<{
+    name: string;
+    kind: FieldSheetKind;
+  }>();
+  const fieldOf = (name: string): FieldSetting | undefined =>
+    settings?.fields[name];
+  /** The shown fields that the project of the page can put in another order. */
+  const movable = open
+    .filter(
+      (control) =>
+        !collapsed.includes(control) && fieldOf(control.name)?.binding,
+    )
+    .map(({ name }) => name);
+  /** Moves one behind another of the shown ones, to the front of them with null. */
+  function move(name: string, after: string | null) {
+    const binding = fieldOf(name)!.binding!;
+    const order = settings!.order.filter((id) => id !== binding.id);
+    let behind: string | null;
+    if (after !== null) behind = fieldOf(after)!.binding!.id;
+    else {
+      const first = movable.find((other) => other !== name)!;
+      behind = order[order.indexOf(fieldOf(first)!.binding!.id) - 1] ?? null;
+    }
+    void moveField(settings!.projectId, binding, behind);
+  }
+  const tools = (control: Control) => {
+    const field = fieldOf(control.name);
+    if (!field || collapsed.includes(control)) return null;
+    const at = movable.indexOf(control.name);
+    return (
+      <FieldTools
+        workspaceId={task.workspaceId}
+        settings={settings!}
+        field={field}
+        draggable={at >= 0 && movable.length > 1}
+        up={
+          at > 0 ? () => move(control.name, movable[at - 2] ?? null) : undefined
+        }
+        down={
+          at >= 0 && at < movable.length - 1
+            ? () => move(control.name, movable[at + 1]!)
+            : undefined
+        }
+        onSheet={(kind) => setSheet({ name: control.name, kind })}
+      />
+    );
+  };
+  const manage = (control: Control) => {
+    const field = fieldOf(control.name);
+    if (!field?.define || !isChoice(control) || control.people) return;
+    return {
+      taken: field.options.map(({ name }) => name),
+      create: (name: string) => addValue(task.workspaceId, field, name),
+      edit: () => setSheet({ name: control.name, kind: "values" }),
+    };
+  };
   const lostField = (input: Unsent) => (
     <LostInput
       key={input.name}
@@ -92,23 +162,46 @@ export function ValueList({
       ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.
     </LostInput>
   );
+  function row(control: Control) {
+    if (!open.includes(control)) {
+      return lost.filter(({ name }) => name === control.name).map(lostField);
+    }
+    const form = (
+      <ValueForm
+        task={task}
+        control={control}
+        statuses={statuses}
+        late={late}
+        collapsed={collapsed.includes(control)}
+        manage={manage(control)}
+      />
+    );
+    if (!control.field) return <Fragment key={control.name}>{form}</Fragment>;
+    return (
+      <div
+        key={control.name}
+        data-drag-item={
+          movable.length > 1 && movable.includes(control.name)
+            ? control.name
+            : undefined
+        }
+        className="group/row flex min-w-0 items-start"
+      >
+        <div className="min-w-0 flex-1">{form}</div>
+        {tools(control)}
+      </div>
+    );
+  }
+  const shownSheet = sheet && fieldOf(sheet.name);
   return (
     <div ref={list} className="flex flex-col">
       <TimeZones names={timeZones} />
-      {known.map((control) =>
-        open.includes(control) ? (
-          <ValueForm
-            key={control.name}
-            task={task}
-            control={control}
-            statuses={statuses}
-            late={late}
-            collapsed={collapsed.includes(control)}
-          />
-        ) : (
-          lost.filter(({ name }) => name === control.name).map(lostField)
-        ),
-      )}
+      {known.filter((control) => !control.field).map(row)}
+      <DragArea onDrop={({ item, after }) => move(item, after)}>
+        <div data-drag-list="fields" className="flex flex-col">
+          {known.filter((control) => control.field).map(row)}
+        </div>
+      </DragArea>
       {/* After a reload nothing names a field that left the project. */}
       {lost
         .filter(({ name }) => !known.some((entry) => entry.name === name))
@@ -121,6 +214,15 @@ export function ValueList({
         onFill={fill}
         onAdded={setAdded}
       />
+      {shownSheet && (
+        <FieldSheet
+          kind={sheet.kind}
+          workspaceId={task.workspaceId}
+          settings={settings!}
+          field={shownSheet}
+          onClose={() => setSheet(undefined)}
+        />
+      )}
     </div>
   );
 }

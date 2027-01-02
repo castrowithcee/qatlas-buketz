@@ -410,6 +410,68 @@ describe("a custom field", () => {
     ]);
   });
 
+  it("tells that a field of a project became one of the workspace, and nothing of the project", async () => {
+    const { id: at } = await newPlace("project", "Mit Feld");
+    enter("project", at, "owner", "manager");
+    const { id } = await post(
+      FIELDS,
+      { name: "Aufsteiger", type: "text", projectId: at },
+      "owner",
+    );
+    expect(
+      await changedBy(async () =>
+        ok(
+          await call("POST", `${FIELDS}/${id}/promotion`, "owner", {
+            version: versionOf("field_definition", id),
+          }),
+        ),
+      ),
+    ).toEqual([
+      told({
+        ...{ kind: "field", id, title: "Aufsteiger" },
+        ...{ before: { scope: "project" }, after: { scope: "workspace" } },
+      }),
+    ]);
+  });
+
+  it("tells at a project that it got a field of its own in place of another one", async () => {
+    const { id } = await field("Abgelöst", "single_select", {
+      options: [{ name: "Rot" }],
+    });
+    await post(
+      `/projects/${place.open}/fields`,
+      { fieldId: id, required: true },
+      "manager",
+    );
+    let own = "";
+    const changes = await changedBy(async () => {
+      const answer = await ok<{ field: { id: string } }>(
+        await call("POST", `${FIELDS}/${id}/detachment`, "manager", {
+          ...{ projectId: place.open },
+          version: versionOf("field_definition", id),
+        }),
+      );
+      own = answer.field.id;
+    });
+    const at = {
+      ...{ kind: "field", title: "Abgelöst", place: place.open },
+      account: ids.manager,
+    };
+    const binding = { target: "task", required: true, alwaysShown: false };
+    expect(changes).toEqual([
+      told({
+        ...{ ...at, id: own, before: null },
+        after: { name: "Abgelöst", type: "single_select", archived: false },
+      }),
+      told({
+        ...{ ...at, id: own },
+        ...{ before: { options: [] }, after: { options: ["Rot"] } },
+      }),
+      told({ ...at, id, before: binding, after: null }),
+      told({ ...at, id: own, before: null, after: binding }),
+    ]);
+  });
+
   it("tells nothing of a personal area", async () => {
     const { id } = await field("Für alle", "text");
     await ok(await call("PUT", `${base}/personal-area`, "manager"));
