@@ -105,7 +105,7 @@ Then start only the database, restore, and start the rest. Put in the name of yo
 cd ~/qatlas-one
 export COMPOSE_ENV_FILES=.env,secrets.env
 docker compose up -d --wait db
-docker compose run --rm restore qatlas-one-0.4.1-20270101T020000Z.dump
+docker compose run --rm restore qatlas-one-0.5.0-20270101T020000Z.dump
 docker compose up -d --wait
 ```
 
