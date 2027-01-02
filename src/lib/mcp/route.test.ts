@@ -317,6 +317,58 @@ describe("the tools by rights", () => {
   });
 });
 
+describe("the definitions of the tools", () => {
+  beforeEach(() => {
+    authenticateRequest.mockResolvedValue({
+      ...token,
+      readOnly: false,
+      chat: "write",
+    });
+    getActingToken.mockResolvedValue(levelsOf("manage"));
+  });
+
+  /** An assistant that loads them all pays for them in every conversation. Raise these only for what a tool has to say. */
+  const MOST = { ofOne: 4_600, ofAll: 55_700 };
+
+  it("stay small", async () => {
+    const [{ result }] = await messagesOf(await post(LIST));
+    const tools: { name: string; inputSchema: object }[] = result.tools;
+    for (const tool of tools) {
+      const text = JSON.stringify(tool);
+      expect(text.length, tool.name).toBeLessThanOrEqual(MOST.ofOne);
+      expect(text, tool.name).not.toContain('"pattern"');
+    }
+    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(MOST.ofAll);
+  });
+
+  it("say less than what is checked", async () => {
+    const key = { idempotencyKey: "00000000-0000-4000-8000-000000000001" };
+    const project = "00000000-0000-4000-8000-000000000002";
+    for (const [name, input, at] of [
+      ["get_task", { task: "../me" }, "task"],
+      ["get_task", { task: "WEB-1", other: 1 }, "other"],
+      ["search", { changedFrom: "gestern" }, "changedFrom"],
+      ["comment_task", { task: "WEB-1", body: "x", idempotencyKey: "kurz" }],
+      ["create_task", { project: "x", title: "x", ...key }, "project"],
+      [
+        "create_task",
+        { project, title: "x", planned: "31.3.", ...key },
+        "planned",
+      ],
+      [
+        "create_task",
+        { project, title: "x", customFields: { "../": 1 }, ...key },
+        "customFields",
+      ],
+    ] as const) {
+      const [answer] = await messagesOf(await post(callTool(name, input)));
+      const said = JSON.stringify(answer);
+      expect(answer.result?.isError ?? answer.error, said).toBeTruthy();
+      expect(said).toContain(at ?? "idempotencyKey");
+    }
+  });
+});
+
 describe("who may call", () => {
   it("is a token or an assistant, never a session, and nobody is led elsewhere", async () => {
     authenticateRequest.mockResolvedValue(null);
