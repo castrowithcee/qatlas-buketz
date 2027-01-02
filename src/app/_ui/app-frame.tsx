@@ -39,6 +39,7 @@ import type { Modes } from "./mode-switch";
 import { navAreas, workspaceHome, type NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { OwnPlacesProvider } from "./own-places";
+import { PageLoading } from "./page-loading/page-loading";
 import { PhoneBar } from "./phone-bar";
 import { usePlaceChanges } from "./place-changes";
 import { useQuickSearch } from "./search/use-quick-search";
@@ -380,6 +381,7 @@ export function AppFrame({
               tabIndex={-1}
               className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] max-md:pb-[calc(var(--phone-room)+env(safe-area-inset-bottom))] md:mr-2 md:mb-2 md:border md:pt-0 md:pl-0 ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? "md:ml-2" : ""}`}
             >
+              <PageLoading pathname={pathname} workspaces={workspaces} />
               {isInstance && !frame && (
                 <InstanceStrip address={instanceAddress} />
               )}

@@ -50,7 +50,7 @@ const AREAS = {
   instance:
     /(^|-)(instanz|instance|instance-overview|betrieb|einstellungen|plattform|konten|lizenzen|version|uebersicht|speichergrenze)(-|$)/,
   frame:
-    /^(seitenleiste|leiste|new-section|instanz-wechsel|iphone|chat-phone|hinweise|hinweise-handy|meine-aufgaben|menue-tastatur|gesten|suche|workspace-overview|workspace-begin|einstellungen|konto|fehlerseite|oberflaeche-rahmen)$/,
+    /^(seitenleiste|leiste|page-loading|new-section|instanz-wechsel|iphone|chat-phone|hinweise|hinweise-handy|meine-aufgaben|menue-tastatur|gesten|suche|workspace-overview|workspace-begin|einstellungen|konto|fehlerseite|oberflaeche-rahmen)$/,
   // One test of each kind of screen, for components that all of them use.
   components:
     /^(aufgabe|aufgabe-beschreibung|aufgabe-darstellung|ansichten|tabelle|bases|bases-ansichten|bases-eintrag|apps-editor|seiten|seite-schreiben|page-fields|dateien|boards-bereich|chat|kalender|meine-aufgaben|mitglieder|regeln|einstellungen|seitenleiste|iphone|gesten|ziehen|menue-tastatur|block-\w+|date-field|field-error|own-controls|people-menu|personen-auswahl|select-list|tooltips|quiet-text|hinweise-handy|fehlerseite|oberflaeche-.+)$/,
@@ -112,6 +112,8 @@ const RULES: [RegExp, Area[] | "all"][] = [
     /^src\/app\/\(app\)\/workspaces\/\[id\]\/(rollen|gruppen|mitglieder|zugriffe)\/actions\.ts$/,
     "all",
   ],
+
+  [/^src\/app\/_ui\/page-loading\//, ["frame", "components"]],
 
   // A module belongs to its own area, whatever its files are called.
   [/^src\/lib\/pages\/collab\//, ["pages", "live"]],

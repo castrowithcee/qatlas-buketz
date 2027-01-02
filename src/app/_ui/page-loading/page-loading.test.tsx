@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { cleanup, render, waitFor } from "@testing-library/react";
+import {
+  startTransition,
+  use,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CONTENT_ID } from "../content-id";
+import type { NavWorkspace } from "../nav-entries";
+import { TabNav } from "../tab-nav";
+import { navigationStarts } from "./navigation";
+import { PageLoading } from "./page-loading";
+import { LoadingSpot } from "./spot";
+
+const W = "11111111-1111-4111-8111-111111111111";
+const P = "22222222-2222-4222-8222-222222222222";
+const Q = "33333333-3333-4333-8333-333333333333";
+const project = (id: string) => `/workspaces/${W}/projekte/${id}`;
+
+const address = vi.hoisted(() => ({ pathname: "" }));
+vi.mock("next/navigation", () => ({ usePathname: () => address.pathname }));
+
+const workspaces = [
+  { id: W, projects: [{ id: Q, name: "Neubau", archived: false }] },
+] as unknown as NavWorkspace[];
+
+type Shown = { path: string; text: string };
+type Answer = { resolve: (page: Shown) => void };
+let setPage: Dispatch<SetStateAction<Shown | Promise<Shown>>>;
+
+/** Like the router of Next.js: it holds its state above everything and waits for the next one in a transition. */
+function App() {
+  const [state, setState] = useState<Shown | Promise<Shown>>({
+    path: project(P),
+    text: "Old page",
+  });
+  // eslint-disable-next-line react-hooks/globals
+  setPage = setState;
+  const page = state instanceof Promise ? use(state) : state;
+  return (
+    <div id={CONTENT_ID}>
+      <PageLoading pathname={page.path} workspaces={workspaces} />
+      <TabNav
+        label="Areas"
+        items={["", "/dateien"].map((area) => ({
+          title: area || "/",
+          href: project(P) + area,
+        }))}
+      />
+      <LoadingSpot level="place" />
+      <main>{page.text}</main>
+      <input />
+    </div>
+  );
+}
+
+function go(path: string): Answer {
+  const { promise, resolve } = Promise.withResolvers<Shown>();
+  startTransition(() => {
+    navigationStarts(path);
+    setPage(promise);
+  });
+  return { resolve };
+}
+
+const form = () => document.querySelector("[data-loading-spot] > div");
+const main = () => document.querySelector("main")!.textContent;
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const level = () => form()?.parentElement?.nextElementSibling?.tagName;
+
+beforeEach(() => {
+  // Here the scheduler of React has to work as it does in a browser.
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  address.pathname = project(P);
+  render(<App />);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("shows the form until the answer is there, with the name that the sidebar knows", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  const { resolve } = go(project(Q));
+  await waitFor(() => expect(form()).not.toBeNull());
+  expect(form()!.textContent).toContain("Neubau");
+  expect(form()!.hasAttribute("inert")).toBe(true);
+  expect(document.querySelector("[aria-live]")!.textContent).toBe(
+    "Seite wird geladen",
+  );
+  // Still there, with everything it holds.
+  expect(main()).toBe("Old page");
+  resolve({ path: project(Q), text: "New page" });
+  await waitFor(() => expect(main()).toBe("New page"));
+  expect(form()).toBeNull();
+  expect(document.querySelector("[aria-live]")!.textContent).toBe("");
+});
+
+it("tells no name that the sidebar does not list", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  const hidden = "55555555-5555-4555-8555-555555555555";
+  go(project(hidden));
+  await waitFor(() => expect(form()).not.toBeNull());
+  expect(form()!.querySelector("h1")).toBeNull();
+  expect(form()!.innerHTML).not.toContain("Symbol");
+});
+
+it("shows nothing when the page is there at once", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  const seen: boolean[] = [];
+  const watching = new MutationObserver(() => seen.push(form() !== null));
+  watching.observe(document.body, { childList: true, subtree: true });
+  go(project(Q)).resolve({ path: project(Q), text: "New page" });
+  await waitFor(() => expect(main()).toBe("New page"));
+  await pause(120);
+  watching.disconnect();
+  expect(seen).not.toContain(true);
+  expect(form()).toBeNull();
+});
+
+it("follows a second click and ends with its page alone", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  go(project(Q));
+  await waitFor(() => expect(level()).toBe("NAV"));
+  // The router drops the first answer for good.
+  const { resolve } = go(`${project(P)}/dateien`);
+  await waitFor(() => expect(level()).toBe("MAIN"));
+  await waitFor(() =>
+    expect(
+      document.querySelector("nav [aria-current]")!.getAttribute("href"),
+    ).toBe(`${project(P)}/dateien`),
+  );
+  resolve({ path: project(P), text: "Files" });
+  await waitFor(() => expect(main()).toBe("Files"));
+  expect(form()).toBeNull();
+});
+
+it("gives the old page back with its input when a navigation ends there", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  const field = document.querySelector("input")!;
+  field.value = "Draft";
+  field.focus();
+  const { resolve } = go(project(Q));
+  await waitFor(() => expect(form()).not.toBeNull());
+  // What a browser does to a field that is hidden.
+  field.blur();
+  resolve({ path: project(P), text: "Old page" });
+  await waitFor(() => expect(form()).toBeNull());
+  expect(document.querySelector("input")).toBe(field);
+  expect(field.value).toBe("Draft");
+  expect(document.activeElement).toBe(field);
+});
+
+it("also works for going back, which React first tries to draw at once", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  const { promise, resolve } = Promise.withResolvers<string>();
+  const Late = { path: project(Q), text: promise as unknown as string };
+  const back = () =>
+    startTransition(() => {
+      navigationStarts(project(Q));
+      // Known already, and only its content is still on the way.
+      setPage(Late);
+    });
+  window.addEventListener("popstate", back, { once: true });
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  await waitFor(() => expect(form()).not.toBeNull());
+  expect(main()).toBe("Old page");
+  resolve("Former page");
+  await waitFor(() => expect(main()).toBe("Former page"));
+  expect(form()).toBeNull();
+});
