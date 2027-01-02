@@ -21,7 +21,9 @@ vi.mock("@/lib/rate-limit/counting", async (original) => ({
   limitValues: async () => DEFAULT_LIMIT_VALUES,
 }));
 vi.mock("@/lib/db", () => ({ withApiPool: (run: () => unknown) => run() }));
+const getActingToken = vi.fn();
 vi.mock("@/lib/tokens", () => ({
+  getActingToken,
   hasBearerCredential: (headers: Headers) =>
     headers.get("authorization")?.startsWith("Bearer ") ?? false,
   bearerCredential: (headers: Headers) =>
@@ -137,7 +139,12 @@ const refuseAll = async (counters: Counter[]) => ({
   release: async () => {},
 });
 
+const levelsOf = (level: string) => ({
+  levels: { projects: level, knowledge: level, bases: level },
+});
+
 beforeEach(() => {
+  getActingToken.mockReset().mockResolvedValue(levelsOf("read"));
   log.mockClear();
   authenticateRequest.mockReset().mockResolvedValue(token);
   authenticateAssistant.mockReset().mockResolvedValue(null);
@@ -265,9 +272,99 @@ describe("the tools for the chat", () => {
       const caller = { ...token, chat: "none" };
       authenticateRequest.mockResolvedValue(isAssistant ? null : caller);
       authenticateAssistant.mockResolvedValue(isAssistant ? caller : null);
-      const text = await (await post(callTool("read_chat"))).text();
-      expect(text).toContain("read_chat");
-      expect(text).toMatch(/not found|unknown/i);
+      const [{ result }] = await messagesOf(await post(callTool("read_chat")));
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("the level read in the chat");
+    }
+  });
+});
+
+describe("the tools by rights", () => {
+  const names = async () => {
+    const [{ result }] = await messagesOf(await post(LIST));
+    return result.tools.map(({ name }: { name: string }) => name);
+  };
+  const called = async (name: string) =>
+    (await messagesOf(await post(callTool(name))))[0];
+
+  it("follow what the token may do from one request to the next", async () => {
+    authenticateRequest.mockResolvedValue({ ...token, readOnly: false });
+    getActingToken.mockResolvedValue(levelsOf("edit"));
+    expect(await names()).toContain("update_task");
+    getActingToken.mockResolvedValue(levelsOf("read"));
+    authenticateRequest.mockResolvedValue(token);
+    expect(await names()).not.toContain("update_task");
+    const { result } = await called("update_task");
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(
+      /^Error token_rights\. update_task needs the level edit in projects\..*Agents und Tokens/,
+    );
+  });
+
+  it("keep an unknown name unknown", async () => {
+    const answer = await called("drop_everything");
+    expect(answer.error.message).toMatch(/not found|unknown/i);
+  });
+
+  it("show no tool that is only refused beside the list", async () => {
+    const [listed, refused] = await messagesOf(
+      await post([LIST, callTool("update_task")], { version: "2025-03-26" }),
+    ).then((answers) => answers.sort((one, other) => one.id - other.id));
+    expect(
+      listed.result.tools.map(({ name }: { name: string }) => name),
+    ).not.toContain("update_task");
+    expect(refused.error).toBeDefined();
+  });
+});
+
+describe("the definitions of the tools", () => {
+  beforeEach(() => {
+    authenticateRequest.mockResolvedValue({
+      ...token,
+      readOnly: false,
+      chat: "write",
+    });
+    getActingToken.mockResolvedValue(levelsOf("manage"));
+  });
+
+  /** An assistant that loads them all pays for them in every conversation. Raise these only for what a tool has to say. */
+  const MOST = { ofOne: 4_600, ofAll: 55_700 };
+
+  it("stay small", async () => {
+    const [{ result }] = await messagesOf(await post(LIST));
+    const tools: { name: string; inputSchema: object }[] = result.tools;
+    for (const tool of tools) {
+      const text = JSON.stringify(tool);
+      expect(text.length, tool.name).toBeLessThanOrEqual(MOST.ofOne);
+      expect(text, tool.name).not.toContain('"pattern"');
+    }
+    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(MOST.ofAll);
+  });
+
+  it("say less than what is checked", async () => {
+    const key = { idempotencyKey: "00000000-0000-4000-8000-000000000001" };
+    const project = "00000000-0000-4000-8000-000000000002";
+    for (const [name, input, at] of [
+      ["get_task", { task: "../me" }, "task"],
+      ["get_task", { task: "WEB-1", other: 1 }, "other"],
+      ["search", { changedFrom: "gestern" }, "changedFrom"],
+      ["comment_task", { task: "WEB-1", body: "x", idempotencyKey: "kurz" }],
+      ["create_task", { project: "x", title: "x", ...key }, "project"],
+      [
+        "create_task",
+        { project, title: "x", planned: "31.3.", ...key },
+        "planned",
+      ],
+      [
+        "create_task",
+        { project, title: "x", customFields: { "../": 1 }, ...key },
+        "customFields",
+      ],
+    ] as const) {
+      const [answer] = await messagesOf(await post(callTool(name, input)));
+      const said = JSON.stringify(answer);
+      expect(answer.result?.isError ?? answer.error, said).toBeTruthy();
+      expect(said).toContain(at ?? "idempotencyKey");
     }
   });
 });

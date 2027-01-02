@@ -373,7 +373,7 @@ test("keeps a whole page whose task somebody deletes, and leaves it after deleti
     .click();
   await expect(whole).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`\\${FILTER}$`));
-  await expect(page.getByText("Aufgabe gelöscht.")).toBeVisible();
+  await expect(page.getByText(`„${title}“ gelöscht.`)).toBeVisible();
 });
 
 for (const { from, shape } of [

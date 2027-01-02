@@ -186,7 +186,7 @@ test("copies a file that another page still shows when a page moves", async ({
     new RegExp(file),
   );
 
-  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await page.getByRole("button", { name: "Rückgängig" }).first().click();
   await expect(page).toHaveURL(new RegExp(member.project.path));
   await loaded();
 });

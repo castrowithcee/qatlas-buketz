@@ -12,6 +12,9 @@ const FAILED = "Die Regel konnte nicht ausgeführt werden.";
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, WAIT_MS));
 
+/** Whether the outcome told by followRun is a failure. */
+export const isFailedRun = (outcome: string) => outcome.startsWith(FAILED);
+
 /** What became of a run once it is over, asked for until then. `gone` is told for a run that there is no more. */
 export async function followRun(
   read: () => Promise<Pick<ButtonRun, "status" | "reason"> | null>,

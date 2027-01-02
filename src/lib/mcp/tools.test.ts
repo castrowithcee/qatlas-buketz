@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { decode } from "@toon-format/toon";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { endpoints } from "@/lib/api/endpoints";
@@ -7,6 +8,8 @@ import { bytesOf, LIST_BYTES, toAnswer, type Output } from "./answer";
 import { ApiRefusal, createApi } from "./api";
 import type { OperationName } from "./operations";
 import { annotationsOf, inputOf, INSTRUCTIONS, runTool } from "./server";
+import { missingFor, type Access } from "./rights";
+import { shownSchema } from "./schema";
 import { SHOWN_TASK_FIELDS, TOOLS, toolsFor } from "./tools";
 
 vi.stubEnv("PUBLIC_URL", "http://app.test");
@@ -87,6 +90,117 @@ const missing = () =>
 const a = randomUUID();
 const b = randomUUID();
 
+function accessOf(
+  level: Access["levels"]["projects"],
+  more: Partial<Access> = {},
+): Access {
+  return {
+    levels: { projects: level, knowledge: level, bases: level },
+    chat: "none",
+    rights: { delete: true, export: true, import: true, automate: true },
+    readOnly: level === "none" || level === "read",
+    ...more,
+  };
+}
+const namesFor = (access: Access) => toolsFor(access).map(({ name }) => name);
+const only = (area: keyof Access["levels"], level: "read" | "edit") => {
+  const levels = {
+    projects: "none",
+    knowledge: "none",
+    bases: "none",
+  } as const;
+  return accessOf(level, { levels: { ...levels, [area]: level } });
+};
+
+describe("the rights of a tool", () => {
+  const FOR_ALL = [
+    "get_instructions",
+    "list_places",
+    "describe_workspace",
+    "search",
+  ];
+  const READ_PROJECTS = ["list_tasks", "get_task", "read_page"];
+  /** Comes behind the tools of one area. */
+  const LATE = "find_people";
+
+  it("are stated by every tool, and reading ones ask for no more than reading", () => {
+    for (const tool of TOOLS) {
+      expect(tool.needs, tool.name).toBeTypeOf("object");
+      const { chat, right, ...levels } = tool.needs;
+      expect(right, tool.name).toBeUndefined();
+      if (tool.effect === "read") {
+        // The next task is one that the caller may edit.
+        const most = tool.name === "get_next_task" ? "edit" : "read";
+        for (const level of Object.values(levels)) expect(level).toBe(most);
+        if (chat) expect(chat).toBe("read");
+      } else {
+        expect(chat ?? Object.keys(levels).length, tool.name).toBeTruthy();
+      }
+    }
+  });
+
+  it("show only what reads to a token that only reads, by area", () => {
+    const reading = toolsFor(accessOf("read"));
+    expect(reading.every(({ effect }) => effect === "read")).toBe(true);
+    expect(namesFor(only("projects", "read"))).toEqual([
+      ...FOR_ALL,
+      ...READ_PROJECTS,
+      LATE,
+    ]);
+    expect(namesFor(only("knowledge", "read"))).toEqual([
+      ...FOR_ALL,
+      "read_page",
+      LATE,
+    ]);
+    expect(namesFor(only("bases", "read"))).toEqual([
+      ...FOR_ALL,
+      "describe_base",
+      "query_base_entries",
+      LATE,
+    ]);
+  });
+
+  it("go by the level, and what several areas serve needs one of them", () => {
+    const commenting = namesFor(accessOf("comment"));
+    expect(commenting).toContain("comment_task");
+    expect(commenting).toContain("save_label");
+    for (const name of ["create_task", "claim_task", "get_next_task"]) {
+      expect(commenting).not.toContain(name);
+    }
+    const knowledge = namesFor(only("knowledge", "edit"));
+    expect(knowledge).toContain("create_page");
+    expect(knowledge).toContain("save_field");
+    expect(knowledge).not.toContain("create_task");
+    expect(knowledge).not.toContain("create_base_entry");
+    const all = TOOLS.filter(({ needs }) => !needs.chat);
+    expect(toolsFor(accessOf("manage"))).toEqual(all);
+  });
+
+  it("leave a token from before the levels reading everything and writing nothing", () => {
+    const before = accessOf("manage", { readOnly: true });
+    expect(namesFor(before)).toEqual(
+      TOOLS.filter(({ needs, effect }) => !needs.chat && effect === "read").map(
+        ({ name }) => name,
+      ),
+    );
+  });
+
+  it("name the extra right that is off", () => {
+    const tool = {
+      ...toolOf("update_task"),
+      needs: { projects: "edit", right: "delete" } as const,
+    };
+    const rights = { ...accessOf("edit").rights, delete: false };
+    expect(missingFor(tool, accessOf("edit"))).toBeNull();
+    expect(missingFor(tool, accessOf("edit", { rights }))).toBe(
+      "the extra right delete",
+    );
+    expect(missingFor(tool, accessOf("read"))).toBe(
+      "the level edit in projects",
+    );
+  });
+});
+
 describe("the tools", () => {
   it("are described in full, with what they do", () => {
     expect(new Set(TOOLS.map(({ name }) => name)).size).toBe(TOOLS.length);
@@ -99,10 +213,7 @@ describe("the tools", () => {
         destructiveHint: tool.effect === "destructive",
         ...{ idempotentHint: true, openWorldHint: false },
       });
-      const { properties, additionalProperties } = z.toJSONSchema(
-        inputOf(tool),
-        { io: "input" },
-      );
+      const { properties, additionalProperties } = shownSchema(inputOf(tool));
       expect(additionalProperties).toBe(false);
       for (const [name, property] of Object.entries(properties!)) {
         const { description } = property as { description?: string };
@@ -878,10 +989,10 @@ describe("the chat", () => {
 
   it("is described without naming a tool that the level does not give", () => {
     for (const level of ["none", "read"] as const) {
-      const given = toolsFor(level);
+      const given = toolsFor(accessOf("manage", { chat: level }));
       const described = given
         .map((tool) =>
-          JSON.stringify([tool.description, z.toJSONSchema(inputOf(tool))]),
+          JSON.stringify([tool.description, shownSchema(inputOf(tool))]),
         )
         .join();
       for (const { name } of TOOLS.filter((tool) => !given.includes(tool))) {
@@ -1205,6 +1316,54 @@ describe("a lean answer", () => {
     expect(unknown.text).not.toContain("url");
   });
 
+  it("writes many entries in one call and tells of each", async () => {
+    let sent: unknown;
+    const { text } = await run(
+      "save_base_entries",
+      {
+        ...{ idempotencyKey: "key-12345", base: a, table: b },
+        entries: [
+          { values: { [a]: "x" }, description: "Neu" },
+          { entry: a, version: 2, description: { text: "y", revision: 3 } },
+        ],
+      },
+      {
+        writeEntries: async (_query, _path, request) => {
+          sent = await request.json();
+          return {
+            results: [
+              { index: 0, status: 201, id: b, version: 1 },
+              {
+                ...{ index: 1, status: 409 },
+                error: {
+                  ...{ code: "version_conflict", message: "Changed." },
+                  ...{ currentVersion: 5, current: "long", next: "Read." },
+                },
+              },
+            ],
+          };
+        },
+      },
+    );
+    expect(calls).toEqual(["writeEntries"]);
+    expect(sent).toEqual({
+      entries: [
+        { values: { [a]: "x" }, description: "Neu" },
+        { id: a, version: 2, description: "y", descriptionRevision: 3 },
+      ],
+    });
+    expect(decode(text)).toEqual({
+      written: 1,
+      entries: [{ n: 1, id: b, version: 1 }],
+      refused: [
+        {
+          ...{ n: 2, entry: a, code: "version_conflict" },
+          ...{ message: "Changed.", currentVersion: 5 },
+        },
+      ],
+    });
+  });
+
   it("names the address of a message in a channel and in a thread", async () => {
     const write = (thread: string | undefined) =>
       run(
@@ -1224,5 +1383,151 @@ describe("a lean answer", () => {
     expect((await write(type)).text).toContain(
       `/workspaces/${ws}/chat/${b}?thread=${type}&nachricht=${a}`,
     );
+  });
+});
+
+describe("people, subtasks, dependencies and projects", () => {
+  const key = { idempotencyKey: "key-12345" };
+  const placed = (projects: string[]) => ({
+    ...{ id: a, shortId: "WEB-2", version: 2 },
+    projects: projects.map((name) => ({ id: b, name })),
+  });
+  const reader = { id: b, name: "Bea", role: "Reader", external: true };
+  const consequences = (more: object = {}) => ({
+    ...{ newReaders: [], releasesAssignee: false, personalAndTeam: false },
+    ...{ subtasks: 0 },
+    ...more,
+  });
+
+  it("finds a person by name, for every token", async () => {
+    let asked: Record<string, string> = {};
+    const { text } = await run(
+      "find_people",
+      { workspace: a, name: "Anna" },
+      {
+        listPeople: (query) => {
+          asked = query;
+          return list([
+            { id: b, name: "Anna", role: "Editor", external: false },
+          ]);
+        },
+      },
+    );
+    expect(asked).toMatchObject({ q: "Anna", fields: "id,name,role,external" });
+    expect(text).toContain(b);
+    expect(text).not.toContain("external");
+    expect(namesFor(accessOf("none", { chat: "write" }))).toContain(
+      "find_people",
+    );
+    expect(
+      JSON.stringify(shownSchema(inputOf(toolOf("write_chat_message")))),
+    ).toContain("find_people");
+  });
+
+  it("creates a subtask by one call, in the projects of the parent", async () => {
+    const { text } = await run(
+      "create_task",
+      { parent: a, title: "Teil", assignee: b, ...key },
+      {
+        createSubtask: () => placed(["Web"]),
+        readTask: () => ({ workspaceId: a }),
+      },
+    );
+    expect(calls).toEqual(["createSubtask", "readTask"]);
+    expect(text).toContain("projects: Web");
+    expect(text).toContain(`/workspaces/${a}/projekte/${b}/aufgaben/${a}`);
+    for (const input of [
+      { title: "x" },
+      { title: "x", project: a, parent: a },
+    ]) {
+      await expect(
+        run("create_task", { ...input, ...key }, {}),
+      ).rejects.toBeInstanceOf(ApiRefusal);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("changes the parent and what a task waits for by one call each", async () => {
+    await run(
+      "set_task_parent",
+      { task: a, version: 1, parent: null, ...key },
+      { setTaskParent: () => placed([]) },
+    );
+    expect(calls).toEqual(["setTaskParent"]);
+    const dependencies = {
+      ...{ blocked: true, hiddenDependencies: { blockedBy: 0 } },
+      blockedBy: [{ shortId: "WEB-1", title: "Erst", statusCategory: "open" }],
+    };
+    for (const [waits, operation] of [
+      [true, "addDependency"],
+      [false, "removeDependency"],
+    ] as const) {
+      const { text } = await run(
+        "set_task_dependency",
+        { task: a, waitsFor: b, waits, ...key },
+        { [operation]: () => dependencies },
+      );
+      expect(calls).toEqual([operation]);
+      expect(text).toContain("WEB-1");
+    }
+  });
+
+  it("changes no projects before the user agreed to what others see", async () => {
+    const input = { action: "add", task: a, project: b, version: 1 };
+    const given: Answers = {
+      previewSharing: () => consequences({ newReaders: [reader] }),
+      addTaskToProject: () => placed(["Web", "Shop"]),
+    };
+    const asked = await run("set_task_project", { ...input, ...key }, given);
+    expect(calls).toEqual(["previewSharing"]);
+    expect(asked.text).toContain("Bea");
+    expect(asked.hint).toMatch(/^Nothing was changed/);
+    const done = await run(
+      "set_task_project",
+      { ...input, confirmed: true, ...key },
+      given,
+    );
+    expect(calls).toEqual(["previewSharing", "addTaskToProject"]);
+    expect(done.text).toContain("nowSeenBy");
+    expect(done.text).toContain("Web, Shop");
+  });
+
+  it("removes only once agreed, with the read version in If-Match", async () => {
+    const input = { action: "remove", task: a, project: b, version: 7 };
+    let sent: string | null = null;
+    const given: Answers = {
+      previewSharing: () => consequences(),
+      removeTaskFromProject: (_, __, request) => {
+        sent = request.headers.get("if-match");
+        return { subtree: { affected: [{ shortId: "WEB-3" }], hidden: 0 } };
+      },
+    };
+    await run("set_task_project", { ...input, ...key }, given);
+    expect(calls).toEqual(["previewSharing"]);
+    const done = await run(
+      "set_task_project",
+      { ...input, confirmed: true, ...key },
+      given,
+    );
+    expect(sent).toBe("7");
+    expect(done.text).toContain("WEB-3");
+    expect(done.text).toContain("noLongerSeenBy");
+  });
+
+  it("moves at once where nobody else is concerned, and repeats what has happened", async () => {
+    const input = { action: "move", task: a, project: a, to: b };
+    const moveTaskToProject = () => placed(["Shop"]);
+    const moved = { ...input, version: 1, ...key };
+    for (const previewMove of [
+      () => consequences({ losesAccess: false }),
+      // Once it has moved the preview refuses, and the API answers the repetition.
+      missing,
+    ]) {
+      await run("set_task_project", moved, { previewMove, moveTaskToProject });
+      expect(calls).toEqual(["previewMove", "moveTaskToProject"]);
+    }
+    await expect(
+      run("set_task_project", { ...moved, to: undefined }, {}),
+    ).rejects.toBeInstanceOf(ApiRefusal);
   });
 });

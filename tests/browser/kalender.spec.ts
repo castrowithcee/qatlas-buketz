@@ -12,7 +12,8 @@ const inside = (box: Locator, title: string) =>
   box.getByRole("link", { name: title });
 const undated = (page: Page) =>
   page.getByRole("region", { name: "Ohne Deadline" });
-const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
+const undo = (page: Page) =>
+  page.getByRole("button", { name: "Rückgängig" }).first();
 
 /** Sets the deadline of the task at the address, as somebody else would. */
 function setDeadline(address: string, set: string) {

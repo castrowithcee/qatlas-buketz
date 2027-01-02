@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ConnectionTold,
   RESTORED_MS,
   RESTORED_TEXT,
   SaveMark,
@@ -106,4 +107,21 @@ describe("the save mark", () => {
     next("confirmed", false);
     expect(said()).toBe(RESTORED_TEXT);
   });
+
+  it.each([
+    ["ok", RESTORED_TEXT],
+    ["offline", ""],
+  ] as const)(
+    "tells of its own connection while that of the page is %s",
+    (told, text) => {
+      const look = (state: SaveState, isOffline: boolean) => (
+        <ConnectionTold value={told}>
+          <SaveMark state={state} isOffline={isOffline} />
+        </ConnectionTold>
+      );
+      const { rerender } = render(look("local", true));
+      rerender(look("confirmed", false));
+      expect(said()).toBe(text);
+    },
+  );
 });
