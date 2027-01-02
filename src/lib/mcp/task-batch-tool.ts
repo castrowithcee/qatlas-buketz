@@ -51,25 +51,45 @@ const refuse = (message: string) =>
     next: message,
   } as ApiErrorBody["error"]);
 
-/** Turns the names of a task into ids. Reads as little as it can, and each thing once. */
-function resolver(api: Api) {
-  const known = new Map<string, Promise<string>>();
-  const once = (key: string, read: () => Promise<string>) => {
+type Applied = { statuses: { listId: string }; taskTypes: { listId: string } };
+type Current = {
+  status: string;
+  type: string | null;
+  projects: Named[];
+  hiddenProjects: number;
+};
+
+/** Reads each once. */
+function once<T>(read: (key: string) => Promise<T>) {
+  const known = new Map<string, Promise<T>>();
+  return (key: string) => {
     let found = known.get(key);
-    if (!found) known.set(key, (found = read()));
+    if (!found) known.set(key, (found = read(key)));
     return found;
   };
+}
+
+/** Turns the names of a task into ids. Reads as little as it can, and each thing once. */
+function resolver(api: Api) {
   const catalogs = new Map<string, ReturnType<typeof catalogsOf>>();
   let own: Promise<Named[]> | undefined;
 
-  const ofProject = (projectId: string) =>
-    once(projectId, async () => {
-      const read = await api.read<{ workspaceId: string }>("readProject", {
-        params: { projectId },
-        query: { fields: "workspaceId" },
-      });
-      return read.workspaceId;
+  const ofProject = once(async (projectId) => {
+    const read = await api.read<{ workspaceId: string }>("readProject", {
+      params: { projectId },
+      query: { fields: "workspaceId" },
     });
+    return read.workspaceId;
+  });
+  const appliedIn = once((projectId) =>
+    api.read<Applied>("readProjectCatalogs", { params: { projectId } }),
+  );
+  const current = once((taskId) =>
+    api.read<Current>("readTask", {
+      params: { taskId },
+      query: { fields: "status,type,projects,hiddenProjects" },
+    }),
+  );
   async function workspaceOf(ref: string | undefined, project: string) {
     const all = await (own ??= api
       .readAll<Named>("listWorkspaces")
@@ -77,11 +97,15 @@ function resolver(api: Api) {
     // With one workspace there is nothing to look up.
     if (all.length === 1) return all[0]!.id;
     if (ref === undefined) return ofProject(project);
-    const { projects } = await api.read<{ projects: Named[] }>("readTask", {
-      params: { taskId: ref },
-      query: { fields: "projects" },
-    });
-    return ofProject(projects[0]!.id);
+    return ofProject((await current(ref)).projects[0]!.id);
+  }
+
+  /** The list of the type of a task that has none: its projects tell it only when all are seen and agree. */
+  async function typeListOf({ projects, hiddenProjects }: Current) {
+    if (hiddenProjects > 0) return undefined;
+    const applied = await Promise.all(projects.map(({ id }) => appliedIn(id)));
+    const [first, ...others] = applied.map(({ taskTypes }) => taskTypes.listId);
+    return others.every((other) => other === first) ? first : undefined;
   }
 
   return async ({ task, status, type, labels }: Item, project: string) => {
@@ -95,17 +119,28 @@ function resolver(api: Api) {
       found = catalogsOf(api, async () => workspaceId, { activeOnly: true });
       catalogs.set(workspaceId, found);
     }
+    const { ids, listOf } = found;
+    // The list of an existing task can be that of a hidden project, so what it holds tells it.
+    const statusList = async () =>
+      task === undefined
+        ? (await appliedIn(project)).statuses.listId
+        : listOf("statuses", (await current(task)).status);
+    const typeList = async () => {
+      if (task === undefined) {
+        return (await appliedIn(project)).taskTypes.listId;
+      }
+      const now = await current(task);
+      return now.type ? listOf("task-types", now.type) : typeListOf(now);
+    };
     return {
-      status: (await found.ids(
-        "statuses",
-        "status",
-        status ? [status] : [],
-      ))![0],
+      status: (await ids("statuses", "status", status ? [status] : [], {
+        listOf: statusList,
+      }))![0],
       type:
         type == null
           ? type
-          : (await found.ids("task-types", "type", [type]))![0],
-      labels: await found.ids("labels", "labels", labels),
+          : (await ids("task-types", "type", [type], { listOf: typeList }))![0],
+      labels: await ids("labels", "labels", labels),
     };
   };
 }

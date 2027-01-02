@@ -1076,3 +1076,80 @@ describe("custom fields and labels", () => {
     expect(plainAnswer).not.toContain(`${id},Eilig,false,2`);
   });
 });
+
+describe("projects with lists of their own", () => {
+  type Applied = {
+    statuses: {
+      listId: string;
+      entries: { id: string; name: string; isDefaultDone: boolean }[];
+    };
+  };
+  const catalogs = () => `/workspaces/${ws.own}/catalogs/statuses`;
+  const appliedIn = (projectId: string) =>
+    read<Applied>(`/projects/${projectId}/catalogs`);
+  const statusOf = async ({ id }: Item) =>
+    (await read<{ status: string }>(`/tasks/${id}`)).status;
+  let first = "";
+  let own = "";
+
+  beforeAll(async () => {
+    first = await place("project", "Erste Liste", "member");
+    own = await place("project", "Eigene Liste", "member");
+    // A copy of the list it used, with ids of its own, and another status for the checkbox.
+    const list = await post(
+      `${catalogs()}/lists`,
+      { name: "Kampagne", projectId: own },
+      "manager",
+    );
+    const live = await post<{ id: string; version: number }>(
+      catalogs(),
+      { name: "Live", category: "done", listId: list.id },
+      "manager",
+    );
+    const answer = await call("PATCH", `${catalogs()}/${live.id}`, "manager", {
+      version: live.version,
+      isDefaultDone: true,
+    });
+    expect(answer.status).toBe(200);
+  });
+
+  it("set done in each by name and by the status of the checkbox", async () => {
+    const tasks = [
+      await newTask(first, "Liste eins"),
+      await newTask(own, "Liste zwei"),
+    ];
+    const lists = [await appliedIn(first), await appliedIn(own)];
+    const described = await good("writer", "describe_workspace", {
+      workspace: ws.own,
+    });
+    expect(described).toMatch(new RegExp(`\\d,Kampagne,${own}`));
+
+    const saved = await changed("writer", "save_tasks", {
+      tasks: tasks.map(({ id }) => ({
+        task: id,
+        version: 1,
+        status: "Erledigt",
+      })),
+    });
+    expect(saved.refused).toBeUndefined();
+    for (const [index, task] of tasks.entries()) {
+      const named = lists[index]!.statuses.entries.find(
+        ({ name }) => name === "Erledigt",
+      )!;
+      expect(await statusOf(task)).toBe(named.id);
+
+      const checked = lists[index]!.statuses.entries.find(
+        ({ isDefaultDone }) => isDefaultDone,
+      )!;
+      await changed("writer", "update_task", {
+        task: task.id,
+        version: 2,
+        status: checked.id,
+      });
+      expect(await statusOf(task)).toBe(checked.id);
+    }
+    expect(lists[1]!.statuses.entries.find((s) => s.isDefaultDone)!.name).toBe(
+      "Live",
+    );
+  });
+});

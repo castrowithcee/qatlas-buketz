@@ -36,7 +36,12 @@ import { saveDescription, saveSoon } from "./description-version";
 import { filteredTasksSql, seesTimes, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
-import { firstOpenStatusSql, refuseEntry, type ListOwner } from "./lists";
+import {
+  firstOpenStatusSql,
+  holdLists,
+  refuseEntry,
+  type ListOwner,
+} from "./lists";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
 import { recordNamedTasks, recordTask } from "./record";
 import {
@@ -656,6 +661,7 @@ export async function insertTask(
   const counting = await selectCounting(client, projectIds);
   // Where app.number_tasks says that it was created, which decides on its lists.
   const origin = projectIds.find((id) => counting.includes(id))!;
+  await holdLists(client, origin);
   const labels = distinct(input.labels ?? []);
   const refused = await checkReferences(
     client,

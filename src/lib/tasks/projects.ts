@@ -15,7 +15,7 @@ import type { DependentTask } from "./dependencies";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
 import { selectTask, type Task } from "./index";
-import { fitTasks } from "./lists";
+import { fitTasks, holdLists } from "./lists";
 import {
   recordKeptTasks,
   recordLostTasks,
@@ -595,6 +595,7 @@ export function addTaskToProject(
     const before = await selectEnds(client, taskId, projectId);
     if (before.status !== "ok") return before;
     await lockHierarchy(client, before.workspaceId);
+    await holdLists(client, before.projectId);
     // Somebody else may have added it in the meantime.
     const ends = await selectEnds(client, taskId, projectId);
     if (ends.status !== "ok") return ends;
@@ -914,6 +915,7 @@ export function moveTaskToProject(
     const before = await selectMoveEnds(client, taskId, input);
     if (before.status !== "ok") return before;
     await lockHierarchy(client, before.source.workspaceId);
+    await holdLists(client, before.target.projectId);
     await lockOrder(client, before.source.projectId);
     const ends = await selectMoveEnds(client, taskId, input);
     if (ends.status !== "ok") return ends;

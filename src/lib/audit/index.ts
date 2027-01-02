@@ -66,6 +66,9 @@ export const AUDIT_KINDS = [
   "automation",
   "task_status",
   "task_type",
+  /** The lists that these are in. Which of them a project uses is told as a setting of the project. */
+  "status_list",
+  "type_list",
   "label",
   "page_type",
   "project_status",

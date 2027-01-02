@@ -107,7 +107,8 @@ async function refusal(response: Response, status: number, code: string) {
   return body.error;
 }
 const ownFields = {
-  statuses: ",category,isDefaultDone,color",
+  statuses: ",listId,category,isDefaultDone,color",
+  "task-types": ",listId",
   labels: ",color",
   "project-statuses": ",color",
 } as Record<string, string>;
@@ -379,6 +380,12 @@ describe("managing entries", () => {
         ...(catalog === "statuses"
           ? { isDefaultDone: false, color: "orange" }
           : {}),
+        ...(["statuses", "task-types"].includes(catalog) && {
+          listId: psql(
+            "postgres",
+            `SELECT app.first_${catalog === "statuses" ? "status" : "type"}_list('${ws.own}')`,
+          ),
+        }),
       });
       expect((await order(catalog)).at(-1)).toBe("Neuer Eintrag");
       const renamed = await changed(catalog, entry, {

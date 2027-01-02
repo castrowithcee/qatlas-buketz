@@ -5,6 +5,7 @@ import { changingBase, type Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission, clientMayAutomate } from "@/lib/permissions";
+import { holdLists } from "@/lib/tasks/lists";
 import { shortIdSql } from "@/lib/tasks/short-id";
 import { instant, micros, personSql } from "@/lib/tasks/sql";
 import type {
@@ -368,6 +369,8 @@ function create<R extends OneOf, Trigger, Action>(
   return unlessTaken<R, CreateAutomationResult<R>>(actor, async (client) => {
     const refused = await refusal(client, kind, placeId, "write");
     if (refused) return refused;
+    // The rule is there then when a list that it names gives way to a copy.
+    await holdLists(client, placeId);
     const place = await selectPlace(client, placeId);
     const trigger = await kind.checkTrigger(client, place, input.trigger);
     if ("status" in trigger) return trigger;
@@ -454,6 +457,8 @@ function change<R extends OneOf, Trigger, Action>(
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
     }
+    // Before the rule is locked, as app.delete_entry_list does.
+    await holdLists(client, placeId);
     const conflict = await lockVersion(
       client,
       "automation",

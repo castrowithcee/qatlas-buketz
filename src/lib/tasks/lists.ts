@@ -18,6 +18,20 @@ const ENTRIES = {
 } as const;
 export type ListedField = keyof typeof ENTRIES;
 
+/**
+ * Keeps the lists that the project uses and their ids until the end, for a task that comes into it with a status or
+ * type of them. Before any lock on a task, and behind that of the hierarchy: app.lock_project_lists waits for it and
+ * then locks the tasks.
+ */
+export const holdLists = (
+  client: PoolClient,
+  projectId: string,
+): Promise<unknown> =>
+  client.query(
+    "SELECT pg_advisory_xact_lock_shared(hashtextextended('project_lists:' || $1::uuid, 0))",
+    [projectId],
+  );
+
 /** SQL for the one row with both lists, and its parameter. */
 const listsOf = (of: ListOwner): [string, string] =>
   "taskId" in of
