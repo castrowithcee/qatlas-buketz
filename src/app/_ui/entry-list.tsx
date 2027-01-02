@@ -40,6 +40,7 @@ export function EntryList({
           <li key={item.id} className="flex flex-wrap items-center gap-x-2">
             <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
               <Link
+                prefetch={false}
                 href={baseEntryPath(
                   workspaceId,
                   item.base.id,

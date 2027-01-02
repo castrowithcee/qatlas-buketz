@@ -77,6 +77,7 @@ export function CalendarEntry({
         <Sign kind="project" id={project.id} color={color} className={sign} />
       )}
       <Link
+        prefetch={false}
         href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}
         data-tip={`${task.title}\n${facts}`}
         className={`after:outline-accent min-h-0 min-w-0 flex-1 truncate outline-none after:absolute after:inset-0 after:rounded-[0.375rem] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 ${isClosed ? "line-through" : ""}`}

@@ -180,6 +180,7 @@ export function SubtaskList({
                     <ShortId copy id={entry.shortId} className="me-1.5" />
                     {entry.href ? (
                       <Link
+                        prefetch={false}
                         href={entry.href}
                         className="min-h-target inline-flex items-center hover:underline"
                       >

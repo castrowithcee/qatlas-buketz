@@ -82,6 +82,7 @@ function PartRow({ part, ...common }: Common & { part: SubtaskNode }) {
                 <ShortId copy id={part.shortId} className="-ms-1.5 shrink-0" />
                 {part.projectId ? (
                   <Link
+                    prefetch={false}
                     href={taskPath(workspaceId, part.projectId, part.id)}
                     draggable={false}
                     className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"

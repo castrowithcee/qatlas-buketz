@@ -4,7 +4,9 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ACCOUNT_PATH,
   ADMIN_OVERVIEW_PATH,
+  ADMIN_PATH,
   HOME_PATH,
   isInspectionPath,
   projectOfPath,
@@ -40,6 +42,8 @@ import type { Modes } from "./mode-switch";
 import { navAreas, workspaceHome, type NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { OwnPlacesProvider } from "./own-places";
+import { PageLoading } from "./page-loading/page-loading";
+import { LoadingSpot } from "./page-loading/spot";
 import { PhoneBar } from "./phone-bar";
 import { usePlaceChanges } from "./place-changes";
 import { useQuickSearch } from "./search/use-quick-search";
@@ -384,6 +388,7 @@ export function AppFrame({
               tabIndex={-1}
               className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] max-md:pb-[calc(var(--phone-room)+env(safe-area-inset-bottom))] md:mr-2 md:mb-2 md:border md:pt-0 md:pl-0 ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? "md:ml-2" : ""}`}
             >
+              <PageLoading pathname={pathname} workspaces={workspaces} />
               {isInstance && !frame && (
                 <InstanceStrip address={instanceAddress} />
               )}
@@ -396,6 +401,19 @@ export function AppFrame({
               )}
               {frame && !areas && (
                 <SettingsTabs frame={frame} pathname={pathname} back={back} />
+              )}
+              {(frame || isInstance) && (
+                <LoadingSpot
+                  level="part"
+                  path={
+                    areas
+                      ? `/workspaces/${areas.workspaceId}`
+                      : frame
+                        ? ACCOUNT_PATH
+                        : ADMIN_PATH
+                  }
+                  isBelow
+                />
               )}
               {children}
             </div>

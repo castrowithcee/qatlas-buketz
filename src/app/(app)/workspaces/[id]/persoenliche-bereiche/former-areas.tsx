@@ -72,6 +72,7 @@ export function FormerAreas({
                 <span className="flex flex-wrap gap-2 noscript:hidden">
                   {running ? (
                     <Link
+                      prefetch={false}
                       href={inspectionPath(workspaceId, running)}
                       className={buttonClass()}
                     >

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { PAGE_BODY } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
 import { OUTLINE_PINNED_COOKIE } from "@/app/_ui/device-prefs";
 import { EditablePage } from "@/app/_ui/editable-page";
@@ -14,7 +15,6 @@ import { LOCK_NOTE } from "@/app/_ui/page-locked";
 import { OutlineButton } from "@/app/_ui/page-outline-button";
 import { OutlineMargin } from "@/app/_ui/page-outline-margin";
 import { OutlineProvider } from "@/app/_ui/page-outline-source";
-import { PAGE_BODY } from "@/app/_ui/place-pages";
 import { flatList } from "@/app/_ui/property";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
 import { RescuedTextSheet } from "@/app/_ui/rescued-text";
@@ -143,6 +143,7 @@ export default async function SharedPagePage({
                   {below.items.map(({ id, title }) => (
                     <li key={id}>
                       <Link
+                        prefetch={false}
                         href={sharedPagePath(workspaceId, id)}
                         className="hover:bg-hover flex min-h-11 items-center gap-2.5 px-2 py-1 text-sm"
                       >

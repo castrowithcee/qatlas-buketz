@@ -128,6 +128,7 @@ export function FilesSheet({
               />
               <span className="flex min-w-0 flex-1 flex-col">
                 <Link
+                  prefetch={false}
                   href={filePath(workspaceId, null, file.id)}
                   className="min-h-target inline-flex items-center self-start font-medium break-all underline"
                 >

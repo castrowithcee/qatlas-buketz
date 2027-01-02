@@ -410,6 +410,7 @@ function Attachment({
         )}
         <div className="flex min-w-0 flex-1 basis-40 flex-col">
           <Link
+            prefetch={false}
             href={href}
             className="min-h-target inline-flex items-center self-start font-medium break-all underline"
           >

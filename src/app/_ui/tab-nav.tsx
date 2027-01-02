@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "./icons";
+import { usePathAhead } from "./page-loading/ahead";
 import { PublicMark } from "./public-mark";
 
 export type TabItem = {
@@ -24,6 +25,7 @@ export function TabNav({
   current,
   isBelow = false,
   className = "",
+  prefetch,
 }: {
   label: string;
   items: TabItem[];
@@ -32,9 +34,12 @@ export function TabNav({
   /** A second row below another one, a little smaller. */
   isBelow?: boolean;
   className?: string;
+  /** False: nothing is loaded ahead of time. */
+  prefetch?: false;
 }) {
   const address = usePathname();
-  const pathname = current ?? address;
+  const ahead = usePathAhead();
+  const pathname = current ?? ahead ?? address;
   const active = items
     .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
@@ -52,6 +57,7 @@ export function TabNav({
   const link = (item: TabItem) => (
     <Link
       href={item.href + (item.query ?? "")}
+      prefetch={prefetch}
       aria-current={
         item === active ? (pathname === item.href ? "page" : "true") : undefined
       }

@@ -35,6 +35,7 @@ function ProjectCard({
           <ProjectName id={row.id}>
             {/* The whole card leads to the project, what lies on it stays usable. */}
             <Link
+              prefetch={false}
               href={projectPath(workspaceId, row.id)}
               className="min-h-target flex items-center gap-2 font-[550] after:absolute after:inset-0 after:content-['']"
             >

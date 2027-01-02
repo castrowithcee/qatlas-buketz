@@ -98,6 +98,7 @@ function RowLink({
 }) {
   return (
     <Link
+      prefetch={false}
       href={href}
       aria-current={currentPlace(pathname, href)}
       data-tip={tip}
