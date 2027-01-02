@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { approveConnection, readConnectionRequest } from "@/lib/assistants";
-import { WithFrameTexts } from "../../../tests/intl";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { approveAction } from "./actions";
 import ConnectPage from "./page";
 import { targetOf } from "./words";

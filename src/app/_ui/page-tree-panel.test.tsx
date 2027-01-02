@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTreeButton, PageTreePanel } from "./page-tree-panel";
-import { renderWithTexts as render } from "../../../tests/intl";
+import { renderWithTexts as render } from "@/i18n/test-texts";
 
 const location = vi.hoisted(() => ({
   pathname: "/a",

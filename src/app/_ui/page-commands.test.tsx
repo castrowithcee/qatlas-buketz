@@ -25,7 +25,7 @@ import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
 import { PROPERTY_ASKED } from "./property-ask";
 import { offerUndo, UndoHost } from "./undo";
-import { renderWithTexts as render } from "../../../tests/intl";
+import { renderWithTexts as render } from "@/i18n/test-texts";
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),

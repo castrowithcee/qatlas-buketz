@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { remaining } from "./deleted-workspaces";
 import { DeletedWorkspaceList } from "./restore-workspace";
 import { restoreWorkspaceAction } from "./restore-workspace-actions";
-import { renderWithTexts as render } from "../../../tests/intl";
+import { renderWithTexts as render } from "@/i18n/test-texts";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));

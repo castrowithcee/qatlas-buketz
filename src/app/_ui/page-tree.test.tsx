@@ -5,7 +5,7 @@ import { MAX_WAIT_MS, QUIET_MS } from "./follow-changes";
 import { PageTree, RevealPage } from "./page-tree";
 import { PAGES_PER_PART } from "./page-tree-part";
 import { pagesChanged } from "./page-tree-store";
-import { renderWithTexts as render } from "../../../tests/intl";
+import { renderWithTexts as render } from "@/i18n/test-texts";
 
 const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({

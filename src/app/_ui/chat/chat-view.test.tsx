@@ -24,7 +24,7 @@ import { ChatPerson } from "./chat-person";
 import { ChatStart } from "./chat-start";
 import { ThreadsView } from "./threads-view";
 import { READ_MS } from "./reads";
-import { WithFrameTexts } from "../../../../tests/intl";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { finderOf, WithPeople } from "../people-test";
 import { CHANNEL, FakeSource, fakeChat, ME } from "./test-chat";
 import { createChat, type WorkspaceChat } from "./workspace-chat";

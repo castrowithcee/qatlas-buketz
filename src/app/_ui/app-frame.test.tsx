@@ -26,7 +26,7 @@ import { QUIET_MS } from "./follow-changes";
 import type { NavWorkspace } from "./nav-entries";
 import { readSymbolAction } from "./symbol-actions";
 import { notificationsRead } from "./unread";
-import { WithFrameTexts } from "../../../tests/intl";
+import { WithFrameTexts } from "@/i18n/test-texts";
 
 const location = vi.hoisted(() => ({ pathname: "/", query: "" }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));

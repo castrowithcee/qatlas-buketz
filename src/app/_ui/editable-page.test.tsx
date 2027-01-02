@@ -22,7 +22,7 @@ import { OutlineProvider } from "./page-outline-source";
 import { RescuedTextSheet } from "./rescued-text";
 import { SignOutButton } from "./sign-out-button";
 import { saveMark } from "@/app/_ui/test-save-mark";
-import { WithFrameTexts } from "../../../tests/intl";
+import { WithFrameTexts } from "@/i18n/test-texts";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));

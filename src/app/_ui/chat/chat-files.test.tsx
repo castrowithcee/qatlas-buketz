@@ -16,7 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { WithFrameTexts } from "../../../../tests/intl";
+import { WithFrameTexts } from "@/i18n/test-texts";
 import { finderOf, WithPeople } from "../people-test";
 import type { ChatMessage } from "./api";
 import { ChannelView } from "./channel-view";

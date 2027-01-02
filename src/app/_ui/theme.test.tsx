@@ -11,7 +11,7 @@ import { guestBoardPath, publicSharePath } from "@/lib/auth/routes";
 import RootLayout, { generateViewport } from "../layout";
 import { THEME_COOKIE } from "./theme";
 import { THEME_CHANNEL, ThemeSwitch, ThemeSync } from "./theme-switch";
-import { WithFrameTexts } from "../../../tests/intl";
+import { WithFrameTexts } from "@/i18n/test-texts";
 
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 // What the server receives with the next request is the cookie the browser holds by then.
