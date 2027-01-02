@@ -21,7 +21,9 @@ vi.mock("@/lib/rate-limit/counting", async (original) => ({
   limitValues: async () => DEFAULT_LIMIT_VALUES,
 }));
 vi.mock("@/lib/db", () => ({ withApiPool: (run: () => unknown) => run() }));
+const getActingToken = vi.fn();
 vi.mock("@/lib/tokens", () => ({
+  getActingToken,
   hasBearerCredential: (headers: Headers) =>
     headers.get("authorization")?.startsWith("Bearer ") ?? false,
   bearerCredential: (headers: Headers) =>
@@ -137,7 +139,12 @@ const refuseAll = async (counters: Counter[]) => ({
   release: async () => {},
 });
 
+const levelsOf = (level: string) => ({
+  levels: { projects: level, knowledge: level, bases: level },
+});
+
 beforeEach(() => {
+  getActingToken.mockReset().mockResolvedValue(levelsOf("read"));
   log.mockClear();
   authenticateRequest.mockReset().mockResolvedValue(token);
   authenticateAssistant.mockReset().mockResolvedValue(null);
@@ -265,10 +272,48 @@ describe("the tools for the chat", () => {
       const caller = { ...token, chat: "none" };
       authenticateRequest.mockResolvedValue(isAssistant ? null : caller);
       authenticateAssistant.mockResolvedValue(isAssistant ? caller : null);
-      const text = await (await post(callTool("read_chat"))).text();
-      expect(text).toContain("read_chat");
-      expect(text).toMatch(/not found|unknown/i);
+      const [{ result }] = await messagesOf(await post(callTool("read_chat")));
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("the level read in the chat");
     }
+  });
+});
+
+describe("the tools by rights", () => {
+  const names = async () => {
+    const [{ result }] = await messagesOf(await post(LIST));
+    return result.tools.map(({ name }: { name: string }) => name);
+  };
+  const called = async (name: string) =>
+    (await messagesOf(await post(callTool(name))))[0];
+
+  it("follow what the token may do from one request to the next", async () => {
+    authenticateRequest.mockResolvedValue({ ...token, readOnly: false });
+    getActingToken.mockResolvedValue(levelsOf("edit"));
+    expect(await names()).toContain("update_task");
+    getActingToken.mockResolvedValue(levelsOf("read"));
+    authenticateRequest.mockResolvedValue(token);
+    expect(await names()).not.toContain("update_task");
+    const { result } = await called("update_task");
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(
+      /^Error token_rights\. update_task needs the level edit in projects\..*Agents und Tokens/,
+    );
+  });
+
+  it("keep an unknown name unknown", async () => {
+    const answer = await called("drop_everything");
+    expect(answer.error.message).toMatch(/not found|unknown/i);
+  });
+
+  it("show no tool that is only refused beside the list", async () => {
+    const [listed, refused] = await messagesOf(
+      await post([LIST, callTool("update_task")], { version: "2025-03-26" }),
+    ).then((answers) => answers.sort((one, other) => one.id - other.id));
+    expect(
+      listed.result.tools.map(({ name }: { name: string }) => name),
+    ).not.toContain("update_task");
+    expect(refused.error).toBeDefined();
   });
 });
 
