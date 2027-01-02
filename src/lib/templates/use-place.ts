@@ -4,7 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { changeAutomation, createAutomation } from "@/lib/automations";
 import { markBaseExamples } from "@/lib/bases";
 import { normalizeBaseName } from "@/lib/bases/rules";
-import { lockCatalog } from "@/lib/catalogs";
+import { LISTED_CATALOGS, lockCatalog } from "@/lib/catalogs";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { bindField } from "@/lib/fields";
 import type { FieldType } from "@/lib/fields/value";
@@ -16,6 +16,7 @@ import { changeProject, createProject } from "@/lib/projects";
 import { normalizeProjectName } from "@/lib/projects/name";
 import { addSymbol } from "@/lib/symbols";
 import { connectTasks, insertTasks, type NewTask } from "@/lib/tasks/bulk";
+import { holdLists } from "@/lib/tasks/lists";
 import { createSection } from "@/lib/tasks/sections";
 import { createTeamspace } from "@/lib/teamspaces";
 import { normalizeTeamspaceName } from "@/lib/teamspaces/rules";
@@ -29,6 +30,7 @@ import {
   matchCatalogs,
   valueWithIds,
 } from "./match";
+import { giveLists } from "./lists";
 import { keyOf } from "./outside";
 import type {
   AppPart,
@@ -285,9 +287,11 @@ export function createPlace(
     }
     const { kind, id, symbol, place } = prepared.place;
     const at = { workspaceId, projectId: id };
-    // matchCatalogs may add a type, and the project holds its list from now on, which whoever deletes it locks behind this.
+    // The project holds its lists from now on, which whoever deletes one locks behind this.
     if (kind === "project") {
-      await lockCatalog(client, workspaceId, "task-types");
+      for (const catalog of LISTED_CATALOGS) {
+        await lockCatalog(client, workspaceId, catalog);
+      }
     }
     const made =
       kind === "project"
@@ -305,18 +309,24 @@ export function createPlace(
       const image = symbol.image?.content ?? null;
       await addSymbol(actor, { kind, id }, symbol, image);
     }
+    const used = idsIn([
+      place.project,
+      prepared.tasks.map(({ type, fields }) => [type, fields]),
+      prepared.pages.map(({ fields }) => fields),
+    ]);
     const { ids, omitted } = await matchCatalogs(
       client,
       actor,
       workspaceId,
       kind === "project" ? id : null,
       place.catalogs,
-      idsIn([
-        place.project,
-        prepared.tasks.map(({ fields }) => fields),
-        prepared.pages.map(({ fields }) => fields),
-      ]),
+      used,
     );
+    if (kind === "project") {
+      const listed = await giveLists(client, actor, at, place.catalogs, used);
+      for (const [before, now] of listed) ids.set(before, now);
+      await holdLists(client, id);
+    }
     const types = new Map(
       place.catalogs.fields.map((field) => [field.id, field.type]),
     );

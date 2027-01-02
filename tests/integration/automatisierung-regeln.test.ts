@@ -891,3 +891,195 @@ describe("a crash of the worker", () => {
     }
   });
 });
+
+describe("lists of statuses and types", () => {
+  /** The entry of the name in a list that the project uses. */
+  const entry = (kind: "status" | "type", name: string, project: string) =>
+    sql(
+      `SELECT e.id FROM app.task_${kind} e JOIN app.project p ON p.${kind}_list_id = e.list_id
+        WHERE p.id = '${project}' AND e.name = '${name}'`,
+    );
+  /** Own lists for the project: Idee, In Arbeit and Fertig, and Kampagne and Fehler. */
+  function giveOwnLists(project: string) {
+    const its = { status: randomUUID(), type: randomUUID() };
+    const owner = `'${ws.own}', '${project}', 'Eigene'`;
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+INSERT INTO app.status_list (id, workspace_id, project_id, name) VALUES ('${its.status}', ${owner});
+INSERT INTO app.type_list (id, workspace_id, project_id, name) VALUES ('${its.type}', ${owner});
+INSERT INTO app.task_status (workspace_id, list_id, name, position, category, is_default_done) VALUES
+  ('${ws.own}', '${its.status}', 'Idee', 1, 'open', false), ('${ws.own}', '${its.status}', 'In Arbeit', 2, 'open', false),
+  ('${ws.own}', '${its.status}', 'Fertig', 3, 'done', true);
+INSERT INTO app.task_type (workspace_id, list_id, name, position) VALUES
+  ('${ws.own}', '${its.type}', 'Kampagne', 1), ('${ws.own}', '${its.type}', 'Fehler', 2);
+UPDATE app.project SET status_list_id = '${its.status}', type_list_id = '${its.type}' WHERE id = '${project}';
+COMMIT;`,
+    );
+    expect(out).not.toContain("ERROR");
+  }
+  function newProject() {
+    const id = randomUUID();
+    const out = psqlSession(
+      "postgres",
+      `INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${ws.own}', 'Listen ${id}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${id}', '${ws.own}', 'project', '${ids.manager}', ${role("project_manager")}),
+  ('${id}', '${ws.own}', 'project', '${ids.boss}', ${role("project_manager")});`,
+    );
+    expect(out).not.toContain("ERROR");
+    return id;
+  }
+  /** A task of a project with own lists that is in a as well, so the rules of a act on it. */
+  async function foreignTask() {
+    const home = newProject();
+    giveOwnLists(home);
+    const task = await addTask("Fremde Liste", {}, home);
+    await ok(
+      await send("PUT", `/tasks/${task.id}/projects/${projects.a}`, "boss", {
+        version: (await readTask(task.id)).version,
+      }),
+    );
+    return { id: task.id, home };
+  }
+  const typeOf = (task: string) =>
+    sql(
+      `SELECT COALESCE(type_id::text, '') FROM app.task WHERE id = '${task}'`,
+    );
+  const onPriority = { type: "task.field_changed", field: "priority" };
+  const setValue = (field: "status" | "type", value: string) => ({
+    type: "set_field",
+    field,
+    value,
+  });
+
+  it("sets what stands for the value in the list of the task", async () => {
+    const task = await foreignTask();
+    const cases = [
+      ["In Arbeit", "In Arbeit"],
+      // No status of that name: the first of the category.
+      ["In Prüfung", "Idee"],
+    ] as const;
+    for (const [index, [chosen, expected]] of cases.entries()) {
+      const added = await addRule(
+        onPriority,
+        setValue("status", entry("status", chosen, projects.a)),
+      );
+      await changeTask(task.id, { priority: index === 0 ? "high" : "low" });
+      const [log] = await finished(added);
+      expect(log, chosen).toMatchObject({ status: "done" });
+      expect((await readTask(task.id)).status).toBe(
+        entry("status", expected, task.home),
+      );
+      sql(`DELETE FROM app.automation WHERE id = '${added.id}'`);
+    }
+  });
+
+  it("sets a type of the same name alone", async () => {
+    const task = await foreignTask();
+    const named = await addRule(
+      onPriority,
+      setValue("type", entry("type", "Fehler", projects.a)),
+    );
+    await changeTask(task.id, { priority: "high" });
+    expect((await finished(named))[0]).toMatchObject({ status: "done" });
+    expect(typeOf(task.id)).toBe(entry("type", "Fehler", task.home));
+
+    sql(`DELETE FROM app.automation WHERE id = '${named.id}'`);
+    const unnamed = await addRule(
+      onPriority,
+      setValue("type", entry("type", "Aufgabe", projects.a)),
+    );
+    await changeTask(task.id, { priority: "low" });
+    expect((await finished(unnamed))[0]).toMatchObject({
+      status: "failed",
+      reason: "value_unavailable",
+    });
+    expect(typeOf(task.id)).toBe(entry("type", "Fehler", task.home));
+  });
+
+  it("is set off by what stands for the value of the rule", async () => {
+    const task = await foreignTask();
+    const status = (name: string) => entry("status", name, task.home);
+    const becomes = (name: string) =>
+      addRule(
+        {
+          type: "task.status_changed",
+          value: entry("status", name, projects.a),
+        },
+        HIGH,
+      );
+    // Idee has no namesake in the list of a, so it counts as the first open one there.
+    const first = await becomes("Offen");
+    const named = await becomes("In Arbeit");
+    const typed = await addRule(
+      {
+        type: "task.field_changed",
+        field: "type",
+        value: entry("type", "Fehler", projects.a),
+      },
+      HIGH,
+    );
+
+    await changeTask(task.id, { status: status("In Arbeit") });
+    await finished(named);
+    expect(await runs(first)).toEqual([]);
+    await changeTask(task.id, { status: status("Idee") });
+    await finished(first);
+    expect(await runs(named)).toHaveLength(1);
+
+    await changeTask(task.id, { type: entry("type", "Kampagne", task.home) });
+    expect(await runs(typed)).toEqual([]);
+    await changeTask(task.id, { type: entry("type", "Fehler", task.home) });
+    await finished(typed);
+  });
+
+  it("refuses a value of another list when a rule is saved", async () => {
+    const other = newProject();
+    giveOwnLists(other);
+    const foreign = entry("status", "Idee", other);
+    for (const [trigger, action, part] of [
+      [{ type: "task.status_changed", value: foreign }, HIGH, "trigger"],
+      [CREATED, setValue("status", foreign), "action"],
+      [CREATED, setValue("type", entry("type", "Kampagne", other)), "action"],
+    ] as const) {
+      const error = await refusal(
+        await send("POST", rules(), "manager", { trigger, action }),
+        400,
+        "invalid_request",
+      );
+      expect(error.field).toBe(part);
+    }
+  });
+
+  it("goes on with its ids when the project takes other lists", async () => {
+    const project = newProject();
+    const chosen = entry("status", "In Arbeit", project);
+    const setting = await addRule(
+      onPriority,
+      setValue("status", chosen),
+      project,
+    );
+    const waiting = await addRule(
+      { type: "task.status_changed", value: chosen },
+      NOTIFY,
+      project,
+    );
+    giveOwnLists(project);
+    const task = await addTask("Gewechselt", {}, project);
+
+    await changeTask(task.id, { priority: "high" });
+    expect((await finished(setting))[0]).toMatchObject({ status: "done" });
+    expect((await readTask(task.id)).status).toBe(
+      entry("status", "In Arbeit", project),
+    );
+    await changeTask(task.id, { status: entry("status", "Idee", project) });
+    await changeTask(task.id, {
+      status: entry("status", "In Arbeit", project),
+    });
+    await finished(waiting);
+    expect((await readRule(setting)).action).toEqual(
+      setValue("status", chosen),
+    );
+  });
+});

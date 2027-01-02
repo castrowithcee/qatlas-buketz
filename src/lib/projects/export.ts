@@ -14,6 +14,8 @@ export type ExportedProject = Omit<ProjectDetails, "leadId"> & {
   code: string;
   hidesShortIds: boolean;
   archived: boolean;
+  statusListId: string;
+  typeListId: string;
   lead: { id: string; name: string } | null;
   responsibleGroup: ResponsibleGroup | null;
   /** Null unless the actor manages the project, like historyAccess. */
@@ -40,6 +42,7 @@ export function listProjectsForExport(
     const { rows } = await client.query<ExportedProject>(
       `SELECT p.id, p.name, p.code, p.hides_short_ids AS "hidesShortIds", p.archived_at IS NOT NULL AS archived,
               p.status_id AS "statusId",
+              p.status_list_id AS "statusListId", p.type_list_id AS "typeListId",
               (SELECT json_build_object('id', u.id, 'name', u.name)
                  FROM auth_user u WHERE u.id = p.lead_id) AS lead,
               p.start_date::text AS "startDate", p.target_date::text AS "targetDate",

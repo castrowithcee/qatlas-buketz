@@ -220,6 +220,10 @@ describe("the content", () => {
       "postgres",
       `SELECT id FROM app.project_status WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1`,
     );
+    const [statusListId, typeListId] = psql(
+      "postgres",
+      `SELECT concat_ws(' ', app.first_status_list('${ws.own}'), app.first_type_list('${ws.own}'))`,
+    ).split(" ");
     expect(document.projects.find(({ id }) => id === project.open)).toEqual({
       id: project.open,
       name: "Offenes Projekt",
@@ -227,6 +231,7 @@ describe("the content", () => {
       hidesShortIds: false,
       archived: false,
       statusId: status,
+      ...{ statusListId, typeListId },
       lead: { id: ids.owner, name: "Name owner" },
       startDate: "2026-01-02",
       targetDate: "2026-03-04",

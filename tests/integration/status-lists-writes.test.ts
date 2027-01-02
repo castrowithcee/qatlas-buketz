@@ -337,7 +337,7 @@ describe("the first open status", () => {
     expect(valuesOf(task.taskId)).toBe("Idee|-|open");
   });
 
-  it("is that of a project made of a template, with the types of its lists", async () => {
+  it("is that of a project made of a template, which has the same lists", async () => {
     const project = newProject("Vorbild");
     const own = withOwnLists(project);
     for (const type of ["Kampagne", "Fehler"]) {
@@ -356,12 +356,13 @@ describe("the first open status", () => {
       }),
       201,
     );
-    // The member may not add to the lists of the workspace.
-    expect(made.omitted).toEqual([{ kind: "task_type", name: "Kampagne" }]);
+    expect(made.omitted).toEqual([]);
     const tasks = sql(
       `SELECT task_id FROM app.task_project WHERE project_id = '${made.id}' ORDER BY position`,
     ).split("\n");
-    expect(tasks.map(valuesOf)).toEqual(["Offen|-|open", "Offen|Fehler|open"]);
+    expect(tasks.map(valuesOf)).toEqual([
+      ...["Idee|Kampagne|open", "Idee|Fehler|open"],
+    ]);
     expect(tasks.every(fits)).toBe(true);
   });
 });

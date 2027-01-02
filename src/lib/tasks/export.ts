@@ -178,6 +178,25 @@ async function selectRelations(
   return new Map(rows.map((row) => [row.id, row]));
 }
 
+/** Those statuses and types of these lists that a task of the export of the team has. */
+export function listUsedEntriesForExport(
+  actor: Actor,
+  workspaceId: string,
+  listIds: string[],
+): Promise<Set<string>> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT DISTINCT e.id FROM visible_task t
+        CROSS JOIN LATERAL (VALUES (t.status_id), (t.type_id)) AS e (id)
+        WHERE t.workspace_id = $1 AND ${isTaskInScopeSql("team", "t.id")}
+          AND e.id IN (SELECT s.id FROM task_status s WHERE s.list_id = ANY ($2::uuid[])
+                        UNION ALL SELECT y.id FROM task_type y WHERE y.list_id = ANY ($2::uuid[]))`,
+      [workspaceId, listIds],
+    );
+    return new Set(rows.map(({ id }) => id));
+  });
+}
+
 /**
  * The tasks that the actor sees in projects of the team, by id. seesHistory: whether it may read the history
  * and the earlier versions of the task. An unknown workspace has none. own: the tasks to which the
