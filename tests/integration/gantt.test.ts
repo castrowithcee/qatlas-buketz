@@ -310,7 +310,7 @@ describe("a saved view as a Gantt chart", () => {
     [
       "the own tasks",
       `/api/v1/workspaces/${ws.own}/my-task-views`,
-      "&sortierung=deadline",
+      "&spalten=kategorie&sortierung=deadline",
     ],
   ] as const) {
     it(`keeps for ${place} what moving a task does`, async () => {

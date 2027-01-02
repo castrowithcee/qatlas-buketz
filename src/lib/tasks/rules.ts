@@ -31,6 +31,7 @@ export const WORKSPACE_TASK_GROUPS = [
   ...TASK_GROUPS,
   "project",
   "deadline",
+  "statusCategory",
 ] as const;
 export type WorkspaceTaskGrouping =
   (typeof WORKSPACE_TASK_GROUPS)[number] | { fieldId: string };

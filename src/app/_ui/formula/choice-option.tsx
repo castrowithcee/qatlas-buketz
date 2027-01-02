@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { Icon } from "../icons";
+import { choiceItem } from "../menu";
 import type { Choice } from "./suggest";
 
 /** A row of a listbox. The focus stays where somebody writes, which names the active one. */
@@ -13,7 +14,7 @@ export function ChoiceOption({
     <div
       role="option"
       aria-selected={isActive}
-      className={`aria-selected:bg-active aria-selected:outline-accent hover:bg-hover min-h-target flex cursor-pointer flex-wrap items-center gap-x-2 rounded-[0.375rem] px-2 py-0.5 text-sm -outline-offset-2 aria-selected:outline-2 ${className}`}
+      className={`${choiceItem} flex-wrap gap-y-0 ${className}`}
       {...option}
     >
       <span className="flex max-w-full items-center gap-2">

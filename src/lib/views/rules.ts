@@ -44,7 +44,7 @@ const optionsSchema = <
   More extends z.ZodRawShape = Record<never, never>,
 >(
   columns: [C, ...C[]],
-  defaults: { group: string; sort: string },
+  defaults: { group: string; sort: string; columns?: C },
   more?: More,
 ) =>
   z
@@ -52,7 +52,7 @@ const optionsSchema = <
       group: text(60).default(defaults.group),
       sort: text(60).default(defaults.sort),
       descending: z.boolean().default(false),
-      columns: z.enum(columns).default("status" as never),
+      columns: z.enum(columns).default((defaults.columns ?? "status") as never),
       filters: z
         .record(text(60), z.array(text(500)).min(1).max(200))
         .refine((filters) => Object.keys(filters).length <= 100)
@@ -74,8 +74,8 @@ export const viewOptionsSchema = optionsSchema(
 );
 /** Of "Meine Aufgaben", which spans projects: their sections and order mean nothing there. */
 export const myViewOptionsSchema = optionsSchema(
-  ["status", "projekt"],
-  { group: "keine", sort: "deadline" },
+  ["kategorie", "status", "projekt"],
+  { group: "kategorie", sort: "deadline", columns: "kategorie" },
   scheduleShape,
 );
 /** Of the project overview. */

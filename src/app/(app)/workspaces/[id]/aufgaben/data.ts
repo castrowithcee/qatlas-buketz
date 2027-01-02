@@ -5,6 +5,7 @@ import { ignoredNotes, type SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import { myTasksPath } from "@/lib/auth/routes";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { listEntryLists } from "@/lib/catalogs/lists";
 import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
@@ -55,10 +56,19 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
   const setup = await getMyTaskSetup(actor, workspaceId);
   const data = setup && (await getWorkspaceCatalogs(actor, workspaceId));
   if (!setup || !data) return null;
+  const [first, ...others] = data.catalogs.statuses;
+  // Only the filter names the lists, and only when there are several.
+  const lists =
+    others.some(({ listId }) => listId !== first?.listId) &&
+    (await listEntryLists(actor, workspaceId, "statuses", {
+      limit: 1000,
+      after: null,
+    }));
   const source: ViewSource = {
     me: actor.accountId,
     acrossProjects: true,
     statuses: data.catalogs.statuses,
+    statusLists: lists ? lists.items : undefined,
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
     sections: [],

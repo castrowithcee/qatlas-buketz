@@ -80,6 +80,8 @@ export type DisplayChoices = {
   hasRule?: boolean;
   filters: FilterGroup[];
   groups: Choice[];
+  /** The one a new view begins with, in place of that of the open view. */
+  newGroup?: string;
   sorts: Choice[];
   /** What the menu does not name as a chosen sorting. */
   defaultSort: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { Avatar } from "@/app/_ui/actor";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonClass } from "@/app/_ui/button";
@@ -57,7 +58,10 @@ export function FormerAreas({
               className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
             >
               <span className="flex min-w-0 flex-[1_1_14rem] flex-col wrap-anywhere">
-                <b className="font-semibold">{area.member.name}</b>
+                <b className="flex items-center gap-2 font-semibold">
+                  <Avatar name={area.member.name} id={area.member.id} />
+                  <span className="min-w-0">{area.member.name}</span>
+                </b>
                 <span className="text-muted text-[0.8125rem]">
                   {`Ausgeschieden am ${day(area.leftAt)}. Wird am ${day(area.deletesAt)} gelöscht.`}
                 </span>

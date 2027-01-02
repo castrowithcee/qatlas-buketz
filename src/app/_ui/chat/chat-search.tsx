@@ -190,7 +190,7 @@ export function ChatSearch({
                   id={optionId(key)}
                   role="option"
                   aria-selected={key === hits[at]!.key}
-                  className="aria-selected:bg-active rounded-control"
+                  className="aria-selected:bg-hover rounded-control -outline-offset-2 forced-colors:aria-selected:outline-2"
                   onPointerMove={(event) => {
                     if (event.pointerType !== "mouse" || isPending) return;
                     if (key !== chosen) setChosen(key);

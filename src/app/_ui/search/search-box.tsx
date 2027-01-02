@@ -31,7 +31,7 @@ export function SearchBox({
         event.preventDefault();
         onSearch?.();
       }}
-      className="border-control bg-bg focus-within:border-accent focus-within:ring-accent-soft flex min-h-13 items-center gap-3 rounded-[0.8125rem] border pr-2 pl-4 focus-within:ring-3"
+      className="border-control bg-bg not-in-data-pointer:focus-within:border-accent in-data-pointer:focus-within:border-muted not-in-data-pointer:focus-within:ring-accent-soft flex min-h-13 items-center gap-3 rounded-[0.8125rem] border pr-2 pl-4 not-in-data-pointer:focus-within:ring-3"
     >
       <Icon name="search" className="text-muted size-5" />
       <input

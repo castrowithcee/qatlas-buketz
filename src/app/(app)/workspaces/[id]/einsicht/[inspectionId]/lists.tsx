@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Actor, actorLabel } from "@/app/_ui/actor";
+import { Actor, actorLabel, Avatar } from "@/app/_ui/actor";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { OlderButton } from "@/app/_ui/older-button";
@@ -332,6 +332,7 @@ export function CommentList({
                   <div className="flex flex-wrap items-center gap-x-2">
                     {author.type === "import" ? (
                       <>
+                        <Avatar name={author.name} />
                         <span className="min-w-0 break-words">
                           {author.name}
                         </span>

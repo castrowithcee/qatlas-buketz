@@ -54,6 +54,9 @@ export const HIERARCHY_SQL: Record<keyof TaskHierarchy, string> = {
 
 export type SubtaskNode = DependentTask & {
   parentId: string;
+  version: number;
+  status: string;
+  canEdit: boolean;
   /** A project of the task that the actor sees, the given one if the task is in it. */
   projectId: string | null;
   hiddenSubtasks: number;
@@ -79,6 +82,7 @@ export function listSubtasksBelow(
          SELECT h.task_id FROM below b JOIN task_parent h ON h.parent_id = b.id
        )
        SELECT o.id, ${shortIdSql("o.id")} AS "shortId", o.title, os.category AS "statusCategory", h.parent_id AS "parentId",
+              o.version, o.status_id AS status, app.has_task_permission(o.id, 'project.edit') AS "canEdit",
               app.count_hidden_subtasks(o.id) AS "hiddenSubtasks",
               app.count_open_subtasks(o.id) AS "openSubtasks",
               (SELECT tp.project_id FROM task_project tp
