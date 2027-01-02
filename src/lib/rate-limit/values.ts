@@ -22,7 +22,7 @@ export const ACCOUNT_FACTOR = 3;
 export const DEFAULT_LIMIT_VALUES: LimitValues = {
   requests: 600,
   changes: 6000,
-  concurrent: 10,
+  concurrent: 50,
   search: 120,
   exports: 30,
   appRequests: 1200,
@@ -35,7 +35,7 @@ export const LIMIT_BOUNDS: Record<
 > = {
   requests: { min: 60, max: 100_000 },
   changes: { min: 100, max: 1_000_000 },
-  concurrent: { min: 1, max: 100 },
+  concurrent: { min: 1, max: 1000 },
   search: { min: 10, max: 10_000 },
   exports: { min: 1, max: 1000 },
   appRequests: { min: 300, max: 100_000 },

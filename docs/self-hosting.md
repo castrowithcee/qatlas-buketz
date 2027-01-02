@@ -13,6 +13,7 @@ pages as they appear there. It is written for versions after 0.1.1.
 - [Small servers: without the virus scan](#small-servers-without-the-virus-scan)
 - [Files in an S3 bucket](#files-in-an-s3-bucket)
 - [Notifications on phones](#notifications-on-phones)
+- [More API calls at the same time](#more-api-calls-at-the-same-time)
 - [Public pages](public-pages-and-domains.md#public-pages)
 - [Your own domain for a public teamspace](public-pages-and-domains.md#your-own-domain-for-a-public-teamspace)
 - [A second domain for HTML files with scripts](public-pages-and-domains.md#a-second-domain-for-html-files-with-scripts)
@@ -47,7 +48,7 @@ Look up the newest version among the [tags](https://github.com/castrowithcee/qat
 `latest`: you always name the version you run. Put it in here without the leading `v`:
 
 ```sh
-version=0.4.1
+version=0.5.0
 ```
 
 Create a directory and download the files of this version:
@@ -75,7 +76,7 @@ together with `compose.override.yaml`, which [comes next](#reverse-proxy): a bac
 Open `.env` in an editor and set these values. The others work as they are, the comments there explain them.
 
 ```ini
-QONE_VERSION=0.4.1
+QONE_VERSION=0.5.0
 PUBLIC_URL=https://qatlas-one.example.com
 SMTP_HOST=mail.example.com
 SMTP_PORT=587
@@ -189,3 +190,30 @@ to be added to the home screen first.
 
 Without the key everything else works, and notifications show in the app only. Do not change it: that ends the
 notifications on every device until people turn them on again.
+
+## More API calls at the same time
+
+By default one token may run 50 calls of the API or the MCP endpoint at the same time, and all tokens of an account
+together three times as many. A call beyond that waits up to 10 seconds for a free place before it is refused. The
+number is set under `/admin` in the settings (“Einstellungen”), with “Grenzen für Anfragen”.
+
+A higher number alone does not make the server faster: all calls with a token share 5 database connections of the app.
+A server with enough processor and memory can use more of them. Set this in `.env` and apply it with
+`docker compose up -d --wait`:
+
+```ini
+QONE_API_DB_CONNECTIONS=20
+```
+
+PostgreSQL allows 100 connections unless told otherwise, and the services of Qatlas One need most of them. Up to 10
+for the API fits. For more, raise the limit of the database in `compose.override.yaml` by at least twice what you add
+above 5:
+
+```yaml
+services:
+  db:
+    command: ["postgres", "-c", "max_connections=200"]
+```
+
+Your `compose.yaml` has to pass `QONE_API_DB_CONNECTIONS` to the service `app`. If it comes from an earlier version,
+[update](backup-and-restore.md#update) it.

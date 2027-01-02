@@ -13,7 +13,10 @@ vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
 type Answers = Partial<
-  Record<OperationName, (query: Record<string, string>) => unknown>
+  Record<
+    OperationName,
+    (query: Record<string, string>, path: string, request: Request) => unknown
+  >
 >;
 const answers = vi.hoisted(() => ({ now: {} as Answers }));
 const calls: string[] = [];
@@ -31,7 +34,11 @@ vi.mock("./operations", async (original) => {
     endpoint.params?.parse(params);
     (endpoint.query ?? z.strictObject({})).parse(query);
     calls.push(name);
-    const answer = answers.now[name as OperationName]!(query);
+    const answer = await answers.now[name as OperationName]!(
+      query,
+      pathname,
+      request,
+    );
     return answer instanceof Response
       ? answer
       : typeof answer === "string"
@@ -165,7 +172,7 @@ describe("a list", () => {
     expect(limits[0]).toBe(100);
     expect(limits.length).toBeLessThan(4);
     expect(bytesOf(text)).toBeLessThanOrEqual(LIST_BYTES);
-    expect(text).toContain(`results[${limits.at(-1)}]{kind,id,shortId,title,`);
+    expect(text).toContain(`results[${limits.at(-1)}]{id}`);
     expect(next).toContain(`this cursor: after-${limits.at(-1)}`);
   });
 
@@ -223,9 +230,160 @@ describe("a list", () => {
     const one = await run(
       "query_base_entries",
       { base: a, table: b, entry: b },
-      { readEntry: () => ({ id: b, name: "Eins", description: "Text" }) },
+      {
+        readEntry: () => ({
+          ...{ id: b, name: "Eins", description: "Text", workspaceId: a },
+        }),
+      },
     );
+    expect(calls).toEqual(["readEntry"]);
+    expect(one.text).not.toContain("workspaceId");
     expect(one.text).toContain("description: Text");
+  });
+});
+
+describe("list_tasks", () => {
+  const status = randomUUID();
+  const bug = randomUUID();
+  const anna = randomUUID();
+  const project = randomUUID();
+  const workspace = randomUUID();
+  const listed = (n: number, extra: object = {}) => ({
+    ...{ id: randomUUID(), shortId: `WEB-${n}`, version: 3 },
+    title: `Aufgabe ${n} `.padEnd(60, "x"),
+    ...{ status, type: bug, priority: "medium", assignee: anna },
+    deadline: { date: "2027-01-15" },
+    ...extra,
+  });
+  const catalogs: Record<string, { id: string; name: string }[]> = {
+    statuses: [{ id: status, name: "In Bearbeitung" }],
+    "task-types": [
+      { id: bug, name: "Fehler" },
+      { id: a, name: "Doppelt" },
+      { id: b, name: "doppelt" },
+    ],
+    labels: [{ id: b, name: "Web" }],
+  };
+  const given = (tasks: object[], next: string | null = null): Answers => ({
+    readProject: () => ({ workspaceId: workspace }),
+    listCatalog: (_, path) => list(catalogs[path.split("/").at(-1)!]!),
+    listPeople: () => list([{ id: anna, name: "Anna Mustermann" }]),
+    listProjectTasks: () => list(tasks, next),
+    listWorkspaceTasks: () => list(tasks, next),
+  });
+
+  it("fits 25 tasks with long titles in 4 KB, and names the way on", async () => {
+    const tasks = Array.from({ length: 25 }, (_, n) => listed(n + 100));
+    const cursor = Buffer.from(
+      JSON.stringify({ sort: "createdAt", order: "asc", key: null, id: a }),
+    ).toString("base64url");
+    const output = await run("list_tasks", { project }, given(tasks, cursor));
+    const { text } = toAnswer(output).content[0]!;
+    expect(bytesOf(text)).toBeLessThanOrEqual(4096);
+    expect(text).toContain(
+      "tasks[25]{shortId,title,status,type,priority,assignee,deadline,version}:",
+    );
+    expect(text).toContain("In Bearbeitung,Fehler,medium,Anna Mustermann,");
+    expect(text).toContain(`this cursor: ${cursor}`);
+    expect(text).not.toContain(status);
+    expect(calls.filter((name) => name === "listCatalog")).toHaveLength(2);
+    expect(calls).toHaveLength(5);
+  });
+
+  it("takes names and ids as filters and sends ids", async () => {
+    let sent: Record<string, string> = {};
+    const answers: Answers = {
+      ...given([]),
+      listWorkspaceTasks: (query) => {
+        sent = query;
+        return list([]);
+      },
+    };
+    const output = await run(
+      "list_tasks",
+      {
+        ...{ workspace, statuses: ["in bearbeitung"], types: [bug, "none"] },
+        ...{ labels: ["Web"], assignees: ["me", "none"], blocked: false },
+        statusCategories: ["open"],
+      },
+      answers,
+    );
+    expect(sent).toMatchObject({
+      ...{ status, type: `${bug},none`, label: b, assignee: "me,none" },
+      ...{ blocked: "false", statusCategory: "open" },
+    });
+    expect(output.text).toBe("There are no tasks that fit.");
+    expect(calls).not.toContain("readProject");
+  });
+
+  it("refuses unknown and ambiguous names with the possible ones", async () => {
+    await expect(
+      run("list_tasks", { project, types: ["Wunsch"] }, given([])),
+    ).rejects.toMatchObject({
+      error: { possibleValues: ["Fehler", "Doppelt", "doppelt"] },
+    });
+    await expect(
+      run("list_tasks", { project, types: ["Doppelt"] }, given([])),
+    ).rejects.toMatchObject({
+      error: { possibleValues: [`Doppelt (${a})`, `doppelt (${b})`] },
+    });
+    expect(calls).not.toContain("listProjectTasks");
+    await expect(run("list_tasks", {}, given([]))).rejects.toBeInstanceOf(
+      ApiRefusal,
+    );
+    await expect(
+      run("list_tasks", { project, workspace }, given([])),
+    ).rejects.toBeInstanceOf(ApiRefusal);
+  });
+
+  it("adds the asked columns and ids, and names custom values", async () => {
+    const field = randomUUID();
+    const option = randomUUID();
+    const item = listed(1, {
+      ...{ description: "Zeile 1\nZeile 2", labels: [b] },
+      customFields: { [field]: option },
+      ...{ blockedBy: [], hiddenDependencies: { blockedBy: 2, blocks: 0 } },
+    });
+    const output = await run(
+      "list_tasks",
+      {
+        ...{ project, ids: true },
+        fields: ["description", "labels", "customFields", "blockedBy"],
+      },
+      {
+        ...given([item]),
+        listTaskFields: () =>
+          list([{ id: field, name: "Gerät", type: "single_select" }]),
+        listTaskFieldOptions: () => list([{ id: option, name: "Handy" }]),
+      },
+    );
+    expect(output.text).toContain("Web,Gerät=Handy,+2 not visible");
+    expect(output.text).toContain(String.raw`Zeile 1\nZeile 2`);
+    expect(output.text).toContain(status);
+  });
+
+  it("asks for fewer when descriptions are long, and cuts none", async () => {
+    const description = "d".repeat(4_000);
+    const answers: Answers = {
+      ...given([]),
+      listProjectTasks: ({ limit }) =>
+        list(
+          Array.from({ length: Number(limit) }, (_, n) =>
+            listed(n, { description }),
+          ),
+          `after-${limit}`,
+        ),
+    };
+    const { text, next } = await run(
+      "list_tasks",
+      { project, fields: ["description"] },
+      answers,
+    );
+    const count = Number(/^tasks\[(\d+)\]/.exec(text)![1]);
+    expect(count).toBeGreaterThan(2);
+    expect(text.split(description)).toHaveLength(count + 1);
+    expect(bytesOf(text)).toBeLessThanOrEqual(LIST_BYTES);
+    expect(next).toContain(`this cursor: after-${count}`);
   });
 });
 
@@ -237,7 +395,9 @@ describe("a task", () => {
       { task: a },
       {
         readTask: ({ fields }) => {
-          expect(fields).toBe([...SHOWN_TASK_FIELDS, "links"].join());
+          expect(fields).toBe(
+            [...SHOWN_TASK_FIELDS, "workspaceId", "names", "links"].join(),
+          );
           return { id: a, description, assignee: null, blockedBy: [] };
         },
         listComments: ({ order }) => {
@@ -366,11 +526,13 @@ describe("a page", () => {
       {
         readPageContent: missing,
         readSharedPageContent: () => "Geteilt",
-        readSharedPage: () => ({ title: "Plan", updatedOn: "2026-01-01" }),
+        readSharedPage: () => ({
+          ...{ title: "Plan", updatedOn: "2026-01-01", workspaceId: b },
+        }),
       },
     );
     expect(shared).toEqual({
-      head: "page:\n  title: Plan\n  updatedOn: 2026-01-01",
+      head: `page:\n  title: Plan\n  updatedOn: 2026-01-01\n  url: "http://app.test/workspaces/${b}/geteilt/${a}"`,
       text: "Geteilt",
     });
     await expect(
@@ -444,8 +606,8 @@ describe("a description", () => {
       },
     );
     expect(text).toContain(`${a},${b},Holz,true`);
-    expect(text).toContain("Zu,link,task,null");
-    expect(text).toContain(`Von,link,table ${b} of base ${a},null`);
+    expect(text).toContain("Zu,link,task\n");
+    expect(text).toContain(`Von,link,table ${b} of base ${a}\n`);
   });
 });
 
@@ -524,13 +686,172 @@ describe("a change", () => {
   });
 });
 
+describe("many tasks", () => {
+  type Op = { method: string; path: string; body?: Record<string, unknown> };
+  const types = () =>
+    list([
+      { id: b, name: "Bug", active: true },
+      { id: a, name: "Old", active: false },
+    ]);
+  /** A batch that answers each operation by the task it names. */
+  const batch = (sent: Op[], status = 200) => ({
+    listWorkspaces: () => list([{ id: a, name: "Team" }]),
+    listCatalog: types,
+    writeBatch: async (_: unknown, __: unknown, request: Request) => {
+      const { operations } = (await request.json()) as { operations: Op[] };
+      sent.push(...operations);
+      return {
+        results: operations.map(({ path }, index) =>
+          path === "/api/v1/unsent"
+            ? {
+                status: 400,
+                body: { error: { code: "invalid_request", field: "path" } },
+              }
+            : status === 200
+              ? {
+                  status,
+                  body: { shortId: `WEB-${index + 1}`, version: 2 },
+                }
+              : {
+                  status,
+                  body: { error: { code: "rate_limited", next: "Wait." } },
+                },
+        ),
+      };
+    },
+  });
+  const save = (tasks: object[], given: Answers) =>
+    run(
+      "save_tasks",
+      { tasks, project: a, idempotencyKey: "key-12345" },
+      given,
+    );
+
+  it("refuses one alone and keeps the places of the others", async () => {
+    const sent: Op[] = [];
+    const { text } = await save(
+      [
+        { task: "WEB-1", version: 1, type: "bug" },
+        { task: "WEB-2", version: 1, type: "Old" },
+        { title: "Neu", type: "Bug" },
+        { task: "WEB-4", title: "Ohne Version" },
+      ],
+      batch(sent),
+    );
+    expect(calls).toEqual(["listWorkspaces", "listCatalog", "writeBatch"]);
+    expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "PATCH /api/v1/tasks/WEB-1",
+      "PATCH /api/v1/unsent",
+      `POST /api/v1/projects/${a}/tasks`,
+      "PATCH /api/v1/unsent",
+    ]);
+    expect(sent[0]!.body).toEqual({ version: 1, type: b });
+    expect(text).toContain("There is no type named 'Old'.");
+    expect(text).toContain("possibleValues[1]: Bug");
+    expect(text).toContain("A change needs version.");
+  });
+
+  it("writes nothing when no task can be sent", async () => {
+    await save([{ title: "Neu", type: "Nie" }], batch([]));
+    expect(calls).toEqual(["listWorkspaces", "listCatalog"]);
+  });
+
+  it("answers 25 changes within 1.5 KB, the frame included", async () => {
+    const tasks = Array.from({ length: 25 }, (_, index) => ({
+      ...{ task: `WEBSHO-${10_000 + index}`, version: 100 },
+      priority: "high",
+    }));
+    const output = await save(tasks, batch([]));
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThanOrEqual(
+      1536,
+    );
+    expect(output.text).toContain("tasks[25]{n,task,version}:");
+  });
+
+  it("names what is still open when the limit is reached", async () => {
+    const { text, hint } = await save(
+      [{ title: "Eins" }, { title: "Zwei" }],
+      batch([], 429),
+    );
+    expect(text).toBe("open[2]: 1,2");
+    expect(hint).toContain("same arguments and idempotencyKey");
+  });
+});
+
+describe("fields and labels", () => {
+  const key = { idempotencyKey: "key-12345" };
+
+  it("creates a field with its options in one write, in the workspace of the project", async () => {
+    let body: unknown;
+    const { text } = await run(
+      "save_field",
+      {
+        ...key,
+        ...{ project: b, name: "Area", type: "single_select" },
+        options: [{ name: "Web" }],
+      },
+      {
+        readProject: () => ({ workspaceId: a }),
+        createTaskField: async (_query, _path, request) => {
+          body = await request.json();
+          return { id: b, version: 1, options: [{ id: a, name: "Web" }] };
+        },
+      },
+    );
+    expect(calls).toEqual(["readProject", "createTaskField"]);
+    expect(body).toEqual({
+      ...{ name: "Area", type: "single_select", projectId: b },
+      ...{ addToProject: b, uniqueName: true, options: [{ name: "Web" }] },
+    });
+    expect(text).toContain(`${a},Web`);
+  });
+
+  it("adds options as one atomic group, and passes on why it failed", async () => {
+    const refusal = (code: string) => ({
+      status: 409,
+      body: { error: { code, message: code, next: "Look." } },
+    });
+    await expect(
+      run(
+        "save_field",
+        { ...key, workspace: a, field: b, options: [{ name: "X" }] },
+        {
+          writeBatch: () => ({
+            results: [refusal("group_rolled_back"), refusal("conflict")],
+          }),
+        },
+      ),
+    ).rejects.toMatchObject({ error: { code: "conflict" } });
+    expect(calls).toEqual(["writeBatch"]);
+  });
+
+  it("refuses what would be dropped or lacks the version", async () => {
+    const field = { ...key, workspace: a, field: b };
+    for (const input of [
+      { ...field, name: "X" },
+      { ...field, version: 1 },
+      { ...field, version: 1, name: "X", color: "red" },
+      { ...field, options: [{ name: "X" }], archived: true },
+      { ...key, workspace: a, name: "X" },
+    ]) {
+      await expect(run("save_field", input, {})).rejects.toBeInstanceOf(
+        ApiRefusal,
+      );
+    }
+    await expect(
+      run("save_label", { ...key, workspace: a, label: b, name: "X" }, {}),
+    ).rejects.toBeInstanceOf(ApiRefusal);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("a section", () => {
   it("names the revision of exactly what it shows", async () => {
     const tagged = () => new Response("# Zwei", { headers: { ETag: '"7"' } });
     const output = await run(
       "read_page",
       { page: a, section: "s2" },
-      { readPageContent: tagged },
+      { readPageContent: tagged, readPage: () => ({}) },
     );
     expect(output).toEqual({
       ...{ text: "# Zwei", hint: "The revision of the page is 7." },
@@ -644,7 +965,7 @@ describe("the chat", () => {
       run("search", {}, { search: () => list(hits) });
     const where = { channel: { id: b, name: "allgemein" }, threadId: a };
     const { text } = await search([hit("task", null), hit("message", where)]);
-    expect(text).toContain("updatedOn,channelId,threadId}");
+    expect(text).toContain("results[2]{kind,id,channelId,threadId}");
     expect(text).toContain(`${b},${a}`);
     expect((await search([hit("task", null)])).text).not.toContain("channelId");
   });
@@ -662,5 +983,237 @@ describe("the chat", () => {
     expect(idOf("Bearer t", "12345678")).toBe(first);
     expect(idOf("Bearer t", "12345679")).not.toBe(first);
     expect(idOf("Bearer u", "12345678")).not.toBe(first);
+  });
+});
+
+describe("a lean answer", () => {
+  const [ws, project, status, type, person, area] = Array.from(
+    { length: 6 },
+    () => randomUUID(),
+  ) as [string, string, string, string, string, string];
+  const names: Answers = { listComments: () => list([]) };
+  const task = (extra: object = {}) => ({
+    ...{ id: a, shortId: "WEB-12", title: "Anmeldung zeigt falsche Meldung" },
+    ...{ statusCategory: "open", status, priority: "medium", type },
+    ...{ labels: [], assignee: person, agent: null, planned: null },
+    ...{ deadline: { date: "2027-01-15" }, milestone: false },
+    ...{ projects: [{ id: project, name: "Web" }], hiddenProjects: 0 },
+    ...{ description: "", descriptionRevision: 0, customFields: {} },
+    ...{ missingFields: [], blocked: false, blockedBy: [], blocks: [] },
+    ...{ hiddenDependencies: { blockedBy: 0, blocks: 0 }, parent: null },
+    ...{ hiddenParent: false, subtasks: [], hiddenSubtasks: 0, claim: null },
+    ...{ attachments: [], links: [], version: 3 },
+    ...{ createdOn: "2027-01-02", updatedOn: "2027-01-05" },
+    workspaceId: ws,
+    names: {
+      ...{ status: "In Bearbeitung", type: "Fehler", labels: [] },
+      assignee: "Anna Mustermann",
+    },
+    ...extra,
+  });
+  const read = (extra?: object) =>
+    run("get_task", { task: a }, { ...names, readTask: () => task(extra) });
+
+  it("shows a task without description and comments in 600 bytes, with names and address", async () => {
+    vi.stubEnv("PUBLIC_URL", "https://qatlas.example.com");
+    const output = await read().finally(() =>
+      vi.stubEnv("PUBLIC_URL", "http://app.test"),
+    );
+    // The task and its comments, and nothing for names or the address.
+    expect(calls).toEqual(["readTask", "listComments"]);
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThanOrEqual(600);
+    expect(output.text).toBe(
+      [
+        "task:",
+        "  shortId: WEB-12",
+        "  title: Anmeldung zeigt falsche Meldung",
+        "  status: In Bearbeitung",
+        "  priority: medium",
+        "  type: Fehler",
+        "  assignee: Anna Mustermann",
+        "  deadline: 2027-01-15",
+        "  projects: Web",
+        "  descriptionRevision: 0",
+        "  version: 3",
+        "  createdOn: 2027-01-02",
+        "  updatedOn: 2027-01-05",
+        `  url: "https://qatlas.example.com/workspaces/${ws}/projekte/${project}/aufgaben/${a}"`,
+      ].join("\n"),
+    );
+  });
+
+  it("reads the next task in one call, and keeps ids that have no name", async () => {
+    const next = await run(
+      "get_next_task",
+      {},
+      {
+        readNextTask: ({ fields }) => {
+          expect(fields).toContain("workspaceId,names");
+          return {
+            task: task({ names: null, workspaceId: ws }),
+            instructions: [],
+          };
+        },
+      },
+    );
+    expect(calls).toEqual(["readNextTask"]);
+    expect(next.text).toContain(`status: ${status}`);
+    expect(next.text).toContain(`assignee: ${person}`);
+    const unnamed = await read({
+      names: {
+        ...{ status: "Offen", type: null, labels: ["Web", "App"] },
+        assignee: null,
+      },
+    });
+    expect(unnamed.text).toContain(`assignee: ${person}`);
+    expect(unnamed.text).toContain('labels: "Web, App"');
+  });
+
+  it("keeps what is hidden and what is not the normal case", async () => {
+    const { text } = await read({
+      ...{ priority: "none", statusCategory: "done", milestone: true },
+      ...{ hiddenSubtasks: 2, hiddenProjects: 1 },
+      hiddenDependencies: { blockedBy: 1, blocks: 0 },
+      customFields: { [b]: 0, [a]: false },
+    });
+    for (const shown of [
+      ...["statusCategory: done", "milestone: true", "hiddenSubtasks: 2"],
+      ...["hiddenProjects: 1", "blockedBy: 1", `${b}": 0`, `${a}": false`],
+    ]) {
+      expect(text).toContain(shown);
+    }
+    expect(text).not.toMatch(/priority|blocks:|hiddenParent/);
+  });
+
+  const hit = (n: number, workspace = "Acme GmbH") => ({
+    ...{ kind: n % 5 === 4 ? "page" : "task", id: randomUUID() },
+    ...{ shortId: n % 5 === 4 ? null : `WEB-${100 + n}`, parent: null },
+    ...{
+      title: `Anmeldung zeigt falsche Meldung ${n}`,
+      path: null,
+      section: null,
+    },
+    place: { id: project, kind: "project", name: "Website-Relaunch" },
+    workspace: { id: ws, name: workspace },
+    excerpt: {
+      text: `Fall ${n}: Beim Anmelden erscheint eine Meldung, die nichts mit dem Fehler zu tun hat.`,
+    },
+    updatedOn: `2027-01-${String(n + 1).padStart(2, "0")}`,
+  });
+
+  it("names once what 25 hits of one project share, in 5 KB, and keeps what differs", async () => {
+    const hits = Array.from({ length: 25 }, (_, n) => hit(n));
+    const output = await run("search", {}, { search: () => list(hits) });
+    // Every column in every row took 7 KB.
+    expect(bytesOf(toAnswer(output).content[0]!.text)).toBeLessThan(5_000);
+    expect(output.text).toMatch(/^inAll:\n.*placeKind: project/s);
+    expect(output.text).toContain(
+      "results[25]{kind,id,shortId,title,excerpt,updatedOn}:",
+    );
+    expect(output.text).not.toMatch(/parentId|path|section/);
+    const mixed = await run(
+      "search",
+      {},
+      { search: () => list([hit(0), hit(1, "Andere")]) },
+    );
+    expect(mixed.text).toContain(
+      "{id,shortId,title,workspace,excerpt,updatedOn}",
+    );
+  });
+
+  const place = (fields: object) => ({
+    ...{ title: "Plan", parentId: null, projectId: null, teamspaceId: null },
+    ...{ personalId: null, hasChildren: false, protection: "none" },
+    ...{ version: 1, revision: 0, labels: [], customFields: {}, review: null },
+    ...fields,
+  });
+
+  it("names the address of a page by its place, also of a personal area", async () => {
+    const page = (fields: object) =>
+      run(
+        "read_page",
+        { page: a },
+        {
+          readPageContent: () => "Ende&#x20;",
+          readPage: () => place({ workspaceId: ws, ...fields }),
+        },
+      );
+    const personal = await page({ personalId: area });
+    expect(calls).toEqual(["readPageContent", "readPage"]);
+    expect(personal.head).not.toContain("workspaceId");
+    expect(personal.head).toContain(
+      `url: "http://app.test/workspaces/${ws}/persoenlich/${area}/seiten/${a}"`,
+    );
+    expect(personal.head).toContain("revision: 0");
+    expect(personal.head).not.toMatch(
+      /hasChildren|protection|labels|projectId|teamspaceId|parentId/,
+    );
+    expect(personal.text).toBe("Ende");
+    expect((await page({ teamspaceId: area })).head).toContain(
+      `/workspaces/${ws}/wissen/${area}/seiten/${a}`,
+    );
+    expect((await page({ projectId: project })).head).toContain(
+      `/workspaces/${ws}/projekte/${project}/dokumentation/${a}`,
+    );
+  });
+
+  it("names the address of what it creates by one read, and does without where that fails", async () => {
+    const key = { idempotencyKey: "key-12345" };
+    const at = () => ({ workspaceId: ws });
+    const created = await run(
+      "create_task",
+      { ...key, project, title: "Neu" },
+      { createTask: () => ({ id: b, version: 1 }), readTask: at },
+    );
+    expect(calls).toEqual(["createTask", "readTask"]);
+    expect(created.text).toContain(
+      `url: "http://app.test/workspaces/${ws}/projekte/${project}/aufgaben/${b}"`,
+    );
+    const page = await run(
+      "create_page",
+      { ...key, place: { kind: "teamspace", id: area }, title: "Neu" },
+      {
+        createTeamspacePage: () => ({ id: a, version: 1, revision: 0 }),
+        readPage: at,
+      },
+    );
+    expect(calls).toEqual(["createTeamspacePage", "readPage"]);
+    expect(page.text).toContain(`/wissen/${area}/seiten/${a}`);
+    const input = { ...key, base: a, table: b, values: {} };
+    const createEntry = () => ({ id: a, version: 1, descriptionRevision: 0 });
+    const entry = await run("create_base_entry", input, {
+      createEntry,
+      readEntry: at,
+    });
+    expect(calls).toEqual(["createEntry", "readEntry"]);
+    expect(entry.text).toContain(
+      `/workspaces/${ws}/bases/${a}/tabellen/${b}?eintrag=${a}`,
+    );
+    const unknown = await run("create_base_entry", input, {
+      createEntry,
+      readEntry: missing,
+    });
+    expect(unknown.text).not.toContain("url");
+  });
+
+  it("names the address of a message in a channel and in a thread", async () => {
+    const write = (thread: string | undefined) =>
+      run(
+        "write_chat_message",
+        {
+          ...{ idempotencyKey: "key-12345", workspace: ws, channel: b, thread },
+          text: "Hallo",
+        },
+        {
+          writeChatMessage: () => ({ id: a, threadId: null }),
+          writeChatReply: () => ({ id: a, threadId: type }),
+        },
+      );
+    expect((await write(undefined)).text).toContain(
+      `/workspaces/${ws}/chat/${b}?nachricht=${a}`,
+    );
+    expect((await write(type)).text).toContain(
+      `/workspaces/${ws}/chat/${b}?thread=${type}&nachricht=${a}`,
+    );
   });
 });

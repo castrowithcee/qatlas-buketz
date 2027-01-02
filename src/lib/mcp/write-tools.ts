@@ -4,7 +4,9 @@ import { claimDurationSchema } from "@/lib/api/endpoints/agentenarbeit";
 import { deadlineField, plannedField } from "@/lib/api/endpoints/aufgaben";
 import { pageContentSchema } from "@/lib/api/endpoints/projektwissen";
 import { valueField } from "@/lib/api/custom-fields";
+import { baseEntryPath, pagePath, taskPath } from "@/lib/auth/routes";
 import { PRIORITIES } from "@/lib/tasks/rules";
+import { addressAfter } from "./address";
 import type { Output } from "./answer";
 import { ApiRefusal } from "./api";
 import { filled, id, task, taskFilters, type Row } from "./params";
@@ -69,7 +71,7 @@ const taskContent = {
   }),
   assignee: z.uuid().nullable().optional().meta({
     description:
-      "Account id of a member who may edit the task, as tasks you read name it. null for nobody.",
+      "Account id of a member who may edit the task, as list_tasks with ids names it. null for nobody.",
   }),
   agent: z
     .union([z.literal("me"), z.uuid()])
@@ -96,6 +98,7 @@ const taskAnswer = (row: Row) =>
     "version",
     "descriptionRevision",
     "openSubtasks",
+    "url",
   ]);
 
 const createTask = defineTool({
@@ -103,7 +106,7 @@ const createTask = defineTool({
   title: "Create a task",
   effect: "write",
   description:
-    "Creates a task in a project. Returns its id, short id and version. Look for it with search first if it may exist already.",
+    "Creates a task in a project. Returns its id, short id, version and url. Look for it with search first if it may exist already.",
   input: z.strictObject({
     project: id("Id of the project, see list_places."),
     title: title.meta({ description: "One line." }),
@@ -114,10 +117,22 @@ const createTask = defineTool({
     }),
     ...taskContent,
   }),
-  run: async (api, { project, ...body }) =>
-    taskAnswer(
-      await api.read("createTask", { params: { projectId: project }, body }),
-    ),
+  run: async (api, { project, ...body }) => {
+    const created = await api.read("createTask", {
+      params: { projectId: project },
+      body,
+    });
+    const id = created.id as string;
+    const url = await addressAfter(
+      () =>
+        api.read("readTask", {
+          params: { taskId: id },
+          query: { fields: "workspaceId" },
+        }),
+      (workspaceId) => taskPath(workspaceId, project, id),
+    );
+    return taskAnswer({ ...created, url });
+  },
 });
 
 const updateTask = defineTool({
@@ -273,7 +288,7 @@ const createPage = defineTool({
   title: "Create a page",
   effect: "write",
   description:
-    "Creates a page in a project, a teamspace or a personal area. Returns its id, version and revision. notes tell what of the Markdown the page does not hold as written.",
+    "Creates a page in a project, a teamspace or a personal area. Returns its id, version, revision and url. notes tell what of the Markdown the page does not hold as written.",
   input: z.strictObject({
     place: z
       .strictObject({
@@ -297,10 +312,20 @@ const createPage = defineTool({
   }),
   run: async (api, { place, ...body }) => {
     const [operation, param] = PLACES[place.kind];
-    return written(
-      await api.read(operation, { params: { [param]: place.id }, body }),
-      ["id", "version", "revision"],
+    const created = await api.read(operation, {
+      params: { [param]: place.id },
+      body,
+    });
+    const id = created.id as string;
+    const url = await addressAfter(
+      () =>
+        api.read("readPage", {
+          params: { pageId: id },
+          query: { fields: "workspaceId" },
+        }),
+      (workspaceId) => pagePath(workspaceId, place, id),
     );
+    return written({ ...created, url }, ["id", "version", "revision", "url"]);
   },
 });
 
@@ -353,21 +378,33 @@ const createEntry = defineTool({
   title: "Create an entry of a table",
   effect: "write",
   description:
-    "Creates an entry in a table of a base, behind all others. Call describe_base first for the ids of fields and options. Returns its id and version.",
+    "Creates an entry in a table of a base, behind all others. Call describe_base first for the ids of fields and options. Returns its id, version and url.",
   input: z.strictObject({
     ...table,
     values: entryValues("The values. A field not named gets its default."),
     description: z.string().optional().meta({ description: "Markdown." }),
   }),
-  run: async (api, { base, table, ...body }) =>
-    answer(
-      "entry",
-      await api.read("createEntry", {
-        params: { baseId: base, tableId: table },
-        body,
-      }),
-      ["id", "version", "descriptionRevision"],
-    ),
+  run: async (api, { base, table, ...body }) => {
+    const created = await api.read("createEntry", {
+      params: { baseId: base, tableId: table },
+      body,
+    });
+    const id = created.id as string;
+    const url = await addressAfter(
+      () =>
+        api.read("readEntry", {
+          params: { baseId: base, tableId: table, entryId: id },
+          query: { include: "workspaceId" },
+        }),
+      (workspaceId) => baseEntryPath(workspaceId, base, table, id),
+    );
+    return answer("entry", { ...created, url }, [
+      "id",
+      "version",
+      "descriptionRevision",
+      "url",
+    ]);
+  },
 });
 
 const updateEntry = defineTool({

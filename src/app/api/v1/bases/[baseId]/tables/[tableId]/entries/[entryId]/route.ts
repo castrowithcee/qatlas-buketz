@@ -1,28 +1,41 @@
 import {
   baseEntryChangeSchema,
   baseEntryParamsSchema,
+  baseEntryQuerySchema,
   onlyDescribes,
   toEntryChange,
 } from "@/lib/api/endpoints/base-entries";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
+import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { baseEntryRefusal } from "@/app/api/v1/bases/answer";
 import { throwBaseTrashRefusal } from "@/app/api/v1/bases/trash";
-import { changeBaseEntry, getBaseEntry, deleteBaseEntry } from "@/lib/bases";
+import {
+  changeBaseEntry,
+  deleteBaseEntry,
+  getBase,
+  getBaseEntry,
+} from "@/lib/bases";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "any" }, async ({ auth, params }) => {
-  const { baseId, tableId, entryId } = parseInput(
-    baseEntryParamsSchema,
-    params,
-    "parameter",
-  );
-  const entry = await getBaseEntry(auth.actor, baseId, tableId, entryId);
-  if (!entry) throw errors.notFound();
-  return Response.json(entry);
-});
+export const GET = apiRoute(
+  { access: "any" },
+  async ({ request, auth, params }) => {
+    const { baseId, tableId, entryId } = parseInput(
+      baseEntryParamsSchema,
+      params,
+      "parameter",
+    );
+    const { include } = parseQuery(baseEntryQuerySchema, new URL(request.url));
+    const entry = await getBaseEntry(auth.actor, baseId, tableId, entryId);
+    if (!entry) throw errors.notFound();
+    if (include === undefined) return Response.json(entry);
+    const base = await getBase(auth.actor, baseId);
+    return Response.json({ ...entry, workspaceId: base?.workspaceId });
+  },
+);
 
 export const PATCH = apiRoute(
   { access: "any" },

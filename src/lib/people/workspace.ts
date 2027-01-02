@@ -52,6 +52,27 @@ export function findWorkspacePeople(
   });
 }
 
+/** The name of one of them, null for whoever the list of findWorkspacePeople would not have. */
+export async function knownPersonName(
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+  accountId: string,
+): Promise<string | null> {
+  const parts = statement();
+  const pool = await knownIn(client, actor, workspaceId, parts.arg);
+  if (!pool) return null;
+  const one = `SELECT y.id FROM (${pool.accounts}) y WHERE y.id = ${parts.arg(accountId)}::uuid`;
+  const { items } = await selectPeople(
+    client,
+    actor,
+    { ...pool, accounts: one },
+    { byName: true, limit: 1 },
+    parts,
+  );
+  return items[0]?.name ?? null;
+}
+
 /** Adds the role and the common places, for people who are in the workspace. */
 export async function withPlaces(
   client: PoolClient,

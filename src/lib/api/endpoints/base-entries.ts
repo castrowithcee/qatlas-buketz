@@ -188,6 +188,14 @@ export const baseEntrySchema = z.object({
   }),
 });
 
+// Not fields, which would make every property of the answer optional and so break its contract. Not strict either: the
+// endpoint ignored every parameter before it had this one.
+export const baseEntryQuerySchema = z.object({
+  include: z.literal("workspaceId").optional().meta({
+    description: "workspaceId: the answer also names the workspace.",
+  }),
+});
+
 export const baseEntryCreationSchema = z.strictObject({
   values: newValues.default({}).meta({
     description: `Values ${VALUES}. A field that is not named gets its default, null keeps it empty instead. A required one needs a value or a default.`,
@@ -338,7 +346,15 @@ export const baseEntryEndpoints: Endpoint[] = [
     description:
       "For everybody who may see the base, with all of its values and its description.",
     params: baseEntryParamsSchema,
-    responses: { 200: baseEntrySchema },
+    query: baseEntryQuerySchema,
+    responses: {
+      200: baseEntrySchema.extend({
+        workspaceId: z
+          .uuid()
+          .optional()
+          .meta({ description: "Only with include." }),
+      }),
+    },
   },
   linkList("entry", `${ENTRY}/links`, baseEntryParamsSchema),
   {

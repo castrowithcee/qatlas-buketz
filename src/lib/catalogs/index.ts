@@ -252,12 +252,21 @@ export type NewCatalogEntry =
       /** Left out, the database picks one for the stage. */
       color?: Color;
     }
-  | { catalog: "labels" | "project-statuses"; name: string; color: Color }
+  | {
+      catalog: "labels";
+      name: string;
+      color: Color;
+      /** Refuses a second label of this name. */
+      uniqueName?: boolean;
+    }
+  | { catalog: "project-statuses"; name: string; color: Color }
   | { catalog: "task-types"; name: string };
 
 export type CreateEntryResult =
   | { status: "created"; entry: CatalogEntry }
-  | { status: AdministrationDenied | "invalid_name" };
+  | { status: AdministrationDenied | "invalid_name" }
+  /** With uniqueName alone. */
+  | { status: "exists"; entry: CatalogEntry };
 
 /** Adds an active entry at the end of its catalog. */
 export async function createCatalogEntry(
@@ -280,6 +289,12 @@ export async function createCatalogEntry(
     );
     if (denied) return { status: denied };
     await lockCatalog(client, workspaceId, table);
+    if ("uniqueName" in input && input.uniqueName) {
+      const same = (
+        await selectEntries(client, workspaceId, input.catalog, null, null)
+      ).find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+      if (same) return { status: "exists" as const, entry: toEntry(same) };
+    }
     const id = randomUUID();
     await client.query(
       `INSERT INTO ${table} (id, workspace_id, name, position${own.map(([column]) => `, ${column}`).join("")})

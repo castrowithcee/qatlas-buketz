@@ -35,6 +35,9 @@ export function filledWorkspace(
   /** An empty document of Yjs, which the worker can read. */
   const noChange = "'\\x0000'";
 
+  /** In the transaction of the versions: the worker takes up every one without a text that it sees. */
+  const texts = `INSERT INTO app.file_text (file_id, number, state, content) SELECT file_id, number, 'read', 'Geheimer Plan' FROM app.file_version WHERE workspace_id = '${ws}' ON CONFLICT DO NOTHING;`;
+
   const people = `
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', '${name}');
 UPDATE app.workspace_setting SET public_shares = true, board_guests = true WHERE workspace_id = '${ws}';
@@ -74,6 +77,7 @@ INSERT INTO app.template_use (id, workspace_id, template_id, kind, name, created
 INSERT INTO app.file (id, workspace_id, template_id, name, version) VALUES ('${id("template file")}', '${ws}', '${id("template")}', 'Bild.png', 1);
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at) VALUES
   ('${id("template file")}', '${ws}', 1, 'Bild.png', 'image/png', 4, ${sha}, '${key("template file")}', 'clean', now());
+${texts}
 UPDATE app.chat_head SET last_position = 1, last_seq = 2 WHERE channel_id IN ('${id("channel")}', '${id("trashed channel")}');
 INSERT INTO app.chat_channel (id, workspace_id, kind) VALUES ('${id("conversation")}', '${ws}', 'direct');
 INSERT INTO app.chat_direct_member (channel_id, workspace_id, user_id, other_id) VALUES
@@ -121,7 +125,7 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
         `('${id(String(file))}', '${ws}', ${number}, 'Datei.txt', 'text/plain', 1, ${sha}, '${key(String(content))}', 'clean', now())`,
     )
     .join(", ")};
-INSERT INTO app.file_text (file_id, number, state, content) SELECT file_id, number, 'read', 'Geheimer Plan' FROM app.file_version WHERE workspace_id = '${ws}';
+${texts}
 INSERT INTO app.file_open (file_id, place_id, in_area, day, day_opens) VALUES ('${id("file")}', '${id("project")}', false, CURRENT_DATE - 1, 1);
 INSERT INTO app.place_handover (place_id, at) VALUES ('${id("project")}', now());
 INSERT INTO app.file_mention (source, object_id, part, file_id) VALUES ('task', '${id("task")}', '', '${id("file")}') ON CONFLICT DO NOTHING;

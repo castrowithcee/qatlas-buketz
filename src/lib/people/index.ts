@@ -8,6 +8,7 @@ export {
 } from "./search";
 export {
   findWorkspacePeople,
+  knownPersonName,
   type CommonPlace,
   type WorkspacePerson,
 } from "./workspace";

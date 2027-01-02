@@ -5,12 +5,15 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { mcpClient, split } from "./mcp-client";
 import {
   admin,
+  call,
   enter,
   get,
   ids,
   newPlace,
   place,
   post,
+  role,
+  secure,
   setUp,
   sql,
   tearDown,
@@ -26,6 +29,7 @@ type Spec = {
   readOnly?: true;
   isNarrow?: true;
   isCommenter?: true;
+  changeLimit?: number;
 };
 const specs = {
   writer: { of: "member" },
@@ -36,6 +40,13 @@ const specs = {
   narrow: { of: "manager", isNarrow: true },
   // Comments in projects and sees no base, whatever the account may do.
   commenter: { of: "member", isCommenter: true },
+  // Changes three objects a minute.
+  limited: { of: "member", changeLimit: 3 },
+  // May manage the catalogs, boss with a second factor and unsecured without one.
+  boss: { of: "owner" },
+  unsecured: { of: "admin" },
+  // The same as boss, but does not see every place as an owner does.
+  keeper: { of: "leaver" },
 } satisfies Record<string, Spec>;
 type Token = keyof typeof specs;
 const tokens = Object.fromEntries(
@@ -172,11 +183,11 @@ beforeAll(async () => {
   Object.assign(stock, { secretTable: secret.id, secretName: secret.name });
   Object.assign(entry, { open: open.entry, secret: secret.entry });
 
-  admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, projects_level, knowledge_level, bases_level) VALUES
+  admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids, projects_level, knowledge_level, bases_level, change_limit) VALUES
   ${(Object.entries(specs) as [Token, Spec][])
     .map(
-      ([name, { of, readOnly, isNarrow, isCommenter }]) =>
-        `('${ids[of]}', 'mcp ${name}', '${tokens[name].hash}', '${tokens[name].displayPrefix}', ${readOnly ?? false}, ${isNarrow ? `'{}', ARRAY['${project.open}']::uuid[]` : "NULL, NULL"}, ${isCommenter ? "'comment', 'none', 'none'" : "'manage', 'manage', 'manage'"})`,
+      ([name, { of, readOnly, isNarrow, isCommenter, changeLimit }]) =>
+        `('${ids[of]}', 'mcp ${name}', '${tokens[name].hash}', '${tokens[name].displayPrefix}', ${readOnly ?? false}, ${isNarrow ? `'{}', ARRAY['${project.open}']::uuid[]` : "NULL, NULL"}, ${isCommenter ? "'comment', 'none', 'none'" : "'manage', 'manage', 'manage'"}, ${changeLimit ?? "NULL"})`,
     )
     .join(",")};`);
 });
@@ -276,6 +287,9 @@ describe("a change", () => {
     expect(made.task).toEqual({
       ...{ id, shortId: expect.any(String), version: 1 },
       descriptionRevision: expect.any(Number),
+      url: expect.stringContaining(
+        `/workspaces/${ws.own}/projekte/${project.open}/aufgaben/${id}`,
+      ),
     });
     expect(
       count("task", `workspace_id = '${ws.own}' AND title = 'Tor ölen'`),
@@ -376,7 +390,10 @@ describe("a change", () => {
       place: { kind: "teamspace", id: teamspace },
       title: "Runde",
     });
-    expect(inTeamspace.page!.id).toEqual(expect.any(String));
+    // A page of a teamspace has its address as well.
+    expect(inTeamspace.page!.url).toContain(
+      `/workspaces/${ws.own}/wissen/${teamspace}/seiten/${inTeamspace.page!.id}`,
+    );
   });
 
   it("of an entry happens once and refuses a stale version", async () => {
@@ -386,6 +403,9 @@ describe("a change", () => {
       values: { [stock.name]: "Latte" },
     });
     const id = String(made.entry!.id);
+    expect(made.entry!.url).toContain(
+      `/workspaces/${ws.own}/bases/${stock.base}/tabellen/${stock.table}?eintrag=${id}`,
+    );
     expect(count("base_entry", `table_id = '${stock.table}'`)).toBe(2);
     const input = {
       ...{ ...table, entry: id, version: made.entry!.version },
@@ -410,6 +430,51 @@ describe("a change", () => {
         ...{ ...table, fields: [stock.name] },
       }),
     ).toContain("version");
+  });
+
+  it("changes nothing when a text comes back without the whitespace at its end", async () => {
+    const made = await changed("writer", "create_task", {
+      ...{ project: project.open, title: "Leerraum" },
+      description: "Ende&#x20;",
+    });
+    const id = String(made.task!.id);
+    const text = await good("writer", "get_task", { task: id });
+    expect(text).toContain("description: Ende\n");
+    expect(text).not.toContain("&#x20;");
+    const back = await changed("writer", "update_task", {
+      ...{ task: id, version: made.task!.version },
+      description: {
+        text: "Ende",
+        revision: made.task!.descriptionRevision,
+      },
+    });
+    expect(back.task).toMatchObject({
+      version: made.task!.version,
+      descriptionRevision: made.task!.descriptionRevision,
+    });
+    expect(await read(`/tasks/${id}`)).toMatchObject({
+      description: "Ende&#x20;",
+    });
+  });
+
+  it("keeps an entry description that comes back without that whitespace", async () => {
+    const table = { base: stock.base, table: stock.table };
+    const made = await changed("writer", "create_base_entry", {
+      ...table,
+      values: { [stock.name]: "Leerraum" },
+      description: "Ende&#x20;",
+    });
+    const back = await changed("writer", "update_base_entry", {
+      ...{ ...table, entry: made.entry!.id, version: made.entry!.version },
+      values: {},
+      description: {
+        text: "Ende",
+        revision: made.entry!.descriptionRevision,
+      },
+    });
+    expect(back.entry!.descriptionRevision).toBe(
+      made.entry!.descriptionRevision,
+    );
   });
 
   it("leads from finding a task to finishing it", async () => {
@@ -453,5 +518,452 @@ describe("a change", () => {
     expect(await read(`/tasks/${todo.id}`)).toMatchObject({
       ...{ statusCategory: "done", claim: null },
     });
+  });
+});
+
+describe("many tasks in one call", () => {
+  type Saved = {
+    tasks?: { n: number; task: string; version: number }[];
+    refused?: {
+      n: number;
+      code: string;
+      message: string;
+      currentVersion?: number;
+      possibleValues?: string[];
+    }[];
+    open?: number[];
+  };
+  const names = { type: "Mcp Fehler", label: "Mcp Marke", status: "Mcp offen" };
+  const typed = {} as Record<"type" | "label" | "status", string>;
+  const save = async (
+    token: Token,
+    input: object,
+    key: string = randomUUID(),
+  ) => {
+    const answer = await change(token, "save_tasks", input, key);
+    expect(answer.isError, answer.text).toBe(false);
+    return decode(split(answer.text).inside) as Saved;
+  };
+  const titled = (prefix: string) => count("task", `title LIKE '${prefix} %'`);
+
+  beforeAll(async () => {
+    // Catalogs are the business of the owner, whose account needs two factors for it.
+    secure("owner");
+    const catalogs = `/workspaces/${ws.own}/catalogs`;
+    typed.type = (
+      await post(`${catalogs}/task-types`, { name: names.type }, "owner")
+    ).id;
+    typed.label = (
+      await post(
+        `${catalogs}/labels`,
+        { name: names.label, color: "red" },
+        "owner",
+      )
+    ).id;
+    typed.status = (
+      await post(
+        `${catalogs}/statuses`,
+        {
+          name: names.status,
+          category: "open",
+        },
+        "owner",
+      )
+    ).id;
+  });
+
+  it("creates and changes 25, each with its own values, once", async () => {
+    const creation = {
+      project: project.open,
+      tasks: Array.from({ length: 25 }, (_, index) => ({
+        title: `Viele ${index}`,
+        priority: index % 2 ? "high" : "low",
+        type: names.type,
+        labels: [typed.label],
+        status: names.status,
+      })),
+    };
+    const key = randomUUID();
+    const made = await save("writer", creation, key);
+    expect(made.refused).toBeUndefined();
+    expect(made.tasks).toHaveLength(25);
+    expect(await save("writer", creation, key)).toEqual(made);
+    expect(titled("Viele")).toBe(25);
+
+    const changes = {
+      tasks: made.tasks!.map(({ task, version }, index) => ({
+        ...{ task, version, title: `Viele anders ${index}` },
+        type: typed.type,
+      })),
+    };
+    const next = randomUUID();
+    const answer = await change("writer", "save_tasks", changes, next);
+    expect(answer.isError, answer.text).toBe(false);
+    expect(Buffer.byteLength(answer.text)).toBeLessThanOrEqual(1536);
+    const saved = decode(split(answer.text).inside) as Saved;
+    expect(saved.tasks!.map(({ version }) => version)).toEqual(
+      Array.from({ length: 25 }, () => 2),
+    );
+    expect(await save("writer", changes, next)).toEqual(saved);
+    expect(titled("Viele anders")).toBe(25);
+    const first = await read(`/tasks/${made.tasks![0]!.task}`);
+    expect(first).toMatchObject({ title: "Viele anders 0", version: 2 });
+  });
+
+  it("refuses one and does the others", async () => {
+    const one = await newTask(project.open, "Einzeln eins");
+    const two = await newTask(project.open, "Einzeln zwei");
+    const saved = await save("writer", {
+      tasks: [
+        { task: one.id, version: 1, type: names.type.toUpperCase() },
+        { task: two.id, version: 1, type: "Nie gehört" },
+        { task: one.id, version: 1, priority: "high" },
+        { task: "ZZZZ-999", version: 1, priority: "high" },
+        { task: two.id, version: 1, status: typed.status },
+      ],
+    });
+    expect(saved.tasks!.map(({ n }) => n)).toEqual([1, 5]);
+    expect(saved.refused!.map(({ n, code }) => [n, code])).toEqual([
+      [2, "invalid_request"],
+      [3, "version_conflict"],
+      [4, "not_found"],
+    ]);
+    expect(saved.refused![0]!.possibleValues).toContain(names.type);
+    expect(saved.refused![1]!.currentVersion).toBe(2);
+    expect((await read(`/tasks/${one.id}`)).type).toBe(typed.type);
+  });
+
+  it("keeps the place of each task when a name is found only later or no longer", async () => {
+    const later = "Mcp Später";
+    const tasks = {
+      project: project.open,
+      tasks: [
+        { title: "Platz eins", type: later },
+        { title: "Platz zwei", type: names.type },
+      ],
+    };
+    const key = randomUUID();
+    const first = await save("writer", tasks, key);
+    expect(first.tasks!.map(({ n }) => n)).toEqual([2]);
+
+    const types = `/workspaces/${ws.own}/catalogs/task-types`;
+    await post(types, { name: later }, "owner");
+    const renamed = await call("PATCH", `${types}/${typed.type}`, "owner", {
+      name: "Mcp Anders",
+      version: 1,
+    });
+    expect(renamed.status, await renamed.text()).toBe(200);
+
+    const again = await save("writer", tasks, key);
+    expect(again.tasks).toEqual(first.tasks);
+    expect(again.refused!.map(({ n }) => n)).toEqual([1]);
+    expect(titled("Platz")).toBe(1);
+    const back = await call("PATCH", `${types}/${typed.type}`, "owner", {
+      name: names.type,
+      version: 2,
+    });
+    expect(back.status, await back.text()).toBe(200);
+  });
+
+  it("does the rest later when the limit of changes ends", async () => {
+    const tasks = {
+      project: project.open,
+      tasks: Array.from({ length: 5 }, (_, index) => ({
+        title: `Knapp ${index}`,
+      })),
+    };
+    const key = randomUUID();
+    const first = await save("limited", tasks, key);
+    expect(first.tasks!.map(({ n }) => n)).toEqual([1, 2, 3]);
+    expect(first.open).toEqual([4, 5]);
+    expect(titled("Knapp")).toBe(3);
+
+    const token = sql(
+      `SELECT id FROM app.api_token WHERE token_hash = '${tokens.limited.hash}'`,
+    );
+    sql(
+      `DELETE FROM app.rate_limit_counter WHERE key = 'token:${token}:changes'`,
+    );
+    const second = await save("limited", tasks, key);
+    expect(second.tasks!.map(({ n }) => n)).toEqual([1, 2, 3, 4, 5]);
+    expect(second.tasks!.slice(0, 3)).toEqual(first.tasks);
+    expect(titled("Knapp")).toBe(5);
+  });
+
+  it("has the rights of the single calls", async () => {
+    const input = (target: "open" | "secret") => ({
+      project: project[target],
+      tasks: [
+        { title: "Recht neu" },
+        { task: task[target].id, version: 1, title: "Recht anders" },
+      ],
+    });
+    const codes = async (token: Token, target: "open" | "secret") =>
+      (await save(token, input(target))).refused!.map(({ code }) => code);
+
+    const reader = await change("reader", "save_tasks", input("open"));
+    expect(reader.text).toMatch(/^Error token_read_only\./);
+    expect(await codes("viewer", "open")).toEqual(["forbidden", "forbidden"]);
+    expect(await codes("commenter", "open")).toEqual([
+      "forbidden",
+      "forbidden",
+    ]);
+    expect(await codes("narrow", "secret")).toEqual(["not_found", "not_found"]);
+    expect(titled("Recht")).toBe(0);
+  });
+});
+
+describe("custom fields and labels", () => {
+  type Made = {
+    field: { id: string; version: number };
+    options: { id: string; name: string }[];
+  };
+  const areas = Array.from({ length: 11 }, (_, index) => `Area ${index}`);
+  let own = "";
+  let readable = "";
+  const fields = () => `workspace_id = '${ws.own}'`;
+  const named = (name: string) =>
+    count("field_definition", `${fields()} AND lower(name) = lower('${name}')`);
+  const refused = async (token: Token, name: string, input: object) => {
+    const { text, isError } = await change(token, name, input);
+    expect(isError, text).toBe(true);
+    return text;
+  };
+
+  beforeAll(async () => {
+    admin(
+      `UPDATE app.workspace_member SET role_id = ${role("admin")} WHERE workspace_id = '${ws.own}' AND user_id = '${ids.leaver}';`,
+    );
+    secure("owner", "leaver");
+    own = await place("project", "Felder", "member");
+    readable = await place("project", "Nur lesen");
+    enter("project", readable, "leaver", "viewer");
+  });
+
+  it("creates a choice field with eleven options in one call, to be set at a task", async () => {
+    const input = {
+      project: own,
+      name: "Area",
+      type: "single_select",
+      options: areas.map((name) => ({ name })),
+    };
+    const key = randomUUID();
+    const made = (await changed(
+      "boss",
+      "save_field",
+      input,
+      key,
+    )) as unknown as Made;
+    expect(made.options.map(({ name }) => name)).toEqual(areas);
+    expect(await changed("boss", "save_field", input, key)).toEqual(made);
+    expect(named("Area")).toBe(1);
+    expect(count("project_field", `definition_id = '${made.field.id}'`)).toBe(
+      1,
+    );
+    expect(
+      count(
+        "field_definition",
+        `id = '${made.field.id}' AND project_id = '${own}'`,
+      ),
+    ).toBe(1);
+
+    const chosen = made.options[10]!.id;
+    const task = await changed("writer", "create_task", {
+      project: own,
+      title: "Zugeordnet",
+      customFields: { [made.field.id]: chosen },
+    });
+    expect((await read(`/tasks/${task.task!.id}`)).customFields).toMatchObject({
+      [made.field.id]: chosen,
+    });
+  });
+
+  it("names the field that there is instead of making a second one", async () => {
+    const made = (await changed("boss", "save_field", {
+      workspace: ws.own,
+      name: "Bereich",
+      type: "text",
+    })) as unknown as Made;
+    const again = {
+      workspace: ws.own,
+      name: " bereich ",
+      type: "number",
+    };
+    const text = await refused("boss", "save_field", again);
+    expect(text).toMatch(/^Error conflict\./);
+    expect(text).toContain(made.field.id);
+
+    await changed("boss", "save_field", {
+      workspace: ws.own,
+      field: made.field.id,
+      version: made.field.version,
+      archived: true,
+    });
+    expect(await refused("boss", "save_field", again)).toContain("archived");
+    expect(
+      await refused("boss", "save_field", {
+        workspace: ws.own,
+        field: made.field.id,
+        version: made.field.version,
+        name: "Alt",
+      }),
+    ).toMatch(/^Error version_conflict\./);
+    expect(named("Bereich")).toBe(1);
+  });
+
+  it("adds a field of the workspace to a project, and changes its options", async () => {
+    const made = (await changed("boss", "save_field", {
+      workspace: ws.own,
+      name: "Stufe",
+      type: "multi_select",
+      options: [{ name: "Eins", color: "red" }],
+    })) as unknown as Made;
+    const at = { workspace: ws.own, field: made.field.id };
+    expect(count("project_field", `definition_id = '${made.field.id}'`)).toBe(
+      0,
+    );
+    const bound = await changed("boss", "save_field", { ...at, project: own });
+    expect(bound.added!.fieldId).toBe(made.field.id);
+
+    const key = randomUUID();
+    const more = { ...at, options: [{ name: "Zwei" }, { name: "Drei" }] };
+    const added = await changed("boss", "save_field", more, key);
+    expect(await changed("boss", "save_field", more, key)).toEqual(added);
+    const options = () =>
+      count("field_option", `definition_id = '${made.field.id}'`);
+    expect(options()).toBe(3);
+
+    await changed("boss", "save_field", {
+      ...at,
+      option: made.options[0]!.id,
+      version: 1,
+      name: "Erste",
+      color: "blue",
+      active: false,
+    });
+    const versions = await good("boss", "describe_workspace", {
+      workspace: ws.own,
+      versions: true,
+    });
+    expect(versions).toContain(`${made.options[0]!.id},Erste,false,2`);
+  });
+
+  it("creates a field of the workspace for one project with shared", async () => {
+    const made = (await changed("boss", "save_field", {
+      project: own,
+      shared: true,
+      name: "Geteilt",
+      type: "text",
+    })) as unknown as Made;
+    expect(
+      count(
+        "field_definition",
+        `id = '${made.field.id}' AND project_id IS NULL`,
+      ),
+    ).toBe(1);
+    expect(
+      count(
+        "project_field",
+        `definition_id = '${made.field.id}' AND project_id = '${own}'`,
+      ),
+    ).toBe(1);
+  });
+
+  it("leaves nothing behind when a part is refused", async () => {
+    const input = {
+      workspace: ws.own,
+      name: "Halb",
+      type: "single_select",
+      options: [{ name: "Gleich" }, { name: "gleich" }],
+    };
+    expect(await refused("keeper", "save_field", input)).toMatch(
+      /^Error invalid_request\./,
+    );
+    const options = [{ name: "A" }, { name: "B" }];
+    // The field and its options are written before the project refuses.
+    expect(
+      await refused("keeper", "save_field", {
+        ...{ ...input, options },
+        project: readable,
+        shared: true,
+      }),
+    ).toMatch(/^Error forbidden\./);
+    expect(named("Halb")).toBe(0);
+  });
+
+  it("needs the rights of the single calls", async () => {
+    const field = { workspace: ws.own, name: "Recht", type: "text" };
+    const label = { workspace: ws.own, name: "Recht" };
+    for (const [name, input] of [
+      ["save_field", field],
+      ["save_label", label],
+    ] as const) {
+      expect(await refused("reader", name, input)).toMatch(
+        /^Error token_read_only\./,
+      );
+      expect(await refused("writer", name, input)).toMatch(
+        /^Error forbidden\./,
+      );
+      expect(await refused("unsecured", name, input)).toMatch(
+        /^Error totp_required\./,
+      );
+    }
+    // An editor of the project does not manage it.
+    expect(
+      await refused("writer", "save_field", {
+        project: own,
+        name: "Recht",
+        type: "text",
+      }),
+    ).toMatch(/^Error forbidden\./);
+    expect(named("Recht")).toBe(0);
+    expect(count("label", `${fields()} AND name = 'Recht'`)).toBe(0);
+  });
+
+  it("tells nothing of a field of a hidden project", async () => {
+    await post(`/workspaces/${ws.own}/fields`, {
+      name: "Unsichtbar",
+      type: "text",
+      projectId: project.secret,
+    });
+    await changed("keeper", "save_field", {
+      workspace: ws.own,
+      name: "Unsichtbar",
+      type: "text",
+    });
+    expect(named("Unsichtbar")).toBe(2);
+  });
+
+  it("creates and changes a label", async () => {
+    const input = { workspace: ws.own, name: "Dringlich", color: "red" };
+    const key = randomUUID();
+    const made = await changed("boss", "save_label", input, key);
+    expect(await changed("boss", "save_label", input, key)).toEqual(made);
+    const id = String(made.label!.id);
+    const double = await refused("boss", "save_label", {
+      workspace: ws.own,
+      name: "dringlich",
+    });
+    expect(double).toMatch(/^Error conflict\./);
+    expect(double).toContain(id);
+
+    const changedOne = await changed("boss", "save_label", {
+      ...{ workspace: ws.own, label: id, version: made.label!.version },
+      name: "Eilig",
+      color: "blue",
+      active: false,
+    });
+    expect(changedOne.label!.version).toBe(2);
+    expect(
+      await refused("boss", "save_label", {
+        workspace: ws.own,
+        name: "Eilig",
+      }),
+    ).toContain("deactivated");
+    const plainAnswer = await good("boss", "describe_workspace", {
+      workspace: ws.own,
+    });
+    expect(plainAnswer).toContain(`${id},Eilig,false`);
+    expect(plainAnswer).not.toContain(`${id},Eilig,false,2`);
   });
 });

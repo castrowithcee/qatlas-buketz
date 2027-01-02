@@ -11,6 +11,7 @@ import { ACCOUNT_FACTOR } from "@/lib/rate-limit/values";
 import type { ApiAuth } from "./auth";
 import type { Endpoint } from "./contract";
 import { errors, type ApiError, type LimitName } from "./errors";
+import { placeFreed, waitForPlace } from "./place-line";
 
 /**
  * The limits of a call of /api/v1. With a token it counts for the token and for all tokens of its
@@ -51,8 +52,11 @@ export type Charge = (
 type State = { name: LimitName; limit: number; left: number; reset?: number };
 
 export type CallLimits = {
-  /** Counts the call itself, 429 if it does not fit. */
-  begin: () => Promise<void>;
+  /**
+   * Counts the call itself, 429 if it does not fit. When only the calls at the same time are used up, it first
+   * waits for one of them to end, as long as signal does not abort.
+   */
+  begin: (signal: AbortSignal) => Promise<void>;
   charge: Charge;
   /** Gives the place among the calls at the same time back, for a call that only waits from here on. */
   rest: () => Promise<void>;
@@ -182,6 +186,17 @@ function refusal(
   );
 }
 
+/** Whether a refused call would fit into every counter, so that only a place is missing. */
+const lacksOnlyPlace = (
+  { allowed, available }: Consumption,
+  counters: NamedCounter[],
+) =>
+  !allowed &&
+  counters.every(
+    ({ cost, capacity }, index) =>
+      available[index]! + 1e-6 >= Math.min(cost, capacity),
+  );
+
 /** Counts requests that call nothing of the API, such as those to the MCP endpoint, 429 if they do not fit. */
 export async function countRequests(
   auth: ApiAuth,
@@ -204,34 +219,46 @@ export function callLimits(
   let release: (() => Promise<void>) | undefined;
   const batchable = endpoint?.batch !== undefined;
 
-  const consume = async (
-    counters: NamedCounter[],
-    places: NamedPlace[] = [],
-    due?: number,
-  ) => {
+  /** All or nothing, so a refused attempt can be repeated. */
+  const take = async (counters: NamedCounter[], places: NamedPlace[] = []) => {
     const consumed = await consumeLimits(counters, places);
-    if (consumed.allowed && places.length > 0) release = consumed.release;
+    if (consumed.allowed && places.length > 0) {
+      release = async () => {
+        await consumed.release();
+        placeFreed(places[0]!.key);
+      };
+    }
     for (const state of tightest(consumed, counters, places)) {
       states.set(state.name, state);
     }
-    if (!consumed.allowed) {
-      throw refusal(consumed, counters, places, due, batchable);
-    }
+    return consumed;
   };
 
   return {
-    begin: async () => {
+    begin: async (signal) => {
       const { counters, places } = await limitsOf(auth, {
         requests: 1,
         ...(endpoint?.limit ? { [endpoint.limit]: 1 } : {}),
         // Only to tell what is left.
         ...(writes ? { changes: 0 } : {}),
       });
-      await consume(counters, places);
+      let consumed = await take(counters, places);
+      if (places.length > 0 && lacksOnlyPlace(consumed, counters)) {
+        await waitForPlace(places[0]!.key, signal, async () => {
+          consumed = await take(counters, places);
+          return !lacksOnlyPlace(consumed, counters);
+        });
+      }
+      if (!consumed.allowed) {
+        throw refusal(consumed, counters, places, undefined, batchable);
+      }
     },
     charge: async (changes, due) => {
       const { counters } = await limitsOf(auth, { changes });
-      await consume(counters, [], due);
+      const consumed = await take(counters);
+      if (!consumed.allowed) {
+        throw refusal(consumed, counters, [], due, batchable);
+      }
     },
     rest: async () => {
       await release?.();

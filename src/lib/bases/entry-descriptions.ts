@@ -11,6 +11,7 @@ import type { Target } from "@/lib/pages/collab";
 import { selectTitles, type TargetTitle } from "@/lib/pages/content-titles";
 import { isDescription } from "@/lib/tasks/rules";
 import { UUID, type BaseEntry } from "./entry";
+import { trimEnds } from "@/lib/pages/format/trim-ends";
 
 /**
  * The descriptions of entries: Markdown by the rules of the description of a task, each with a revision of
@@ -113,8 +114,10 @@ export async function holdDescriptions(
     const { text, revision } = entry.description;
     // Of a new entry and of one that was deleted meanwhile, which is refused with its values.
     const current = found.get(entry.id);
-    if (text === current?.description) delete entry.description;
-    else if (current && revision > current.descriptionRevision) {
+    // Who read it may have got it without the whitespace at the ends.
+    if (current && trimEnds(text) === trimEnds(current.description)) {
+      delete entry.description;
+    } else if (current && revision > current.descriptionRevision) {
       refused.set(entry.id, { status: "unknown_revision" });
     } else if (current && revision < current.descriptionRevision) {
       refused.set(entry.id, { status: "description_conflict", current });

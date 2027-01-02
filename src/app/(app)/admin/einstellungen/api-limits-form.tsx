@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { Fragment, useActionState } from "react";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { LIMIT_BOUNDS } from "@/lib/rate-limit/values";
@@ -30,20 +30,34 @@ export function ApiLimitsForm(props: {
       </p>
       {API_LIMIT_FIELDS.map(([name, label]) => {
         const invalid = state?.invalid?.includes(name);
+        const hint =
+          name === "concurrent" ? "api-limits-connections" : undefined;
         return (
-          <Field
-            key={name}
-            label={label}
-            name={name}
-            type="number"
-            {...LIMIT_BOUNDS[name]}
-            required
-            defaultValue={shown.values[name]}
-            aria-invalid={invalid || undefined}
-            aria-describedby={
-              invalid ? "api-limits-error api-limits-hint" : "api-limits-hint"
-            }
-          />
+          <Fragment key={name}>
+            <Field
+              label={label}
+              name={name}
+              type="number"
+              {...LIMIT_BOUNDS[name]}
+              required
+              defaultValue={shown.values[name]}
+              aria-invalid={invalid || undefined}
+              aria-describedby={[
+                invalid && "api-limits-error",
+                hint,
+                "api-limits-hint",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            />
+            {hint && (
+              <p id={hint} className="text-muted text-sm">
+                Höhere Werte werden nur mit mehr Datenbankverbindungen
+                schneller. Sie stellt der Betreiber mit QONE_API_DB_CONNECTIONS
+                ein.
+              </p>
+            )}
+          </Fragment>
         );
       })}
       {state && (

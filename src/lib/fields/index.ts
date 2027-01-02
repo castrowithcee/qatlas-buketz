@@ -220,7 +220,9 @@ export type CreateFieldResult =
         | "invalid_name"
         | "invalid_description"
         | "invalid_project";
-    };
+    }
+  /** With uniqueName alone: a field of this name can be used already. */
+  | { status: "exists"; field: Field };
 
 /** Creates a definition for the workspace or, with projectId, for one of its projects. */
 export async function createField(
@@ -231,6 +233,7 @@ export async function createField(
     description?: string;
     type: FieldType;
     projectId: string | null;
+    uniqueName?: boolean;
   },
 ): Promise<CreateFieldResult> {
   const name = normalizeEntryName(input.name);
@@ -258,6 +261,20 @@ export async function createField(
       projectId,
     );
     if (denied) return { status: denied };
+    if (input.uniqueName) {
+      await lockList(client, `field_definition:${workspaceId}`);
+      // Row security keeps out what the actor must not learn of. A field of another project does not collide.
+      const same = await client.query<Field>(
+        `SELECT ${FIELD_COLUMNS} FROM field_definition f
+          WHERE f.workspace_id = $1 AND lower(f.name) = lower($2)
+            AND ($3::uuid IS NULL OR f.project_id IS NULL OR f.project_id = $3)
+          ORDER BY f.archived, f.id LIMIT 1`,
+        [workspaceId, name, projectId],
+      );
+      if (same.rows[0]) {
+        return { status: "exists" as const, field: same.rows[0] };
+      }
+    }
     const id = randomUUID();
     await client.query(
       "INSERT INTO field_definition (id, workspace_id, project_id, name, description, type) VALUES ($1, $2, $3, $4, $5, $6)",

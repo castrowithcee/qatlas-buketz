@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { ApiError, errorResponse, errors } from "./errors";
+import { sentBy } from "./in-process";
 
 /**
  * Runs a write request once per Idempotency-Key. The change and the stored answer share one
@@ -31,7 +32,7 @@ async function requestHash(request: Request): Promise<string> {
     request.method,
     pathname + search,
     request.headers.get("if-match"),
-    await request.clone().text(),
+    sentBy(request.headers)?.request ?? (await request.clone().text()),
   ];
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }

@@ -72,6 +72,7 @@ export type LastChange = {
 };
 type PageFields = Page & {
   // Only read when they are asked for.
+  workspaceId: string;
   lastChange: LastChange;
   symbol: PageSymbol | null;
   /** Null while nobody is to check it. */
@@ -145,6 +146,7 @@ export const labelsSql = (labelIds: string) => `(
 
 const FIELD_SQL: Record<PageField, string> = {
   id: "p.id",
+  workspaceId: "p.workspace_id",
   projectId: "CASE WHEN pl.kind = 'project' THEN p.place_id END",
   teamspaceId: "CASE WHEN pl.kind = 'teamspace' THEN p.place_id END",
   personalId: "CASE WHEN pl.kind = 'personal' THEN p.place_id END",
@@ -170,7 +172,7 @@ const FIELD_SQL: Record<PageField, string> = {
   review: pageReviewSql,
 };
 export const PAGE_FIELDS = (Object.keys(FIELD_SQL) as PageField[]).filter(
-  (field) => !["lastChange", "symbol", "review"].includes(field),
+  (field) => !["lastChange", "symbol", "review", "workspaceId"].includes(field),
 );
 
 const columns = (fields: readonly PageField[]) =>
