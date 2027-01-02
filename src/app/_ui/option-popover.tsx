@@ -30,6 +30,7 @@ export function OptionPopover({
   multiple = false,
   typed = "",
   lookup,
+  extra,
   anchor,
   onPick,
   onClose,
@@ -46,6 +47,8 @@ export function OptionPopover({
   typed?: string;
   /** The entries are found elsewhere. There is always a search then. */
   lookup?: Lookup;
+  /** Entries below what was found, such as one to add what is typed. There is always a search then. */
+  extra?: (query: string) => readonly Option[];
   anchor: () => Anchor;
   /** The list is closed by then, unless several can be chosen. */
   onPick: (id: string) => void;
@@ -56,7 +59,9 @@ export function OptionPopover({
   const [query, setQuery] = useState(typed);
   const { state, part: loaded } = useList();
   const [hasSearch] = useState(
-    lookup !== undefined || options.length >= SEARCH_FROM,
+    lookup !== undefined ||
+      extra !== undefined ||
+      options.length >= SEARCH_FROM,
   );
   /** Whether the arrows went to an entry since the last letter. */
   const hasMoved = useRef(false);
@@ -64,7 +69,8 @@ export function OptionPopover({
   const early = useRef<string[]>([]);
   /** Enter came before the answer that has the first hit. */
   const awaitsFirst = useRef(false);
-  const shown = hasSearch && !lookup ? findOptions(options, query) : options;
+  const found = hasSearch && !lookup ? findOptions(options, query) : options;
+  const shown = extra ? [...found, ...extra(query)] : found;
   const isLong = lookup !== undefined || loaded?.isLong(options);
   /** Its size goes by the first answer, and then it stays. */
   const [isFilled, setFilled] = useState(false);
