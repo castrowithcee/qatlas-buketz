@@ -19,12 +19,14 @@ import { MAX_UNREAD_COUNT } from "@/lib/notifications/rules";
 import { Avatar } from "../actor";
 import { Button, buttonClass } from "../button";
 import { Icon } from "../icons";
+import { usePathAhead } from "../page-loading/ahead";
 import { PeopleButton } from "../people-button";
 import { UnreadText } from "../unread";
 import { AgentPicker } from "./agent-picker";
 import { AgentState } from "./agent-state";
 import type { ChatChannel } from "./api";
 import { isMember, NO_CHANNELS } from "./channel-list";
+import { CHAT_LIST } from "./chat-grid";
 import { ChatSearch } from "./chat-search";
 import { NewChannel } from "./new-channel";
 import type { Store } from "./store";
@@ -195,7 +197,12 @@ export function ChannelNav({
       setAgentProblem(true);
     }
   }
-  const pathname = usePathname();
+  const shownPath = usePathname();
+  const ahead = usePathAhead();
+  const pathname = ahead ?? shownPath;
+  // The one of a page that is still loading, where it has an address of its own.
+  const isOpen = (id: string) =>
+    ahead ? ahead === chatChannelPath(workspaceId, id) : id === opened;
   const isStart = pathname === chatPath(workspaceId);
   const threads = useSyncExternalStore(
     chat.threads.subscribe,
@@ -235,7 +242,7 @@ export function ChannelNav({
       <nav
         aria-label="Channels"
         {...handlers}
-        className={`border-line row-start-2 flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto px-2 pt-2.5 pb-6 md:col-start-1 md:border-r ${isStart ? "" : "max-md:hidden"}`}
+        className={`${CHAT_LIST} ${isStart ? "" : "max-md:hidden"}`}
       >
         <ChatSearch workspaceId={workspaceId} channels={ordered}>
           <NavLink
@@ -280,7 +287,7 @@ export function ChannelNav({
                   count={unread ?? 0}
                   isQuiet={counts === false}
                   isMuted={notify === "muted"}
-                  isCurrent={id === opened}
+                  isCurrent={isOpen(id)}
                 />
               </li>
             ))}
@@ -318,7 +325,7 @@ export function ChannelNav({
                   count={unread ?? 0}
                   isQuiet={counts === false}
                   isMuted={notify === "muted"}
-                  isCurrent={id === opened}
+                  isCurrent={isOpen(id)}
                 />
               </li>
             ))}
@@ -365,7 +372,7 @@ export function ChannelNav({
                         count={unread ?? 0}
                         isQuiet={counts === false}
                         isMuted={notify === "muted"}
-                        isCurrent={id === opened}
+                        isCurrent={isOpen(id)}
                       />
                     </li>
                   ),

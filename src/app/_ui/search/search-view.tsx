@@ -2,15 +2,16 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { SEARCH_MAX_LENGTH, type SearchNote } from "@/lib/search/language";
+import type { SearchNote } from "@/lib/search/language";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
-import { Icon } from "../icons";
 import { useHeightVar } from "../use-height-var";
 import {
   countText,
@@ -27,10 +28,12 @@ import {
   type SearchState,
 } from "./address";
 import { openHit } from "./person-hit";
+import { SEARCH_HEAD, SearchBox, searchLabel } from "./search-box";
 import { SearchFilters } from "./search-filters";
 import { SearchHelp } from "./search-help";
 import type { TrashActions } from "./restore";
 import { SearchResults, type HitPage } from "./search-results";
+import { typedAhead } from "./typed-ahead";
 import { useSearchAddress } from "./use-search-address";
 
 const NOTES: Record<SearchNote, string> = {
@@ -198,13 +201,29 @@ export function SearchView({
 }) {
   const search = useSearchAddress(path, loaded, searchQuery);
   const { state, text, settled, change } = search;
-  const label = loaded.trash ? "Im Papierkorb suchen" : "Alles durchsuchen";
+  const label = searchLabel(!!loaded.trash);
   const query = searchQuery(loaded);
   const keysId = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const head = useRef<HTMLDivElement>(null);
   useHeightVar(head, "--search-head");
+
+  /** What was typed while the page was loading. */
+  const takeOver = useEffectEvent(() => {
+    const typed = typedAhead(path);
+    if (!typed) return;
+    const field = input.current!;
+    if (typed.text.trim() !== loaded.text) {
+      // Here already, because React leaves the cursor alone only where the text is the same.
+      field.value = typed.text;
+      search.type(typed.text);
+    }
+    if (!typed.hasFocus) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(...typed.selection);
+  });
+  useLayoutEffect(() => takeOver(), []);
 
   // Not on a touch screen, where the keyboard would hide what changed last.
   const isNew = useRef(loaded.text === "");
@@ -251,35 +270,18 @@ export function SearchView({
   const found = tabCount(counts, loaded, inTrash(loaded));
   return (
     <div onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col">
-      <div
-        ref={head}
-        className="border-line bg-bg md:rounded-t-content flex flex-col gap-1.5 border-b px-4 pt-2.5 pb-2.5 md:sticky md:top-(--top-bar) md:z-5 md:px-6 md:pt-4.5"
-      >
+      <div ref={head} className={SEARCH_HEAD}>
         {title}
-        <form
-          role="search"
-          action={path}
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-          className="border-control bg-bg focus-within:border-accent focus-within:ring-accent-soft flex min-h-13 items-center gap-3 rounded-[0.8125rem] border pr-2 pl-4 focus-within:ring-3"
+        <SearchBox
+          ref={input}
+          path={path}
+          label={label}
+          value={text}
+          aria-describedby={keysId}
+          onChange={(event) => search.type(event.target.value)}
+          onBlur={flush}
+          onSearch={submit}
         >
-          <Icon name="search" className="text-muted size-5" />
-          <input
-            ref={input}
-            name="q"
-            value={text}
-            aria-label={label}
-            aria-describedby={keysId}
-            placeholder={label}
-            autoComplete="off"
-            enterKeyHint="search"
-            maxLength={SEARCH_MAX_LENGTH}
-            onChange={(event) => search.type(event.target.value)}
-            onBlur={flush}
-            className="placeholder:text-faint min-h-12 min-w-0 flex-1 bg-transparent text-lg outline-none"
-          />
           <span id={keysId} hidden>
             Pfeil nach unten führt zu den Treffern, die Eingabetaste öffnet den
             ausgewählten.
@@ -305,7 +307,7 @@ export function SearchView({
               }}
             />
           )}
-        </form>
+        </SearchBox>
         <KindTabs
           trash={inTrash(loaded)}
           tabs={tabsOf(loaded.trash)}

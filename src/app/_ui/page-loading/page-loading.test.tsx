@@ -3,6 +3,7 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import {
   startTransition,
   use,
+  useLayoutEffect,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -10,6 +11,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CONTENT_ID } from "../content-id";
 import type { NavWorkspace } from "../nav-entries";
+import { typedAhead } from "../search/typed-ahead";
 import { TabNav } from "../tab-nav";
 import { navigationStarts } from "./navigation";
 import { PageLoading } from "./page-loading";
@@ -31,6 +33,12 @@ type Shown = { path: string; text: string };
 type Answer = { resolve: (page: Shown) => void };
 let setPage: Dispatch<SetStateAction<Shown | Promise<Shown>>>;
 
+const taken: (string | undefined)[] = [];
+function Page({ path, text }: Shown) {
+  useLayoutEffect(() => void taken.push(typedAhead(path)?.text), [path]);
+  return <main>{text}</main>;
+}
+
 /** Like the router of Next.js: it holds its state above everything and waits for the next one in a transition. */
 function App() {
   const [state, setState] = useState<Shown | Promise<Shown>>({
@@ -51,7 +59,7 @@ function App() {
         }))}
       />
       <LoadingSpot level="place" />
-      <main>{page.text}</main>
+      <Page {...page} />
       <input />
     </div>
   );
@@ -152,6 +160,31 @@ it("gives the old page back with its input when a navigation ends there", async 
   expect(document.querySelector("input")).toBe(field);
   expect(field.value).toBe("Draft");
   expect(document.activeElement).toBe(field);
+});
+
+it("leaves the field of the search in reach and hands over what it holds, to that page alone", async () => {
+  await waitFor(() => expect(main()).toBe("Old page"));
+  const before = document.querySelector("input")!;
+  before.focus();
+  const early = () => form()!.querySelector("input")!;
+  const first = go("/suche");
+  await waitFor(() => expect(form()).not.toBeNull());
+  expect(early().closest("[inert], [aria-hidden]")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(early()));
+  early().value = "wein";
+  first.resolve({ path: "/suche", text: "Hits" });
+  await waitFor(() => expect(main()).toBe("Hits"));
+  expect(taken.at(-1)).toBe("wein");
+
+  const second = go("/papierkorb");
+  await waitFor(() => expect(form()).not.toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(early()));
+  early().value = "bier";
+  second.resolve({ path: project(P), text: "Old page" });
+  await waitFor(() => expect(main()).toBe("Old page"));
+  expect(taken.at(-1)).toBeUndefined();
+  expect(typedAhead("/papierkorb")).toBeNull();
+  expect(document.activeElement).toBe(before);
 });
 
 it("also works for going back, which React first tries to draw at once", async () => {

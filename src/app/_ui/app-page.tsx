@@ -12,6 +12,9 @@ export const PLACE_PAGE =
 export const PLACE_TITLE = "px-4 py-1 md:px-6 md:py-2.5";
 export const PLACE_CONTENT =
   "flex w-full max-w-2xl min-w-0 flex-col gap-6 p-4 has-[[data-fill]]:min-h-0 has-[[data-fill]]:flex-1 has-[[data-flush]]:max-w-none has-[[data-flush]]:gap-0 has-[[data-flush]]:p-0 has-[[data-wide]]:max-w-none has-[[data-wide]]:gap-2 has-[[data-wide]]:pt-2 md:px-6";
+/** Of a single page: below PageHead, beside the column of PageTreePanel. */
+export const PAGE_BODY =
+  "col-start-2 row-start-2 mx-auto flex w-full max-w-[48rem] min-w-0 flex-col gap-3 p-4 md:px-6";
 
 /**
  * A page inside the app frame. The pages before the sign-in use `Shell`. Content marked `data-wide`

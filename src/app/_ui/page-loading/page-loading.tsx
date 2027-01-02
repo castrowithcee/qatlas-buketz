@@ -16,6 +16,7 @@ import { setPathAhead } from "./ahead";
 import { choose, type Choice } from "./choose";
 import { onNavigation } from "./navigation";
 import { shapeOf } from "./shapes";
+import { OUT_OF_REACH } from "./bones";
 import { allSpots, LoadingSpot } from "./spot";
 
 /** What arrives before is shown at once. Together with drawing the form it has to stay well below 100 ms. */
@@ -120,7 +121,7 @@ export function PageLoading({
 }
 
 function Form({
-  choice: { spot, pathname, presentation },
+  choice: { spot, pathname, presentation, params },
   workspaces,
 }: {
   choice: Choice;
@@ -154,8 +155,16 @@ function Form({
     };
   }, []);
 
-  const { Frame, Bar, Content } = shapeOf(pathname)!;
-  const content = <Content presentation={presentation} />;
+  const { Frame, Bar, Content, isUsable } = shapeOf(pathname)!;
+  const content = (
+    <Content
+      presentation={presentation}
+      pathname={pathname}
+      params={params}
+      workspaces={workspaces}
+      level={spot.level}
+    />
+  );
   const withBar = (
     <>
       {Bar && <Bar />}
@@ -165,8 +174,7 @@ function Form({
   return (
     <div
       ref={box}
-      inert
-      aria-hidden="true"
+      {...(!isUsable && OUT_OF_REACH)}
       className="flex flex-col overflow-y-clip"
     >
       {spot.level === "part" ? (

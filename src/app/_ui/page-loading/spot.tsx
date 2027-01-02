@@ -22,7 +22,7 @@ export type Spot = {
   element: HTMLElement;
   /** `page`: the whole content area, `place`: below head and tabs, `part`: below a bar of the page. */
   level: "page" | "place" | "part";
-  /** Of a part: the address of the page, or with `isBelow` of all pages that keep its bar. */
+  /** Of a part: the address of the page, or with `isBelow` one above all pages with the same frame. */
   path?: string;
   isBelow?: boolean;
   views?: Views;
@@ -44,7 +44,8 @@ export function LoadingSpot({
   path,
   isBelow,
   views,
-}: Omit<Spot, "element">) {
+  className,
+}: Omit<Spot, "element"> & { className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const spot = { element: ref.current!, level, path, isBelow, views };
@@ -52,5 +53,5 @@ export function LoadingSpot({
     if (path && views) firstViews.set(path, views.first.presentation);
     return () => void spots.delete(spot);
   });
-  return <div ref={ref} data-loading-spot />;
+  return <div ref={ref} data-loading-spot className={className} />;
 }

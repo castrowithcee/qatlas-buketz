@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
+import { globSync } from "node:fs";
 import { choose } from "./choose";
+import { shapeOf } from "./shapes";
 import type { Spot, Views } from "./spot";
 
 vi.mock("next/navigation", () => ({}));
@@ -87,6 +89,71 @@ it("keeps the tabs of the settings", () => {
   expect(chosen(`${settings}/felder`, settings, spots)?.[0]).toBe("part");
   expect(chosen(settings, settings, spots)).toBeNull();
   expect(chosen(project, settings, spots)?.[0]).toBe("place");
+});
+
+it("keeps what stands beside or above pages of the same kind, and only for these", () => {
+  const settings = [page, spot("part", { path: workspace, isBelow: true })];
+  const members = `${workspace}/mitglieder`;
+  expect(chosen(`${workspace}/gruppen/${T}`, members, settings)?.[0]).toBe(
+    "part",
+  );
+  expect(chosen(project, members, settings)?.[0]).toBe("page");
+
+  const wiki = `${project}/dokumentation`;
+  const pages = [page, place, spot("part", { path: project, isBelow: true })];
+  expect(chosen(`${wiki}/${Q}`, `${wiki}/${T}`, pages, true)?.[0]).toBe("part");
+  expect(chosen(wiki, `${wiki}/${T}`, pages, true)?.[0]).toBe("page");
+  // It has a line of its own in place of head and tabs.
+  expect(chosen(`${wiki}/${T}`, wiki, [page, place])?.[0]).toBe("page");
+});
+
+it("has a form for every page but these", () => {
+  const ids: Record<string, string> = { "[id]": W, "[bereich]": "status" };
+  const without = globSync("**/page.tsx", { cwd: "src/app/(app)" })
+    // What opens over a page, and what is inspected.
+    .filter((file) => !/@task|einsicht/.test(file))
+    .map((file) => file.replace(/\/?page\.tsx$/, ""))
+    .filter(
+      (route) =>
+        !shapeOf(`/${route.replace(/\[\w+\]/g, (name) => ids[name] ?? T)}`),
+    )
+    .map((route) => route.replace("workspaces/[id]/", ""));
+  expect(without.sort()).toEqual(
+    [
+      // These lead on, and where to only the server knows.
+      "",
+      "persoenlich/[personalId]/seiten/neu",
+      "projekte/[projectId]/aufgaben/neu",
+      "projekte/[projectId]/dokumentation/neu",
+      "wissen/[teamspaceId]/seiten/neu",
+      // Items that open over a view.
+      "projekte/[projectId]/aufgaben/[taskId]",
+      // Histories, reached from the menu of what they belong to.
+      "bases/[baseId]/tabellen/[tableId]/eintraege/[entryId]/verlauf",
+      "bases/[baseId]/verlauf",
+      "boards/[boardId]/verlauf",
+      "persoenlich/[personalId]/boards/[boardId]/verlauf",
+      "persoenlich/[personalId]/seiten/[pageId]/verlauf",
+      "projekte/[projectId]/aufgaben/[taskId]/verlauf",
+      "projekte/[projectId]/boards/[boardId]/verlauf",
+      "projekte/[projectId]/dokumentation/[pageId]/verlauf",
+      "wissen/[teamspaceId]/boards/[boardId]/verlauf",
+      "wissen/[teamspaceId]/seiten/[pageId]/verlauf",
+      // Steps of a single task, seldom taken.
+      "bases/[baseId]/apps/[appId]",
+      "bases/[baseId]/dateien/aufraeumen",
+      "bases/importieren",
+      "bases/neu",
+      "dateien/aufraeumen",
+      "persoenlich/[personalId]/dateien/aufraeumen",
+      "persoenlich/[personalId]/export",
+      "persoenlich/[personalId]/uebergeben",
+      "persoenlich/zugriffe",
+      "projekte/[projectId]/dateien/aufraeumen",
+      "wissen/[teamspaceId]/dateien/aufraeumen",
+      "wissen/neu",
+    ].sort(),
+  );
 });
 
 it("shows nothing for a task, an inspected object and a page without a form", () => {

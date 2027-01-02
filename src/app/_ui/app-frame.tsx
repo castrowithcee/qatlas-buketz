@@ -3,7 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ACCOUNT_PATH,
   ADMIN_OVERVIEW_PATH,
+  ADMIN_PATH,
   HOME_PATH,
   isInspectionPath,
   projectOfPath,
@@ -40,6 +42,7 @@ import { navAreas, workspaceHome, type NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { OwnPlacesProvider } from "./own-places";
 import { PageLoading } from "./page-loading/page-loading";
+import { LoadingSpot } from "./page-loading/spot";
 import { PhoneBar } from "./phone-bar";
 import { usePlaceChanges } from "./place-changes";
 import { useQuickSearch } from "./search/use-quick-search";
@@ -394,6 +397,19 @@ export function AppFrame({
               )}
               {frame && !areas && (
                 <SettingsTabs frame={frame} pathname={pathname} back={back} />
+              )}
+              {(frame || isInstance) && (
+                <LoadingSpot
+                  level="part"
+                  path={
+                    areas
+                      ? `/workspaces/${areas.workspaceId}`
+                      : frame
+                        ? ACCOUNT_PATH
+                        : ADMIN_PATH
+                  }
+                  isBelow
+                />
               )}
               {children}
             </div>

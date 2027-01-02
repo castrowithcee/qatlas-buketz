@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import type { Locator, Page } from "@playwright/test";
+import { expect, hydrated, sql, test, type Member } from "./fixtures";
 
 const WIDTHS = [390, 1280];
 
@@ -50,29 +50,51 @@ async function holdPages(page: Page) {
   };
 }
 
-/** Notes from now on whether a form was shown at all, and how long after the last click. */
+/** Notes from now on whether a form was shown at all. */
 const watchForms = (page: Page) =>
   page.evaluate(() => {
-    const seen = { clicked: 0, after: [] as number[] };
+    const seen = { hasForm: false };
     Object.assign(window, { seenForms: seen });
-    addEventListener("click", () => (seen.clicked = performance.now()), true);
-    let isShown = false;
     new MutationObserver(() => {
-      const isNow =
+      seen.hasForm ||=
         document.querySelector("[data-loading-spot]:not(:empty)") !== null;
-      if (isNow && !isShown) {
-        requestAnimationFrame(() =>
-          seen.after.push(performance.now() - seen.clicked),
-        );
-      }
-      isShown = isNow;
     }).observe(document.body, { childList: true, subtree: true });
   });
-const seenForms = (page: Page) =>
+const sawForm = (page: Page) =>
   page.evaluate(
     () =>
-      (window as unknown as { seenForms: { after: number[] } }).seenForms.after,
+      (window as unknown as { seenForms: { hasForm: boolean } }).seenForms
+        .hasForm,
   );
+
+/** A teamspace, a base and a board that the account may edit. */
+function addPlaces({ workspace, project, userId }: Member) {
+  const [teamspace, base, table, board, wiki] = Array.from({ length: 5 }, () =>
+    randomUUID(),
+  );
+  const join = (kind: string, id: string) =>
+    `('${id}', '${workspace.id}', '${kind}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'))`;
+  sql(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${workspace.id}', 'Werkstatt');
+INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${workspace.id}', 'Lager');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ${join("teamspace", teamspace!)}, ${join("base", base!)};
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position)
+  VALUES ('${table}', '${workspace.id}', '${base}', 'Geräte', 1);
+INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${workspace.id}', '${base}', '${table}', 'Name', 'text', 1);
+INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${workspace.id}', '${project.id}', 'Plan');
+INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
+  VALUES ('${wiki}', '${workspace.id}', '${teamspace}', 1, 'Anleitung', '${userId}');
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by)
+  VALUES ('${wiki}', '${workspace.id}', 1, 'Anleitung', '', '${userId}');`);
+  const here = `/workspaces/${workspace.id}`;
+  return {
+    teamspace: `${here}/wissen/${teamspace}`,
+    wiki: `${here}/wissen/${teamspace}/seiten/${wiki}`,
+    table: `${here}/bases/${base}/tabellen/${table}`,
+    board: `${here}/boards/${board}`,
+  };
+}
 
 for (const width of WIDTHS) {
   test.describe(`at ${width} pixels`, () => {
@@ -212,7 +234,7 @@ for (const width of WIDTHS) {
         page.getByRole("heading", { level: 1, name: project.name }),
       ).toBeAttached();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(at);
-      expect(await seenForms(page)).toEqual([]);
+      expect(await sawForm(page)).toBe(false);
 
       // After a load of its own the browser knows nothing of the page before.
       await page.goForward();
@@ -234,6 +256,97 @@ for (const width of WIDTHS) {
       await expect(formOf(page)).toHaveCount(0);
     });
 
+    test("has a form for every area, and names stay where they are", async ({
+      page,
+      member,
+    }) => {
+      const here = `/workspaces/${member.workspace.id}`;
+      const places = addPlaces(member);
+      await member.signIn();
+      await page.goto(member.project.path);
+      await hydrated(areaOf(page, "Dateien"));
+      /** Of what both show, a form and then its page. */
+      const nameIn = (content: Locator, name: string) =>
+        content
+          .getByText(name, { exact: true })
+          .filter({ visible: true })
+          .first();
+      for (const [path, name] of [
+        [`${here}/wissen`, "Wissen"],
+        [places.teamspace, "Werkstatt"],
+        [places.wiki, "Werkstatt"],
+        [`${here}/bases`, "Bases"],
+        [places.table, "Lager"],
+        [`${here}/boards`, "Boards"],
+        [places.board],
+        [`${here}/dateien`, "Dateien"],
+        [`${here}/chat`],
+        ["/hinweise", "Hinweise"],
+        ["/papierkorb", "Papierkorb"],
+        [`${here}/gruppen`, "Gruppen"],
+        ["/konto", "Profil"],
+        ["/konto/sicherheit", "Sicherheit"],
+      ] as const) {
+        await test.step(path, async () => {
+          const pages = await holdPages(page);
+          await push(page, path);
+          const form = formOf(page);
+          await expect(form).toBeVisible();
+          const before = name && (await nameIn(form, name).boundingBox());
+          pages.release();
+          await expect(page).toHaveURL(new RegExp(`${path}$`));
+          await expect(form).toHaveCount(0);
+          if (name) {
+            const at = await nameIn(page.locator("main"), name).boundingBox();
+            expect.soft(at?.x, name).toBeCloseTo(before!.x, 0);
+            expect.soft(at?.y, name).toBeCloseTo(before!.y, 0);
+          }
+          await page.unrouteAll();
+        });
+      }
+    });
+
+    test("takes what is typed into the search before the page is there", async ({
+      page,
+      member,
+    }) => {
+      await member.signIn();
+      await page.goto(member.project.path);
+      await hydrated(areaOf(page, "Dateien"));
+      const fieldIn = (content: Locator) =>
+        content.getByRole("textbox", { name: "Alles durchsuchen" });
+
+      const first = await holdPages(page);
+      await push(page, "/suche");
+      await fieldIn(formOf(page)).click();
+      await page.keyboard.type("Verworfen");
+      // Given up for the page that is shown.
+      await push(page, member.project.path);
+      await expect(formOf(page)).toHaveCount(0);
+      first.release();
+      await page.unrouteAll();
+
+      const second = await holdPages(page);
+      await push(page, "/suche");
+      const early = fieldIn(formOf(page));
+      await expect(early).toHaveValue("");
+      await early.click();
+      await page.keyboard.type("Fundment");
+      for (let left = 0; left < 4; left++) {
+        await page.keyboard.press("ArrowLeft");
+      }
+      await page.keyboard.type("a");
+      second.release();
+      await expect(formOf(page)).toHaveCount(0);
+      const field = fieldIn(page.locator("main"));
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue("Fundament");
+      expect(
+        await field.evaluate((node: HTMLInputElement) => node.selectionStart),
+      ).toBe(5);
+      await expect(page).toHaveURL(/\/suche\?q=Fundament$/);
+    });
+
     test("tells nothing of a place that is gone or not open to the account", async ({
       page,
       member,
@@ -242,9 +355,12 @@ for (const width of WIDTHS) {
       const secret = `Geheim ${workspace.name}`;
       const closed = member.addProject(secret);
       member.loseProject(closed.id);
+      const gone = member.addProject(`${secret} gelöscht`);
+      sql(
+        `INSERT INTO app.trashed_place (place_id, workspace_id, kind, deleted_by) VALUES ('${gone.id}', '${workspace.id}', 'project', '${member.userId}');`,
+      );
       await member.signIn();
-      const gone = `/workspaces/${workspace.id}/projekte/${randomUUID()}`;
-      for (const path of [closed.path, gone]) {
+      for (const { path } of [closed, gone]) {
         await page.goto(project.path);
         await hydrated(areaOf(page, "Dateien"));
         const pages = await holdPages(page);
@@ -280,48 +396,6 @@ for (const width of WIDTHS) {
       ).toBeVisible();
       await expect(formOf(page)).toHaveCount(0);
     });
-
-    for (const delay of [100, 300]) {
-      test(`notes how long a click takes with ${delay} ms of network`, async ({
-        page,
-        member,
-      }, info) => {
-        const { project } = member;
-        await member.signIn();
-        await page.goto(project.path);
-        await hydrated(areaOf(page, "Dateien"));
-        await page.route(
-          (url) => url.searchParams.has("_rsc"),
-          async (route) => {
-            await new Promise((done) => setTimeout(done, delay));
-            await route.continue().catch(() => {});
-          },
-        );
-        await watchForms(page);
-        for (const area of ["Dateien", "Boards", "Dokumentation", "Aufgaben"]) {
-          await areaOf(page, area).click();
-          await expect(areaOf(page, area)).toHaveAttribute(
-            "aria-current",
-            "page",
-          );
-          await expect(page).toHaveURL(
-            new RegExp(
-              `${project.path}${area === "Aufgaben" ? "" : `/${area.toLowerCase()}`}$`,
-            ),
-          );
-          await expect(formOf(page)).toHaveCount(0);
-        }
-        // Only noted: how fast a runner draws says nothing about the app.
-        const after = (await seenForms(page)).map(Math.round);
-        info.annotations.push({
-          type: "ms from click to form",
-          description: after.join(", "),
-        });
-        console.log(
-          `${width} px, ${delay} ms: form after ${after.join(", ")} ms`,
-        );
-      });
-    }
   });
 }
 

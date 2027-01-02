@@ -1,13 +1,15 @@
 import { isInspectionPath } from "@/lib/auth/routes";
 import { within } from "../nav-entries";
 import { askedView, type AnyPresentation } from "../presentations";
-import { placeOf, shapeOf } from "./shapes";
+import { placeOf } from "./place-frame";
+import { shapeOf } from "./shapes";
 import { firstViewOf, type Spot } from "./spot";
 
 export type Choice = {
   spot: Spot;
   pathname: string;
   presentation: AnyPresentation | undefined;
+  params: URLSearchParams;
 };
 
 /**
@@ -22,15 +24,17 @@ export function choose(
   /** The shown page has a head of its own in place of that of its place. */
   hasOwnHead: boolean,
 ): Choice | null {
-  const { pathname } = target;
+  const { pathname, searchParams: params } = target;
   const shape = shapeOf(pathname);
   if (!shape || isInspectionPath(pathname)) return null;
-  const asked = askedView(target.searchParams);
+  const asked = askedView(params);
 
   const part = spots.find(
     ({ level, path, isBelow }) =>
       level === "part" &&
-      (isBelow ? within(pathname, path!) : pathname === path),
+      (isBelow
+        ? within(pathname, path!) && shapeOf(here)?.Frame === shape.Frame
+        : pathname === path),
   );
   if (part?.views) {
     const { shown, first, known } = part.views;
@@ -40,11 +44,11 @@ export function choose(
     // One that has just been made of what is shown is not known yet.
     return isSame || !known.includes(view)
       ? null
-      : { spot: part, pathname, presentation };
+      : { spot: part, pathname, presentation, params };
   }
   if (pathname === here) return null;
   const presentation = asked.presentation ?? firstViewOf(pathname);
-  if (part) return { spot: part, pathname, presentation };
+  if (part) return { spot: part, pathname, presentation, params };
 
   const place = shape.isInPlace && placeOf(pathname)?.path;
   const level =
@@ -52,5 +56,5 @@ export function choose(
   const spot =
     spots.find((one) => one.level === level) ??
     spots.find((one) => one.level === "page");
-  return spot ? { spot, pathname, presentation } : null;
+  return spot ? { spot, pathname, presentation, params } : null;
 }

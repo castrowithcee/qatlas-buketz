@@ -1,16 +1,21 @@
 import type { ComponentType, ReactNode } from "react";
-import { PROJECT_AREAS } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/areas";
-import { workspaceProjectsPath } from "@/lib/auth/routes";
-import { APP_PAGE, PLACE_CONTENT, PLACE_PAGE, PLACE_TITLE } from "../app-page";
-import { Chip } from "../chip";
+import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import { APP_PAGE, PLACE_CONTENT, PLACE_PAGE } from "../app-page";
 import { within, type NavWorkspace } from "../nav-entries";
 import { PageHeader } from "../page-header";
 import type { AnyPresentation } from "../presentations";
-import { SymbolTile } from "../symbol";
-import { TabNav } from "../tab-nav";
+import {
+  currentSetting,
+  entriesOf,
+  INSTANCE_GROUPS,
+  settingsFrame,
+} from "../settings-nav";
 import {
   Bone,
   ConversationBones,
+  FieldBones,
+  Line,
+  RowBones,
   SettingsBarBones,
   SettingsBones,
   TableBones,
@@ -19,12 +24,23 @@ import {
   ViewBarBones,
   viewBones,
 } from "./bones";
+import { ChatBones } from "./chat-bones";
+import { BoardBones, FileBones, FolderBones, PageBones } from "./item-bones";
+import { ID, PersonalEntryFrame, PlaceFrame } from "./place-frame";
+import { SearchBones } from "./search-bones";
+import type { Spot } from "./spot";
 
-type FrameProps = {
+type PageProps = {
   pathname: string;
   /** What the sidebar of the account lists. Nothing else may be named before the server has answered. */
   workspaces: readonly NavWorkspace[];
-  children: ReactNode;
+};
+export type FrameProps = PageProps & { children: ReactNode };
+export type ContentProps = PageProps & {
+  presentation?: AnyPresentation;
+  params: URLSearchParams;
+  /** Where the form appears, for a content beside something that may be shown already. */
+  level: Spot["level"];
 };
 
 /** The form of a page while it loads. */
@@ -35,87 +51,129 @@ export type Shape = {
   isInPlace?: true;
   /** Above the content. The page has a LoadingSpot of the level `part` below it. */
   Bar?: ComponentType;
-  Content: ComponentType<{ presentation?: AnyPresentation }>;
+  Content: ComponentType<ContentProps>;
+  /** A part of it can be used already. Everything else in it is marked with OUT_OF_REACH. */
+  isUsable?: true;
 };
 
-const ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const IDS = new RegExp(`(?<=/)${ID}(?=/|$)`, "gi");
-const PLACE = new RegExp(
-  `^/workspaces/(${ID})/(projekte|wissen|bases|persoenlich)/(${ID})(?=/|$)`,
-  "i",
-);
 
-/** The project, teamspace, base or personal area that a page lies in. */
-export function placeOf(pathname: string) {
-  const [path, workspaceId, , id] = PLACE.exec(pathname) ?? [];
-  return path ? { path, workspaceId: workspaceId!, id: id! } : undefined;
-}
-
-const titled = (title: string) =>
-  function TitledFrame({ children }: FrameProps) {
+const titled = (
+  title: string,
+  /** The page above, which a phone leads back to. */
+  above?: string,
+  hasCrumb = true,
+) =>
+  function TitledFrame({ pathname, children }: FrameProps) {
+    const back = above
+      ? {
+          href: pathname.slice(0, pathname.lastIndexOf("/")),
+          label: above,
+          prefetch: false as const,
+        }
+      : undefined;
     return (
       <div className={APP_PAGE}>
-        <PageHeader title={title} />
+        <PageHeader
+          title={title}
+          back={back}
+          crumb={hasCrumb ? back : undefined}
+          // The room of its main action, which decides the height of the line on a phone.
+          action={<span className="block max-md:size-[44px]" />}
+        />
         {children}
       </div>
     );
   };
 
-function ProjectFrame({ pathname, workspaces, children }: FrameProps) {
-  const { workspaceId, id } = placeOf(pathname)!;
-  const project = workspaces
-    .find((one) => one.id === workspaceId)
-    ?.projects.find((one) => one.id === id);
-  return (
-    <div className={`${PLACE_PAGE} flex-1`}>
-      <div className={PLACE_TITLE}>
-        <PageHeader
-          title={project?.name ?? ""}
-          titleField={project ? undefined : <Bone className="h-5 w-48" />}
-          icon={
-            project ? (
-              <SymbolTile kind="project" id={id} name={project.name} />
-            ) : (
-              <Bone className="size-7" />
-            )
-          }
-          back={{
-            href: workspaceProjectsPath(workspaceId),
-            label: "Zurück zu den Projekten",
-            prefetch: false,
-          }}
-          menu={
-            // The room of its menu, which decides the height of the line.
-            <>
-              <span className="size-[32px] shrink-0 pointer-coarse:size-[44px]" />
-              {project?.archived && <Chip>Archiviert</Chip>}
-            </>
-          }
-        />
+/** For a page that brings its own head. */
+const PlainFrame = ({ children }: FrameProps) => (
+  <div className="flex w-full min-w-0 flex-1 flex-col">{children}</div>
+);
+
+const SinglePageFrame = ({ children }: FrameProps) => (
+  <div className={`${PLACE_PAGE} flex-1`}>
+    <div className={`${PLACE_CONTENT} flex-1`}>{children}</div>
+  </div>
+);
+
+/** The settings of the account, of a workspace and of the instance. A phone has a strip above all of their pages. */
+const SettingsFrame = ({ pathname, children }: FrameProps) => (
+  <>
+    {within(pathname, ACCOUNT_PATH) ? (
+      <div className="border-line border-b md:hidden">
+        <div className="h-target" />
+        <div className="h-[2.6875rem]" />
       </div>
-      <TabNav
-        label="Projektbereiche"
-        className="px-4 md:px-6"
-        current={pathname}
-        prefetch={false}
-        items={PROJECT_AREAS.map((area) => ({
-          ...area,
-          href: area.path(workspaceId, id),
-        })).filter(
-          // Whether there is a chat, only the server knows.
-          ({ isChat, href }) => !isChat || within(pathname, href),
-        )}
+    ) : (
+      <div
+        className={`border-line border-b md:hidden ${within(pathname, ADMIN_PATH) ? "h-11" : "bg-ground h-[2.8125rem]"}`}
       />
-      <div className={`${PLACE_CONTENT} flex-1`}>{children}</div>
-    </div>
-  );
+    )}
+    {children}
+  </>
+);
+
+/** What one goes to has the name that its entry in the navigation has, unless it lies deeper. */
+function settingsTitle({ pathname, workspaces }: PageProps) {
+  const groups = settingsFrame(pathname, [...workspaces])?.groups ?? [
+    { entries: INSTANCE_GROUPS.flat() },
+  ];
+  const entry = currentSetting(entriesOf(groups), pathname);
+  return entry && (entry.href === pathname || entry.alsoAt)
+    ? entry.title
+    : undefined;
 }
 
-const inProject = (page: Pick<Shape, "Bar" | "Content">): Shape => ({
+const settings = (Fields: () => ReactNode): Shape => ({
+  Frame: SettingsFrame,
+  Content: function SettingsPageBones(page) {
+    const title = settingsTitle(page);
+    return (
+      <div className={APP_PAGE}>
+        <PageHeader
+          title={title ?? ""}
+          titleField={title ? undefined : <Bone className="h-5 w-48" />}
+        />
+        <Fields />
+      </div>
+    );
+  },
+});
+const SETTINGS = settings(FieldBones);
+const WIDE_SETTINGS = settings(TableBones);
+
+const inPlace = (page: Pick<Shape, "Bar" | "Content">): Shape => ({
   ...page,
-  Frame: ProjectFrame,
+  Frame: PlaceFrame,
   isInPlace: true,
 });
+const PLACE_SETTINGS = inPlace({
+  Bar: SettingsBarBones,
+  Content: SettingsBones,
+});
+const ENTRIES = inPlace({ Bar: ViewBarBones, Content: viewBones("table") });
+const PLAIN = inPlace({ Content: RowBones });
+
+const filesOf = (place: string): Record<string, Shape> => ({
+  [`${place}/dateien`]: inPlace({ Content: TableBones }),
+  [`${place}/dateien/*`]: inPlace({ Content: FileBones }),
+  [`${place}/dateien/ordner/*`]: inPlace({ Content: FolderBones }),
+});
+/** What a place for pages and boards has below its address. */
+const contentOf = (place: string, pages: string): Record<string, Shape> => ({
+  ...filesOf(place),
+  [`${place}/boards`]: inPlace({ Content: TileBones }),
+  [`${place}/boards/*`]: inPlace({ Content: BoardBones }),
+  [`${place}/${pages}/*`]: { Frame: SinglePageFrame, Content: PageBones },
+});
+
+const CHAT: Shape = { Frame: PlainFrame, Content: ChatBones };
+const SEARCH: Shape = {
+  Frame: PlainFrame,
+  Content: SearchBones,
+  isUsable: true,
+};
 
 /**
  * The form of each page by its address below the workspace, or by the whole one outside of workspaces, with `*` for
@@ -128,21 +186,122 @@ const SHAPES: Record<string, Shape> = {
     Bar: ViewBarBones,
     Content: viewBones("list"),
   },
+  suche: SEARCH,
+  papierkorb: SEARCH,
+  hinweise: {
+    Frame: titled("Hinweise"),
+    Content: () => (
+      <div className="flex flex-col gap-3">
+        <Bone className="h-9 w-48 max-md:h-12 max-md:w-full" />
+        <RowBones />
+      </div>
+    ),
+  },
+  "hinweise/einstellungen": {
+    Frame: titled("Hinweise einstellen", "Hinweise"),
+    Content: FieldBones,
+  },
+
   projekte: {
     Frame: titled("Projekte"),
     Bar: ViewBarBones,
     Content: viewBones("table"),
   },
-  "projekte/*": inProject({ Bar: ViewBarBones, Content: viewBones("list") }),
-  "projekte/*/dokumentation": inProject({ Content: TreeBones }),
-  "projekte/*/boards": inProject({ Content: TileBones }),
-  "projekte/*/dateien": inProject({ Content: TableBones }),
-  "projekte/*/chat": inProject({ Content: ConversationBones }),
-  "projekte/*/einstellungen/**": inProject({
-    Bar: SettingsBarBones,
-    Content: SettingsBones,
-  }),
+  ...contentOf("projekte/*", "dokumentation"),
+  "projekte/*": inPlace({ Bar: ViewBarBones, Content: viewBones("list") }),
+  "projekte/*/dokumentation": inPlace({ Content: TreeBones }),
+  "projekte/*/chat": inPlace({ Content: ConversationBones }),
+  "projekte/*/einstellungen/**": PLACE_SETTINGS,
+
+  wissen: {
+    Frame: titled("Wissen"),
+    Content: () => (
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-2.5">
+          <Bone className="h-4 w-28" />
+          <Bone className="h-3.5 w-full max-w-xl" />
+          <Line at={1} />
+        </div>
+        <TableBones />
+      </div>
+    ),
+  },
+  ...contentOf("wissen/*", "seiten"),
+  "wissen/*": inPlace({ Content: TreeBones }),
+  "wissen/*/chat": inPlace({ Content: ConversationBones }),
+  "wissen/*/einstellungen/**": PLACE_SETTINGS,
+  geteilt: {
+    Frame: titled("Mit mir geteilt", "Wissen", false),
+    Content: RowBones,
+  },
+  "geteilt/*": { Frame: SinglePageFrame, Content: PageBones },
+
+  persoenlich: { Frame: PersonalEntryFrame, Content: PersonalBones },
+  ...contentOf("persoenlich/*", "seiten"),
+  "persoenlich/*": inPlace({ Content: PersonalBones }),
+  "persoenlich/*/einstellungen/**": inPlace({ Content: FieldBones }),
+
+  bases: { Frame: titled("Bases"), Content: TableBones },
+  ...filesOf("bases/*"),
+  // Leads on to the first table, whose address is not that of the place.
+  "bases/*": ENTRIES,
+  "bases/*/tabellen": ENTRIES,
+  "bases/*/tabellen/*": ENTRIES,
+  "bases/*/tabellen/*/felder": inPlace({ Content: TableBones }),
+  "bases/*/beziehungen": inPlace({ Content: TileBones }),
+  "bases/*/apps": PLAIN,
+  "bases/*/regeln": PLAIN,
+  "bases/*/verwendung": PLAIN,
+  "bases/*/einstellungen/**": PLACE_SETTINGS,
+
+  boards: {
+    Frame: titled("Boards"),
+    Content: ({ presentation }) => (
+      <div className="flex min-w-0 flex-col gap-3">
+        <Bone className="h-target w-44" />
+        {presentation === "table" ? <TableBones /> : <TileBones />}
+      </div>
+    ),
+  },
+  "boards/*": { Frame: PlainFrame, Content: BoardBones },
+
+  dateien: { Frame: titled("Dateien"), Content: TableBones },
+  "dateien/*": { Frame: PlainFrame, Content: FileBones },
+  "dateien/ordner/*": { Frame: PlainFrame, Content: FolderBones },
+
+  chat: CHAT,
+  "chat/*": CHAT,
+  "chat/mit/*": CHAT,
+  "chat/threads": CHAT,
+  "chat/durchsuchen": CHAT,
+
+  "konto/**": SETTINGS,
+  "admin/**": SETTINGS,
+  "admin/konten": WIDE_SETTINGS,
+  "admin/protokoll": WIDE_SETTINGS,
+  "admin/uebersicht": WIDE_SETTINGS,
+  "einstellungen/**": SETTINGS,
+  "einstellungen/uebersicht": WIDE_SETTINGS,
+  mitglieder: WIDE_SETTINGS,
+  zugriffe: WIDE_SETTINGS,
+  protokoll: WIDE_SETTINGS,
+  "gruppen/**": SETTINGS,
+  "rollen/**": SETTINGS,
+  felder: SETTINGS,
+  "kataloge/**": SETTINGS,
+  "persoenliche-bereiche/**": SETTINGS,
 };
+
+/** Pages first, and below them what else lies in the area. */
+function PersonalBones() {
+  return (
+    <>
+      <Bone className="my-0.5 h-4 w-72 max-w-full" />
+      <Bone className="mt-2 h-4 w-16" />
+      <TreeBones />
+    </>
+  );
+}
 
 export function shapeOf(pathname: string): Shape | undefined {
   const route = pathname

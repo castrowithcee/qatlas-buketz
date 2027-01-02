@@ -5,14 +5,17 @@ import type { AnyPresentation } from "../presentations";
 
 // The forms of contents that are still loading. Each marks its width as the content does, see PlacePage.
 
+/** A form only shows what comes. It can neither be used nor is it read out. */
+export const OUT_OF_REACH = { inert: true, "aria-hidden": true } as const;
+
 export const Bone = ({ className }: { className: string }) => (
   <span data-bone className={`bg-hover rounded-control block ${className}`} />
 );
 
 const WIDTHS = ["w-3/5", "w-2/5", "w-1/2", "w-1/3", "w-3/4", "w-2/5"];
-const times = (count: number, one: (at: number) => ReactNode) =>
+export const times = (count: number, one: (at: number) => ReactNode) =>
   Array.from({ length: count }, (_, at) => one(at));
-const Line = ({
+export const Line = ({
   at,
   className = "h-3.5",
 }: {
@@ -89,6 +92,21 @@ export const TableBones = () => (
   </Wide>
 );
 
+/** Rows of two lines behind a sign, as hits and notifications are. */
+export const RowBones = () => (
+  <div>
+    {times(7, (at) => (
+      <div key={at} className="border-rule flex gap-3 border-t px-1 py-3.5">
+        <Bone className="size-5 shrink-0" />
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <Line at={at} />
+          <Line at={at + 3} className="h-3" />
+        </span>
+      </div>
+    ))}
+  </div>
+);
+
 const LaneBones = () => (
   <Wide>
     <div className={LANES}>
@@ -160,13 +178,22 @@ const ChartBones = () => (
   </Wide>
 );
 
+const DiagramBones = () => (
+  <Wide>
+    <Bone className="my-1 h-5 w-48" />
+    <Bone className="h-80 w-full max-w-4xl" />
+  </Wide>
+);
+
 /** The content below a bar of views. */
-const VIEWS: Partial<Record<AnyPresentation, () => ReactNode>> = {
+const VIEWS: Record<AnyPresentation, () => ReactNode> = {
   list: ListBones,
   board: LaneBones,
   table: TableBones,
   calendar: MonthBones,
   gantt: ChartBones,
+  gallery: () => <TileBones />,
+  chart: DiagramBones,
 };
 
 /** In the presentation of the address, or the usual one of the page. */
@@ -176,7 +203,7 @@ export const viewBones = (usual: AnyPresentation) =>
   }: {
     presentation?: AnyPresentation;
   }) {
-    const View = VIEWS[presentation] ?? TableBones;
+    const View = VIEWS[presentation];
     return <View />;
   };
 
@@ -253,14 +280,17 @@ export const SettingsBarBones = () => (
 );
 
 /** Headings with fields below them. */
+export const FieldBones = () =>
+  times(3, (at) => (
+    <div key={at} className="flex flex-col gap-3">
+      <Bone className="h-4 w-36" />
+      <Line at={at + 1} />
+      <Bone className="h-target w-full max-w-sm" />
+    </div>
+  ));
+
 export const SettingsBones = () => (
   <div className={PLACE_SETTINGS_CONTENT}>
-    {times(3, (at) => (
-      <div key={at} className="flex flex-col gap-3">
-        <Bone className="h-4 w-36" />
-        <Line at={at + 1} />
-        <Bone className="h-target w-full max-w-sm" />
-      </div>
-    ))}
+    <FieldBones />
   </div>
 );
