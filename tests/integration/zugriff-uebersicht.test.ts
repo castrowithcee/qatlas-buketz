@@ -1024,7 +1024,12 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT p.id, '${ws.large}', 'project', u.id, ${role("project_editor")}
     FROM app.project p JOIN app.auth_user u ON u.email LIKE ${manyEmail("'%'")} AND right(u.name, 4) = right(p.name, 4)
-   WHERE p.workspace_id = '${ws.large}';`);
+   WHERE p.workspace_id = '${ws.large}';
+-- As after many places came at once: the statistics still know of none.
+SELECT pg_restore_relation_stats('schemaname', 'app', 'relname', 'place', 'relpages', 1, 'reltuples', 0::real);`);
+  });
+  afterAll(() => {
+    admin("ANALYZE app.place;");
   });
 
   it("takes as many queries for a hundred entries as for one, and little time", async () => {

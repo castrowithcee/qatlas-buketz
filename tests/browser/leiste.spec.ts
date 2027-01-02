@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { chatOfWorkspace, generalChannel, PHONE, test } from "./chat";
-import { expect, hydrated } from "./fixtures";
+import { expect, goTo, hydrated } from "./fixtures";
 
 test.use(PHONE);
 
@@ -42,6 +42,8 @@ test("keeps Boards in the place of Bases, also after signing in again", async ({
   await kept;
 
   // The setting of the account shows the same.
+  // An open page that loses its session leaves for the sign-in and would abort the next navigation.
+  await goTo(page, "about:blank");
   await page.context().clearCookies();
   await member.signIn();
   await page.goto("/konto/darstellung");
