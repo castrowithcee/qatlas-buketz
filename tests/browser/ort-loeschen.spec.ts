@@ -3,7 +3,7 @@ import { expect, hydrated, openBeside, sql, test } from "./fixtures";
 const DRAFT = "Halb fertig";
 
 for (const width of [375, 1280]) {
-  test(`deletes a project by its name and brings it back at ${width} pixels`, async ({
+  test(`deletes a project and brings it back at ${width} pixels`, async ({
     page,
     member,
   }) => {
@@ -39,14 +39,17 @@ for (const width of [375, 1280]) {
     await expect(opener).toBeFocused();
 
     await opener.click();
-    const field = sheet.getByRole("textbox");
-    await field.fill("Falsch");
-    await field.press("Enter");
-    await expect(sheet.getByRole("alert")).toContainText(
-      "Der Name stimmt nicht",
-    );
-    await field.fill(project.name);
-    await field.press("Enter");
+    await expect(sheet).toContainText("Das Projekt enthält 1 Aufgabe.");
+    await expect(sheet.getByRole("textbox")).toHaveCount(0);
+    // Right after opening, the enter key deletes nothing.
+    await page.keyboard.press("Enter");
+    member.addTask(`Zweite ${workspace.name}`);
+    const confirm = sheet.getByRole("button", { name: "Löschen", exact: true });
+    await confirm.click();
+    await expect(sheet.getByRole("alert")).toContainText("inzwischen");
+    await expect(sheet).toContainText("Das Projekt enthält 2 Aufgaben.");
+    await confirm.focus();
+    await page.keyboard.press("Enter");
     await expect(page).toHaveURL(
       new RegExp(`/workspaces/${workspace.id}/projekte$`),
     );
