@@ -10,6 +10,7 @@ import { seesTimes } from "./filter";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
 import { selectTask, type Task } from "./index";
+import { fitTasks } from "./lists";
 import { describeNewReaders, type NewReader } from "./projects";
 import {
   recordDeletedTasks,
@@ -525,8 +526,9 @@ export async function previewTaskRestoration(
  *
  * Without a project they return to all of theirs, which needs project.edit in a project of each.
  * With one they are in that project alone afterwards: without the sections, attachments and origins
- * of the others, and without an assignee who may not edit there. That needs project.edit in every
- * project they leave and in the new one, or project.manage where sharing is left to the managers.
+ * of the others, with a status and type of its lists, and without an assignee who may not edit there.
+ * That needs project.edit in every project they leave and in the new one, or project.manage where
+ * sharing is left to the managers.
  */
 export function restoreTask(
   actor: Actor,
@@ -633,6 +635,7 @@ export async function restoreTask(
         newValue: null,
       })),
     ]);
+    if (moved) await fitTasks(client, all);
     const task = (await selectTask(client, id)) as Task;
     const affected = await selectDependentTasks(client, ids);
     await resumeDescriptions(client, actor, all);
