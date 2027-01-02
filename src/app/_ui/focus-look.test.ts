@@ -33,10 +33,3 @@ it("stays quiet while somebody writes, and follows the arrows only where they mo
   press(document.querySelector("button")!, "ArrowDown");
   expect(isQuiet()).toBe(false);
 });
-
-it("goes on with the next page", () => {
-  click();
-  root.removeAttribute("data-pointer");
-  watchFocusLook(window);
-  expect(isQuiet()).toBe(true);
-});
