@@ -285,6 +285,7 @@ export function ListsSection({
                   )}
                   <Link
                     href={projectSettingsPath(workspaceId, project.id)}
+                    prefetch={false}
                     aria-label={`Einstellungen von ${project.name}`}
                     className="underline"
                   >
@@ -511,6 +512,7 @@ function UsingProjectsSheet({
             <li key={project.id}>
               <Link
                 href={projectPath(workspaceId, project.id)}
+                prefetch={false}
                 className="hover:bg-hover min-h-target flex items-center gap-2 rounded-[0.375rem] px-2 text-sm wrap-anywhere"
               >
                 {project.name}

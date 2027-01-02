@@ -18,6 +18,7 @@ import {
   setUp,
   sql,
   tearDown,
+  tokens,
   ws,
   type Doc,
   type Name,
@@ -49,6 +50,11 @@ beforeAll(() => {
   setUp();
   admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.admin}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.admin}';`);
+  // What a token may do is fixed once it exists, and the member writes rules here.
+  const { hash, displayPrefix } = tokens.member;
+  admin(`DELETE FROM app.api_token WHERE user_id = '${ids.member}';
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, can_automate) VALUES
+  ('${ids.member}', 'Regeln', '${hash}', '${displayPrefix}', true);`);
 });
 afterAll(tearDown);
 
