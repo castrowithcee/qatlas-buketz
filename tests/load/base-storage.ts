@@ -59,6 +59,8 @@ const uuid = (key: string) =>
     .digest("hex")
     .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 const WORKSPACE = uuid("workspace");
+const STATUS_LIST = uuid("status list");
+const TYPE_LIST = uuid("type list");
 const BIG_BASE = uuid("db0");
 const field = (n: number, base = 0) => uuid(`field${base}:${n}`);
 const option = (n: number, k: number) => uuid(`opt${n}:${k}`);
@@ -270,10 +272,14 @@ function data(): string[] {
     `INSERT INTO app.workspace (id, name) VALUES (${ws}, '${MARKER}')`,
     `INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
        SELECT ${ws}, u.id, r.id FROM app.auth_user u, app.role r WHERE r.workspace_id IS NULL AND r.key = 'member'`,
-    `INSERT INTO app.project (id, workspace_id, name)
-       SELECT ${id("'db' || n")}, ${ws}, 'Base ' || n FROM generate_series(0, ${SMALL}) n`,
-    `INSERT INTO app.project (id, workspace_id, name) VALUES
-       ('${REL_BASE}', ${ws}, 'Linked base'), ('${OTHER_BASE}', ${ws}, 'Other base')`,
+    `INSERT INTO app.status_list (id, workspace_id, name) VALUES ('${STATUS_LIST}', ${ws}, 'Standard')`,
+    `INSERT INTO app.type_list (id, workspace_id, name) VALUES ('${TYPE_LIST}', ${ws}, 'Standard')`,
+    `INSERT INTO app.project (id, workspace_id, name, code, status_list_id, status_list_owner_id, type_list_id,
+                              type_list_owner_id)
+       SELECT b.id, ${ws}, b.name, 'P' || row_number() OVER (), '${STATUS_LIST}', ${ws}, '${TYPE_LIST}', ${ws}
+         FROM (SELECT ${id("'db' || n")}, 'Base ' || n FROM generate_series(0, ${SMALL}) n
+               UNION ALL VALUES ('${REL_BASE}'::uuid, 'Linked base'), ('${OTHER_BASE}', 'Other base')) b (id, name)`,
+    "INSERT INTO app.project_code (project_id, code, workspace_id) SELECT id, code, workspace_id FROM app.project",
     `INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project`,
     `INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
        SELECT m.base::uuid, ${ws}, md5(m.account)::uuid, r.id
