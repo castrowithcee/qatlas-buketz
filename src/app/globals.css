@@ -1781,6 +1781,10 @@ html:has(dialog[data-open-as="whole"]) {
 html:has([data-loading-spot]:not(:empty)) dialog[data-open-as] {
   visibility: hidden !important;
 }
+/* Another task that is open makes way for how the next one was left. */
+html:has([data-kept-item="pending"]) dialog[data-open-as]:not([data-kept]) {
+  visibility: hidden !important;
+}
 @media (prefers-reduced-motion: no-preference) {
   [data-loading-spot] [data-bone] {
     animation: bone 0.2s ease-in;
