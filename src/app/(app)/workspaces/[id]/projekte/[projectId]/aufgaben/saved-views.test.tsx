@@ -99,6 +99,31 @@ describe("the bar of views", () => {
     expect(button("Als eigene Ansicht speichern")).toBeTruthy();
   });
 
+  it("begins a new view over several projects with the categories, as long as nothing was changed", async () => {
+    const act_ = vi.fn().mockResolvedValue({ ok: true, message: "" });
+    const add = async (options: Partial<ViewOptions>) => {
+      cleanup();
+      render(
+        <SavedViews
+          path="/workspaces/w/aufgaben"
+          act={act_}
+          source={{ ...source, acrossProjects: true }}
+          options={{ ...DEFAULT_VIEW, presentation: "list", ...options }}
+          items={[]}
+          unavailable={false}
+          canShare={false}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Neue Ansicht" }));
+      await act(async () =>
+        fireEvent.click(screen.getByRole("menuitem", { name: "Liste" })),
+      );
+      return act_.mock.lastCall![0].query;
+    };
+    expect(await add({})).toContain("gruppe=kategorie");
+    expect(await add({ group: "projekt" })).toContain("gruppe=projekt");
+  });
+
   it("shows no row without a filter or a difference", () => {
     show({});
     expect(screen.queryByText(/weicht von/)).toBeNull();

@@ -31,7 +31,7 @@ import { boardLanes } from "./lanes";
 import { NewTaskCards } from "./new-task-cards";
 import { StatusLanes } from "./status-lanes";
 
-/** The tasks of a page in columns by status, section or project. */
+/** The tasks of a page in columns by status, category, section or project. */
 export function Board({
   place,
   groups,
@@ -95,8 +95,9 @@ export function Board({
     // The columns are no targets: only the sidebar offers all projects.
     columns === "projekt" ? (
       <TaskDragArea className={LANES}>{content}</TaskDragArea>
-    ) : columns === "status" ? (
+    ) : columns === "status" || columns === "kategorie" ? (
       <StatusLanes
+        byCategory={columns === "kategorie"}
         tasks={Object.fromEntries(
           tasks.map(({ id, title, version, status }) => [
             id,

@@ -515,7 +515,7 @@ export const workspaceTaskCountQuerySchema = z.strictObject({
   ...workspaceFilterShape,
   groupBy: z.union([z.enum(WORKSPACE_TASK_GROUPS), fieldName]).meta({
     description:
-      "What to count by. A task counts in each of its projects or sections, as far as the filters let them through. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in any project the account sees.",
+      "What to count by. A task counts in each of its projects or sections, as far as the filters let them through. statusCategory counts by the category of the status: open, done or discarded, whatever the statuses are called. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in any project the account sees.",
   }),
 });
 
@@ -1165,7 +1165,7 @@ export const aufgabenEndpoints: Endpoint[] = [
           z.object({
             value: z.union([z.string(), z.boolean()]).nullable().meta({
               description:
-                "Id of the project, section, status, account, task type or option, the priority, the period of the deadline as the filter names it, or the state of a checkbox. null: tasks without a value.",
+                "Id of the project, section, status, account, task type or option, the priority, the period of the deadline as the filter names it, the category of the status, or the state of a checkbox. null: tasks without a value.",
             }),
             count: z.int(),
           }),
