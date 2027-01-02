@@ -17,21 +17,22 @@ import { ParentHint } from "../aufgaben/subtask-info";
 import { statusOf, TaskFacts } from "../aufgaben/task-facts";
 import { TaskItemMenu } from "../aufgaben/task-item-menu";
 import { menuTaskOf } from "../aufgaben/task-menus";
-import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
+import type { ViewSource } from "../aufgaben/view-options";
 
 /** One task of the board. All of the card opens it, and the mouse drags it anywhere. */
 export function TaskCard({
   place,
   task,
   source,
-  columns,
+  showsStatus,
   project,
   moves,
 }: {
   place: TaskPlace;
   task: ListTask;
   source: ViewSource;
-  columns: ViewOptions["columns"];
+  /** Left out it says its status unless that is the first one. */
+  showsStatus?: boolean;
   /** The one of the column, when the columns are projects. */
   project?: string;
   /** Where the task can go while the columns are sections. */
@@ -62,8 +63,7 @@ export function TaskCard({
           {task.title}
         </span>
         <span className="text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[0.8125rem] empty:hidden">
-          {/* A column by status says it already. */}
-          {columns !== "status" && statusOf(task, source).mark !== "open" && (
+          {(showsStatus ?? statusOf(task, source).mark !== "open") && (
             <Status {...statusOf(task, source)} />
           )}
           <TaskFacts task={task} source={source} card />

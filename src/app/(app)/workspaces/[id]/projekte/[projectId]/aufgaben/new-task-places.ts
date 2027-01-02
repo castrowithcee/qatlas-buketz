@@ -2,6 +2,7 @@ import { NO_GROUP } from "@/app/_ui/display-options";
 import type { NewTaskTarget } from "./new-task";
 import { projectOf, type TaskPlace } from "./place";
 import { presetsOf, type Presets } from "./presets";
+import { entriesFor } from "./task-lists";
 import type { QuickAddOptions } from "./values";
 import type { ViewGroup, ViewOptions, ViewSource } from "./view-options";
 
@@ -20,11 +21,11 @@ export function newTaskPlaces(
       const presets = quickAdd && presetsOf(options, source, people, value);
       if (!presets) return [];
       // As the server picks it where none is preset: the first active open one.
-      const status = source.statuses.find((one) =>
-        presets.status
-          ? one.id === presets.status
-          : one.active && one.category === "open",
-      );
+      const status = presets.status
+        ? source.statuses.find((one) => one.id === presets.status)
+        : entriesFor(source, null).statuses.find(
+            (one) => one.active && one.category === "open",
+          );
       return [
         {
           key,

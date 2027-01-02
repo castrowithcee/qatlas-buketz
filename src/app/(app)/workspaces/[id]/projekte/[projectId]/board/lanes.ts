@@ -2,6 +2,7 @@ import type { StatusCategory } from "@/lib/catalogs";
 import type { ListGroup } from "../aufgaben/list-data";
 import {
   hiddenStatuses,
+  statusGroups,
   type ViewOptions,
   type ViewSource,
 } from "../aufgaben/view-options";
@@ -12,16 +13,21 @@ export type Lane = {
   name: string;
   /** Of the status the column stands for. */
   category?: StatusCategory;
+  /** The ids of all statuses whose tasks are in it, while the columns are statuses. */
+  statuses?: string[];
   /** Whether tasks can be added and moved here. A deactivated status only keeps those it has. */
   open: boolean;
-  /** Null while the display hides the tasks of the status; `show` is the query that shows them. */
+  /**
+   * Null while the display hides its tasks; `show` is the query that shows them. With both there are only tasks of other
+   * lists to see, whose status is of another category.
+   */
   group: ListGroup | null;
   show?: string;
 };
 
 /**
  * The columns in their order. A status whose tasks are hidden by default stays a column, because
- * otherwise no task could be moved there.
+ * otherwise no task could be moved there. What has a status that is not known here comes last.
  */
 export function boardLanes(
   options: ViewOptions,
@@ -37,19 +43,31 @@ export function boardLanes(
     }));
   }
   const hidden = hiddenStatuses(options, source);
-  return source.statuses.flatMap(({ id, name, active, category }) => {
-    const group = groups.find(({ key }) => key === id) ?? null;
+  const known = statusGroups(source);
+  const lanes = known.flatMap(({ id, name, active, category, ids }): Lane[] => {
     const show = hidden.find((status) => status.id === id)?.query;
+    const group =
+      groups.find(
+        ({ key, count }) => key === id && (show === undefined || count > 0),
+      ) ?? null;
     if (!group && show === undefined) return [];
     return [
       {
         key: id,
         name: group?.name ?? name,
         category,
+        statuses: ids,
         open: active,
         group,
         show,
       },
     ];
   });
+  const others = groups.flatMap((group): Lane[] => {
+    const { key, name } = group;
+    return known.some(({ id }) => id === key)
+      ? []
+      : [{ key, name, statuses: [key], open: false, group }];
+  });
+  return [...lanes, ...others];
 }

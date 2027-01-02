@@ -121,12 +121,14 @@ function TaskForm({
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
-    myTaskFormAction(workspaceId, projectId)
+    myTaskFormAction(workspaceId, projectId, presets)
       .catch((): MyTaskForm => ({ status: "refused" }))
       .then((answer) => current && setForm(answer));
     return () => {
       current = false;
     };
+    // The presets are those the sheet was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, projectId]);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
@@ -150,7 +152,7 @@ function TaskForm({
         sections={form.sections}
         add={addMyTaskAction}
         title={title}
-        presets={presets}
+        presets={form.presets}
         autoFocus
         onOpenTask={onOpenTask}
       />

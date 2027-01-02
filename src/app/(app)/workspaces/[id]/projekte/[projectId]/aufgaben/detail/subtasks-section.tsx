@@ -1,5 +1,6 @@
 import { taskPath } from "@/lib/auth/routes";
 import { getTaskLinks } from "@/lib/tasks";
+import { checkedStatusOf } from "../task-lists";
 import type { TaskContext } from "./context";
 import { SubtaskList } from "./subtask-list";
 
@@ -30,11 +31,12 @@ export async function SubtasksSection({
       }}
       entries={subtasks.map((subtask) => {
         const link = links.find(({ id }) => id === subtask.id);
-        const next = statuses.find((status) =>
-          subtask.statusCategory === "done"
-            ? status.active && status.category === "open"
-            : status.isDefaultDone,
-        );
+        const next =
+          link?.status &&
+          checkedStatusOf(statuses, {
+            status: link.status,
+            statusCategory: subtask.statusCategory,
+          });
         return {
           ...subtask,
           href: link?.projectId

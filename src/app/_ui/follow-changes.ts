@@ -52,12 +52,15 @@ export const placeOf = ({
   personalId,
 }: Change) => projectId ?? teamspaceId ?? baseId ?? personalId ?? null;
 
+/** Of a list that one project has for itself, and that its tasks keep in every other project they are in. */
+const OF_TASKS = new Set(["task_status", "task_type"]);
+
 /** What the pages of a project or teamspace show. */
 export const shownIn = (placeId: string) => (change: Change) => {
   const changedIn = placeOf(change);
   return changedIn === null
     ? !ELSEWHERE.has(change.type)
-    : changedIn === placeId;
+    : changedIn === placeId || OF_TASKS.has(change.type);
 };
 
 /**

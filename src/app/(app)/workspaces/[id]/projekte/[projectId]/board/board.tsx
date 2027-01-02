@@ -56,8 +56,6 @@ export function Board({
   const ordered = movable({ ...options, group: columns });
   const lanes = boardLanes(options, source, groups);
   const tasks = groups.flatMap((group) => group.tasks);
-  const versions = (key: "version" | "placementVersion") =>
-    Object.fromEntries(tasks.map((task) => [task.id, task[key]]));
   const people = place.projectId === null ? [] : projectOf(place, {}).members;
   const targets = lanes.flatMap((lane): NewTaskTarget[] => {
     const presets =
@@ -98,14 +96,28 @@ export function Board({
     columns === "projekt" ? (
       <TaskDragArea className={LANES}>{content}</TaskDragArea>
     ) : columns === "status" ? (
-      <StatusLanes versions={versions("version")} className={LANES}>
+      <StatusLanes
+        tasks={Object.fromEntries(
+          tasks.map(({ id, title, version, status }) => [
+            id,
+            { title, version, status },
+          ]),
+        )}
+        lanes={Object.fromEntries(
+          lanes.map(({ key, statuses = [] }) => [key, statuses]),
+        )}
+        statuses={source.statuses}
+        className={LANES}
+      >
         {content}
       </StatusLanes>
     ) : (
       // Sections are those of one project.
       <ArrangeProvider
         projectId={place.projectId!}
-        versions={versions("placementVersion")}
+        versions={Object.fromEntries(
+          tasks.map(({ id, placementVersion }) => [id, placementVersion]),
+        )}
         ordered={ordered}
         className={LANES}
       >

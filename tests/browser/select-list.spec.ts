@@ -201,6 +201,25 @@ for (const [where, size] of [
   });
 }
 
+test("takes a press during which the answer of the search arrives", async ({
+  page,
+}) => {
+  const person = control(page, "Person");
+  await person.click();
+  const list = await listOf(person);
+  const entry = personIn(list, "Dora Nummer 3");
+  await entry.hover();
+  const top = (await entry.boundingBox())!.y;
+  await list.getByRole("searchbox").fill("Dora Nummer 3");
+  await page.mouse.down();
+  // Far longer than the answer takes, after which it is the first one.
+  await page.waitForTimeout(500);
+  expect((await entry.boundingBox())!.y).toBe(top);
+  await page.mouse.up();
+  await expect(list).toBeHidden();
+  await expect(person).toHaveText(/Dora Nummer 3$/);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`opens from the bottom on a phone, ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
