@@ -473,12 +473,14 @@ export function TaskItemMenu({
       : [];
   const items: MenuItem[] =
     level === "status"
-      ? statusesBeside(statuses, task.status).map(({ id, ...status }) => ({
-          id,
-          label: <Status {...status} />,
-          text: status.name,
-          checked: id === task.status,
-        }))
+      ? statusesBeside(statuses, task.status)
+          .filter(({ active }) => active)
+          .map(({ id, ...status }) => ({
+            id,
+            label: <Status {...status} />,
+            text: status.name,
+            checked: id === task.status,
+          }))
       : level === "assignee"
         ? peopleItems(found, chosen)
         : level === "move"

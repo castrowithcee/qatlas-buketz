@@ -27,14 +27,15 @@ export const statusOf = (
   color: statuses.find(({ id }) => id === task.status)?.color,
 });
 
-/** The statuses that can be chosen, of every list. */
+/** The statuses of every list. Inactive ones only tell which list a task is in. */
 export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
   statuses.flatMap(({ id, name, active, category, color, listId }) =>
-    active && category
+    category
       ? [
           {
             id,
             name,
+            active,
             category,
             color,
             listId,

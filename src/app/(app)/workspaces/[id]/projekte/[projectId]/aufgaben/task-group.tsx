@@ -8,6 +8,7 @@ import { NewTaskLink, type NewTaskTarget } from "./new-task";
 import { NewTaskRows } from "./new-task-rows";
 import type { TaskPlace } from "./place";
 import { SectionFold } from "./section-controls";
+import { saysStatus } from "./task-lists";
 import { TaskRow } from "./task-row";
 import type { ViewSource } from "./view-options";
 
@@ -73,7 +74,11 @@ export function TaskGroup({
             task={task}
             source={source}
             project={project}
-            byStatus={byStatus}
+            showsStatus={
+              byStatus
+                ? !saysStatus(source.statuses, group.key, task.status)
+                : undefined
+            }
             moves={movesOf?.(task.id)}
           />
         ))}

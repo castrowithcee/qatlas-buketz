@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "@/lib/catalogs";
 import { presetsOf } from "./presets";
-import { checkedStatusOf, entriesFor } from "./task-lists";
+import {
+  checkedStatusOf,
+  columnsOf,
+  entriesFor,
+  inStages,
+  joinNamed,
+  saysStatus,
+  statusFor,
+} from "./task-lists";
 import { controlsOf, valuesOf, type FormSource } from "./values";
 import type { ViewSource } from "./view-options";
 
@@ -81,5 +89,90 @@ describe("the statuses and types of a task", () => {
       presetsOf({ group: "status", filters: {} }, source, [], id);
     expect(preset("lead")).toBeNull();
     expect(preset("idea")).toEqual({ status: "idea" });
+  });
+});
+
+describe("statuses of several lists side by side", () => {
+  const of = (
+    listId: string,
+    name: string,
+    category: CatalogEntry["category"] = "open",
+    active = true,
+  ) => ({ ...status(listId, `${listId}-${name}`, category), name, active });
+  const a = [
+    of("a", "Open"),
+    of("a", "Doing"),
+    of("a", "Gone", "open", false),
+    of("a", "Done", "done"),
+  ];
+  const b = [
+    of("b", "Lead"),
+    of("b", "Doing"),
+    of("b", "Gone"),
+    of("b", "Won", "done"),
+    of("b", "Lost", "discarded"),
+  ];
+  const both = [...a, ...b];
+  const shape = (joined: { name: string; ids: string[] }[]) =>
+    joined.map(({ name, ids }) => [name, ...ids]);
+
+  it("fall into the columns of a project, each into exactly one", () => {
+    const columns = columnsOf(both, "a");
+    expect(shape(columns)).toEqual([
+      ["Open", "a-Open", "b-Lead", "b-Gone"],
+      ["Doing", "a-Doing", "b-Doing"],
+      // A deactivated status takes nothing in.
+      ["Gone", "a-Gone"],
+      // Without a discarded status such a one is done.
+      ["Done", "a-Done", "b-Won", "b-Lost"],
+    ]);
+    expect(columns.flatMap(({ ids }) => ids).sort()).toEqual(ids(both).sort());
+    // Without the list of the project none is lost either.
+    expect(columnsOf(b, "a")).toHaveLength(b.length);
+  });
+
+  it("are one where name and category are the same, and active while one is", () => {
+    expect(shape(joinNamed(both, "b")).slice(0, 4)).toEqual([
+      ["Lead", "b-Lead"],
+      ["Doing", "b-Doing", "a-Doing"],
+      ["Gone", "b-Gone", "a-Gone"],
+      ["Won", "b-Won"],
+    ]);
+    const gone = joinNamed(both).find(({ name }) => name === "Gone")!;
+    // The one that can be chosen stands for both.
+    expect(gone).toMatchObject({ id: "b-Gone", active: true });
+    // In the project it is its own, whatever that is.
+    expect(
+      joinNamed(both, "a").find(({ name }) => name === "Gone"),
+    ).toMatchObject({ id: "a-Gone", active: true });
+    // Two of a name in one list stay apart, and so does another category.
+    const twice = [of("a", "Same"), { ...of("a", "Same"), id: "second" }];
+    expect(joinNamed([...twice, of("b", "Same", "done")])).toHaveLength(3);
+  });
+
+  it("stand by category and then by their place, one list as it is", () => {
+    const names = (statuses: typeof a) =>
+      inStages(joinNamed(statuses), statuses).map(({ name }) => name);
+    expect(names(both)).toEqual([
+      ...["Open", "Lead", "Doing", "Gone"],
+      ...["Done", "Won", "Lost"],
+    ]);
+    expect(names([...a].reverse())).toEqual(["Done", "Gone", "Doing", "Open"]);
+  });
+
+  it("become what stands for the column in the list of the task", () => {
+    const to = (from: string, column: string) =>
+      statusFor(both, from, column)?.id;
+    expect(to("b-Lead", "a-Doing")).toBe("b-Doing");
+    expect(to("b-Doing", "a-Open")).toBe("b-Lead");
+    expect(to("b-Doing", "a-Done")).toBe("b-Won");
+    expect(to("a-Open", "b-Lost")).toBe("a-Done");
+    expect(to("a-Open", "a-Doing")).toBe("a-Doing");
+  });
+
+  it("are said by the heading only under the same name and category", () => {
+    expect(saysStatus(both, "a-Doing", "b-Doing")).toBe(true);
+    expect(saysStatus(both, "a-Open", "b-Lead")).toBe(false);
+    expect(saysStatus(both, "unknown", "unknown")).toBe(true);
   });
 });

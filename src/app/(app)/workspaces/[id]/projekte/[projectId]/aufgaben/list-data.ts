@@ -126,11 +126,15 @@ async function readViewSource(
   if (!view || !data || !own || !sections || !outside) return null;
   const fields = await getProjectFields(actor, projectId, "task");
   const agents = await listViewAgents(actor, projectId);
-  const source: ViewSource = {
-    me: actor.accountId,
+  const listed = {
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     lists: { status: own.statuses.listId, type: own.taskTypes.listId },
+  };
+  const source: ViewSource = {
+    me: actor.accountId,
+    ...listed,
+    listsElsewhere: await readListsElsewhere(actor, projectId, listed),
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
     people: outside,
@@ -162,6 +166,32 @@ async function readViewSource(
       })
     : null;
   return { source, quickAdd, sections };
+}
+
+/** See ViewSource. Nothing is read as long as there are no other lists. */
+async function readListsElsewhere(
+  actor: Actor,
+  projectId: string,
+  { statuses, types, lists }: Pick<ViewSource, "statuses" | "types" | "lists">,
+): Promise<string[]> {
+  const found = new Set<string>();
+  for (const [groupBy, entries] of [
+    ["status", statuses],
+    ["type", types],
+  ] as const) {
+    const others = entries.filter(({ listId }) => listId !== lists?.[groupBy]);
+    if (others.length === 0) continue;
+    const counted = await countTaskGroups(actor, projectId, {
+      filter: {},
+      groupBy,
+    });
+    if (counted.status !== "ok") continue;
+    const met = new Set(counted.groups.map(({ value }) => value));
+    for (const { id, listId } of others) {
+      if (listId && met.has(id)) found.add(listId);
+    }
+  }
+  return [...found];
 }
 
 /** The tasks of the groups with the lists of their types, all read at once. */
