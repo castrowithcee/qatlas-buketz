@@ -359,8 +359,9 @@ body {
       [contenteditable]
     ):focus {
     border-color: var(--muted) !important;
-    /* Shows where the system replaces the colours. */
-    outline-color: transparent;
+    @media (forced-colors: none) {
+      outline-color: transparent;
+    }
   }
 
   * {
