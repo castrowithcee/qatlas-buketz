@@ -24,6 +24,15 @@ export function useTaskWay(
       chosen.current = address;
       return;
     }
+    const { pathname, search } = window.location;
+    // The open one stays as it is. Next.js loads all of the page anew for its own address, and the
+    // server knows no view behind the task then.
+    if (
+      way.current === "open" &&
+      [pathname, pathname + search].includes(address)
+    ) {
+      return;
+    }
     const how = way.current === "left" ? "push" : "replace";
     way.current = "open";
     router[how](address, { scroll: false });
