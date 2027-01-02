@@ -189,11 +189,6 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("follows from the terms", "search_synonym", "keys"),
   ...columns(KEPT, "field_definition", "id workspace_id created_at version"),
   ...columns(
-    "where the field belongs, which never changes",
-    "field_definition",
-    "project_id",
-  ),
-  ...columns(
     KEPT,
     "field_option",
     "id workspace_id definition_id created_at version",

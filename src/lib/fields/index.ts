@@ -13,11 +13,17 @@ import {
 import { normalizeTeamspaceDescription as normalizeFieldDescription } from "@/lib/teamspaces/rules";
 import {
   FIELD_COLUMNS,
+  lockList,
   managementDenied,
+  PROJECT_FIELD_COLUMNS,
+  PROJECT_FIELD_TABLES,
   record,
   selectField,
+  selectProjectField,
   UUID,
   type Field,
+  type FieldTarget,
+  type ProjectField,
 } from "./definitions";
 import {
   insertFieldOptions,
@@ -33,11 +39,13 @@ import {
 
 export * from "./conversion";
 export { canConvert, CONVERSIONS } from "./conversion-rules";
-export type { Field } from "./definitions";
+export { FIELD_TARGETS } from "./definitions";
+export type { Field, FieldTarget, ProjectField } from "./definitions";
 export * from "./export";
 export type { NewFieldOption } from "./new-options";
 export * from "./page-values";
 export * from "./required";
+export * from "./scope";
 export * from "./value";
 export * from "./values";
 
@@ -59,35 +67,7 @@ export type FieldOption = {
   version: number;
 };
 
-export const FIELD_TARGETS = ["task", "project"] as const;
-export type FieldTarget = (typeof FIELD_TARGETS)[number];
-
-/** A field in a project; name, description, type and archived are those of the definition. */
-export type ProjectField = {
-  id: string;
-  fieldId: string;
-  name: string;
-  description: string;
-  type: FieldType;
-  archived: boolean;
-  target: FieldTarget;
-  required: boolean;
-  /** Shown at a task also while it is empty. */
-  alwaysShown: boolean;
-  /**
-   * Valid when it was set. Check it again with checkProjectFieldValue when applying it: its option
-   * may be inactive or its account gone by then, and the field starts empty.
-   */
-  defaultValue: FieldValue;
-  version: number;
-};
-
 const OPTION_COLUMNS = `o.id, o.name, o.color, o.icon, o.active, o.version`;
-const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.description, f.type, f.archived, b.target,
-       b.required, b.always_shown AS "alwaysShown", b.default_value AS "defaultValue", b.version`;
-const PROJECT_FIELD_TABLES =
-  "project_field b JOIN field_definition f ON f.id = b.definition_id";
-
 /** One page of a list; next is the sort key of its last entry, null on the last page. */
 export type Page<T, Cursor> = { items: T[]; next: Cursor | null };
 export type NameCursor = { name: string; id: string };
@@ -123,13 +103,6 @@ async function isWorkspaceMember(
     [workspaceId],
   );
   return result.rows[0]!.allowed;
-}
-
-/** Serializes what is judged by other rows of the same list: order and duplicates. */
-async function lockList(client: PoolClient, key: string): Promise<void> {
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-    key,
-  ]);
 }
 
 // Definitions
@@ -692,20 +665,6 @@ export function listProjectFieldAccounts(
     });
     return [...defaults.rows, ...values];
   });
-}
-
-async function selectProjectField(
-  client: PoolClient,
-  projectId: string,
-  bindingId: string,
-): Promise<ProjectField | null> {
-  if (!UUID.test(bindingId)) return null;
-  const result = await client.query<ProjectField>(
-    `SELECT ${PROJECT_FIELD_COLUMNS} FROM ${PROJECT_FIELD_TABLES}
-      WHERE b.project_id = $1 AND b.id = $2`,
-    [projectId, bindingId],
-  );
-  return result.rows[0] ?? null;
 }
 
 type ProjectDenied = "not_found" | "forbidden";

@@ -1,4 +1,8 @@
-import type { ConversionDenied } from "@/lib/fields";
+import type {
+  ConversionDenied,
+  DetachFieldResult,
+  PromotionDenied,
+} from "@/lib/fields";
 import type { AdministrationDenied } from "@/lib/permissions";
 import { ApiError, errors } from "@/lib/api/errors";
 
@@ -56,15 +60,74 @@ export function throwFieldRefusal(
   }
 }
 
+const throwArchived = (message: string): never => {
+  throw errors.conflict(
+    message,
+    undefined,
+    "Bring the field back first: PATCH it with archived false.",
+  );
+};
+
+/** The refusals of the check and of the promotion to a field of the workspace. */
+export function throwPromotionRefusal(
+  status: PromotionDenied["status"],
+): never {
+  switch (status) {
+    case "archived":
+      return throwArchived("The field is archived.");
+    case "of_workspace":
+      throw errors.conflict(
+        "The field belongs to the workspace already.",
+        undefined,
+        "Every project can use it: add it where it is missing.",
+      );
+    case "forbidden":
+      throw errors.forbidden(
+        "The account may not do this. It needs the permission to manage the project of the field and the one to manage the catalogs of the workspace.",
+      );
+    default:
+      return throwFieldRefusal(status);
+  }
+}
+
+/** The refusals of the detachment of a field of the workspace for one project. */
+export function throwDetachmentRefusal(
+  status: Exclude<DetachFieldResult["status"], "detached" | "version_conflict">,
+): never {
+  switch (status) {
+    case "archived":
+      return throwArchived("The field is archived.");
+    case "invalid_project":
+      throw errors.invalidRequest(
+        "There is no such project in this workspace, or it is hidden from this account.",
+        "projectId",
+      );
+    case "forbidden":
+      throw errors.forbidden(
+        "The account may not change the fields of this project. It needs the permission to manage the project.",
+      );
+    case "of_project":
+      throw errors.conflict(
+        "The field belongs to a project alone already.",
+        undefined,
+        "Change the field itself.",
+      );
+    case "not_bound":
+      throw errors.conflict(
+        "The tasks of this project do not use the field.",
+        "projectId",
+        "Create a field for this project instead.",
+      );
+    case "not_found":
+      return throwFieldRefusal(status);
+  }
+}
+
 /** The refusals of the preview and of the conversion of a type. */
 export function throwConversionRefusal(refusal: ConversionDenied): never {
   switch (refusal.status) {
     case "archived":
-      throw errors.conflict(
-        "The field is archived, its values cannot change.",
-        undefined,
-        "Bring the field back first: PATCH it with archived false.",
-      );
+      return throwArchived("The field is archived, its values cannot change.");
     case "same_type":
       throw errors.conflict(
         "The field already has this type.",

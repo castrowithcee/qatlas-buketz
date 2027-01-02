@@ -289,6 +289,10 @@ const WORDS: Record<string, [string, Format]> = {
   color: ["Farbe", from(COLOR_LABELS)],
   terms: ["Wörter", names],
   type: ["Feldtyp", from(BASE_FIELD_TYPE_LABELS)],
+  scope: [
+    "Gehört zu",
+    from({ project: "Einem Projekt", workspace: "Workspace" }),
+  ],
   options: ["Optionen", names],
   inactiveOptions: ["Deaktivierte Optionen", names],
   optionColor: ["Farbe der Optionen", word],
