@@ -338,5 +338,17 @@
     "unavailable_data": "“{setting}” names “{value}”. That step does not come before on every way.",
     "unfit_data": "“{setting}” names “{value}”. That data does not fit here.",
     "not_runnable": "This step cannot be carried out yet. So far only a trigger followed by one simple action can be published."
+  },
+  "trash": {
+    "title": "Workflows",
+    "list": "Deleted workflows",
+    "none": "No deleted workflows.",
+    "older": "Load older deleted workflows",
+    "gone": "The workflow cannot be restored any more. The time is over, or it has been restored already.",
+    "full": "The project has as many workflows as it takes. Delete one first.",
+    "buttonTaken": "The button has another workflow. Delete that one first.",
+    "refused": "You lack the permission for that.",
+    "signedOut": "You are not signed in any more. Sign in in a new tab and try again.",
+    "unnamed": "Workflow"
   }
 }

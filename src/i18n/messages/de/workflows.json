@@ -338,5 +338,17 @@
     "unavailable_data": "„{setting}“ nennt „{value}“. Der Schritt dazu liegt nicht auf jedem Weg davor.",
     "unfit_data": "„{setting}“ nennt „{value}“. Diese Daten passen hier nicht.",
     "not_runnable": "Dieser Schritt lässt sich noch nicht ausführen. Veröffentlichen geht bisher nur mit einem Auslöser und einer einfachen Aktion danach."
+  },
+  "trash": {
+    "title": "Workflows",
+    "list": "Gelöschte Workflows",
+    "none": "Keine gelöschten Workflows.",
+    "older": "Ältere gelöschte Workflows laden",
+    "gone": "Der Workflow lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder er wurde bereits wiederhergestellt.",
+    "full": "Das Projekt hat schon so viele Workflows wie möglich. Lösche zuerst einen.",
+    "buttonTaken": "Der Knopf hat einen anderen Workflow. Lösche zuerst diesen.",
+    "refused": "Dafür fehlt dir die Berechtigung.",
+    "signedOut": "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es erneut.",
+    "unnamed": "Workflow"
   }
 }

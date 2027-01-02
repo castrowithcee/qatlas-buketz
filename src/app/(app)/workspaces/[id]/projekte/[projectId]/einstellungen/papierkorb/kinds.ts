@@ -4,6 +4,7 @@ import { BoardTrash } from "./board-trash";
 import { FileTrash } from "./file-trash";
 import { PageTrash } from "./page-trash";
 import { TaskTrash } from "./task-trash";
+import { WorkflowTrash } from "./workflow-trash";
 
 export type TrashContext = {
   actor: Actor;
@@ -19,4 +20,5 @@ export const TRASH_KINDS: readonly TrashKind[] = [
   PageTrash,
   BoardTrash,
   FileTrash,
+  WorkflowTrash,
 ];

@@ -48,6 +48,7 @@ type Publication = {
 export type WorkflowState = {
   id: string;
   placeId: string;
+  placeKind: PlaceKind;
   /** Empty for one that is called after what it does. */
   name: string;
   active: boolean;
@@ -60,19 +61,39 @@ export type WorkflowState = {
   published: Publication | null;
   /** Whether something is changed that is not published. */
   hasDraft: boolean;
+  /** The type of its trigger, of what runs or else of the draft. Null while it has none. */
+  trigger: string | null;
+  /** The last time it did something or failed to, null before. */
+  lastRun: { status: "done" | "failed"; finishedAt: string } | null;
   createdAt: string;
   version: number;
 };
 
-const publicationSql = (x: string) =>
+export const publicationSql = (x: string) =>
   `'publishedAt', ${instant(`${x}.published_at`)}, 'publishedBy', ${personSql(`${x}.published_by`)},
    'tokenName', ${x}.published_token_name`;
-const STATE_SQL = `a.id, a.place_id AS "placeId", a.name, a.paused_at IS NULL AS active,
+export const STATE_SQL = `a.id, a.place_id AS "placeId", (SELECT p.kind FROM place p WHERE p.id = a.place_id) AS "placeKind",
+  a.name, a.paused_at IS NULL AS active,
   ${instant("a.paused_at")} AS "pausedAt", a.pause_reason AS "pauseReason", ${personSql("a.account_id")} AS account,
   a.token_name AS "tokenName",
   CASE WHEN a.published IS NOT NULL
        THEN json_build_object('number', a.published_number, ${publicationSql("a")}) END AS published,
-  a.draft IS NOT NULL AS "hasDraft", ${instant("a.created_at")} AS "createdAt", a.version`;
+  a.draft IS NOT NULL AS "hasDraft",
+  ARRAY(SELECT s ->> 'type' FROM jsonb_array_elements(COALESCE(a.published, a.draft) -> 'steps') s) AS "stepTypes",
+  (SELECT json_build_object('status', r.status, 'finishedAt', ${instant("r.finished_at")})
+     FROM automation_run r WHERE r.automation_id = a.id AND r.status IN ('done', 'failed')
+    ORDER BY r.seq DESC LIMIT 1) AS "lastRun",
+  ${instant("a.created_at")} AS "createdAt", a.version`;
+
+export const triggerOfTypes = (types: string[]) =>
+  types.find((type) => WORKFLOW_DIRECTORY.step(type)?.kind === "trigger") ??
+  null;
+
+export type StateRow = Omit<WorkflowState, "trigger"> & { stepTypes: string[] };
+export const toState = ({ stepTypes, ...row }: StateRow): WorkflowState => ({
+  ...row,
+  trigger: triggerOfTypes(stepTypes),
+});
 
 async function selectState(
   client: PoolClient,
@@ -80,11 +101,24 @@ async function selectState(
   id: string,
 ): Promise<WorkflowState | null> {
   if (!isId(id)) return null;
-  const { rows } = await client.query<WorkflowState>(
+  const { rows } = await client.query<StateRow>(
     `SELECT ${STATE_SQL} FROM automation a WHERE a.place_id = $1 AND a.id = $2 AND a.deleted_at IS NULL`,
     [placeId, id],
   );
-  return rows[0] ?? null;
+  return rows[0] ? toState(rows[0]) : null;
+}
+
+/** With what it lacks to be published, by what is stored, hidden names and all. */
+async function told(
+  client: PoolClient,
+  workflow: WorkflowState,
+  stored: Workflow,
+) {
+  return {
+    workflow,
+    document: await withoutHidden(client, stored),
+    findings: checkForPublishing(stored, workflow.placeKind),
+  };
 }
 
 type Documents = { published: Workflow | null; draft: Workflow | null };
@@ -172,14 +206,15 @@ async function withHidden(
   });
 }
 
-export type GetWorkflowResult =
-  | {
-      status: "ok";
-      workflow: WorkflowState;
-      /** What is being changed, or what runs when that is the same. A hidden project or webhook is null. */
-      document: Workflow;
-    }
-  | WorkflowRefusal;
+type Told = {
+  workflow: WorkflowState;
+  /** What is being changed, or what runs when that is the same. A hidden project or webhook is null. */
+  document: Workflow;
+  /** What keeps that from being published. */
+  findings: Finding[];
+};
+
+export type GetWorkflowResult = ({ status: "ok" } & Told) | WorkflowRefusal;
 
 export function getWorkflow(
   actor: Actor,
@@ -192,8 +227,8 @@ export function getWorkflow(
     const workflow = await selectState(client, placeId, id);
     if (!workflow) return { status: "not_found" };
     const { draft, published } = await selectDocuments(client, workflow.id);
-    const document = await withoutHidden(client, (draft ?? published)!);
-    return { status: "ok", workflow, document };
+    const stored = (draft ?? published)!;
+    return { status: "ok", ...(await told(client, workflow, stored)) };
   });
 }
 
@@ -238,9 +273,7 @@ export function getWorkflowVersion(
 type WriteRefusal = WorkflowRefusal | Protected;
 
 export type CreateWorkflowResult =
-  | { status: "created"; workflow: WorkflowState }
-  | WriteRefusal
-  | { status: "limit_reached" };
+  ({ status: "created" } & Told) | WriteRefusal | { status: "limit_reached" };
 
 /** Adds a draft, which does nothing until it is published. */
 export function createWorkflow(
@@ -258,7 +291,10 @@ export function createWorkflow(
       draft: input.document,
     });
     const workflow = (await selectState(client, placeId, id))!;
-    return { status: "created", workflow };
+    return {
+      status: "created",
+      ...(await told(client, workflow, input.document)),
+    };
   }) as Promise<CreateWorkflowResult>;
 }
 
@@ -286,10 +322,21 @@ function changing<T extends { status: string }>(
   });
 }
 
-export type ChangeWorkflowResult = Written<{
-  status: "changed";
-  workflow: WorkflowState;
-}>;
+export type ChangeWorkflowResult = Written<{ status: "changed" } & Told>;
+
+/** Steps that are sent without a position keep the one they have. */
+const withPositions = (sent: Workflow, stored: Workflow): Workflow => {
+  const positions = new Map(
+    stored.steps.map(({ id, position }) => [id, position]),
+  );
+  return {
+    ...sent,
+    steps: sent.steps.map((step) => {
+      const position = step.position ?? positions.get(step.id);
+      return position ? { ...step, position } : step;
+    }),
+  };
+};
 
 /** Changes the name, which counts at once, or the draft. What runs goes on as it is, for whom it does. */
 export function changeWorkflow(
@@ -300,15 +347,18 @@ export function changeWorkflow(
 ): Promise<ChangeWorkflowResult> {
   return changing(actor, place, id, change.version, async (client) => {
     const { draft, published } = await selectDocuments(client, id);
+    const stored = (draft ?? published)!;
+    const document =
+      change.document &&
+      withPositions(await withHidden(client, change.document, stored), stored);
     await updateWorkflow(client, actor, id, {
       name: change.name,
-      draft:
-        change.document &&
-        (await withHidden(client, change.document, (draft ?? published)!)),
+      draft: document,
     });
+    const workflow = (await selectState(client, place.id, id))!;
     return {
       status: "changed" as const,
-      workflow: (await selectState(client, place.id, id))!,
+      ...(await told(client, workflow, document ?? stored)),
     };
   }) as Promise<ChangeWorkflowResult>;
 }
@@ -316,7 +366,7 @@ export function changeWorkflow(
 export type PublishWorkflowResult =
   | Written<{ status: "published"; workflow: WorkflowState }>
   /** What it lacks, at each step. */
-  | { status: "incomplete"; findings: Finding[] }
+  | { status: "incomplete"; findings: Finding[]; document: Workflow }
   /** What it names cannot be used by the actor. */
   | { status: "unusable"; stepId: string; message: string }
   | { status: "no_draft" };
@@ -346,7 +396,9 @@ export async function publishWorkflow(
       const { draft: document } = await selectDocuments(client, id);
       if (!document) return { status: "no_draft" };
       const findings = checkForPublishing(document, place.kind);
-      if (findings.length > 0) return { status: "incomplete", findings };
+      if (findings.length > 0) {
+        return { status: "incomplete", findings, document };
+      }
       const active = before.published === null || before.active;
       // The trigger first, as the database expects it.
       const rule = ruleOfWorkflow(document)!;
@@ -371,7 +423,7 @@ export async function publishWorkflow(
 }
 
 export type SwitchWorkflowResult =
-  | ChangeWorkflowResult
+  | Written<{ status: "changed"; workflow: WorkflowState }>
   | { status: "unpublished" }
   | { status: "unusable"; stepId: string; message: string };
 

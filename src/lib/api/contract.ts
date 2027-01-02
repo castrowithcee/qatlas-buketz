@@ -167,6 +167,21 @@ export const errorSchema = z.object({
       description:
         "What the document of an app binds to that is not there or does not fit, only with code invalid_bindings.",
     }),
+    workflowFindings: z
+      .array(
+        z.object({
+          code: z.string(),
+          stepId: z.string().nullable(),
+          setting: z.string().nullable(),
+          value: z.string().nullable(),
+          message: z.string(),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          "What a workflow lacks to be published, only with code workflow_incomplete.",
+      }),
     matches: z
       .array(
         z.object({

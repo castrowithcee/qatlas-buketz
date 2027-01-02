@@ -527,6 +527,12 @@ INSERT INTO app.automation (id, workspace_id, place_id, account_id, ${RULE_COLUM
   VALUES ('${baseAutomation}', '${data[0]!.id}', '${base}', '${ids.u}', ${ruleValues({ trigger: { type: "entry.created", tableId: table }, action: { type: "notify", accountId: ids.u } })}, now(), 'manual');
 INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
   VALUES ('${baseAutomation}', '${data[0]!.id}', 'base_entry', '${entry}', 'day:2090-01-01', now(), 'done', now());
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, draft, paused_at, pause_reason)
+  SELECT gen_random_uuid(), '${data[0]!.id}', p.place::uuid, '${ids.u}', '{"version": 1, "steps": [], "connections": []}', now(), 'manual'
+    FROM (VALUES ('${teamspace}'), ('${personal}')) p (place);
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, draft, paused_at, pause_reason, deleted_at)
+  SELECT gen_random_uuid(), '${data[0]!.id}', p.place::uuid, '${ids.u}', '{"version": 1, "steps": [], "connections": []}', now(), 'manual', now()
+    FROM (VALUES ('${projects[0]}'), ('${base}'), ('${teamspace}'), ('${personal}')) p (place);
 INSERT INTO app.template (id, workspace_id, kind, name, format, source_id, with_subpages, created_by)
   VALUES ('${template}', '${data[0]!.id}', 'project', 'V, W', 1, '${projects[0]}', false, '${ids.u}');
 INSERT INTO app.template_part (template_id, workspace_id, id, kind, position, title, format, details, content)
@@ -667,6 +673,7 @@ INSERT INTO app.chat_inbox_entry (message_id, agent_id, workspace_id, channel_id
           .replace("{templateId}", template)
           .replace("{blockId}", appBlock)
           .replace("{boardId}", board)
+          .replace("{workflowId}", automation)
           .replace("{number}", "1")
           .replace("{groupId}", group)
           .replace("{accountId}", ids.u)

@@ -5,6 +5,14 @@ import { trashCursorSchema } from "@/lib/api/endpoints/aufgaben";
 import { pageTrashCursorSchema } from "@/lib/api/endpoints/projektwissen";
 import { fileTrashCursorSchema } from "@/lib/api/endpoints/dateipapierkorb";
 import { decodeCursor, encodeCursor } from "@/lib/api/query";
+import { workflowCursorSchema } from "@/lib/api/endpoints/workflows";
+import {
+  listTrashedWorkflows,
+  type WorkflowCursor,
+} from "@/lib/workflows/lists";
+import { loadWorkflowTexts } from "@/lib/workflows/texts";
+import { getLocale } from "next-intl/server";
+import type { Locale } from "@/i18n/locales";
 import { listTrashedFiles, type FileTrashCursor } from "@/lib/files";
 import {
   listTrashedPages,
@@ -163,6 +171,44 @@ export async function boardTrashPage(
   return {
     items: page.items.map((board) =>
       shown({ ...board, title: board.name, deletedWith: null }),
+    ),
+    next: page.next && encodeCursor(page.next),
+  };
+}
+
+/** The same of the deleted workflows. Null also for those who may not manage the project. */
+export async function workflowTrashPage(
+  actor: Actor,
+  projectId: string,
+  after: string | null,
+): Promise<TrashPage | null> {
+  let cursor: WorkflowCursor | null = null;
+  if (after !== null) {
+    try {
+      cursor = decodeCursor(after, workflowCursorSchema);
+    } catch {
+      return null;
+    }
+  }
+  const page = await listTrashedWorkflows(
+    actor,
+    { kind: "project", id: projectId },
+    { limit: TRASH_PAGE, after: cursor },
+  );
+  if (page.status !== "ok") return null;
+  const t = await loadWorkflowTexts((await getLocale()) as Locale);
+  return {
+    items: page.items.map((workflow) =>
+      shown({
+        ...workflow,
+        // Most rules have no name, they are called after what sets them off.
+        title:
+          workflow.name ||
+          (workflow.trigger
+            ? `${t("trash.unnamed")}: ${t(`steps.${workflow.trigger}.label`)}`
+            : t("trash.unnamed")),
+        deletedWith: null,
+      }),
     ),
     next: page.next && encodeCursor(page.next),
   };
