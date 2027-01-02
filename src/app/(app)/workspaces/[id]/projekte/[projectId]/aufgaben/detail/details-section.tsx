@@ -4,6 +4,7 @@ import { timeZones } from "../time-zones";
 import { deadlineText, displayValue, isEmpty, labelOf } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
+import { fieldSettings } from "./field-settings";
 import { fieldTargets } from "./field-targets";
 import { ValueList } from "./value-list";
 import { ValueText } from "./value-text";
@@ -60,6 +61,7 @@ export async function DetailsSection(context: TaskContext) {
           timeZones={timeZones()}
           late={late}
           adding={await fieldTargets(context)}
+          settings={await fieldSettings(context)}
         />
       )}
       {listed.length > 0 && (
