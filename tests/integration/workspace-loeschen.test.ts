@@ -36,6 +36,25 @@ import {
 // asked over HTTP. What needs no account is in workspace-loeschen-oeffentlich.test.ts, open connections are in
 // workspace-loeschen-live.test.ts. The code itself is checked in src/lib/auth/attempts.test.ts.
 vi.mock("@/lib/db", () => import("./psql-db"));
+/** Done once, right after somebody was asked for the right to do something in the workspace. */
+const afterRight = vi.hoisted(() => ({
+  work: undefined as (() => Promise<void>) | undefined,
+}));
+vi.mock("@/lib/permissions", async (original) => {
+  const actual = await original<typeof import("@/lib/permissions")>();
+  return {
+    ...actual,
+    clientWorkspaceAdministrationDenied: async (
+      ...asked: Parameters<typeof actual.clientWorkspaceAdministrationDenied>
+    ) => {
+      const denied = await actual.clientWorkspaceAdministrationDenied(...asked);
+      const { work } = afterRight;
+      afterRight.work = undefined;
+      await work?.();
+      return denied;
+    },
+  };
+});
 vi.mock("@/lib/auth/access", () => {
   const session = (headers: Headers) => ({
     user: { id: headers.get("x-account") },
@@ -301,6 +320,14 @@ ${ask}`,
       statuses(await Promise.all([bringBack("owner"), bringBack("colleague")])),
     ).toEqual(["not_found", "restored"]);
     expect(isDeleted()).toBe(false);
+  });
+
+  it("does not blame the name when it goes before the name is read", async () => {
+    afterRight.work = async () => {
+      expect(await remove("colleague")).toEqual({ status: "deleted" });
+    };
+    expect(await remove("owner")).toEqual({ status: "not_found" });
+    expect(await bringBack()).toEqual({ status: "restored" });
   });
 });
 
