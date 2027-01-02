@@ -18,6 +18,7 @@ import {
   type Name,
   type Who,
 } from "./ort-loeschen-daten";
+import { loggedSince, position } from "./protokoll-daten";
 import { databaseSession, psql, waitFor } from "./stack";
 
 // Custom fields and their options are deleted and come back. manager manages the projects here, admin the catalogs of the
@@ -403,6 +404,24 @@ describe("a field of the workspace", () => {
     const view = randomUUID();
     admin(`INSERT INTO app.saved_view (id, workspace_id, project_id, created_by, shared, name, presentation, options, position)
   VALUES ('${view}', '${ws.own}', '${one}', '${ids.manager}', true, 'Ansicht', 'table', '{"group": "feld.${shared}"}', 1);`);
+    const rule = await post(`/projects/${one}/automations`, {
+      trigger: {
+        ...{ type: "task.field_changed", field: `customFields.${shared}` },
+        value: red,
+      },
+      action: {
+        ...{ type: "set_field", field: `customFields.${shared}` },
+        value: [blue],
+      },
+    });
+    const ruleNow = () =>
+      JSON.parse(
+        sql(
+          `SELECT to_jsonb(r) FROM app.automation r WHERE r.id = '${rule.id}'`,
+        ),
+      );
+    const before = ruleNow();
+    const logged = position();
     const entries = historyOf(both.id);
     const version = versionOf("task", both.id);
     expect(await preview(shared, "admin")).toMatchObject({
@@ -452,6 +471,16 @@ describe("a field of the workspace", () => {
       ),
     ).toBe(`feld.${inOne.id}`);
     expect(lastTold(view)).toBe("upsert 2");
+    // The rule goes on for whom it did, as if nobody had changed it, and the log only tells of the field.
+    const field = `customFields.${inOne.id}`;
+    expect(ruleNow()).toEqual({
+      ...{ ...before, version: 2, trigger_field: field, watches: field },
+      trigger_value: inOne.options[0],
+      action: { type: "set_field", field, value: [inOne.options[1]] },
+    });
+    expect(loggedSince(ws.own, logged)).toMatchObject([
+      { kind: "field", id: shared, account: ids.admin },
+    ]);
     expect(versionOf("task", both.id)).toBe(version + 1);
     expect(historyOf(both.id)).toBe(entries);
     expect(lastTold(both.id)).toBe(`upsert ${version + 1}`);
