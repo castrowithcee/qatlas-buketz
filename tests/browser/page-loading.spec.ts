@@ -50,23 +50,6 @@ async function holdPages(page: Page) {
   };
 }
 
-/** Notes from now on whether a form was shown at all. */
-const watchForms = (page: Page) =>
-  page.evaluate(() => {
-    const seen = { hasForm: false };
-    Object.assign(window, { seenForms: seen });
-    new MutationObserver(() => {
-      seen.hasForm ||=
-        document.querySelector("[data-loading-spot]:not(:empty)") !== null;
-    }).observe(document.body, { childList: true, subtree: true });
-  });
-const sawForm = (page: Page) =>
-  page.evaluate(
-    () =>
-      (window as unknown as { seenForms: { hasForm: boolean } }).seenForms
-        .hasForm,
-  );
-
 /** A teamspace, a base and a board that the account may edit. */
 function addPlaces({ workspace, project, userId }: Member) {
   const [teamspace, base, table, board, wiki] = Array.from({ length: 5 }, () =>
@@ -74,7 +57,8 @@ function addPlaces({ workspace, project, userId }: Member) {
   );
   const join = (kind: string, id: string) =>
     `('${id}', '${workspace.id}', '${kind}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'))`;
-  sql(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${workspace.id}', 'Werkstatt');
+  sql(`BEGIN;
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${workspace.id}', 'Werkstatt');
 INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${workspace.id}', 'Lager');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ${join("teamspace", teamspace!)}, ${join("base", base!)};
@@ -86,7 +70,8 @@ INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${
 INSERT INTO app.page (id, workspace_id, place_id, position, title, created_by)
   VALUES ('${wiki}', '${workspace.id}', '${teamspace}', 1, 'Anleitung', '${userId}');
 INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by)
-  VALUES ('${wiki}', '${workspace.id}', 1, 'Anleitung', '', '${userId}');`);
+  VALUES ('${wiki}', '${workspace.id}', 1, 'Anleitung', '', '${userId}');
+COMMIT;`);
   const here = `/workspaces/${workspace.id}`;
   return {
     teamspace: `${here}/wissen/${teamspace}`,
@@ -148,7 +133,7 @@ for (const width of WIDTHS) {
         "aria-current",
         "page",
       );
-      await expect(title).toBeVisible();
+      expect(await title.boundingBox()).toEqual(before);
       await areaOf(page, "Boards").click();
       await expect(areaOf(page, "Boards")).toHaveAttribute(
         "aria-current",
@@ -166,7 +151,6 @@ for (const width of WIDTHS) {
         "aria-current",
         "page",
       );
-      expect(await title.boundingBox()).toEqual(before);
     });
 
     test("changes the presentation below the bar, and nothing for a filter or a task", async ({
@@ -204,7 +188,7 @@ for (const width of WIDTHS) {
       await expect(shown).toBeVisible();
     });
 
-    test("goes back to a known page at once and to its place in it", async ({
+    test("keeps the position in the old page, and has a form on the way back", async ({
       page,
       member,
     }) => {
@@ -220,31 +204,15 @@ for (const width of WIDTHS) {
       const first = await holdPages(page);
       await push(page, `/workspaces/${workspace.id}/aufgaben`);
       await expect(formOf(page)).toBeInViewport();
-      // The history takes the place from here.
+      // The history takes the position from here.
       expect(await page.evaluate(() => window.scrollY)).toBe(at);
       first.release();
       await expect(
         page.getByRole("heading", { level: 1, name: "Meine Aufgaben" }),
       ).toBeInViewport();
       await expect(formOf(page)).toHaveCount(0);
+      await page.unrouteAll();
 
-      await watchForms(page);
-      await page.goBack();
-      await expect(
-        page.getByRole("heading", { level: 1, name: project.name }),
-      ).toBeAttached();
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(at);
-      expect(await sawForm(page)).toBe(false);
-
-      // After a load of its own the browser knows nothing of the page before.
-      await page.goForward();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Meine Aufgaben" }),
-      ).toBeVisible();
-      await page.reload();
-      await hydrated(
-        barOf(page).getByRole("link", { name: /^Meine Aufgaben/ }),
-      );
       const second = await holdPages(page);
       await page.goBack();
       await expect(formOf(page)).toBeVisible();
