@@ -10,20 +10,20 @@ import {
   PROJECT_RULES,
   PROJECT_TRIGGERS,
   SAMPLE_IDS,
-} from "../../../tests/integration/rule-samples";
+} from "./integration/rule-samples";
 import {
   ruleOfWorkflow,
   workflowOfRule,
   type AnyRule,
   type BaseRule,
-} from "./as-workflow";
-import { BASE_TRIGGER_TYPES } from "./base-rules";
+} from "@/lib/automations/as-workflow";
+import { BASE_TRIGGER_TYPES } from "@/lib/automations/base-rules";
 import {
   ACTION_TYPES,
   SETTABLE_FIELDS,
   TRIGGER_FIELDS,
   TRIGGER_TYPES,
-} from "./rules";
+} from "@/lib/automations/rules";
 
 const [A, B] = SAMPLE_IDS;
 const at = { tableId: A, fieldId: B };
