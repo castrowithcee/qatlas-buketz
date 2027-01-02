@@ -47,5 +47,5 @@ export default async function FoundTaskInPane({
     typeof kommentar === "string" && isTaskId(kommentar)
       ? { commentId: kommentar, notificationId: null }
       : undefined;
-  return <OpenTask {...address} focus={focus} />;
+  return <OpenTask {...address} focus={focus} isOver />;
 }

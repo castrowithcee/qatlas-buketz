@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTENT_ID } from "../content-id";
 import {
+  findItem,
   findPage,
   keepItem,
   keepPage,
@@ -178,6 +179,17 @@ describe("forgetting", () => {
     other.postMessage(account);
     await vi.waitFor(() => expect(keptPages()).toEqual([]));
     other.close();
+  });
+
+  it("shows no task of a workspace whose losses it does not hear", () => {
+    const other = (id: string) =>
+      `/workspaces/${id}/projekte/${uuid(1)}/aufgaben/${uuid(2)}`;
+    for (const id of [W, uuid(9)]) {
+      show('<dialog open data-open-as="side">Task</dialog>');
+      keepItem(other(id));
+    }
+    expect(findItem(other(W))).toBeDefined();
+    expect(findItem(other(uuid(9)))).toBeUndefined();
   });
 
   it("drops everything when the document is left", () => {

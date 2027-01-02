@@ -14,6 +14,7 @@ import { useFieldError } from "@/app/_ui/field-error";
 import { Notice } from "@/app/_ui/form";
 import { RemoveAction } from "@/app/_ui/row-actions";
 import { sectionClass } from "@/app/_ui/section";
+import { knownAs } from "@/app/_ui/page-loading/known-task";
 import { ShortId } from "@/app/_ui/short-id";
 import type { DependentTask, HiddenDependencies } from "@/lib/tasks";
 import type { CommentTarget } from "../comment-actions";
@@ -121,6 +122,7 @@ export function DependencyList({
                   <Link
                     prefetch={false}
                     href={other.href}
+                    {...knownAs({ title: other.title, shortId: other.shortId })}
                     className="min-h-target inline-flex items-center hover:underline"
                   >
                     {other.title}

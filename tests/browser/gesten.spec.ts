@@ -269,6 +269,8 @@ test("goes back from the left edge, out of a task and out of the project", async
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   const heading = sheet.getByRole("heading", { name: title });
   await expect(heading).toBeVisible();
+  // Only then it is that of the task itself.
+  await expect(page).toHaveURL(/\/aufgaben\/[0-9a-f-]{36}$/);
   await expect(async () => {
     await pull(heading, { x: 100 }, { x: 30 });
     await expect(arrow).toHaveAttribute("data-ready", { timeout: 1_000 });

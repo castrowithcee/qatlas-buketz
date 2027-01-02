@@ -193,6 +193,11 @@ test("opens as a pop-up that leaves the view at its place", async ({
   expect(place).toBeGreaterThan(0);
 
   const popup = taskOf(page);
+  /** The sheet is there before the address. */
+  const isOpen = async () => {
+    await expect(popup).toBeVisible();
+    await expect(page).toHaveURL(/\/aufgaben\/[0-9a-f-]{36}$/);
+  };
   const isBack = async () => {
     await expect(popup).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`\\${FILTER}$`));
@@ -202,6 +207,7 @@ test("opens as a pop-up that leaves the view at its place", async ({
   await last.focus();
   await page.keyboard.press("Enter");
   await isShownAs(page, "popup");
+  await isOpen();
   await expect(popup).toBeFocused();
   await page.keyboard.press("Tab");
   expect(
@@ -211,12 +217,12 @@ test("opens as a pop-up that leaves the view at its place", async ({
   await isBack();
 
   await page.keyboard.press("Enter");
-  await expect(popup).toBeVisible();
+  await isOpen();
   await page.goBack();
   await isBack();
 
   await page.keyboard.press("Enter");
-  await expect(popup).toBeVisible();
+  await isOpen();
   await page.mouse.click(4, 210);
   await isBack();
 });

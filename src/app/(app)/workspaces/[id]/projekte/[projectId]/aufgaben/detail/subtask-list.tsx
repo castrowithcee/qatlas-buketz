@@ -2,6 +2,7 @@
 
 import type { Color } from "@/lib/catalogs/rules";
 import Link from "next/link";
+import { knownAs } from "@/app/_ui/page-loading/known-task";
 import { ShortId } from "@/app/_ui/short-id";
 import { startTransition, useRef, useState } from "react";
 import {
@@ -182,6 +183,10 @@ export function SubtaskList({
                       <Link
                         prefetch={false}
                         href={entry.href}
+                        {...knownAs({
+                          title: entry.title,
+                          shortId: entry.shortId,
+                        })}
                         className="min-h-target inline-flex items-center hover:underline"
                       >
                         {entry.title}

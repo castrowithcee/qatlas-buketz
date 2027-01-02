@@ -91,6 +91,8 @@ test("shows a task as it was left, and closes it before its answer", async ({
   // WebKit gives a link that is clicked no focus.
   await link.press("Enter");
   await expect(sheet).toContainText(TASK);
+  // Given up before it is there, nothing would be kept of it.
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(link).toBeFocused();
@@ -98,6 +100,7 @@ test("shows a task as it was left, and closes it before its answer", async ({
   const first = await holdPages(page);
   await link.press("Enter");
   await expect(copy.getByText(TASK).first()).toBeVisible();
+  await expect(sheet).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(copy).toHaveCount(0);
   await expect(link).toBeVisible();

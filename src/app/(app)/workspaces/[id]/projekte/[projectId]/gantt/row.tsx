@@ -9,7 +9,7 @@ import {
   projectOf,
   type TaskPlace,
 } from "../aufgaben/place";
-import { statusOf } from "../aufgaben/task-facts";
+import { knownTask, statusOf } from "../aufgaben/task-facts";
 import { SetDeadline, TaskItemMenu } from "../aufgaben/task-item-menu";
 import { menuTaskOf } from "../aufgaben/task-menus";
 import { deadlineText, shortDate } from "../aufgaben/values";
@@ -159,6 +159,7 @@ export function Row({
           <Link
             prefetch={false}
             href={href}
+            {...knownTask(place, task, source)}
             data-tip={bar ? task.title : `${task.title}\n${facts}`}
             className={`${NAME_LINK} ${isClosed ? "text-faint line-through" : ""}`}
           >

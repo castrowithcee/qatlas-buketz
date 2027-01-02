@@ -36,6 +36,7 @@ test("shows the list and the task sheet without horizontal scrolling", async ({
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   await expect(sheet.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page).toHaveURL(/\/aufgaben\/[0-9a-f-]{36}$/);
   expect(await overflowing(sheet)).toEqual([]);
   expect(await overflowing(page.locator("html"))).toEqual([]);
 });

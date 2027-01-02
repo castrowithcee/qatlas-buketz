@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { knownAs } from "@/app/_ui/page-loading/known-task";
 import { ShortId } from "@/app/_ui/short-id";
 import { taskPath } from "@/lib/auth/routes";
 import type { SubtaskNode } from "@/lib/tasks";
@@ -84,6 +85,12 @@ function PartRow({ part, ...common }: Common & { part: SubtaskNode }) {
                   <Link
                     prefetch={false}
                     href={taskPath(workspaceId, part.projectId, part.id)}
+                    {...knownAs({
+                      title: part.title,
+                      shortId: part.shortId,
+                      status,
+                      canEdit: part.canEdit,
+                    })}
                     draggable={false}
                     className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
                   >

@@ -1,9 +1,17 @@
 // @vitest-environment happy-dom
 /* eslint-disable @next/next/no-html-link-for-pages -- LiveTasks has to catch the click on any link, and no router runs here. */
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUIET_MS } from "@/app/_ui/follow-changes";
+import { OpeningContext, type Opening } from "@/app/_ui/page-loading/opening";
 import { dropUnsent, taskKey } from "@/app/_ui/use-save";
+import { renderWithTexts } from "@/i18n/test-texts";
 import { LiveTasks, LostTask } from "./live-tasks";
 
 const A = "00000000-0000-4000-8000-00000000000a";
@@ -136,6 +144,44 @@ async function show(project?: string, task = <p>Inhalt der Aufgabe</p>) {
 const sheet = () => screen.queryByRole("dialog", { name: "Aufgabe" });
 
 describe("LiveTasks", () => {
+  it("has the sheet of a task before the task, with the head of its own project", () => {
+    const giveUp = vi.fn();
+    const view = (opening: Opening | null, slot: string[]) => {
+      next.slot = slot;
+      return (
+        <OpeningContext value={opening}>
+          <LiveTasks
+            accountId="me"
+            projects={[
+              { id: A, name: "Projekt A", color: null, personalAreaId: null },
+            ]}
+            back={{ href: "/suche", label: "Zur Suche" }}
+            task={<p>Inhalt der Aufgabe</p>}
+          >
+            Treffer
+          </LiveTasks>
+        </OpeningContext>
+      );
+    };
+    const pathname = `/workspaces/v/projekte/${A}/aufgaben/${TASK}`;
+    const { rerender } = renderWithTexts(
+      view({ pathname, known: { title: "Fundament" }, giveUp }, ["(__SLOT__)"]),
+    );
+    const opened = sheet();
+    expect(opened!.textContent).toContain("Fundament");
+    expect(
+      screen.getByRole("link", { name: "Projekt A" }).getAttribute("href"),
+    ).toBe(`/workspaces/v/projekte/${A}`);
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(giveUp).toHaveBeenCalledOnce();
+    expect(next.router.back).not.toHaveBeenCalled();
+
+    rerender(view(null, pathname.replace("/", "").split("/")));
+    expect(sheet()).toBe(opened);
+    expect(opened!.textContent).toContain("Inhalt der Aufgabe");
+    expect(opened!.textContent).not.toContain("Fundament");
+  });
+
   it("follows the tasks of every project, and of the open one everything", async () => {
     await show(A);
     for (const other of [

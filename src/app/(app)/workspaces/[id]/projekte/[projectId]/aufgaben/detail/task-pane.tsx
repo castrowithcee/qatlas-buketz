@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { ItemSheet } from "@/app/_ui/item-view";
+import { useOpening } from "@/app/_ui/page-loading/opening";
 import { Sign } from "@/app/_ui/symbol";
 import type { Color } from "@/lib/catalogs/rules";
+import { TaskBones } from "./task-bones";
 import { isTaskId } from "./task-id";
 import { useTaskWay } from "./use-task-way";
 
@@ -35,7 +37,8 @@ export function PaneHead({
 
 /**
  * Holds the slot @task of the project layout: a task opened from a view, which stays there. Closing
- * goes back in the history, so the view keeps its place.
+ * goes back in the history, so the view keeps its place. The sheet is there from the click on, and
+ * the task appears in it.
  */
 export function TaskPane({
   projectHref,
@@ -62,25 +65,31 @@ export function TaskPane({
     (!isTaskId(taskId ?? "") ||
       (behind === "aufgaben" && (behindTask === "neu" || below !== undefined)));
   const open = inSlot && !whole;
+  const opening = useOpening();
 
   useEffect(() => {
     if (whole) window.location.reload();
   }, [whole]);
 
-  const close = useTaskWay(({ pathname }) => {
-    const prefix = `${projectHref}/aufgaben/`;
-    return pathname.startsWith(prefix) &&
-      isTaskId(pathname.slice(prefix.length))
-      ? pathname
-      : null;
-  }, open);
+  const close = useTaskWay(
+    ({ pathname }) => {
+      const prefix = `${projectHref}/aufgaben/`;
+      return pathname.startsWith(prefix) &&
+        isTaskId(pathname.slice(prefix.length))
+        ? pathname
+        : null;
+    },
+    open,
+    opening?.giveUp,
+  );
 
-  if (!open) return null;
+  if (!open && !opening) return null;
   return (
     <ItemSheet
       title="Aufgabe"
       head={<PaneHead href={projectHref} id={id} name={name} color={color} />}
-      onClose={close}
+      onClose={open ? close : opening!.giveUp}
+      ahead={opening ? <TaskBones known={opening.known} /> : undefined}
     >
       {children}
     </ItemSheet>

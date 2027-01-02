@@ -18,6 +18,8 @@ export function useTaskWay(
   /** Where a link to a task leads, null for any other link. */
   addressOf: (link: URL) => string | null,
   isOpen = true,
+  /** Present while another task is opening in the place of the open one. */
+  giveUp?: () => void,
 ): () => void {
   const router = useRouter();
   /** Going back takes a moment, and the task stays until the view is there again. */
@@ -33,7 +35,7 @@ export function useTaskWay(
       chosen.current = address;
       return;
     }
-    if (way.current === "open" && isHere(address)) return;
+    if (way.current === "open" && isHere(address)) return giveUp?.();
     const how = way.current === "left" ? "push" : "replace";
     way.current = "open";
     router[how](address, { scroll: false });

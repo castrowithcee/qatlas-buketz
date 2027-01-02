@@ -14,7 +14,7 @@ import {
   type TaskPlace,
 } from "../aufgaben/place";
 import { ParentHint } from "../aufgaben/subtask-info";
-import { statusOf, TaskFacts } from "../aufgaben/task-facts";
+import { knownListTask, statusOf, TaskFacts } from "../aufgaben/task-facts";
 import { TaskItemMenu } from "../aufgaben/task-item-menu";
 import { menuTaskOf } from "../aufgaben/task-menus";
 import type { ViewSource } from "../aufgaben/view-options";
@@ -52,6 +52,7 @@ export function TaskCard({
       <Link
         prefetch={false}
         href={taskPath(workspaceId, projectIdOf(place, task), task.id)}
+        {...knownListTask(place, task, source)}
         className="flex min-w-0 flex-1 flex-col gap-2 px-3 py-2.5"
       >
         <ShortId id={task.shortId} className="-mb-1.5 block" />

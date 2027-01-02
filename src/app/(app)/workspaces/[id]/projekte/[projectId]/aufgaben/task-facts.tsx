@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import { Actor, actorLabel, Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { Icon, type IconName } from "@/app/_ui/icons";
+import { knownAs, type KnownTask } from "@/app/_ui/page-loading/known-task";
 import { Status, statusMark, StatusSign } from "@/app/_ui/status";
 import { Sign as SymbolSign } from "@/app/_ui/symbol";
 import type { ListTask } from "./list-data";
+import { projectOf, type TaskPlace } from "./place";
 import { subtaskProgress } from "./subtask-info";
 import type { StatusChoice } from "./status-menu";
 import { checkedStatusOf } from "./task-lists";
@@ -49,6 +51,44 @@ export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
 /** The status that checking a task off sets, or that opens it again. */
 export const checkedStatus = (task: WithStatus, { statuses }: ViewSource) =>
   checkedStatusOf(statuses, task);
+
+/** For the link to a task of a view. `more`: what only this view says of it. */
+export function knownTask(
+  place: TaskPlace,
+  task: ListTask,
+  source: ViewSource,
+  more?: Pick<KnownTask, "priority" | "parent" | "hiddenParent">,
+) {
+  const { name, category, mark, color } = statusOf(task, source);
+  const assignee = source.people.find(({ id }) => id === task.assignee);
+  const due =
+    task.deadline &&
+    deadlineText(
+      task.deadline,
+      task.statusCategory,
+      new Date(),
+      source.timeZone,
+    );
+  return knownAs({
+    title: task.title,
+    shortId: task.shortId,
+    status: { name, category, mark, color },
+    canEdit: projectOf(place, task).canEdit,
+    ...(assignee && { assignee: { id: assignee.id, name: assignee.name } }),
+    ...(due && { deadline: due.text, isOverdue: due.overdue }),
+    ...more,
+  });
+}
+
+/** Of a list or a board, which say more than the other views. */
+export const knownListTask = (
+  place: TaskPlace,
+  task: ListTask,
+  source: ViewSource,
+) => {
+  const { priority, parent, hiddenParent } = task;
+  return knownTask(place, task, source, { priority, parent, hiddenParent });
+};
 
 /** A short sign; its full meaning is read aloud and shown on hover. */
 function Sign({

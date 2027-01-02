@@ -178,6 +178,7 @@ it("knows over which views a task opens", () => {
     [`${project}/dokumentation`, true],
     [`${project}/aufgaben/${Q}`, true],
     [`${workspace}/aufgaben`, true],
+    ["/suche", true],
     [`${project}/aufgaben/neu`, false],
     [`${project}/aufgaben/${Q}/verlauf`, false],
     [`${workspace}/projekte/${Q}`, false],

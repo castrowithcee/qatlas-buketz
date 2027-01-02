@@ -69,5 +69,5 @@ export default async function MyTaskInPane({
   const project = actor && (await readProject(actor, projectId));
   // Not 404, which would take the whole page away.
   if (project?.workspaceId !== id) return <LostTask projectId={projectId} />;
-  return <OpenTask {...address} />;
+  return <OpenTask {...address} isOver />;
 }

@@ -1,4 +1,4 @@
-import { isInspectionPath } from "@/lib/auth/routes";
+import { isInspectionPath, SEARCH_PATH } from "@/lib/auth/routes";
 import { within } from "../nav-entries";
 import { askedView, type AnyPresentation } from "../presentations";
 import { ID, placeOf } from "./place-frame";
@@ -21,7 +21,9 @@ export function opensOver(pathname: string, here: string): boolean {
   const mine = project.replace(/\/projekte\/.*/, "/aufgaben");
   // Neither the form for a new task nor the history of one is a view, see TaskPane.
   const isView = TASK.test(here) || !within(here, `${project}/aufgaben`);
-  return here === mine || (within(here, project) && isView);
+  return (
+    here === mine || here === SEARCH_PATH || (within(here, project) && isView)
+  );
 }
 
 /**

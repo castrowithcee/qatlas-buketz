@@ -2,7 +2,7 @@ import { Actor } from "@/app/_ui/actor";
 import { AddScope } from "@/app/_ui/add-part";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
-import { itemTitle, itemTitleLine } from "@/app/_ui/property";
+import { itemColumns, itemTitle, itemTitleLine } from "@/app/_ui/property";
 import { ShortId } from "@/app/_ui/short-id";
 import { historyPath, taskPath } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "../values";
@@ -33,7 +33,7 @@ export function TaskDetail(context: TaskContext) {
   return (
     // The key resets what is open when another task takes the place of this one.
     <AddScope key={task.id}>
-      <article className="item-wide:grid item-wide:grid-cols-[minmax(0,1fr)_18.5rem] item-wide:grid-rows-[auto_1fr] item-wide:gap-x-11 flex min-w-0 flex-1 flex-col gap-4">
+      <article className={itemColumns}>
         <header className="flex min-w-0 flex-col gap-2">
           <ParentLine {...context} />
           <div className="flex flex-wrap items-start gap-x-2">

@@ -393,34 +393,35 @@ export function AppFrame({
                 accountId={account.id}
                 workspaceId={selected?.id}
                 workspaces={workspaces}
-              />
-              {isInstance && !frame && (
-                <InstanceStrip address={instanceAddress} />
-              )}
-              {areas && (
-                <WorkspaceStrip
-                  frame={areas}
-                  back={back}
-                  isFolded={collapsed}
-                />
-              )}
-              {frame && !areas && (
-                <SettingsTabs frame={frame} pathname={pathname} back={back} />
-              )}
-              {(frame || isInstance) && (
-                <LoadingSpot
-                  level="part"
-                  path={
-                    areas
-                      ? `/workspaces/${areas.workspaceId}`
-                      : frame
-                        ? ACCOUNT_PATH
-                        : ADMIN_PATH
-                  }
-                  isBelow
-                />
-              )}
-              {children}
+              >
+                {isInstance && !frame && (
+                  <InstanceStrip address={instanceAddress} />
+                )}
+                {areas && (
+                  <WorkspaceStrip
+                    frame={areas}
+                    back={back}
+                    isFolded={collapsed}
+                  />
+                )}
+                {frame && !areas && (
+                  <SettingsTabs frame={frame} pathname={pathname} back={back} />
+                )}
+                {(frame || isInstance) && (
+                  <LoadingSpot
+                    level="part"
+                    path={
+                      areas
+                        ? `/workspaces/${areas.workspaceId}`
+                        : frame
+                          ? ACCOUNT_PATH
+                          : ADMIN_PATH
+                    }
+                    isBelow
+                  />
+                )}
+                {children}
+              </PageLoading>
             </div>
           </div>
           {quickSearch.Dialog && (

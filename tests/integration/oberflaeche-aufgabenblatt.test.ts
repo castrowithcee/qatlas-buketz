@@ -182,9 +182,11 @@ describe("the sheet of a task", () => {
       expect((await get(path, who)).status, path).toBe(404);
       const { status, body } = await intercepted(path, project, who);
       expect(body, path).not.toContain(title);
-      // A response that has started streaming carries the 404 in its payload.
+      // A response that has started streaming carries the 404 in its payload. Within an open project the sheet says it.
       expect(
-        status === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"),
+        status === 404 ||
+          body.includes("NEXT_HTTP_ERROR_FALLBACK;404") ||
+          /"found":false,"controls":\[\],"trash":null/.test(body),
         path,
       ).toBe(true);
     }
@@ -320,8 +322,8 @@ describe("a deleted task", () => {
     const { body } = await inSheet(path, "member");
     expect(body).toMatch(/"trash":\{"version":\d+\}/);
     expect(body).not.toContain(goneTitle);
-    // A page that was not open answers as for any address without a page.
-    expect(body).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+    // The sheet says it, and the view behind it stays. Without a view there is no page.
+    expect(body).not.toContain("NEXT_HTTP_ERROR_FALLBACK;404");
     expect((await get(path, "member")).status).toBe(404);
 
     const others = [

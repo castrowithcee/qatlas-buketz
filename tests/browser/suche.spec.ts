@@ -138,6 +138,7 @@ test("keeps term and filter through opening, going back and reloading", async ({
 
   await hits(page).press("Enter");
   await expect(sheet).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${address}$`));
   await page.goBack();
   await expect(sheet).toHaveCount(0);
   await expect(input).toHaveValue("Fundus");

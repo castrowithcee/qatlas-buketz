@@ -53,6 +53,7 @@ export function TaskStand({
   canEdit = true,
   controls,
   trash,
+  isOver = false,
   children,
   ...place
 }: Place & {
@@ -63,6 +64,8 @@ export function TaskStand({
   controls: Control[];
   /** Of the task in the trash. Null when it is not there or the account may not restore it. */
   trash: { version: number } | null;
+  /** In a sheet, which then says itself that there is no task. */
+  isOver?: boolean;
   /** The task, or what answers with 404. */
   children: ReactNode;
 }) {
@@ -77,7 +80,7 @@ export function TaskStand({
       setStand({ children, controls });
       setLost(false);
     }
-  } else if (!trash && stand) {
+  } else if (!trash && (stand || (isOver && !lost))) {
     setStand(null);
     setBefore(null);
     setLost(true);
@@ -89,6 +92,11 @@ export function TaskStand({
   const notice = useRef<HTMLElement>(null);
   const wasDeleted = useRef(deleted);
   const focused = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // The one that was open before may have been read further down.
+    const sheet = frame.current?.closest("dialog");
+    if (sheet) frame.current!.parentElement!.scrollTop = 0;
+  }, []);
   useLayoutEffect(() => {
     if (deleted === wasDeleted.current || !frame.current) return;
     wasDeleted.current = deleted;
@@ -110,7 +118,7 @@ export function TaskStand({
   }, [deleted]);
 
   if (lost) return <Unavailable {...place} prefix={prefix} />;
-  if (!stand) return children;
+  if (!stand && !(isOver && deleted)) return children;
   return (
     <div
       ref={frame}
@@ -128,7 +136,7 @@ export function TaskStand({
             {...place}
             version={trash.version}
             prefix={prefix}
-            controls={stand.controls}
+            controls={stand?.controls ?? []}
           />
         </section>
       )}
@@ -142,7 +150,7 @@ export function TaskStand({
             if (before) setStand(before);
           }}
         >
-          <ItemDeleted value={deleted}>{stand.children}</ItemDeleted>
+          <ItemDeleted value={deleted}>{stand?.children}</ItemDeleted>
         </TellTorn>
       </fieldset>
     </div>
