@@ -15,7 +15,6 @@ import {
   NewFieldRow,
   NO_SEARCH,
 } from "@/app/_ui/field-table";
-import { SavedFieldValues } from "@/app/_ui/field-values";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
@@ -32,6 +31,7 @@ import {
   createFieldAction,
   createOptionAction,
 } from "./actions";
+import { DeletableFieldValues, useFieldDeletion } from "./delete-field";
 
 const formOf = (form: FormData, values: Record<string, string>) => {
   for (const [name, value] of Object.entries(values)) form.set(name, value);
@@ -54,6 +54,7 @@ export function FieldScreen({
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string>();
   const canManage = denied === null;
+  const deletion = useFieldDeletion(workspaceId);
   const rows = fields.map((field) => ({ ...field, active: !field.archived }));
   type Row = (typeof rows)[number];
   const open = rows.find((row) => row.id === openId);
@@ -140,6 +141,13 @@ export function FieldScreen({
               icon: "details" as const,
               run: () => setOpenId(row.id),
             },
+            {
+              id: "delete",
+              label: "Löschen",
+              icon: "trash" as const,
+              danger: true,
+              run: () => deletion.remove(row),
+            },
           ],
         })}
         footer={
@@ -178,8 +186,10 @@ export function FieldScreen({
             )
           )}
           {hasOptions(open.type) && (
-            <SavedFieldValues
+            <DeletableFieldValues
               key={open.id}
+              workspaceId={workspaceId}
+              fieldId={open.id}
               label="Werte"
               values={open.options}
               {...(canManage && {
@@ -203,6 +213,7 @@ export function FieldScreen({
           )}
         </Sheet>
       )}
+      {deletion.sheet}
     </AppPage>
   );
 }

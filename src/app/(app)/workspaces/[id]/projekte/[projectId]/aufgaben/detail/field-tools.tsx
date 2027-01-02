@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DragHandle } from "@/app/_ui/drag";
-import { SavedFieldValues, type ListedValue } from "@/app/_ui/field-values";
+import type { ListedValue } from "@/app/_ui/field-values";
 import { Field } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
@@ -17,6 +17,7 @@ import {
   createOptionAction as createProjectOptionAction,
   moveFieldAction,
 } from "../../einstellungen/felder/actions";
+import { DeletableFieldValues } from "../../../../felder/delete-field";
 import {
   changeOptionAction as changeWorkspaceOptionAction,
   createOptionAction as createWorkspaceOptionAction,
@@ -146,6 +147,7 @@ export function FieldTools({
   down,
   draggable,
   onSheet,
+  onDelete,
 }: {
   workspaceId: string;
   settings: FieldSettings;
@@ -154,6 +156,7 @@ export function FieldTools({
   down?: () => void;
   draggable: boolean;
   onSheet: (kind: FieldSheetKind) => void;
+  onDelete: () => Promise<{ message: string } | undefined>;
 }) {
   const router = useRouter();
   const { binding } = field;
@@ -200,6 +203,17 @@ export function FieldTools({
           },
         ]
       : []),
+    ...(field.define
+      ? [
+          {
+            id: "delete",
+            label: "Löschen",
+            icon: "trash" as const,
+            danger: true,
+            separated: true,
+          },
+        ]
+      : []),
     ...(field.settings
       ? [
           {
@@ -216,6 +230,7 @@ export function FieldTools({
     else if (id === "down") down!();
     else if (id === "settings") router.push(field.settings!);
     else if (id === "remove") void remove(workspaceId, settings, field);
+    else if (id === "delete") void runFieldAction(onDelete);
     else if (id === "always") {
       void runFieldAction(() =>
         showAlwaysAction(
@@ -239,7 +254,7 @@ export function FieldTools({
             onSelect={select}
             description={
               field.define && field.ofWorkspace
-                ? `Feld des Workspace: Umbenennen und Werte wirken in allen Projekten.`
+                ? `Feld des Workspace: Umbenennen, Werte und Löschen wirken in allen Projekten.`
                 : undefined
             }
           />
@@ -344,7 +359,9 @@ function ValuesSheet({ workspaceId, field, onClose }: SheetProps) {
         {field.ofWorkspace && (
           <p className="text-muted text-sm">{EVERYWHERE}</p>
         )}
-        <SavedFieldValues
+        <DeletableFieldValues
+          workspaceId={workspaceId}
+          fieldId={field.id}
           label="Werte"
           values={field.options}
           create={(form) => create(named(form))}

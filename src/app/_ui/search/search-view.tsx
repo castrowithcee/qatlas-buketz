@@ -95,9 +95,11 @@ function KindTabs({
 
 function NothingFound({
   state,
+  hasMoreBelow,
   onChange,
 }: {
   state: SearchState;
+  hasMoreBelow: boolean;
   onChange: (next: Partial<SearchState>) => void;
 }) {
   const filtered = isFiltered(state);
@@ -108,7 +110,11 @@ function NothingFound({
       !state.titleOnly &&
       Object.keys(state.filters).every((id) => id === STATE)
     )
-      return (
+      return hasMoreBelow ? (
+        <EmptyState title="Keine gelöschten Inhalte">
+          Gelöschte Felder stehen darunter.
+        </EmptyState>
+      ) : (
         <EmptyState title="Der Papierkorb ist leer">
           Was du oder andere löschen, lässt sich hier eine Zeit lang
           zurückholen.
@@ -178,6 +184,7 @@ export function SearchView({
   load,
   today,
   trashActions,
+  hasMoreBelow = false,
   title,
 }: {
   /** Address of the page, without query. */
@@ -193,6 +200,8 @@ export function SearchView({
   /** YYYY-MM-DD in UTC */
   today: string;
   trashActions: TrashActions;
+  /** The page shows more of the trash below, so it is not empty without a hit. */
+  hasMoreBelow?: boolean;
   /** Visible head of a page that is not the search itself. */
   title?: ReactNode;
 }) {
@@ -348,7 +357,13 @@ export function SearchView({
             1
           }
           heading={first.items.length > 0 && headingOf(loaded)}
-          empty={<NothingFound state={loaded} onChange={change} />}
+          empty={
+            <NothingFound
+              state={loaded}
+              hasMoreBelow={hasMoreBelow}
+              onChange={change}
+            />
+          }
           trashActions={trashActions}
         />
       </div>
