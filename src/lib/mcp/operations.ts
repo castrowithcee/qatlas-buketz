@@ -202,6 +202,12 @@ export const OPERATIONS = {
     () =>
       import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/route"),
   ),
+  writeEntries: change(
+    "POST",
+    `${TABLE}/entries/batch`,
+    () =>
+      import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/batch/route"),
+  ),
   createTaskField: change(
     "POST",
     `${WORKSPACE}/fields`,

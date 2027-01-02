@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { decode } from "@toon-format/toon";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { endpoints } from "@/lib/api/endpoints";
@@ -1299,6 +1300,54 @@ describe("a lean answer", () => {
       readEntry: missing,
     });
     expect(unknown.text).not.toContain("url");
+  });
+
+  it("writes many entries in one call and tells of each", async () => {
+    let sent: unknown;
+    const { text } = await run(
+      "save_base_entries",
+      {
+        ...{ idempotencyKey: "key-12345", base: a, table: b },
+        entries: [
+          { values: { [a]: "x" }, description: "Neu" },
+          { entry: a, version: 2, description: { text: "y", revision: 3 } },
+        ],
+      },
+      {
+        writeEntries: async (_query, _path, request) => {
+          sent = await request.json();
+          return {
+            results: [
+              { index: 0, status: 201, id: b, version: 1 },
+              {
+                ...{ index: 1, status: 409 },
+                error: {
+                  ...{ code: "version_conflict", message: "Changed." },
+                  ...{ currentVersion: 5, current: "long", next: "Read." },
+                },
+              },
+            ],
+          };
+        },
+      },
+    );
+    expect(calls).toEqual(["writeEntries"]);
+    expect(sent).toEqual({
+      entries: [
+        { values: { [a]: "x" }, description: "Neu" },
+        { id: a, version: 2, description: "y", descriptionRevision: 3 },
+      ],
+    });
+    expect(decode(text)).toEqual({
+      written: 1,
+      entries: [{ n: 1, id: b, version: 1 }],
+      refused: [
+        {
+          ...{ n: 2, entry: a, code: "version_conflict" },
+          ...{ message: "Changed.", currentVersion: 5 },
+        },
+      ],
+    });
   });
 
   it("names the address of a message in a channel and in a thread", async () => {
