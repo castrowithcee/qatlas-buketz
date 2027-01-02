@@ -17,6 +17,7 @@ import {
 } from "@/lib/tasks/rules";
 import { dayOf, isOver } from "@/lib/tasks/calendar-days";
 import { fromLocalTime, toLocalTime } from "@/lib/tasks/local-time";
+import { entriesFor, type ListIds } from "./task-lists";
 
 /** What the inputs of a task show, what they send and how that becomes a change of the task. */
 
@@ -136,6 +137,8 @@ type ShownTask = {
   descriptionRevision?: number;
   status: string;
   type: string | null;
+  /** The list of its types; needed while it has none. */
+  typeList?: string;
   priority: Priority;
   milestone: boolean;
   labels: string[];
@@ -160,8 +163,11 @@ type ShownField = {
 export type FormSource = {
   /** Null for a new task. */
   task: ShownTask | null;
+  /** Of every list that is known, like the types. */
   statuses: Entry[];
   types: Entry[];
+  /** Of a new task: the lists of its project. */
+  lists?: ListIds;
   labels: Entry[];
   /** Those whose names are known, at least of whom the task and the defaults of its fields name. */
   people: Choice[];
@@ -187,6 +193,7 @@ export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
 
 export function controlsOf(source: FormSource): Control[] {
   const { task, people, peopleAt: at } = source;
+  const own = entriesFor(source, task);
   const controls: Control[] = [
     {
       name: "title",
@@ -206,13 +213,13 @@ export function controlsOf(source: FormSource): Control[] {
       label: "Status",
       kind: "choice",
       required: true,
-      choices: choicesOf(source.statuses, task?.status ?? null),
+      choices: choicesOf(own.statuses, task?.status ?? null),
     },
     {
       name: "type",
       label: "Typ",
       kind: "choice",
-      choices: choicesOf(source.types, task?.type ?? null),
+      choices: choicesOf(own.types, task?.type ?? null),
     },
     {
       name: "priority",
@@ -376,7 +383,7 @@ export const descriptionValues = ({
 /** What the form shows before anything is entered. */
 export function valuesOf(source: FormSource, controls: Control[]): Values {
   const { task } = source;
-  const first = source.statuses.find(
+  const first = entriesFor(source, task).statuses.find(
     ({ active, category }) => active && category === "open",
   );
   const values: Values = {

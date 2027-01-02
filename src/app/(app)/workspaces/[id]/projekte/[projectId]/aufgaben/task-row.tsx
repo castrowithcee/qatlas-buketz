@@ -28,7 +28,7 @@ export function TaskRow({
   task,
   source,
   project,
-  byStatus = false,
+  showsStatus,
   moves,
 }: {
   place: TaskPlace;
@@ -36,8 +36,8 @@ export function TaskRow({
   source: ViewSource;
   /** The one of the group, when the groups are projects. */
   project?: string;
-  /** The heading of the group says the status. */
-  byStatus?: boolean;
+  /** Left out it says its status unless that is the first one or its checkbox says it. */
+  showsStatus?: boolean;
   /** Where the task can go; present while it can be moved within the list. */
   moves?: MoveChoice[];
 }) {
@@ -102,11 +102,11 @@ export function TaskRow({
               <SubtaskButton task={task} />
             </span>
             <RowFacts>
-              {!byStatus &&
-                !(done && hasCheck) &&
-                statusOf(task, source).mark !== "open" && (
-                  <StatusFact task={task} source={source} />
-                )}
+              {(showsStatus ??
+                (!(done && hasCheck) &&
+                  statusOf(task, source).mark !== "open")) && (
+                <StatusFact task={task} source={source} />
+              )}
               <TaskFacts task={task} source={source} />
             </RowFacts>
           </div>

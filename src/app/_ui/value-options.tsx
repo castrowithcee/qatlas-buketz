@@ -4,16 +4,20 @@ import { Avatar } from "./actor";
 import { Chip, type ChipTone } from "./chip";
 import type { Option } from "./option";
 import { OptionSign } from "./option-sign";
-import { Status, statusMark } from "./status";
+import { Status, statusMark, type StatusMark } from "./status";
 
 /** A value that can be chosen, with what decides on its look. */
 export type ValueChoice = {
   id: string;
   name: string;
+  /** All ids that it means, where it stands for more than itself. */
+  ids?: string[];
   active?: boolean;
   /** Of a status, as the list it is in. */
   category?: string | null;
   listId?: string;
+  /** Of a status whose list is not among the choices as a whole. */
+  mark?: StatusMark;
   /** Of a status or an option of a field. */
   color?: string | null;
   /** Of a priority. */
@@ -38,7 +42,7 @@ function lookOf(choice: Offered, all: readonly ValueChoice[]) {
   const { id, name, color, tone } = choice;
   const category = choice.category as StatusCategory | undefined;
   if (category) {
-    const mark = statusMark(all, id, category);
+    const mark = choice.mark ?? statusMark(all, id, category);
     return (
       <Status
         name={name}

@@ -26,4 +26,11 @@ describe("what the pages of a place show", () => {
       ),
     ).toBe(true);
   });
+
+  it("is a status of a list that another project has for itself", () => {
+    const shows = shownIn("place");
+    expect(shows(change("task_status", { projectId: "other" }))).toBe(true);
+    expect(shows(change("task_type", { projectId: "other" }))).toBe(true);
+    expect(shows(change("task", { projectId: "other" }))).toBe(false);
+  });
 });

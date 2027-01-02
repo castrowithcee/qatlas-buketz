@@ -1,6 +1,7 @@
 import { fieldOf, ME, NO_VALUE, NOBODY } from "@/app/_ui/display-options";
 import type { Person } from "@/lib/tasks";
 import { PRIORITIES } from "@/lib/tasks/rules";
+import { entriesOfList, type ListIds } from "./task-lists";
 import {
   filterGroups,
   type ViewGroup,
@@ -30,6 +31,13 @@ const ids = (entries: { id: string }[]) => entries.map(({ id }) => id);
 const active = (entries: { id: string; active: boolean }[]) =>
   ids(entries.filter((entry) => entry.active));
 
+/** Without the lists of a project, on a page over several, a new task can still come into any. */
+const listed = <E extends { id: string; listId?: string }>(
+  entries: E[],
+  { lists }: ViewSource,
+  field: keyof ListIds,
+) => (lists ? entriesOfList(entries, lists[field]) : entries);
+
 /** Whether a new task can get this value, as its input sends it. */
 function canHave(
   source: ViewSource,
@@ -39,7 +47,7 @@ function canHave(
 ): boolean {
   switch (key) {
     case "status":
-      return active(source.statuses).includes(value);
+      return active(listed(source.statuses, source, "status")).includes(value);
     case "abschnitt":
       return ids(source.sections).includes(value);
     case "zustaendig":
@@ -51,7 +59,7 @@ function canHave(
     case "prioritaet":
       return (PRIORITIES as readonly string[]).includes(value);
     case "typ":
-      return active(source.types).includes(value);
+      return active(listed(source.types, source, "type")).includes(value);
     case "etikett":
       return active(source.labels).includes(value);
     case "meilenstein":

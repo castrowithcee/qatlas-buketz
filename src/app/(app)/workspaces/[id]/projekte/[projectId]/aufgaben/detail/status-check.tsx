@@ -3,6 +3,7 @@
 import type { CatalogEntry } from "@/lib/catalogs";
 import { CheckButton } from "@/app/_ui/choice";
 import { useFillSheet } from "../fill-sheet";
+import { checkedStatusOf } from "../task-lists";
 import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
 import { useTaskValue } from "./use-task-value";
@@ -22,16 +23,19 @@ export function StatusCheck({
   title: string;
   statuses: Pick<
     CatalogEntry,
-    "id" | "active" | "category" | "isDefaultDone" | "color"
+    "id" | "active" | "category" | "isDefaultDone" | "color" | "listId"
   >[];
 }) {
   const fill = useFillSheet();
   const status = useTaskValue(task, control, false, fill.open);
   const current = statuses.find(({ id }) => id === status.value.status?.[0]);
   const done = current?.category === "done";
-  const next = statuses.find((entry) =>
-    done ? entry.active && entry.category === "open" : entry.isDefaultDone,
-  );
+  const next =
+    current?.category &&
+    checkedStatusOf(statuses, {
+      status: current.id,
+      statusCategory: current.category,
+    });
   if (!next) return null;
   return (
     <>

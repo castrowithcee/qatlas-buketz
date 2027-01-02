@@ -10,6 +10,7 @@ import {
 import { loadTargets } from "@/lib/import/assign";
 import { getLinkOverview } from "@/lib/links";
 import { readTargetTitles } from "@/lib/pages/content-titles";
+import { getInProjectLists, getTypeLists } from "@/lib/tasks";
 import {
   acting,
   actor,
@@ -518,6 +519,42 @@ describe("a task that comes under other lists", () => {
     expect(
       acting("member", `SELECT app.fit_tasks_to_lists('{${task.id}}');`),
     ).toContain("permission denied");
+  });
+});
+
+describe("what the pages ask about the lists", () => {
+  it("is answered for what the account sees, and for nothing else", async () => {
+    const hidden = newProject("Nur für eine", { member: "project_manager" });
+    const own = withOwnLists(hidden);
+    const shown = newProject("Für beide");
+    const [secret, open] = [await newTask(hidden), await newTask(shown)];
+    const tasks = [secret.id, open.id];
+    expect(await getTypeLists(actor("member"), tasks)).toEqual({
+      [secret.id]: own.type,
+      [open.id]: first().type,
+    });
+    expect(await getTypeLists(actor("colleague"), tasks)).toEqual({
+      [open.id]: first().type,
+    });
+
+    const wanted = {
+      status: entry("status", first().status, "In Arbeit"),
+      type: entry("type", first().type, "Fehler"),
+    };
+    expect(await getInProjectLists(actor("member"), hidden, wanted)).toEqual({
+      // The first open one, as there is none of that name.
+      status: entry("status", own.status, "Idee"),
+      type: entry("type", own.type, "Fehler"),
+    });
+    expect(
+      await getInProjectLists(actor("member"), hidden, {
+        status: entry("status", first().status, "Erledigt"),
+        type: entry("type", first().type, "Aufgabe"),
+      }),
+    ).toEqual({ status: entry("status", own.status, "Erledigt"), type: null });
+    expect(await getInProjectLists(actor("colleague"), hidden, wanted)).toEqual(
+      { status: null, type: null },
+    );
   });
 });
 

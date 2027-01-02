@@ -78,6 +78,8 @@ export type ViewBarProps<Options extends DisplayOptions> = {
   items: SavedViewItem[];
   /** The address named a view that cannot be shown. */
   unavailable: boolean;
+  /** What of the address itself was left out, in words. */
+  ignored?: string[];
   canShare: boolean;
   /** Where the fields behind the columns of a table can be edited. */
   fieldLinks?: FieldLinks;
@@ -112,6 +114,7 @@ export function ViewBar<Options extends DisplayOptions>({
   lanes,
   items,
   unavailable,
+  ignored = [],
   canShare,
   fieldLinks,
   columnActions,
@@ -147,6 +150,7 @@ export function ViewBar<Options extends DisplayOptions>({
   const choices = typeof offered === "function" ? offered(options) : offered;
 
   const view = items.find(({ id }) => id === options.view);
+  const leftOut = [...new Set([...(view?.ignored ?? []), ...ignored])];
   const open =
     view ??
     fixed.find(({ id }) => id === options.view) ??
@@ -421,10 +425,10 @@ export function ViewBar<Options extends DisplayOptions>({
           Diese Ansicht ist nicht verfügbar. Du siehst die normale Anzeige.
         </Notice>
       )}
-      {view && view.ignored.length > 0 && (
+      {leftOut.length > 0 && (
         <Notice>
           Beim Öffnen übergangen, weil nicht mehr verfügbar:{" "}
-          {view.ignored.join(", ")}.
+          {leftOut.join(", ")}.
         </Notice>
       )}
       {(changed || filterCount(choices, options) > 0) && (
